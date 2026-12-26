@@ -115,7 +115,7 @@ fn orchards_stand_in_rows_and_later_areas_displace_earlier_ones() {
 fn plants_hide_what_is_behind_them() {
     let t = plain(100.0, 6.0);
     let at = |x: f64, up: f64| DVec3::new(x, 100.0 + up, 0.0);
-    let seen = |from: f64, to: f64, up: f64| t.sight_through_plants(at(from, up), at(to, up));
+    let seen = |from: f64, to: f64, up: f64| t.sight_through_plants(at(from, up), at(to, up), |p| (t.ground(p.x, p.y), t.foliage(p)));
     // Something is seen over fifty metres, little over a hundred, and nothing through the whole wood.
     assert!((0.3..0.6).contains(&seen(-25.0, 25.0, 2.0)) && (0.1..0.3).contains(&seen(-50.0, 50.0, 2.0)) && seen(-1000.0, 1000.0, 2.0) == 0.0);
     // Over the trees, and on open land.

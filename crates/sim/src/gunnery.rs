@@ -432,14 +432,15 @@ impl World {
         }
     }
 
-    /// Those of the given components for which land and buildings leave a part of a contact open, each with the height of that part above the expected place.
+    /// Those of the given components for which land, buildings and things of the map leave a part of a contact open, each with the height of that part above the expected place.
     pub(crate) fn exposed(&self, unit: &Unit, components: &[usize], contact: &Contact) -> Vec<(usize, f64)> {
         let at = contact.at(self.time());
         // Errors of the measurement do not move the target below the surface.
         let raise = (self.terrain.surface(at.x, at.z) + LOWEST - at.y).max(0.0);
         let walls = self.walls(unit, contact);
-        // Without land between both, only buildings can lie in the way.
-        if walls.all.is_empty() && unit.position.y > 0.0 && !self.terrain.blocks(unit.position.with_y(0.0), at.with_y(0.0)) {
+        // Without land between both, only buildings and things can lie in the way.
+        let bare = || components.iter().all(|i| !self.statics.flank(unit.muzzle(*i).0, at));
+        if walls.all.is_empty() && unit.position.y > 0.0 && bare() && !self.terrain.blocks(unit.position.with_y(0.0), at.with_y(0.0)) {
             return components.iter().map(|i| (*i, raise)).collect();
         }
         let lifts = [0.0, upper_part(contact.class)].map(|part| part + raise);
@@ -447,7 +448,7 @@ impl World {
         components.iter().filter_map(|i| Some((*i, lifts.into_iter().find(|lift| self.has_free_way(unit, *i, &mark(*lift), &walls))?))).collect()
     }
 
-    /// Buildings near the line from a unit to a contact. Shells and rounds pass through wrecks.
+    /// Buildings near the line from a unit to a contact. Shells and rounds pass through wrecks. Things of the map are not among them, because the statics find those on a line by themselves.
     fn walls(&self, unit: &Unit, contact: &Contact) -> Walls {
         let (from, to) = (flat(unit.position), flat(contact.at(self.time())));
         let line = to - from;
@@ -493,7 +494,7 @@ impl World {
         let Some(b) = self.bearing(unit, component, mark) else { return false };
         let (from, spec) = (b.from, &unit.kind.equipment[component].spec);
         let walls = walls.against(spec);
-        let free = |a: DVec3, b: DVec3| !self.terrain.blocks(a, b) && walls.iter().all(|w| w.entry(a, b).is_none());
+        let free = |a: DVec3, b: DVec3| !self.terrain.blocks(a, b) && walls.iter().all(|w| w.entry(a, b).is_none()) && self.statics.meet(a, b - a, [0.0, 1.0]).is_none();
         let Some(shell) = self.projectile(spec) else {
             // A missile sinks a little before its engine carries it.
             let low = from.lerp(mark.at, (SINK[0] / from.distance(mark.at)).min(0.5)) - DVec3::Y * SINK[1];
@@ -503,7 +504,7 @@ impl World {
         self.strike(from, unit.velocity + b.direction * shell.speed, &shell, way, walls).1 == End::Arrived
     }
 
-    /// Follows a shell or round until it has gone a horizontal way, or meets the surface or a building before, or destroys itself.
+    /// Follows a shell or round until it has gone a horizontal way, or meets the surface, a building or a thing of the map before, or destroys itself.
     fn strike(&self, from: DVec3, velocity: DVec3, shell: &Shell, way: f64, walls: &[Block]) -> (DVec3, End) {
         let ahead = velocity.with_y(0.0).normalize_or(DVec3::NEG_Z);
         let place = |p: &Path| from + ahead * p.at.x + DVec3::Y * p.at.y;
@@ -518,7 +519,8 @@ impl World {
             if arrives {
                 b = a.lerp(b, (way - before.at.x) / (path.at.x - before.at.x));
             }
-            let wall = walls.iter().filter_map(|w| w.entry(a, b)).min_by(f64::total_cmp);
+            let thing = self.statics.meet(a, b - a, [0.0, 1.0]).map(|m| m.share);
+            let wall = walls.iter().filter_map(|w| w.entry(a, b)).chain(thing).min_by(f64::total_cmp);
             if wall.is_some() || free(b) <= 0.0 || self.terrain.blocks(a, b) {
                 let (line, length) = ((b - a).normalize_or(DVec3::NEG_Y), a.distance(b));
                 let sea = if b.y < 0.0 { length * a.y.max(0.0) / (a.y.max(0.0) - b.y) } else { length };
@@ -532,7 +534,7 @@ impl World {
         (place(&path), if path.at.x >= way { End::Arrived } else { End::Spent })
     }
 
-    /// Place that a line of sight from a unit meets on land, water or a hull, or a point far away on it.
+    /// Place that a line of sight from a unit meets on land, water, a thing of the map or a hull, or a point far away on it.
     ///
     /// It works like a rangefinder and uses the true positions.
     fn sighted(&self, unit: &Unit, direction: DVec3) -> DVec3 {
@@ -540,6 +542,7 @@ impl World {
         let sea = if direction.y < 0.0 { (-from.y / direction.y).max(0.0) } else { FAR };
         let mut way = sea.min(FAR);
         way = meets_land(&self.terrain, from, direction, way).unwrap_or(way);
+        way *= self.statics.hides(from, from + direction * way).map_or(1.0, |met| met.share);
         for other in self.units.iter().filter(|o| o.alive() && o.id != unit.id && !matches!(o.motion, MotionState::Cloud)) {
             let entry = enters(&other.kind.hull, other.local(from), other.attitude.inverse() * direction);
             way = way.min(entry.unwrap_or(FAR));

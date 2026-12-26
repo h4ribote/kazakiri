@@ -1,4 +1,4 @@
-//! Boxes that vehicles cannot pass: buildings, wrecks, parked aircraft and other vehicles.
+//! Upright boxes: the solid parts of things on the map, buildings, wrecks, parked aircraft and vehicles.
 //!
 //! Points on the map are `DVec2` with x to the east and y to the south, like the axes x and z of the world.
 
@@ -6,6 +6,7 @@ use crate::kind::Hull;
 use crate::ship::heading;
 use crate::unit::{MotionState, Unit};
 use glam::{DVec2, DVec3};
+use kazakiri_terrain::layout::Solid;
 
 /// Angle between two faces below which they meet along their length instead of at a corner.
 const FLUSH: f64 = 0.05;
@@ -25,7 +26,7 @@ pub(crate) fn flat(p: DVec3) -> DVec2 {
 }
 
 /// Part of a span of a line, given in shares of its length, in which a coordinate that goes from `a` to `b` lies between two limits.
-fn clip([start, end]: [f64; 2], a: f64, b: f64, [low, high]: [f64; 2]) -> Option<[f64; 2]> {
+pub(crate) fn clip([start, end]: [f64; 2], a: f64, b: f64, [low, high]: [f64; 2]) -> Option<[f64; 2]> {
     let way = b - a;
     if way.abs() < 1e-9 {
         return (low < a && a < high && start < end).then_some([start, end]);
@@ -54,6 +55,12 @@ pub(crate) struct Touch {
     pub depth: f64,
     /// Point of the contact relative to the center of the box.
     pub arm: DVec2,
+}
+
+impl From<Solid> for Block {
+    fn from(s: Solid) -> Block {
+        Block { center: s.center, ahead: s.ahead, half: s.half, height: s.height }
+    }
 }
 
 impl Block {
@@ -104,10 +111,26 @@ impl Block {
 
     /// Share of a line in the world after which it enters the box, or `None` if it passes beside, above or below.
     pub fn entry(&self, from: DVec3, to: DVec3) -> Option<f64> {
+        self.passage(from, to).map(|span| span[0])
+    }
+
+    /// Shares of a line in the world between which it is inside of the box.
+    pub fn passage(&self, from: DVec3, to: DVec3) -> Option<[f64; 2]> {
         let (a, b) = (self.own(flat(from)), self.own(flat(to)));
         let across = |i: usize, span| clip(span, a[i], b[i], [-self.half[i], self.half[i]]);
-        let span = across(0, [0.0, 1.0]).and_then(|s| across(1, s)).and_then(|s| clip(s, from.y, to.y, self.height))?;
-        Some(span[0])
+        across(0, [0.0, 1.0]).and_then(|s| across(1, s)).and_then(|s| clip(s, from.y, to.y, self.height))
+    }
+
+    /// The same box with a frame of a given width on all sides.
+    pub fn grown(&self, frame: f64) -> Block {
+        Block { half: self.half + frame, height: [self.height[0] - frame, self.height[1] + frame], ..*self }
+    }
+
+    /// Point of the box nearest to a place in the world, which is the place itself inside of it.
+    pub fn nearest(&self, p: DVec3) -> DVec3 {
+        let own = self.own(flat(p)).clamp(-self.half, self.half);
+        let at = self.center + right_of(self.ahead) * own.x + self.ahead * own.y;
+        DVec3::new(at.x, p.y.clamp(self.height[0], self.height[1]), at.y)
     }
 
     /// Farthest point relative to the center in a direction, which moves from one corner to the other while a face turns through it.

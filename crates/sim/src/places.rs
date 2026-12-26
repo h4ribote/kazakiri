@@ -2,16 +2,19 @@
 
 use crate::kind::{Kind, Kinds};
 use crate::ship::{self, heading};
+use crate::statics::CURB;
 use crate::vehicle::block::Block;
 use crate::vehicle::{standing, steepness};
 use anyhow::{Context, Result};
-use glam::{DQuat, DVec3};
+use glam::{DQuat, DVec2, DVec3};
 use kazakiri_data::map::Object;
 use kazakiri_data::mission::{Action, Mission, Placement, Start, StartPoint};
 use kazakiri_data::problem::Item;
+use kazakiri_data::prop::Obstacle;
 use kazakiri_data::unit::Motion;
 use kazakiri_data::{Library, Map};
 use kazakiri_terrain::Terrain;
+use kazakiri_terrain::layout::Thing;
 use std::collections::BTreeSet;
 
 /// Depth in metres to which units may touch at the start.
@@ -58,11 +61,12 @@ struct Places<'a> {
     found: Vec<(Item, String)>,
 }
 
-/// Finds units that start or are sent where they cannot be: ships on land or in shallow water, vehicles and ground units in the sea, vehicles on slopes that they cannot climb, and units inside of each other.
+/// Finds units that start or are sent where they cannot be: ships on land or in shallow water, vehicles and ground units in the sea, vehicles on slopes that they cannot climb, and units inside of each other or of things of the map.
 pub fn check(library: &Library, kinds: &Kinds, mission: &Mission, terrain: &Terrain, known: &dyn Fn(&Item) -> bool) -> Vec<(Item, String)> {
     let mut places = Places { library, kinds, mission, terrain, known, found: vec![] };
     places.starts();
     places.overlaps();
+    places.enclosures();
     places.routes();
     places.found
 }
@@ -70,6 +74,18 @@ pub fn check(library: &Library, kinds: &Kinds, mission: &Mission, terrain: &Terr
 /// Entry with the place of a unit.
 fn at(name: &str, placement: &Placement) -> Item {
     Item::default().key("units").key(name).key("start").key(if matches!(placement.start, Start::Runway(_)) { "runway" } else { "at" })
+}
+
+/// Things of the map with their bodies near a place, except for those that vehicles pass through or over.
+fn solid_things(terrain: &Terrain, at: DVec2, reach: f64) -> impl Iterator<Item = (&Thing, Block)> {
+    let layout = terrain.layout();
+    let things = layout.things_near(at, reach).filter(|t| layout.prop(t).vehicles != Obstacle::Yields);
+    things.flat_map(|t| layout.solids(t).filter(|s| s.height[1] > t.at.y + CURB).map(move |s| (t, Block::from(s))))
+}
+
+/// Thing as the messages name it: by its prop and its place on the map.
+fn described(terrain: &Terrain, thing: &Thing) -> String {
+    format!("a \"{}\" of the map, which stands at [{:.0}, {:.0}]", terrain.layout().props[thing.prop].id, thing.at.x, 0.0 - thing.at.z)
 }
 
 /// Highest ground under a ship at its start.
@@ -154,6 +170,23 @@ impl Places<'_> {
         }
     }
 
+    /// Finds units that start inside of things of the map. Only what vehicles pass, such as a net, may contain a unit.
+    fn enclosures(&mut self) {
+        for (name, placement) in self.mission.units.iter().filter(|(name, p)| !(self.known)(&at(name, p))) {
+            let Ok(kind) = self.kinds.get(&placement.unit) else { continue };
+            let Ok((position, attitude)) = start(self.terrain, kind, &placement.start) else { continue };
+            // Buildings of a mission may stand on or against what is there already.
+            if !matches!(kind.def.motion, Motion::Vehicle(_) | Motion::Aircraft(_) | Motion::Ship(_)) {
+                continue;
+            }
+            let block = Block::new(&kind.hull, position, heading(attitude * DVec3::NEG_Z));
+            let touches = solid_things(self.terrain, block.center, block.reach()).filter_map(|(thing, b)| Some((thing, block.touch(&b)?)));
+            let Some((thing, touch)) = touches.max_by(|a, b| a.1.depth.total_cmp(&b.1.depth)).filter(|(_, t)| t.depth > CONTACT) else { continue };
+            let away = heading(DVec3::new(touch.normal.x, 0.0, touch.normal.y)).to_degrees().rem_euclid(360.0);
+            self.found.push((at(name, placement), format!("the unit starts inside of {}; move it by at least {:.0}m toward {away:.0}deg", described(self.terrain, thing), touch.depth.ceil())));
+        }
+    }
+
     /// Finds points of routes that ships and vehicles with an order to follow them cannot reach.
     fn routes(&mut self) {
         let given = self.mission.units.iter().map(|(name, p)| (name, &p.orders));
@@ -165,9 +198,17 @@ impl Places<'_> {
                 let item = Item::default().key("routes").key(route).key("points").index(i);
                 let (x, z) = point.xz();
                 let height = self.terrain.ground(x, z);
+                // Half of the width of the unit fits between the point and whatever stands beside it.
+                let inside = |what: &str, width: f64| {
+                    let place = DVec2::new(x, z);
+                    let stops = |thing: &Thing| self.terrain.layout().prop(thing).vehicles == Obstacle::Stops;
+                    let thing = solid_things(self.terrain, place, width / 2.0).find(|(thing, b)| stops(thing) && b.margin(place) < width / 2.0)?.0;
+                    Some(format!("the {what} \"{unit}\" cannot reach this point inside of {}", described(self.terrain, thing)))
+                };
                 let mistake = match motion {
-                    Motion::Ship(spec) => shallow(height, ship::depth(spec)).map(|place| format!("the ship \"{unit}\" cannot reach this point {place}")),
-                    Motion::Vehicle(spec) => (-height > *spec.ford).then(|| format!("the vehicle \"{unit}\" cannot reach this point in water that is {:.1}m deep; it can only wade through {:.1}m", -height, *spec.ford)),
+                    Motion::Ship(spec) => shallow(height, ship::depth(spec)).map(|place| format!("the ship \"{unit}\" cannot reach this point {place}")).or_else(|| inside("ship", *spec.beam)),
+                    Motion::Vehicle(spec) if -height > *spec.ford => Some(format!("the vehicle \"{unit}\" cannot reach this point in water that is {:.1}m deep; it can only wade through {:.1}m", -height, *spec.ford)),
+                    Motion::Vehicle(spec) => inside("vehicle", *spec.width),
                     _ => None,
                 };
                 if let Some(message) = mistake.filter(|_| !(self.known)(&item))

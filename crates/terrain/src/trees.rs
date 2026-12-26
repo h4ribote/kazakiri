@@ -214,8 +214,8 @@ impl Terrain {
         if foliage.top > 0.0 && (!self.fertile(p, self.ground(p.x, p.y)) || self.layout.is_taken(p)) { Foliage::default() } else { foliage }
     }
 
-    /// Share from 0 to 1 of a line of sight that plants leave over. It takes many looks at the ground, so that the answer should be kept for a while.
-    pub fn sight_through_plants(&self, a: DVec3, b: DVec3) -> f64 {
+    /// Share from 0 to 1 of a line of sight that plants leave over. `look` returns the height of the ground and the plants at a place, exactly or as the caller remembers them, because finding them out takes most of the time.
+    pub fn sight_through_plants(&self, a: DVec3, b: DVec3, mut look: impl FnMut(DVec2) -> (f64, Foliage)) -> f64 {
         let highest = self.layout.plants.iter().map(|p| *p.value.height[1]).fold(0.0, f64::max);
         let length = a.distance(b);
         if highest == 0.0 || self.overlooks(a - DVec3::Y * highest, b - DVec3::Y * highest) {
@@ -224,11 +224,9 @@ impl Terrain {
         let (mut way, mut loss) = (LOOK / 2.0, 0.0);
         while way < length && loss < -DARK.ln() {
             let p = a.lerp(b, way / length);
-            let above = p.y - self.ground(p.x, p.z);
-            if above < highest {
-                let foliage = self.foliage(DVec2::new(p.x, p.z));
-                loss += if above < foliage.top { foliage.loss * LOOK.min(length) } else { 0.0 };
-            }
+            let (ground, foliage) = look(DVec2::new(p.x, p.z));
+            let above = p.y - ground;
+            loss += if above < foliage.top { foliage.loss * LOOK.min(length) } else { 0.0 };
             way += LOOK.max((above - highest) / 2.0);
         }
         if loss < -DARK.ln() { (-loss).exp() } else { 0.0 }

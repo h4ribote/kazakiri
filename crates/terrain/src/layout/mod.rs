@@ -302,8 +302,8 @@ impl Thing {
     }
 }
 
-/// Solid parts of a thing with a given prop. Those of a leaning thing stay upright and move with the middle of their lower face.
-fn solids<'a>(prop: &'a Prop, thing: &'a Thing) -> impl Iterator<Item = Solid> + 'a {
+/// Solid parts of a thing with a given prop, which may be its own or the ruin of it. Those of a leaning thing stay upright and move with the middle of their lower face.
+pub fn solids<'a>(prop: &'a Prop, thing: &'a Thing) -> impl Iterator<Item = Solid> + 'a {
     let turn = DQuat::from_rotation_y(-thing.heading);
     prop.solids.values().map(move |s| {
         let foot = thing.place(s.at);

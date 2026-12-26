@@ -7,6 +7,7 @@ use crate::flight::STEP;
 use crate::kind::{Hull, Kind};
 use crate::picture::ContactId;
 use crate::random::Random;
+use crate::statics::Met;
 use crate::unit::{EquipmentState, MotionState, Unit, UnitId};
 use crate::world::{TICK, World};
 use glam::DVec3;
@@ -339,9 +340,12 @@ impl World {
             let way = r.position - from;
             let landed = r.lands(&self.terrain, from, way);
             // A round that leaves its barrel during the step begins there.
-            let span = [((r.born - now) / STEP).clamp(0.0, 1.0), landed.map_or(1.0, |(share, _)| share)];
-            if let Some((share, hit)) = bodies.meet(r, from, way, span) {
+            let (start, end) = (((r.born - now) / STEP).clamp(0.0, 1.0), landed.map_or(1.0, |(share, _)| share));
+            let thing = self.statics.meet(from, way, [start, end]);
+            if let Some((share, hit)) = bodies.meet(r, from, way, [start, thing.map_or(end, |m| m.share)]) {
                 stops.push(Stop { round, at: from + way * share, what: Struck::Unit { unit: hit.unit, share: 0.0 }, hit: Some(hit) });
+            } else if let Some(Met { thing, share }) = thing {
+                stops.push(Stop { round, at: from + way * share, what: Struck::Thing { thing, share: 0.0 }, hit: None });
             } else if let Some((share, water)) = landed {
                 stops.push(Stop { round, at: from + way * share, what: if water { Struck::Water } else { Struck::Land }, hit: None });
             } else if now + STEP - r.born >= *r.gun().lifetime {
@@ -353,6 +357,9 @@ impl World {
             if let Some(hit) = &stop.hit {
                 let share = self.pierce(hit.unit, r.gun(), hit.at, hit.way, r.by);
                 stop.what = Struck::Unit { unit: hit.unit, share };
+            }
+            if let Struck::Thing { thing, share } = &mut stop.what {
+                *share = self.statics.batter(*thing, r.gun().damage, r.gun().penetration);
             }
             self.events.push(Event::Struck { by: r.by, at: stop.at, velocity: r.velocity, caliber: *r.gun().caliber, what: stop.what });
         }

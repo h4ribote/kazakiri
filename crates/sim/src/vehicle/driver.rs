@@ -1,7 +1,8 @@
 //! Automatic drivers: they follow routes, close in on ordered targets and halt to shoot, with the same controls that a human has.
 
 use super::block::{Block, ahead, flat, right_of};
-use super::way::{Answer, Gait, Surroundings, WINDOW, Ways, detour};
+use super::lane::Knot;
+use super::way::{Answer, Gait, Site, Surroundings, WINDOW, Ways, detour};
 use super::{VehicleState, trunk};
 use crate::event::Drive;
 use crate::picture::{Contact, ContactId};
@@ -24,6 +25,15 @@ const PASSING: f64 = 20.0;
 const DIRECT: f64 = 400.0;
 /// Shortest distance to the point that a vehicle drives to before a farther one is chosen.
 const AIM: f64 = 35.0;
+/// Distance to the point of a road that a vehicle on it steers to, at rest and at most, and its growth per m/s.
+const LOOKAHEAD: [f64; 2] = [9.0, 30.0];
+const FORESIGHT: f64 = 0.9;
+/// Largest distance from the line on a road at which a vehicle follows it.
+const OFF_LINE: f64 = 4.0;
+/// Space beside a vehicle that it does not need on a road, on which it drives along a known line.
+const LANE: f64 = 0.4;
+/// Largest distance from the points of a road at which a line may lead past them.
+const SHORTCUT: f64 = 1.0;
 /// Points of a way among which the farthest one in a free line is chosen.
 const OUTLOOK: usize = 7;
 /// Distance within which boxes and trees are noticed.
@@ -84,7 +94,11 @@ const FRONT: f64 = 0.15;
 pub(crate) struct Driver {
     /// Place to which the way leads.
     goal: Option<DVec2>,
-    way: Vec<DVec2>,
+    way: Vec<Knot>,
+    /// The way leads to the goal, and not to an earlier one to which the vehicle still goes on along its road.
+    current: bool,
+    /// The vehicle follows the road at the beginning of the way.
+    on_road: bool,
     /// Points that lead out of impassable ground, which go before everything else.
     lead: Vec<DVec2>,
     /// Time from which the driver has waited for the answer to a question for a way.
@@ -132,6 +146,48 @@ impl Driver {
             _ => 0.0,
         };
         corner.distance(at) < early.max(CLOSE)
+    }
+
+    /// Forgets the way, so that the next look asks for one.
+    fn lose_way(&mut self) {
+        self.way.clear();
+        self.detour.clear();
+        self.on_road = false;
+    }
+
+    /// Moves the aim on along the road that the vehicle follows. Returns the highest speed for the bends ahead.
+    fn follow_road(&mut self, at: DVec2, speed: f64) -> f64 {
+        let share = |a: DVec2, b: DVec2| (at - a).dot(b - a) / (b - a).length_squared().max(1e-9);
+        let passed = self.way.windows(2).take_while(|w| w[1].paved && share(w[0].at, w[1].at) >= 1.0).count();
+        self.way.drain(..passed);
+        let paved: Vec<DVec2> = self.way.iter().take_while(|k| k.paved).map(|k| k.at).collect();
+        let [first, second, ..] = paved[..] else {
+            self.aim = paved.first().copied();
+            return f64::INFINITY;
+        };
+        let start = first.lerp(second, share(first, second).clamp(0.0, 1.0));
+        let look = (LOOKAHEAD[0] + FORESIGHT * speed.abs()).min(LOOKAHEAD[1]);
+        let brakes = speed * speed / (2.0 * STOPPING) + look;
+        let (mut way, mut from, mut most, mut aim) = (0.0, start, f64::INFINITY, None);
+        for (i, to) in paved.iter().enumerate().skip(1) {
+            let length = from.distance(*to);
+            if aim.is_none() && way + length >= look {
+                aim = Some(from.lerp(*to, (look - way) / length));
+            }
+            way += length;
+            if let Some(next) = paved.get(i + 1) {
+                // A bend is a row of points at which the road turns a little.
+                let (before, after) = (*to - paved[i - 1], *next - *to);
+                let radius = before.length().min(after.length()) / before.angle_to(after).abs().max(1e-6);
+                most = most.min((TURNING * radius + 2.0 * STOPPING * way).sqrt());
+            }
+            if way > brakes {
+                break;
+            }
+            from = *to;
+        }
+        self.aim = aim.or(paved.last().copied());
+        most
     }
 }
 
@@ -185,6 +241,12 @@ fn pivot(angle: f64, rate: f64) -> f64 {
     (2.5 * angle / rate).clamp(-1.0, 1.0)
 }
 
+/// Distance of a place from the straight line between two others.
+fn aside(p: DVec2, a: DVec2, b: DVec2) -> f64 {
+    let line = b - a;
+    p.distance(a + line * ((p - a).dot(line) / line.length_squared().max(1e-9)).clamp(0.0, 1.0))
+}
+
 /// Movement of a target that needs a new way from a place.
 fn shift(from: DVec2, target: DVec2) -> f64 {
     (SHIFT[0] * from.distance(target)).max(SHIFT[1])
@@ -208,7 +270,7 @@ impl World {
             return;
         }
         let mut ways = std::mem::take(&mut self.ways);
-        ways.work(&self.terrain, self.time());
+        ways.work(Site::of(&self.statics), self.time());
         for id in ids {
             let mut driver = std::mem::take(&mut self.get_mut(id).unwrap().orders.driver);
             let unit = self.get(id).unwrap();
@@ -367,7 +429,7 @@ impl World {
 
     /// Boxes that a vehicle has to go around, and whether vehicles are among them that may drive away. Trees are only avoided on wheels.
     ///
-    /// Everything within this short distance that cannot drive away is in plain view of the driver: buildings, wrecks and parked aircraft of any side.
+    /// Everything within this short distance that cannot drive away is in plain view of the driver: things of the map, buildings, wrecks and parked aircraft of any side.
     fn surroundings(&self, unit: &Unit, spec: &Vehicle, gait: Gait) -> (Surroundings, bool) {
         let at = flat(unit.position);
         let (mut boxes, mut crowded) = (vec![], false);
@@ -391,6 +453,8 @@ impl World {
             let standing = self.terrain.trees_near(at.x, at.y, TREES).filter(|t| self.felled.get(t.id).is_none());
             boxes.extend(standing.map(|t| (trunk(&t), gait.width)));
         }
+        let things = self.statics.near(at, NOTICE).into_iter().filter(|t| self.statics.prop(*t).is_some_and(|p| gait.avoids(p)));
+        boxes.extend(things.flat_map(|t| self.statics.obstacles(t)).map(|b| (*b, f64::INFINITY)));
         (Surroundings::new(boxes, at), crowded)
     }
 
@@ -419,17 +483,18 @@ impl World {
         let (now, at, gait) = (self.time(), flat(unit.position), Gait::new(spec));
         let new = driver.goal.is_none_or(|g| g.distance(leg.to) > leg.slack);
         if new {
-            (driver.goal, driver.arrived, driver.attempts, driver.asked) = (Some(leg.to), false, 0, None);
-            driver.way.clear();
+            (driver.goal, driver.arrived, driver.attempts, driver.asked, driver.current) = (Some(leg.to), false, 0, None, false);
             driver.lead.clear();
-            driver.detour.clear();
+            if !driver.on_road {
+                driver.lose_way();
+            }
         }
         let goal = driver.goal.unwrap();
         if driver.attempts >= ATTEMPTS {
             if !driver.lead.is_empty() {
                 // Another place may offer another way out.
                 driver.lead.clear();
-                driver.way.clear();
+                driver.lose_way();
                 (driver.aim, driver.attempts) = (None, 0);
                 return;
             }
@@ -449,12 +514,15 @@ impl World {
             driver.aim = Some(*p);
             return;
         }
-        if !new && driver.aim.is_some_and(|aim| (aim == goal || far(aim)) && holds(aim)) {
+        if !new && !driver.on_road && driver.aim.is_some_and(|aim| (aim == goal || far(aim)) && holds(aim)) {
             return;
         }
-        if goal.distance(at) < DIRECT && open(&goal) {
+        // Between two places on roads the way along them is better than the direct one.
+        let layout = self.terrain.layout();
+        let by_road = [at, goal].iter().all(|p| layout.road_at(*p, 0.0).is_some());
+        if goal.distance(at) < DIRECT && !by_road && open(&goal) {
             driver.detour.clear();
-            driver.aim = Some(goal);
+            (driver.aim, driver.on_road) = (Some(goal), false);
             return;
         }
         if driver.passes(at, state.speed, spec.steering) && (driver.detour[0].distance(at) < CLOSE || driver.detour.get(1).is_some_and(|p| holds(*p))) {
@@ -468,10 +536,13 @@ impl World {
             return;
         }
         driver.detour.clear();
-        if driver.way.is_empty() {
-            match ways.ask(&self.terrain, gait, unit.id, at, goal, leg.slack, now) {
+        if driver.way.is_empty() || !driver.current {
+            match ways.ask(Site::of(&self.statics), gait, unit.id, at, goal, leg.slack, now) {
+                // On a road the vehicle goes on as long as it lasts.
+                Answer::Pending if driver.on_road && driver.way.last().is_some_and(|k| k.at.distance(at) > ARRIVAL) => {}
                 // The vehicle goes on for a moment, because most answers come soon, and then sets out toward the goal as far as the ground allows.
                 Answer::Pending => {
+                    driver.on_road = false;
                     let since = *driver.asked.get_or_insert(now);
                     if now - since > PONDERING && driver.aim.is_none_or(|a| a.distance(at) < AIM) {
                         let toward = (goal - at).normalize_or_zero() * AIM * 2.0;
@@ -480,35 +551,47 @@ impl World {
                     return;
                 }
                 Answer::Never => {
-                    (driver.arrived, driver.aim) = (true, None);
+                    (driver.arrived, driver.aim, driver.on_road) = (true, None, false);
                     return;
                 }
                 Answer::Trapped => {
-                    (driver.aim, driver.look) = (None, now + PATIENCE[1]);
+                    (driver.aim, driver.look, driver.on_road) = (None, now + PATIENCE[1], false);
                     return;
                 }
                 Answer::Way { lead, way } => {
-                    (driver.lead, driver.way, driver.asked) = (lead, way, None);
+                    (driver.lead, driver.way, driver.asked, driver.current) = (lead, way, None, true);
                     if let Some(p) = driver.lead.first() {
-                        driver.aim = Some(*p);
+                        (driver.aim, driver.on_road) = (Some(*p), false);
                         return;
                     }
                 }
             }
         }
-        let nearest = driver.way.iter().take(2 * OUTLOOK).enumerate().min_by(|a, b| a.1.distance(at).total_cmp(&b.1.distance(at))).map_or(0, |(i, _)| i);
-        driver.way.drain(..nearest);
-        let end = driver.way[driver.way.len() - 1];
-        if end.distance(at) < ARRIVAL {
+        let nearest = driver.way.iter().take(2 * OUTLOOK).enumerate().min_by(|a, b| a.1.at.distance(at).total_cmp(&b.1.at.distance(at))).map_or(0, |(i, _)| i);
+        // On a road, the piece on which the vehicle is may begin before the nearest point.
+        let between = nearest.checked_sub(1).filter(|i| driver.way[*i].paved && aside(at, driver.way[*i].at, driver.way[nearest].at) < driver.way[nearest].at.distance(at));
+        driver.way.drain(..between.unwrap_or(nearest));
+        let end = driver.way[driver.way.len() - 1].at;
+        if driver.current && end.distance(at) < ARRIVAL {
             driver.arrived = true;
         }
-        let next: Vec<DVec2> = driver.way.iter().copied().skip(1).take(OUTLOOK).collect();
+        driver.on_road = self.road_is_free(driver, &around, gait, at, state.speed);
+        if driver.on_road {
+            driver.follow_road(at, state.speed);
+            return;
+        }
+        // Lines do not cut the bends of a road.
+        let cuts = |i: usize| driver.way[1..i].iter().any(|k| k.paved && aside(k.at, at, driver.way[i].at) > SHORTCUT);
+        let next: Vec<DVec2> = (1..driver.way.len().min(OUTLOOK + 1)).take_while(|i| *i == 1 || !cuts(*i)).map(|i| driver.way[i].at).collect();
         // Shortcuts keep the reserve that the way has on slopes, as long as the vehicle is not already on worse ground.
         let easy = |p: &&DVec2| gait.careful().passes(&self.terrain, at, **p) && open(p);
         if let Some(p) = next.iter().rfind(easy).or_else(|| next.iter().rfind(|p| open(p))) {
             driver.aim = Some(*p);
             return;
         }
+        // Behind an obstacle, any point of the way that is near enough will do. Those of roads lie closer together.
+        let count = if driver.way[0].paved { 2 * OUTLOOK } else { OUTLOOK };
+        let next: Vec<DVec2> = driver.way.iter().skip(1).take(count).map(|k| k.at).collect();
         let near = |p: &&DVec2| p.distance(at) < WINDOW;
         let to = next.iter().rfind(|p| near(p) && around.holds(**p, gait.room + CLOSE)).or(next.iter().rfind(near)).copied().unwrap_or(end);
         let (mut way, mut reached) = detour(&self.terrain, gait, gait.room, &around, at, to);
@@ -534,6 +617,30 @@ impl World {
         }
     }
 
+    /// Whether a vehicle is on the road at the beginning of its way, and nothing stands on the next part of it.
+    fn road_is_free(&self, driver: &Driver, around: &Surroundings, gait: Gait, at: DVec2, speed: f64) -> bool {
+        let [a, b, ..] = driver.way[..] else { return false };
+        if !(a.paved && b.paved) || aside(at, a.at, b.at) > OFF_LINE {
+            return false;
+        }
+        let reach = AIM.max(2.0 * speed.abs());
+        let ahead: Vec<DVec2> = driver.way.iter().skip(1).take_while(|k| k.paved).map(|k| k.at).collect();
+        let (mut from, mut way) = (at, 0.0);
+        for to in ahead {
+            let length = from.distance(to);
+            let to = from.lerp(to, ((reach - way) / length.max(1e-9)).min(1.0));
+            if !around.free(from, to, gait.width - LANE) {
+                return false;
+            }
+            way += length;
+            if way >= reach {
+                break;
+            }
+            from = to;
+        }
+        true
+    }
+
     /// Ends the attempts to get through a place: another way leads around it, but near the goal the vehicle leaves it at that.
     fn give_up(&self, driver: &mut Driver, ways: &mut Ways, gait: Gait, at: DVec2, place: DVec2, slack: f64) {
         let goal = driver.goal.unwrap_or(at);
@@ -542,8 +649,7 @@ impl World {
         } else {
             ways.bar(gait, goal, slack, place, self.time());
         }
-        driver.way.clear();
-        driver.detour.clear();
+        driver.lose_way();
         (driver.aim, driver.attempts) = (None, 0);
     }
 
@@ -557,7 +663,8 @@ impl World {
         let right = right_of(direction);
         for other in self.units.iter().filter(|u| u.id != unit.id && u.alive() && matches!(u.motion, MotionState::Vehicle(_))) {
             let Some(neighbor) = self.neighbor(unit, other, FAR) else { continue };
-            let (offset, needed) = (neighbor.block.center - at, gait.width + other.kind.hull.high.x + CLOSE);
+            // On a road both already keep to their sides of it.
+            let (offset, needed) = (neighbor.block.center - at, gait.width + other.kind.hull.high.x + if driver.on_road { 0.0 } else { CLOSE });
             let (beside, along) = (offset.dot(right), offset.dot(direction));
             if along > 0.0 && neighbor.velocity.dot(direction) < -1.0 && beside.abs() < needed {
                 driver.aside = driver.aside.max(needed + beside.min(0.0));
@@ -609,6 +716,7 @@ impl World {
     /// Steers toward the aim, keeps the distance to others and backs off when nothing moves.
     fn follow(&self, unit: &Unit, state: &VehicleState, spec: &Vehicle, driver: &mut Driver, leg: &Leg) -> Drive {
         let (now, at) = (self.time(), flat(unit.position));
+        let bends = if driver.on_road { driver.follow_road(at, state.speed) } else { f64::INFINITY };
         let Some(aim) = driver.aim else {
             driver.progress = (at, now);
             return if now < driver.backing { Drive { throttle: -0.6, ..Drive::default() } } else { HALT };
@@ -633,7 +741,7 @@ impl World {
             return Drive { throttle: -(CREEP / *spec.reverse_speed).min(1.0), turn, brake: false };
         }
 
-        let mut speed = leg.speed.min(self.headway(unit, spec, direction, impatient));
+        let mut speed = leg.speed.min(bends).min(self.headway(unit, spec, direction, impatient));
         if !driver.lead.is_empty() {
             speed = speed.min(CREEP);
         }

@@ -1,16 +1,21 @@
-//! Motion of ships, and what stops them: shallow water and other ships.
+//! Motion of ships, and what stops them: shallow water, piers and other things on the coast, and other ships.
 
 use crate::air::GRAVITY;
 use crate::damage::first;
 use crate::event::Drive;
 use crate::flight::STEP;
+use crate::statics::Statics;
 use crate::unit::{MotionState, Unit, UnitId};
+use crate::vehicle::block::{Block, flat};
 use crate::world::World;
-use glam::{DQuat, DVec3};
+use glam::{DQuat, DVec2, DVec3};
+use kazakiri_data::prop::Obstacle;
 use kazakiri_data::unit::motion::Ship;
 use kazakiri_data::unit::{Class, Motion};
 use kazakiri_terrain::Terrain;
+use kazakiri_terrain::layout::ThingId;
 use kazakiri_terrain::noise::smooth;
+use std::collections::BTreeMap;
 use std::f64::consts::{PI, TAU};
 
 /// Water that must remain below the keel.
@@ -35,6 +40,10 @@ const GENTLE: f64 = 0.5;
 /// Changes of the speed that destroy an undamaged ship: on the ground, and against the hull of another ship.
 const GROUND_LIMIT: f64 = 25.0;
 const HULL_LIMIT: f64 = 12.0;
+/// Health of things that a ship runs over, such as boats and buoys, for every metre of its length.
+const CRUSHED: f64 = 0.4;
+/// Height of a hull above the water.
+const FREEBOARD: f64 = 4.0;
 /// Friction between hulls as a share of the force that presses them together.
 const FRICTION: f64 = 0.3;
 /// Time in which the water takes most of the speed that a ship has got across its own way.
@@ -139,6 +148,24 @@ fn strands(terrain: &Terrain, spec: &Ship, keel: f64, from: (DVec3, f64), to: (D
     })
 }
 
+/// Whether a move leads a hull into a thing that stops it, or farther into it. Lighter things that it touches are added to the list.
+fn strikes(statics: &Statics, spec: &Ship, from: (DVec3, f64), to: (DVec3, f64), crushed: &mut Vec<ThingId>) -> bool {
+    let hull = |(at, heading): (DVec3, f64)| Block { center: flat(at), ahead: flat(along(heading)), half: DVec2::new(*spec.beam, *spec.length) / 2.0, height: [-*spec.draft, FREEBOARD] };
+    let (before, after) = (hull(from), hull(to));
+    let mut stopped = false;
+    for thing in statics.near(after.center, after.reach()) {
+        let depth = |hull: &Block| statics.bodies(thing).iter().filter_map(|b| hull.touch(b)).map(|t| t.depth).fold(0.0, f64::max);
+        let Some(prop) = statics.prop(thing).filter(|p| p.vehicles != Obstacle::Yields) else { continue };
+        let now = depth(&after);
+        if now > 0.0 && prop.health <= CRUSHED * *spec.length {
+            crushed.push(thing);
+        } else if now > depth(&before) {
+            stopped = true;
+        }
+    }
+    stopped
+}
+
 /// Another ship as the lookout sees it.
 struct Neighbor {
     id: UnitId,
@@ -164,8 +191,8 @@ impl ShipState {
         if share < 0.0 { (share / ASTERN).max(-1.0) } else { share.min(1.0) }
     }
 
-    /// Length of the way to a course that is free of shallow water, up to a limit. The care is the share of the usual distances to the bottom and to the sides.
-    fn free(&self, terrain: &Terrain, spec: &Ship, from: DVec3, course: f64, limit: f64, care: f64) -> f64 {
+    /// Length of the way to a course that is free of shallow water and of things that stop ships, up to a limit. The care is the share of the usual distances to the bottom and to the sides.
+    fn free(&self, terrain: &Terrain, statics: &Statics, spec: &Ship, from: DVec3, course: f64, limit: f64, care: f64) -> f64 {
         const STRIDE: f64 = 40.0;
         // Rudder and hull need some time to begin a turn, and more of it from rest.
         let radius = spec.turning_radius * if self.retreat > 0.0 { 1.6 } else { 1.15 };
@@ -177,7 +204,7 @@ impl ShipState {
             let ahead = along(self.heading + turned);
             p += ahead * STRIDE;
             let side = DVec3::new(-ahead.z, 0.0, ahead.x) * (spec.beam * 2.0 * care);
-            if [p, p + side, p - side].iter().any(|q| terrain.ground(q.x, q.z) > -(spec.draft + CLEARANCE * care)) {
+            if [p, p + side, p - side].iter().any(|q| terrain.ground(q.x, q.z) > -(spec.draft + CLEARANCE * care) || statics.bars_ships(*q - ahead * STRIDE, *q)) {
                 return way - STRIDE;
             }
         }
@@ -219,7 +246,7 @@ impl ShipState {
     }
 
     /// Finds the free course nearest to the ordered one, or slows down so that the ship can stop in front of the land.
-    fn look_out(&mut self, terrain: &Terrain, spec: &Ship, me: UnitId, from: DVec3, others: &[Neighbor]) {
+    fn look_out(&mut self, terrain: &Terrain, statics: &Statics, spec: &Ship, me: UnitId, from: DVec3, others: &[Neighbor]) {
         let (wanted, order) = self.give_way(spec, me, from, others);
         let limit = look_ahead(spec, self.speed.max(order));
         // Staying on the side that was chosen before avoids swinging back and forth.
@@ -230,7 +257,7 @@ impl ShipState {
             for i in 0..24 {
                 for sign in if i == 0 { &[1.0][..] } else { &[1.0, -1.0][..] } {
                     let course = wanted + side * sign * i as f64 * PI / 24.0;
-                    let free = self.free(terrain, spec, from, course, limit, care);
+                    let free = self.free(terrain, statics, spec, from, course, limit, care);
                     if free >= limit {
                         self.clear = (course, order);
                         self.retreat = 0.0;
@@ -246,7 +273,7 @@ impl ShipState {
         self.clear = (best.0, if speed < 0.3 { 0.0 } else { speed.min(order) });
         // The way astern ends where the ship could not stop any more.
         let behind = from - along(self.heading) * (spec.length + self.speed.abs() * inertia(spec));
-        if terrain.ground(behind.x, behind.z) > -depth(spec) {
+        if terrain.ground(behind.x, behind.z) > -depth(spec) || statics.bars_ships(from, behind) {
             self.retreat = 0.0;
         }
     }
@@ -298,6 +325,7 @@ impl World {
         let due = |unit: &Unit| unit.alive() && !unit.manned && matches!(unit.motion, MotionState::Ship(_)) && (self.steps + unit.id.0 as u64 * 7).is_multiple_of(LOOKOUT);
         let lookouts: Vec<Option<Vec<Neighbor>>> = self.units.iter().map(|u| due(u).then(|| self.neighbors(u))).collect();
         let mut stranded = vec![];
+        let mut crushed: BTreeMap<ThingId, f64> = BTreeMap::new();
         for (unit, others) in self.units.iter_mut().zip(lookouts) {
             let (MotionState::Ship(state), Motion::Ship(spec)) = (&mut unit.motion, &unit.kind.def.motion) else { continue };
             let (mut heel, mut trim, mut sunk) = (0.0, 0.0, 0.0);
@@ -308,7 +336,7 @@ impl World {
                 }
                 None => {
                     if let Some(others) = others {
-                        state.look_out(&self.terrain, spec, unit.id, unit.position, &others);
+                        state.look_out(&self.terrain, &self.statics, spec, unit.id, unit.position, &others);
                     }
                     state.follow(spec);
                 }
@@ -328,7 +356,11 @@ impl World {
             let heading = wrap(state.heading + state.turn * STEP);
             state.drift -= state.drift * STEP / DRIFTING;
             let after = before + (along(heading) * state.speed + state.drift) * STEP;
-            if strands(&self.terrain, spec, *spec.draft + sunk, (before, state.heading), (after, heading)) {
+            let (old, new) = ((before, state.heading), (after, heading));
+            let mut touched = vec![];
+            let struck = old != new && strikes(&self.statics, spec, old, new, &mut touched);
+            crushed.extend(touched.into_iter().map(|t| (t, state.heading)));
+            if struck || strands(&self.terrain, spec, *spec.draft + sunk, old, new) {
                 let impact = (after - before).length() / STEP;
                 if impact > GENTLE && unit.destroyed.is_none() {
                     stranded.push((unit.id, unit.kind.def.health * (impact / GROUND_LIMIT).powi(2)));
@@ -343,6 +375,9 @@ impl World {
             unit.position.y = unit.kind.center.y - sunk;
             unit.velocity = (unit.position - before) / STEP;
             unit.attitude = DQuat::from_rotation_y(-state.heading) * DQuat::from_rotation_x(state.trim + trim) * DQuat::from_rotation_z(state.heel + heel);
+        }
+        for (thing, push) in crushed {
+            self.statics.raze(thing, Some(push));
         }
         for (id, damage) in stranded {
             self.hurt(id, damage, None);

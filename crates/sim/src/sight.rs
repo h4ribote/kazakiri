@@ -1,9 +1,10 @@
 //! Lines of sight between points near the ground.
 //!
-//! Many eyes look over the same land again and again. The heights on a grid are remembered, and only where a line comes close to them the exact height decides.
+//! Many eyes look over the same land again and again. The heights on a grid are remembered, and only where a line comes close to them the exact height decides. The plants are remembered in the same way.
 
-use glam::DVec3;
-use kazakiri_terrain::Terrain;
+use glam::{DVec2, DVec3};
+use kazakiri_terrain::noise::smooth;
+use kazakiri_terrain::{Foliage, Terrain};
 use std::collections::HashMap;
 
 /// Distance between two points of the grid.
@@ -16,8 +17,23 @@ const ROUGHNESS: f64 = 1.0;
 const STRIDE: f64 = 4.0;
 const STEEP: f64 = 2.0;
 
-/// Heights of a square with the points on all four edges. Points without a known height hold no number.
-type Tile = Box<[f32; (SIDE + 1) * (SIDE + 1)]>;
+/// Points of the grid between two places at which plants are remembered, and such places along the side of a tile.
+const SPARSE: usize = 2;
+const PLANTS: usize = SIDE / SPARSE;
+/// Shares of a line of sight that crowns take per metre between which a sparse wood becomes a closed one. Sparse plants hide as much as their crowns do.
+const CLOSING: [f64; 2] = [1.7e-3, 3e-3];
+/// What a closed wood takes per metre with its undergrowth, unless its crowns alone take more.
+const CLOSED: f64 = 0.05;
+/// Steps in which heights of plants, in metres, and shares that they take are remembered.
+const FINE: [f64; 2] = [10.0, 1e5];
+
+/// What is known about a square of land.
+struct Tile {
+    /// Heights of the points, with those on all four edges. Points without a known height hold no number.
+    heights: Box<[f32; (SIDE + 1) * (SIDE + 1)]>,
+    /// Height and share per metre of the plants, if they are known.
+    plants: Option<Box<[Option<[u16; 2]>; PLANTS * PLANTS]>>,
+}
 
 /// Heights that lines of sight have met.
 #[derive(Default)]
@@ -34,7 +50,7 @@ impl Relief {
         let i = match self.last {
             Some((last, i)) if last == square => i,
             _ => *self.index.entry(square).or_insert_with(|| {
-                self.tiles.push(Box::new([f32::NAN; (SIDE + 1) * (SIDE + 1)]));
+                self.tiles.push(Tile { heights: Box::new([f32::NAN; (SIDE + 1) * (SIDE + 1)]), plants: None });
                 self.tiles.len() - 1
             }),
         };
@@ -52,7 +68,7 @@ impl Relief {
         let tile = self.tile((i.div_euclid(side), k.div_euclid(side)));
         let corner = k.rem_euclid(side) as usize * (SIDE + 1) + i.rem_euclid(side) as usize;
         let mut point = |east: usize, south: usize| {
-            let height = &mut tile[corner + south * (SIDE + 1) + east];
+            let height = &mut tile.heights[corner + south * (SIDE + 1) + east];
             if height.is_nan() {
                 *height = terrain.ground((i + east as i32) as f64 * GRID, (k + south as i32) as f64 * GRID) as f32;
             }
@@ -60,6 +76,27 @@ impl Relief {
         };
         let mut row = |south: usize| point(0, south) * (1.0 - s) + point(1, south) * s;
         row(0) * (1.0 - t) + row(1) * t
+    }
+
+    /// Plants around a place, as they hide what is behind them.
+    fn plants(&mut self, terrain: &Terrain, p: DVec2) -> Foliage {
+        let side = PLANTS as i32;
+        let place = (p / (GRID * SPARSE as f64)).floor();
+        let (i, k) = (place.x as i32, place.y as i32);
+        let tile = self.tile((i.div_euclid(side), k.div_euclid(side)));
+        let known = &mut tile.plants.get_or_insert_with(|| Box::new([None; PLANTS * PLANTS]))[k.rem_euclid(side) as usize * PLANTS + i.rem_euclid(side) as usize];
+        let [top, loss] = *known.get_or_insert_with(|| {
+            let f = terrain.foliage((place + 0.5) * GRID * SPARSE as f64);
+            let closed = smooth((f.loss - CLOSING[0]) / (CLOSING[1] - CLOSING[0]));
+            let loss = f.loss + (CLOSED - f.loss).max(0.0) * closed;
+            [f.top * FINE[0], loss * FINE[1]].map(|v| v.round() as u16)
+        });
+        Foliage { top: top as f64 / FINE[0], loss: loss as f64 / FINE[1] }
+    }
+
+    /// Share from 0 to 1 of the sight between two points that plants leave over.
+    pub fn through_plants(&mut self, terrain: &Terrain, from: DVec3, to: DVec3) -> f64 {
+        terrain.sight_through_plants(from, to, |p| (self.height(terrain, p.x, p.y), self.plants(terrain, p)))
     }
 
     /// Depth below the ground at which the line between two points passes the first land that hides one from the other. The ground at both ends does not count.

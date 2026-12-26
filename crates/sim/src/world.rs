@@ -13,6 +13,7 @@ use crate::random::Random;
 use crate::rounds::Round;
 use crate::sensors::{Airwaves, Senses};
 use crate::ship::ShipState;
+use crate::statics::Statics;
 use crate::unit::{EquipmentState, MotionState, SideId, Unit, UnitId};
 use crate::vehicle::way::Ways;
 use crate::vehicle::VehicleState;
@@ -32,6 +33,7 @@ pub const TICK: f64 = STEP * STEPS_PER_TICK as f64;
 pub struct World {
     pub kinds: Kinds,
     pub terrain: Arc<Terrain>,
+    pub(crate) statics: Statics,
     /// Sorted by id.
     pub(crate) units: Vec<Unit>,
     pub(crate) rounds: Vec<Round>,
@@ -62,6 +64,7 @@ impl World {
         let terrain = Arc::new(Terrain::new(map, library).with_context(|| format!("map \"{}\"", mission.map))?);
         let mut world = World {
             kinds: kinds.clone(),
+            statics: Statics::new(terrain.clone(), library),
             terrain,
             units: vec![],
             rounds: vec![],
@@ -275,6 +278,7 @@ impl World {
             state.step(unit.kind.aircraft.as_ref().unwrap(), &self.terrain, &unit.controls);
             (unit.position, unit.velocity, unit.attitude) = (state.position, state.velocity, state.attitude);
         }
+        self.fly_into_things();
     }
 
     /// Seconds since the start of the mission.

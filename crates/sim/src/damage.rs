@@ -24,7 +24,7 @@ const LEAST_DAMAGE: f64 = 0.03;
 /// How steeply the damage falls when the penetration does not suffice.
 const RESISTANCE: i32 = 6;
 /// Share of the penetration of a warhead that explodes beside a unit.
-const BLAST_PENETRATION: f64 = 0.1;
+pub(crate) const BLAST_PENETRATION: f64 = 0.1;
 /// Largest gain of armor by a slanting hit.
 const SLANT: f64 = 1.5;
 
@@ -71,7 +71,7 @@ fn face(armor: &Armor, axis: usize, side: f64) -> f64 {
 }
 
 /// Share of the damage that gets through armor.
-fn passes(penetration: f64, armor: f64) -> f64 {
+pub(crate) fn passes(penetration: f64, armor: f64) -> f64 {
     if penetration >= armor { 1.0 } else { (penetration / armor).powi(RESISTANCE).max(LEAST_DAMAGE) }
 }
 
@@ -216,6 +216,9 @@ impl World {
             let t = if below(at(0.0)) { 0.0 } else { first(1.0, |t| below(at(t))) };
             consider(t, self.terrain.ground(at(t).x, at(t).z) < 0.0, None);
         }
+        if let Some(met) = self.statics.meet(at(0.0), missile.velocity * STEP, [0.0, 1.0]) {
+            consider(met.share, false, None);
+        }
         let reach = |target: &Unit| armed.filter(|(_, w)| target.class().sought(&w.against)).map_or(0.0, |(_, w)| *w.fuse);
         let sought = |u: &Unit| self.hostile(missile.side, u.side) || missile.prey() == Some(u.id);
         // Shells also break on neutral units and buildings, which no fuse looks for.
@@ -242,7 +245,7 @@ impl World {
         when.map(|(t, on_water, touched)| Impact { missile: missile.id, at: at(t), on_water, touched, warhead: armed.map(|(_, w)| w.clone()) })
     }
 
-    /// Damages everything around a point, as far as armor lets it. A unit that the warhead touches meets its full penetration.
+    /// Damages everything around a point, as far as armor and the things in between let it. A unit that the warhead touches meets its full penetration.
     pub(crate) fn explode(&mut self, warhead: &Warhead, at: DVec3, by: Option<UnitId>, on_water: bool, touched: Option<(UnitId, DVec3)>) {
         self.events.push(Event::Exploded { at, radius: *warhead.radius, on_water });
         let strength = |distance: f64| warhead.damage * (1.0 - distance / *warhead.radius).max(0.0);
@@ -250,7 +253,7 @@ impl World {
             let (armor, hull, local) = (&u.kind.def.armor, &u.kind.hull, u.local(at));
             match touched.filter(|(id, _)| *id == u.id) {
                 Some((_, way)) => passes(warhead.penetration, met(armor, hull, local, u.attitude.inverse() * way)),
-                None => passes(BLAST_PENETRATION * warhead.penetration, facing_blast(armor, hull, local)),
+                None => passes(BLAST_PENETRATION * warhead.penetration, facing_blast(armor, hull, local)) * self.statics.exposure(at, u.place(local.clamp(hull.low, hull.high)), None),
             }
         };
         let within = |u: &&Unit| u.position.distance(at) < *warhead.radius + u.kind.hull.reach();
@@ -260,6 +263,7 @@ impl World {
             self.hurt(id, damage * share, by);
             self.break_components(id, at, |distance| strength(distance) * share);
         }
+        self.blast_things(warhead, at);
     }
 
     /// Damages a unit by a round that meets it at a place on a way, both relative to the unit. Returns the share of the damage that its armor lets through.

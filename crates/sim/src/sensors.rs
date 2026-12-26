@@ -9,6 +9,7 @@ use crate::logic::{Signal, Source};
 use crate::picture::{Contact, ContactId, Estimate, Measurement, Threat, find, merge, merge_all};
 use crate::random::Random;
 use crate::sight::Relief;
+use crate::statics::{Met, Statics};
 use crate::unit::{SideId, Unit, UnitId};
 use crate::world::{STEPS_PER_TICK, TICK, World};
 use glam::{DQuat, DVec3};
@@ -16,6 +17,7 @@ use kazakiri_data::quantity::Angle;
 use kazakiri_data::unit::component::{Component, Datalink, Jammer, Optic, Radar, RadarRole};
 use kazakiri_data::unit::{Class, Motion};
 use kazakiri_terrain::Terrain;
+use kazakiri_terrain::layout::ThingId;
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::f64::consts::PI;
 use std::sync::Arc;
@@ -110,7 +112,11 @@ pub(crate) struct Airwaves {
 /// Line between two units that a radar or a datalink looks along.
 struct Sight {
     ends: (DVec3, DVec3),
+    /// No land lies between them, and no large building that a radar does not see through.
     clear: bool,
+    open: bool,
+    /// Number of `Statics::opened` at the last check.
+    opened: usize,
     /// Movement of both ends after which it is checked again.
     holds: f64,
     used: f64,
@@ -120,8 +126,11 @@ struct Sight {
 struct View {
     eye: DVec3,
     target: DVec3,
-    /// Share of the target above the land.
+    /// Share of the target that land, things of the map and plants leave open.
     share: f64,
+    /// Thing that hides a part of it, and the number of losses at the last look at whether it still stands.
+    behind: Option<ThingId>,
+    losses: usize,
     /// Movement of both ends after which it is checked again.
     holds: f64,
     used: f64,
@@ -311,50 +320,64 @@ fn over_land(a: DVec3, b: DVec3, terrain: &Terrain) -> Option<(DVec3, DVec3)> {
 }
 
 impl Airwaves {
-    /// Whether no land lies between two units. The answer is kept until both together have moved by a share of their distance.
-    fn clear(&mut self, terrain: &Terrain, a: (UnitId, DVec3), b: (UnitId, DVec3), now: f64) -> bool {
-        let Some((from, to)) = over_land(a.1, b.1, terrain) else { return true };
+    /// Whether no land lies between two units, and whether also no large building does. The answer is kept until both together have moved by a share of their distance.
+    fn line(&mut self, terrain: &Terrain, statics: &Statics, a: (UnitId, DVec3), b: (UnitId, DVec3), now: f64) -> (bool, bool) {
+        let land = over_land(a.1, b.1, terrain);
+        if land.is_none() && !statics.rises_to(a.1.y.min(b.1.y)) {
+            return (true, true);
+        }
         let key = (a.0.min(b.0), a.0.max(b.0));
         let (first, second) = if a.0 < b.0 { (a.1, b.1) } else { (b.1, a.1) };
         if let Some(s) = self.sights.get_mut(&key)
             && s.ends.0.distance(first) + s.ends.1.distance(second) < s.holds
+            && s.opened == statics.opened()
         {
             s.used = now;
-            return s.clear;
+            return (s.clear, s.open);
         }
-        let clear = !terrain.blocks(from, to);
+        let clear = !land.is_some_and(|(from, to)| terrain.blocks(from, to));
+        let open = clear && !statics.shadows(first, second);
         // Pairs that appear together are checked again at different times.
         let spread = 1.0 + (key.0.0 * 7 + key.1.0 * 13).rem_euclid(16) as f64 / 16.0;
         let holds = (LINK_SHIFT * first.distance(second)).max(1.0) * spread;
-        self.sights.insert(key, Sight { ends: (first, second), clear, holds, used: now });
-        clear
+        self.sights.insert(key, Sight { ends: (first, second), clear, open, opened: statics.opened(), holds, used: now });
+        (clear, open)
     }
 
-    /// Share of the front of a target that an optic sees over the land. The answer is kept until one of both has moved noticeably.
-    fn shown(&mut self, terrain: &Terrain, optic: &Antenna<Optic>, me: UnitId, target: &Body, now: f64) -> f64 {
+    /// Share of the front of a target that land, things of the map and plants leave to an optic. The answer is kept until one of both has moved noticeably, or until what hides the target has fallen.
+    fn shown(&mut self, terrain: &Terrain, statics: &Statics, optic: &Antenna<Optic>, me: UnitId, target: &Body, now: f64) -> f64 {
         let key = (me, optic.component, target.id);
-        let eye = optic.place;
-        let known = self.views.get_mut(&key);
-        if let Some(v) = known
+        let (eye, losses) = (optic.place, statics.losses().len());
+        if let Some(v) = self.views.get_mut(&key)
             && v.eye.distance(eye) + v.target.distance(target.position) < v.holds
+            && !v.behind.is_some_and(|thing| statics.changed(thing, v.losses))
         {
-            v.used = now;
+            (v.used, v.losses) = (now, losses);
             return v.share;
         }
         let (low, high) = (target.hull.low, target.hull.high);
-        let mut hidden = |share: f64| {
+        // Share of the sight to a height that is left, or how deep it lies behind land.
+        let mut behind = None;
+        let mut seen = |height: f64| -> Result<f64, f64> {
             let point = (low + high) / 2.0;
-            let point = target.position + target.into.inverse() * point.with_y(low.y + (high.y - low.y) * share);
-            over_land(eye, point, terrain).and_then(|(from, to)| self.relief.hides(terrain, from, to))
+            let point = target.position + target.into.inverse() * point.with_y(low.y + (high.y - low.y) * height);
+            let land = over_land(eye, point, terrain);
+            if let Some(depth) = land.and_then(|(from, to)| self.relief.hides(terrain, from, to)) {
+                return Err(depth);
+            }
+            if let Some(Met { thing, .. }) = statics.hides(eye, point) {
+                behind = Some(thing);
+                return Ok(0.0);
+            }
+            Ok(self.relief.through_plants(terrain, eye, point))
         };
-        let (share, depth) = match hidden(CREST) {
-            Some(depth) => (0.0, depth),
-            None if hidden(0.5).is_some() => (0.5, 0.0),
-            None => (1.0, 0.0),
+        let (share, depth) = match seen(CREST) {
+            Ok(top) => ((top + seen(0.5).unwrap_or(0.0)) / 2.0, 0.0),
+            Err(depth) => (0.0, depth),
         };
         // A target far below the crest needs some way to come into view.
         let holds = (SIGHT_SHIFT[0] * eye.distance(target.position)).max(SIGHT_SHIFT[1]).max(depth.min(SIGHT_SHIFT[2]));
-        self.views.insert(key, View { eye, target: target.position, share, holds, used: now });
+        self.views.insert(key, View { eye, target: target.position, share, behind, losses, holds, used: now });
         share
     }
 }
@@ -418,7 +441,7 @@ impl<'a> Scene<'a> {
     }
 
     /// Hostile jammers that a radar receives: direction, and noise relative to that of the receiver when the beam points at them.
-    fn noise(&self, radar: &Antenna<Radar>, air: &mut Airwaves, terrain: &Terrain, now: f64) -> Vec<(DVec3, f64)> {
+    fn noise(&self, radar: &Antenna<Radar>, air: &mut Airwaves, terrain: &Terrain, statics: &Statics, now: f64) -> Vec<(DVec3, f64)> {
         let me = &self.bodies[radar.body];
         let mut all = vec![];
         for j in &self.jammers {
@@ -429,7 +452,7 @@ impl<'a> Scene<'a> {
             let offset = j.place - radar.place;
             let distance = offset.length().max(1.0);
             let direction = offset / distance;
-            if angles(j.into * -direction).0.abs() <= *j.spec.azimuth && air.clear(terrain, (me.id, radar.place), (from.id, j.place), now) {
+            if angles(j.into * -direction).0.abs() <= *j.spec.azimuth && air.line(terrain, statics, (me.id, radar.place), (from.id, j.place), now).0 {
                 all.push((direction, (j.spec.range / distance).powi(2)));
             }
         }
@@ -483,7 +506,7 @@ impl<'a> Scene<'a> {
     }
 
     /// Everything that an optic sees now, up to the distance at which haze hides it.
-    fn watch(&self, optic: &Antenna<Optic>, visibility: f64, air: &mut Airwaves, terrain: &Terrain, random: &mut Random, now: f64) -> Vec<Sighting> {
+    fn watch(&self, optic: &Antenna<Optic>, visibility: f64, air: &mut Airwaves, terrain: &Terrain, statics: &Statics, random: &mut Random, now: f64) -> Vec<Sighting> {
         let me = &self.bodies[optic.body];
         let spec = optic.spec;
         let mut found = vec![];
@@ -501,7 +524,7 @@ impl<'a> Scene<'a> {
             // The area that is seen has to grow with the square of the distance.
             let needed = (RECOGNIZED * distance / *spec.range).powi(2);
             let area = target.hull.shadow(target.into * direction);
-            if area < needed || !above_horizon(optic.place, target.top.max(target.position)) || area * air.shown(terrain, optic, me.id, target, now) < needed {
+            if area < needed || !above_horizon(optic.place, target.top.max(target.position)) || area * air.shown(terrain, statics, optic, me.id, target, now) < needed {
                 continue;
             }
             let (right, up) = direction.any_orthonormal_pair();
@@ -662,7 +685,7 @@ impl World {
         let i = self.units.binary_search_by_key(&me.id, |u| u.id).unwrap();
         let period = *optic.spec.period;
         if me.side.is_some() && self.begins(i, optic.component, period, true, now) {
-            let found = scene.watch(optic, self.visibility, &mut self.airwaves, &self.terrain, &mut self.random, now);
+            let found = scene.watch(optic, self.visibility, &mut self.airwaves, &self.terrain, &self.statics, &mut self.random, now);
             self.report(scene, me, i, period, found, now);
         }
     }
@@ -673,10 +696,10 @@ impl World {
         if !self.begins(i, radar.component, *radar.spec.period, scene.radars.len() > CROWD, now) {
             return;
         }
-        let noise = scene.noise(radar, &mut self.airwaves, &self.terrain, now);
+        let noise = scene.noise(radar, &mut self.airwaves, &self.terrain, &self.statics, now);
         let mut echoes = scene.look(radar, &noise);
         let reports = radar.spec.role != RadarRole::Seeker && me.side.is_some();
-        let mut open = |e: &Echo| self.airwaves.clear(&self.terrain, (me.id, radar.place), (scene.bodies[e.body].id, scene.bodies[e.body].top), now);
+        let mut open = |e: &Echo| self.airwaves.line(&self.terrain, &self.statics, (me.id, radar.place), (scene.bodies[e.body].id, scene.bodies[e.body].top), now).1;
         if reports {
             echoes.retain(&mut open);
         }
@@ -808,7 +831,7 @@ impl World {
                 let sender = &scene.links[i];
                 let range = link.spec.range.min(*sender.spec.range);
                 let connected = nets[i] == *net && sender.place.distance_squared(link.place) <= range * range;
-                connected && above_horizon(sender.place, link.place) && self.airwaves.clear(&self.terrain, (from, sender.place), (to.id, link.place), now)
+                connected && above_horizon(sender.place, link.place) && self.airwaves.line(&self.terrain, &self.statics, (from, sender.place), (to.id, link.place), now).0
             };
             let receiver = self.units.binary_search_by_key(&to.id, |u| u.id).unwrap();
             if let Some(target) = self.units[receiver].quarry() {
@@ -895,7 +918,7 @@ impl World {
                         continue;
                     }
                     let direction = offset.normalize_or(DVec3::Y);
-                    if covers(radar.spec, radar.into * -direction) && self.airwaves.clear(&self.terrain, (unit.id, place), (from.id, radar.place), now) {
+                    if covers(radar.spec, radar.into * -direction) && self.airwaves.line(&self.terrain, &self.statics, (unit.id, place), (from.id, radar.place), now).0 {
                         unit.senses.threats.push(Threat { direction, role: radar.spec.role, band: radar.spec.band.clone(), strength });
                     }
                 }

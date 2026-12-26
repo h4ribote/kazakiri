@@ -41,6 +41,7 @@ range = "80km"
 [components.warhead]
 type = "warhead"
 damage = 400
+penetration = 150
 radius = "35m"
 fuse = "6m"
 against = ["ship"]

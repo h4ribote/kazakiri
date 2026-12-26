@@ -5,6 +5,7 @@ use crate::picture::ContactId;
 use crate::unit::{SideId, UnitId};
 use glam::DVec3;
 use kazakiri_data::Text;
+use kazakiri_terrain::layout::ThingId;
 
 /// Order of a human or a program to one unit.
 #[derive(Clone, Debug)]
@@ -90,6 +91,8 @@ pub enum Event {
 pub enum Struck {
     /// A unit, whose armor has let a share of the damage through.
     Unit { unit: UnitId, share: f64 },
+    /// A thing of the map, in the same way.
+    Thing { thing: ThingId, share: f64 },
     Land,
     Water,
     /// Nothing until it destroyed itself.

@@ -93,6 +93,13 @@ impl Effects {
                 self.dust(at, along, k, detailed);
                 self.glance(at, along.with_y(along.y.abs()), DVec3::ZERO, k, along.y.abs());
             }
+            Struck::Thing { share, .. } => {
+                self.dust(at, along, k, detailed);
+                if share < THROUGH {
+                    let onward = along + scatter(&mut self.random) * 0.8;
+                    self.glance(at, onward, DVec3::ZERO, k, 0.0);
+                }
+            }
             Struck::Air if caliber > BURSTING => {
                 self.gunfire.push(Puff { at, life: 0.07, radius: [0.25 * k as f32, 0.55 * k as f32], tint: [HOT, FIRE.faded(0.0)], ..default() });
                 self.gunfire.push(Puff { at, velocity: WIND, life: 1.6, radius: [0.25 * k as f32, 0.8 * k as f32], tint: [Tint::new(0.16, 0.16, 0.16, 0.5), Tint::new(0.4, 0.4, 0.4, 0.0)], ..default() });

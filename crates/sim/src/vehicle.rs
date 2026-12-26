@@ -2,6 +2,7 @@
 
 pub(crate) mod block;
 pub(crate) mod driver;
+pub(crate) mod lane;
 pub(crate) mod way;
 
 use crate::air::GRAVITY;
@@ -12,8 +13,11 @@ use crate::unit::{MotionState, Unit, UnitId};
 use crate::world::{STEPS_PER_TICK, TICK, World};
 use block::{Block, ahead, flat, right_of};
 use glam::{DMat3, DQuat, DVec2, DVec3};
+use kazakiri_data::Prop;
+use kazakiri_data::prop::Obstacle;
 use kazakiri_data::unit::Motion;
 use kazakiri_data::unit::motion::{Steering, Vehicle};
+use kazakiri_terrain::layout::ThingId;
 use kazakiri_terrain::{Terrain, Tree};
 use std::f64::consts::PI;
 
@@ -46,6 +50,10 @@ const JOLT: f64 = 10.0;
 /// Speed from which vehicles on tracks and on wheels run trees over, and the speed that they lose for every metre of its height.
 const TRACKS_FELL: (f64, f64) = (0.5, 0.03);
 const WHEELS_FELL: (f64, f64) = (2.0, 0.25);
+/// The same for things of the map that fall, with the loss for every point of their health, and the most health that a vehicle on wheels runs over.
+const TRACKS_BREAK: (f64, f64) = (0.5, 0.03);
+const WHEELS_BREAK: (f64, f64) = (2.0, 0.3);
+const WHEELS_HEAVIEST: f64 = 10.0;
 /// Half of the width of a trunk.
 const TRUNK: f64 = 0.15;
 /// Passes over all touched boxes within a step.
@@ -224,8 +232,25 @@ pub struct VehicleState {
     poise: Option<Poise>,
     /// Units that the vehicle can touch until the next search.
     near: Vec<UnitId>,
-    /// Trees around the place at which they were looked for.
-    trees: Option<(DVec2, Vec<Tree>)>,
+    /// What lies around the place at which it was looked for.
+    around: Option<Around>,
+}
+
+/// What a vehicle can meet within a tick, besides units.
+#[derive(Clone, Debug)]
+struct Around {
+    at: DVec2,
+    trees: Vec<Tree>,
+    things: Vec<ThingId>,
+    /// Resistance of the road, field or other surface under the vehicle, or nothing on natural ground.
+    surface: Option<f64>,
+}
+
+/// What a vehicle has run over within a step.
+#[derive(Default)]
+struct Fallen {
+    trees: Vec<Tree>,
+    things: Vec<ThingId>,
 }
 
 /// What acts on the speed of a vehicle besides its engine and its brakes.
@@ -317,6 +342,16 @@ fn felling(steering: Steering, speed: f64, tree: &Tree) -> Option<f64> {
     (speed.abs() > least.max(loss)).then_some(loss)
 }
 
+/// Speed that a vehicle loses when it runs a thing of the map over, or `None` if the thing stops it.
+fn breaking(steering: Steering, speed: f64, prop: &Prop) -> Option<f64> {
+    let ((least, loss), heaviest) = match steering {
+        Steering::Pivot(_) => (TRACKS_BREAK, f64::INFINITY),
+        Steering::Radius(_) => (WHEELS_BREAK, WHEELS_HEAVIEST),
+    };
+    let loss = loss * prop.health;
+    (prop.vehicles == Obstacle::Falls && prop.health <= heaviest && speed.abs() > least.max(loss)).then_some(loss)
+}
+
 /// Trunk of a standing tree.
 fn trunk(tree: &Tree) -> Block {
     Block { center: flat(tree.foot), ahead: DVec2::NEG_Y, half: DVec2::splat(TRUNK), height: [tree.foot.y, tree.foot.y + tree.height] }
@@ -350,12 +385,12 @@ pub fn slope(terrain: &Terrain, length: f64, x: f64, z: f64) -> f64 {
     rise(half, 0.0).hypot(rise(0.0, half)).atan()
 }
 
-/// Resistance of the ground relative to firm ground.
-fn going(terrain: &Terrain, steering: Steering, footing: &Footing) -> f64 {
+/// Resistance of the ground relative to firm ground, given that of the surface on it if there is one.
+fn going(terrain: &Terrain, steering: Steering, footing: &Footing, surface: Option<f64>) -> f64 {
     if terrain.strips.iter().any(|s| s.outside(footing.at.x, footing.at.y) == 0.0) {
         return 1.0;
     }
-    let wheels = if footing.height < SAND { SOFT } else { NATURAL };
+    let wheels = surface.unwrap_or(if footing.height < SAND { SOFT } else { NATURAL });
     if matches!(steering, Steering::Pivot(_)) { (1.0 + wheels) / 2.0 } else { wheels }
 }
 
@@ -368,16 +403,17 @@ impl World {
         for i in 0..self.units.len() {
             let MotionState::Vehicle(state) = &mut self.units[i].motion else { continue };
             let mut state = std::mem::take(state);
-            let mut felled = vec![];
-            let (position, velocity, attitude) = self.move_vehicle(&self.units[i], &mut state, &mut felled);
+            let mut fallen = Fallen::default();
+            let (position, velocity, attitude) = self.move_vehicle(&self.units[i], &mut state, &mut fallen);
             let way = if state.speed < 0.0 { wrap(state.heading + PI) } else { state.heading };
-            felled.into_iter().for_each(|tree| _ = self.felled.fell(tree, way));
+            fallen.trees.into_iter().for_each(|tree| _ = self.felled.fell(tree, way));
+            fallen.things.into_iter().for_each(|thing| self.statics.raze(thing, Some(way)));
             let unit = &mut self.units[i];
             (unit.position, unit.velocity, unit.attitude, unit.motion) = (position, velocity, attitude, MotionState::Vehicle(state));
         }
     }
 
-    /// Lists for every vehicle the units and the trees that it can touch within a tick.
+    /// Lists for every vehicle the units, the trees and the things of the map that it can touch within a tick, and looks at the surface under it.
     fn look_around(&mut self) {
         if !self.units.iter().any(|u| matches!(u.motion, MotionState::Vehicle(_))) {
             return;
@@ -393,14 +429,16 @@ impl World {
             let nearby = blocks[first..].iter().take_while(|b| b.1.x <= at.x + room + widest);
             state.near.clear();
             state.near.extend(nearby.filter(|(id, center, reach)| *id != unit.id && center.distance_squared(at) < (room + reach).powi(2)).map(|b| b.0));
-            if state.trees.as_ref().is_none_or(|(place, _)| *place != at) {
-                state.trees = Some((at, self.terrain.trees_near(at.x, at.y, room).collect()));
+            if state.around.as_ref().is_none_or(|a| a.at != at) {
+                let layout = self.terrain.layout();
+                let surface = layout.surface_at(at).map(|s| layout.surfaces[s].value.resistance);
+                state.around = Some(Around { at, trees: self.terrain.trees_near(at.x, at.y, room).collect(), things: self.statics.near(at, room), surface });
             }
         }
     }
 
-    /// Moves one vehicle and returns its new position, velocity and attitude. Trees that it runs over are added to the list.
-    fn move_vehicle(&self, unit: &Unit, state: &mut VehicleState, felled: &mut Vec<Tree>) -> (DVec3, DVec3, DQuat) {
+    /// Moves one vehicle and returns its new position, velocity and attitude. What it runs over is added to the lists.
+    fn move_vehicle(&self, unit: &Unit, state: &mut VehicleState, fallen: &mut Fallen) -> (DVec3, DVec3, DQuat) {
         let kind = &unit.kind;
         let (Motion::Vehicle(spec), Some(train)) = (&kind.def.motion, &kind.drivetrain) else { return (unit.position, unit.velocity, unit.attitude) };
         let (at, start) = (flat(unit.position), state.heading);
@@ -416,7 +454,8 @@ impl World {
         let turning = state.turn(train, spec.steering, if held || !unit.alive() { 0.0 } else { drive.turn.clamp(-1.0, 1.0) });
         let throttle = drive.throttle.clamp(-1.0, 1.0);
         let wish = unit.alive().then_some(throttle * if throttle < 0.0 { *spec.reverse_speed } else { *spec.max_speed });
-        state.roll(train, wish, drive.brake && unit.alive(), &Ground { going: going(&self.terrain, spec.steering, &old), fall: old.fall(old.slope), turning });
+        let surface = state.around.as_ref().and_then(|a| a.surface);
+        state.roll(train, wish, drive.brake && unit.alive(), &Ground { going: going(&self.terrain, spec.steering, &old, surface), fall: old.fall(old.slope), turning });
         let acceleration = ((state.speed - before) / STEP).clamp(-JOLT, JOLT);
         state.drift = slowed(state.drift + old.fall(old.bank) * STEP, train.brakes * STEP);
 
@@ -425,9 +464,10 @@ impl World {
         let step = (nose * state.speed * level(old.slope) + right_of(nose) * state.drift * level(old.bank)) * STEP;
         let mut place = at + step;
         state.heading = wrap(start + turning * STEP);
-        let trees = state.trees.take();
-        let standing = || trees.iter().flat_map(|(_, trees)| trees).filter(|t| self.felled.get(t.id).is_none());
-        if (place != at || state.heading != start) && (!state.near.is_empty() || standing().next().is_some()) {
+        let around = state.around.take();
+        let standing = || around.iter().flat_map(|a| &a.trees).filter(|t| self.felled.get(t.id).is_none());
+        let things = || around.iter().flat_map(|a| &a.things).filter_map(|t| Some((*t, self.statics.prop(*t).filter(|p| p.vehicles != Obstacle::Yields)?)));
+        if (place != at || state.heading != start) && (!state.near.is_empty() || standing().next().is_some() || things().next().is_some()) {
             let mut blocks: Vec<Block> = state.near.iter().filter_map(|id| Block::of(self.get(*id)?)).collect();
             let mut body = Block::new(&kind.hull, DVec3::new(place.x, from.y, place.y), state.heading);
             for tree in standing() {
@@ -435,11 +475,23 @@ impl World {
                 match felling(spec.steering, state.speed, tree) {
                     Some(loss) => {
                         state.speed = slowed(state.speed, loss);
-                        felled.push(*tree);
+                        fallen.trees.push(*tree);
                     }
                     // A tree between the wheels of a vehicle that appears there gives way at once.
-                    None if touch.depth > 4.0 * TRUNK => felled.push(*tree),
+                    None if touch.depth > 4.0 * TRUNK => fallen.trees.push(*tree),
                     None => blocks.push(trunk(tree)),
+                }
+            }
+            for (thing, prop) in things() {
+                if !self.statics.obstacles(thing).any(|b| body.touch(b).is_some()) {
+                    continue;
+                }
+                match breaking(spec.steering, state.speed, prop) {
+                    Some(loss) => {
+                        state.speed = slowed(state.speed, loss);
+                        fallen.things.push(thing);
+                    }
+                    None => blocks.extend(self.statics.obstacles(thing)),
                 }
             }
             let moved = step.length() + turning.abs() * STEP * body.reach();
@@ -451,7 +503,7 @@ impl World {
                 (place, state.heading, state.speed, state.drift) = (at, start, 0.0, 0.0);
             }
         }
-        state.trees = trees;
+        state.around = around;
 
         let mut footing = old;
         if place != at || state.heading != start {

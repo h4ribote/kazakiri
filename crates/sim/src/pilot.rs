@@ -6,6 +6,7 @@ use crate::evasion::Alarm;
 use crate::flight::{Controls, State};
 use crate::picture::{Contact, ContactId, Threat};
 use crate::ship::{heading, wrap};
+use crate::statics::Statics;
 use crate::unit::{MotionState, Unit, UnitId};
 use crate::vehicle::driver::Driver;
 use crate::weapons::suits;
@@ -27,6 +28,8 @@ const PEEK: f64 = 300.0;
 /// Distance to the ground that is kept on a route and in low flight.
 const ROUTE_CLEARANCE: f64 = 150.0;
 const LOW_CLEARANCE: f64 = 45.0;
+/// Distance that is kept to the tops of houses, chimneys and masts.
+const ROOF_CLEARANCE: f64 = 25.0;
 /// Slopes of descents on a route and in a hurry.
 const DIVE: f64 = 0.2;
 const STEEP_DIVE: f64 = 0.6;
@@ -125,15 +128,15 @@ struct Decision {
     jam: bool,
 }
 
-/// Slope that leads over the terrain along a direction, or a very steep descent when nothing is in the way.
-fn slope_over(terrain: &Terrain, from: DVec3, direction: DVec3, speed: f64, clearance: f64) -> f64 {
+/// Slope that leads over the terrain and the things on it along a direction, or a very steep descent when nothing is in the way.
+fn slope_over(terrain: &Terrain, statics: &Statics, from: DVec3, direction: DVec3, speed: f64, clearance: f64) -> f64 {
     /// Short enough to notice the tops of narrow ridges.
     const STRIDE: f64 = 40.0;
     let steps = (speed * 32.0 / STRIDE) as usize;
     (1..=steps).fold(-1.0f64, |slope, i| {
         let way = i as f64 * STRIDE;
         let p = from + direction * way;
-        let rise = terrain.surface(p.x, p.z) + clearance - from.y;
+        let rise = (terrain.surface(p.x, p.z) + clearance).max(statics.roof(p.x, p.z) + ROOF_CLEARANCE) - from.y;
         // Lower ground matters only when it is near, because there is time to level off above the rest.
         if rise < 0.0 && way > speed * 4.0 { slope } else { slope.max(rise / way.max(speed * 2.5)) }
     })
@@ -150,12 +153,12 @@ fn lever(craft: &Aircraft, state: &State, acceleration: f64) -> f64 {
 }
 
 /// Sets the autopilot for a leg while keeping clear of the ground.
-fn navigate(craft: &Aircraft, state: &State, terrain: &Terrain, leg: &Leg, controls: &mut Controls) {
+fn navigate(craft: &Aircraft, state: &State, terrain: &Terrain, statics: &Statics, leg: &Leg, controls: &mut Controls) {
     let v = state.velocity.length().max(50.0);
     let path = state.velocity.with_y(0.0).normalize_or(leg.direction);
     // Turns sweep over the ground between the present and the wanted direction.
     let middle = (path + leg.direction).normalize_or(path);
-    let over = [path, middle, leg.direction].iter().map(|d| slope_over(terrain, state.position, *d, v, leg.clearance)).fold(-1.0, f64::max);
+    let over = [path, middle, leg.direction].iter().map(|d| slope_over(terrain, statics, state.position, *d, v, leg.clearance)).fold(-1.0, f64::max);
     // Lost altitude is regained more quickly than excess is given up.
     let rise = leg.altitude - state.position.y;
     let slope = (rise / (v * if rise > 0.0 { 1.2 } else { 3.5 })).clamp(-leg.dive, 0.25).max(over).min(0.7);
@@ -303,7 +306,7 @@ impl World {
             }
             Phase::Follow | Phase::Takeoff { .. } => self.follow_route(unit, orders),
         };
-        navigate(craft, state, &self.terrain, &leg, &mut d.controls);
+        navigate(craft, state, &self.terrain, &self.statics, &leg, &mut d.controls);
         d
     }
 
