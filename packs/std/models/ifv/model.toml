@@ -1,0 +1,31 @@
+# The other tracked vehicles on this chassis extend this definition.
+file = "ifv.glb"
+
+[mounts]
+# The commander looks over his cupola and the gunner through the sight on the left of the turret.
+eye = { at = [0.42, 2.92, 3.62], part = "turret" }
+sight = { at = [-0.44, 2.54, 2.86], part = "turret" }
+gun = { at = [0.0, 2.16, 0.04], part = "gun" }
+# Middle of a missile in each of the two tubes.
+lance_l = { at = [-1.42, 2.22, 3.05], part = "launcher" }
+lance_r = { at = [-1.195, 2.22, 3.05], part = "launcher" }
+exhaust = { at = [1.58, 1.62, 2.35], direction = [1.0, 0.2, 0.0] }
+
+[animations]
+# The component "gun" turns the turret; a component "lance" raises the box with the missiles.
+turret = { parts = ["turret"], input = "gun.azimuth", to = ["0rad", "-1rad"] }
+gun = { parts = ["gun"], input = "gun.elevation", to = ["0rad", "1rad"] }
+launcher = { parts = ["launcher"], input = "lance.elevation", to = ["0rad", "1rad"] }
+# Angles after one metre of travel; the sprockets turn by one of their ten teeth for each link.
+road_l = { parts = ["road_0_l", "road_1_l", "road_2_l", "road_3_l", "road_4_l", "road_5_l"], input = "travel_l", to = ["0rad", "-3.333rad"] }
+road_r = { parts = ["road_0_r", "road_1_r", "road_2_r", "road_3_r", "road_4_r", "road_5_r"], input = "travel_r", to = ["0rad", "-3.333rad"] }
+idler_l = { parts = ["idler_l"], input = "travel_l", to = ["0rad", "-3.922rad"] }
+idler_r = { parts = ["idler_r"], input = "travel_r", to = ["0rad", "-3.922rad"] }
+roller_l = { parts = ["front.roller_l", "middle.roller_l", "rear.roller_l"], input = "travel_l", to = ["0rad", "-12.5rad"] }
+roller_r = { parts = ["front.roller_r", "middle.roller_r", "rear.roller_r"], input = "travel_r", to = ["0rad", "-12.5rad"] }
+sprocket_l = { parts = ["sprocket_l"], input = "travel_l", from = [0, 0.1797], to = ["0deg", "-36deg"] }
+sprocket_r = { parts = ["sprocket_r"], input = "travel_r", from = [0, 0.1797], to = ["0deg", "-36deg"] }
+
+[cycles]
+track_l = { parts = ["track_0_l", "track_1_l", "track_2_l", "track_3_l"], input = "travel_l", length = "0.1797m" }
+track_r = { parts = ["track_0_r", "track_1_r", "track_2_r", "track_3_r"], input = "travel_r", length = "0.1797m" }

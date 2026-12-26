@@ -1,0 +1,13 @@
+extends = "std:ifv"
+file = "red_ifv.glb"
+
+[mounts]
+eye = { at = [0.34, 2.8, 3.52] }
+sight = { at = [-0.39, 2.44, 2.84] }
+gun = { at = [0.0, 2.16, -0.32] }
+# One tube on each shoulder of the turret.
+lance_l = { at = [-1.07, 2.45, 3.3], part = "launcher_l" }
+lance_r = { at = [1.07, 2.45, 3.3], part = "launcher_r" }
+
+[animations]
+launcher = { parts = ["launcher_l", "launcher_r"] }

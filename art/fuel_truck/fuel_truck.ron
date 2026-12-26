@@ -1,0 +1,59 @@
+// Truck with a tank for fuel, a walkway on top and a cabinet with pump and hoses at the rear.
+(
+    name: "fuel_truck",
+    extends: "truck",
+    palette: {"tank": (96, 99, 68), "hose": (40, 40, 38), "gauge": (206, 208, 190)},
+    prefabs: {
+        "body": [
+            Loft(name: "tank", color: "tank", sides: 16, smooth: 40.0, sections: [
+                (z: 3.46, y: 1.98, w: 0.7, t: 0.45, b: 0.45, e: 2.6), (z: 3.54, y: 1.98, w: 1.06, t: 0.68, b: 0.68, e: 2.6), (z: 3.62, y: 1.98, w: 1.14, t: 0.74, b: 0.74, e: 2.6),
+                (z: 6.4, y: 1.98, w: 1.14, t: 0.74, b: 0.74, e: 2.6), (z: 6.48, y: 1.98, w: 1.06, t: 0.68, b: 0.68, e: 2.6), (z: 6.54, y: 1.98, w: 0.7, t: 0.45, b: 0.45, e: 2.6),
+            ]),
+            Group(offset: (0.0, 0.0, 4.2), repeat: (3, (0.0, 0.0, 0.82)), parts: [
+                Loft(name: "tank_band", color: "olive2", sides: 16, smooth: 40.0, sections: [(z: -0.03, y: 1.98, w: 1.16, t: 0.76, b: 0.76, e: 2.6), (z: 0.03, y: 1.98, w: 1.16, t: 0.76, b: 0.76, e: 2.6)]),
+                Hull(name: "saddle", color: "frame", sym: true, points: [(0.9, 1.5, -0.06), (0.9, 1.5, 0.06), (0.5, 1.08, -0.06), (0.5, 1.08, 0.06), (0.7, 1.3, 0.06), (0.7, 1.3, -0.06)]),
+            ]),
+            // Walkway with the filling hatches.
+            Block(name: "walkway", color: "steel", at: (0.0, 2.75, 5.0), size: (0.86, 0.04, 2.8)),
+            Rail(name: "walkway_rail", color: "olive2", mirror: true, path: [(0.43, 2.76, 3.62), (0.43, 2.76, 6.4)], up: (0.0, 0.14, 0.0), rails: [1.0], spacing: 0.7, r: (0.012, 0.014), sides: 4),
+            Group(offset: (0.0, 2.72, 4.2), repeat: (2, (0.0, 0.0, 1.6)), parts: [
+                Tube(name: "hatch_neck", color: "olive2", sides: 10, from: (0.0, 0.0, 0.0), to: (0.0, 0.14, 0.0), r: (0.27, 0.27)),
+                Tube(name: "hatch_lid", color: "tank", sides: 10, from: (0.0, 0.14, 0.0), to: (0.0, 0.18, 0.0), r: (0.3, 0.26)),
+                Block(name: "hatch_clamp", color: "steel", at: (0.0, 0.14, -0.29), size: (0.08, 0.08, 0.06)),
+            ]),
+            // Side trays with hose tubes and boxes.
+            Tube(name: "hose_tube", color: "olive2", ends: "dark", mirror: true, sides: 9, smooth: 45.0, from: (1.08, 1.27, 3.7), to: (1.08, 1.27, 6.4), r: (0.12, 0.12)),
+            Group(offset: (0.94, 1.27, 4.2), repeat: (3, (0.0, 0.0, 0.82)), mirror: true, parts: [Block(name: "hose_arm", color: "frame", at: (0.0, 0.0, 0.0), size: (0.4, 0.05, 0.06))]),
+            // Pump cabinet; its rear shows the reel, the valves and the gauges.
+            Block(name: "cabinet", color: "olive", at: (0.0, 1.78, 6.86), size: (2.2, 1.14, 0.64), top: (0.98, 0.96)),
+            Block(name: "cabinet_roof", color: "olive2", at: (0.0, 2.36, 6.86), size: (2.26, 0.04, 0.7)),
+            Block(name: "cabinet_foot", color: "frame", at: (0.0, 1.15, 6.86), size: (1.6, 0.16, 0.56)),
+            Block(name: "recess", color: "dark", at: (0.0, 1.76, 7.175), size: (1.9, 0.94, 0.03)),
+            Group(offset: (-0.42, 1.7, 7.2), rot: (0.0, 90.0, 0.0), parts: [
+                Tube(name: "reel", color: "hose", sides: 12, from: (0.0, 0.0, -0.22), to: (0.0, 0.0, 0.22), r: (0.26, 0.26)),
+                Tube(name: "reel_flange", color: "olive2", sides: 12, from: (0.0, 0.0, -0.25), to: (0.0, 0.0, -0.21), r: (0.32, 0.32)),
+                Tube(name: "reel_flange", color: "olive2", sides: 12, from: (0.0, 0.0, 0.21), to: (0.0, 0.0, 0.25), r: (0.32, 0.32)),
+            ]),
+            Block(name: "gauge_panel", color: "olive2", at: (0.5, 2.0, 7.2), size: (0.66, 0.34, 0.04)),
+            Group(offset: (0.3, 2.02, 7.215), repeat: (3, (0.2, 0.0, 0.0)), parts: [Tube(name: "gauge", color: "steel", ends: "gauge", sides: 8, from: (0.0, 0.0, 0.0), to: (0.0, 0.0, 0.025), r: (0.07, 0.065))]),
+            Group(offset: (0.3, 1.52, 7.17), repeat: (2, (0.42, 0.0, 0.0)), parts: [
+                Tube(name: "valve", color: "steel", ends: "dark", sides: 8, from: (0.0, 0.0, 0.0), to: (0.0, 0.0, 0.13), r: (0.085, 0.085)),
+                Tube(name: "valve_wheel", color: "red", sides: 8, from: (0.0, 0.14, 0.06), to: (0.0, 0.17, 0.06), r: (0.08, 0.08)),
+                Tube(name: "valve_stem", color: "steel", sides: 4, from: (0.0, 0.04, 0.06), to: (0.0, 0.16, 0.06), r: (0.014, 0.014)),
+            ]),
+            // Ladder on the left side of the cabinet and fire extinguishers on both sides.
+            Rail(name: "ladder", color: "steel", path: [(-1.12, 1.2, 6.68), (-1.12, 2.5, 6.68), (-0.62, 2.76, 6.68)], up: (0.0, 0.0, 0.34), rails: [0.0, 1.0], spacing: 0.3, r: (0.014, 0.018), sides: 4),
+            Tube(name: "extinguisher", color: "red", mirror: true, sides: 8, smooth: 50.0, from: (0.72, 1.18, 3.34), to: (0.72, 1.62, 3.34), r: (0.075, 0.075)),
+            Block(name: "extinguisher_foot", color: "frame", mirror: true, at: (0.7, 1.12, 3.34), size: (0.62, 0.12, 0.18)),
+        ],
+        // The spare wheel hangs lower and leaves room for the tank.
+        "spare": [
+            Group(name: "spare", offset: (0.0, 1.66, 3.3), rot: (0.0, 90.0, 0.0), use: "wheel"),
+            Block(name: "spare_rack", color: "frame", at: (0.0, 1.12, 3.3), size: (0.5, 0.16, 0.2)),
+        ],
+    },
+    views: [
+        (name: "pump", eye: (-1.9, 2.6, 10.2), at: (0.0, 1.8, 7.0), fov: 34.0),
+        (name: "top", eye: (4.2, 5.2, 2.2), at: (0.0, 2.2, 5.2), fov: 38.0),
+    ],
+)

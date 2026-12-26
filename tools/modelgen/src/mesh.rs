@@ -45,6 +45,8 @@ pub struct Node {
     pub hinge: Option<Hinge>,
     /// Starts a body that the game can hide or release.
     pub separate: bool,
+    /// Shows another node at a later point of its movement, so that pictures and checks leave it out.
+    pub alternate: bool,
     pub children: Vec<Node>,
     /// Outlines of lifting surfaces between two stations, as leading and trailing edge corners in ring order.
     pub planform: Vec<[Vec3; 4]>,
@@ -253,7 +255,7 @@ impl Node {
     pub fn merged(name: &str, nodes: &[Node]) -> Node {
         fn gather(n: &Node, into: &mut Node) {
             if n.is_body() {
-                let mut body = Node { name: n.name.clone(), hinge: n.hinge.clone(), separate: n.separate, tris: n.tris.clone(), ..Default::default() };
+                let mut body = Node { name: n.name.clone(), hinge: n.hinge.clone(), separate: n.separate, alternate: n.alternate, tris: n.tris.clone(), ..Default::default() };
                 n.children.iter().for_each(|c| gather(c, &mut body));
                 into.children.push(body);
             } else {
@@ -301,6 +303,9 @@ impl Node {
 
     /// Triangles with every hinge turned by the angle in degrees that is given for its name.
     pub fn posed(&self, angle: &dyn Fn(&str, &Hinge) -> f32, parent: Mat4, out: &mut Vec<Tri>) {
+        if self.alternate {
+            return;
+        }
         let mut m = parent;
         if let Some(h) = &self.hinge {
             let q = Quat::from_axis_angle(h.axis, angle(&self.name, h).to_radians());

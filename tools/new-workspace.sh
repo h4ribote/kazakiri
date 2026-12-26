@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Creates work/<task> with its own copy of the model compiler, so that agents working in parallel never share files.
-# Definitions of the named models of art/ are copied to work/<task>/out for rework.
+# Definitions of the named models of art/, and those that they extend, are copied to work/<task>/out for rework.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -17,11 +17,19 @@ if [[ ! "$task" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
 fi
 sources=("$root/tools/modelgen/models/example.ron")
 for model in "$@"; do
-  if [[ ! -f "$root/art/$model/$model.ron" ]]; then
-    echo "error: art/ has no model with this name: $model" >&2
-    exit 2
-  fi
-  sources+=("$root/art/$model/$model.ron")
+  # A variant needs the definition that it extends as well.
+  while [[ -n "$model" ]]; do
+    source="$root/art/$model/$model.ron"
+    if [[ ! -f "$source" ]]; then
+      echo "error: art/ has no model with this name: $model" >&2
+      exit 2
+    fi
+    if [[ " ${sources[*]} " == *" $source "* ]]; then
+      break
+    fi
+    sources+=("$source")
+    model="$(sed -n 's/^ *extends: *"\([^"]*\)".*/\1/p' "$source")"
+  done
 done
 
 target="$root/work/$task"

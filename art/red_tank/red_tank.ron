@@ -1,0 +1,320 @@
+// Fictional low main battle tank with a rounded cast turret far forward, a long gun, reactive armor tiles and fuel drums on the rear.
+(
+    name: "red_tank",
+    palette: {
+        "green": (70, 77, 53), "tile": (80, 86, 61), "cast": (65, 71, 49), "low": (72, 67, 52), "wheel": (76, 81, 57),
+        "rubber": (43, 42, 40), "track": (78, 70, 62), "pin": (100, 91, 80), "steel": (108, 107, 100),
+        "dark": (24, 26, 25), "gun": (56, 62, 46), "glass": (64, 108, 120), "lens": (206, 208, 190), "infra": (70, 34, 36),
+        "canvas": (92, 92, 62), "strap": (50, 46, 38), "wood": (118, 88, 54),
+        "red": (178, 34, 28), "pale": (228, 214, 150), "amber": (206, 124, 36), "white": (222, 222, 214),
+    },
+    prefabs: {
+        // Running gear; wheel shapes are turned around Z and then laid along X.
+        "link": [
+            Extrude(name: "shoe", color: "track", axis: X, from: -0.215, to: 0.215, outline: [(-0.07, 0.0), (0.07, 0.0), (0.07, 0.03), (0.0, 0.062), (-0.07, 0.03)]),
+            Block(name: "pin", color: "pin", at: (0.0, 0.02, 0.09), size: (0.54, 0.036, 0.062)),
+            Hull(name: "horn", color: "track", points: [(-0.026, 0.002, -0.05), (0.026, 0.002, -0.05), (0.026, 0.002, 0.05), (-0.026, 0.002, 0.05), (0.0, -0.085, 0.0)]),
+        ],
+        "road_disc": [
+            Loft(name: "outer", color: "wheel", sides: 14, smooth: 35.0, back: "steel", sections: [
+                (z: 0.045, r: 0.375, color: "rubber"), (z: 0.17, r: 0.375, color: "rubber"), (z: 0.176, r: 0.315), (z: 0.115, r: 0.285), (z: 0.1, r: 0.15), (z: 0.19, r: 0.11), (z: 0.2, r: 0.07),
+            ]),
+            Tube(name: "inner", color: "rubber", ends: "wheel", sides: 11, smooth: 35.0, from: (0.0, 0.0, -0.17), to: (0.0, 0.0, -0.045), r: (0.375, 0.375)),
+            Tube(name: "axle", color: "wheel", sides: 5, from: (0.0, 0.0, -0.22), to: (0.0, 0.0, 0.06), r: (0.1, 0.1)),
+            Group(radial: (6, Z), parts: [Block(name: "rib", color: "wheel", at: (0.0, 0.205, 0.125), size: (0.05, 0.2, 0.06), top: (1.0, 0.7))]),
+        ],
+        "road": [
+            Group(name: "road", hinge: (at: (0.0, 0.0, 0.0), axis: (1.0, 0.0, 0.0), range: (-180.0, 180.0)), parts: [Group(use: "road_disc", rot: (0.0, 90.0, 0.0))]),
+            Hull(name: "arm", color: "low", points: [(-0.2, 0.05, 0.05), (-0.2, -0.06, 0.05), (-0.2, 0.0, -0.06), (-0.33, 0.2, -0.32), (-0.33, 0.06, -0.36), (-0.24, 0.2, -0.32), (-0.24, 0.06, -0.36)]),
+        ],
+        "idler": [
+            Group(name: "idler", hinge: (at: (0.0, 0.0, 0.0), axis: (1.0, 0.0, 0.0), range: (-180.0, 180.0)), parts: [Group(rot: (0.0, 90.0, 0.0), parts: [
+                Loft(name: "outer", color: "wheel", sides: 14, smooth: 35.0, back: "steel", sections: [
+                    (z: 0.045, r: 0.262, color: "steel"), (z: 0.15, r: 0.262), (z: 0.15, r: 0.215), (z: 0.09, r: 0.2), (z: 0.08, r: 0.1), (z: 0.17, r: 0.08), (z: 0.18, r: 0.045),
+                ]),
+                Tube(name: "inner", color: "steel", ends: "wheel", sides: 14, smooth: 35.0, from: (0.0, 0.0, -0.15), to: (0.0, 0.0, -0.045), r: (0.262, 0.262)),
+                Tube(name: "axle", color: "wheel", sides: 6, from: (0.0, 0.0, -0.34), to: (0.0, 0.0, 0.06), r: (0.085, 0.085)),
+                Group(radial: (8, Z), parts: [Block(name: "rib", color: "wheel", at: (0.0, 0.15, 0.1), size: (0.026, 0.13, 0.06))]),
+            ])]),
+        ],
+        "sprocket": [
+            Group(name: "sprocket", hinge: (at: (0.0, 0.0, 0.0), axis: (1.0, 0.0, 0.0), range: (-180.0, 180.0)), parts: [Group(rot: (0.0, 90.0, 0.0), parts: [
+                Loft(name: "outer", color: "wheel", sides: 15, back: "steel", sections: [
+                    (z: 0.222, r: 0.282, color: "steel"), (z: 0.252, r: 0.282), (z: 0.252, r: 0.22), (z: 0.215, r: 0.19), (z: 0.215, r: 0.13), (z: 0.27, r: 0.11), (z: 0.28, r: 0.05),
+                ]),
+                Tube(name: "inner", color: "steel", sides: 10, from: (0.0, 0.0, -0.252), to: (0.0, 0.0, -0.222), r: (0.282, 0.282)),
+                Tube(name: "drum", color: "wheel", sides: 8, from: (0.0, 0.0, -0.36), to: (0.0, 0.0, 0.23), r: (0.19, 0.19)),
+                Group(radial: (10, Z), parts: [
+                    Block(name: "tooth", color: "steel", at: (0.0, 0.305, 0.237), size: (0.095, 0.095, 0.026), top: (0.35, 1.0)),
+                    Block(name: "tooth", color: "steel", at: (0.0, 0.305, -0.237), size: (0.095, 0.095, 0.026), top: (0.35, 1.0)),
+                ]),
+            ])]),
+        ],
+        "roller": [
+            Group(name: "roller", hinge: (at: (0.0, 0.0, 0.0), axis: (1.0, 0.0, 0.0), range: (-180.0, 180.0)), parts: [Group(rot: (0.0, 90.0, 0.0), parts: [
+                Tube(name: "disc", color: "rubber", ends: "wheel", sides: 9, from: (0.0, 0.0, 0.045), to: (0.0, 0.0, 0.13), r: (0.09, 0.09)),
+                Tube(name: "axle", color: "wheel", sides: 5, from: (0.0, 0.0, -0.34), to: (0.0, 0.0, 0.06), r: (0.04, 0.04)),
+            ])]),
+        ],
+        // Reactive armor; the tiles of the turret stand in front of its axis and are turned into place.
+        "tile": [Block(name: "tile", color: "tile", at: (0.0, 0.045, 0.0), size: (0.272, 0.09, 0.25), top: (0.93, 0.93))],
+        "tile_low": [Group(offset: (0.0, 1.55, -1.38), rot: (-74.0, 0.0, 0.0), parts: [Block(name: "tile", color: "tile", at: (0.0, 0.055, 0.0), size: (0.285, 0.12, 0.27), top: (0.9, 0.9))])],
+        "tile_high": [Group(offset: (0.0, 1.79, -1.11), rot: (-30.0, 0.0, 0.0), parts: [Block(name: "tile", color: "tile", at: (0.0, 0.045, 0.0), size: (0.25, 0.11, 0.33), top: (0.88, 0.94))])],
+        // Box on the fender with rounded edges, 0.95 long.
+        "pannier": [
+            Extrude(name: "pannier", color: "green", axis: Z, from: 0.0, to: 0.95, outline: [(1.0, 1.08), (1.63, 1.08), (1.655, 1.13), (1.65, 1.22), (1.6, 1.285), (1.54, 1.305), (1.0, 1.305)]),
+            Extrude(name: "pannier_strap", color: "gun", axis: Z, from: 0.2, to: 0.225, outline: [(1.0, 1.08), (1.64, 1.08), (1.667, 1.13), (1.662, 1.224), (1.606, 1.296), (1.544, 1.317), (1.0, 1.317)]),
+            Extrude(name: "pannier_strap", color: "gun", axis: Z, from: 0.725, to: 0.75, outline: [(1.0, 1.08), (1.64, 1.08), (1.667, 1.13), (1.662, 1.224), (1.606, 1.296), (1.544, 1.317), (1.0, 1.317)]),
+        ],
+        // Fixtures.
+        "periscope": [
+            Hull(name: "periscope", color: "green", points: [(-0.07, 0.0, -0.05), (0.07, 0.0, -0.05), (-0.07, 0.0, 0.07), (0.07, 0.0, 0.07), (-0.065, 0.075, -0.05), (0.065, 0.075, -0.05), (-0.055, 0.075, 0.02), (0.055, 0.075, 0.02)]),
+            Block(name: "periscope_glass", color: "glass", at: (0.0, 0.04, -0.052), size: (0.106, 0.042, 0.012)),
+        ],
+        "headlight": [
+            Loft(name: "headlight", color: "green", front: "lens", sides: 10, smooth: 40.0, sections: [(z: -0.045, r: 0.062, color: "steel"), (z: -0.06, r: 0.07, color: "steel"), (z: -0.06, r: 0.08), (z: 0.02, r: 0.08), (z: 0.09, r: 0.045)]),
+            Block(name: "headlight_foot", color: "green", at: (0.0, -0.1, 0.03), size: (0.05, 0.14, 0.06)),
+            Pipe(name: "light_guard", color: "green", mirror: true, sides: 4, r: 0.012, path: [(0.12, -0.16, -0.1), (0.12, 0.1, -0.1), (0.12, 0.1, 0.1), (0.12, -0.08, 0.16)]),
+            Pipe(name: "light_guard", color: "green", sides: 4, r: 0.012, path: [(-0.12, 0.1, -0.1), (0.12, 0.1, -0.1)]),
+        ],
+        "smoke_tube": [
+            Loft(name: "smoke_tube", color: "gun", front: "dark", sides: 6, sections: [(z: -0.2, r: 0.032), (z: -0.23, r: 0.045), (z: 0.04, r: 0.044)]),
+        ],
+        "shackle": [
+            Block(name: "tow_lug", color: "steel", at: (0.0, 0.0, 0.0), size: (0.05, 0.13, 0.14)),
+            Pipe(name: "shackle", color: "steel", sides: 5, r: 0.018, closed: true, path: [(-0.06, 0.02, -0.04), (0.06, 0.02, -0.04), (0.055, -0.1, -0.08), (0.0, -0.14, -0.09), (-0.055, -0.1, -0.08)]),
+        ],
+        "handle": [
+            Pipe(name: "handle", color: "green", sides: 4, r: 0.011, path: [(-0.1, 0.0, 0.0), (-0.1, 0.06, 0.0), (0.1, 0.06, 0.0), (0.1, 0.0, 0.0)]),
+        ],
+        "antenna": [
+            Tube(name: "antenna_base", color: "gun", sides: 8, from: (0.0, 0.0, 0.0), to: (0.0, 0.1, 0.0), r: (0.06, 0.035)),
+            Tube(name: "antenna_rod", color: "dark", sides: 4, from: (0.0, 0.09, 0.0), to: (0.0, 1.5, 0.12), r: (0.012, 0.005)),
+        ],
+        "grille": [
+            Block(name: "grille_base", color: "dark", at: (0.0, 0.0, 0.0), size: (1.7, 0.03, 0.62)),
+            Group(offset: (0.0, 0.026, -0.25), repeat: (6, (0.0, 0.0, 0.1)), parts: [Group(rot: (-30.0, 0.0, 0.0), parts: [Block(name: "slat", color: "green", at: (0.0, 0.0, 0.0), size: (1.68, 0.012, 0.085))])]),
+            Pipe(name: "grille_frame", color: "green", sides: 4, r: 0.034, closed: true, path: [(-0.85, 0.012, -0.32), (0.85, 0.012, -0.32), (0.85, 0.012, 0.32), (-0.85, 0.012, 0.32)]),
+            Block(name: "grille_bar", color: "green", at: (0.0, 0.045, 0.0), size: (0.04, 0.02, 0.62)),
+        ],
+        // Fuel drum that lies across the rear, with its middle at the origin.
+        "fuel_drum": [
+            Group(rot: (0.0, 90.0, 0.0), parts: [Loft(name: "drum", color: "green", sides: 14, smooth: 40.0, sections: [
+                (z: -0.47, r: 0.2), (z: -0.455, r: 0.262), (z: -0.17, r: 0.262), (z: -0.155, r: 0.278), (z: -0.14, r: 0.262), (z: 0.14, r: 0.262), (z: 0.155, r: 0.278), (z: 0.17, r: 0.262), (z: 0.455, r: 0.262), (z: 0.47, r: 0.2),
+            ])]),
+            Group(offset: (-0.3, 0.0, 0.0), repeat: (2, (0.6, 0.0, 0.0)), parts: [
+                Tube(name: "drum_strap", color: "gun", sides: 14, from: (-0.025, 0.0, 0.0), to: (0.025, 0.0, 0.0), r: (0.27, 0.27)),
+                Hull(name: "drum_arm", color: "gun", points: [(-0.03, -0.02, -0.4), (0.03, -0.02, -0.4), (-0.03, -0.3, -0.42), (0.03, -0.3, -0.42), (-0.03, -0.29, 0.06), (0.03, -0.29, 0.06), (-0.03, -0.2, 0.17), (0.03, -0.2, 0.17), (-0.03, -0.24, 0.2), (0.03, -0.24, 0.2)]),
+            ]),
+            Tube(name: "drum_cap", color: "steel", sides: 6, from: (0.36, 0.25, 0.0), to: (0.36, 0.29, 0.0), r: (0.035, 0.03)),
+        ],
+    },
+    parts: [
+        // Hull.
+        Extrude(name: "hull", color: "green", axis: X, from: -1.05, to: 1.05, outline: [(0.0, 0.88), (0.02, 0.82), (0.58, 0.44), (6.3, 0.44), (6.76, 0.74), (6.72, 1.32), (6.6, 1.36), (4.75, 1.36), (4.62, 1.3), (1.16, 1.3)]),
+        Block(name: "fender_plate", color: "green", mirror: true, at: (1.33, 1.1, 3.8), size: (0.64, 0.024, 5.9)),
+        Extrude(name: "hull_fender", color: "green", mirror: true, axis: X, from: 1.03, to: 1.66, outline: [(0.95, 1.112), (0.52, 1.112), (0.3, 1.075), (0.13, 0.96), (0.05, 0.8), (0.07, 0.79), (0.155, 0.935), (0.315, 1.045), (0.53, 1.085), (0.95, 1.085)]),
+        Extrude(name: "fender_side", color: "green", mirror: true, axis: X, from: 1.635, to: 1.66, outline: [(0.95, 1.1), (0.52, 1.1), (0.3, 1.063), (0.14, 0.95), (0.2, 0.93), (0.35, 1.0), (0.6, 1.03), (0.95, 1.03)]),
+        Extrude(name: "rear_fender", color: "green", mirror: true, axis: X, from: 1.03, to: 1.66, outline: [(6.3, 1.112), (6.6, 1.105), (6.8, 1.0), (6.86, 0.82), (6.84, 0.82), (6.77, 0.98), (6.59, 1.075), (6.3, 1.085)]),
+        Block(name: "mudflap", color: "rubber", mirror: true, at: (1.36, 0.72, 0.065), size: (0.56, 0.18, 0.016)),
+        Tube(name: "belly_hatch", color: "green", sides: 10, from: (-0.35, 0.445, 2.2), to: (-0.35, 0.42, 2.2), r: (0.28, 0.26)),
+        Group(use: "pannier", offset: (0.0, 0.0, 1.0), repeat: (4, (0.0, 0.0, 0.98)), mirror: true),
+        Group(use: "pannier", offset: (0.0, 0.0, 4.92)),
+        Block(name: "tool_box", color: "green", mirror: true, at: (1.32, 1.2, 6.27), size: (0.62, 0.2, 0.46), top: (0.97, 0.97)),
+        Block(name: "tool_lid", color: "green", mirror: true, at: (1.32, 1.31, 6.27), size: (0.63, 0.025, 0.47)),
+
+        // Exhaust on the left fender.
+        Group(name: "exhaust", parts: [
+            Hull(name: "box", color: "gun", points: [(-1.02, 1.08, 4.96), (-1.02, 1.08, 6.02), (-1.02, 1.36, 4.96), (-1.02, 1.36, 6.02), (-1.62, 1.08, 4.98), (-1.62, 1.08, 6.0), (-1.5, 1.35, 5.0), (-1.5, 1.35, 5.98), (-1.64, 1.27, 5.0), (-1.64, 1.27, 5.98)]),
+            Hull(name: "hood", color: "gun", points: [(-1.55, 1.12, 5.24), (-1.55, 1.12, 5.86), (-1.55, 1.27, 5.24), (-1.55, 1.27, 5.86), (-1.74, 1.13, 5.28), (-1.74, 1.13, 5.82), (-1.74, 1.24, 5.28), (-1.74, 1.24, 5.82)]),
+            Block(name: "opening", color: "dark", at: (-1.735, 1.185, 5.55), size: (0.02, 0.075, 0.48)),
+            Group(offset: (-1.735, 1.185, 5.4), repeat: (3, (0.0, 0.0, 0.15)), parts: [Block(name: "vane", color: "gun", at: (0.0, 0.0, 0.0), size: (0.03, 0.1, 0.02))]),
+        ]),
+
+        // Skirts, armored on the front half.
+        Block(name: "skirt", color: "rubber", mirror: true, at: (1.672, 0.9, 3.6), size: (0.02, 0.4, 5.2)),
+        Group(offset: (0.0, 0.0, 1.27), repeat: (4, (0.0, 0.0, 0.56)), mirror: true, parts: [
+            Hull(name: "skirt_tile", color: "tile", points: [(1.67, 1.1, -0.265), (1.67, 1.1, 0.265), (1.67, 0.7, -0.265), (1.67, 0.7, 0.265), (1.745, 1.07, -0.235), (1.745, 1.07, 0.235), (1.745, 0.75, -0.235), (1.745, 0.75, 0.235)]),
+        ]),
+        Group(offset: (0.0, 0.0, 3.55), repeat: (4, (0.0, 0.0, 0.76)), mirror: true, parts: [
+            Block(name: "skirt_plate", color: "green", at: (1.69, 0.94, 0.0), size: (0.02, 0.33, 0.73)),
+        ]),
+
+        // Running gear.
+        Track(name: "track", link: "link", pitch: 0.18, count: 70, phase: 0.0, phases: 4, x: 1.36, mirror: true, around: [
+            (z: 6.2, y: 0.7, r: 0.3025, sag: 0.012), (z: 4.6, y: 0.922, r: 0.09, sag: 0.014), (z: 3.1, y: 0.926, r: 0.09, sag: 0.014), (z: 1.6, y: 0.912, r: 0.09, sag: 0.01), (z: 0.52, y: 0.69, r: 0.275),
+            (z: 1.12, y: 0.437, r: 0.375), (z: 5.1, y: 0.437, r: 0.375),
+        ]),
+        Group(mirror: true, parts: [
+            Group(use: "road", offset: (1.36, 0.437, 1.12), repeat: (6, (0.0, 0.0, 0.796))),
+            Group(use: "idler", offset: (1.36, 0.69, 0.52)),
+            Group(use: "sprocket", offset: (1.36, 0.7, 6.2)),
+            Group(name: "front", use: "roller", offset: (1.36, 0.912, 1.6)),
+            Group(name: "middle", use: "roller", offset: (1.36, 0.926, 3.1)),
+            Group(name: "rear", use: "roller", offset: (1.36, 0.922, 4.6)),
+        ]),
+
+        // Hull front with tiles, driver and lights.
+        Group(offset: (0.0, 1.09, 0.58), rot: (-19.9, 0.0, 0.0), parts: [
+            Group(use: "tile", offset: (-0.58, 0.0, -0.4), repeat: (5, (0.29, 0.0, 0.0))),
+            Group(use: "tile", offset: (-0.58, 0.0, -0.13), repeat: (5, (0.29, 0.0, 0.0))),
+            Group(use: "tile", offset: (0.58, 0.0, 0.14), mirror: true),
+            Group(use: "tile", offset: (0.58, 0.0, 0.41), mirror: true),
+            Block(name: "splash_board", color: "green", mirror: true, at: (0.88, 0.06, 0.38), size: (0.32, 0.12, 0.025)),
+        ]),
+        Hull(name: "driver_hood", color: "green", sym: true, points: [(0.34, 1.12, 0.72), (0.27, 1.27, 0.78), (0.3, 1.37, 1.0), (0.33, 1.37, 1.5), (0.42, 1.28, 1.5), (0.42, 1.28, 1.1)]),
+        Group(name: "driver_hatch", hinge: (at: (-0.27, 1.38, 1.18), axis: (0.0, 1.0, 0.0), range: (-110.0, 0.0)), parts: [
+            Tube(name: "driver_lid", color: "tile", sides: 12, from: (0.0, 1.36, 1.18), to: (0.0, 1.405, 1.18), r: (0.24, 0.21)),
+            Group(use: "handle", offset: (0.0, 1.4, 1.2)),
+        ]),
+        Group(use: "periscope", offset: (0.0, 1.3, 0.86)),
+        Group(use: "periscope", offset: (0.2, 1.3, 0.9), rot: (0.0, -30.0, 0.0), mirror: true),
+        Group(use: "headlight", offset: (0.88, 1.2, 0.42), mirror: true),
+        Group(use: "shackle", offset: (0.66, 0.8, 0.07), mirror: true),
+        // Folded entrenching blade under the nose.
+        Group(offset: (0.0, 0.635, 0.29), rot: (34.2, 0.0, 0.0), parts: [
+            Block(name: "blade", color: "tile", at: (0.0, -0.03, 0.0), size: (1.96, 0.05, 0.48)),
+            Group(offset: (-0.8, -0.065, 0.0), repeat: (5, (0.4, 0.0, 0.0)), parts: [Block(name: "blade_rib", color: "tile", at: (0.0, 0.0, 0.0), size: (0.05, 0.05, 0.46))]),
+        ]),
+        Pipe(name: "tow_cable", color: "steel", mirror: true, sides: 5, r: 0.017, subdiv: 3, path: [(0.72, 0.9, 0.04), (0.9, 1.0, 0.13), (0.98, 1.13, 0.52), (0.98, 1.29, 1.0), (0.96, 1.32, 1.5)]),
+
+        // Engine deck.
+        Group(use: "grille", offset: (0.0, 1.37, 6.12)),
+        Block(name: "engine_cover", color: "green", at: (0.0, 1.372, 5.28), size: (1.9, 0.035, 0.86), top: (0.97, 0.95)),
+        Group(offset: (-0.62, 1.4, 5.28), repeat: (3, (0.62, 0.0, 0.0)), parts: [Block(name: "cover_rib", color: "green", at: (0.0, 0.0, 0.0), size: (0.05, 0.03, 0.74))]),
+        Tube(name: "filler_cap", color: "steel", sides: 8, from: (-0.78, 1.385, 4.86), to: (-0.78, 1.41, 4.86), r: (0.075, 0.065)),
+        Group(use: "handle", offset: (0.31, 1.385, 4.98), mirror: true),
+
+        // Rear with fuel drums, a log for soft ground, lights and tow hooks.
+        Group(use: "fuel_drum", offset: (0.55, 1.1, 7.1), mirror: true),
+        Tube(name: "log", color: "wood", ends: "wood", sides: 8, smooth: 50.0, from: (-1.0, 0.68, 6.94), to: (1.0, 0.68, 6.94), r: (0.105, 0.095)),
+        Block(name: "log_strap", color: "strap", mirror: true, at: (0.62, 0.68, 6.88), size: (0.04, 0.24, 0.35)),
+        Block(name: "tail_light", color: "gun", mirror: true, at: (1.45, 1.2, 6.53), size: (0.2, 0.1, 0.1)),
+        Block(name: "tail_red", color: "red", mirror: true, at: (1.5, 1.2, 6.585), size: (0.07, 0.07, 0.02)),
+        Block(name: "tail_amber", color: "amber", mirror: true, at: (1.41, 1.2, 6.585), size: (0.05, 0.07, 0.02)),
+        Group(use: "shackle", offset: (0.86, 0.76, 6.8), rot: (0.0, 180.0, 0.0), mirror: true),
+
+        // Turret, written around its own axis and moved into place.
+        Group(offset: (0.0, 0.0, 2.85), parts: [Group(name: "turret", hinge: (at: (0.0, 1.3, 0.0), axis: (0.0, 1.0, 0.0), range: (-180.0, 180.0)), parts: [
+            Tube(name: "turret_ring", color: "gun", sides: 24, from: (0.0, 1.27, 0.0), to: (0.0, 1.35, 0.0), r: (1.0, 1.0)),
+            // Contours of the casting at rising heights, with their front toward -Z.
+            Group(offset: (0.0, 1.3, 0.0), rot: (-90.0, 0.0, 0.0), parts: [
+                Loft(name: "turret_body", color: "cast", front: "low", sides: 24, smooth: 40.0, sections: [
+                    (z: 0.03, w: 1.02, t: 1.04, b: 1.0), (z: 0.1, w: 1.27, t: 1.32, b: 1.2), (z: 0.22, w: 1.36, t: 1.4, b: 1.27), (z: 0.36, w: 1.31, t: 1.33, b: 1.24),
+                    (z: 0.48, w: 1.16, t: 1.14, b: 1.12), (z: 0.58, w: 0.95, t: 0.84, b: 0.92), (z: 0.66, w: 0.74, t: 0.5, b: 0.68), (z: 0.69, w: 0.6, t: 0.34, b: 0.5),
+                ]),
+            ]),
+            Group(mirror: true, parts: [
+                Group(rot: (0.0, -17.0, 0.0), use: "tile_low"),
+                Group(rot: (0.0, -29.5, 0.0), use: "tile_low"),
+                Group(rot: (0.0, -42.0, 0.0), use: "tile_low"),
+                Group(rot: (0.0, -54.5, 0.0), use: "tile_low"),
+                Group(rot: (0.0, -67.0, 0.0), use: "tile_low"),
+                Group(rot: (0.0, -21.0, 0.0), use: "tile_high"),
+                Group(rot: (0.0, -35.0, 0.0), use: "tile_high"),
+                Group(rot: (0.0, -49.0, 0.0), use: "tile_high"),
+                Group(rot: (0.0, -63.0, 0.0), use: "tile_high"),
+            ]),
+            // Gun.
+            Group(name: "gun", hinge: (at: (0.0, 1.66, -1.0), axis: (1.0, 0.0, 0.0), range: (-5.0, 14.0)), parts: [
+                Loft(name: "mantlet", color: "canvas", sides: 12, smooth: 40.0, sections: [
+                    (z: -0.98, y: 1.66, w: 0.28, t: 0.17, b: 0.17, e: 5.0), (z: -1.42, y: 1.66, w: 0.27, t: 0.17, b: 0.17, e: 4.0), (z: -1.62, y: 1.66, w: 0.2, t: 0.16, b: 0.16, e: 3.0), (z: -1.76, y: 1.66, r: 0.14),
+                ]),
+                Loft(name: "barrel", color: "green", front: "dark", sides: 12, smooth: 35.0, sections: [
+                    (z: -5.6, y: 1.66, r: 0.052, color: "dark"), (z: -5.9, y: 1.66, r: 0.056, color: "gun"), (z: -5.9, y: 1.66, r: 0.084, color: "gun"), (z: -5.6, y: 1.66, r: 0.084), (z: -5.6, y: 1.66, r: 0.093), (z: -4.24, y: 1.66, r: 0.097),
+                    (z: -4.18, y: 1.66, r: 0.148), (z: -3.5, y: 1.66, r: 0.148), (z: -3.42, y: 1.66, r: 0.104), (z: -1.95, y: 1.66, r: 0.112), (z: -1.95, y: 1.66, r: 0.13, color: "gun"), (z: -1.7, y: 1.66, r: 0.135, color: "gun"),
+                ]),
+                Tube(name: "sleeve_band", color: "gun", sides: 12, smooth: 35.0, from: (0.0, 1.66, -4.96), to: (0.0, 1.66, -4.9), r: (0.105, 0.105)),
+                Tube(name: "sleeve_band", color: "gun", sides: 12, smooth: 35.0, from: (0.0, 1.66, -2.72), to: (0.0, 1.66, -2.66), r: (0.118, 0.118)),
+                Loft(name: "coax", color: "dark", front: "dark", sides: 6, sections: [(z: -1.7, x: 0.16, y: 1.72, r: 0.012), (z: -1.78, x: 0.16, y: 1.72, r: 0.014), (z: -1.78, x: 0.16, y: 1.72, r: 0.024, color: "gun"), (z: -1.4, x: 0.16, y: 1.72, r: 0.024)]),
+            ]),
+            // Infrared searchlight on the right of the gun.
+            Loft(name: "searchlight", color: "green", front: "infra", sides: 12, smooth: 40.0, sections: [(z: -1.2, x: 0.44, y: 1.95, r: 0.125, color: "steel"), (z: -1.22, x: 0.44, y: 1.95, r: 0.135, color: "steel"), (z: -1.22, x: 0.44, y: 1.95, r: 0.15), (z: -1.1, x: 0.44, y: 1.95, r: 0.15), (z: -0.96, x: 0.44, y: 1.95, r: 0.08)]),
+            Hull(name: "searchlight_arm", color: "green", points: [(0.4, 1.7, -0.8), (0.48, 1.7, -0.8), (0.4, 1.86, -0.72), (0.48, 1.86, -0.72), (0.4, 1.82, -1.12), (0.48, 1.82, -1.12), (0.4, 1.97, -1.06), (0.48, 1.97, -1.06)]),
+            // Gunner sight.
+            Hull(name: "gunner_sight", color: "green", points: [(-0.7, 1.85, -0.62), (-0.38, 1.85, -0.62), (-0.7, 2.12, -0.58), (-0.38, 2.12, -0.58), (-0.74, 1.85, -0.2), (-0.36, 1.85, -0.2), (-0.68, 2.09, -0.28), (-0.4, 2.09, -0.28)]),
+            Block(name: "gunner_glass", color: "glass", at: (-0.54, 2.03, -0.6), size: (0.22, 0.11, 0.03)),
+            Block(name: "sight_roof", color: "green", at: (-0.54, 2.125, -0.55), size: (0.36, 0.025, 0.24)),
+            // Commander station on the right.
+            Group(offset: (0.48, 1.93, 0.12), parts: [
+                Tube(name: "cupola", color: "green", sides: 14, from: (0.0, 0.0, 0.0), to: (0.0, 0.15, 0.0), r: (0.38, 0.33)),
+                Group(name: "cupola", use: "periscope", offset: (0.0, 0.12, -0.27)),
+                Group(name: "cupola", use: "periscope", offset: (0.18, 0.12, -0.21), rot: (0.0, -45.0, 0.0), mirror: true),
+                Group(name: "commander_hatch", hinge: (at: (0.0, 0.17, 0.27), axis: (1.0, 0.0, 0.0), range: (0.0, 105.0)), parts: [
+                    Tube(name: "commander_lid", color: "tile", sides: 12, from: (0.0, 0.14, 0.05), to: (0.0, 0.18, 0.05), r: (0.24, 0.24)),
+                    Tube(name: "commander_dome", color: "tile", sides: 12, from: (0.0, 0.18, 0.05), to: (0.0, 0.215, 0.05), r: (0.21, 0.1)),
+                    Block(name: "lid_arm", color: "gun", at: (0.0, 0.165, 0.27), size: (0.12, 0.04, 0.08)),
+                    Group(use: "handle", offset: (0.0, 0.18, -0.09)),
+                ]),
+            ]),
+            // Gunner hatch on the left with the roof gun on a ring around it.
+            Group(offset: (-0.48, 1.93, 0.18), parts: [
+                Tube(name: "hatch_ring", color: "green", sides: 14, from: (0.0, 0.0, 0.0), to: (0.0, 0.09, 0.0), r: (0.36, 0.33)),
+                Group(name: "gunner_hatch", hinge: (at: (0.0, 0.14, 0.23), axis: (1.0, 0.0, 0.0), range: (0.0, 105.0)), parts: [
+                    Tube(name: "gunner_lid", color: "tile", sides: 12, from: (0.0, 0.12, 0.0), to: (0.0, 0.16, 0.0), r: (0.22, 0.2)),
+                    Group(use: "handle", offset: (0.0, 0.15, -0.05)),
+                ]),
+                Group(name: "roof_gun_mount", hinge: (at: (0.0, 0.0, 0.0), axis: (0.0, 1.0, 0.0), range: (-90.0, 120.0)), parts: [
+                    Tube(name: "gun_ring", color: "gun", sides: 14, from: (0.0, 0.085, 0.0), to: (0.0, 0.125, 0.0), r: (0.3, 0.3)),
+                    Hull(name: "gun_post", color: "gun", points: [(-0.05, 0.1, -0.24), (0.05, 0.1, -0.24), (-0.05, 0.1, -0.36), (0.05, 0.1, -0.36), (-0.045, 0.3, -0.34), (0.045, 0.3, -0.34), (-0.045, 0.3, -0.42), (0.045, 0.3, -0.42)]),
+                    Group(name: "roof_gun", hinge: (at: (0.0, 0.3, -0.38), axis: (1.0, 0.0, 0.0), range: (-8.0, 45.0)), parts: [
+                        Block(name: "receiver", color: "gun", at: (0.0, 0.34, -0.3), size: (0.085, 0.12, 0.58)),
+                        Block(name: "receiver_cover", color: "dark", at: (0.0, 0.41, -0.36), size: (0.07, 0.03, 0.34), top: (0.8, 0.9)),
+                        Loft(name: "roof_gun_barrel", color: "dark", front: "dark", sides: 7, sections: [
+                            (z: -1.56, y: 0.35, r: 0.032), (z: -1.42, y: 0.35, r: 0.032), (z: -1.41, y: 0.35, r: 0.017), (z: -0.9, y: 0.35, r: 0.019), (z: -0.9, y: 0.35, r: 0.03), (z: -0.55, y: 0.35, r: 0.032),
+                        ]),
+                        Block(name: "ammo_box", color: "tile", at: (-0.17, 0.33, -0.36), size: (0.2, 0.22, 0.32)),
+                        Block(name: "ammo_feed", color: "steel", at: (-0.08, 0.425, -0.36), size: (0.12, 0.03, 0.08)),
+                        Pipe(name: "grip", color: "dark", mirror: true, sides: 4, r: 0.012, path: [(0.03, 0.32, -0.03), (0.09, 0.3, 0.06), (0.09, 0.4, 0.08)]),
+                    ]),
+                ]),
+            ]),
+            // Smoke launchers behind the tiles.
+            Group(name: "smoke", mirror: true, offset: (1.28, 1.66, -0.3), parts: [
+                Hull(name: "bracket", color: "gun", points: [(-0.12, -0.12, -0.08), (0.03, -0.12, -0.08), (-0.16, 0.14, -0.08), (-0.03, 0.14, -0.08), (-0.1, -0.12, 0.3), (0.05, -0.12, 0.3), (-0.14, 0.14, 0.3), (-0.02, 0.14, 0.3)]),
+                Group(use: "smoke_tube", offset: (0.08, -0.05, 0.04), rot: (24.0, -42.0, 0.0), repeat: (3, (0.006, 0.0, 0.105))),
+                Group(use: "smoke_tube", offset: (0.04, 0.07, 0.04), rot: (24.0, -42.0, 0.0), repeat: (3, (0.006, 0.0, 0.105))),
+            ]),
+            // Stowage and the wading tube around the rear.
+            Tube(name: "wading_tube", color: "green", sides: 10, smooth: 40.0, from: (-0.72, 1.74, 1.24), to: (0.72, 1.74, 1.24), r: (0.115, 0.115)),
+            Tube(name: "wading_band", color: "gun", mirror: true, sides: 10, from: (0.42, 1.74, 1.24), to: (0.46, 1.74, 1.24), r: (0.127, 0.127)),
+            Block(name: "wading_foot", color: "gun", mirror: true, at: (0.44, 1.68, 1.15), size: (0.06, 0.1, 0.2)),
+            Hull(name: "turret_bin", color: "green", mirror: true, points: [(0.72, 1.5, 0.8), (1.02, 1.5, 0.8), (0.72, 1.76, 0.8), (1.0, 1.76, 0.8), (0.76, 1.5, 1.34), (0.94, 1.5, 1.3), (0.76, 1.74, 1.32), (0.94, 1.74, 1.28), (1.24, 1.5, 0.88), (1.22, 1.74, 0.88)]),
+            Group(use: "antenna", offset: (0.5, 1.88, 0.66)),
+            Tube(name: "wind_mast", color: "gun", sides: 6, from: (-0.3, 1.88, 0.62), to: (-0.3, 2.3, 0.62), r: (0.02, 0.015)),
+            Tube(name: "wind_head", color: "gun", sides: 8, from: (-0.3, 2.29, 0.62), to: (-0.3, 2.36, 0.62), r: (0.034, 0.034)),
+            Tube(name: "ventilator", color: "cast", sides: 10, from: (0.05, 1.94, 0.46), to: (0.05, 2.03, 0.46), r: (0.12, 0.09)),
+        ])]),
+    ],
+    paints: [
+        // Dirt on the lower hull with an uneven upper edge.
+        (color: "low", whole: 0.75, axis: X, over: ["green", "tile"], outline: [(-0.5, 0.0), (8.0, 0.0), (8.0, 0.74), (-0.5, 0.74)]),
+        (color: "low", whole: 0.75, axis: X, over: ["green", "tile"], outline: [(1.0, 0.7), (2.6, 0.7), (2.3, 0.8), (1.4, 0.83)]),
+        (color: "low", whole: 0.75, axis: X, over: ["green", "tile"], outline: [(2.5, 0.7), (4.4, 0.7), (3.9, 0.84), (3.0, 0.79)]),
+        (color: "low", whole: 0.75, axis: X, over: ["green", "tile"], outline: [(4.3, 0.7), (6.4, 0.7), (6.0, 0.86), (4.9, 0.8)]),
+        // Turret number, written once per side so that it reads correctly on both.
+        (color: "white", axis: X, facing: 1.0, on: ["turret_body"], text: (s: "214", at: (3.5, 1.5), size: 0.23, flip: true), width: 0.036),
+        (color: "white", axis: X, facing: -1.0, on: ["turret_body"], text: (s: "214", at: (2.95, 1.5), size: 0.23), width: 0.036),
+        // Marking.
+        (color: "pale", axis: X, facing: 1.0, mirror: true, on: ["skirt"], outline: [(4.12, 0.94), (4.31, 0.78), (4.5, 0.94), (4.31, 1.1)]),
+        (color: "red", axis: X, facing: 1.0, mirror: true, on: ["skirt"], outline: [(4.155, 0.94), (4.31, 0.81), (4.465, 0.94), (4.31, 1.07)]),
+    ],
+    views: [
+        (name: "roof", eye: (1.9, 4.3, 0.3), at: (0.0, 1.9, 2.9), fov: 36.0),
+        (name: "gear", eye: (-6.0, 1.0, 1.4), at: (-1.4, 0.75, 2.3), fov: 34.0),
+        (name: "sprocket", eye: (-4.0, 1.2, 7.7), at: (-1.4, 0.75, 5.7), fov: 34.0),
+        (name: "front", eye: (-2.2, 2.1, -2.8), at: (0.0, 1.1, 0.9), fov: 38.0),
+        (name: "engine", eye: (2.6, 3.6, 9.4), at: (0.0, 1.2, 6.0), fov: 34.0),
+        (name: "rear", eye: (-2.6, 1.6, 10.4), at: (0.0, 1.0, 6.6), fov: 34.0),
+        (name: "cheek", eye: (4.6, 2.3, 0.6), at: (0.6, 1.65, 2.6), fov: 34.0),
+        (name: "low", eye: (-3.6, 0.7, -2.6), at: (-0.4, 0.95, 1.4), fov: 34.0),
+        (name: "side", eye: (12.0, 1.7, 1.9), at: (0.0, 1.2, 1.9), fov: 33.0),
+        // Turret trained 60 degrees to the right with the guns raised.
+        (name: "trained", eye: (-3.0, 7.0, -5.0), at: (1.0, 1.3, 2.4), fov: 48.0, pose: {"turret": -60.0, "gun": 14.0, "roof_gun_mount": -30.0, "roof_gun": 30.0}),
+        // Turret over the rear with the gun depressed.
+        (name: "trained_rear", eye: (9.0, 2.4, 6.0), at: (0.0, 1.2, 6.0), fov: 34.0, pose: {"turret": 180.0, "gun": -5.0}),
+        // View of the commander over the gun.
+        (name: "eye", eye: (0.48, 2.46, 2.97), at: (0.48, 2.2, -4.0), fov: 60.0),
+        (name: "sight", eye: (-0.54, 2.04, 2.2), at: (-0.54, 2.0, -4.0), fov: 30.0),
+    ],
+)

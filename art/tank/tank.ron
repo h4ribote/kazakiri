@@ -128,7 +128,7 @@
         Group(use: "skirt", offset: (0.0, 0.0, 2.64), repeat: (4, (0.0, 0.0, 0.84)), mirror: true),
 
         // Running gear.
-        Track(name: "track", link: "link", pitch: 0.18, count: 67, phase: -0.07, x: 1.39, mirror: true, around: [
+        Track(name: "track", link: "link", pitch: 0.18, count: 67, phase: -0.07, phases: 4, x: 1.39, mirror: true, around: [
             (z: 6.35, y: 0.7, r: 0.322, sag: 0.012), (z: 5.13, y: 0.935, r: 0.1, sag: 0.014), (z: 3.45, y: 0.935, r: 0.1, sag: 0.014), (z: 1.77, y: 0.92, r: 0.1, sag: 0.01), (z: 0.62, y: 0.7, r: 0.3),
             (z: 1.4, y: 0.402, r: 0.34), (z: 5.5, y: 0.402, r: 0.34),
         ]),
@@ -346,5 +346,8 @@
         (name: "side", eye: (11.0, 1.7, 2.6), at: (0.0, 1.2, 2.6), fov: 30.0),
         // Turret trained 60 degrees to the right with the guns raised.
         (name: "trained", eye: (-3.0, 7.5, -5.0), at: (1.0, 1.4, 2.6), fov: 48.0, pose: {"turret": -60.0, "gun": 18.0, "roof_gun_mount": -30.0, "roof_gun": 30.0}),
+        // Views of the commander and the gunner over the gun.
+        (name: "eye", eye: (0.52, 2.7, 3.65), at: (0.52, 2.36, -4.0), fov: 60.0),
+        (name: "sight", eye: (0.6, 2.21, 2.68), at: (0.6, 2.18, -4.0), fov: 30.0),
     ],
 )

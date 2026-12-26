@@ -38,13 +38,16 @@ for glb in "$models"/*/*.glb; do
   fi
 done
 
+# Copies all definitions first, because a variant reads the definition that it extends from the folder next to its own.
+for source in "$compiler/models/example.ron" "$art"/*/*.ron; do
+  name="$(basename "$source" .ron)"
+  mkdir "$temp/$name"
+  cp "$source" "$temp/$name/"
+done
+
 # Compares the file that the compiler writes with the given suffix to a stored GLB.
 check() {
-  local source="$1" suffix="$2" expected="$3" name dir
-  name="$(basename "$source" .ron)"
-  dir="$temp/$name"
-  mkdir "$dir" || return 1
-  cp "$source" "$dir/" || return 1
+  local name="$1" suffix="$2" expected="$3" dir="$temp/$1"
   "$modelgen" "$dir/$name.ron" --game || return 1
   if [[ ! -f "$expected" ]]; then
     echo "${expected#"$root/"} does not exist"
@@ -54,12 +57,12 @@ check() {
 }
 
 names=(example)
-check "$compiler/models/example.ron" "" "$compiler/models/example.glb" > "$temp/example.log" 2>&1 &
+check example "" "$compiler/models/example.glb" > "$temp/example.log" 2>&1 &
 pids=("$!")
 for folder in "$art"/*/; do
   name="$(basename "$folder")"
   names+=("$name")
-  check "$art/$name/$name.ron" _game "$models/$name/$name.glb" > "$temp/$name.log" 2>&1 &
+  check "$name" _game "$models/$name/$name.glb" > "$temp/$name.log" 2>&1 &
   pids+=("$!")
 done
 

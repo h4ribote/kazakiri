@@ -9,6 +9,14 @@ pub type P3 = (f32, f32, f32);
 #[serde(deny_unknown_fields)]
 pub struct Model {
     pub name: String,
+    /// Name of another definition of which this one is a variant.
+    /// Entries of `palette`, `alpha`, `prefabs` and `views` then replace those with the same name or are added, `parts` are added, and `paints` replace all others when they are given.
+    #[serde(default)]
+    pub extends: Option<String>,
+    /// Parts of the extended definition that a variant leaves out wherever they occur, by their name or by the prefab that a group uses.
+    #[serde(default)]
+    pub without: Vec<String>,
+    #[serde(default)]
     pub palette: BTreeMap<String, (u8, u8, u8)>,
     /// Opacity of translucent palette colors; others are opaque.
     #[serde(default)]
@@ -16,9 +24,10 @@ pub struct Model {
     /// Reusable part lists referenced by `Group(use: "name")`.
     #[serde(default)]
     pub prefabs: BTreeMap<String, Vec<Part>>,
+    #[serde(default)]
     pub parts: Vec<Part>,
     #[serde(default)]
-    pub paints: Vec<Paint>,
+    pub paints: Option<Vec<Paint>>,
     #[serde(default)]
     pub views: Vec<View>,
 }
@@ -346,11 +355,34 @@ pub enum Part {
         /// Shift along the loop in links.
         #[serde(default)]
         phase: f32,
+        /// Number of parts `<name>_0`, `<name>_1` ... that show the same belt, each moved on by a further share of one link in the direction of forward travel.
+        /// Pictures, checks and triangle counts take only the first one into account.
+        #[serde(default = "one_u")]
+        phases: usize,
         /// Counterclockwise in (z, y): over the top toward the front, then along the ground toward the rear.
         around: Vec<Carrier>,
         #[serde(default)]
         mirror: bool,
     },
+}
+
+impl Part {
+    /// Tells whether the part has this name or is a group that uses the prefab with this name.
+    pub fn is_called(&self, wanted: &str) -> bool {
+        match self {
+            Part::Group { name, prefab, .. } => name == wanted || prefab.as_deref() == Some(wanted),
+            Part::Loft { name, .. }
+            | Part::Wing { name, .. }
+            | Part::Block { name, .. }
+            | Part::Tube { name, .. }
+            | Part::Extrude { name, .. }
+            | Part::Hull { name, .. }
+            | Part::Pipe { name, .. }
+            | Part::Rail { name, .. }
+            | Part::Truss { name, .. }
+            | Part::Track { name, .. } => name == wanted,
+        }
+    }
 }
 
 #[derive(Deserialize, Clone, Default)]

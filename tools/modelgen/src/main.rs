@@ -4,12 +4,13 @@ mod build;
 mod compare;
 mod font;
 mod hidden;
+mod load;
 mod mesh;
 mod paint;
 mod render;
 mod spec;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 use glam::{Mat4, Vec3};
 use mesh::{Hinge, Node, Tri, bounds, floating};
 use render::{Camera, render};
@@ -189,7 +190,7 @@ fn family(name: &str) -> &str {
 fn list_parts(nodes: &[Node]) {
     let mut sums = std::collections::BTreeMap::<&str, (usize, usize)>::new();
     fn add<'a>(n: &'a Node, sums: &mut std::collections::BTreeMap<&'a str, (usize, usize)>) {
-        if !n.tris.is_empty() {
+        if !n.tris.is_empty() && !n.alternate {
             let s = sums.entry(family(&n.name)).or_default();
             *s = (s.0 + 1, s.1 + n.tris.len());
         }
@@ -231,8 +232,7 @@ fn main() -> Result<()> {
         bail!("unknown option {flag}\n{USAGE}");
     }
     let has = |flag: &str| flags.iter().any(|f| f == flag);
-    let options = ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
-    let model: spec::Model = options.from_str(&std::fs::read_to_string(path)?).with_context(|| path.clone())?;
+    let model = load::load(path.as_ref())?;
     let mut builder = build::Builder { model: &model };
     let mut nodes = builder.parts(&model.parts)?;
 
@@ -253,6 +253,7 @@ fn main() -> Result<()> {
             problems.push(format!("{}: open_edges={open} volume={volume:.5}", n.name));
         }
     }
+    solid.retain(|n| !n.alternate);
     let (lo, hi) = bounds(solid.iter().flat_map(|n| n.tris.iter()));
     let size = hi - lo;
     problems.extend(floating(&solid, size.max_element() * 0.0005).into_iter().map(|n| format!("{n}: floating, touches nothing connected to the main body")));
@@ -261,8 +262,8 @@ fn main() -> Result<()> {
     problems.extend(builder.paint(&mut nodes)?);
     let (wing_area, wing_span) = wings(&nodes);
     let hidden = if has("--keep-hidden") { 0 } else { hidden::remove(&mut nodes) };
-    let mut tris = 0;
-    nodes.iter().for_each(|n| n.walk(&mut |n| tris += n.tris.len()));
+    let (mut tris, mut alternate) = (0, 0);
+    nodes.iter().for_each(|n| n.walk(&mut |n| if n.alternate { alternate += n.tris.len() } else { tris += n.tris.len() }));
     let stem = path.trim_end_matches(".ron");
     write_glb(&model.name, &nodes, &format!("{stem}.glb"))?;
     if has("--game") {
@@ -276,6 +277,9 @@ fn main() -> Result<()> {
     pictures(&model, &nodes, stem)?;
     println!("{}: triangles={tris} (unpainted {unpainted}, hidden and removed {hidden}) parts={parts} hinges={hinges}", model.name);
     println!("  length={:.2} width={:.2} height={:.2} lowest_y={:.2}", size.z, size.x, size.y, lo.y);
+    if alternate > 0 {
+        println!("  further track phases: {alternate} triangles");
+    }
     if wing_area > 0.0 {
         println!("  wing_area={wing_area:.1} span={wing_span:.1}");
     }

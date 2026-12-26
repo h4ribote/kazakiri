@@ -1,0 +1,15 @@
+# The trucks with other bodies extend this definition.
+file = "truck.glb"
+
+[mounts]
+# The driver on the left, close in front of the windscreen.
+eye = { at = [-0.46, 2.34, 1.94] }
+exhaust = { at = [1.03, 2.86, 3.38], direction = [0.1, 1.0, 0.3] }
+
+[animations]
+# The left part is a mirror image, so that its axis points down.
+steer_l = { parts = ["steer_l"], input = "steer", from = [-1, 1], to = ["-32deg", "32deg"] }
+steer_r = { parts = ["steer_r"], input = "steer", from = [-1, 1], to = ["32deg", "-32deg"] }
+# Angles after one metre of travel.
+wheel_l = { parts = ["front_wheel_l", "middle.wheel_l", "rear.wheel_l"], input = "travel_l", to = ["0rad", "-1.818rad"] }
+wheel_r = { parts = ["front_wheel_r", "middle.wheel_r", "rear.wheel_r"], input = "travel_r", to = ["0rad", "-1.818rad"] }

@@ -1,0 +1,104 @@
+// Fictional infantry fighting vehicle of the red side with open running gear, a low round turret, a long gun and one missile tube on each shoulder.
+(
+    name: "red_ifv",
+    extends: "ifv",
+    without: ["engine_panel", "splash_board", "ramp_seal", "ramp", "ramp_door", "ramp_glass", "ramp_handle", "ramp_hinge", "rear_box", "tail_light", "tail_red", "tail_amber"],
+    palette: {
+        "green": (70, 77, 53), "tile": (80, 86, 61), "cast": (65, 71, 49), "low": (72, 67, 52), "wheel": (76, 81, 57), "gun": (56, 62, 46), "glass": (64, 108, 120), "infra": (70, 34, 36), "wood": (118, 88, 54),
+        "track": (78, 70, 62), "pin": (100, 91, 80), "red": (178, 34, 28), "pale": (228, 214, 150),
+    },
+    prefabs: {
+        "tube_ring": [Tube(name: "tube_ring", color: "gun", sides: 10, from: (0.0, 0.0, 0.0), to: (0.0, 0.0, 0.05), r: (0.165, 0.165))],
+        "hull_kit": [
+            // Folded board that keeps the bow wave off the deck.
+            Group(offset: (0.0, 1.21, 0.5), rot: (-24.85, 0.0, 0.0), parts: [
+                Block(name: "trim_board", color: "tile", at: (0.0, 0.03, 0.02), size: (2.2, 0.05, 0.68), top: (0.98, 0.94)),
+                Group(offset: (-0.88, 0.065, 0.02), repeat: (5, (0.44, 0.0, 0.0)), parts: [Block(name: "board_rib", color: "tile", at: (0.0, 0.0, 0.0), size: (0.05, 0.03, 0.6))]),
+            ]),
+            Group(offset: (0.0, 0.0, 1.45), repeat: (6, (0.0, 0.0, 0.88)), mirror: true, parts: [Block(name: "track_guard", color: "rubber", at: (1.5, 1.0, 0.0), size: (0.022, 0.2, 0.86))]),
+            Block(name: "guard_rail", color: "green", mirror: true, at: (1.51, 1.1, 3.6), size: (0.03, 0.05, 5.3)),
+            // Two doors that bulge outward because they hold fuel.
+            Hull(name: "door", color: "tile", mirror: true, points: [
+                (0.05, 0.78, 6.26), (0.74, 0.78, 6.26), (0.05, 1.68, 6.38), (0.74, 1.68, 6.38), (0.09, 0.86, 6.46), (0.68, 0.86, 6.46), (0.09, 1.58, 6.55), (0.68, 1.58, 6.55), (0.05, 1.2, 6.5), (0.74, 1.2, 6.48),
+            ]),
+            Block(name: "door_hinge", color: "gun", mirror: true, at: (0.77, 1.0, 6.36), size: (0.08, 0.14, 0.1)),
+            Block(name: "door_hinge", color: "gun", mirror: true, at: (0.77, 1.5, 6.41), size: (0.08, 0.14, 0.1)),
+            Group(use: "handle", offset: (0.2, 1.3, 6.53), rot: (90.0, 0.0, 90.0), mirror: true),
+            Block(name: "door_glass", color: "glass", mirror: true, at: (0.4, 1.52, 6.545), size: (0.18, 0.05, 0.03)),
+            Block(name: "rear_light", color: "gun", mirror: true, at: (1.18, 1.3, 6.35), size: (0.22, 0.12, 0.12)),
+            Block(name: "rear_red", color: "red", mirror: true, at: (1.23, 1.3, 6.415), size: (0.07, 0.07, 0.02)),
+            Block(name: "rear_amber", color: "amber", mirror: true, at: (1.13, 1.3, 6.415), size: (0.05, 0.07, 0.02)),
+            // Log for soft ground on the edge of the roof.
+            Tube(name: "log", color: "wood", ends: "wood", sides: 8, smooth: 50.0, from: (-0.86, 1.95, 6.24), to: (0.86, 1.95, 6.24), r: (0.095, 0.085)),
+            Block(name: "log_strap", color: "strap", mirror: true, at: (0.5, 1.945, 6.24), size: (0.04, 0.22, 0.21)),
+            Hull(name: "side_box", color: "tile", mirror: true, points: [(1.3, 1.46, 2.86), (1.3, 1.46, 3.84), (1.3, 1.75, 2.86), (1.3, 1.75, 3.84), (1.52, 1.47, 2.88), (1.52, 1.47, 3.82), (1.55, 1.54, 2.9), (1.55, 1.54, 3.8), (1.5, 1.7, 2.9), (1.5, 1.7, 3.8), (1.42, 1.75, 2.88), (1.42, 1.75, 3.82)]),
+            Block(name: "box_strap", color: "strap", mirror: true, at: (1.45, 1.605, 3.1), size: (0.22, 0.31, 0.035)),
+            Block(name: "box_strap", color: "strap", mirror: true, at: (1.45, 1.605, 3.6), size: (0.22, 0.31, 0.035)),
+        ],
+        "gun": [
+            Loft(name: "mantlet", color: "canvas2", sides: 10, smooth: 45.0, sections: [
+                (z: -0.72, y: 2.16, w: 0.2, t: 0.14, b: 0.14, e: 4.0), (z: -1.12, y: 2.16, w: 0.19, t: 0.14, b: 0.14, e: 4.0), (z: -1.3, y: 2.16, r: 0.085),
+            ]),
+            Loft(name: "barrel", color: "gun", front: "dark", sides: 9, smooth: 45.0, sections: [
+                (z: -3.6, y: 2.16, r: 0.02, color: "dark"), (z: -3.72, y: 2.16, r: 0.022), (z: -3.72, y: 2.16, r: 0.05), (z: -3.42, y: 2.16, r: 0.05), (z: -3.4, y: 2.16, r: 0.03), (z: -2.2, y: 2.16, r: 0.036), (z: -2.2, y: 2.16, r: 0.05), (z: -1.25, y: 2.16, r: 0.072),
+            ]),
+            Loft(name: "coax", color: "dark", front: "dark", sides: 6, sections: [(z: -1.5, x: 0.12, y: 2.2, r: 0.014), (z: -1.5, x: 0.12, y: 2.2, r: 0.024, color: "gun"), (z: -1.1, x: 0.12, y: 2.2, r: 0.024)]),
+        ],
+        "turret": [Group(offset: (0.0, 0.0, 3.4), parts: [Group(name: "turret", hinge: (at: (0.0, 1.86, 0.0), axis: (0.0, 1.0, 0.0), range: (-180.0, 180.0)), parts: [
+            Tube(name: "turret_ring", color: "gun", sides: 20, from: (0.0, 1.84, 0.0), to: (0.0, 1.92, 0.0), r: (0.9, 0.9)),
+            // Contours of the casting at rising heights, with their front toward -Z.
+            Group(offset: (0.0, 1.86, 0.0), rot: (-90.0, 0.0, 0.0), parts: [
+                Loft(name: "turret_body", color: "cast", sides: 20, smooth: 40.0, sections: [
+                    (z: 0.03, w: 0.93, t: 0.96, b: 0.93), (z: 0.12, w: 1.05, t: 1.1, b: 1.05), (z: 0.24, w: 1.02, t: 1.04, b: 1.02), (z: 0.44, w: 0.76, t: 0.7, b: 0.78), (z: 0.5, w: 0.62, t: 0.5, b: 0.62),
+                ]),
+            ]),
+            Group(name: "gun", hinge: (at: (0.0, 2.16, -0.75), axis: (1.0, 0.0, 0.0), range: (-6.0, 60.0)), use: "gun"),
+            Group(use: "cupola", offset: (0.34, 2.33, 0.12), scale: 0.95),
+            Loft(name: "searchlight", color: "green", front: "infra", sides: 10, smooth: 45.0, sections: [(z: -0.6, x: 0.34, y: 2.42, r: 0.09, color: "steel"), (z: -0.6, x: 0.34, y: 2.42, r: 0.11), (z: -0.5, x: 0.34, y: 2.42, r: 0.11), (z: -0.4, x: 0.34, y: 2.42, r: 0.055)]),
+            Block(name: "searchlight_foot", color: "green", at: (0.34, 2.3, -0.48), size: (0.06, 0.16, 0.12)),
+            Group(name: "gunner_hatch", hinge: (at: (-0.38, 2.38, 0.42), axis: (1.0, 0.0, 0.0), range: (0.0, 105.0)), parts: [
+                Tube(name: "gunner_lid", color: "tile", sides: 10, from: (-0.38, 2.34, 0.18), to: (-0.38, 2.39, 0.18), r: (0.22, 0.2)),
+                Group(use: "handle", offset: (-0.38, 2.38, 0.12)),
+            ]),
+            Hull(name: "gunner_sight", color: "green", points: [(-0.54, 2.2, -0.52), (-0.24, 2.2, -0.52), (-0.54, 2.52, -0.48), (-0.24, 2.52, -0.48), (-0.56, 2.28, -0.14), (-0.22, 2.28, -0.14), (-0.52, 2.5, -0.22), (-0.26, 2.5, -0.22)]),
+            Block(name: "gunner_glass", color: "glass", at: (-0.39, 2.43, -0.505), size: (0.2, 0.12, 0.03)),
+            Block(name: "sight_roof", color: "green", at: (-0.39, 2.525, -0.44), size: (0.34, 0.025, 0.22)),
+            // One missile tube on each shoulder, raised for the launch.
+            Hull(name: "launcher_bracket", color: "gun", mirror: true, points: [(0.66, 2.16, -0.12), (0.66, 2.16, 0.12), (0.62, 2.32, -0.1), (0.62, 2.32, 0.1), (0.93, 2.36, -0.08), (0.93, 2.36, 0.08), (0.93, 2.48, -0.08), (0.93, 2.48, 0.08)]),
+            Group(name: "launcher", mirror: true, hinge: (at: (0.92, 2.42, 0.0), axis: (1.0, 0.0, 0.0), range: (-5.0, 25.0)), parts: [
+                Group(offset: (1.07, 2.45, 0.0), parts: [
+                    Extrude(name: "tube", color: "green", ends: "dark", axis: Z, from: -0.74, to: 0.62, hollow: 0.018, outline: [(0.134, 0.0), (0.108, 0.079), (0.041, 0.127), (-0.041, 0.127), (-0.108, 0.079), (-0.134, 0.0), (-0.108, -0.079), (-0.041, -0.127), (0.041, -0.127), (0.108, -0.079)]),
+                    Tube(name: "tube_back", color: "gun", sides: 10, from: (0.0, 0.0, 0.62), to: (0.0, 0.0, 0.72), r: (0.145, 0.09)),
+                    Group(use: "tube_ring", offset: (0.0, 0.0, -0.62), repeat: (3, (0.0, 0.0, 0.58))),
+                ]),
+            ]),
+            // Smoke launchers on the front of the casting.
+            Group(name: "smoke", mirror: true, offset: (0.68, 2.1, -0.76), parts: [
+                Hull(name: "bracket", color: "gun", points: [(-0.12, -0.07, 0.0), (0.1, -0.07, 0.14), (-0.12, 0.05, 0.0), (0.1, 0.05, 0.14), (-0.12, -0.07, 0.24), (0.04, -0.07, 0.34), (-0.12, 0.05, 0.3), (0.04, 0.05, 0.38)]),
+                Group(use: "smoke_tube", offset: (-0.08, -0.01, 0.02), rot: (24.0, -22.0, 0.0), repeat: (3, (0.08, 0.0, 0.055))),
+            ]),
+            Tube(name: "stowed_tarp", color: "canvas2", sides: 8, smooth: 55.0, from: (-0.46, 2.12, 1.06), to: (0.46, 2.12, 1.06), r: (0.115, 0.115)),
+            Block(name: "tarp_strap", color: "strap", mirror: true, at: (0.28, 2.12, 1.03), size: (0.035, 0.25, 0.27)),
+            Group(use: "antenna", offset: (-0.3, 2.33, 0.62)),
+        ])])],
+    },
+    paints: [
+        // Dirt on the lower hull with an uneven upper edge.
+        (color: "low", whole: 0.6, axis: X, over: ["green"], outline: [(-0.5, 0.0), (8.0, 0.0), (8.0, 0.8), (-0.5, 0.8)]),
+        (color: "low", whole: 0.6, axis: X, over: ["green"], outline: [(0.4, 0.78), (2.4, 0.78), (2.0, 0.9), (1.0, 0.94)]),
+        (color: "low", whole: 0.6, axis: X, over: ["green"], outline: [(4.2, 0.78), (6.3, 0.78), (6.1, 0.96), (5.0, 0.88)]),
+        // Number, written once per side so that it reads correctly on both.
+        (color: "white", axis: X, facing: 1.0, on: ["hull_sponson"], text: (s: "327", at: (4.68, 1.49), size: 0.27, flip: true), width: 0.04),
+        (color: "white", axis: X, facing: -1.0, on: ["hull_sponson"], text: (s: "327", at: (4.02, 1.49), size: 0.27), width: 0.04),
+        // Marking.
+        (color: "pale", axis: X, facing: 1.0, mirror: true, on: ["hull_sponson"], outline: [(5.66, 1.27), (5.84, 1.125), (6.02, 1.27), (5.84, 1.415)]),
+        (color: "red", axis: X, facing: 1.0, mirror: true, on: ["hull_sponson"], outline: [(5.7, 1.27), (5.84, 1.157), (5.98, 1.27), (5.84, 1.383)]),
+    ],
+    views: [
+        (name: "roof", eye: (1.9, 4.6, 0.3), at: (0.0, 2.0, 3.3), fov: 38.0),
+        (name: "launcher", eye: (-3.4, 3.2, 0.2), at: (-0.4, 2.2, 3.2), fov: 32.0),
+        (name: "trained", eye: (-3.4, 5.6, -3.6), at: (0.6, 1.6, 2.8), fov: 44.0, pose: {"turret": -60.0, "gun": 45.0, "launcher_l": 20.0, "launcher_r": 20.0}),
+        (name: "eye", eye: (0.34, 2.8, 3.52), at: (0.34, 2.5, -4.0), fov: 60.0),
+        (name: "sight", eye: (-0.39, 2.44, 2.84), at: (-0.39, 2.4, -4.0), fov: 30.0),
+    ],
+)

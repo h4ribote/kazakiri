@@ -1,0 +1,8 @@
+extends = "std:truck"
+file = "radar_truck.glb"
+
+[mounts]
+air_radar = { at = [0.0, 6.12, 6.83], part = "mast" }
+
+[animations]
+search_radar = { parts = ["search_radar"], input = "air_radar.scan", to = ["0deg", "-360deg"] }

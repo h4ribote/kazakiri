@@ -1,0 +1,29 @@
+file = "red_tank.glb"
+
+[mounts]
+# The commander looks over his cupola on the right and the gunner through the sight on the left.
+eye = { at = [0.48, 2.46, 2.97], part = "turret" }
+sight = { at = [-0.54, 2.04, 2.2], part = "turret" }
+gun = { at = [0.0, 1.66, -3.05], part = "gun" }
+roof_gun = { at = [-0.48, 2.28, 1.47], part = "roof_gun" }
+exhaust = { at = [-1.76, 1.19, 5.55], direction = [-1.0, 0.1, 0.2] }
+
+[animations]
+# Components with the names "gun" and "roof_gun" aim the weapons.
+turret = { parts = ["turret"], input = "gun.azimuth", to = ["0rad", "-1rad"] }
+gun = { parts = ["gun"], input = "gun.elevation", to = ["0rad", "1rad"] }
+roof_gun_azimuth = { parts = ["roof_gun_mount"], input = "roof_gun.azimuth", to = ["0rad", "-1rad"] }
+roof_gun_elevation = { parts = ["roof_gun"], input = "roof_gun.elevation", to = ["0rad", "1rad"] }
+# Angles after one metre of travel; the sprockets turn by one of their ten teeth for each link.
+road_l = { parts = ["road_0_l", "road_1_l", "road_2_l", "road_3_l", "road_4_l", "road_5_l"], input = "travel_l", to = ["0rad", "-2.667rad"] }
+road_r = { parts = ["road_0_r", "road_1_r", "road_2_r", "road_3_r", "road_4_r", "road_5_r"], input = "travel_r", to = ["0rad", "-2.667rad"] }
+idler_l = { parts = ["idler_l"], input = "travel_l", to = ["0rad", "-3.636rad"] }
+idler_r = { parts = ["idler_r"], input = "travel_r", to = ["0rad", "-3.636rad"] }
+roller_l = { parts = ["front.roller_l", "middle.roller_l", "rear.roller_l"], input = "travel_l", to = ["0rad", "-11.11rad"] }
+roller_r = { parts = ["front.roller_r", "middle.roller_r", "rear.roller_r"], input = "travel_r", to = ["0rad", "-11.11rad"] }
+sprocket_l = { parts = ["sprocket_l"], input = "travel_l", from = [0, 0.1904], to = ["0deg", "-36deg"] }
+sprocket_r = { parts = ["sprocket_r"], input = "travel_r", from = [0, 0.1904], to = ["0deg", "-36deg"] }
+
+[cycles]
+track_l = { parts = ["track_0_l", "track_1_l", "track_2_l", "track_3_l"], input = "travel_l", length = "0.1904m" }
+track_r = { parts = ["track_0_r", "track_1_r", "track_2_r", "track_3_r"], input = "travel_r", length = "0.1904m" }

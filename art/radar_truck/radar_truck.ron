@@ -1,0 +1,72 @@
+// Truck with an equipment cabin and a search radar on a mast that folds forward onto the roof of the cabin.
+(
+    name: "radar_truck",
+    extends: "truck",
+    palette: {"radar": (112, 117, 92), "cable": (40, 40, 38), "gun": (62, 65, 54)},
+    prefabs: {
+        "body": [
+            Block(name: "platform", color: "frame", at: (0.0, 1.17, 5.32), size: (2.3, 0.14, 3.78)),
+            // Equipment cabin behind the driver.
+            Hull(name: "cabin", color: "olive", sym: true, points: [(1.18, 1.24, 3.46), (1.18, 1.24, 5.3), (1.18, 2.84, 3.46), (1.18, 2.84, 5.3), (1.06, 3.0, 3.54), (1.06, 3.0, 5.22), (1.12, 1.22, 3.52), (1.12, 1.22, 5.24)]),
+            Group(offset: (1.185, 2.0, 3.7), repeat: (4, (0.0, 0.0, 0.46)), mirror: true, parts: [Block(name: "cabin_rib", color: "olive2", at: (0.0, 0.0, 0.0), size: (0.03, 1.5, 0.05))]),
+            Block(name: "cooler", color: "olive2", at: (0.7, 3.09, 4.88), size: (0.62, 0.22, 0.6), top: (0.92, 0.92)),
+            Tube(name: "cooler_fan", color: "dark", sides: 10, from: (0.7, 3.18, 4.88), to: (0.7, 3.215, 4.88), r: (0.21, 0.21)),
+            Block(name: "vent", color: "dark", mirror: true, at: (1.185, 2.5, 4.39), size: (0.02, 0.36, 0.34)),
+            Group(offset: (1.2, 2.38, 4.39), repeat: (4, (0.0, 0.08, 0.0)), mirror: true, parts: [Block(name: "vent_slat", color: "olive2", at: (0.0, 0.0, 0.0), size: (0.03, 0.02, 0.36))]),
+            Block(name: "cabin_door", color: "olive2", at: (-0.5, 2.0, 5.31), size: (0.76, 1.46, 0.04)),
+            Block(name: "door_handle", color: "steel", at: (-0.22, 1.95, 5.34), size: (0.12, 0.03, 0.03)),
+            Block(name: "socket_panel", color: "gun", at: (0.62, 1.6, 5.32), size: (0.6, 0.4, 0.04)),
+            Group(offset: (0.44, 1.6, 5.34), repeat: (3, (0.18, 0.0, 0.0)), parts: [Tube(name: "socket", color: "steel", ends: "dark", sides: 6, from: (0.0, 0.0, 0.0), to: (0.0, 0.0, 0.03), r: (0.05, 0.045))]),
+            // Generator and cable drum on the open part of the platform.
+            Block(name: "generator", color: "olive", at: (-0.72, 1.56, 5.98), size: (0.72, 0.66, 0.78), top: (0.96, 0.96)),
+            Block(name: "generator_grille", color: "dark", at: (-0.72, 1.6, 6.375), size: (0.5, 0.36, 0.02)),
+            Tube(name: "generator_pipe", color: "steel", sides: 6, from: (-0.9, 1.86, 5.8), to: (-0.9, 2.08, 5.8), r: (0.045, 0.045)),
+            Group(offset: (0.78, 1.52, 5.82), rot: (0.0, 90.0, 0.0), parts: [
+                Tube(name: "drum", color: "cable", sides: 11, from: (0.0, 0.0, -0.24), to: (0.0, 0.0, 0.24), r: (0.22, 0.22)),
+                Tube(name: "drum_flange", color: "olive2", sides: 11, from: (0.0, 0.0, -0.28), to: (0.0, 0.0, -0.23), r: (0.3, 0.3)),
+                Tube(name: "drum_flange", color: "olive2", sides: 11, from: (0.0, 0.0, 0.23), to: (0.0, 0.0, 0.28), r: (0.3, 0.3)),
+            ]),
+            // Jacks at the corners of the platform, raised for the march.
+            Group(mirror: true, parts: [Group(offset: (1.2, 0.0, 3.62), repeat: (2, (0.0, 0.0, 3.4)), parts: [
+                Block(name: "jack_arm", color: "olive2", at: (-0.04, 1.16, 0.0), size: (0.24, 0.12, 0.14)),
+                Tube(name: "jack", color: "olive2", sides: 6, from: (0.06, 0.78, 0.0), to: (0.06, 1.62, 0.0), r: (0.05, 0.05)),
+                Tube(name: "jack_foot", color: "steel", sides: 7, from: (0.06, 0.74, 0.0), to: (0.06, 0.79, 0.0), r: (0.13, 0.1)),
+            ])]),
+            // Mast, whose hinge lies between two cheeks over the rear edge; it folds forward onto the roof of the cabin.
+            Hull(name: "mast_cheek", color: "olive2", mirror: true, points: [(0.24, 1.22, 6.42), (0.32, 1.22, 6.42), (0.24, 1.22, 7.14), (0.32, 1.22, 7.14), (0.24, 3.34, 6.7), (0.32, 3.34, 6.7), (0.24, 3.34, 6.96), (0.32, 3.34, 6.96)]),
+            Block(name: "cheek_brace", color: "olive2", at: (0.0, 1.9, 6.8), size: (0.56, 0.12, 0.3)),
+            Tube(name: "mast_pin", color: "steel", sides: 8, from: (-0.36, 3.2, 6.83), to: (0.36, 3.2, 6.83), r: (0.07, 0.07)),
+            Block(name: "mast_rest", color: "olive2", at: (0.0, 3.1, 5.08), size: (0.5, 0.22, 0.12)),
+            Group(name: "mast", hinge: (at: (0.0, 3.2, 6.83), axis: (1.0, 0.0, 0.0), range: (-84.0, 0.0)), parts: [
+                Truss(name: "mast_lattice", color: "olive", from: (0.0, 2.74, 6.83), to: (0.0, 5.2, 6.83), w: ((0.19, 0.19), (0.15, 0.15)), bays: 5, r: (0.032, 0.018)),
+                Block(name: "mast_foot", color: "olive", at: (0.0, 2.7, 6.83), size: (0.42, 0.16, 0.42)),
+                Block(name: "mast_box", color: "olive", at: (0.0, 3.2, 6.83), size: (0.44, 0.26, 0.42)),
+                Block(name: "mast_head", color: "olive2", at: (0.0, 5.24, 6.83), size: (0.46, 0.12, 0.46)),
+                Tube(name: "drive", color: "olive2", sides: 9, from: (0.0, 5.3, 6.83), to: (0.0, 5.5, 6.83), r: (0.2, 0.16)),
+                Group(name: "search_radar", hinge: (at: (0.0, 5.5, 6.83), axis: (0.0, 1.0, 0.0), range: (-180.0, 180.0)), parts: [Group(use: "antenna", offset: (0.0, 5.5, 6.83))]),
+            ]),
+        ],
+        // Antenna that looks forward at rest, on a turntable at the origin.
+        "antenna": [
+            Tube(name: "turntable", color: "gun", sides: 9, from: (0.0, 0.0, 0.0), to: (0.0, 0.1, 0.0), r: (0.2, 0.18)),
+            Hull(name: "antenna_arm", color: "gun", points: [(-0.16, 0.08, -0.16), (0.16, 0.08, -0.16), (-0.16, 0.08, 0.2), (0.16, 0.08, 0.2), (-0.16, 0.16, -0.16), (0.16, 0.16, -0.16), (-0.1, 0.5, 0.1), (0.1, 0.5, 0.1), (-0.1, 0.5, 0.2), (0.1, 0.5, 0.2)]),
+            Group(offset: (0.0, 0.62, 0.0), rot: (0.0, 90.0, 0.0), parts: [Loft(name: "reflector", color: "radar", sections: [
+                (z: -1.3, x: 0.22, pts: [(0.0, -0.18), (0.0, 0.18), (-0.04, 0.18), (-0.04, -0.18)]), (z: -0.95, x: 0.06, pts: [(0.0, -0.34), (0.0, 0.34), (-0.04, 0.33), (-0.04, -0.33)]), (z: -0.45, x: -0.06, pts: [(0.0, -0.42), (0.0, 0.42), (-0.04, 0.41), (-0.04, -0.41)]),
+                (z: 0.45, x: -0.06, pts: [(0.0, -0.42), (0.0, 0.42), (-0.04, 0.41), (-0.04, -0.41)]), (z: 0.95, x: 0.06, pts: [(0.0, -0.34), (0.0, 0.34), (-0.04, 0.33), (-0.04, -0.33)]), (z: 1.3, x: 0.22, pts: [(0.0, -0.18), (0.0, 0.18), (-0.04, 0.18), (-0.04, -0.18)]),
+            ])]),
+            Block(name: "reflector_beam", color: "gun", at: (0.0, 0.62, 0.14), size: (1.7, 0.08, 0.08)),
+            Group(offset: (-0.6, 0.62, 0.115), repeat: (3, (0.6, 0.0, 0.0)), parts: [Block(name: "reflector_rib", color: "gun", at: (0.0, 0.0, 0.0), size: (0.04, 0.72, 0.05))]),
+            Pipe(name: "feed_arm", color: "gun", sides: 4, r: 0.028, path: [(0.0, 0.12, -0.12), (0.0, 0.16, -0.62), (0.0, 0.46, -0.84)]),
+            Hull(name: "feed_horn", color: "gun", points: [(-0.24, 0.46, -0.88), (0.24, 0.46, -0.88), (-0.24, 0.6, -0.88), (0.24, 0.6, -0.88), (-0.3, 0.44, -0.76), (0.3, 0.44, -0.76), (-0.3, 0.62, -0.76), (0.3, 0.62, -0.76)]),
+            Block(name: "friend_antenna", color: "gun", at: (0.0, 1.1, 0.08), size: (1.5, 0.08, 0.06)),
+            Block(name: "friend_foot", color: "gun", mirror: true, at: (0.4, 1.04, 0.1), size: (0.05, 0.12, 0.06)),
+        ],
+    },
+    views: [
+        (name: "mast", eye: (-4.6, 4.6, 11.0), at: (0.0, 3.6, 6.4), fov: 42.0),
+        (name: "radar", eye: (-3.0, 6.6, 3.0), at: (0.0, 5.7, 6.8), fov: 38.0),
+        // Mast folded forward onto the cabin with the antenna turned to the rear.
+        (name: "folded", eye: (-7.0, 5.6, -2.0), at: (0.0, 2.2, 4.4), fov: 40.0, pose: {"mast": -84.0, "search_radar": 180.0}),
+        (name: "turned", eye: (-10.0, 5.0, -4.0), at: (0.0, 3.0, 4.0), fov: 42.0, pose: {"search_radar": 60.0, "steer_l": -25.0, "steer_r": 25.0}),
+    ],
+)

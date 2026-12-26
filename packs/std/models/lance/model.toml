@@ -1,0 +1,8 @@
+# The origin is the middle of the missile, which points forward.
+file = "lance.glb"
+
+[mounts]
+nozzle = { at = [0.0, 0.0, 0.6], direction = [0.0, 0.0, 1.0] }
+
+[flames]
+motor = { mount = "nozzle", input = "power", length = "0.7m", radius = "0.04m" }

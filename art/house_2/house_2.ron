@@ -1,0 +1,102 @@
+// Farmhouse with pale rendered walls, a slate roof, a gable over the entrance and a timber store on one side; the foundation reaches 2 m into the ground.
+// The origin is the center of the footprint on the ground and the entrance faces -Z.
+(
+    name: "house_2",
+    palette: {
+        "wall": (196, 188, 164), "wall_low": (150, 144, 128), "trim": (226, 224, 214), "glass": (52, 68, 78), "stone": (118, 116, 110), "roof": (84, 88, 94), "ridge": (70, 74, 80), "slate": (94, 97, 102),
+        "brick": (138, 98, 82), "door": (104, 58, 46), "wood": (116, 98, 78), "wood_dark": (92, 78, 62), "steel": (104, 106, 106), "dark": (34, 35, 36), "lamp": (240, 228, 190),
+    },
+    prefabs: {
+        // Fittings face -Z with the wall at z = 0.
+        "window": [
+            Block(name: "frame", color: "trim", at: (0.0, 0.0, -0.02), size: (1.2, 1.5, 0.1)),
+            Block(name: "pane", color: "glass", at: (0.0, 0.0, -0.05), size: (1.0, 1.3, 0.06)),
+            Block(name: "bar", color: "trim", at: (0.0, 0.0, -0.075), size: (0.06, 1.3, 0.03)),
+            Block(name: "bar", color: "trim", at: (0.0, 0.24, -0.075), size: (1.0, 0.05, 0.03)),
+            Block(name: "sill", color: "stone", at: (0.0, -0.79, -0.07), size: (1.4, 0.08, 0.2)),
+        ],
+        "window_small": [
+            Block(name: "frame", color: "trim", at: (0.0, 0.0, -0.02), size: (0.9, 1.1, 0.1)),
+            Block(name: "pane", color: "glass", at: (0.0, 0.0, -0.05), size: (0.72, 0.92, 0.06)),
+            Block(name: "bar", color: "trim", at: (0.0, 0.0, -0.075), size: (0.05, 0.92, 0.03)),
+        ],
+        "chimney": [
+            Block(name: "chimney", color: "brick", at: (0.0, 0.0, 0.0), size: (0.8, 1.9, 0.6)),
+            Block(name: "chimney_cap", color: "stone", at: (0.0, 0.98, 0.0), size: (0.94, 0.1, 0.74)),
+            Tube(name: "chimney_pot", color: "brick", ends: "dark", mirror: true, sides: 7, from: (0.18, 1.0, 0.0), to: (0.18, 1.3, 0.0), r: (0.12, 0.1)),
+        ],
+        // Dormer in a roof that rises toward +Z, with its window at z = 0.
+        "dormer": [
+            Extrude(name: "dormer_body", color: "wall", axis: Z, from: 0.0, to: 2.0, outline: [(-0.75, -0.6), (0.75, -0.6), (0.75, 0.7), (0.0, 1.3), (-0.75, 0.7)]),
+            Extrude(name: "dormer_roof", color: "roof", axis: Z, from: -0.2, to: 2.3, outline: [(-1.0, 0.6), (0.0, 1.42), (1.0, 0.6), (1.0, 0.48), (0.0, 1.28), (-1.0, 0.48)]),
+            Group(use: "window_small", offset: (0.0, 0.12, 0.0)),
+        ],
+    },
+    parts: [
+        Block(name: "foundation", color: "stone", at: (-1.6, -0.8, 0.4), size: (11.2, 2.4, 7.4)),
+        Extrude(name: "walls", color: "wall", axis: X, from: -7.1, to: 3.9, outline: [(-3.2, 0.38), (4.0, 0.38), (4.0, 4.1), (0.4, 7.3), (-3.2, 4.1)]),
+        Extrude(name: "roof", color: "roof", axis: X, from: -7.5, to: 4.3, outline: [(-3.7, 3.83), (0.4, 7.48), (4.5, 3.83), (4.5, 3.65), (0.4, 7.28), (-3.7, 3.65)]),
+        Extrude(name: "barge_board", color: "trim", axis: X, from: -7.56, to: -7.48, outline: [(-3.74, 3.82), (0.4, 7.51), (4.54, 3.82), (4.54, 3.58), (0.4, 7.24), (-3.74, 3.58)]),
+        Extrude(name: "barge_board", color: "trim", axis: X, from: 4.28, to: 4.36, outline: [(-3.74, 3.82), (0.4, 7.51), (4.54, 3.82), (4.54, 3.58), (0.4, 7.24), (-3.74, 3.58)]),
+        Block(name: "ridge", color: "ridge", at: (-1.6, 7.49, 0.4), size: (11.86, 0.1, 0.3)),
+        Group(use: "chimney", offset: (-5.6, 7.5, 0.4)),
+        Group(use: "chimney", offset: (2.6, 7.5, 0.4)),
+        Tube(name: "gutter", color: "steel", sides: 5, from: (-7.4, 3.66, 4.57), to: (4.2, 3.66, 4.57), r: (0.08, 0.08)),
+        Tube(name: "gutter", color: "steel", sides: 5, from: (-7.4, 3.66, -3.77), to: (-3.6, 3.66, -3.77), r: (0.08, 0.08)),
+        Tube(name: "gutter", color: "steel", sides: 5, from: (0.4, 3.66, -3.77), to: (4.2, 3.66, -3.77), r: (0.08, 0.08)),
+        Pipe(name: "downpipe", color: "steel", sides: 5, r: 0.05, path: [(-6.9, 3.64, -3.77), (-6.9, 3.3, -3.27), (-6.9, 0.05, -3.27)]),
+        Pipe(name: "downpipe", color: "steel", sides: 5, r: 0.05, path: [(3.7, 3.64, 4.57), (3.7, 3.3, 4.07), (3.7, 0.05, 4.07)]),
+
+        // Gable over the entrance.
+        Block(name: "bay_foundation", color: "stone", at: (-1.6, -0.8, -3.7), size: (3.7, 2.4, 1.6)),
+        Extrude(name: "bay", color: "wall", axis: Z, from: -4.4, to: 0.2, outline: [(-3.35, 0.38), (0.15, 0.38), (0.15, 4.75), (-1.6, 6.45), (-3.35, 4.75)]),
+        Extrude(name: "bay_roof", color: "roof", axis: Z, from: -4.75, to: 0.3, outline: [(-3.75, 4.5), (-1.6, 6.62), (0.55, 4.5), (0.55, 4.32), (-1.6, 6.42), (-3.75, 4.32)]),
+        Extrude(name: "bay_board", color: "trim", axis: Z, from: -4.82, to: -4.74, outline: [(-3.79, 4.5), (-1.6, 6.66), (0.59, 4.5), (0.59, 4.26), (-1.6, 6.38), (-3.79, 4.26)]),
+        Block(name: "door_frame", color: "trim", at: (-1.6, 1.56, -4.41), size: (1.5, 2.5, 0.12)),
+        Block(name: "door", color: "door", at: (-1.6, 1.42, -4.46), size: (1.04, 2.1, 0.08)),
+        Block(name: "door_pane", color: "glass", at: (-1.6, 2.64, -4.45), size: (1.2, 0.24, 0.06)),
+        Block(name: "door_panel", color: "wood_dark", at: (-1.6, 1.0, -4.5), size: (0.7, 0.8, 0.03)),
+        Block(name: "door_window", color: "glass", at: (-1.6, 1.98, -4.5), size: (0.6, 0.6, 0.03)),
+        Block(name: "canopy", color: "roof", at: (-1.6, 3.0, -4.78), size: (2.1, 0.1, 0.8)),
+        Hull(name: "canopy_arm", color: "trim", points: [(-2.5, 2.95, -4.38), (-2.42, 2.95, -4.38), (-2.5, 2.95, -5.0), (-2.42, 2.95, -5.0), (-2.5, 2.5, -4.38), (-2.42, 2.5, -4.38)]),
+        Hull(name: "canopy_arm", color: "trim", points: [(-0.78, 2.95, -4.38), (-0.7, 2.95, -4.38), (-0.78, 2.95, -5.0), (-0.7, 2.95, -5.0), (-0.78, 2.5, -4.38), (-0.7, 2.5, -4.38)]),
+        Block(name: "step", color: "stone", at: (-1.6, -0.87, -5.0), size: (2.2, 2.26, 1.2)),
+        Block(name: "step", color: "stone", at: (-1.6, -0.94, -5.7), size: (2.6, 2.1, 0.4)),
+        Block(name: "lamp", color: "lamp", at: (-0.42, 2.2, -4.46), size: (0.14, 0.24, 0.16)),
+        Group(use: "window_small", offset: (-1.6, 4.3, -4.4)),
+
+        // Windows on all sides and dormers toward the rear.
+        Group(use: "window", offset: (-5.3, 1.95, -3.2)),
+        Group(use: "window", offset: (2.1, 1.95, -3.2)),
+        Group(use: "window", offset: (-5.4, 1.95, 4.0), rot: (0.0, 180.0, 0.0), repeat: (4, (2.6, 0.0, 0.0))),
+        Group(use: "window", offset: (-7.1, 1.95, -1.2), rot: (0.0, 90.0, 0.0), repeat: (2, (0.0, 0.0, 3.2))),
+        Group(use: "window_small", offset: (-7.1, 4.8, 0.4), rot: (0.0, 90.0, 0.0)),
+        Group(use: "window_small", offset: (3.9, 4.9, 0.4), rot: (0.0, -90.0, 0.0)),
+        Group(use: "dormer", offset: (-4.4, 5.0, 3.2), rot: (0.0, 180.0, 0.0), repeat: (2, (5.6, 0.0, 0.0))),
+
+        // Timber store with a single slope against the right gable.
+        Block(name: "store_foundation", color: "stone", at: (5.5, -0.9, 0.8), size: (3.4, 2.2, 5.2)),
+        Extrude(name: "store", color: "wood", axis: Z, from: -1.7, to: 3.3, outline: [(3.85, 0.18), (7.1, 0.18), (7.1, 2.4), (3.85, 3.5)]),
+        Extrude(name: "store_roof", color: "slate", axis: Z, from: -2.0, to: 3.6, outline: [(3.88, 3.66), (7.5, 2.42), (7.5, 2.3), (3.88, 3.5)]),
+        Group(offset: (4.4, 0.0, -1.71), repeat: (6, (0.5, 0.0, 0.0)), parts: [Block(name: "batten", color: "wood_dark", at: (0.0, 1.28, 0.0), size: (0.06, 2.2, 0.05))]),
+        Group(offset: (7.11, 0.0, -1.2), repeat: (8, (0.0, 0.0, 0.6)), parts: [Block(name: "batten", color: "wood_dark", at: (0.0, 1.28, 0.0), size: (0.05, 2.2, 0.06))]),
+        Block(name: "store_door", color: "wood_dark", at: (5.4, 1.22, -1.73), size: (1.7, 2.08, 0.08)),
+        Block(name: "door_brace", color: "wood", at: (5.4, 1.9, -1.78), size: (1.6, 0.14, 0.04)),
+        Block(name: "door_brace", color: "wood", at: (5.4, 0.55, -1.78), size: (1.6, 0.14, 0.04)),
+        Block(name: "door_gap", color: "dark", at: (5.4, 1.22, -1.775), size: (0.03, 2.04, 0.02)),
+        Tube(name: "rain_barrel", color: "wood_dark", ends: "dark", sides: 9, from: (4.4, -0.1, 4.4), to: (4.4, 0.95, 4.4), r: (0.34, 0.32)),
+        Block(name: "barrel_foot", color: "stone", at: (4.3, -0.97, 4.3), size: (0.9, 2.06, 0.9)),
+    ],
+    paints: [
+        // Stained foot of the rendered walls and repaired slates.
+        (color: "wall_low", axis: Y, on: ["walls", "bay"], over: ["wall"], depth: (0.0, 0.95), outline: [(-9.0, -6.0), (9.0, -6.0), (9.0, 6.0), (-9.0, 6.0)]),
+        (color: "slate", axis: Y, facing: 1.0, on: ["roof"], over: ["roof"], outline: [(1.4, -3.4), (2.6, -3.2), (2.9, -1.9), (1.6, -2.0)]),
+        (color: "slate", axis: Y, facing: 1.0, on: ["roof"], over: ["roof"], outline: [(-3.2, 2.0), (-1.4, 1.8), (-1.2, 3.4), (-2.9, 3.6)]),
+    ],
+    views: [
+        (name: "front", eye: (-9.0, 4.0, -17.0), at: (0.0, 3.2, 0.0), fov: 40.0),
+        (name: "entrance", eye: (2.6, 2.4, -11.0), at: (-1.4, 2.4, -4.0), fov: 42.0),
+        (name: "rear", eye: (11.0, 6.0, 17.0), at: (0.0, 3.2, 0.0), fov: 40.0),
+        (name: "store", eye: (13.0, 3.0, -9.0), at: (3.0, 2.4, 0.0), fov: 40.0),
+    ],
+)

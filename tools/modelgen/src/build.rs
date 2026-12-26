@@ -482,7 +482,7 @@ impl Builder<'_> {
                 }
                 Ok(mirrored(vec![node], *mirror))
             }
-            Part::Track { name, link, pitch, count, x, phase, around, mirror } => {
+            Part::Track { name, link, pitch, count, x, phase, phases, around, mirror } => {
                 let path = belt(name, around)?;
                 let mut cum = vec![0.0f32];
                 for w in path.windows(2) {
@@ -497,21 +497,30 @@ impl Builder<'_> {
                 };
                 let model = self.model;
                 let shape = self.parts(model.prefabs.get(link).with_context(|| format!("unknown prefab {link}"))?)?;
-                let mut node = Node::new(name);
-                for i in 0..*count {
-                    let (a, b) = (at((i as f32 + phase) * step), at((i as f32 + 1.0 + phase) * step));
-                    let (mid, dir) = ((a + b) / 2.0, (b - a).normalize());
-                    let (forward, out) = (Vec3::new(0.0, dir.y, dir.x), Vec3::new(0.0, -dir.x, dir.y));
-                    let m = Mat4::from_cols(out.cross(forward).extend(0.0), out.extend(0.0), (forward * step / *pitch).extend(0.0), Vec3::new(*x, mid.y, mid.x).extend(1.0));
-                    for mut n in shape.iter().cloned() {
-                        n.transform(&m);
-                        n.tris.iter_mut().for_each(|t| t.n = [t.cross().normalize(); 3]);
-                        node.tris.extend(n.tris);
+                // The loop is laid in the direction in which the links move during forward travel.
+                let belt = |phase: f32| {
+                    let mut node = Node::new(name);
+                    for i in 0..*count {
+                        let (a, b) = (at((i as f32 + phase) * step), at((i as f32 + 1.0 + phase) * step));
+                        let (mid, dir) = ((a + b) / 2.0, (b - a).normalize());
+                        let (forward, out) = (Vec3::new(0.0, dir.y, dir.x), Vec3::new(0.0, -dir.x, dir.y));
+                        let m = Mat4::from_cols(out.cross(forward).extend(0.0), out.extend(0.0), (forward * step / *pitch).extend(0.0), Vec3::new(*x, mid.y, mid.x).extend(1.0));
+                        for mut n in shape.iter().cloned() {
+                            n.transform(&m);
+                            n.tris.iter_mut().for_each(|t| t.n = [t.cross().normalize(); 3]);
+                            node.tris.extend(n.tris);
+                        }
                     }
-                }
+                    node
+                };
+                let nodes = match *phases {
+                    0 => bail!("{name}: a track needs at least one phase"),
+                    1 => vec![belt(*phase)],
+                    n => (0..n).map(|k| Node { name: format!("{name}_{k}"), separate: true, alternate: k > 0, ..belt(phase + k as f32 / n as f32) }).collect(),
+                };
                 let start = path[0] - Vec2::new(around[0].z, around[0].y);
                 println!("  {name}: loop={total:.3} link={step:.4} first joint at {:.2} degrees on the first circle", start.to_angle().to_degrees() + phase * step / around[0].r * 180.0 / std::f32::consts::PI);
-                Ok(mirrored(vec![node], *mirror))
+                Ok(mirrored(nodes, *mirror))
             }
             Part::Wing { .. } => self.wing(part),
         }
@@ -598,7 +607,7 @@ impl Builder<'_> {
     /// Paints in list order, so later entries cover earlier ones, and returns the problems found in the painted skin.
     pub fn paint(&self, nodes: &mut [Node]) -> Result<Vec<String>> {
         let mut layers: Vec<(&Vec<String>, Stencil)> = vec![];
-        for (i, p) in self.model.paints.iter().enumerate() {
+        for (i, p) in self.model.paints.iter().flatten().enumerate() {
             let stencils = self.stencils(p).with_context(|| format!("paint {i}"))?;
             let mut hits = 0;
             nodes.iter().for_each(|n| n.walk(&mut |n| hits += matches(&p.on, &n.name) as usize));
@@ -659,11 +668,10 @@ mod tests {
     use super::*;
 
     fn build(parts: &str, paints: &str) -> Result<Vec<Node>> {
-        let options = ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
         let text = format!(
             "(name: \"t\", palette: {{\"a\": (99, 99, 99), \"b\": (200, 0, 0)}}, prefabs: {{\"link\": [Block(name: \"pad\", color: \"a\", at: (0.0, 0.02, 0.0), size: (0.3, 0.04, 0.09))]}}, parts: [{parts}], paints: [{paints}])"
         );
-        let model: Model = options.from_str(&text)?;
+        let model = crate::load::parse(&text)?;
         let mut builder = Builder { model: &model };
         let mut nodes = builder.parts(&model.parts)?;
         let problems = builder.paint(&mut nodes)?;
@@ -701,6 +709,37 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn track_phases_move_on_in_forward_travel() {
+        let track = |more: &str| build(&format!("Track(name: \"belt\", link: \"link\", pitch: 0.1, count: 40, x: 0.5, {more} around: [(z: 0.0, y: 0.4, r: 0.2), (z: 1.5, y: 0.4, r: 0.2)])"), "").unwrap();
+        let phases = track("phases: 4, mirror: true,");
+        let names = phases.iter().map(|n| n.name.as_str()).collect::<Vec<_>>();
+        assert_eq!(names, ["belt_0_l", "belt_0_r", "belt_1_l", "belt_1_r", "belt_2_l", "belt_2_r", "belt_3_l", "belt_3_r"]);
+        let shown = phases.iter().filter(|n| !n.alternate).map(|n| n.name.as_str()).collect::<Vec<_>>();
+        assert_eq!(shown, ["belt_0_l", "belt_0_r"]);
+        let shape = |n: &Node| n.tris.iter().flat_map(|t| t.p).collect::<Vec<_>>();
+        assert_eq!(shape(&phases[1]), shape(&track("")[0]));
+
+        // The links on the ground move to the rear, those on top to the front, and four steps make up one link.
+        let step = (2.0 * 1.5 + TAU * 0.2) / 40.0;
+        for (k, side) in (1..4).flat_map(|k| [(k, 0), (k, 1)]) {
+            for (before, after) in shape(&phases[side]).into_iter().zip(shape(&phases[2 * k + side])).filter(|(b, _)| (0.3..1.2).contains(&b.z)) {
+                let along = if before.y < 0.4 { 1.0 } else { -1.0 };
+                assert!(after.distance(before + Vec3::Z * along * step * k as f32 / 4.0) < 1e-3, "phase {k}: {before} moves to {after}");
+            }
+        }
+    }
+
+    #[test]
+    fn only_the_first_track_phase_is_drawn() {
+        let nodes = build("Track(name: \"belt\", link: \"link\", pitch: 0.1, count: 40, x: 0.5, phases: 4, around: [(z: 0.0, y: 0.4, r: 0.2), (z: 1.5, y: 0.4, r: 0.2)])", "").unwrap();
+        let game = Node::merged("t", &nodes);
+        assert_eq!(game.children.iter().map(|n| n.name.as_str()).collect::<Vec<_>>(), ["belt_0", "belt_1", "belt_2", "belt_3"]);
+        let mut drawn = vec![];
+        game.posed(&|_, _| 0.0, Mat4::IDENTITY, &mut drawn);
+        assert_eq!(drawn.len(), nodes[0].tris.len());
     }
 
     #[test]

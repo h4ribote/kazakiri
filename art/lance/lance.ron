@@ -1,0 +1,24 @@
+// Fictional anti-tank missile with a stepped nose and four spring fins that fit into the corners of its launch tube.
+// It points toward -Z and the origin is in its middle.
+(
+    name: "lance",
+    palette: {"body": (104, 108, 84), "nose": (58, 61, 54), "tip": (170, 160, 120), "metal": (104, 104, 98), "dark": (20, 21, 22), "burn": (50, 43, 40), "yellow": (206, 168, 52), "fin": (78, 82, 66), "glass": (150, 60, 50)},
+    parts: [
+        Loft(name: "body", color: "body", front: "tip", back: "dark", sides: 12, smooth: 35.0, bands: [(-0.26, -0.235, "yellow")], sections: [
+            (z: -0.6, r: 0.016, color: "tip"), (z: -0.5, r: 0.018, color: "nose"), (z: -0.495, r: 0.032, color: "nose"), (z: -0.42, r: 0.052, color: "nose"), (z: -0.34, r: 0.066), (z: 0.42, r: 0.066),
+            (z: 0.44, r: 0.058, color: "metal"), (z: 0.58, r: 0.054, color: "metal"), (z: 0.6, r: 0.046, color: "metal"), (z: 0.6, r: 0.036, color: "burn"), (z: 0.52, r: 0.018),
+        ]),
+        Group(rot: (0.0, 0.0, 45.0), parts: [Group(name: "fin", radial: (4, Z), parts: [
+            Extrude(name: "blade", color: "fin", axis: X, from: -0.0035, to: 0.0035, outline: [(0.4, 0.055), (0.47, 0.125), (0.56, 0.125), (0.56, 0.05)]),
+            Extrude(name: "vane", color: "fin", axis: X, from: -0.003, to: 0.003, outline: [(-0.18, 0.06), (-0.13, 0.105), (-0.08, 0.105), (-0.07, 0.06)]),
+        ])]),
+        // Conduit for the cables that pass the motor, and the lamp by which the launcher follows the missile.
+        Block(name: "conduit", color: "nose", at: (0.0, -0.066, 0.1), size: (0.024, 0.014, 0.6), top: (0.7, 0.96)),
+        Tube(name: "lamp", color: "glass", sides: 7, from: (0.0, 0.052, 0.5), to: (0.0, 0.052, 0.59), r: (0.014, 0.014)),
+    ],
+    views: [
+        (name: "side", eye: (-2.4, 0.2, 0.0), at: (0.0, 0.0, 0.0), fov: 34.0),
+        (name: "tail", eye: (0.6, 0.35, 1.7), at: (0.0, 0.0, 0.3), fov: 34.0),
+        (name: "nose", eye: (-0.7, 0.3, -1.5), at: (0.0, 0.0, -0.3), fov: 34.0),
+    ],
+)
