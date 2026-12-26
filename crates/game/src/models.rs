@@ -11,6 +11,7 @@ use bevy::light::NotShadowCaster;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy::world_serialization::{WorldAsset, WorldInstanceReady};
+use kazakiri_data::model::barrel;
 use kazakiri_data::unit::Component as Spec;
 use kazakiri_data::{Id, Model};
 use kazakiri_sim::flight::facing;
@@ -26,7 +27,7 @@ struct Shown {
     unit: UnitId,
     kind: Arc<Kind>,
     joints: Vec<Joint>,
-    /// Values of the animations in the order of the model.
+    /// Values of the animations and then of the slides in the order of the model.
     values: Vec<Smooth>,
     /// Parts of the cycles in the order of the model, each in the order in which it is shown.
     cycles: Vec<Vec<Option<Entity>>>,
@@ -59,13 +60,15 @@ pub fn resting(kind: &Kind) -> [Option<DVec3>; 2] {
     POSTS.map(|name| kind.model.as_ref()?.mounts.get(name).map(|m| m.at - kind.center))
 }
 
-/// Part that turns about a hinge.
+/// Part that turns about a hinge or moves along a line.
 struct Joint {
     entity: Entity,
-    rest: Quat,
+    /// Place and turn within the carrying part.
+    rest: Transform,
     axis: Vec3,
-    /// Animations that add up, as indices into those of the model.
+    /// Animations and slides that add up, as indices into those of the model.
     animations: Vec<usize>,
+    slides: Vec<usize>,
 }
 
 struct Flame {
@@ -250,7 +253,7 @@ fn match_units(mut commands: Commands, wardrobe: Res<Wardrobe>, content: Res<Con
 
 /// Names of parts that a definition mentions but its file does not contain.
 fn missing(model: &Model, exists: impl Fn(&str) -> bool) -> BTreeSet<&str> {
-    let moved = model.animations.values().flat_map(|a| &a.parts);
+    let moved = model.animations.values().flat_map(|a| &a.parts).chain(model.slides.values().flat_map(|s| &s.parts));
     let carriers = model.mounts.values().filter_map(|m| m.part.as_ref());
     moved.chain(model.cycles.values().flat_map(|c| &c.parts)).chain(carriers).chain(&model.hidden).chain(&model.hidden_from_cockpit).map(|p| p.as_str()).filter(|p| !exists(p)).collect()
 }
@@ -286,15 +289,17 @@ fn find_parts(
     let kind = shown.kind.clone();
     let Some(model) = &kind.model else { return };
     simplify(model);
-    shown.values = vec![Smooth::default(); model.animations.len()];
+    shown.values = vec![Smooth::default(); model.animations.len() + model.slides.len()];
     let mut parts: HashMap<&str, Entity> = HashMap::default();
     for entity in children.iter_descendants(ready.entity) {
         let Ok((name, transform, extras)) = nodes.get(entity) else { continue };
         parts.insert(name.as_str(), entity);
-        let animations: Vec<usize> = model.animations.values().enumerate().filter(|(_, a)| a.parts.iter().any(|p| p == name.as_str())).map(|(i, _)| i).collect();
-        if !animations.is_empty() {
+        let named = |parts: &[String]| parts.iter().any(|p| p == name.as_str());
+        let animations: Vec<usize> = model.animations.values().enumerate().filter(|(_, a)| named(&a.parts)).map(|(i, _)| i).collect();
+        let slides: Vec<usize> = model.slides.values().enumerate().filter(|(_, s)| named(&s.parts)).map(|(i, _)| i).collect();
+        if !animations.is_empty() || !slides.is_empty() {
             let axis = extras.and_then(|e| hinge_axis(&e.value)).unwrap_or(Vec3::X);
-            shown.joints.push(Joint { entity, rest: transform.rotation, axis, animations });
+            shown.joints.push(Joint { entity, rest: *transform, axis, animations, slides });
         }
         if model.hidden_from_cockpit.iter().any(|h| h == name.as_str()) {
             shown.hidden_inside.push(entity);
@@ -345,6 +350,16 @@ fn place_units(session: Res<Session>, origin: Res<Origin>, mut shown: Query<(&Sh
     }
 }
 
+/// Whether an input changes only once per tick, as the directions of components do.
+fn ticks(input: &str) -> bool {
+    input.rsplit_once('.').is_some_and(|(_, part)| !matches!(part, "recoil" | "spin") && barrel(part).is_none())
+}
+
+/// Value between two ends that belongs to an input between two others.
+fn along(input: f64, from: [f64; 2], to: [f64; 2]) -> f64 {
+    to[0] + (to[1] - to[0]) * (input - from[0]) / (from[1] - from[0])
+}
+
 /// Index of the part of a cycle that an input shows.
 fn turn_of(input: f64, length: f64, parts: usize) -> usize {
     ((input / length).rem_euclid(1.0) * parts as f64) as usize % parts
@@ -365,20 +380,21 @@ fn move_parts(session: Res<Session>, view: Res<View>, posts: Res<Posts>, mut sho
                 }
             }
         }
-        let mut angles = vec![0.0; values.len()];
-        for ((a, smooth), angle) in model.animations.values().zip(values.iter_mut()).zip(&mut angles) {
-            let Some(mut value) = unit.input(&a.input) else { continue };
-            // Components move once per tick, everything else in every step.
-            if a.input.contains('.') {
-                value = smooth.follow(value, now);
-            }
-            *angle = a.to[0] + (a.to[1] - *a.to[0]) * (value - a.from[0]) / (a.from[1] - a.from[0]);
+        // Angles of the animations and then ways of the slides.
+        let turns = model.animations.values().map(|a| (&a.input, a.from, a.to.map(|a| *a)));
+        let ways = model.slides.values().map(|s| (&s.input, s.from, s.to.map(|w| *w)));
+        let mut moves = vec![0.0; values.len()];
+        for (((input, from, to), smooth), moved) in turns.chain(ways).zip(values.iter_mut()).zip(&mut moves) {
+            let Some(value) = unit.input(input) else { continue };
+            *moved = along(if ticks(input) { smooth.follow(value, now) } else { value }, from, to);
         }
+        let (angles, ways) = moves.split_at(model.animations.len().min(moves.len()));
         for joint in joints {
             if let Ok(mut t) = parts.get_mut(joint.entity) {
                 let angle: f64 = joint.animations.iter().map(|i| angles[*i]).sum();
-                let turned = t.with_rotation(joint.rest * Quat::from_axis_angle(joint.axis, (angle % std::f64::consts::TAU) as f32));
-                t.set_if_neq(turned);
+                let way: DVec3 = joint.slides.iter().map(|i| model.slides[*i].direction.normalize_or_zero() * ways[*i]).sum();
+                let turn = Quat::from_axis_angle(joint.axis, (angle % std::f64::consts::TAU) as f32);
+                t.set_if_neq(Transform { translation: joint.rest.translation + way.as_vec3(), rotation: joint.rest.rotation * turn, scale: joint.rest.scale });
             }
         }
         for part in hidden_inside.iter().filter(|p| !cycles.iter().flatten().any(|c| *c == Some(**p))) {
@@ -468,10 +484,22 @@ mod tests {
 
     #[test]
     fn unknown_parts_are_found() {
-        let text = "file = 'a.glb'\nhidden = ['tank', 'cover']\n[mounts]\ngun = { at = [0, 0, 0], part = 'turret' }\n[animations]\nturn = { parts = ['turret', 'drum'], input = 'gun.azimuth', to = ['0rad', '1rad'] }\n[cycles]\ntrack = { parts = ['tank', 'belt'], input = 'travel_l', length = '0.2m' }";
+        let text = "file = 'a.glb'\nhidden = ['tank', 'cover']\n[mounts]\ngun = { at = [0, 0, 0], part = 'turret' }\n[animations]\nturn = { parts = ['turret', 'drum'], input = 'gun.azimuth', to = ['0rad', '1rad'] }\n[slides]\nrecoil = { parts = ['barrel'], input = 'gun.recoil', to = ['0m', '0.4m'] }\n[cycles]\ntrack = { parts = ['tank', 'belt'], input = 'travel_l', length = '0.2m' }";
         let model: Model = toml::from_str(text).unwrap();
-        assert_eq!(missing(&model, |p| p == "turret" || p == "tank"), BTreeSet::from(["belt", "cover", "drum"]));
+        assert_eq!(missing(&model, |p| p == "turret" || p == "tank"), BTreeSet::from(["barrel", "belt", "cover", "drum"]));
         assert!(missing(&model, |_| true).is_empty());
+    }
+
+    #[test]
+    fn only_directions_of_components_wait_for_ticks() {
+        assert!(ticks("gun.azimuth") && ticks("radar.scan"));
+        assert!(!["gun.recoil", "gun.recoil_2", "gun.spin", "travel_l"].into_iter().any(ticks));
+    }
+
+    #[test]
+    fn inputs_stand_for_values_between_two_ends() {
+        assert_eq!([0.0, 0.5, 1.0].map(|i| along(i, [0.0, 1.0], [0.0, 0.4])), [0.0, 0.2, 0.4]);
+        assert_eq!(along(15.0, [10.0, 20.0], [1.0, -1.0]), 0.0);
     }
 
     #[test]

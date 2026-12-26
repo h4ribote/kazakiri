@@ -73,22 +73,35 @@ check() {
   done
 }
 
+# Every model takes up to 4 GB for its pictures, so that the free memory limits how many are made at the same time.
+cores="$(nproc)"
+limit="$(awk '/^MemAvailable/ { print int($2 / 4194304) }' /proc/meminfo)"
+limit=$((limit > cores ? cores : limit < 1 ? 1 : limit))
+
+# Checks a model in the background and leaves a file with the ending "ok" if it passes.
+start() {
+  local name="$1"
+  while (($(jobs -rp | wc -l) >= limit)); do
+    wait -n || true
+  done
+  (check "$@" > "$temp/$name.log" 2>&1 && touch "$temp/$name.ok") &
+}
+
 names=(example)
-check example "" "$compiler/models/example.glb" > "$temp/example.log" 2>&1 &
-pids=("$!")
+start example "" "$compiler/models/example.glb"
 for folder in "$art"/*/; do
   name="$(basename "$folder")"
   names+=("$name")
-  check "$name" _game "$models/$name/$name.glb" > "$temp/$name.log" 2>&1 &
-  pids+=("$!")
+  start "$name" _game "$models/$name/$name.glb"
 done
+wait
 
-for i in "${!names[@]}"; do
-  if wait "${pids[$i]}"; then
-    echo "PASS ${names[$i]}"
+for name in "${names[@]}"; do
+  if [[ -f "$temp/$name.ok" ]]; then
+    echo "PASS $name"
   else
-    fail "${names[$i]}"
-    cat "$temp/${names[$i]}.log"
+    fail "$name"
+    cat "$temp/$name.log"
   fi
 done
 exit "$failed"

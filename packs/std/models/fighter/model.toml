@@ -5,6 +5,8 @@ hidden_from_cockpit = ["pilot"]
 [mounts]
 eye = { at = [0.0, 3.03, 5.25] }
 nose = { at = [0.0, 2.1, 1.2] }
+# Muzzle on the left side of the nose.
+cannon = { at = [-0.583, 2.36, 3.42], direction = [0.0, 0.02, -1.0] }
 nozzle_l = { at = [-1.12, 2.2, 18.0] }
 nozzle_r = { at = [1.12, 2.2, 18.0] }
 pylon_inner_l = { at = [-2.5, 2.14, 11.1] }

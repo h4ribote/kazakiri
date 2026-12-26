@@ -8,7 +8,7 @@ use crate::ship::{heading, wrap};
 use crate::unit::{Engagement, Launch, Unit, UnitId};
 use crate::world::{TICK, World};
 use glam::{DQuat, DVec3};
-use kazakiri_data::unit::component::{FireControl, Gun, Launcher, Turret};
+use kazakiri_data::unit::component::{FireControl, Launcher, Turret};
 use kazakiri_data::unit::{Class, Component, Motion};
 use std::collections::BTreeSet;
 use std::f64::consts::{PI, TAU};
@@ -59,6 +59,15 @@ struct Candidate {
     urgency: f64,
     /// The reaction time is over and the measurement is fresh.
     ready: bool,
+}
+
+/// Gun or cannon for which a fire control has found a target.
+struct Served {
+    component: usize,
+    contact: ContactId,
+    bearing: Bearing,
+    /// Nothing keeps the weapon from firing at it.
+    fires: bool,
 }
 
 /// Contacts that are under attack already.
@@ -233,6 +242,9 @@ impl World {
         let state = &mut self.get_mut(by).unwrap().equipment[component];
         state.count -= 1;
         state.ready = ready;
+        if shell {
+            state.recoil[mount] = 1.0;
+        }
         self.progress.launched.insert((by, class));
         self.events.push(Event::Launched { by, component, unit: id });
         Ok(id)
@@ -324,15 +336,19 @@ impl World {
                 }
             }
             let unit = self.get_mut(id).unwrap();
-            for (i, state) in unit.equipment.iter_mut().enumerate().filter(|(i, _)| !served.iter().any(|(s, _)| s == i)) {
+            for (i, state) in unit.equipment.iter_mut().enumerate().filter(|(i, _)| !served.iter().any(|s| s.component == *i)) {
                 if cannons[i] || matches!(kind.equipment[i].spec, Component::Gun(_)) {
                     state.aim = target.filter(|_| manned || cannons[i]);
                 }
             }
+            self.turn_turrets(id, &served.iter().map(|s| (s.component, s.bearing)).collect::<Vec<_>>());
+            // Rounds leave along the barrels, which have followed their targets now.
+            for s in served.iter().filter(|s| s.fires && matches!(kind.equipment[s.component].spec, Component::Gun(_))) {
+                self.open_fire(id, s.component, Some(s.contact));
+            }
             if manned {
                 self.fire_by_hand(id);
             }
-            self.turn_turrets(id, &served);
         }
     }
 
@@ -499,8 +515,8 @@ impl World {
         }
     }
 
-    /// Lets every gun and cannon follow the most dangerous target in its reach and fire at it. Notes those that have found one, with the bearing to it.
-    fn fire_barrels<'a>(&mut self, id: UnitId, control: &FireControl, candidates: &'a [Candidate], served: &mut Vec<(usize, Bearing)>) {
+    /// Lets every gun and cannon follow the most dangerous target in its reach, and fires the cannons. Notes those that have found one.
+    fn fire_barrels(&mut self, id: UnitId, control: &FireControl, candidates: &[Candidate], served: &mut Vec<Served>) {
         let now = self.time();
         let kind = self.get(id).unwrap().kind.clone();
         for i in control.weapons.iter().filter_map(|w| kind.component(w)) {
@@ -514,53 +530,30 @@ impl World {
             if !state.active() || state.count == 0 || state.held(now) {
                 continue;
             }
-            let serves = |c: &'a Candidate| {
+            // What does not get to the target yet is no reason to look away from it.
+            let aims = |c: &Candidate, hits: bool| {
                 let mark = self.aim(unit, i, Some(c.contact))?;
-                let bearing = self.bearing(unit, i, &mark).filter(|b| self.allows(unit, i, b))?;
-                Some((c, mark, bearing))
+                let bearing = self.bearing(unit, i, &mark).or_else(|| (!hits).then(|| self.straight(unit, i, &mark)));
+                bearing.filter(|b| self.allows(unit, i, b)).map(|b| (mark, b))
             };
             let suitable = |c: &Candidate, reach: f64| (shortest..=reach).contains(&c.distance) && launcher.is_none_or(|l| suits(l, c.class));
-            let first = |reach: f64, wanted: &dyn Fn(&Candidate) -> bool| candidates.iter().filter(|c| suitable(c, reach) && wanted(c)).find_map(serves);
+            let first = |reach: f64, wanted: &dyn Fn(&Candidate) -> bool, hits: bool| candidates.iter().filter(|c| suitable(c, reach) && wanted(c)).find_map(|c| Some((c, aims(c, hits)?)));
             let open = |c: &Candidate| self.open(unit, i, c.contact);
-            let urgent = first(longest, &open);
+            let urgent = first(longest, &open, true);
             // A barrel stays with its target until a far more dangerous one appears.
-            let same = first(longest, &|c| Some(c.contact) == state.aim && open(c)).filter(|(c, ..)| urgent.as_ref().is_none_or(|(u, ..)| c.urgency <= u.urgency * REPLACE_IDLE));
+            let stays = |u: &Candidate| first(longest, &|c| Some(c.contact) == state.aim && open(c), true).filter(|(c, _)| c.urgency <= u.urgency * REPLACE_IDLE);
+            let target = urgent.map(|(u, aim)| if Some(u.contact) == state.aim { (u, aim) } else { stays(u).unwrap_or((u, aim)) });
+            let within = target.is_some();
             // Without anything to shoot at, barrels turn toward targets behind land, or a little before they come into range.
-            let target = same.or(urgent).or_else(|| first(longest, &|_| true)).or_else(|| first(longest * AHEAD, &|_| true));
-            let Some((c, mark, bearing)) = target else { continue };
-            let fires = c.ready && c.distance <= longest && open(c) && now >= state.ready && self.settled(unit, i, &bearing);
-            let muzzle = unit.muzzle(i).0;
-            served.push((i, bearing));
+            let Some((c, (mark, bearing))) = target.or_else(|| first(longest, &|_| true, false)).or_else(|| first(longest * AHEAD, &|_| true, false)) else { continue };
+            let place = mark.at + mark.velocity * bearing.time;
+            let fires = within && c.ready && now >= state.ready && self.settled(unit, i, &bearing) && !self.endangers(unit, i, place, c.contact);
+            served.push(Served { component: i, contact: c.contact, bearing, fires });
             self.get_mut(id).unwrap().equipment[i].aim = Some(c.contact);
-            match spec {
-                Component::Gun(gun) if fires => self.burst(id, i, gun, muzzle, &mark, c.contact),
-                _ if fires => _ = self.release_from(id, i, Some(c.contact)),
-                _ => {}
+            if fires && launcher.is_some() {
+                _ = self.release_from(id, i, Some(c.contact));
             }
         }
-    }
-
-    /// Fires one burst at the expected place of a target. Errors of the picture move the center of the shots away from it.
-    fn burst(&mut self, id: UnitId, component: usize, gun: &Gun, muzzle: DVec3, mark: &Mark, contact: ContactId) {
-        let rounds = self.spend(id, component, gun, mark.at);
-        let unit = self.get(id).unwrap();
-        let Some(target) = self.contact(unit, contact).and_then(|c| self.get(c.unit)) else { return };
-        let (target, chance) = (target.id, hit_chance(gun, muzzle, mark.at, target));
-        let hits = (0..rounds).filter(|_| self.random.roll() < chance).count();
-        if hits > 0 {
-            self.hit(target, hits, gun, muzzle, id);
-        }
-    }
-
-    /// Takes the rounds of a burst out of a gun.
-    pub(crate) fn spend(&mut self, id: UnitId, component: usize, gun: &Gun, toward: DVec3) -> u32 {
-        let now = self.time();
-        let state = &mut self.get_mut(id).unwrap().equipment[component];
-        let rounds = ((gun.rate * *gun.burst).round().max(1.0) as u32).min(state.count);
-        state.count -= rounds;
-        state.ready = now + *gun.burst;
-        self.events.push(Event::Fired { by: id, component, toward });
-        rounds
     }
 
     /// Azimuth and elevation that a turret wants to reach, measured from the hull, or `None` for the rest position. The bearing to its own target may be known already.
@@ -622,36 +615,4 @@ impl World {
             (unit.equipment[i].azimuth, unit.equipment[i].elevation) = (azimuth, elevation);
         }
     }
-}
-
-/// Chance of one round that is fired at a point to hit a target.
-pub(crate) fn hit_chance(gun: &Gun, muzzle: DVec3, aim: DVec3, target: &Unit) -> f64 {
-    let line = aim - muzzle;
-    let distance = line.length().max(1.0);
-    let into = target.attitude.inverse();
-    let (line, muzzle) = (into * line / distance, target.local(muzzle));
-    let hull = &target.kind.hull;
-    let (middle, half) = ((hull.low + hull.high) / 2.0, (hull.high - hull.low) / 2.0);
-    // The box as it looks along the line: a rectangle with one side along its longest edge and the area of its shadow.
-    let edges = [DVec3::X * half.x, DVec3::Y * half.y, DVec3::Z * half.z].map(|e| e - line * e.dot(line));
-    let long = edges.into_iter().max_by(|a, b| a.length_squared().total_cmp(&b.length_squared())).unwrap().normalize_or(line.any_orthonormal_vector());
-    let axes = [long, line.cross(long)];
-    let extents = axes.map(|a| edges.iter().map(|e| e.dot(a).abs()).sum::<f64>().max(1e-9));
-    let scale = (hull.shadow(line) / (4.0 * extents[0] * extents[1])).sqrt();
-    let deviation = gun.spread * distance;
-    axes.iter()
-        .zip(extents)
-        .map(|(axis, extent)| {
-            let (off, extent) = ((middle - muzzle).dot(*axis), extent * scale);
-            below((off + extent) / deviation) - below((off - extent) / deviation)
-        })
-        .product()
-}
-
-/// Chance that a value with a normal distribution lies below a number of standard deviations (Abramowitz and Stegun, 26.2.17).
-fn below(deviations: f64) -> f64 {
-    let t = 1.0 / (1.0 + 0.2316419 * deviations.abs());
-    let sum = [1.330274429, -1.821255978, 1.781477937, -0.356563782, 0.319381530].into_iter().fold(0.0, |sum, c| (sum + c) * t);
-    let above = (-deviations * deviations / 2.0).exp() / TAU.sqrt() * sum;
-    if deviations < 0.0 { above } else { 1.0 - above }
 }

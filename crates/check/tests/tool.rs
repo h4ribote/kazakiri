@@ -214,7 +214,7 @@ fn vehicles_need_a_performance_that_fits_together() {
     assert_eq!(car("motion.contacts = [[0, 0, 1], [0, 0, 2], [0, 0, 4]]"), ["units/own.toml:2: motion.contacts: all contacts lie on one line, on which the vehicle cannot stand"]);
 }
 
-const TANK: &str = "[components.gun]\ntype = \"launcher\"\nunit = \"a:shell\"\ncount = 9\nspeed = \"900m/s\"\nrange = [\"5m\", \"3km\"]\nturret = { azimuth = [\"-90deg\", \"90deg\"], elevation = [\"-5deg\", \"20deg\"] }\n[components.coax]\ntype = \"gun\"\nrange = \"1km\"\nrate = 9\nrounds = 90\ndamage = 1\nspread = \"1deg\"\nturret = { base = \"gun\" }\n[components.lookout]\ntype = \"optic\"\nrange = \"2km\"\n";
+const TANK: &str = "[components.gun]\ntype = \"launcher\"\nunit = \"a:shell\"\ncount = 9\nspeed = \"900m/s\"\nrange = [\"5m\", \"3km\"]\nturret = { azimuth = [\"-90deg\", \"90deg\"], elevation = [\"-5deg\", \"20deg\"] }\n[components.coax]\ntype = \"gun\"\nrange = \"1km\"\nrate = 9\nrounds = 90\nspeed = \"900m/s\"\ndamage = 1\nspread = \"1deg\"\nturret = { base = \"gun\" }\n[components.lookout]\ntype = \"optic\"\nrange = \"2km\"\n";
 const SHELL: &str = "name = \"Shell\"\nclass = \"missile\"\nsignature = { front = \"1m2\", side = \"1m2\", rear = \"1m2\" }\nmotion = { type = \"missile\", drag = 0.0001, max_load = 0, lifetime = \"9s\" }\ncomponents.head = { type = \"warhead\", damage = 9, radius = \"5m\", fuse = \"0m\" }";
 
 /// Problems of a definition that extends a tank with a cannon, a gun on its turret and an optic.
@@ -231,7 +231,7 @@ fn mistakes_in_turrets_name_the_inner_entry() {
         ("components.coax.turret.base = \"gnu\"", "components.coax.turret.base: the unit has no component \"gnu\"; possible are gun"),
         ("components.coax.turret.base = \"lookout\"", "components.coax.turret.base: the component \"lookout\" has no turret; possible are gun"),
         ("components.coax.turret.base = \"coax\"", "components.coax.turret.base: a component cannot carry itself; possible are gun"),
-        ("components.third = { type = \"gun\", range = \"1km\", rate = 9, rounds = 9, damage = 1, spread = \"1deg\", turret = { base = \"coax\" } }", "components.third.turret.base: the component \"coax\" is carried by \"gun\" and cannot carry another one; possible are gun"),
+        ("components.third = { type = \"gun\", range = \"1km\", rate = 9, rounds = 9, speed = \"900m/s\", damage = 1, spread = \"1deg\", turret = { base = \"coax\" } }", "components.third.turret.base: the component \"coax\" is carried by \"gun\" and cannot carry another one; possible are gun"),
         ("components.control = { type = \"fire_control\", weapons = [\"gun\"], engages = [\"ship\"], reaction = \"1s\", director_turret = { azimuth = [\"1deg\", \"2deg\"] } }", "components.control.director_turret.azimuth: azimuth must include 0deg, the direction of the mount"),
         ("motion.steering = { pivot = \"20deg/s\", radius = \"8m\" }", "motion.steering.radius: only one entry is allowed, found \"radius\" and \"pivot\""),
     ];
@@ -255,6 +255,14 @@ fn cannons_reach_as_far_as_they_say() {
     assert!(problems_of_tank("components.gun.speed = \"90m/s\"")[0].starts_with("units/own.toml:2: components.gun.speed: "));
     assert!(problems_of_tank("components.gun.turret.elevation = [\"-5deg\", \"0deg\"]")[0].starts_with("units/own.toml:2: components.gun.turret.elevation: "));
     assert!(problems_of_tank("components.gun.range = { remove = true }").is_empty(), "no range promises nothing");
+}
+
+#[test]
+fn rounds_of_guns_reach_as_far_as_they_say() {
+    let [mistake] = &problems_of_tank("components.coax.range = \"9km\"")[..] else { panic!("not one mistake") };
+    assert!(mistake.starts_with("units/own.toml:2: components.coax.range: the \"range\" ends at 9km, but a round only reaches "), "{mistake}");
+    assert!(problems_of_tank("components.coax.lifetime = \"1s\"")[0].starts_with("units/own.toml:2: components.coax.lifetime: "), "the changed entry is blamed");
+    assert!(problems_of_tank("components.coax = { range = \"9km\", turret = { remove = true } }").is_empty(), "a fixed gun is aimed by a human");
 }
 
 #[test]

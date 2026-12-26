@@ -28,9 +28,10 @@ type = "gun"
 range = "2km"
 rate = 10
 rounds = 1000
+speed = "1000m/s"
+tracer = 5
 damage = 1
 spread = "0.1deg"
-burst = "0.5s"
 turret = { rate = "90deg/s", elevation = ["-20deg", "80deg"] }
 "#;
 const CONTROL: &str = "[components.brain]\ntype = 'fire_control'\nweapons = ['cannon', 'gun']\nengages = ['ship', 'vehicle', 'aircraft', 'structure']\nreaction = '1s'\n";
@@ -94,7 +95,7 @@ fn shots(events:&[(f64, Event)], by: UnitId) -> usize {
     events.iter().filter(|(_, e)| matches!(e, Event::Launched { by: b, .. } if *b == by)).count()
 }
 
-fn bursts(events: &[(f64, Event)], by: UnitId) -> usize {
+fn rounds(events: &[(f64, Event)], by: UnitId) -> usize {
     events.iter().filter(|(_, e)| matches!(e, Event::Fired { by: b, .. } if *b == by)).count()
 }
 
@@ -216,7 +217,7 @@ fn land_shelters_from_guns_and_flat_shots() {
         let (boat, ship) = (id(&w, "boat"), id(&w, "ship"));
         w.get_mut(ship).unwrap().health = 1e6;
         let events = run(&mut w, 60.0, |w| show_all(w, "red"));
-        (shots(&events, boat) + bursts(&events, boat), hits(&events, ship))
+        (shots(&events, boat) + rounds(&events, boat), hits(&events, ship))
     };
     assert_eq!(fire(1800.0, 60.0).0, 0);
     let (fired, hit) = fire(1800.0, -10.0);
@@ -286,14 +287,14 @@ fn guided_missiles_still_need_a_target() {
 
 #[test]
 fn shells_are_no_missiles() {
-    // Bursts of a gun at a shell that flies past, which everybody knows of.
+    // Rounds of a gun at a shell that flies past, which everybody knows of.
     let wasted = |engages: &str| {
         let boat = format!("{BOAT}{CONTROL}").replace("['ship', 'vehicle', 'aircraft', 'structure']", engages);
         let (mut w, boat) = range(&boat, "");
         let blue = w.side("blue");
         let shell = w.insert(&"test:shell".into(), blue, DVec3::new(300.0, 300.0, -2000.0), DVec3::Z * 300.0).unwrap();
         let events = run(&mut w, 5.0, |w| if w.get(shell).is_some() { show_all(w, "red") });
-        bursts(&events, boat)
+        rounds(&events, boat)
     };
     assert_eq!(wasted("['missile', 'aircraft']"), 0);
     assert!(wasted("['shell']") > 0, "a fire control that names them defends against them");
@@ -332,20 +333,21 @@ fn a_held_trigger_fires_until_it_is_released() {
     let sight = toward(&w, boat, DVec3::new(0.0, 1.0, -900.0));
     order(&mut w, boat, &[Order::Aim(Some(sight))]);
     let quiet = run(&mut w, 3.0, |_| {});
-    assert_eq!(bursts(&quiet, boat), 0);
+    assert_eq!(rounds(&quiet, boat), 0);
     order(&mut w, boat, &[Order::Fire("gun".into(), true)]);
     let events = run(&mut w, 10.0, |_| {});
-    assert!((19..=21).contains(&bursts(&events, boat)), "{} bursts in 10 s", bursts(&events, boat));
+    let times: Vec<f64> = events.iter().filter(|(_, e)| matches!(e, Event::Fired { .. })).map(|(t, _)| *t).collect();
+    assert!((99..=101).contains(&times.len()) && times.windows(2).all(|t| (t[1] - t[0] - 0.1).abs() < 0.01), "ten rounds per second without a pause: {times:.2?}");
     let [near, friend, beside, far] = ["near", "friend", "beside", "far"].map(|n| hits(&events, id(&w, n)));
-    assert!(friend > 15 && near > 0, "the rounds hit the friend in the line {friend} times and what is behind {near} times");
-    assert_eq!((beside, far), (0, 0), "beside the line and beyond the range");
+    assert!(friend > 5 && near > 5, "the rounds hit the friend in the line {friend} times and what is behind {near} times");
+    assert_eq!((beside, far), (0, 0), "beside the line and far behind it");
     order(&mut w, boat, &[Order::Fire("gun".into(), false)]);
-    assert_eq!(bursts(&run(&mut w, 5.0, |_| {}), boat), 0);
+    assert_eq!(rounds(&run(&mut w, 5.0, |_| {}), boat), 0);
 
     // The trigger does not stay pulled when the human leaves, and an empty gun says so.
     order(&mut w, boat, &[Order::Fire("gun".into(), true)]);
     order(&mut w, boat, &[Order::Release]);
-    assert_eq!(bursts(&run(&mut w, 5.0, |_| {}), boat), 0);
+    assert_eq!(rounds(&run(&mut w, 5.0, |_| {}), boat), 0);
     w.get_mut(boat).unwrap().equipment[gun].count = 0;
     board(&mut w, boat);
     order(&mut w, boat, &[Order::Aim(Some(sight))]);
@@ -365,7 +367,11 @@ fn rounds_meet_a_long_hull_from_end_to_end() {
         order(&mut w, boat, &[Order::Aim(Some(sight))]);
         run(&mut w, 3.0, |_| {});
         order(&mut w, boat, &[Order::Fire("gun".into(), true)]);
-        damage(&run(&mut w, 5.0, |_| {}), hulk)
+        let mut events = run(&mut w, 5.0, |_| {});
+        order(&mut w, boat, &[Order::Fire("gun".into(), false)]);
+        events.extend(run(&mut w, 6.0, |_| {}));
+        assert!(w.rounds().is_empty(), "every round ends");
+        damage(&events, hulk)
     };
     let middle = dealt(0.0, 4.0);
     assert!(middle > 45.0, "{middle} of 50 rounds");
@@ -415,7 +421,7 @@ fn the_defence_leaves_a_weapon_to_the_human_who_uses_it() {
     assert!(azimuth(&w).abs() < 1.0, "looking around alone takes no weapon away");
     order(&mut w, boat, &[Order::Launch("cannon".into())]);
     let events = run(&mut w, 4.0, |w| show_all(w, "red"));
-    assert!((azimuth(&w) - 90.0).abs() < 1.0 && bursts(&events, boat) > 0, "the human has the cannon, and the gun goes on by itself");
+    assert!((azimuth(&w) - 90.0).abs() < 1.0 && rounds(&events, boat) > 0, "the human has the cannon, and the gun goes on by itself");
     // It stays there as long as the human keeps aiming.
     for _ in 0..20 {
         order(&mut w, boat, &[Order::Aim(Some(aside))]);
@@ -436,7 +442,7 @@ fn a_fire_control_may_rest_while_a_human_commands() {
     let aside = toward(&w, boat, DVec3::new(2000.0, 0.0, 0.0));
     order(&mut w, boat, &[Order::Aim(Some(aside))]);
     let events = run(&mut w, 10.0, |w| show_all(w, "red"));
-    assert_eq!(shots(&events, boat) + bursts(&events, boat), 0);
+    assert_eq!(shots(&events, boat) + rounds(&events, boat), 0);
     assert!((w.get(boat).unwrap().equipment[cannon].azimuth.to_degrees() - 90.0).abs() < 1.0, "the weapons follow the line of sight at once");
     let red = w.side("red").unwrap();
     let contact = w.observe(red, a);

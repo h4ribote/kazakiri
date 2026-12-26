@@ -7,7 +7,7 @@ use crate::vehicle::Drivetrain;
 use anyhow::{Context, Result};
 use glam::{DQuat, DVec3};
 use kazakiri_data::problem::{Item, Step, hint, list};
-use kazakiri_data::unit::component::Turret;
+use kazakiri_data::unit::component::{Gun, Launcher, Turret};
 use kazakiri_data::unit::{Component, Motion};
 use kazakiri_data::{Id, Library, Model};
 use std::collections::BTreeMap;
@@ -154,7 +154,7 @@ impl Kind {
             .iter()
             .map(|(name, spec)| {
                 let (entry, names): (_, Vec<&str>) = match spec {
-                    Component::Launcher(l) => ("mounts", l.mounts.iter().map(|m| m.as_str()).collect()),
+                    Component::Launcher(Launcher { mounts, .. }) | Component::Gun(Gun { mounts, .. }) => ("mounts", mounts.iter().map(|m| m.as_str()).collect()),
                     other => ("mount", other.mount().into_iter().collect()),
                 };
                 let mut mounts = vec![];
@@ -211,7 +211,7 @@ impl Kind {
 fn turret_of<'a>(def: &'a kazakiri_data::Unit, name: &str) -> Option<&'a Turret> {
     match def.components.get(name)? {
         Component::Launcher(l) => l.turret.as_ref(),
-        Component::Gun(g) => Some(&g.turret),
+        Component::Gun(g) => g.turret.as_ref(),
         Component::Radar(_) => def.components.values().find_map(|c| match c {
             Component::FireControl(f) if f.directors.iter().any(|d| d == name) => Some(&f.director_turret),
             _ => None,
@@ -233,7 +233,7 @@ fn check_component(name: &str, spec: &Component, def: &kazakiri_data::Unit, mist
     };
     let (entry, turret) = match spec {
         Component::Launcher(l) => ("turret", l.turret.as_ref()),
-        Component::Gun(g) => ("turret", Some(&g.turret)),
+        Component::Gun(g) => ("turret", g.turret.as_ref()),
         Component::FireControl(f) => ("director_turret", Some(&f.director_turret)),
         _ => ("", None),
     };
@@ -265,7 +265,7 @@ fn check_component(name: &str, spec: &Component, def: &kazakiri_data::Unit, mist
     match spec {
         Component::Launcher(l) if l.range[0] > l.range[1] => fail(&["range"], "the shortest distance is above the longest".into()),
         Component::Gun(g) => {
-            for (entry, value) in [("rate", g.rate), ("spread", *g.spread), ("burst", *g.burst)] {
+            for (entry, value) in [("rate", g.rate), ("speed", *g.speed), ("lifetime", *g.lifetime), ("spread", *g.spread), ("burst", *g.burst)] {
                 if value <= 0.0 {
                     fail(&[entry], "must be above 0".into());
                 }

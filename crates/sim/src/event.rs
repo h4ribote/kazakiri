@@ -67,8 +67,10 @@ pub enum Event {
     Launched { by: UnitId, component: usize, unit: UnitId },
     /// A launch was ordered but is not possible.
     Refused { unit: UnitId, component: String, reason: Refusal },
-    /// A burst of a gun toward a point.
-    Fired { by: UnitId, component: usize, toward: DVec3 },
+    /// A round has left a barrel of a gun, whose muzzle and direction are given in world axes.
+    Fired { by: UnitId, component: usize, from: DVec3, direction: DVec3 },
+    /// The flight of a round has ended. The caliber is given in metres.
+    Struck { by: UnitId, at: DVec3, velocity: DVec3, caliber: f64, what: Struck },
     Exploded { at: DVec3, radius: f64, on_water: bool },
     Damaged { unit: UnitId, by: Option<UnitId>, damage: f64 },
     ComponentLost { unit: UnitId, component: usize },
@@ -81,6 +83,17 @@ pub enum Event {
     Objective { name: String, status: Status },
     /// The mission is decided. The world goes on.
     Ended { success: bool },
+}
+
+/// What a round has met.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Struck {
+    /// A unit, whose armor has let a share of the damage through.
+    Unit { unit: UnitId, share: f64 },
+    Land,
+    Water,
+    /// Nothing until it destroyed itself.
+    Air,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

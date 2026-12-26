@@ -34,14 +34,21 @@ range = "25km"
 
 [components.gun]
 type = "gun"
-mount = "gun"
+mounts = ["gun"]
 range = "2km"
 rate = 8
 rounds = 480
+caliber = "30mm"
+speed = "1100m/s"
+drag = 0.00045
+lifetime = "7s"
+tracer = 1
 damage = 5
 penetration = 75
-spread = "0.12deg"
+spread = "0.06deg"
+error = "0.15deg"
 burst = "0.6s"
+pause = "0.6s"
 turret = { rate = "55deg/s", pivot = [0.0, 2.16, 3.4], elevation = ["-6deg", "50deg"] }
 
 [components.lance]

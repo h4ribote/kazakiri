@@ -5,7 +5,7 @@ use crate::canvas::{Align, Canvas};
 use crate::session::Session;
 use bevy::prelude::{Alpha, Resource, Vec2};
 use kazakiri_data::unit::Component;
-use kazakiri_sim::{Event, Unit, UnitId};
+use kazakiri_sim::{Event, Struck, Unit, UnitId};
 use std::collections::BTreeSet;
 
 /// Effect of a shot, the weakest first.
@@ -25,28 +25,28 @@ const FADING: f64 = 0.4;
 
 #[derive(Resource, Default)]
 pub struct Hits {
-    last: Option<(Hit, f64)>,
+    /// Last time of every effect, in the order of `Hit`.
+    last: [Option<f64>; 3],
     /// Missiles, shells and decoys, whose loss is no hit that a gunner looks for.
     launched: BTreeSet<UnitId>,
 }
 
-/// Damage of one hit of the own weapon that has caused an event: that whose warhead has the radius of the explosion before it, or else the weakest gun.
-fn expected(own: &Unit, session: &Session, burst: Option<f64>) -> Option<f64> {
+/// Damage of the own warhead that has caused an explosion of a radius.
+fn expected(own: &Unit, session: &Session, burst: f64) -> Option<f64> {
     let warhead = |c: &Component| {
         let Component::Launcher(l) = c else { return None };
         let kind = session.world.kinds.get(&l.unit).ok()?;
-        kind.equipment.iter().find_map(|e| if let Component::Warhead(w) = &e.spec { (Some(*w.radius) == burst).then_some(w.damage) } else { None })
+        kind.equipment.iter().find_map(|e| if let Component::Warhead(w) = &e.spec { (*w.radius == burst).then_some(w.damage) } else { None })
     };
-    let gun = |c: &Component| if let Component::Gun(g) = c { Some(g.damage) } else { None };
-    own.kind.equipment.iter().filter_map(|e| if burst.is_some() { warhead(&e.spec) } else { gun(&e.spec) }).reduce(f64::min)
+    own.kind.equipment.iter().filter_map(|e| warhead(&e.spec)).reduce(f64::min)
 }
 
 impl Hits {
-    /// Looks for effects of the own shots in the last advance. The strongest one counts.
+    /// Looks for effects of the own shots in the last advance.
     pub fn watch(&mut self, session: &Session) {
         let (now, player) = (session.time(), session.world.player());
         let mut burst = None;
-        let mut best: Option<Hit> = None;
+        let strength = |share: f64| if share < ENOUGH { Hit::Little } else { Hit::Full };
         for event in &session.events {
             let hit = match event {
                 Event::Launched { unit, .. } => {
@@ -59,9 +59,11 @@ impl Hits {
                     continue;
                 }
                 Event::ComponentLost { .. } => continue,
-                Event::Damaged { unit, by, damage } if *by == Some(player) && *unit != player && !self.launched.contains(unit) => {
-                    let whole = session.player().and_then(|own| expected(own, session, burst));
-                    Some(if whole.is_some_and(|w| *damage < w * ENOUGH) { Hit::Little } else { Hit::Full })
+                // Rounds of guns tell by themselves what they have done.
+                Event::Struck { by, what: Struck::Unit { unit, share }, .. } => (*by == player && *unit != player && !self.launched.contains(unit)).then(|| strength(*share)),
+                Event::Damaged { unit, by, damage } if burst.is_some() && *by == Some(player) && *unit != player && !self.launched.contains(unit) => {
+                    let whole = session.player().zip(burst).and_then(|(own, radius)| expected(own, session, radius));
+                    Some(whole.map_or(Hit::Full, |w| strength(*damage / w)))
                 }
                 Event::Destroyed { unit, by } if *by == Some(player) && *unit != player && !self.launched.contains(unit) => Some(Hit::Kill),
                 Event::Damaged { .. } | Event::Destroyed { .. } => continue,
@@ -70,18 +72,17 @@ impl Hits {
             if !matches!(event, Event::Damaged { .. } | Event::Destroyed { .. }) {
                 burst = None;
             }
-            best = best.max(hit);
-        }
-        if let Some(hit) = best {
-            // A weaker hit does not cover a kill that is still shown.
-            let hit = self.last.filter(|(_, at)| now - at < SHOWN / 2.0).map_or(hit, |(last, _)| last.max(hit));
-            self.last = Some((hit, now));
+            if let Some(hit) = hit {
+                self.last[hit as usize] = Some(now);
+            }
         }
     }
 
-    /// Effect that is shown at a time, with its opacity.
+    /// Effect that is shown at a time, with its opacity: the strongest one until it fades, and then the latest one, so that rapid fire neither flickers nor keeps an old effect alive.
     pub fn shown(&self, now: f64) -> Option<(Hit, f32)> {
-        self.last.filter(|(_, at)| now - at < SHOWN).map(|(hit, at)| (hit, ((SHOWN - (now - at)) / FADING).min(1.0) as f32))
+        let recent = || [Hit::Kill, Hit::Full, Hit::Little].into_iter().filter_map(|h| Some((h, now - self.last[h as usize]?))).filter(|(_, age)| *age < SHOWN);
+        let steady = recent().find(|(_, age)| *age < SHOWN - FADING);
+        steady.or_else(|| recent().min_by(|a, b| a.1.total_cmp(&b.1))).map(|(hit, age)| (hit, ((SHOWN - age) / FADING).min(1.0) as f32))
     }
 }
 
@@ -119,11 +120,13 @@ mod tests {
             hits.watch(&session);
             hits.shown(session.time()).map(|h| h.0)
         };
-        // The shell of the trial tank does 120 of damage, and its roof gun 1 with every round.
+        let struck = |unit, by, share| Event::Struck { by, at: Default::default(), velocity: Default::default(), caliber: 0.02, what: Struck::Unit { unit, share } };
+        // The shell of the trial tank does 120 of damage.
         assert_eq!(seen(vec![burst(), damaged(other, Some(own), 120.0)]), Some(Hit::Full));
         assert_eq!(seen(vec![burst(), damaged(other, Some(own), 6.0)]), Some(Hit::Little));
-        assert_eq!(seen(vec![damaged(other, Some(own), 1.0)]), Some(Hit::Full), "one round of the gun");
-        assert_eq!(seen(vec![damaged(other, Some(own), 0.1)]), Some(Hit::Little));
+        assert_eq!(seen(vec![damaged(other, Some(own), 1.0), struck(other, own, 1.0)]), Some(Hit::Full), "one round of the gun");
+        assert_eq!(seen(vec![damaged(other, Some(own), 0.1), struck(other, own, 0.1)]), Some(Hit::Little));
+        assert_eq!(seen(vec![struck(other, other, 1.0), struck(own, own, 1.0)]), None, "rounds of others");
         assert_eq!(seen(vec![burst(), damaged(other, Some(own), 6.0), Event::Destroyed { unit: other, by: Some(own) }]), Some(Hit::Kill));
         for by in [None, Some(other)] {
             assert_eq!(seen(vec![burst(), damaged(other, by, 120.0), Event::Destroyed { unit: other, by }]), None, "shots of others");
@@ -134,11 +137,26 @@ mod tests {
 
     #[test]
     fn marks_end_soon() {
-        let mut hits = Hits { last: Some((Hit::Full, 10.0)), ..Default::default() };
+        let hits = Hits { last: [None, Some(10.0), None], ..Default::default() };
         assert_eq!(hits.shown(10.5), Some((Hit::Full, 1.0)));
         assert!(hits.shown(10.0 + SHOWN - FADING / 2.0).is_some_and(|(_, opacity)| (opacity - 0.5).abs() < 1e-3));
         assert_eq!(hits.shown(10.01 + SHOWN), None);
-        hits.last = None;
-        assert_eq!(hits.shown(0.0), None);
+        assert_eq!(Hits::default().shown(0.0), None);
+    }
+
+    #[test]
+    fn rapid_fire_keeps_one_steady_mark() {
+        // Fifty rounds per second glance off after one has gone through.
+        let mut hits = Hits { last: [None, Some(10.0), None], ..Default::default() };
+        let shown: Vec<_> = (0..150)
+            .map(|i| {
+                let now = 10.0 + i as f64 * 0.02;
+                hits.last[Hit::Little as usize] = Some(now);
+                hits.shown(now).unwrap()
+            })
+            .collect();
+        assert!(shown.iter().all(|(_, opacity)| *opacity == 1.0));
+        assert_eq!(shown.windows(2).filter(|w| w[0].0 != w[1].0).count(), 1, "the stronger mark gives way once");
+        assert_eq!(shown.last().unwrap().0, Hit::Little);
     }
 }

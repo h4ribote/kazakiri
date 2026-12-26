@@ -1,4 +1,4 @@
-//! What weapons with a turret are laid on: the flight of shells, the line of sight of a human, and guns fired by hand.
+//! What guns and weapons with a turret are laid on: the flight of shells and rounds, the line of sight of a human, and what lies in the way.
 
 use crate::air::{self, GRAVITY};
 use crate::damage::first;
@@ -8,10 +8,9 @@ use crate::kind::Hull;
 use crate::picture::{Contact, ContactId};
 use crate::unit::{EquipmentState, MotionState, Unit, UnitId};
 use crate::vehicle::block::{Block, flat};
-use crate::weapons::{GUN_ERROR, LAUNCHER_ERROR, hit_chance, points_at, turret};
+use crate::weapons::{GUN_ERROR, LAUNCHER_ERROR, points_at};
 use crate::world::World;
 use glam::{DQuat, DVec2, DVec3};
-use kazakiri_data::unit::component::Gun;
 use kazakiri_data::unit::{Class, Component, Motion};
 use kazakiri_terrain::Terrain;
 
@@ -19,10 +18,13 @@ use kazakiri_terrain::Terrain;
 const CANNON_ERROR: f64 = 0.01;
 /// Time for which a weapon stays with the human who has used it.
 const CLAIM: f64 = 5.0;
+/// Change of height in metres for which the density of the air counts as the same while a flight is calculated.
+const LAYER: f64 = 30.0;
 /// Distance of the point on a line of sight that meets nothing.
 const FAR: f64 = 30_000.0;
-/// Steps in which the flight of a shell to its target is calculated, as long as it keeps its speed.
-const STRIDES: f64 = 20.0;
+/// Fewest and most steps in which the flight of a shell to its target is calculated, as long as it keeps its speed, and the longest time in seconds of one step between them.
+const STRIDES: [f64; 2] = [5.0, 20.0];
+const STRIDE: f64 = 0.25;
 /// Shortest distance of a mark from the pivot of a turret, as a multiple of the largest offset of its barrel. Weapons are laid on nearer ones as if they were there.
 const NEAREST: f64 = 3.0;
 /// Time of flight for which the path of a shell counts as straight.
@@ -37,8 +39,12 @@ const SINK: [f64; 2] = [20.0, 0.3];
 const SHORT: [f64; 2] = [10.0, 0.03];
 /// Largest angle between the barrel and the line to the target.
 const STEEPEST: f64 = 0.8;
-/// Chance to hit below which a unit counts as out of the line of fire.
-const NEGLIGIBLE: f64 = 1e-4;
+/// Difference in metres between the expected and the calculated place of a moving target below which the search for the height of the barrel uses what it has learned.
+const TIMELY: f64 = 1.0;
+/// Way behind the target in which automatic fire still spares others, as a share of the distance.
+const BEHIND: f64 = 0.2;
+/// Angle around the line of fire in which automatic fire spares others, as a multiple of the spread and of the laying error of the gun.
+const SPARED: [f64; 2] = [3.0, 0.5];
 
 /// Place that a weapon is laid on.
 #[derive(Clone, Copy, Debug)]
@@ -58,14 +64,14 @@ pub(crate) struct Bearing {
     pub from: DVec3,
     /// The same as a direction in world axes.
     pub direction: DVec3,
-    /// Time of flight of a shell.
+    /// Time of flight of a shell or round.
     pub time: f64,
 }
 
-/// Properties of a shell that decide about its flight.
+/// Properties of a shell or of a round of a gun that decide about its flight.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Shell {
-    /// Speed that the cannon gives to it.
+    /// Speed that the barrel gives to it.
     speed: f64,
     drag: f64,
     lifetime: f64,
@@ -74,21 +80,60 @@ pub(crate) struct Shell {
 /// Where a gun or launcher points, for the display.
 #[derive(Clone, Copy, Debug)]
 pub struct Lay {
-    /// Place and direction of the barrel now, in world axes.
+    /// Place and direction of the barrel now, in world axes. Several barrels count as one in their middle.
     pub from: DVec3,
     pub direction: DVec3,
-    /// Contact that the weapon follows; `None` while it is laid on a point of the line of sight or at rest.
+    /// Contact that the weapon follows; `None` while it is laid on a point of the line of sight or at rest, and for fixed guns.
     pub target: Option<ContactId>,
-    /// Expected place of the target now, or the point; `None` at rest.
+    /// Expected place of the target now, or the point; `None` at rest and for fixed guns.
     pub at: Option<DVec3>,
-    /// Where a shell or round that leaves the barrel now would strike: at the distance of the target, or at land or water before it. Other launchers have none.
+    /// Where a shell or round that leaves the barrel now would strike: at the distance of the target, or at land or water before it. Without a target it is `None` if the flight ends in the air. Other launchers have none.
     pub impact: Option<DVec3>,
     /// Land, water or a building stops the shell, the rounds or a missile that flies straight before the target.
     pub blocked: bool,
     /// The weapon works, is loaded, and the time since the last shot is over.
     pub ready: bool,
-    /// The barrel has reached the direction in which it hits.
+    /// The barrel has reached the direction in which it hits. Fixed guns always have.
     pub settled: bool,
+}
+
+/// Where a gun or a cannon has to be aimed at a moving contact.
+#[derive(Clone, Copy, Debug)]
+pub struct Lead {
+    /// Expected place of the contact when what is fired now arrives there.
+    pub at: DVec3,
+    /// Place at the same distance at which a human has to look, so that a weapon with a turret hits the contact. It lies higher than the contact before the sky, where no distance is measured for which the barrel would be raised.
+    pub look: DVec3,
+    /// Direction in world axes in which the barrel has to point, to be compared with `Lay::direction`.
+    pub direction: DVec3,
+    /// Time of its flight in seconds.
+    pub time: f64,
+}
+
+/// Buildings that can stop what a unit fires at a contact.
+#[derive(Default)]
+struct Walls {
+    /// Those that do not belong to the own side, whose buildings let shells pass.
+    foreign: Vec<Block>,
+    /// The same and those of the own side, which rounds of guns hit as well.
+    all: Vec<Block>,
+}
+
+impl Walls {
+    fn against(&self, weapon: &Component) -> &[Block] {
+        if matches!(weapon, Component::Gun(_)) { &self.all } else { &self.foreign }
+    }
+}
+
+/// How a calculated flight ends.
+#[derive(Clone, Copy, PartialEq)]
+enum End {
+    /// It has gone the whole way.
+    Arrived,
+    /// The surface or a building is in the way.
+    Stopped,
+    /// The lifetime is over before.
+    Spent,
 }
 
 /// Flight within a vertical plane, along an axis and across it.
@@ -97,6 +142,15 @@ struct Path {
     at: DVec2,
     velocity: DVec2,
     time: f64,
+    /// Density of the air, and the height for which it was calculated.
+    density: f64,
+    height: f64,
+}
+
+impl Path {
+    fn new(velocity: DVec2) -> Path {
+        Path { at: DVec2::ZERO, velocity, time: 0.0, density: 0.0, height: f64::INFINITY }
+    }
 }
 
 /// What acts on a shell in the plane of its flight.
@@ -110,7 +164,11 @@ struct Fall {
 
 impl Fall {
     fn advance(&self, path: &mut Path, time: f64) {
-        let density = air::at(self.altitude + (path.at + path.velocity * (time / 2.0)).dot(self.up)).density;
+        let height = self.altitude + (path.at + path.velocity * (time / 2.0)).dot(self.up);
+        if (height - path.height).abs() > LAYER {
+            (path.density, path.height) = (air::at(height).density, height);
+        }
+        let density = path.density;
         let pull = |v: DVec2| -v * (0.5 * density * self.drag * v.length()) - self.up * GRAVITY;
         let middle = path.velocity + pull(path.velocity) * (time / 2.0);
         path.at += middle * time;
@@ -120,9 +178,11 @@ impl Fall {
 
     /// Offset across the axis and time at which a shell has gone a way along it, or `None` if it does not get so far.
     fn arrive(&self, velocity: DVec2, way: f64) -> Option<(f64, f64)> {
-        let mut path = Path { at: DVec2::ZERO, velocity, time: 0.0 };
-        let stride = way / velocity.x / STRIDES;
-        for _ in 0..STRIDES as usize * 8 {
+        let mut path = Path::new(velocity);
+        let time = way / velocity.x;
+        let strides = (time / STRIDE).clamp(STRIDES[0], STRIDES[1]);
+        let stride = time / strides;
+        for _ in 0..strides as usize * 8 {
             if path.velocity.x < 1.0 {
                 return None;
             }
@@ -142,7 +202,7 @@ impl Fall {
     }
 }
 
-/// Direction in which a cannon has to fire so that the falling shell meets a moving mark, and the time of its flight. `None` if it cannot get there on a flat path.
+/// Direction in which a barrel has to point so that the falling shell or round meets a moving mark, and the time of its flight. `None` if it cannot get there on a flat path.
 fn solve(shell: &Shell, from: DVec3, carrier: DVec3, mark: &Mark) -> Option<(DVec3, f64)> {
     let start = from.distance(mark.at).max(1.0);
     let slowing = 0.5 * air::at(from.y).density * shell.drag * start;
@@ -170,8 +230,8 @@ fn solve(shell: &Shell, from: DVec3, carrier: DVec3, mark: &Mark) -> Option<(DVe
         if miss.abs().max(late.abs()) < 0.1 + 5e-5 * way {
             return (time <= shell.lifetime).then(|| ((out * total - carrier) / shell.speed, time));
         }
-        // Raising the barrel helps less and less toward the longest range.
-        let gain = last.filter(|(l, _)| (lift - l).abs() > 1e-7).map_or(way, |(l, m)| (miss - m) / (lift - l));
+        // Raising the barrel helps less and less toward the longest range. While the time still changes, the misses belong to different places.
+        let gain = last.filter(|(l, _)| (lift - l).abs() > 1e-7 && late.abs() < TIMELY).map_or(way, |(l, m)| (miss - m) / (lift - l));
         if gain < way * 0.1 {
             return None;
         }
@@ -199,6 +259,12 @@ fn enters(hull: &Hull, from: DVec3, direction: DVec3) -> Option<f64> {
     let (a, b) = ((hull.low - from) / direction, (hull.high - from) / direction);
     let (near, far) = (a.min(b).max_element(), a.max(b).min_element());
     (near <= far && far > 0.0).then_some(near.max(0.0))
+}
+
+/// Place at which the line of sight of a human in a unit begins: the mount "sight" of the model, else the mount "eye", else the top of the body.
+fn lookout(unit: &Unit) -> DVec3 {
+    let mounts = unit.kind.model.as_ref().map(|m| &m.mounts);
+    unit.place(mounts.and_then(|m| m.get("sight").or_else(|| m.get("eye"))).map_or(DVec3::Y * unit.kind.hull.high.y, |m| m.at - unit.kind.center))
 }
 
 /// Way along a line, up to a limit, at which it meets land.
@@ -234,10 +300,12 @@ impl Unit {
         (axis + mount.turned(state.azimuth, 0.0) * rest * (raised - axis), mount.turned(state.azimuth, state.elevation))
     }
 
-    /// Place and direction in the world of a component now: of the mount that a launcher uses next, of the barrel of a gun, or of an antenna.
+    /// Place and direction in the world of a component now: of the mount that a launcher uses next, of the middle between the barrels of a gun, or of an antenna.
     pub fn muzzle(&self, component: usize) -> (DVec3, DVec3) {
-        let mount = self.kind.equipment[component].next_mount(self.equipment[component].count).unwrap_or(0);
-        let (place, turn) = self.pose(component, mount);
+        let e = &self.kind.equipment[component];
+        let mounts = if matches!(e.spec, Component::Gun(_)) { 0..e.mounts.len() } else { e.next_mount(self.equipment[component].count).map_or(0..1, |m| m..m + 1) };
+        let (count, turn) = (mounts.len() as f64, self.pose(component, mounts.start).1);
+        let place = mounts.map(|m| self.pose(component, m).0).sum::<DVec3>() / count;
         (self.place(place), self.attitude * turn * DVec3::NEG_Z)
     }
 
@@ -304,6 +372,11 @@ impl World {
         }
     }
 
+    /// Flight of what a gun or a cannon fires.
+    fn projectile(&self, spec: &Component) -> Option<Shell> {
+        if let Component::Gun(g) = spec { Some(Shell { speed: *g.speed, drag: g.drag, lifetime: *g.lifetime }) } else { self.shell(spec) }
+    }
+
     /// Place of a contact as a unit knows it, or else the place that the human in the unit looks at.
     pub(crate) fn mark(&self, unit: &Unit, target: Option<ContactId>) -> Option<Mark> {
         let contact = target.and_then(|t| self.contact(unit, t)).map(|c| Mark { contact: Some(c.id), at: c.at(self.time()), velocity: c.velocity });
@@ -322,12 +395,15 @@ impl World {
         !self.needs_free_way(&unit.kind.equipment[component].spec) || unit.exposure(component, contact).is_some()
     }
 
-    /// How a component has to point at a mark, or `None` if its shells do not reach it.
+    /// How a component has to point at a mark, or `None` if its shells or rounds do not reach it. A human may fire a gun at a place that they do not reach, such as the sky.
     pub(crate) fn bearing(&self, unit: &Unit, component: usize, mark: &Mark) -> Option<Bearing> {
-        let Some(shell) = self.shell(&unit.kind.equipment[component].spec) else { return Some(self.straight(unit, component, mark)) };
+        let spec = &unit.kind.equipment[component].spec;
+        let Some(shell) = self.projectile(spec) else { return Some(self.straight(unit, component, mark)) };
         let (from, at) = unit.aims_from(component, mark.at);
-        let (direction, time) = solve(&shell, from, unit.velocity, &Mark { at, ..*mark })?;
-        Some(unit.bearing_along(component, from, direction, time))
+        match solve(&shell, from, unit.velocity, &Mark { at, ..*mark }) {
+            Some((direction, time)) => Some(unit.bearing_along(component, from, direction, time)),
+            None => (matches!(spec, Component::Gun(_)) && mark.contact.is_none()).then(|| self.straight(unit, component, mark)),
+        }
     }
 
     /// Bearing of the straight line to a mark.
@@ -363,7 +439,7 @@ impl World {
         let raise = (self.terrain.surface(at.x, at.z) + LOWEST - at.y).max(0.0);
         let walls = self.walls(unit, contact);
         // Without land between both, only buildings can lie in the way.
-        if walls.is_empty() && unit.position.y > 0.0 && !self.terrain.blocks(unit.position.with_y(0.0), at.with_y(0.0)) {
+        if walls.all.is_empty() && unit.position.y > 0.0 && !self.terrain.blocks(unit.position.with_y(0.0), at.with_y(0.0)) {
             return components.iter().map(|i| (*i, raise)).collect();
         }
         let lifts = [0.0, upper_part(contact.class)].map(|part| part + raise);
@@ -371,42 +447,69 @@ impl World {
         components.iter().filter_map(|i| Some((*i, lifts.into_iter().find(|lift| self.has_free_way(unit, *i, &mark(*lift), &walls))?))).collect()
     }
 
-    /// Buildings near the line from a unit to a contact that could stop a shell. Shells pass through those of the own side, and through wrecks.
-    fn walls(&self, unit: &Unit, contact: &Contact) -> Vec<Block> {
+    /// Buildings near the line from a unit to a contact. Shells and rounds pass through wrecks.
+    fn walls(&self, unit: &Unit, contact: &Contact) -> Walls {
         let (from, to) = (flat(unit.position), flat(contact.at(self.time())));
         let line = to - from;
         let near = |o: &Unit| {
             let share = ((flat(o.position) - from).dot(line) / line.length_squared().max(1.0)).clamp(0.0, 1.0);
             from.lerp(to, share).distance(flat(o.position)) < o.kind.hull.reach() + unit.kind.hull.reach()
         };
-        let stops = |o: &&Unit| matches!(o.motion, MotionState::Fixed) && o.alive() && o.id != contact.unit && o.id != unit.id && (o.side.is_none() || o.side != unit.side);
-        self.units.iter().filter(stops).filter(|o| near(o)).filter_map(Block::of).collect()
+        let stops = |o: &&Unit| matches!(o.motion, MotionState::Fixed) && o.alive() && o.id != contact.unit && o.id != unit.id;
+        let mut walls = Walls::default();
+        for building in self.units.iter().filter(stops).filter(|o| near(o)) {
+            let Some(block) = Block::of(building) else { continue };
+            walls.all.push(block);
+            if building.side.is_none() || building.side != unit.side {
+                walls.foreign.push(block);
+            }
+        }
+        walls
     }
 
-    /// Whether nothing solid lies between a component and a mark, on the path of a shell or on the straight line.
-    fn has_free_way(&self, unit: &Unit, component: usize, mark: &Mark, walls: &[Block]) -> bool {
+    /// Whether automatic fire of a gun along the line to a place would endanger a unit that is not hostile and can move. The own side is seen where it is, and all others where the unit knows them.
+    pub(crate) fn endangers(&self, unit: &Unit, component: usize, to: DVec3, target: ContactId) -> bool {
+        let Component::Gun(gun) = &unit.kind.equipment[component].spec else { return false };
+        let from = unit.muzzle(component).0;
+        let (line, way) = ((to - from).normalize_or(unit.forward()), from.distance(to) * (1.0 + BEHIND));
+        let angle = SPARED[0] * gun.spread + SPARED[1] * gun.error;
+        let near = |at: DVec3, reach: f64| {
+            let along = (at - from).dot(line);
+            along > -reach && along < way + reach && at.distance_squared(from + line * along) < (reach + angle * along.max(0.0)).powi(2)
+        };
+        let moves = |o: &Unit| !matches!(o.motion, MotionState::Fixed | MotionState::Missile(_) | MotionState::Cloud);
+        let own = |o: &Unit| {
+            let frame = angle * o.position.distance(from);
+            let grown = Hull { low: o.kind.hull.low - frame, high: o.kind.hull.high + frame };
+            near(o.position, o.kind.hull.reach()) && enters(&grown, o.local(from), o.attitude.inverse() * line).is_some_and(|w| w < way)
+        };
+        let comrades = self.units.iter().filter(|o| o.side == unit.side && o.side.is_some() && o.id != unit.id && o.alive() && moves(o));
+        let others = self.known(unit.id).iter().filter(|c| !c.hostile && c.id != target);
+        comrades.into_iter().any(own) || others.into_iter().any(|c| self.get(c.unit).is_some_and(|o| moves(o) && near(c.at(self.time()), o.kind.hull.reach())))
+    }
+
+    /// Whether nothing solid lies between a component and a mark, on the path of a shell or round or on the straight line.
+    fn has_free_way(&self, unit: &Unit, component: usize, mark: &Mark, walls: &Walls) -> bool {
         let Some(b) = self.bearing(unit, component, mark) else { return false };
         let (from, spec) = (b.from, &unit.kind.equipment[component].spec);
+        let walls = walls.against(spec);
         let free = |a: DVec3, b: DVec3| !self.terrain.blocks(a, b) && walls.iter().all(|w| w.entry(a, b).is_none());
-        if matches!(spec, Component::Gun(_)) {
-            return free(from, mark.at);
-        }
-        let Some(shell) = self.shell(spec) else {
+        let Some(shell) = self.projectile(spec) else {
             // A missile sinks a little before its engine carries it.
             let low = from.lerp(mark.at, (SINK[0] / from.distance(mark.at)).min(0.5)) - DVec3::Y * SINK[1];
             return free(from, low) && free(low, mark.at);
         };
         let way = (mark.at + mark.velocity * b.time - from).with_y(0.0).length() - BESIDE;
-        self.strike(from, unit.velocity + b.direction * shell.speed, &shell, way, walls).1
+        self.strike(from, unit.velocity + b.direction * shell.speed, &shell, way, walls).1 == End::Arrived
     }
 
-    /// Follows a shell until it has gone a horizontal way or meets the surface or a building before. The second value tells whether it got so far.
-    fn strike(&self, from: DVec3, velocity: DVec3, shell: &Shell, way: f64, walls: &[Block]) -> (DVec3, bool) {
+    /// Follows a shell or round until it has gone a horizontal way, or meets the surface or a building before, or destroys itself.
+    fn strike(&self, from: DVec3, velocity: DVec3, shell: &Shell, way: f64, walls: &[Block]) -> (DVec3, End) {
         let ahead = velocity.with_y(0.0).normalize_or(DVec3::NEG_Z);
         let place = |p: &Path| from + ahead * p.at.x + DVec3::Y * p.at.y;
         let free = |p: DVec3| p.y - self.terrain.surface(p.x, p.z);
         let fall = Fall { altitude: from.y, up: DVec2::Y, drag: shell.drag };
-        let mut path = Path { at: DVec2::ZERO, velocity: DVec2::new(velocity.dot(ahead), velocity.y), time: 0.0 };
+        let mut path = Path::new(DVec2::new(velocity.dot(ahead), velocity.y));
         while path.time < shell.lifetime && path.at.x < way {
             let before = path;
             fall.advance(&mut path, SAMPLE);
@@ -420,22 +523,20 @@ impl World {
                 let (line, length) = ((b - a).normalize_or(DVec3::NEG_Y), a.distance(b));
                 let sea = if b.y < 0.0 { length * a.y.max(0.0) / (a.y.max(0.0) - b.y) } else { length };
                 let solid = sea.min(wall.map_or(length, |w| w * length));
-                return (a + line * meets_land(&self.terrain, a, line, solid).unwrap_or(solid), false);
+                return (a + line * meets_land(&self.terrain, a, line, solid).unwrap_or(solid), End::Stopped);
             }
             if arrives {
-                return (b, true);
+                return (b, End::Arrived);
             }
         }
-        (place(&path), path.at.x >= way)
+        (place(&path), if path.at.x >= way { End::Arrived } else { End::Spent })
     }
 
     /// Place that a line of sight from a unit meets on land, water or a hull, or a point far away on it.
     ///
-    /// It works like a rangefinder and uses the true positions. The line begins at the mount "sight" of the model, else at the mount "eye", else at the top of the body.
+    /// It works like a rangefinder and uses the true positions.
     fn sighted(&self, unit: &Unit, direction: DVec3) -> DVec3 {
-        let mounts = unit.kind.model.as_ref().map(|m| &m.mounts);
-        let eye = mounts.and_then(|m| m.get("sight").or_else(|| m.get("eye"))).map_or(DVec3::Y * unit.kind.hull.high.y, |m| m.at - unit.kind.center);
-        let from = unit.place(eye);
+        let from = lookout(unit);
         let sea = if direction.y < 0.0 { (-from.y / direction.y).max(0.0) } else { FAR };
         let mut way = sea.min(FAR);
         way = meets_land(&self.terrain, from, direction, way).unwrap_or(way);
@@ -499,87 +600,77 @@ impl World {
         if state.count == 0 {
             return Err(Refusal::Empty);
         }
+        let ready = self.time() >= state.ready;
+        if gun.turret.is_none() {
+            return if ready { Ok(()) } else { Err(Refusal::NotReady) };
+        }
         let mark = self.mark(unit, unit.target).ok_or(Refusal::NoTarget)?;
         if mark.contact.is_some() && unit.position.distance(mark.at) > *gun.range {
             return Err(Refusal::TooFar);
         }
         let settled = self.aim(unit, component, unit.target).and_then(|m| self.bearing(unit, component, &m)).is_some_and(|b| self.settled(unit, component, &b));
-        if self.time() < state.ready || !settled { Err(Refusal::NotReady) } else { Ok(()) }
+        if ready && settled { Ok(()) } else { Err(Refusal::NotReady) }
     }
 
-    /// Fires the guns whose triggers are held. The rounds hit whatever is in the line of fire.
+    /// Fires the guns whose triggers are held. A gun begins as soon as it points at the mark, and then goes on along its barrel while it follows the human.
     pub(crate) fn fire_by_hand(&mut self, id: UnitId) {
-        let unit = self.get(id).unwrap();
-        let kind = unit.kind.clone();
-        for (i, e) in kind.equipment.iter().enumerate() {
-            let Component::Gun(gun) = &e.spec else { continue };
+        for i in 0..self.get(id).unwrap().equipment.len() {
             let unit = self.get(id).unwrap();
-            if !unit.equipment[i].trigger || self.can_fire(unit, i).is_err() {
-                continue;
-            }
-            let Some(mark) = self.aim(unit, i, unit.target) else { continue };
-            let muzzle = unit.muzzle(i).0;
-            let targets = self.in_line(unit, gun, muzzle, mark.at);
-            let rounds = self.spend(id, i, gun, mark.at);
-            let mut hits = vec![0; targets.len()];
-            for _ in 0..rounds {
-                // What is nearer catches a round before the others.
-                if let Some(n) = (0..targets.len()).find(|n| self.random.roll() < targets[*n].1) {
-                    hits[n] += 1;
-                }
-            }
-            for ((target, _), hits) in targets.into_iter().zip(hits).filter(|(_, hits)| *hits > 0) {
-                self.hit(target, hits, gun, muzzle, id);
+            let state = &unit.equipment[i];
+            let fires = || match self.can_fire(unit, i) {
+                Ok(()) => true,
+                Err(Refusal::NotReady) => state.fire.goes_on(self.time()),
+                Err(_) => false,
+            };
+            if state.trigger && fires() {
+                self.open_fire(id, i, None);
             }
         }
     }
 
-    /// Units that rounds along a line can hit, the nearest first, with the chance of every round.
-    fn in_line(&self, unit: &Unit, gun: &Gun, muzzle: DVec3, toward: DVec3) -> Vec<(UnitId, f64)> {
-        let line = (toward - muzzle).normalize_or(unit.forward());
-        let mut all: Vec<(f64, UnitId, f64)> = vec![];
-        for other in self.units.iter().filter(|o| o.alive() && o.id != unit.id && !matches!(o.motion, MotionState::Cloud) && o.launch.is_none_or(|l| l.by != unit.id)) {
-            let way = (other.position - muzzle).dot(line);
-            if way <= 0.0 || other.distance(muzzle) > *gun.range {
-                continue;
-            }
-            let place = muzzle + line * way;
-            let chance = hit_chance(gun, muzzle, place, other);
-            if chance > NEGLIGIBLE && !self.terrain.blocks(muzzle, place.with_y(place.y.max(self.terrain.surface(place.x, place.z) + 1.0))) {
-                all.push((way, other.id, chance));
+    /// Where a gun or a cannon has to be aimed at a contact, or `None` if what it fires does not get there.
+    pub fn lead(&self, unit: UnitId, component: usize, contact: &Contact) -> Option<Lead> {
+        let unit = self.get(unit)?;
+        let shell = self.projectile(&unit.kind.equipment.get(component)?.spec)?;
+        let mark = Mark { contact: Some(contact.id), at: contact.at(self.time()), velocity: contact.velocity };
+        let (direction, time) = solve(&shell, unit.muzzle(component).0, unit.velocity, &mark)?;
+        let at = mark.at + mark.velocity * time;
+        let (eye, mut look) = (lookout(unit), at);
+        let way = eye.distance(at).max(1.0);
+        if unit.kind.equipment[component].turret.is_some() {
+            // The barrel is raised for what lies on the line of sight, which can be nearer or farther than the contact.
+            for _ in 0..4 {
+                let focus = Mark { contact: None, at: self.sighted(unit, (look - eye).normalize_or(unit.forward())), velocity: DVec3::ZERO };
+                let Some(laid) = self.bearing(unit, component, &focus) else { break };
+                look = eye + ((look - eye) / way + direction - laid.direction).normalize_or(unit.forward()) * way;
             }
         }
-        all.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        all.into_iter().map(|(_, id, chance)| (id, chance)).collect()
+        Some(Lead { at, look, direction, time })
     }
 
     /// Where a gun or a launcher with a turret points and what it is laid on; `None` for everything else.
     pub fn lay(&self, unit: UnitId, component: usize) -> Option<Lay> {
         let unit = self.get(unit)?;
         let e = unit.kind.equipment.get(component).filter(|e| matches!(e.spec, Component::Gun(_) | Component::Launcher(_)))?;
-        turret(&unit.kind, component)?;
+        let (gun, fixed) = (matches!(e.spec, Component::Gun(_)), e.turret.is_none());
+        if fixed && !gun {
+            return None;
+        }
         let state = &unit.equipment[component];
         let (from, direction) = unit.muzzle(component);
-        let mark = self.aim(unit, component, state.aim.or(unit.target.filter(|_| unit.manned)));
+        let mark = if fixed { None } else { self.aim(unit, component, state.aim.or(unit.target.filter(|_| unit.manned))) };
         let bearing = mark.and_then(|m| self.bearing(unit, component, &m));
         let way = |m: Mark| (m.at + m.velocity * bearing.map_or(0.0, |b| b.time) - from).with_y(0.0).length();
         // The surface around the target belongs to it.
         let around = |way: f64| if mark.is_some_and(|m| m.contact.is_some()) { BESIDE } else { SHORT[0].max(SHORT[1] * way) };
         let short = |flown: f64, whole: f64| mark.is_some() && flown < whole - around(whole);
         // A line of sight without a contact ends at the first building already.
-        let walls = mark.and_then(|m| self.contact(unit, m.contact?)).map_or(vec![], |c| self.walls(unit, c));
-        let (impact, blocked) = match (&e.spec, self.shell(&e.spec)) {
+        let walls = mark.and_then(|m| self.contact(unit, m.contact?)).map_or(Walls::default(), |c| self.walls(unit, c));
+        let (impact, blocked) = match (&e.spec, self.projectile(&e.spec)) {
             (_, Some(shell)) => {
                 let whole = mark.map_or(f64::INFINITY, way);
-                let impact = self.strike(from, unit.velocity + direction * shell.speed, &shell, whole, &walls).0;
-                (Some(impact), short((impact - from).with_y(0.0).length(), whole))
-            }
-            (Component::Gun(g), None) => {
-                let whole = mark.map_or(*g.range, |m| m.at.distance(from));
-                let sea = if direction.y < 0.0 { whole.min((-from.y / direction.y).max(0.0)) } else { whole };
-                let limit = walls.iter().filter_map(|w| w.entry(from, from + direction * sea)).fold(sea, |least, w| least.min(w * sea));
-                let flown = meets_land(&self.terrain, from, direction, limit).unwrap_or(limit);
-                (Some(from + direction * flown), short(flown, whole))
+                let (impact, end) = self.strike(from, unit.velocity + direction * shell.speed, &shell, whole, walls.against(&e.spec));
+                ((mark.is_some() || end != End::Spent).then_some(impact), short((impact - from).with_y(0.0).length(), whole))
             }
             (Component::Launcher(l), None) if l.direct => (None, mark.is_some_and(|m| m.contact.is_some() && !self.has_free_way(unit, component, &m, &walls))),
             _ => (None, false),
@@ -592,7 +683,7 @@ impl World {
             impact,
             blocked,
             ready: unit.alive() && state.active() && state.count > 0 && self.time() >= state.ready,
-            settled: bearing.is_some_and(|b| self.settled(unit, component, &b)),
+            settled: fixed || bearing.is_some_and(|b| self.settled(unit, component, &b)),
         })
     }
 }

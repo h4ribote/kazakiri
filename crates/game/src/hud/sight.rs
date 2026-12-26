@@ -2,16 +2,17 @@
 
 use super::{AMBER, DIM, Frame, GREEN, RED, WHITE, hits};
 use crate::canvas::{Align, Canvas};
-use crate::combat::{is_cannon, target};
+use crate::combat::{can_be_target, is_cannon, known, target};
 use crate::words::{bearing, degrees, distance};
 use bevy::prelude::{Alpha, Color, Vec2};
-use kazakiri_data::unit::Component;
-use kazakiri_sim::Kinds;
+use kazakiri_data::unit::{Class, Component};
 use kazakiri_sim::glam::DVec3;
+use kazakiri_sim::{Contact, Kinds, Lead};
 use std::f32::consts::TAU;
 
 pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     compass(canvas, frame);
+    hand_lead(canvas, frame);
     reticle(canvas, frame);
     hits::draw(canvas, frame);
 }
@@ -123,6 +124,62 @@ fn reticle(canvas: &mut Canvas, frame: &Frame) {
         canvas.arc(middle, 32.0, 0.0, TAU * (1.0 - left / whole).clamp(0.0, 1.0) as f32, 3.0, AMBER);
         canvas.notice(beside + Vec2::Y * 21.0, Align::Left, 15.0, AMBER, format!("{} {left:.1} s", frame.words.reloading));
     }
+}
+
+/// Contact for which a gun or a cannon in the hands of the player would have to be aimed ahead: the chosen target, or else the hostile one nearest to the middle of the picture within its reach.
+fn prey<'a>(frame: &'a Frame, reach: f64) -> Option<&'a Contact> {
+    let now = frame.session.time();
+    let away = |c: &Contact| (c.at(now) - frame.lens.eye).angle_between(frame.forward());
+    let suits = |c: &&Contact| can_be_target(c) && c.class != Class::Structure && c.at(now).distance(frame.position) < reach;
+    target(frame.session, frame.unit).filter(suits).or_else(|| known(frame.session, frame.unit).filter(suits).min_by(|a, b| away(a).total_cmp(&away(b))))
+}
+
+/// Mark in the picture on which the reticle or the gun cross has to lie to hit a moving contact, joined to the contact by a line.
+fn lead(canvas: &mut Canvas, frame: &Frame, contact: &Contact, mark: DVec3) {
+    let seen = frame.lens.direction(contact.at(frame.session.time()) - frame.lens.eye);
+    let (Some(at), Some(from)) = (frame.lens.inside(mark, LEAD), seen) else { return };
+    if at.distance(from) > LEAD {
+        canvas.line(from, at - (at - from).normalize() * LEAD, 1.2, AMBER.with_alpha(0.6));
+    }
+    canvas.circle(at, LEAD, 2.0, AMBER);
+}
+
+/// Radius of the lead mark.
+const LEAD: f32 = 9.0;
+
+/// Lead mark of a weapon with a turret. The ring of the barrel covers it when the weapon follows the contact by itself.
+fn hand_lead(canvas: &mut Canvas, frame: &Frame) {
+    let Some(weapon) = frame.selection.component(&frame.roles) else { return };
+    let reach = match &frame.unit.kind.equipment[weapon].spec {
+        Component::Gun(g) => *g.range,
+        Component::Launcher(l) if is_cannon(l, &frame.content.kinds) => *l.range[1],
+        _ => return,
+    };
+    let follows = |c: &Contact| frame.lay.is_some_and(|l| l.target == Some(c.id));
+    let Some(contact) = prey(frame, reach).filter(|c| !follows(c)) else { return };
+    // Whoever aims at the middle of a contact at rest hits it anyway.
+    let ahead = |l: &Lead| l.look.distance(contact.at(frame.session.time())) > NOTICED;
+    if let Some(l) = frame.session.world.lead(frame.unit.id, weapon, contact).filter(ahead) {
+        lead(canvas, frame, contact, l.look - frame.lens.eye);
+    }
+}
+
+/// Distance in metres between a contact and its lead mark from which the mark is shown.
+const NOTICED: f64 = 2.0;
+
+/// Sight of a fixed gun of an aircraft: a cross along the barrel, where the rounds are seen to go, and the place on which it has to lie to hit the target.
+pub fn gunsight(canvas: &mut Canvas, frame: &Frame) {
+    let Some(weapon) = frame.selection.component(&frame.roles) else { return };
+    let (Component::Gun(gun), Some(lay)) = (&frame.unit.kind.equipment[weapon].spec, frame.lay) else { return };
+    if let Some(at) = frame.lens.inside(lay.direction, 16.0) {
+        for d in [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y] {
+            canvas.line(at + d * 5.0, at + d * 15.0, 1.8, GREEN);
+        }
+    }
+    if let Some((contact, l)) = prey(frame, *gun.range * 1.3).and_then(|c| Some((c, frame.session.world.lead(frame.unit.id, weapon, c)?))) {
+        lead(canvas, frame, contact, l.direction);
+    }
+    hits::draw(canvas, frame);
 }
 
 /// Longest distance that is shown.

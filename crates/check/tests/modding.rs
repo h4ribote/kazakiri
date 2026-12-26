@@ -3,7 +3,7 @@
 //! Every TOML block says what it is behind the language: `file=<path in packs>` for a whole file, or `in=<kind of unit, or map>` for a part of a definition.
 //! A comment `<!-- fields: Type -->` or `<!-- variants: Type -->` stands before the table that describes a type; `Type.tag` is one form of a type.
 
-use kazakiri_data::model::{COMPONENT_INPUTS, INPUTS};
+use kazakiri_data::model::{BARREL_INPUT, COMPONENT_INPUTS, INPUTS};
 use kazakiri_data::pack::PackInfo;
 use kazakiri_data::unit::logic::SignalType;
 use kazakiri_data::unit::{Component, Motion};
@@ -108,7 +108,7 @@ fn unpack(packs: &Path, examples: &[Example]) {
         }
     }
     // The boat of the document with the parts that its definition names, and a picture of a cone.
-    let json = br#"{"nodes":[{"name":"crew"},{"name":"turret"},{"name":"rudder"}]} "#;
+    let json = br#"{"nodes":[{"name":"crew"},{"name":"turret"},{"name":"barrel"},{"name":"rudder"}]}   "#;
     let mut boat = b"glTF".to_vec();
     for number in [2, json.len() as u32 + 20, json.len() as u32] {
         boat.extend(number.to_le_bytes());
@@ -208,7 +208,7 @@ fn inputs_of_models_are_those_of_the_program() {
     let document = document();
     let (_, rest) = document.split_once("使える入力:\n").unwrap();
     let described: BTreeSet<&str> = rest.lines().skip(3).take_while(|l| l.starts_with('|')).flat_map(|l| l.split('|').nth(1).unwrap().split(", ")).map(|w| w.trim().trim_matches('`')).collect();
-    let components: Vec<String> = COMPONENT_INPUTS.iter().map(|part| format!("<部品>.{part}")).collect();
+    let components: Vec<String> = COMPONENT_INPUTS.iter().chain([&BARREL_INPUT]).map(|part| format!("<部品>.{part}")).collect();
     assert_eq!(described, INPUTS.into_iter().chain(components.iter().map(String::as_str)).collect());
 }
 
@@ -357,7 +357,7 @@ jammer = { type = "jammer", band = "X", range = "1km" }
 warning = { type = "warning", bands = ["X"] }
 datalink = { type = "datalink", net = "n", range = "1km" }
 launcher = { type = "launcher", unit = "a:b", count = 1 }
-gun = { type = "gun", range = "1km", rate = 1, rounds = 1, damage = 1, spread = "1deg" }
+gun = { type = "gun", range = "1km", rate = 1, rounds = 1, speed = "1m/s", damage = 1, spread = "1deg" }
 fire_control = { type = "fire_control", weapons = [], engages = [], reaction = "1s" }
 warhead = { type = "warhead", damage = 1, radius = "1m", fuse = "1m" }
 "#,
@@ -395,13 +395,14 @@ const HOSTS: &[(&str, &str, &str)] = &[
     ("Component.warning", "component", "type = 'warning', bands = [], @"),
     ("Component.datalink", "component", "type = 'datalink', net = 'n', range = '1km', @"),
     ("Component.launcher", "component", "type = 'launcher', unit = 'a:b', count = 1, @"),
-    ("Component.gun", "component", "type = 'gun', range = '1km', rate = 1, rounds = 1, damage = 1, spread = '1deg', @"),
-    ("Turret", "component", "type = 'gun', range = '1km', rate = 1, rounds = 1, damage = 1, spread = '1deg', turret = { @ }"),
+    ("Component.gun", "component", "type = 'gun', range = '1km', rate = 1, rounds = 1, speed = '1m/s', damage = 1, spread = '1deg', @"),
+    ("Turret", "component", "type = 'gun', range = '1km', rate = 1, rounds = 1, speed = '1m/s', damage = 1, spread = '1deg', turret = { @ }"),
     ("Component.fire_control", "component", "type = 'fire_control', weapons = [], engages = [], reaction = '1s', @"),
     ("Component.warhead", "component", "type = 'warhead', damage = 1, radius = '1m', fuse = '1m', @"),
     ("Model", "model", "file = 'x.glb'\n@"),
     ("Mount", "model", "file = 'x.glb'\nmounts.a = { at = [0, 0, 0], @ }"),
     ("Animation", "model", "file = 'x.glb'\nanimations.a = { parts = [], input = 'gear', to = ['0deg', '1deg'], @ }"),
+    ("Slide", "model", "file = 'x.glb'\nslides.a = { parts = [], input = 'gear', to = ['0m', '1m'], @ }"),
     ("Prop", "prop", "@"),
     ("Solid", "prop", "solids.a = { size = ['1m', '1m', '1m'], @ }"),
     ("Plant", "plant", "@"),

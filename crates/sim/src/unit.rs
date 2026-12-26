@@ -7,6 +7,7 @@ use crate::logic::Signal;
 use crate::missile::MissileState;
 use crate::picture::ContactId;
 use crate::pilot::Orders;
+use crate::rounds::Fire;
 use crate::sensors::Senses;
 use crate::ship::ShipState;
 use crate::vehicle::VehicleState;
@@ -14,6 +15,8 @@ use crate::vehicle::driver::Driver;
 use crate::weapons::Noticed;
 use glam::{DQuat, DVec3};
 use kazakiri_data::Text;
+use kazakiri_data::model::barrel;
+use kazakiri_data::unit::component::{Gun, Launcher};
 use kazakiri_data::unit::{Class, Component, Motion};
 use std::sync::Arc;
 
@@ -133,10 +136,20 @@ pub struct EquipmentState {
     pub trigger: bool,
     /// Time up to which the component belongs to a human who has used it, so that the fire control leaves it alone.
     pub(crate) claimed: f64,
+    /// For every barrel of a gun or launcher, how far it has not yet come back from the last shot: 1 at the shot and 0 at rest.
+    pub recoil: Vec<f64>,
+    /// Rounds that revolving barrels have moved on by.
+    pub spin: f64,
+    /// The present fire of a gun.
+    pub(crate) fire: Fire,
 }
 
 impl EquipmentState {
     pub fn new(spec: &Component) -> EquipmentState {
+        let barrels = match spec {
+            Component::Launcher(Launcher { mounts, .. }) | Component::Gun(Gun { mounts, .. }) => mounts.len().max(1),
+            _ => 0,
+        };
         let (on, count) = match spec {
             Component::Radar(r) => (r.on, 0),
             Component::Optic(o) => (o.on, 0),
@@ -145,7 +158,7 @@ impl EquipmentState {
             Component::Gun(g) => (true, g.rounds),
             _ => (true, 0),
         };
-        EquipmentState { working: true, on, count, ready: 0.0, azimuth: 0.0, elevation: 0.0, scan: 0.0, aim: None, trigger: false, claimed: 0.0 }
+        EquipmentState { working: true, on, count, ready: 0.0, azimuth: 0.0, elevation: 0.0, scan: 0.0, aim: None, trigger: false, claimed: 0.0, recoil: vec![0.0; barrels], spin: 0.0, fire: Fire::default() }
     }
 
     pub fn active(&self) -> bool {
@@ -232,7 +245,9 @@ impl Unit {
                 "azimuth" => Some(e.azimuth),
                 "elevation" => Some(e.elevation),
                 "scan" => Some(e.scan),
-                _ => None,
+                "recoil" => Some(e.recoil.iter().copied().fold(0.0, f64::max)),
+                "spin" => Some(e.spin),
+                part => e.recoil.get(barrel(part)?).copied(),
             };
         }
         match (&self.motion, name) {

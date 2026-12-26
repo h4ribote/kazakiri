@@ -15,7 +15,7 @@ use kazakiri_sim::{Contact, ContactId, Event, Kind, Kinds, Order, Unit};
 /// Components of a unit by their use, as indices into its equipment.
 #[derive(Default, PartialEq, Debug)]
 pub struct Roles {
-    /// Launchers of everything except decoys, with or without a target, and guns that the player aims.
+    /// Launchers of everything except decoys, with or without a target, and guns that the player aims. Those of aircraft are fixed, because nobody could aim a turret from the seat of the pilot.
     pub weapons: Vec<usize>,
     /// Launchers of decoys.
     pub countermeasures: Vec<usize>,
@@ -40,7 +40,7 @@ impl Roles {
             match c {
                 Component::Launcher(l) if is_decoy(&l.unit) => roles.countermeasures.push(i),
                 Component::Launcher(_) => roles.weapons.push(i),
-                Component::Gun(_) if !flies => roles.weapons.push(i),
+                Component::Gun(g) if !flies || g.turret.is_none() => roles.weapons.push(i),
                 Component::Jammer(_) => _ = roles.jammer.get_or_insert(i),
                 Component::Radar(r) if if flies { roles.radars.is_empty() } else { r.role == RadarRole::Search } => roles.radars.push(i),
                 _ => {}
@@ -266,12 +266,13 @@ mod tests {
             component("type = 'launcher'\nunit = 'a:lance'\ncount = 1"),
             component("type = 'radar'\nband = 'l'\nrange = '90km'"),
             component("type = 'launcher'\nunit = 'a:bomb'\ncount = 6\nneeds_target = false"),
-            component("type = 'gun'\nrange = '1km'\nrate = 9\nrounds = 90\ndamage = 1\nspread = '1deg'"),
+            component("type = 'gun'\nrange = '1km'\nrate = 9\nrounds = 90\nspeed = '900m/s'\ndamage = 1\nspread = '1deg'\nturret = {}"),
             component("type = 'radar'\nband = 'x'\nrange = '30km'\nrole = 'fire'"),
+            component("type = 'gun'\nrange = '1km'\nrate = 9\nrounds = 90\nspeed = '900m/s'\ndamage = 1\nspread = '1deg'"),
         ];
         let roles = |flies| Roles::sort(all.iter(), flies, |id| id.0 == "a:smoke");
-        assert_eq!(roles(true), Roles { weapons: vec![2, 4, 6], countermeasures: vec![1], jammer: Some(0), radars: vec![3] }, "bombs need no target, but are no decoys");
-        assert_eq!((roles(false).weapons, roles(false).radars), (vec![2, 4, 6, 7], vec![3, 5]), "ships aim their guns and silence every search radar");
+        assert_eq!(roles(true), Roles { weapons: vec![2, 4, 6, 9], countermeasures: vec![1], jammer: Some(0), radars: vec![3] }, "bombs need no target, but are no decoys, and pilots only aim guns that are fixed");
+        assert_eq!((roles(false).weapons, roles(false).radars), (vec![2, 4, 6, 7, 9], vec![3, 5]), "ships aim their guns and silence every search radar");
         assert_eq!(Roles::sort([&all[8]].into_iter(), true, |_| false).radars, [0], "the radar of an aircraft may guide weapons");
     }
 

@@ -97,9 +97,11 @@ const UNITS: &[(&str, &str)] = &[
         range = "800m"
         rate = 4
         rounds = 400
+        speed = "900m/s"
         damage = 10
         spread = "0.3deg"
         burst = "1s"
+        turret = {}
         [components.gunner]
         type = "fire_control"
         weapons = ["gun"]

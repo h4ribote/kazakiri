@@ -30,10 +30,11 @@
                 (1.14, 2.36, 0.43), (1.42, 2.36, 0.43), (1.14, 2.62, 0.43), (1.4, 2.62, 0.43), (1.16, 2.37, -0.92), (1.4, 2.37, -0.92), (1.16, 2.59, -0.92), (1.4, 2.59, -0.92),
             ]),
             Block(name: "housing_door", color: "green", at: (1.462, 2.48, -0.14), size: (0.03, 0.26, 0.62)),
-            Loft(name: "barrel", color: "gun", front: "dark", sides: 9, smooth: 45.0, sections: [
+            // Slides back with every shot.
+            Group(name: "gun_recoil", separate: true, parts: [Loft(name: "barrel", color: "gun", front: "dark", sides: 9, smooth: 45.0, sections: [
                 (z: -2.86, x: 1.28, y: 2.48, r: 0.02, color: "dark"), (z: -2.98, x: 1.28, y: 2.48, r: 0.024), (z: -2.98, x: 1.28, y: 2.48, r: 0.052), (z: -2.9, x: 1.28, y: 2.48, r: 0.064), (z: -2.72, x: 1.28, y: 2.48, r: 0.052),
                 (z: -2.7, x: 1.28, y: 2.48, r: 0.033), (z: -1.75, x: 1.28, y: 2.48, r: 0.04), (z: -1.75, x: 1.28, y: 2.48, r: 0.06), (z: -0.9, x: 1.28, y: 2.48, r: 0.08),
-            ]),
+            ])]),
         ],
         // Two closed tubes side by side with their front lids toward -Z and the pivot at the origin.
         "tube_pair": [

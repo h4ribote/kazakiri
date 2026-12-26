@@ -23,7 +23,12 @@ mounts = ["gannet_1", "gannet_2", "gannet_3", "gannet_4"]
 turret = { rate = "50deg/s", pivot = [0.0, 4.77, 8.4], azimuth = ["-150deg", "150deg"], elevation = ["-2deg", "65deg"] }
 
 [components.gun_aft]
-spread = "1deg"
+caliber = "30mm"
+speed = "900m/s"
+drag = 0.00045
+lifetime = "3.5s"
+spread = "0.15deg"
+error = "2.3deg"
 turret = { rate = "90deg/s", pivot = [0.0, 4.4, 37.2], azimuth = ["-140deg", "140deg"], elevation = ["-3deg", "80deg"] }
 
 [components.decoy]

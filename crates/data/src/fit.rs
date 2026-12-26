@@ -108,7 +108,7 @@ impl Fits<'_> {
         let all = self.unit.components.iter().filter_map(|(name, c)| {
             let (entry, turret): (_, &Turret) = match c {
                 Component::Launcher(l) => ("turret", l.turret.as_ref()?),
-                Component::Gun(g) => ("turret", &g.turret),
+                Component::Gun(g) => ("turret", g.turret.as_ref()?),
                 Component::FireControl(f) => ("director_turret", &f.director_turret),
                 _ => return None,
             };
@@ -142,6 +142,9 @@ impl Fits<'_> {
                 if let Some((other, first)) = controls().take(n).find(|(_, f)| f.weapons.contains(weapon)) {
                     let at = first.weapons.iter().position(|w| w == weapon).unwrap();
                     mistakes.push((vec![item.clone(), component(other).key("weapons").index(at)], format!("the weapon \"{weapon}\" belongs to both \"{other}\" and \"{name}\"; only one fire control can use it")));
+                }
+                if matches!(self.unit.components.get(weapon), Some(Component::Gun(g)) if g.turret.is_none()) {
+                    mistakes.push((vec![item.clone(), component(weapon)], format!("the gun \"{weapon}\" has no \"turret\", so that no fire control can aim it; add one, or leave the gun to the human who steers the unit")));
                 }
                 let Some(Component::Launcher(launcher)) = self.unit.components.get(weapon) else { continue };
                 if control.engages.is_empty() || launcher.against.is_empty() || control.engages.iter().any(|c| launcher.against.contains(c)) {

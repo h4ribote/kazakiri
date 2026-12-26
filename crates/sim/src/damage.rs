@@ -262,12 +262,12 @@ impl World {
         }
     }
 
-    /// Damages a unit by rounds of a gun, as far as its armor lets them through.
-    pub(crate) fn hit(&mut self, id: UnitId, rounds: usize, gun: &Gun, muzzle: DVec3, by: UnitId) {
-        let Some(unit) = self.get(id) else { return };
-        let way = unit.attitude.inverse() * (unit.position - muzzle);
-        let share = passes(gun.penetration, met(&unit.kind.def.armor, &unit.kind.hull, DVec3::ZERO, way));
-        self.hurt(id, rounds as f64 * gun.damage * share, Some(by));
+    /// Damages a unit by a round that meets it at a place on a way, both relative to the unit. Returns the share of the damage that its armor lets through.
+    pub(crate) fn pierce(&mut self, id: UnitId, gun: &Gun, at: DVec3, way: DVec3, by: UnitId) -> f64 {
+        let Some(unit) = self.get(id) else { return 0.0 };
+        let share = passes(gun.penetration, met(&unit.kind.def.armor, &unit.kind.hull, at, way));
+        self.hurt(id, gun.damage * share, Some(by));
+        share
     }
 
     /// Destroys components close to an explosion. A launcher with several mounts suffers the average of them.

@@ -39,9 +39,10 @@
             Loft(name: "mantlet", color: "canvas2", sides: 10, smooth: 45.0, sections: [
                 (z: -0.72, y: 2.16, w: 0.2, t: 0.14, b: 0.14, e: 4.0), (z: -1.12, y: 2.16, w: 0.19, t: 0.14, b: 0.14, e: 4.0), (z: -1.3, y: 2.16, r: 0.085),
             ]),
-            Loft(name: "barrel", color: "gun", front: "dark", sides: 9, smooth: 45.0, sections: [
+            // Slides back with every shot.
+            Group(name: "gun_recoil", separate: true, parts: [Loft(name: "barrel", color: "gun", front: "dark", sides: 9, smooth: 45.0, sections: [
                 (z: -3.6, y: 2.16, r: 0.02, color: "dark"), (z: -3.72, y: 2.16, r: 0.022), (z: -3.72, y: 2.16, r: 0.05), (z: -3.42, y: 2.16, r: 0.05), (z: -3.4, y: 2.16, r: 0.03), (z: -2.2, y: 2.16, r: 0.036), (z: -2.2, y: 2.16, r: 0.05), (z: -1.25, y: 2.16, r: 0.072),
-            ]),
+            ])]),
             Loft(name: "coax", color: "dark", front: "dark", sides: 6, sections: [(z: -1.5, x: 0.12, y: 2.2, r: 0.014), (z: -1.5, x: 0.12, y: 2.2, r: 0.024, color: "gun"), (z: -1.1, x: 0.12, y: 2.2, r: 0.024)]),
         ],
         "turret": [Group(offset: (0.0, 0.0, 3.4), parts: [Group(name: "turret", hinge: (at: (0.0, 1.86, 0.0), axis: (0.0, 1.0, 0.0), range: (-180.0, 180.0)), parts: [

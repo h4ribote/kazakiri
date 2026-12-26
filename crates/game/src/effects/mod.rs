@@ -1,5 +1,6 @@
 //! Smoke, fire, spray, dust, tracers, chaff and wakes. They follow from events and states of the simulation and never act on it.
 
+mod gunfire;
 mod sprites;
 
 use crate::combat::is_cannon;
@@ -21,8 +22,9 @@ use std::sync::Arc;
 
 /// Slow drift of all smoke.
 const WIND: DVec3 = DVec3::new(2.6, 0.0, 1.1);
-/// Highest number of free sprites. The oldest ones give way.
-const MOST_PUFFS: usize = 3000;
+/// Highest numbers of free sprites, and of those that belong to rounds of guns. The oldest ones give way.
+const MOST_PUFFS: usize = 1900;
+const MOST_GUNFIRE: usize = 700;
 
 const ROCKET: TrailStyle = TrailStyle { interval: 0.07, life: 14.0, radius: 0.6, growth: 1.0, tint: [Tint::new(0.86, 0.86, 0.87, 0.75), Tint::new(0.72, 0.75, 0.79, 0.4)], flat: false };
 const JET: TrailStyle = TrailStyle { interval: 0.1, life: 2.5, radius: 0.3, growth: 0.5, tint: [Tint::new(0.55, 0.55, 0.57, 0.22), Tint::new(0.6, 0.62, 0.65, 0.1)], flat: false };
@@ -38,6 +40,10 @@ const DUST: [Tint; 2] = [Tint::new(0.36, 0.31, 0.23, 0.5), Tint::new(0.47, 0.43,
 #[derive(Resource)]
 pub struct Effects {
     puffs: Vec<Puff>,
+    /// Flashes, smoke and impacts of the rounds of guns, which are many and short.
+    gunfire: Vec<Puff>,
+    /// Place of the viewer, on which the detail of gunfire depends.
+    eye: DVec3,
     trails: BTreeMap<UnitId, Trail>,
     /// Shells of cannons in flight, which glow.
     shells: BTreeSet<UnitId>,
@@ -48,7 +54,7 @@ pub struct Effects {
 
 impl Default for Effects {
     fn default() -> Self {
-        Effects { puffs: vec![], trails: BTreeMap::new(), shells: BTreeSet::new(), roster: BTreeMap::new(), random: Random::new(1) }
+        Effects { puffs: vec![], gunfire: vec![], eye: DVec3::ZERO, trails: BTreeMap::new(), shells: BTreeSet::new(), roster: BTreeMap::new(), random: Random::new(1) }
     }
 }
 
@@ -72,10 +78,12 @@ fn scatter(random: &mut Random) -> DVec3 {
 }
 
 impl Effects {
-    /// Reacts to the last advance of the world.
-    pub fn step(&mut self, session: &Session) {
+    /// Reacts to the last advance of the world, as seen from the place of the last picture.
+    pub fn step(&mut self, session: &Session, eye: DVec3) {
         let (now, dt) = (session.time(), session.elapsed);
+        self.eye = eye;
         self.puffs.retain_mut(|p| p.step(dt));
+        self.gunfire.retain_mut(|p| p.step(dt));
         self.trails.values_mut().for_each(|t| t.fed = false);
         session.events.iter().for_each(|e| self.react(session, e));
         self.roster = session.world.units().iter().map(|u| (u.id, u.kind.clone())).collect();
@@ -84,8 +92,10 @@ impl Effects {
             self.accompany(session, unit, now, dt);
         }
         self.trails.retain(|_, t| t.trim(now));
-        let excess = self.puffs.len().saturating_sub(MOST_PUFFS);
-        self.puffs.drain(..excess);
+        for (puffs, most) in [(&mut self.puffs, MOST_PUFFS), (&mut self.gunfire, MOST_GUNFIRE)] {
+            let excess = puffs.len().saturating_sub(most);
+            puffs.drain(..excess);
+        }
     }
 
     fn react(&mut self, session: &Session, event: &Event) {
@@ -103,10 +113,11 @@ impl Effects {
                 }
                 self.puffs[first..].iter_mut().for_each(|p| p.source = Some(*by));
             }
-            Event::Fired { by, component, toward } => {
+            Event::Fired { by, component, from, direction } => {
                 let Some(shooter) = world.get(*by) else { return };
-                self.fire(shooter, *component, *toward, world.terrain.ground(toward.x, toward.z));
+                self.fire(shooter, *component, *from, *direction, world.terrain.ground(from.x, from.z));
             }
+            Event::Struck { by, at, velocity, caliber, what } => self.strike(session, *at, *velocity, *caliber, *what, *by == world.player()),
             Event::Exploded { at, radius, on_water } => {
                 let size = (radius * 0.35).clamp(0.5, 20.0);
                 self.explode(*at, size, world.terrain.surface(at.x, at.z), *on_water);
@@ -184,33 +195,6 @@ impl Effects {
                 let life = between(&mut self.random, 1.2, 2.6) as f32;
                 let tint = if ground < 0.0 { [FOAM.faded(0.5), FOAM.faded(0.0)] } else { DUST };
                 self.puffs.push(Puff { at, velocity: side + DVec3::Y * 0.8, drag: 2.4, life, radius: [0.5 * s, 2.6 * s], tint, ..default() });
-            }
-        }
-    }
-
-    /// Tracers, the flash at the muzzle, and the place that a burst of a gun hits.
-    fn fire(&mut self, shooter: &Unit, component: usize, toward: DVec3, ground: f64) {
-        const SPEED: f64 = 1050.0;
-        let Spec::Gun(gun) = &shooter.kind.equipment[component].spec else { return };
-        let (mount, _) = shooter.muzzle(component);
-        let line = (toward - mount).normalize_or(shooter.forward());
-        let muzzle = mount + line * 1.5;
-        let reach = (toward.distance(mount) * 1.15).min(*gun.range * 1.2);
-        for i in 0..2 {
-            let velocity = shooter.velocity + (line + scatter(&mut self.random) * 0.004) * SPEED;
-            let tint = Tint::glowing(1.0, 0.62, 0.25, 1.0);
-            self.puffs.push(Puff { at: muzzle + line * i as f64 * 25.0, velocity, lift: -9.8, life: (reach / SPEED) as f32, radius: [0.35; 2], tint: [tint, tint.faded(0.6)], streak: 0.022, ..default() });
-        }
-        let source = Some(shooter.id);
-        self.puffs.push(Puff { source, at: muzzle, velocity: shooter.velocity, life: 0.06, radius: [0.7, 1.1], tint: [Tint::glowing(1.0, 0.75, 0.4, 0.9), FIRE.faded(0.0)], ..default() });
-        self.puffs.push(Puff { source, at: muzzle, velocity: shooter.velocity * 0.8 + line * 8.0 + WIND, drag: 2.0, life: 0.9, radius: [0.4, 2.2], tint: [Tint::new(0.6, 0.6, 0.6, 0.25), Tint::new(0.7, 0.7, 0.7, 0.0)], ..default() });
-        if toward.y - ground.max(0.0) < 2.5 {
-            let flight = (toward.distance(mount) / SPEED) as f32;
-            for _ in 0..4 {
-                let at = (toward + scatter(&mut self.random) * 1.2).with_y(ground.max(0.0) + 0.2);
-                let velocity = DVec3::Y * between(&mut self.random, 2.0, 6.0) + scatter(&mut self.random).with_y(0.0);
-                let tint = if ground < 0.0 { [FOAM, FOAM.faded(0.0)] } else { DUST };
-                self.puffs.push(Puff { at, velocity, lift: -6.0, drag: 0.8, age: -flight, life: 0.9, radius: [0.2, 0.9], tint, ..default() });
             }
         }
     }
@@ -409,7 +393,8 @@ impl Effects {
     fn draw(&self, batch: &mut Batch, session: &Session) {
         let now = session.time();
         self.trails.values().for_each(|t| batch.trail(t, now));
-        self.puffs.iter().for_each(|p| batch.puff(p));
+        self.puffs.iter().chain(&self.gunfire).for_each(|p| batch.puff(p));
+        self.draw_tracers(batch, session);
         for unit in session.world.units() {
             if let Motion::Cloud(c) = &unit.kind.def.motion {
                 chaff(batch, session.shown(unit).0, unit.id, now - unit.born, *c.bloom, *c.lifetime);
@@ -474,7 +459,7 @@ impl Plugin for EffectsPlugin {
         app.add_plugins(MaterialPlugin::<SpriteMaterial>::default())
             .init_resource::<Effects>()
             .add_systems(OnEnter(Screen::Mission), prepare.after(begin))
-            .add_systems(Tick, (|session: Res<Session>, mut effects: ResMut<Effects>| effects.step(&session), fell_trees))
+            .add_systems(Tick, (|session: Res<Session>, viewpoint: Res<Viewpoint>, mut effects: ResMut<Effects>| effects.step(&session, viewpoint.0), fell_trees))
             .add_systems(Update, draw.in_set(Stage::Place));
     }
 }
@@ -493,9 +478,12 @@ fn prepare(mut commands: Commands, mut effects: ResMut<Effects>, mut meshes: Res
     commands.spawn((Smoke, Mesh3d(meshes.add(empty)), MeshMaterial3d(materials.add(SpriteMaterial {})), NoFrustumCulling, NotShadowCaster, NotShadowReceiver, DespawnOnExit(Screen::Mission)));
 }
 
-fn draw(session: Res<Session>, effects: Res<Effects>, origin: Res<Origin>, (viewpoint, view, posts): (Res<Viewpoint>, Res<View>, Res<Posts>), sun: Query<&Transform, With<DirectionalLight>>, smoke: Single<&Mesh3d, With<Smoke>>, mut meshes: ResMut<Assets<Mesh>>) {
+fn draw(session: Res<Session>, effects: Res<Effects>, origin: Res<Origin>, (viewpoint, view, posts): (Res<Viewpoint>, Res<View>, Res<Posts>), sun: Query<&Transform, With<DirectionalLight>>, camera: Single<(&Camera, &Projection), With<Camera3d>>, smoke: Single<&Mesh3d, With<Smoke>>, mut meshes: ResMut<Assets<Mesh>>) {
     let sun = sun.iter().next().map_or(Vec3::Y, |t| t.back().as_vec3());
     let mut batch = Batch::new(&origin, viewpoint.0, sun);
+    if let (Projection::Perspective(p), Some(size)) = (camera.1, camera.0.physical_viewport_size()) {
+        batch.pixel = 2.0 * (p.fov / 2.0).tan() / size.y as f32;
+    }
     batch.inside = view.inside(&session, &posts).then(|| session.world.player());
     effects.draw(&mut batch, &session);
     let _ = meshes.insert(smoke.0.id(), batch.mesh());
@@ -540,7 +528,7 @@ mod tests {
         for _ in 0..(seconds * 30.0) as usize {
             session.order(own, Order::Drive(Drive { throttle, ..default() }));
             session.advance(1.0 / 30.0);
-            effects.step(session);
+            effects.step(session, DVec3::ZERO);
         }
         effects
     }
@@ -575,7 +563,7 @@ mod tests {
                 session.order(tank, Order::Launch("gun".into()));
             }
             session.advance(1.0 / 60.0);
-            effects.step(&session);
+            effects.step(&session, DVec3::ZERO);
             launched = session.events.iter().find_map(|e| if let Event::Launched { unit, .. } = e { Some(*unit) } else { None }).or(launched);
         }
         let shell = session.world.get(launched.expect("the cannon has fired")).unwrap();

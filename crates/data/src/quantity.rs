@@ -98,7 +98,7 @@ macro_rules! quantities {
 quantities! {
     Mass Never: &[("kg", 1.0), ("t", 1000.0), ("lb", 0.453_592_37)];
     Force Never: &[("N", 1.0), ("kN", 1000.0), ("lbf", 4.448_221_6)];
-    Length Any: &[("m", 1.0), ("km", 1000.0), ("ft", 0.3048), ("nm", 1852.0)];
+    Length Any: &[("m", 1.0), ("km", 1000.0), ("mm", 0.001), ("ft", 0.3048), ("nm", 1852.0)];
     Area Never: &[("m2", 1.0), ("ft2", 0.092_903_04)];
     /// In radians.
     Angle Any: &[("deg", DEGREE), ("rad", 1.0)];
@@ -278,6 +278,7 @@ mod tests {
     fn units_convert_to_si() {
         assert_eq!(read::<Mass>("\"19.5t\""), Ok(Mass(19500.0)));
         assert_eq!(read::<Length>("\" 11 km \""), Ok(Length(11000.0)));
+        assert_eq!(read::<Length>("\"30mm\""), Ok(Length(0.03)));
         assert!((read::<Angle>("\"-15deg\"").unwrap().0 + 0.261_799).abs() < 1e-5);
         assert!((read::<Speed>("\"135kt\"").unwrap().0 - 69.45).abs() < 1e-9);
     }

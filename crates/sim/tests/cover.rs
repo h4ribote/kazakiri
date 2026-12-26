@@ -45,9 +45,9 @@ type = "gun"
 range = "2km"
 rate = 10
 rounds = 1000
+speed = "1000m/s"
 damage = 1
-spread = "0.03deg"
-burst = "0.5s"
+spread = "0.005deg"
 turret = { rate = "60deg/s", elevation = ["-10deg", "30deg"] }
 "#;
 const RAIL: &str = r#"
@@ -113,7 +113,7 @@ fn slope(weapons: &str, cover: Cover) -> (World, UnitId, UnitId) {
     (w, striker, tank)
 }
 
-/// Shots or bursts of a striker, and those among them that hit the tank.
+/// Shells, missiles and rounds of a striker, and those among them that hit the tank.
 fn count(events: &[(f64, Event)], striker: UnitId, tank: UnitId) -> (usize, usize) {
     let fired = events.iter().filter(|(_, e)| matches!(e, Event::Launched { by, .. } | Event::Fired { by, .. } if *by == striker)).count();
     let hit = events.iter().filter(|(_, e)| matches!(e, Event::Damaged { unit, .. } if *unit == tank)).count();
@@ -123,7 +123,9 @@ fn count(events: &[(f64, Event)], striker: UnitId, tank: UnitId) -> (usize, usiz
 fn duel(weapons: &str, cover: Cover) -> (usize, usize) {
     let (mut w, striker, tank) = slope(weapons, cover);
     let events = run(&mut w, 22.0, |w| show_all(w, "red"));
-    count(&events, striker, tank)
+    let (fired, hit) = count(&events, striker, tank);
+    // Rounds that are still in flight count neither way.
+    (fired - w.rounds().len(), hit)
 }
 
 #[test]
@@ -188,6 +190,9 @@ fn weapons_wait_while_a_building_would_stop_their_shots() {
     };
     for weapon in [CANNON, GUN, RAIL] {
         assert_eq!(shots(weapon, "nobody"), (0, 0), "{weapon}");
+    }
+    assert_eq!(shots(GUN, "red"), (0, 0), "rounds would hit the house of the own side");
+    for weapon in [CANNON, RAIL] {
         let (fired, hit) = shots(weapon, "red");
         assert!(fired > 1 && hit + 1 >= fired, "{hit} of {fired} shots pass the house of the own side: {weapon}");
     }

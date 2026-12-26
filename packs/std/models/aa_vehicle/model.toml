@@ -4,8 +4,7 @@ file = "aa_vehicle.glb"
 [mounts]
 eye = { at = [0.1, 3.36, 3.42] }
 sight = { at = [-0.29, 2.98, 2.84] }
-# Middle between the muzzles of the two guns, and the muzzles themselves.
-gun = { at = [0.0, 2.48, 0.42], part = "gun_r" }
+gun = { remove = true }
 gun_l = { at = [-1.28, 2.48, 0.42], part = "gun_l" }
 gun_r = { at = [1.28, 2.48, 0.42], part = "gun_r" }
 # Lids of the launch tubes from left to right.
@@ -26,3 +25,8 @@ search_radar = { parts = ["search_radar"], input = "air_radar.scan", to = ["0deg
 director_azimuth = { parts = ["dish_azimuth"], input = "director.azimuth", to = ["0rad", "-1rad"] }
 director_base = { parts = ["dish_azimuth"], input = "gun.azimuth", to = ["0rad", "1rad"] }
 director_elevation = { parts = ["dish_elevation"], input = "director.elevation", to = ["0rad", "1rad"] }
+
+# The two guns fire in turn: the left one is the first mount of the component.
+[slides]
+gun = { parts = ["gun_recoil_l"], input = "gun.recoil_1" }
+gun_r = { parts = ["gun_recoil_r"], input = "gun.recoil_2", to = ["0m", "0.08m"] }

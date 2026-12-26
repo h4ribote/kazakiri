@@ -220,12 +220,16 @@
                 Loft(name: "mantlet", color: "canvas", sides: 12, smooth: 40.0, sections: [
                     (z: -0.98, y: 1.66, w: 0.28, t: 0.17, b: 0.17, e: 5.0), (z: -1.42, y: 1.66, w: 0.27, t: 0.17, b: 0.17, e: 4.0), (z: -1.62, y: 1.66, w: 0.2, t: 0.16, b: 0.16, e: 3.0), (z: -1.76, y: 1.66, r: 0.14),
                 ]),
-                Loft(name: "barrel", color: "green", front: "dark", sides: 12, smooth: 35.0, sections: [
-                    (z: -5.6, y: 1.66, r: 0.052, color: "dark"), (z: -5.9, y: 1.66, r: 0.056, color: "gun"), (z: -5.9, y: 1.66, r: 0.084, color: "gun"), (z: -5.6, y: 1.66, r: 0.084), (z: -5.6, y: 1.66, r: 0.093), (z: -4.24, y: 1.66, r: 0.097),
-                    (z: -4.18, y: 1.66, r: 0.148), (z: -3.5, y: 1.66, r: 0.148), (z: -3.42, y: 1.66, r: 0.104), (z: -1.95, y: 1.66, r: 0.112), (z: -1.95, y: 1.66, r: 0.13, color: "gun"), (z: -1.7, y: 1.66, r: 0.135, color: "gun"),
+                Tube(name: "cradle", color: "gun", sides: 12, smooth: 35.0, from: (0.0, 1.66, -1.95), to: (0.0, 1.66, -1.7), r: (0.13, 0.135)),
+                // Slides back into the cradle with every shot.
+                Group(name: "gun_recoil", separate: true, parts: [
+                    Loft(name: "barrel", color: "green", front: "dark", sides: 12, smooth: 35.0, sections: [
+                        (z: -5.6, y: 1.66, r: 0.052, color: "dark"), (z: -5.9, y: 1.66, r: 0.056, color: "gun"), (z: -5.9, y: 1.66, r: 0.084, color: "gun"), (z: -5.6, y: 1.66, r: 0.084), (z: -5.6, y: 1.66, r: 0.093), (z: -4.24, y: 1.66, r: 0.097),
+                        (z: -4.18, y: 1.66, r: 0.148), (z: -3.5, y: 1.66, r: 0.148), (z: -3.42, y: 1.66, r: 0.104), (z: -1.8, y: 1.66, r: 0.112),
+                    ]),
+                    Tube(name: "sleeve_band", color: "gun", sides: 12, smooth: 35.0, from: (0.0, 1.66, -4.96), to: (0.0, 1.66, -4.9), r: (0.105, 0.105)),
+                    Tube(name: "sleeve_band", color: "gun", sides: 12, smooth: 35.0, from: (0.0, 1.66, -2.72), to: (0.0, 1.66, -2.66), r: (0.118, 0.118)),
                 ]),
-                Tube(name: "sleeve_band", color: "gun", sides: 12, smooth: 35.0, from: (0.0, 1.66, -4.96), to: (0.0, 1.66, -4.9), r: (0.105, 0.105)),
-                Tube(name: "sleeve_band", color: "gun", sides: 12, smooth: 35.0, from: (0.0, 1.66, -2.72), to: (0.0, 1.66, -2.66), r: (0.118, 0.118)),
                 Loft(name: "coax", color: "dark", front: "dark", sides: 6, sections: [(z: -1.7, x: 0.16, y: 1.72, r: 0.012), (z: -1.78, x: 0.16, y: 1.72, r: 0.014), (z: -1.78, x: 0.16, y: 1.72, r: 0.024, color: "gun"), (z: -1.4, x: 0.16, y: 1.72, r: 0.024)]),
             ]),
             // Infrared searchlight on the right of the gun.
@@ -260,8 +264,9 @@
                     Group(name: "roof_gun", hinge: (at: (0.0, 0.3, -0.38), axis: (1.0, 0.0, 0.0), range: (-8.0, 45.0)), parts: [
                         Block(name: "receiver", color: "gun", at: (0.0, 0.34, -0.3), size: (0.085, 0.12, 0.58)),
                         Block(name: "receiver_cover", color: "dark", at: (0.0, 0.41, -0.36), size: (0.07, 0.03, 0.34), top: (0.8, 0.9)),
-                        Loft(name: "roof_gun_barrel", color: "dark", front: "dark", sides: 7, sections: [
-                            (z: -1.56, y: 0.35, r: 0.032), (z: -1.42, y: 0.35, r: 0.032), (z: -1.41, y: 0.35, r: 0.017), (z: -0.9, y: 0.35, r: 0.019), (z: -0.9, y: 0.35, r: 0.03), (z: -0.55, y: 0.35, r: 0.032),
+                        Tube(name: "roof_gun_jacket", color: "dark", sides: 7, from: (0.0, 0.35, -0.9), to: (0.0, 0.35, -0.55), r: (0.03, 0.032)),
+                        Group(name: "roof_gun_recoil", separate: true, parts: [
+                            Loft(name: "roof_gun_barrel", color: "dark", front: "dark", sides: 7, sections: [(z: -1.56, y: 0.35, r: 0.032), (z: -1.42, y: 0.35, r: 0.032), (z: -1.41, y: 0.35, r: 0.017), (z: -0.84, y: 0.35, r: 0.019)]),
                         ]),
                         Block(name: "ammo_box", color: "tile", at: (-0.17, 0.33, -0.36), size: (0.2, 0.22, 0.32)),
                         Block(name: "ammo_feed", color: "steel", at: (-0.08, 0.425, -0.36), size: (0.12, 0.03, 0.08)),

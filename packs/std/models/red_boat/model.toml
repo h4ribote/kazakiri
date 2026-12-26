@@ -31,5 +31,11 @@ gun_azimuth = { parts = ["main_gun.gun_azimuth"], input = "gun.azimuth", to = ["
 gun_elevation = { parts = ["main_gun.gun_elevation"], input = "gun.elevation", to = ["0rad", "1rad"] }
 gun_aft_azimuth = { parts = ["gatling_aft.gatling_azimuth"], input = "gun_aft.azimuth", to = ["0rad", "-1rad"] }
 gun_aft_elevation = { parts = ["gatling_aft.gatling_elevation"], input = "gun_aft.elevation", to = ["0rad", "1rad"] }
+# Six barrels turn by one place for every round.
+gun_aft_barrels = { parts = ["gatling_aft.gatling_barrels"], input = "gun_aft.spin", to = ["0deg", "60deg"] }
 rudder_l = { parts = ["rudder_l"], input = "helm", from = [-1, 1], to = ["-25deg", "25deg"] }
 rudder_r = { parts = ["rudder_r"], input = "helm", from = [-1, 1], to = ["25deg", "-25deg"] }
+
+# The barrel slides back with every shot.
+[slides]
+gun = { parts = ["main_gun.gun_recoil"], input = "gun.recoil", to = ["0m", "0.35m"] }

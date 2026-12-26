@@ -10,6 +10,7 @@ use crate::picture::{Contact, ContactId, Estimate, Measurement, Picture, merge};
 use crate::pilot::Orders;
 use crate::places;
 use crate::random::Random;
+use crate::rounds::Round;
 use crate::sensors::{Airwaves, Senses};
 use crate::ship::ShipState;
 use crate::unit::{EquipmentState, MotionState, SideId, Unit, UnitId};
@@ -33,6 +34,7 @@ pub struct World {
     pub terrain: Arc<Terrain>,
     /// Sorted by id.
     pub(crate) units: Vec<Unit>,
+    pub(crate) rounds: Vec<Round>,
     pub(crate) pictures: Vec<Picture>,
     pub(crate) airwaves: Airwaves,
     /// Distance at which haze hides everything.
@@ -62,6 +64,7 @@ impl World {
             kinds: kinds.clone(),
             terrain,
             units: vec![],
+            rounds: vec![],
             pictures: mission.sides.iter().map(|_| Picture::default()).collect(),
             airwaves: Airwaves::default(),
             visibility: *map.value.environment.changed(&mission.environment).visibility,
@@ -195,10 +198,12 @@ impl World {
             self.steer();
             self.defend();
         }
+        self.fire_rounds();
         self.move_aircraft();
         self.move_ships();
         self.move_vehicles();
         self.move_missiles();
+        self.move_rounds();
         self.settle();
         self.steps += 1;
         if self.steps.is_multiple_of(STEPS_PER_TICK) {
@@ -279,6 +284,11 @@ impl World {
 
     pub fn units(&self) -> &[Unit] {
         &self.units
+    }
+
+    /// Rounds of guns in flight, in no particular order.
+    pub fn rounds(&self) -> &[Round] {
+        &self.rounds
     }
 
     pub fn get(&self, id: UnitId) -> Option<&Unit> {

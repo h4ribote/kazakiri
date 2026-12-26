@@ -137,32 +137,50 @@ speed = "45m/s"
 
 [components.gun_l]
 type = "gun"
-mount = "gun_l"
+mounts = ["gun_l"]
 range = "1800m"
 rate = 50
 rounds = 1500
+caliber = "20mm"
+speed = "1100m/s"
+drag = 0.00028
+lifetime = "2.6s"
+tracer = 4
 damage = 12
-spread = "0.85deg"
+spread = "0.12deg"
+error = "1.3deg"
 turret = { rate = "115deg/s", pivot = [-5.0, 14.45, 59.8], azimuth = ["-150deg", "30deg"], elevation = ["-20deg", "80deg"] }
 
 [components.gun_r]
 type = "gun"
-mount = "gun_r"
+mounts = ["gun_r"]
 range = "1800m"
 rate = 50
 rounds = 1500
+caliber = "20mm"
+speed = "1100m/s"
+drag = 0.00028
+lifetime = "2.6s"
+tracer = 4
 damage = 12
-spread = "0.85deg"
+spread = "0.12deg"
+error = "1.3deg"
 turret = { rate = "115deg/s", pivot = [5.0, 14.45, 59.8], azimuth = ["-30deg", "150deg"], elevation = ["-20deg", "80deg"] }
 
 [components.gun_aft]
 type = "gun"
-mount = "gun_aft"
+mounts = ["gun_aft"]
 range = "1800m"
 rate = 50
 rounds = 1500
+caliber = "20mm"
+speed = "1100m/s"
+drag = 0.00028
+lifetime = "2.6s"
+tracer = 4
 damage = 12
-spread = "0.85deg"
+spread = "0.12deg"
+error = "1.3deg"
 turret = { rate = "115deg/s", pivot = [0.0, 14.1, 108.6], azimuth = ["-140deg", "140deg"], elevation = ["-20deg", "80deg"] }
 
 [components.defence]

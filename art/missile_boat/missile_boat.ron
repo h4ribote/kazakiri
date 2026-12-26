@@ -80,8 +80,11 @@
                 Group(name: "gun_elevation", hinge: (at: (0.0, 1.3, -0.75), axis: (1.0, 0.0, 0.0), range: (-8.0, 70.0)), parts: [
                     Tube(name: "drum", color: "trim", sides: 14, smooth: 40.0, from: (-0.22, 1.3, -0.75), to: (0.22, 1.3, -0.75), r: (0.5, 0.5)),
                     Tube(name: "sleeve", color: "trim", sides: 10, smooth: 40.0, from: (0.0, 1.3, -1.1), to: (0.0, 1.3, -2.9), r: (0.2, 0.15)),
-                    Tube(name: "barrel", color: "steel", sides: 10, smooth: 40.0, from: (0.0, 1.3, -2.85), to: (0.0, 1.3, -5.3), r: (0.095, 0.075)),
-                    Tube(name: "muzzle", color: "steel", ends: "soot", sides: 10, smooth: 40.0, from: (0.0, 1.3, -5.2), to: (0.0, 1.3, -5.6), r: (0.11, 0.115)),
+                    // Slides back into the sleeve with every shot.
+                    Group(name: "gun_recoil", separate: true, parts: [
+                        Tube(name: "barrel", color: "steel", sides: 10, smooth: 40.0, from: (0.0, 1.3, -2.8), to: (0.0, 1.3, -5.3), r: (0.095, 0.075)),
+                        Tube(name: "muzzle", color: "steel", ends: "soot", sides: 10, smooth: 40.0, from: (0.0, 1.3, -5.2), to: (0.0, 1.3, -5.6), r: (0.11, 0.115)),
+                    ]),
                 ]),
             ]),
         ],
@@ -93,8 +96,13 @@
                 Group(name: "ciws_elevation", hinge: (at: (0.0, 1.8, 0.1), axis: (1.0, 0.0, 0.0), range: (-20.0, 80.0)), parts: [
                     Block(name: "breech", color: "steel", at: (0.0, 1.75, 0.15), size: (1.04, 0.6, 1.5)),
                     Tube(name: "magazine", color: "steel", sides: 10, from: (-0.4, 1.45, 0.45), to: (0.4, 1.45, 0.45), r: (0.36, 0.36)),
-                    Tube(name: "barrels", color: "black", sides: 6, from: (0.0, 1.72, -0.55), to: (0.0, 1.72, -2.2), r: (0.13, 0.11)),
-                    Tube(name: "clamp", color: "steel", sides: 8, from: (0.0, 1.72, -1.75), to: (0.0, 1.72, -1.9), r: (0.18, 0.18)),
+                    // Six barrels that revolve about their common axis.
+                    Group(name: "ciws_barrels", hinge: (at: (0.0, 1.72, -0.55), axis: (0.0, 0.0, 1.0), range: (-180.0, 180.0)), parts: [
+                        Tube(name: "shaft", color: "black", sides: 6, from: (0.0, 1.72, -0.55), to: (0.0, 1.72, -1.95), r: (0.085, 0.085)),
+                        Group(offset: (0.0, 1.72, 0.0), parts: [Group(radial: (6, Z), parts: [Tube(name: "barrel", color: "black", sides: 6, smooth: 50.0, from: (0.0, 0.092, -0.55), to: (0.0, 0.085, -2.2), r: (0.036, 0.03))])]),
+                        Tube(name: "clamp", color: "steel", sides: 12, from: (0.0, 1.72, -1.75), to: (0.0, 1.72, -1.88), r: (0.15, 0.15)),
+                        Tube(name: "clamp", color: "steel", sides: 12, from: (0.0, 1.72, -1.05), to: (0.0, 1.72, -1.13), r: (0.15, 0.15)),
+                    ]),
                     Group(offset: (0.0, 1.95, 0.35), rot: (-90.0, 0.0, 0.0), parts: [Loft(name: "radome", color: "white", sides: 14, smooth: 50.0, sections: [(z: 0.0, r: 0.5), (z: 1.15, r: 0.5), (z: 1.4, r: 0.43), (z: 1.58, r: 0.26), (z: 1.65, r: 0.04)])]),
                 ]),
             ]),

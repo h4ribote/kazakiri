@@ -67,13 +67,19 @@ speed = "30m/s"
 
 [components.gun_aft]
 type = "gun"
-mount = "gun_aft"
+mounts = ["gun_aft"]
 range = "1800m"
 rate = 50
 rounds = 1500
+caliber = "20mm"
+speed = "1100m/s"
+drag = 0.00028
+lifetime = "2.6s"
+tracer = 4
 damage = 12
 penetration = 25
-spread = "0.85deg"
+spread = "0.12deg"
+error = "1deg"
 turret = { rate = "115deg/s", pivot = [0.0, 6.0, 46.7], azimuth = ["-140deg", "140deg"], elevation = ["-15deg", "80deg"] }
 
 [components.decoy]

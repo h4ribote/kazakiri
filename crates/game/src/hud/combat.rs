@@ -216,7 +216,7 @@ pub fn loaded_name(kind: &Kind, component: usize, kinds: &Kinds, words: &Words, 
     }
 }
 
-/// Whether the selected gun could fire a burst at the present mark. Short pauses between bursts do not count.
+/// Whether the selected gun could fire at the present mark.
 fn can_fire(frame: &Frame, component: usize) -> Result<(), Refusal> {
     let Component::Gun(gun) = &frame.unit.kind.equipment[component].spec else { return Err(Refusal::Unknown) };
     let lay = frame.lay;

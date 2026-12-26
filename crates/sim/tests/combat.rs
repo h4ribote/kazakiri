@@ -2,9 +2,9 @@
 
 mod support;
 
-use kazakiri_data::unit::{Class, Component, Motion};
+use kazakiri_data::unit::{Class, Motion};
 use kazakiri_sim::event::Refusal;
-use kazakiri_sim::glam::DVec3;
+use kazakiri_sim::glam::{DQuat, DVec3};
 use kazakiri_sim::unit::MotionState;
 use kazakiri_sim::{Command, Event, Order, UnitId, World};
 use support::*;
@@ -479,7 +479,7 @@ fn a_loss_is_known_only_to_those_who_see_it() {
 #[test]
 fn guns_leave_unreachable_targets_for_those_in_range() {
     let mut library = library();
-    let guard = "name = 'Guard'\nclass = 'structure'\nhealth = 1000\nsignature = { front = '1m2', side = '1m2', rear = '1m2' }\nmotion = { type = 'fixed' }\n[components.gun]\ntype = 'gun'\nrange = '2km'\nrate = 50\nrounds = 5000\ndamage = 1\nspread = '1deg'\n[components.brain]\ntype = 'fire_control'\nweapons = ['gun']\nengages = ['aircraft']\nreaction = '0s'";
+    let guard = "name = 'Guard'\nclass = 'structure'\nhealth = 1000\nsignature = { front = '1m2', side = '1m2', rear = '1m2' }\nmotion = { type = 'fixed' }\n[components.gun]\ntype = 'gun'\nrange = '2km'\nrate = 50\nrounds = 5000\nspeed = '1000m/s'\ndamage = 1\nspread = '0.5deg'\nturret = {}\n[components.brain]\ntype = 'fire_control'\nweapons = ['gun']\nengages = ['aircraft']\nreaction = '0s'";
     add_unit(&mut library, "test:guard", guard);
     let mut w = try_world(library, "test:sea", &format!("[units.guard]\nunit = 'test:guard'\nside = 'red'\nstart = {{ at = [0, 0] }}\n{}{}", drone("far"), drone("near")), 1).unwrap();
     let (guard, far, near) = (id(&w, "guard"), id(&w, "far"), id(&w, "near"));
@@ -489,13 +489,14 @@ fn guns_leave_unreachable_targets_for_those_in_range() {
         put(w, near, place, DVec3::ZERO);
         show_all(w, "red");
     };
-    let fired = |events: &[(f64, Event)]| events.iter().filter_map(|(_, e)| if let Event::Fired { toward, .. } = e { Some(*toward) } else { None }).collect::<Vec<_>>();
+    // Angles between the rounds and the line to a place.
+    let fired = |events: &[(f64, Event)], place: DVec3| events.iter().filter_map(|(_, e)| if let Event::Fired { from, direction, .. } = e { Some(direction.angle_between(place - *from).to_degrees()) } else { None }).collect::<Vec<_>>();
     let events = run(&mut w, 3.0, |w| hold(w, DVec3::Z * 90_000.0));
     let azimuth = w.get(guard).unwrap().equipment[0].azimuth;
-    assert!(fired(&events).is_empty() && azimuth.abs() < 0.05 && w.get(guard).unwrap().equipment[0].elevation > 0.1, "the gun follows a target that is about to come into range");
+    assert!(fired(&events, out).is_empty() && azimuth.abs() < 0.05 && w.get(guard).unwrap().equipment[0].elevation > 0.1, "the gun follows a target that is about to come into range");
     let place = DVec3::new(0.0, 100.0, 1000.0);
-    let shots = fired(&run(&mut w, 6.0, |w| hold(w, place)));
-    assert!(!shots.is_empty() && shots.iter().all(|s| s.distance(place) < 1.0), "{shots:?}");
+    let shots = fired(&run(&mut w, 6.0, |w| hold(w, place)), place);
+    assert!(shots.len() > 50 && shots.iter().all(|angle| *angle < 3.0), "{shots:.1?}");
 }
 
 #[test]
@@ -546,7 +547,7 @@ fn directors_light_up_only_engaged_targets() {
     assert_eq!(launches(&events, ship).len(), 0);
 }
 
-/// Lets missiles fly at the ship again and again, and returns the share that the guns shoot down before they arrive.
+/// Lets missiles fly at the ship again and again from all sides, and returns the share that the guns shoot down before they arrive.
 fn gun_defence(error: f64) -> f64 {
     let mut w = world(&format!("{DESTROYER}{DARK}"));
     let ship = id(&w, "ship");
@@ -554,19 +555,25 @@ fn gun_defence(error: f64) -> f64 {
     let shrike = part(&w, ship, "shrike");
     w.get_mut(ship).unwrap().equipment[shrike].count = 0;
     let mut killed = 0;
-    let runs = 60;
-    for _ in 0..runs {
+    let runs = 72;
+    let berth = w.get(ship).unwrap().position;
+    for run in 0..runs {
         for gun in ["gun_l", "gun_r", "gun_aft"] {
             let i = part(&w, ship, gun);
             w.get_mut(ship).unwrap().equipment[i].count = 1500;
         }
         let start = w.time();
-        let from = DVec3::new(6000.0, 10.0, 0.0);
-        let velocity = DVec3::new(-290.0, 0.0, 0.0);
+        let side = DQuat::from_rotation_y((run * 35) as f64 * std::f64::consts::PI / 180.0) * DVec3::X;
+        let from = side * 6000.0 + DVec3::Y * 10.0;
+        let velocity = side * -290.0;
         let missile = w.insert(&"std:gannet".into(), blue, from, velocity).unwrap();
         while w.get(missile).is_some() {
+            // The ship does not evade.
+            let own = w.get_mut(ship).unwrap();
+            (own.position, own.velocity, own.attitude) = (berth, DVec3::ZERO, DQuat::IDENTITY);
             let place = from + velocity * (w.time() - start);
-            if place.x < 60.0 {
+            // The ship is 150 m long.
+            if place.dot(side) < 120.0 {
                 put(&mut w, missile, DVec3::new(9000.0, -5.0, 9000.0), DVec3::ZERO);
                 w.step(&[]);
                 break;
@@ -592,30 +599,23 @@ fn guns_stop_some_missiles_but_not_all() {
 }
 
 #[test]
-fn gun_hits_as_often_as_spread_and_size_predict() {
-    let mut w = world(&format!("{DESTROYER}{DARK}{}", drone("a")));
-    let (ship, a) = (id(&w, "ship"), id(&w, "a"));
-    let shrike = part(&w, ship, "shrike");
-    w.get_mut(ship).unwrap().equipment[shrike].count = 0;
+fn rounds_hit_as_often_as_spread_and_size_predict() {
+    let mut library = library();
+    let guard = "name = 'Guard'\nclass = 'structure'\nhealth = 1000\nsignature = { front = '1m2', side = '1m2', rear = '1m2' }\nmotion = { type = 'fixed' }\n[components.gun]\ntype = 'gun'\nrange = '2km'\nrate = 100\nrounds = 100000\nspeed = '1000m/s'\ndamage = 1\nspread = '0.5deg'\nturret = {}\n[components.brain]\ntype = 'fire_control'\nweapons = ['gun']\nengages = ['aircraft']\nreaction = '0s'";
+    add_unit(&mut library, "test:guard", guard);
+    let mut w = try_world(library, "test:sea", &format!("[units.guard]\nunit = 'test:guard'\nside = 'red'\nstart = {{ at = [0, 0] }}\n{}", drone("a")), 1).unwrap();
+    let (guard, a) = (id(&w, "guard"), id(&w, "a"));
     w.get_mut(a).unwrap().health = 1e9;
     let place = DVec3::new(600.0, 100.0, 0.0);
     put(&mut w, a, place, DVec3::ZERO);
-    let gun = part(&w, ship, "gun_r");
-    for name in ["gun_r", "gun_aft"] {
-        let i = part(&w, ship, name);
-        w.get_mut(ship).unwrap().equipment[i].count = 100_000;
-    }
-    let events = run(&mut w, 200.0, |w| show_all(w, "red"));
-    let bursts = events.iter().filter(|(_, e)| matches!(e, Event::Fired { .. })).count();
-    let hits: f64 = events.iter().filter_map(|(_, e)| if let Event::Damaged { damage, .. } = e { Some(*damage / 12.0) } else { None }).sum();
-    assert_eq!(100_000 - w.get(ship).unwrap().equipment[gun].count, 25 * events.iter().filter(|(_, e)| matches!(e, Event::Fired { component, .. } if *component == gun)).count() as u32);
-    let kind = &w.get(a).unwrap().kind;
-    let distance = place.length();
-    let Component::Gun(definition) = w.get(ship).unwrap().kind.equipment[gun].spec.clone() else { panic!() };
-    let spread = definition.spread * distance;
-    let expected = 1.0 - (-kind.hull.shadow(place.normalize()) / (std::f64::consts::TAU * spread * spread)).exp();
-    let measured = hits / (bursts as f64 * 25.0);
-    assert!(hits > 100.0 && (measured / expected - 1.0).abs() < 0.2, "{measured:.4} instead of {expected:.4} hits per round in {bursts} bursts");
+    let events = run(&mut w, 150.0, |w| show_all(w, "red"));
+    let count = |wanted: fn(&Event) -> bool| events.iter().filter(|(_, e)| wanted(e)).count();
+    let (rounds, hits) = (count(|e| matches!(e, Event::Fired { .. })), count(|e| matches!(e, Event::Damaged { .. })));
+    assert!(rounds > 14_000 && w.get(guard).unwrap().equipment[0].count as usize + rounds == 100_000);
+    let spread = 0.5f64.to_radians() * place.length();
+    let expected = 1.0 - (-w.get(a).unwrap().kind.hull.shadow(place.normalize()) / (std::f64::consts::TAU * spread * spread)).exp();
+    let measured = hits as f64 / rounds as f64;
+    assert!((measured / expected - 1.0).abs() < 0.2, "{measured:.4} instead of {expected:.4} hits per round");
 }
 
 #[test]

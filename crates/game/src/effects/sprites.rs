@@ -157,9 +157,11 @@ struct Quad {
 /// Collects the sprites of a frame, relative to the render origin.
 pub struct Batch<'a> {
     origin: &'a Origin,
-    eye: DVec3,
+    pub eye: DVec3,
     /// Direction toward the sun, from which sprites are lit.
     sun: Vec3,
+    /// Size of a pixel relative to its distance.
+    pub pixel: f32,
     /// Unit from whose inside the viewer looks. The smoke of its own weapons is thin, so that it does not hide what they hit.
     pub inside: Option<UnitId>,
     quads: Vec<Quad>,
@@ -167,8 +169,13 @@ pub struct Batch<'a> {
 
 /// Sprites are drawn this much nearer to the eye, so that flat ones stay above the water at any distance.
 const NEARER: f64 = 0.996;
-/// Smallest radius of a sprite relative to its distance.
-const THINNEST: f32 = 0.0008;
+/// Smallest radius of a sprite, and that of a tracer, in pixels.
+const THINNEST: f32 = 0.75;
+const TRACE: f32 = 1.7;
+/// Distance in metres from which the bright head of a tracer is not seen apart from its tail.
+const HEADLESS: f32 = 1500.0;
+/// Time in seconds for which the eye keeps the light of a tracer.
+const EXPOSURE: f64 = 0.018;
 /// Distances from the eye in radii of a sprite at which it is invisible, and from which it is fully visible.
 const NEAREST: [f32; 2] = [0.7, 2.5];
 /// Share of the opacity that is left of the own smoke for a viewer inside of the unit.
@@ -176,7 +183,7 @@ const OWN: f32 = 0.04;
 
 impl<'a> Batch<'a> {
     pub fn new(origin: &'a Origin, eye: DVec3, sun: Vec3) -> Batch<'a> {
-        Batch { origin, eye, sun, inside: None, quads: vec![] }
+        Batch { origin, eye, sun, pixel: 0.001, inside: None, quads: vec![] }
     }
 
     /// Stretched sprite from `a` to `b` with radii and colors at both ends. Without `joined` the ends are round.
@@ -195,7 +202,7 @@ impl<'a> Batch<'a> {
         for (i, (end, across)) in [(0, -1.0), (0, 1.0), (1, 1.0), (1, -1.0)].into_iter().enumerate() {
             let (sign, place) = [(-1.0, a), (1.0, b)][end];
             // Sprites thinner than a pixel become fainter instead, so that they do not flicker.
-            let r = radius[end].max(place.distance(eye) * THINNEST).max(0.001);
+            let r = radius[end].max(place.distance(eye) * self.pixel * THINNEST).max(0.001);
             // The quad extends by one radius beyond both ends.
             let offset = side * across * r + along * sign * r;
             quad.corners[i] = place + offset;
@@ -222,10 +229,22 @@ impl<'a> Batch<'a> {
         // Smoke swells quickly at first.
         let radius = p.radius[0] + (p.radius[1] - p.radius[0]) * k.sqrt();
         let own = p.source.is_some() && p.source == self.inside;
-        // Tracers show the way of the rounds and stay bright.
-        let tint = p.tint[0].mix(p.tint[1], k).faded(if own && p.streak == 0.0 { OWN } else { 1.0 });
+        let tint = p.tint[0].mix(p.tint[1], k).faded(if own { OWN } else { 1.0 });
         let tail = p.at - p.velocity * p.streak as f64;
         self.capsule([tail, p.at], [radius; 2], [tint; 2], p.flat, false);
+    }
+
+    /// Glowing round with a bright head and a tail that fades, which has burned for a time. The eye sees the light of a tracer and not its size, so that it hardly becomes fainter with the distance.
+    pub fn tracer(&mut self, at: DVec3, velocity: DVec3, burned: f64, size: f32, [glow, hot]: [Tint; 2]) {
+        let real = 0.045 * size;
+        let far = at.distance(self.eye) as f32;
+        let radius = real.max(far * self.pixel * TRACE);
+        let strength = (real / radius).powf(0.15).max(0.7);
+        let tail = at - velocity * EXPOSURE.min(burned);
+        self.capsule([tail, at], [radius * 0.8, radius], [glow.faded(0.15), glow.faded(strength)], false, false);
+        if far < HEADLESS {
+            self.capsule([at - (at - tail) * 0.3, at], [radius * 0.65; 2], [hot.faded(0.0), hot.faded(strength)], false, false);
+        }
     }
 
     pub fn dot(&mut self, at: DVec3, radius: f32, tint: Tint) {
@@ -373,7 +392,24 @@ mod tests {
         let smoke = |source| Puff { source, ..Puff::default() };
         assert!(seen(own, smoke(own)) < 0.2);
         assert_eq!([seen(own, smoke(other)), seen(own, smoke(None)), seen(None, smoke(None)), seen(None, smoke(own))], [1.0; 4]);
-        assert_eq!(seen(own, Puff { streak: 0.02, ..smoke(own) }), 1.0, "tracers stay visible");
+    }
+
+    #[test]
+    fn tracers_stay_visible_far_away() {
+        let origin = Origin::default();
+        // Opacity and width in pixels of a tracer that crosses at a distance.
+        let seen = |distance: f64, size: f32| {
+            let mut batch = Batch::new(&origin, DVec3::ZERO, Vec3::Y);
+            batch.tracer(DVec3::NEG_Z * distance, DVec3::X * 900.0, 1.0, size, [STYLE.tint[0]; 2]);
+            let [_, _, right, left] = batch.quads[0].corners;
+            (opacity(&batch), right.distance(left) / (distance as f32 * batch.pixel))
+        };
+        for (distance, size) in [(300.0, 1.0), (3000.0, 1.0), (3000.0, 1.75)] {
+            let (opacity, width) = seen(distance, size);
+            assert!(opacity > 0.6 && (3.0..4.0).contains(&width), "{opacity:.2} and {width:.1} pixels at {distance} m");
+        }
+        // Close to the viewer it has its real width.
+        assert!(seen(20.0, 1.0).1 * 20.0 * 0.001 < 0.1);
     }
 
     #[test]

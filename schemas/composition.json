@@ -125,8 +125,8 @@
       "type": "string"
     },
     "Length": {
-      "description": "A number with one of the units m, km, ft, nm, in quotes",
-      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m|km|ft|nm)\\s*$",
+      "description": "A number with one of the units m, km, mm, ft, nm, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m|km|mm|ft|nm)\\s*$",
       "type": "string"
     },
     "Pad": {

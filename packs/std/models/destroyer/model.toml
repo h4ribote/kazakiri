@@ -51,5 +51,13 @@ gun_r_azimuth = { parts = ["ciws_side.ciws_azimuth_r"], input = "gun_r.azimuth",
 gun_r_elevation = { parts = ["ciws_side.ciws_elevation_r"], input = "gun_r.elevation", to = ["0rad", "1rad"] }
 gun_aft_azimuth = { parts = ["ciws_aft.ciws_azimuth"], input = "gun_aft.azimuth", to = ["0rad", "-1rad"] }
 gun_aft_elevation = { parts = ["ciws_aft.ciws_elevation"], input = "gun_aft.elevation", to = ["0rad", "1rad"] }
+# Six barrels turn by one place for every round.
+gun_l_barrels = { parts = ["ciws_side.ciws_barrels_l"], input = "gun_l.spin", to = ["0deg", "60deg"] }
+gun_r_barrels = { parts = ["ciws_side.ciws_barrels_r"], input = "gun_r.spin", to = ["0deg", "60deg"] }
+gun_aft_barrels = { parts = ["ciws_aft.ciws_barrels"], input = "gun_aft.spin", to = ["0deg", "60deg"] }
 rudder_l = { parts = ["rudder_l"], input = "helm", from = [-1, 1], to = ["-25deg", "25deg"] }
 rudder_r = { parts = ["rudder_r"], input = "helm", from = [-1, 1], to = ["25deg", "-25deg"] }
+
+# The barrel slides back with every shot.
+[slides]
+gun = { parts = ["main_gun.gun_recoil"], input = "gun.recoil", to = ["0m", "0.5m"] }

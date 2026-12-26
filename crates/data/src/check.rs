@@ -7,7 +7,7 @@ use crate::plant::Growths;
 use crate::problem::{Item, Problem, hint};
 use crate::quantity::{Length, Point};
 use crate::surface::Border;
-use crate::unit::component::{Launcher, RadarRole};
+use crate::unit::component::{Gun, Launcher, RadarRole};
 use crate::unit::{Class, Component, Motion, Unit};
 use crate::{Composition, Id, IndexMap, Library, Map, Model, Plant, Prop, Style, Surface, fit, glb, model, sense};
 use std::path::Path;
@@ -99,7 +99,7 @@ impl Library {
                 Component::Radar(_) | Component::Optic(_) | Component::Jammer(_) | Component::Warning(_) | Component::Datalink(_) | Component::Gun(_) | Component::Warhead(_) => {}
             }
             let mounts: Vec<(Item, &str)> = match component {
-                Component::Launcher(c) => c.mounts.iter().enumerate().map(|(i, m)| (at.key("mounts").index(i), m.as_str())).collect(),
+                Component::Launcher(Launcher { mounts, .. }) | Component::Gun(Gun { mounts, .. }) => mounts.iter().enumerate().map(|(i, m)| (at.key("mounts").index(i), m.as_str())).collect(),
                 other => other.mount().map(|m| (at.key("mount"), m)).into_iter().collect(),
             };
             for (item, mount) in mounts {
@@ -444,9 +444,13 @@ fn radar(unit: &Unit, name: &str) -> Option<String> {
 
 /// Mistake in the name of an input that no unit provides. Components are not known to the model, because many units may use it.
 fn input_mistake(input: &str) -> Option<String> {
+    let known = || model::COMPONENT_INPUTS.into_iter().chain([model::BARREL_INPUT]);
     match input.split_once('.') {
-        Some((_, part)) => (!model::COMPONENT_INPUTS.contains(&part)).then(|| format!("components have no input \"{part}\"; {}", hint(part, model::COMPONENT_INPUTS))),
-        None => (!model::INPUTS.contains(&input)).then(|| format!("there is no input \"{input}\"; {}", hint(input, model::INPUTS.into_iter().chain(["<component>.azimuth", "<component>.elevation", "<component>.scan"])))),
+        Some((_, part)) => (!model::COMPONENT_INPUTS.contains(&part) && model::barrel(part).is_none()).then(|| format!("components have no input \"{part}\"; {}", hint(part, known()))),
+        None => (!model::INPUTS.contains(&input)).then(|| {
+            let parts: Vec<String> = known().map(|part| format!("<component>.{part}")).collect();
+            format!("there is no input \"{input}\"; {}", hint(input, model::INPUTS.into_iter().chain(parts.iter().map(String::as_str))))
+        }),
     }
 }
 
@@ -458,13 +462,16 @@ fn model(model: &Model, folder: &Path) -> Found {
         found.extend(mount.map(|message| (top.key("flames").key(name).key("mount"), message)));
     }
     let animations = model.animations.iter().map(|(name, a)| ("animations", name, &a.input));
+    let slides = model.slides.iter().map(|(name, s)| ("slides", name, &s.input));
     let cycles = model.cycles.iter().map(|(name, c)| ("cycles", name, &c.input));
     let flames = model.flames.iter().map(|(name, f)| ("flames", name, &f.input));
-    for (table, name, input) in animations.chain(cycles).chain(flames) {
+    for (table, name, input) in animations.chain(slides).chain(cycles).chain(flames) {
         found.extend(input_mistake(input).map(|message| (top.key(table).key(name).key("input"), message)));
     }
-    for (name, _) in model.mounts.iter().filter(|(_, m)| m.direction.length() < 1e-6) {
-        found.push((top.key("mounts").key(name).key("direction"), "a direction needs a length above 0".into()));
+    let mounts = model.mounts.iter().map(|(name, m)| ("mounts", name, m.direction));
+    let slides = model.slides.iter().map(|(name, s)| ("slides", name, s.direction));
+    for (table, name, _) in mounts.chain(slides).filter(|(.., direction)| direction.length() < 1e-6) {
+        found.push((top.key(table).key(name).key("direction"), "a direction needs a length above 0".into()));
     }
     for (i, file) in model.levels.iter().enumerate() {
         let mistake = missing_file(folder, file).or_else(|| glb::outline(&folder.join(file)).err().map(|e| format!("the file \"{file}\" cannot be used: {e}")));
@@ -489,6 +496,9 @@ fn model(model: &Model, folder: &Path) -> Found {
     let mut used = [list(top.key("hidden"), &model.hidden), list(top.key("hidden_from_cockpit"), &model.hidden_from_cockpit)].concat();
     for (name, animation) in &model.animations {
         used.extend(list(top.key("animations").key(name).key("parts"), &animation.parts));
+    }
+    for (name, slide) in &model.slides {
+        used.extend(list(top.key("slides").key(name).key("parts"), &slide.parts));
     }
     for (name, cycle) in &model.cycles {
         used.extend(list(top.key("cycles").key(name).key("parts"), &cycle.parts));

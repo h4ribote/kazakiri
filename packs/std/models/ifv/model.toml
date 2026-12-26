@@ -26,6 +26,10 @@ roller_r = { parts = ["front.roller_r", "middle.roller_r", "rear.roller_r"], inp
 sprocket_l = { parts = ["sprocket_l"], input = "travel_l", from = [0, 0.1797], to = ["0deg", "-36deg"] }
 sprocket_r = { parts = ["sprocket_r"], input = "travel_r", from = [0, 0.1797], to = ["0deg", "-36deg"] }
 
+# The barrel slides back with every shot.
+[slides]
+gun = { parts = ["gun_recoil"], input = "gun.recoil", to = ["0m", "0.08m"] }
+
 [cycles]
 track_l = { parts = ["track_0_l", "track_1_l", "track_2_l", "track_3_l"], input = "travel_l", length = "0.1797m" }
 track_r = { parts = ["track_0_r", "track_1_r", "track_2_r", "track_3_r"], input = "travel_r", length = "0.1797m" }

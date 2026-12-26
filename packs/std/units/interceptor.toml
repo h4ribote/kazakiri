@@ -76,6 +76,22 @@ interval = "1.5s"
 range = ["5km", "45km"]
 speed = "10m/s"
 
+# Fixed in the nose, slightly raised against the line of flight.
+[components.cannon]
+type = "gun"
+mounts = ["cannon"]
+range = "1500m"
+rate = 100
+rounds = 675
+caliber = "20mm"
+speed = "1040m/s"
+drag = 0.0007
+lifetime = "4s"
+tracer = 5
+damage = 6
+penetration = 25
+spread = "0.2deg"
+
 [components.chaff]
 type = "launcher"
 unit = "std:chaff"

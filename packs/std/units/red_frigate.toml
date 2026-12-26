@@ -113,24 +113,36 @@ turret = { rate = "50deg/s", azimuth = ["-145deg", "145deg"], elevation = ["5deg
 
 [components.gun_l]
 type = "gun"
-mount = "gun_l"
+mounts = ["gun_l"]
 range = "1800m"
 rate = 50
 rounds = 1500
+caliber = "30mm"
+speed = "900m/s"
+drag = 0.00045
+lifetime = "3.5s"
+tracer = 4
 damage = 12
 penetration = 25
-spread = "1deg"
+spread = "0.15deg"
+error = "3deg"
 turret = { rate = "90deg/s", pivot = [-5.05, 10.32, 60.6], azimuth = ["-170deg", "5deg"], elevation = ["-10deg", "80deg"] }
 
 [components.gun_r]
 type = "gun"
-mount = "gun_r"
+mounts = ["gun_r"]
 range = "1800m"
 rate = 50
 rounds = 1500
+caliber = "30mm"
+speed = "900m/s"
+drag = 0.00045
+lifetime = "3.5s"
+tracer = 4
 damage = 12
 penetration = 25
-spread = "1deg"
+spread = "0.15deg"
+error = "3deg"
 turret = { rate = "90deg/s", pivot = [5.05, 10.32, 60.6], azimuth = ["-5deg", "170deg"], elevation = ["-10deg", "80deg"] }
 
 [components.decoy]

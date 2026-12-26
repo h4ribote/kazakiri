@@ -1,5 +1,6 @@
 //! Speed, altitude, attitude and the state of the aircraft. Symbols lie in the direction in the world that they stand for.
 
+use super::sight::gunsight;
 use super::{AMBER, DIM, Frame, GREEN, WHITE, condition, left_column, right_column, status_corner, warning_place};
 use crate::canvas::{Align, Canvas, turned, width};
 use crate::words::{Words, bearing};
@@ -20,6 +21,7 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     let unit = frame.unit;
     let (Some(state), Some(craft)) = (unit.flight(), &unit.kind.aircraft) else { return };
     symbols(canvas, frame, state, frame.session.shown(unit).1);
+    gunsight(canvas, frame);
     canvas.notice(Vec2::new(canvas.size.x / 2.0, 14.0), Align::Center, 26.0, GREEN, bearing(state.forward()));
 
     let flow = state.flow();

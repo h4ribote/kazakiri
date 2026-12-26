@@ -9,7 +9,7 @@
     },
     "Animation": {
       "additionalProperties": false,
-      "description": "Turns parts about their hinges in proportion to an input. Several animations of one part add up.\n\nInputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, `steer`, `travel_l` and `travel_r` (metres that each side of a vehicle has rolled), and for components `<name>.azimuth`, `<name>.elevation` (radians) and `<name>.scan` (turns).",
+      "description": "Turns parts about their hinges in proportion to an input. Several animations of one part add up.\n\nInputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, `steer`, `travel_l` and `travel_r` (metres that each side of a vehicle has rolled), and for components `<name>.azimuth`, `<name>.elevation` (radians), `<name>.scan` (turns), `<name>.recoil` (1 at a shot of a gun or cannon, and back to 0 until the next one), `<name>.recoil_1` and so on (the same for the barrel at a single mount) and `<name>.spin` (rounds that a bundle of revolving barrels has moved on by, which starts and stops with the fire).",
       "properties": {
         "from": {
           "default": [
@@ -52,7 +52,7 @@
     },
     "AnimationChanges": {
       "additionalProperties": false,
-      "description": "Turns parts about their hinges in proportion to an input. Several animations of one part add up.\n\nInputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, `steer`, `travel_l` and `travel_r` (metres that each side of a vehicle has rolled), and for components `<name>.azimuth`, `<name>.elevation` (radians) and `<name>.scan` (turns).",
+      "description": "Turns parts about their hinges in proportion to an input. Several animations of one part add up.\n\nInputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, `steer`, `travel_l` and `travel_r` (metres that each side of a vehicle has rolled), and for components `<name>.azimuth`, `<name>.elevation` (radians), `<name>.scan` (turns), `<name>.recoil` (1 at a shot of a gun or cannon, and back to 0 until the next one), `<name>.recoil_1` and so on (the same for the barrel at a single mount) and `<name>.spin` (rounds that a bundle of revolving barrels has moved on by, which starts and stops with the fire).",
       "properties": {
         "from": {
           "anyOf": [
@@ -187,6 +187,16 @@
             "$ref": "#/definitions/Mount"
           },
           "description": "Named points for the pilot, equipment, stores and effects.\n\nSome names have a meaning of their own: the camera in the cockpit, on the bridge or at the hatch is at `eye`, that of the magnifying sight of a ship or a vehicle at `sight`, the smoke of an engine leaves at `nozzle`, and thin exhaust leaves every mount of a ship whose name begins with `funnel` and every one of a vehicle whose name begins with `exhaust`.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "slides": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Slide"
+          },
           "propertyNames": {
             "description": "lowercase letters, digits, \"_\" and \"-\"",
             "pattern": "^[a-z0-9_-]+$"
@@ -350,8 +360,8 @@
       "type": "object"
     },
     "Length": {
-      "description": "A number with one of the units m, km, ft, nm, in quotes",
-      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m|km|ft|nm)\\s*$",
+      "description": "A number with one of the units m, km, mm, ft, nm, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m|km|mm|ft|nm)\\s*$",
       "type": "string"
     },
     "Mount": {
@@ -467,6 +477,154 @@
       "required": [
         "remove"
       ],
+      "type": "object"
+    },
+    "Slide": {
+      "additionalProperties": false,
+      "description": "Moves parts along a line in proportion to an input, such as a barrel that recoils. Several slides of one part add up.",
+      "properties": {
+        "direction": {
+          "default": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "description": "Direction of the movement in the axes of the part that carries these parts; backward by default.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "from": {
+          "default": [
+            0.0,
+            1.0
+          ],
+          "description": "Values of the input that belong to the two distances.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "input": {
+          "description": "The same inputs as those of animations.",
+          "type": "string"
+        },
+        "parts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "to": {
+          "items": {
+            "$ref": "#/definitions/Length"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "parts",
+        "input",
+        "to"
+      ],
+      "type": "object"
+    },
+    "SlideChanges": {
+      "additionalProperties": false,
+      "description": "Moves parts along a line in proportion to an input, such as a barrel that recoils. Several slides of one part add up.",
+      "properties": {
+        "direction": {
+          "anyOf": [
+            {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "description": "Direction of the movement in the axes of the part that carries these parts; backward by default."
+        },
+        "from": {
+          "anyOf": [
+            {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": [
+            0.0,
+            1.0
+          ],
+          "description": "Values of the input that belong to the two distances."
+        },
+        "input": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "The same inputs as those of animations."
+        },
+        "parts": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "to": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/definitions/Length"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        }
+      },
       "type": "object"
     }
   },
@@ -665,6 +823,30 @@
       "description": "The entries of this file change another definition itself, named as `pack:name`.",
       "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
       "type": "string"
+    },
+    "slides": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/SlideChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
     }
   },
   "title": "model",

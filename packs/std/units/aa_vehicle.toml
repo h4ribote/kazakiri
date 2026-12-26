@@ -56,13 +56,21 @@ range = "40km"
 
 [components.gun]
 type = "gun"
-mount = "gun"
+mounts = ["gun_l", "gun_r"]
 range = "2800m"
 rate = 18
 rounds = 700
+caliber = "35mm"
+speed = "1170m/s"
+drag = 0.0004
+lifetime = "4.5s"
+tracer = 3
 damage = 6
 penetration = 50
-spread = "0.3deg"
+spread = "0.12deg"
+error = "0.4deg"
+burst = "1.2s"
+pause = "0.4s"
 turret = { rate = "95deg/s", pivot = [0.0, 2.48, 3.4], elevation = ["-5deg", "85deg"] }
 
 [components.shrike_short]

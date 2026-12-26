@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use kazakiri_data::mission::Condition;
 use kazakiri_data::{Id, Library, Text};
 use kazakiri_sim::glam::{DQuat, DVec3};
-use kazakiri_sim::{Command, Event, Kinds, Order, STEP, SideId, Unit, UnitId, World as Sim};
+use kazakiri_sim::{Command, Event, Kinds, Order, Round, STEP, SideId, Unit, UnitId, World as Sim};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -201,6 +201,11 @@ impl Session {
     /// Simulated time that is shown.
     pub fn time(&self) -> f64 {
         self.world.time() + self.rest
+    }
+
+    /// Position of a round between the last two steps.
+    pub fn shown_round(&self, round: &Round) -> DVec3 {
+        round.position - round.velocity * (STEP - self.rest)
     }
 
     /// Position and attitude of a unit between the last two steps.

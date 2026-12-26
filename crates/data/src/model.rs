@@ -8,7 +8,14 @@ use serde::Deserialize;
 /// Inputs that the motions of units provide.
 pub const INPUTS: [&str; 13] = ["elevator", "aileron", "rudder", "flaps", "gear", "airbrake", "power", "reheat", "speed", "helm", "steer", "travel_l", "travel_r"];
 /// Inputs that every component provides, written behind its name and a dot.
-pub const COMPONENT_INPUTS: [&str; 3] = ["azimuth", "elevation", "scan"];
+pub const COMPONENT_INPUTS: [&str; 5] = ["azimuth", "elevation", "scan", "recoil", "spin"];
+/// Form of the input for a single barrel among several, whose mounts count from 1.
+pub const BARREL_INPUT: &str = "recoil_1";
+
+/// Index of the mount to whose barrel an input of the form `BARREL_INPUT` belongs.
+pub fn barrel(input: &str) -> Option<usize> {
+    input.strip_prefix("recoil_")?.parse::<usize>().ok()?.checked_sub(1)
+}
 
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -25,6 +32,8 @@ pub struct Model {
     pub mounts: IndexMap<String, Mount>,
     #[serde(default)]
     pub animations: IndexMap<String, Animation>,
+    #[serde(default)]
+    pub slides: IndexMap<String, Slide>,
     #[serde(default)]
     pub cycles: IndexMap<String, Cycle>,
     #[serde(default)]
@@ -58,7 +67,7 @@ fn forward() -> Vec3 {
 
 /// Turns parts about their hinges in proportion to an input. Several animations of one part add up.
 ///
-/// Inputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, `steer`, `travel_l` and `travel_r` (metres that each side of a vehicle has rolled), and for components `<name>.azimuth`, `<name>.elevation` (radians) and `<name>.scan` (turns).
+/// Inputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, `steer`, `travel_l` and `travel_r` (metres that each side of a vehicle has rolled), and for components `<name>.azimuth`, `<name>.elevation` (radians), `<name>.scan` (turns), `<name>.recoil` (1 at a shot of a gun or cannon, and back to 0 until the next one), `<name>.recoil_1` and so on (the same for the barrel at a single mount) and `<name>.spin` (rounds that a bundle of revolving barrels has moved on by, which starts and stops with the fire).
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Animation {
@@ -72,6 +81,27 @@ pub struct Animation {
 
 fn unit_range() -> [f64; 2] {
     [0.0, 1.0]
+}
+
+/// Moves parts along a line in proportion to an input, such as a barrel that recoils. Several slides of one part add up.
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Slide {
+    pub parts: Vec<String>,
+    /// The same inputs as those of animations.
+    pub input: String,
+    /// Values of the input that belong to the two distances.
+    #[serde(default = "unit_range")]
+    pub from: [f64; 2],
+    pub to: [Length; 2],
+    /// Direction of the movement in the axes of the part that carries these parts; backward by default.
+    #[serde(default = "backward")]
+    #[schemars(with = "[f64; 3]")]
+    pub direction: Vec3,
+}
+
+fn backward() -> Vec3 {
+    Vec3::Z
 }
 
 /// Shows one of several parts at a time, such as a track whose links are shifted a little further in each part. All others are hidden.

@@ -12,7 +12,8 @@ height = "2.62m"
 range = "2.4km"
 
 [components.gun]
-spread = "0.16deg"
+spread = "0.08deg"
+error = "0.2deg"
 turret = { rate = "45deg/s", pivot = [0.0, 2.16, 3.4], elevation = ["-4deg", "60deg"] }
 
 [components.lance]

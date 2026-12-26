@@ -81,8 +81,11 @@
                 Group(name: "gun_elevation", hinge: (at: (0.0, 1.05, -1.0), axis: (1.0, 0.0, 0.0), range: (-6.0, 70.0)), parts: [
                     Tube(name: "drum", color: "trim", sides: 14, smooth: 40.0, from: (-0.6, 1.05, -1.0), to: (0.6, 1.05, -1.0), r: (0.6, 0.6)),
                     Tube(name: "sleeve", color: "trim", mirror: true, sides: 10, smooth: 40.0, from: (0.4, 1.05, -1.5), to: (0.4, 1.05, -2.6), r: (0.2, 0.16)),
-                    Tube(name: "barrel", color: "steel", mirror: true, sides: 8, smooth: 50.0, from: (0.4, 1.05, -2.5), to: (0.4, 1.05, -5.0), r: (0.1, 0.075)),
-                    Tube(name: "muzzle", color: "steel", ends: "soot", mirror: true, sides: 8, smooth: 50.0, from: (0.4, 1.05, -4.9), to: (0.4, 1.05, -5.3), r: (0.12, 0.11)),
+                    // Slide back into the sleeves with every shot.
+                    Group(name: "gun_recoil", separate: true, parts: [
+                        Tube(name: "barrel", color: "steel", mirror: true, sides: 8, smooth: 50.0, from: (0.4, 1.05, -2.5), to: (0.4, 1.05, -5.0), r: (0.1, 0.075)),
+                        Tube(name: "muzzle", color: "steel", ends: "soot", mirror: true, sides: 8, smooth: 50.0, from: (0.4, 1.05, -4.9), to: (0.4, 1.05, -5.3), r: (0.12, 0.11)),
+                    ]),
                 ]),
             ]),
         ],
@@ -94,8 +97,12 @@
                 Group(name: "gatling_elevation", hinge: (at: (0.0, 0.8, -0.4), axis: (1.0, 0.0, 0.0), range: (-12.0, 80.0)), parts: [
                     Tube(name: "drum", color: "trim", sides: 12, from: (-0.18, 0.8, -0.4), to: (0.18, 0.8, -0.4), r: (0.45, 0.45)),
                     Tube(name: "jacket", color: "steel", sides: 10, smooth: 40.0, from: (0.0, 0.8, -0.8), to: (0.0, 0.8, -1.75), r: (0.17, 0.15)),
-                    Tube(name: "barrels", color: "black", sides: 6, from: (0.0, 0.8, -1.7), to: (0.0, 0.8, -2.3), r: (0.11, 0.11)),
-                    Tube(name: "clamp", color: "steel", sides: 10, from: (0.0, 0.8, -2.1), to: (0.0, 0.8, -2.2), r: (0.15, 0.15)),
+                    // Six barrels that revolve about their common axis.
+                    Group(name: "gatling_barrels", hinge: (at: (0.0, 0.8, -1.7), axis: (0.0, 0.0, 1.0), range: (-180.0, 180.0)), parts: [
+                        Tube(name: "shaft", color: "black", sides: 6, from: (0.0, 0.8, -1.7), to: (0.0, 0.8, -2.18), r: (0.078, 0.078)),
+                        Group(offset: (0.0, 0.8, 0.0), parts: [Group(radial: (6, Z), parts: [Tube(name: "barrel", color: "black", sides: 6, smooth: 50.0, from: (0.0, 0.082, -1.7), to: (0.0, 0.082, -2.3), r: (0.034, 0.034))])]),
+                        Tube(name: "clamp", color: "steel", sides: 12, from: (0.0, 0.8, -2.08), to: (0.0, 0.8, -2.18), r: (0.14, 0.14)),
+                    ]),
                 ]),
             ]),
         ],

@@ -63,8 +63,10 @@ type = "gun"
 range = "1km"
 rate = 9
 rounds = 90
+speed = "900m/s"
 damage = 9
 spread = "1deg"
+turret = {}
 [components.one]
 type = "fire_control"
 weapons = ["cannon"]
@@ -104,6 +106,7 @@ type = "gun"
 range = "1km"
 rate = 9
 rounds = 90
+speed = "900m/s"
 damage = 9
 spread = "1deg"
 "#;
@@ -450,7 +453,7 @@ fn unknown_keys_get_a_suggestion() {
 
 #[test]
 fn mistakes_inside_of_components_and_blocks_have_their_place() {
-    assert_eq!(mistake_in_heir("[components.seeker]\nrange = \"9\""), "b/units/own.toml:3: components.seeker.range: expected a number with one of the units m, km, ft, nm, in quotes, found the text \"9\"");
+    assert_eq!(mistake_in_heir("[components.seeker]\nrange = \"9\""), "b/units/own.toml:3: components.seeker.range: expected a number with one of the units m, km, mm, ft, nm, in quotes, found the text \"9\"");
     assert_eq!(mistake_in_heir("[logic]\nsteer = { law = { pro_naw = 3 } }"), "b/units/own.toml:3: logic.steer.law.pro_naw: unknown name \"pro_naw\"; did you mean \"pro_nav\"?");
     assert_parts(&mistake_in_heir("[logic]\nsteer.law = { pro_nav = 3, pursuit = 3 }"), &["logic.steer.law.pro_nav: only one entry is allowed, found \"pro_nav\" and \"pursuit\""]);
     assert_parts(&mistake_in_heir("[logic]\n\"seeker.on\" = { above = true }"), &["own.toml:3: logic.\"seeker.on\".above: expected a number or", "found true"]);
@@ -470,7 +473,7 @@ fn mistakes_inside_of_conditions_have_their_place() {
     assert_parts(&mistake_in_mission("triggers.begin.when = \"begin\""), &["triggers.begin.when: unknown name \"begin\"; known: start, "]);
     assert_parts(&mistake_in_mission("triggers.begin.do = [{ message = { txt = \"x\" } }]"), &["triggers.begin.do[0].message.txt: unknown name \"txt\"; did you mean \"text\"?"]);
     assert_parts(&mistake_in_mission("triggers.begin.do = [{}]"), &["triggers.begin.do[0]: one entry is missing; known: message, spawn, "]);
-    assert_parts(&mistake_in_mission("units.hero.start = { at = [\"x\", 1] }"), &["units.hero.start.at[0]: expected a number or a number with one of the units m, km, ft, nm, in quotes, found the text \"x\""]);
+    assert_parts(&mistake_in_mission("units.hero.start = { at = [\"x\", 1] }"), &["units.hero.start.at[0]: expected a number or a number with one of the units m, km, mm, ft, nm, in quotes, found the text \"x\""]);
     assert_parts(&mistake_in_mission("units.hero.start = { runwya = \"home\" }"), &["units.hero.start.runwya: unknown name \"runwya\"; did you mean \"runway\"?"]);
     assert_parts(&mistake_in_mission("environment = { visibilty = \"1km\" }"), &["environment.visibilty: unknown name \"visibilty\"; did you mean \"visibility\"?"]);
 }
@@ -498,7 +501,7 @@ fn mistake_in(parent: &str, change: &str) -> String {
 #[test]
 fn values_outside_of_their_range_are_mistakes() {
     let ship = "motion = { type = \"ship\", length = \"60m\", beam = \"9m\", draft = \"3m\", center = [0, 1, 30], max_speed = \"40kt\", response = \"20s\", turning_radius = \"200m\"";
-    let gun = "components.g = { type = \"gun\", range = \"1km\", rate = 9, rounds = 9, damage = 9, spread = \"1deg\"";
+    let gun = "components.g = { type = \"gun\", range = \"1km\", rate = 9, rounds = 9, speed = \"900m/s\", damage = 9, spread = \"1deg\"";
     let negative = |unit: &str| format!("expected a number of 0 or more with one of the units {unit}, in quotes, found the text");
     let cases = [
         ("missile", "health = -5", "health: -5 is out of range; the value must be above 0".to_string()),
@@ -532,6 +535,9 @@ fn values_outside_of_their_range_are_mistakes() {
         ("house", &format!("{} }}", ship.replace("200m", "0m")), "motion.turning_radius: \"0m\" is out of range; the value must be above 0m".into()),
         ("house", &format!("{} }}", ship.replace("40kt", "0kt")), "motion.max_speed: \"0kt\" is out of range; the value must be above 0m/s".into()),
         ("house", &format!("{gun}, burst = \"0s\" }}"), "components.g.burst: \"0s\" is out of range; the value must be above 0s".into()),
+        ("house", &format!("{} }}", gun.replace("900m/s", "0m/s")), "components.g.speed: \"0m/s\" is out of range; the value must be above 0m/s".into()),
+        ("house", &format!("{gun}, caliber = \"155mm\" }}"), "components.g.caliber: \"155mm\" is out of range; the value must be above 0mm and at most 100mm".into()),
+        ("house", &format!("{gun}, error = \"-1deg\" }}"), "components.g.error: \"-1deg\" is out of range; the value must be at least 0deg".into()),
         ("house", &format!("{gun}, turret = {{ azimuth = [\"9deg\", \"-9deg\"] }} }}"), "components.g.turret.azimuth: the second value must not be below the first, found \"9deg\" and \"-9deg\"".into()),
     ];
     for (parent, change, expected) in cases {
@@ -556,7 +562,7 @@ fn values_at_the_edge_of_their_range_are_accepted() {
         "b/units/own.toml",
         "extends = \"a:missile\"\nmotion = { drag = 0, center = [0, -1, 0], stages = [{ acceleration = \"0g\", time = \"1s\" }] }\ncomponents.seeker = { azimuth = \"180deg\", elevation = [\"-90deg\", \"90deg\"], minimum_speed = \"0m/s\", period = \"0s\" }\ncomponents.warhead = { fuse = \"0m\", damage = 0 }",
     );
-    packs.write("b/units/post.toml", "extends = \"a:house\"\ncomponents.g = { type = \"gun\", range = \"1km\", rate = 9, rounds = 9, damage = 9, spread = \"1deg\", turret = { azimuth = [\"0deg\", \"0deg\"], elevation = [\"0deg\", \"0deg\"] } }");
+    packs.write("b/units/post.toml", "extends = \"a:house\"\ncomponents.g = { type = \"gun\", range = \"1km\", rate = 9, rounds = 9, caliber = \"100mm\", speed = \"900m/s\", drag = 0, tracer = 0, damage = 9, spread = \"1deg\", error = \"0deg\", turret = { azimuth = [\"0deg\", \"0deg\"], elevation = [\"0deg\", \"0deg\"] } }");
     packs.write("b/maps/own.toml", "extends = \"a:map\"\nlayers.third.height = \"-3m\"\nenvironment = { clouds = 0, sun_elevation = \"-10deg\" }");
     assert_eq!(packs.mistakes(), Vec::<String>::new());
 }
@@ -619,9 +625,9 @@ fn mistakes_name_the_file_that_contains_them() {
 
     // An inherited value that only the child makes wrong names both files.
     let packs = Packs::full();
-    packs.write("a/units/battery.toml", &format!("{HOUSE}[components.gun]\ntype = \"gun\"\nrange = \"1km\"\nrate = 9\nrounds = 9\ndamage = 9\nspread = \"1deg\"\n[components.control]\ntype = \"fire_control\"\nweapons = [\"gun\"]\nengages = []\nreaction = \"1s\""));
+    packs.write("a/units/battery.toml", &format!("{HOUSE}[components.gun]\ntype = \"gun\"\nrange = \"1km\"\nrate = 9\nrounds = 9\nspeed = \"900m/s\"\ndamage = 9\nspread = \"1deg\"\nturret = {{}}\n[components.control]\ntype = \"fire_control\"\nweapons = [\"gun\"]\nengages = []\nreaction = \"1s\""));
     packs.write("b/units/own.toml", "extends = \"a:battery\"\ncomponents.gun.remove = true");
-    assert_eq!(packs.mistake(), "a/units/battery.toml:14: components.control.weapons[0]: the unit has no launcher or gun \"gun\"; there are none (in unit \"b:own\" of b/units/own.toml)");
+    assert_eq!(packs.mistake(), "a/units/battery.toml:16: components.control.weapons[0]: the unit has no launcher or gun \"gun\"; there are none (in unit \"b:own\" of b/units/own.toml)");
 }
 
 #[test]
@@ -832,6 +838,7 @@ fn entries_of_units_fit_together() {
         ("motion.center = [0, 1, 300]", "motion.center: the center [0, 1, 300] lies outside of the body; expected the first value between -5.4 and 5.4, the second between -3.0 and 9.0, the third between -36.0 and 36.0"),
         ("components.cannon.turret.pivot = [0, 5, 900]", "components.cannon.turret.pivot: the pivot lies 840m outside of the body, which reaches from [-4.5, -3.0, 0.0] to [4.5, 9.0, 60.0] in the model"),
         ("components.two.weapons = [\"gun\", \"cannon\"]\ncomponents.two.engages = [\"ship\"]", "components.two.weapons[1]: the weapon \"cannon\" belongs to both \"one\" and \"two\"; only one fire control can use it"),
+        ("components.gun.turret = { remove = true }", "components.gun: the gun \"gun\" has no \"turret\", so that no fire control can aim it; add one, or leave the gun to the human who steers the unit"),
         ("components.one.engages = [\"aircraft\", \"missile\"]", "components.one.engages: \"one\" never uses \"cannon\", because it engages \"aircraft\", \"missile\", but the launcher is \"against\" \"ship\""),
         ("components.cannon.against = [\"vehicle\"]", "components.cannon.against: \"one\" never uses \"cannon\", because it engages \"ship\", but the launcher is \"against\" \"vehicle\""),
     ];
@@ -895,18 +902,20 @@ fn inputs_of_models_exist() {
     let packs = Packs::full();
     let check = |input: &str| {
         let motion = format!("parts = [\"lid\"], input = \"{input}\"");
-        packs.write("b/models/own.toml", &format!("extends = \"a:box\"\nanimations.a = {{ {motion}, to = [\"0deg\", \"1deg\"] }}\ncycles.c = {{ {motion}, length = \"1m\" }}\nflames.f = {{ mount = \"nose\", input = \"{input}\", length = \"1m\", radius = \"1m\" }}"));
+        packs.write("b/models/own.toml", &format!("extends = \"a:box\"\nanimations.a = {{ {motion}, to = [\"0deg\", \"1deg\"] }}\nslides.s = {{ {motion}, to = [\"0m\", \"1m\"] }}\ncycles.c = {{ {motion}, length = \"1m\" }}\nflames.f = {{ mount = \"nose\", input = \"{input}\", length = \"1m\", radius = \"1m\" }}"));
         packs.mistakes()
     };
     // Which components a unit has is not known to its model.
-    for input in ["helm", "travel_l", "gun.azimuth", "anything.scan"] {
+    for input in ["helm", "travel_l", "gun.azimuth", "anything.scan", "gun.recoil", "gun.recoil_1", "gun.recoil_12", "gun.spin"] {
         assert_eq!(check(input), Vec::<String>::new(), "{input}");
     }
     let found = check("helmm");
     let expected = |line: usize, entry: &str| format!("b/models/own.toml:{line}: {entry}.input: there is no input \"helmm\"; did you mean \"helm\"?");
-    assert_eq!(found, [expected(2, "animations.a"), expected(3, "cycles.c"), expected(4, "flames.f")]);
+    assert_eq!(found, [expected(2, "animations.a"), expected(3, "slides.s"), expected(4, "cycles.c"), expected(5, "flames.f")]);
     assert_parts(&check("foo")[0], &["there is no input \"foo\"; known: elevator, ", "travel_r, <component>.azimuth, "]);
     assert_parts(&check("gun.azimut")[0], &["components have no input \"azimut\"; did you mean \"azimuth\"?"]);
+    // Barrels are counted from 1.
+    assert_parts(&check("gun.recoil_0")[0], &["components have no input \"recoil_0\"; did you mean \"recoil_1\" or \"recoil\"?"]);
 }
 
 #[test]
@@ -984,6 +993,8 @@ fn models_name_existing_parts() {
         ("hidden = [\"lid\", \"lit\"]".to_string(), "hidden[1]: \"box.glb\" has no part \"lit\"; did you mean \"lid\"?"),
         ("hidden_from_cockpit = [\"pilot\"]".to_string(), "hidden_from_cockpit[0]: \"box.glb\" has no part \"pilot\"; known: lid, wheel_l, wheel_r"),
         (animation("weel_r"), "animations.turn.parts[1]: \"box.glb\" has no part \"weel_r\"; did you mean \"wheel_r\""),
+        ("slides.recoil = { parts = [\"lit\"], input = \"gun.recoil\", to = [\"0m\", \"1m\"] }".to_string(), "slides.recoil.parts[0]: \"box.glb\" has no part \"lit\"; did you mean \"lid\"?"),
+        ("slides.recoil = { parts = [\"lid\"], input = \"gun.recoil\", to = [\"0m\", \"1m\"], direction = [0, 0, 0] }".to_string(), "slides.recoil.direction: a direction needs a length above 0"),
         ("mounts.nose.part = \"turret\"".to_string(), "mounts.nose.part: \"box.glb\" has no part \"turret\"; known: "),
     ];
     for (change, expected) in mistakes {

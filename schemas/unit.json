@@ -1336,7 +1336,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "Rapid fire at short range.",
+          "description": "Rapid fire at short range. Every round flies on its own, falls, slows down, and hits whatever lies in its way.",
           "properties": {
             "burst": {
               "allOf": [
@@ -1344,7 +1344,15 @@
                   "$ref": "#/definitions/Duration"
                 }
               ],
-              "description": "Length of one burst. Bursts follow each other while the target stays in reach. Must be above 0s."
+              "description": "Length of a burst of automatic fire. A held trigger fires without pauses. Must be above 0s."
+            },
+            "caliber": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Diameter of a round, which decides about the size of its flash, its trace and its impact. Must be above 0mm and at most 100mm."
             },
             "damage": {
               "description": "Damage of one round.",
@@ -1352,12 +1360,45 @@
               "minimum": 0.0,
               "type": "number"
             },
-            "mount": {
-              "default": null,
-              "type": [
-                "string",
-                "null"
-              ]
+            "drag": {
+              "default": 0.0005,
+              "description": "Drag area of a round divided by its mass, in square metres per kilogram.",
+              "format": "double",
+              "maximum": 0.05,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            "error": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                }
+              ],
+              "description": "Standard deviation of the error with which a fire control lays the gun at the first shot. It wanders slowly and shrinks while the fire at the same target goes on. A human aims without it. Must be at least 0deg."
+            },
+            "lifetime": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                }
+              ],
+              "description": "Time after which a round destroys itself. Must be above 0s and at most 30s."
+            },
+            "mounts": {
+              "default": [],
+              "description": "Muzzles of the barrels, which fire in turn.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "pause": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                }
+              ],
+              "description": "Time between two bursts of automatic fire."
             },
             "penetration": {
               "default": 0.0,
@@ -1372,10 +1413,10 @@
                   "$ref": "#/definitions/Length"
                 }
               ],
-              "description": "Must be above 0m."
+              "description": "Longest distance to the target at which automatic fire begins. Must be above 0m."
             },
             "rate": {
-              "description": "Rounds per second.",
+              "description": "Rounds per second of all barrels together.",
               "exclusiveMinimum": 0,
               "format": "double",
               "type": "number"
@@ -1385,16 +1426,39 @@
               "minimum": 0,
               "type": "integer"
             },
+            "speed": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Speed"
+                }
+              ],
+              "description": "Speed of a round at the muzzle. Must be above 0m/s."
+            },
             "spread": {
               "allOf": [
                 {
                   "$ref": "#/definitions/Angle"
                 }
               ],
-              "description": "Standard deviation of the shots around the target. Must be above 0deg."
+              "description": "Standard deviation of the direction of every round from that of the barrel. Must be above 0deg."
+            },
+            "tracer": {
+              "default": 5,
+              "description": "One of this many rounds is a tracer; 0 means none.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
             },
             "turret": {
-              "$ref": "#/definitions/Turret"
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Turret"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Turns the gun toward the target. Without it the gun is fixed: it fires along its mounts, and a human aims it with the whole unit."
             },
             "type": {
               "const": "gun",
@@ -1406,6 +1470,7 @@
             "range",
             "rate",
             "rounds",
+            "speed",
             "damage",
             "spread"
           ],
@@ -2229,7 +2294,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "Rapid fire at short range.",
+          "description": "Rapid fire at short range. Every round flies on its own, falls, slows down, and hits whatever lies in its way.",
           "properties": {
             "burst": {
               "anyOf": [
@@ -2244,7 +2309,22 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Length of one burst. Bursts follow each other while the target stays in reach. Must be above 0s."
+              "description": "Length of a burst of automatic fire. A held trigger fires without pauses. Must be above 0s."
+            },
+            "caliber": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Diameter of a round, which decides about the size of its flash, its trace and its impact. Must be above 0mm and at most 100mm."
             },
             "damage": {
               "anyOf": [
@@ -2259,19 +2339,80 @@
               ],
               "description": "Damage of one round."
             },
-            "mount": {
+            "drag": {
               "anyOf": [
                 {
-                  "type": [
-                    "string",
-                    "null"
+                  "format": "double",
+                  "maximum": 0.05,
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": 0.0005,
+              "description": "Drag area of a round divided by its mass, in square metres per kilogram."
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Angle"
+                    }
                   ]
                 },
                 {
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "default": null
+              "description": "Standard deviation of the error with which a fire control lays the gun at the first shot. It wanders slowly and shrinks while the fire at the same target goes on. A human aims without it. Must be at least 0deg."
+            },
+            "lifetime": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time after which a round destroys itself. Must be above 0s and at most 30s."
+            },
+            "mounts": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": [],
+              "description": "Muzzles of the barrels, which fire in turn."
+            },
+            "pause": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time between two bursts of automatic fire."
             },
             "penetration": {
               "anyOf": [
@@ -2300,7 +2441,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Must be above 0m."
+              "description": "Longest distance to the target at which automatic fire begins. Must be above 0m."
             },
             "rate": {
               "anyOf": [
@@ -2313,7 +2454,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Rounds per second."
+              "description": "Rounds per second of all barrels together."
             },
             "rounds": {
               "anyOf": [
@@ -2326,6 +2467,21 @@
                   "$ref": "#/definitions/Remove"
                 }
               ]
+            },
+            "speed": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Speed"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Speed of a round at the muzzle. Must be above 0m/s."
             },
             "spread": {
               "anyOf": [
@@ -2340,17 +2496,39 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Standard deviation of the shots around the target. Must be above 0deg."
+              "description": "Standard deviation of the direction of every round from that of the barrel. Must be above 0deg."
             },
-            "turret": {
+            "tracer": {
               "anyOf": [
                 {
-                  "$ref": "#/definitions/TurretChanges"
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
                 },
                 {
                   "$ref": "#/definitions/Remove"
                 }
-              ]
+              ],
+              "default": 5,
+              "description": "One of this many rounds is a tracer; 0 means none."
+            },
+            "turret": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/TurretChanges"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Turns the gun toward the target. Without it the gun is fixed: it fires along its mounts, and a human aims it with the whole unit."
             },
             "type": {
               "const": "gun",
@@ -2834,8 +3012,8 @@
       "type": "object"
     },
     "Length": {
-      "description": "A number with one of the units m, km, ft, nm, in quotes",
-      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m|km|ft|nm)\\s*$",
+      "description": "A number with one of the units m, km, mm, ft, nm, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m|km|mm|ft|nm)\\s*$",
       "type": "string"
     },
     "Mass": {
@@ -4080,8 +4258,8 @@
           "type": "number"
         },
         {
-          "description": "A number with one of the units m, km, ft, nm, s, min, m/s, km/h, kt, deg, rad, deg/s, rad/s, m/s2, g, m2, ft2, kg, t, lb, in quotes",
-          "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m|km|ft|nm|s|min|m/s|km/h|kt|deg|rad|deg/s|rad/s|m/s2|g|m2|ft2|kg|t|lb)\\s*$",
+          "description": "A number with one of the units m, km, mm, ft, nm, s, min, m/s, km/h, kt, deg, rad, deg/s, rad/s, m/s2, g, m2, ft2, kg, t, lb, in quotes",
+          "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m|km|mm|ft|nm|s|min|m/s|km/h|kt|deg|rad|deg/s|rad/s|m/s2|g|m2|ft2|kg|t|lb)\\s*$",
           "type": "string"
         }
       ],
