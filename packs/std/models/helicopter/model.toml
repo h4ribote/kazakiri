@@ -1,0 +1,23 @@
+file = "helicopter.glb"
+
+[mounts]
+eye = { at = [0.0, 2.92, 3.62] }
+eye_front = { at = [0.0, 2.44, 2.24] }
+gun = { at = [0.0, 0.75, 0.36], part = "gun_elevation" }
+sight = { at = [0.0, 1.35, 0.36], part = "sensor_elevation" }
+rockets_l = { at = [-1.3, 1.41, 4.95] }
+rockets_r = { at = [1.3, 1.41, 4.95] }
+missiles_l = { at = [-2.0, 1.4, 5.05] }
+missiles_r = { at = [2.0, 1.4, 5.05] }
+exhaust_l = { at = [-1.2, 3.1, 8.25], direction = [0.0, 0.0, 1.0] }
+exhaust_r = { at = [1.2, 3.1, 8.25], direction = [0.0, 0.0, 1.0] }
+
+[animations]
+# A component with the name "rotor" counts the turns; the tail rotor makes five during one of the main rotor.
+main_rotor = { parts = ["main_rotor"], input = "rotor.scan", to = ["0deg", "360deg"] }
+tail_rotor = { parts = ["tail_rotor"], input = "rotor.scan", to = ["0deg", "-1800deg"] }
+# Components with the names "gun" and "sight" aim the turrets under the nose.
+gun_azimuth = { parts = ["gun_azimuth"], input = "gun.azimuth", to = ["0rad", "-1rad"] }
+gun_elevation = { parts = ["gun_elevation"], input = "gun.elevation", to = ["0rad", "1rad"] }
+sight_azimuth = { parts = ["sensor_azimuth"], input = "sight.azimuth", to = ["0rad", "-1rad"] }
+sight_elevation = { parts = ["sensor_elevation"], input = "sight.elevation", to = ["0rad", "1rad"] }

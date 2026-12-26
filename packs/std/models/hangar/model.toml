@@ -1,0 +1,7 @@
+# The origin is the center of the footprint on the ground and the doors face forward.
+file = "hangar.glb"
+
+[mounts]
+# Middle of the open part of the doorway, and a place for an aircraft behind it.
+door = { at = [6.4, 4.5, -29.7] }
+stand = { at = [6.0, 0.03, -14.0] }

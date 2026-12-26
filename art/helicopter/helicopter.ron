@@ -443,5 +443,7 @@
         (name: "below", eye: (-5.5, -2.8, -3.5), at: (0.0, 1.7, 4.0), fov: 42.0, posed: true),
         (name: "gear", eye: (3.4, 1.0, 1.8), at: (0.6, 1.0, 4.2), fov: 38.0),
         (name: "top",eye: (-3.5, 13.0, 3.0), at: (0.0, 2.0, 6.5), fov: 60.0),
+        // Gun and sight trained 60 degrees to the right, the gun lowered and the sight raised.
+        (name: "trained", eye: (0.6, 1.9, -4.2), at: (0.3, 1.2, 1.4), fov: 38.0, pose: {"gun_azimuth": -60.0, "gun_elevation": -30.0, "sensor_azimuth": -60.0, "sensor_elevation": 20.0}),
     ],
 )

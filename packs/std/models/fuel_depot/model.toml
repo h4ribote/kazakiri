@@ -1,0 +1,7 @@
+# The origin is the center of the footprint on the ground and the filling point faces forward.
+file = "fuel_depot.glb"
+
+[mounts]
+# Middles of the two upright tanks.
+tank_a = { at = [-11.7, 4.0, 4.2] }
+tank_b = { at = [-0.7, 4.0, 4.2] }

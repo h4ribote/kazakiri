@@ -1,0 +1,14 @@
+file = "tank.glb"
+
+[mounts]
+gun = { at = [0.0, 1.8, -2.3], part = "gun" }
+roof_gun = { at = [-0.52, 2.39, 2.29], part = "roof_gun" }
+sight = { at = [0.02, 2.39, 2.94], part = "pano_sight" }
+exhaust = { at = [0.0, 1.22, 7.16], direction = [0.0, 0.0, 1.0] }
+
+[animations]
+# Components with the names "gun" and "roof_gun" aim the weapons.
+turret = { parts = ["turret"], input = "gun.azimuth", to = ["0rad", "-1rad"] }
+gun = { parts = ["gun"], input = "gun.elevation", to = ["0rad", "1rad"] }
+roof_gun_azimuth = { parts = ["roof_gun_mount"], input = "roof_gun.azimuth", to = ["0rad", "-1rad"] }
+roof_gun_elevation = { parts = ["roof_gun"], input = "roof_gun.elevation", to = ["0rad", "1rad"] }

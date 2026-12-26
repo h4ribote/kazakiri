@@ -1,0 +1,42 @@
+// Fictional medium range surface-to-air missile with a pointed radar nose, four long strakes and four tail fins.
+// It points toward -Z and hangs below the origin, where its shoes touch the launcher rail; its long axis runs at y = -0.18.
+(
+    name: "shrike",
+    palette: {
+        "missile": (222, 224, 220), "trim": (112, 119, 124), "radome": (84, 92, 98), "tip": (40, 42, 44), "metal": (96, 94, 92), "dark": (18, 19, 21), "burn": (52, 44, 40),
+        "line": (150, 156, 156), "yellow": (206, 168, 52), "brown": (112, 78, 50), "red": (168, 44, 36), "stencil": (44, 50, 54), "steel": (90, 95, 98),
+    },
+    parts: [
+        Group(offset: (0.0, -0.18, 0.0), parts: [
+            Loft(name: "body", color: "missile", front: "tip", back: "dark", sides: 12, smooth: 35.0, bands: [(-1.04, -0.99, "yellow"), (0.12, 0.17, "brown")], sections: [
+                (z: -2.35, r: 0.012, color: "tip"), (z: -2.22, r: 0.044, color: "radome"), (z: -2.0, r: 0.089, color: "radome"), (z: -1.72, r: 0.131, color: "radome"), (z: -1.40, r: 0.160),
+                (z: -1.15, r: 0.17), (z: 2.18, r: 0.17, color: "metal"), (z: 2.35, r: 0.135, color: "metal"), (z: 2.35, r: 0.112, color: "burn"), (z: 2.08, r: 0.06),
+            ]),
+            Group(rot: (0.0, 0.0, 45.0), parts: [Group(name: "fin", radial: (4, Z), parts: [
+                Extrude(name: "strake", color: "missile", axis: X, from: -0.014, to: 0.014, outline: [(-0.72, 0.15), (-0.44, 0.27), (1.24, 0.27), (1.36, 0.15)]),
+                Wing(name: "tail", color: "trim", stations: [(at: (0.0, 0.15, 1.50), chord: 0.64, t: 0.045), (at: (0.0, 0.48, 1.86), chord: 0.30, t: 0.018)]),
+                Block(name: "root", color: "trim", at: (0.0, 0.172, 1.84), size: (0.07, 0.03, 0.44), top: (0.6, 0.9)),
+            ])]),
+            // Shoes, whose tops lie in the plane of the origin.
+            Group(name: "shoe", repeat: (2, (0.0, 0.0, 1.5)), offset: (0.0, 0.0, -0.85), parts: [Block(name: "slide", color: "steel", at: (0.0, 0.171, 0.0), size: (0.1, 0.018, 0.2))]),
+            // Conduit for the cables that pass the motor.
+            Loft(name: "conduit", color: "missile", sections: [
+                (z: -0.62, pts: [(-0.02, -0.176), (0.02, -0.176), (0.018, -0.16), (-0.018, -0.16)]), (z: -0.5, pts: [(-0.032, -0.192), (0.032, -0.192), (0.045, -0.155), (-0.045, -0.155)]),
+                (z: 1.94, pts: [(-0.032, -0.192), (0.032, -0.192), (0.045, -0.155), (-0.045, -0.155)]), (z: 2.06, pts: [(-0.02, -0.176), (0.02, -0.176), (0.018, -0.16), (-0.018, -0.16)]),
+            ]),
+        ]),
+    ],
+    paints: [
+        (color: "line", axis: X, facing: 1.0, mirror: true, on: ["body"], line: [(-0.94, -0.256), (-0.66, -0.256), (-0.66, -0.189), (-0.94, -0.189), (-0.94, -0.256)], width: 0.01),
+        (color: "stencil", axis: X, facing: -1.0, on: ["body"], text: (s: "S-7", at: (0.3, -0.172), size: 0.07), width: 0.012),
+        (color: "stencil", axis: X, facing: 1.0, on: ["body"], text: (s: "S-7", at: (0.48, -0.172), size: 0.07, flip: true), width: 0.012),
+        (color: "red", axis: X, on: ["fin.tail"], line: [(1.98, 0.6), (1.98, -0.9)], width: 0.03),
+    ],
+    views: [
+        (name: "nose", eye: (-1.7, 0.6, -3.9), at: (0.0, -0.2, -1.0), fov: 34.0),
+        (name: "side", eye: (-6.0, 0.0, 0.0), at: (0.0, -0.18, 0.0), fov: 31.0),
+        (name: "tail", eye: (1.5, 0.6, 4.0), at: (0.0, -0.18, 1.6), fov: 32.0),
+        (name: "back", eye: (-1.2, 1.8, -0.9), at: (0.0, -0.1, 0.1), fov: 44.0),
+        (name: "below", eye: (1.2, -3.2, -2.6), at: (0.0, -0.2, 0.2), fov: 44.0),
+    ],
+)

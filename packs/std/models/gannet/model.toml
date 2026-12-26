@@ -1,0 +1,7 @@
+# The origin is the suspension point on the back, in the middle between the two lugs.
+# The missile hangs below it and its long axis runs at y = -0.23.
+file = "gannet.glb"
+
+[mounts]
+rail = { at = [0.0, 0.0, 0.0] }
+nozzle = { at = [0.0, -0.23, 2.4], direction = [0.0, 0.0, 1.0] }

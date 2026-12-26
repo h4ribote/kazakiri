@@ -11,7 +11,7 @@ mod spec;
 
 use anyhow::{Context, Result, bail};
 use glam::{Mat4, Vec3};
-use mesh::{Node, Tri, bounds, floating};
+use mesh::{Hinge, Node, Tri, bounds, floating};
 use render::{Camera, render};
 use serde_json::{Value, json};
 
@@ -121,13 +121,27 @@ fn write_glb(name: &str, nodes: &[Node], path: &str) -> Result<()> {
     Ok(())
 }
 
+/// Triangles of all nodes with every hinge at the angle that is given for its name.
+fn flat(nodes: &[Node], angle: &dyn Fn(&str, &Hinge) -> f32) -> Vec<Tri> {
+    let mut out = vec![];
+    nodes.iter().for_each(|n| n.posed(angle, Mat4::IDENTITY, &mut out));
+    out
+}
+
+/// Triangles in the position that a view shows, or nothing when it shows the rest position.
+fn position(view: &spec::View, nodes: &[Node]) -> Result<Option<Vec<Tri>>> {
+    let mut hinges = vec![];
+    nodes.iter().for_each(|n| n.walk(&mut |n| hinges.extend(n.hinge.is_some().then(|| n.name.clone()))));
+    if let Some(name) = view.pose.keys().find(|k| !hinges.contains(k)) {
+        bail!("view {}: no hinge has the name \"{name}\"; the model has {}", view.name, hinges.join(", "));
+    }
+    let end = |h: &Hinge| if view.posed { h.end() } else { 0.0 };
+    Ok((view.posed || !view.pose.is_empty()).then(|| flat(nodes, &|name, h| view.pose.get(name).copied().unwrap_or(end(h)))))
+}
+
 fn pictures(model: &spec::Model, nodes: &[Node], stem: &str) -> Result<()> {
-    let flat = |amount: f32| -> Vec<Tri> {
-        let mut out = vec![];
-        nodes.iter().for_each(|n| n.posed(amount, Mat4::IDENTITY, &mut out));
-        out
-    };
-    let (rest, posed) = (flat(0.0), flat(1.0));
+    let (rest, posed) = (flat(nodes, &|_, _| 0.0), flat(nodes, &|_, h| h.end()));
+    let positions = model.views.iter().map(|v| position(v, nodes)).collect::<Result<Vec<_>>>()?;
     let fit = |x: f32, y: f32, z: f32| Camera::Fit { dir: Vec3::new(x, y, z), up: Vec3::Y, far: false };
     let ortho = |dir: Vec3, up: Vec3| Camera::Fit { dir, up, far: true };
     let (w, h) = (720usize, 460usize);
@@ -145,9 +159,10 @@ fn pictures(model: &spec::Model, nodes: &[Node], stem: &str) -> Result<()> {
         let extra: Vec<_> = model
             .views
             .iter()
-            .map(|v| {
+            .zip(&positions)
+            .map(|(v, position)| {
                 let camera = Camera::At { eye: Vec3::from(v.eye), at: Vec3::from(v.at), fov: v.fov };
-                let tris = if v.posed { &posed } else { &rest };
+                let tris = position.as_ref().unwrap_or(&rest);
                 (&v.name, s.spawn(move || render(tris, &camera, 1280, 800)))
             })
             .collect();
@@ -273,4 +288,42 @@ fn main() -> Result<()> {
     }
     println!("geometry checks passed");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two nested hinges at the origin, the inner one carrying a small box around (0, 0, -1).
+    fn gun() -> Vec<Node> {
+        let grey = mesh::Color { rgb: [0.5; 3], a: 1.0 };
+        let quad = |z: f32| [(-0.1, -0.1), (0.1, -0.1), (0.1, 0.1), (-0.1, 0.1)].map(|(x, y)| Vec3::new(x, y, z)).to_vec();
+        let mut barrel = Node::new("barrel");
+        barrel.skin(&[quad(-1.1), quad(-0.9)], grey, grey, grey);
+        let hinge = |axis: Vec3, range: (f32, f32)| Some(Hinge { at: Vec3::ZERO, axis, range });
+        let elevation = Node { name: "elevation".into(), hinge: hinge(Vec3::X, (-10.0, 60.0)), children: vec![barrel], ..Default::default() };
+        vec![Node { name: "azimuth".into(), hinge: hinge(Vec3::Y, (-90.0, 40.0)), children: vec![elevation], ..Default::default() }]
+    }
+
+    fn middle(view: &str) -> Result<Vec3> {
+        let options = ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
+        let view: spec::View = options.from_str(&format!("(name: \"v\", eye: (0.0, 0.0, 0.0), at: (0.0, 0.0, 1.0), {view})"))?;
+        let (lo, hi) = bounds(position(&view, &gun())?.unwrap_or_else(|| flat(&gun(), &|_, _| 0.0)).iter());
+        Ok((lo + hi) / 2.0)
+    }
+
+    #[test]
+    fn views_turn_the_named_hinges() {
+        assert!(middle("").unwrap().distance(Vec3::NEG_Z) < 1e-5);
+        assert!(middle("pose: {\"azimuth\": -90.0}").unwrap().distance(Vec3::X) < 1e-5);
+        assert!(middle("pose: {\"elevation\": 90.0}").unwrap().distance(Vec3::Y) < 1e-5);
+        // The hinge without an angle goes to the far end of its range.
+        assert!(middle("posed: true, pose: {\"elevation\": 0.0}").unwrap().distance(Vec3::X) < 1e-5);
+    }
+
+    #[test]
+    fn views_refuse_unknown_hinges() {
+        let error = middle("pose: {\"barrel\": 10.0}").unwrap_err().to_string();
+        assert!(error.contains("barrel") && error.contains("azimuth, elevation"), "{error}");
+    }
 }

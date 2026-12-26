@@ -1,0 +1,7 @@
+# The origin is the center of the footprint on the ground and the entrance faces forward.
+file = "tower.glb"
+
+[mounts]
+# Eye height of the controllers in the cab.
+cab = { at = [4.0, 25.4, -2.0] }
+antenna = { at = [4.0, 31.6, 0.6] }

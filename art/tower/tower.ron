@@ -1,0 +1,128 @@
+// Airfield control tower with an octagonal concrete shaft, a glazed cab above a gallery, and a low operations building beside it.
+// The origin is the center of the footprint on the ground and the entrance faces -Z; the shaft stands at x = 4.
+(
+    name: "tower",
+    palette: {
+        "concrete": (170, 168, 158), "stain": (138, 136, 126), "plinth": (120, 118, 110), "white": (222, 222, 214), "trim": (92, 98, 100), "door": (86, 104, 100), "glass": (74, 104, 112), "window": (44, 62, 72),
+        "floor": (62, 66, 68), "console": (92, 98, 90), "screen": (52, 120, 88), "ceiling": (190, 190, 182), "tar": (74, 76, 76), "steel": (112, 116, 118), "dark": (34, 36, 38), "radome": (206, 209, 206),
+        "red": (176, 52, 38), "beacon": (214, 40, 30), "lamp": (246, 240, 210), "navy": (24, 40, 84), "seat": (52, 60, 72),
+    },
+    alpha: {"glass": 0.42},
+    prefabs: {
+        // Wall fittings face -Z with the wall at z = 0.
+        "window": [
+            Block(name: "frame", color: "white", at: (0.0, 0.0, -0.02), size: (1.9, 1.4, 0.1)),
+            Block(name: "pane", color: "window", at: (0.0, 0.02, -0.05), size: (1.7, 1.2, 0.08)),
+        ],
+        "door": [
+            Block(name: "frame", color: "trim", at: (0.0, 1.12, -0.03), size: (1.3, 2.24, 0.12)),
+            Block(name: "leaf", color: "door", at: (0.0, 1.08, -0.07), size: (1.04, 2.08, 0.1)),
+            Block(name: "step", color: "plinth", at: (0.0, 0.0, -0.6), size: (1.9, 0.24, 1.2)),
+        ],
+        "whip": [
+            Tube(name: "base", color: "white", sides: 6, from: (0.0, -0.1, 0.0), to: (0.0, 0.5, 0.0), r: (0.09, 0.06)),
+            Tube(name: "rod", color: "dark", sides: 3, from: (0.0, 0.45, 0.0), to: (0.0, 3.0, 0.0), r: (0.03, 0.015)),
+        ],
+        "desk": [
+            Block(name: "body", color: "console", at: (0.0, 0.42, 0.0), size: (2.5, 0.84, 0.7), top: (1.0, 0.7), shift: -0.08),
+            Block(name: "screen", color: "screen", mirror: true, at: (0.55, 0.96, -0.1), size: (0.6, 0.34, 0.2), top: (1.0, 0.4), shift: -0.05),
+        ],
+        "chair": [
+            Block(name: "seat", color: "seat", at: (0.0, 0.25, 0.0), size: (0.5, 0.5, 0.5)),
+            Block(name: "back", color: "seat", at: (0.0, 0.75, 0.22), size: (0.5, 0.6, 0.08)),
+        ],
+    },
+    parts: [
+        Group(name: "mast", offset: (4.0, 0.0, 0.0), parts: [
+            Extrude(name: "foot", color: "plinth", axis: Y, from: -0.4, to: 0.7, taper: 0.97, outline: [(-1.49, -3.6), (1.49, -3.6), (3.6, -1.49), (3.6, 1.49), (1.49, 3.6), (-1.49, 3.6), (-3.6, 1.49), (-3.6, -1.49)]),
+            Extrude(name: "shaft", color: "concrete", axis: Y, from: 0.6, to: 20.6, taper: 0.86, outline: [(-1.33, -3.2), (1.33, -3.2), (3.2, -1.33), (3.2, 1.33), (1.33, 3.2), (-1.33, 3.2), (-3.2, 1.33), (-3.2, -1.33)]),
+            Extrude(name: "collar", color: "concrete", axis: Y, from: 20.4, to: 22.6, taper: 1.8, outline: [(-1.15, -2.76), (1.15, -2.76), (2.76, -1.15), (2.76, 1.15), (1.15, 2.76), (-1.15, 2.76), (-2.76, 1.15), (-2.76, -1.15)]),
+            Extrude(name: "gallery", color: "concrete", ends: "floor", axis: Y, from: 22.5, to: 22.95, outline: [(-2.24, -5.4), (2.24, -5.4), (5.4, -2.24), (5.4, 2.24), (2.24, 5.4), (-2.24, 5.4), (-5.4, 2.24), (-5.4, -2.24)]),
+            Rail(name: "guard", color: "trim", path: [(-2.18, 22.9, -5.26), (2.18, 22.9, -5.26), (5.26, 22.9, -2.18), (5.26, 22.9, 2.18), (2.18, 22.9, 5.26), (-2.18, 22.9, 5.26), (-5.26, 22.9, 2.18), (-5.26, 22.9, -2.18), (-2.18, 22.9, -5.26)], up: (0.0, 1.1, 0.0), rails: [0.5, 1.0], spacing: 2.3),
+            Extrude(name: "sill", color: "concrete", ends: "floor", axis: Y, from: 22.9, to: 23.9, outline: [(-1.53, -3.7), (1.53, -3.7), (3.7, -1.53), (3.7, 1.53), (1.53, 3.7), (-1.53, 3.7), (-3.7, 1.53), (-3.7, -1.53)]),
+            Extrude(name: "glazing", color: "glass", axis: Y, from: 23.9, to: 26.7, taper: 1.14, outline: [(-1.53, -3.7), (1.53, -3.7), (3.7, -1.53), (3.7, 1.53), (1.53, 3.7), (-1.53, 3.7), (-3.7, 1.53), (-3.7, -1.53)]),
+            Group(name: "mullion", radial: (4, Y), parts: [
+                Tube(name: "corner", color: "white", mirror: true, sides: 4, from: (1.53, 23.85, -3.7), to: (1.744, 26.75, -4.218), r: (0.08, 0.08)),
+                Tube(name: "middle", color: "white", sides: 4, from: (0.0, 23.85, -3.7), to: (0.0, 26.75, -4.218), r: (0.05, 0.05)),
+            ]),
+            Extrude(name: "roof", color: "white", ends: "ceiling", axis: Y, from: 26.66, to: 27.2, outline: [(-1.98, -4.78), (1.98, -4.78), (4.78, -1.98), (4.78, 1.98), (1.98, 4.78), (-1.98, 4.78), (-4.78, 1.98), (-4.78, -1.98)]),
+            Extrude(name: "roof_deck", color: "tar", axis: Y, from: 27.15, to: 27.45, taper: 0.9, outline: [(-1.8, -4.35), (1.8, -4.35), (4.35, -1.8), (4.35, 1.8), (1.8, 4.35), (-1.8, 4.35), (-4.35, 1.8), (-4.35, -1.8)]),
+            // Work places in the cab.
+            Group(name: "desk", radial: (4, Y), parts: [Group(use: "desk", offset: (0.0, 23.9, -2.95))]),
+            Group(name: "chair_a", use: "chair", offset: (0.5, 23.9, -1.9)),
+            Group(name: "chair_b", use: "chair", rot: (0.0, -90.0, 0.0), offset: (1.9, 23.9, -0.4)),
+            Tube(name: "stairwell", color: "console", sides: 8, from: (0.0, 23.8, 0.9), to: (0.0, 24.9, 0.9), r: (0.9, 0.9)),
+            Block(name: "gallery_door", color: "door", at: (0.0, 23.95, 3.72), size: (0.96, 2.0, 0.12)),
+            // Roof equipment.
+            Truss(name: "lattice", color: "red", from: (0.0, 27.3, 0.6), to: (0.0, 30.4, 0.6), w: ((0.38, 0.38), (0.2, 0.2)), bays: 3, r: (0.045, 0.03)),
+            Tube(name: "pole", color: "white", sides: 6, from: (0.0, 30.3, 0.6), to: (0.0, 31.6, 0.6), r: (0.06, 0.04)),
+            Block(name: "lattice_cap", color: "steel", at: (0.0, 30.4, 0.6), size: (0.6, 0.1, 0.6)),
+            Tube(name: "beacon", color: "beacon", sides: 6, from: (0.0, 31.55, 0.6), to: (0.0, 31.85, 0.6), r: (0.12, 0.09)),
+            Group(name: "yard", offset: (0.0, 30.4, 0.6), parts: [
+                Tube(name: "bar", color: "steel", sides: 4, from: (-1.3, 0.0, 0.0), to: (1.3, 0.0, 0.0), r: (0.035, 0.035)),
+                Tube(name: "dipole", color: "white", mirror: true, sides: 4, from: (1.25, -0.5, 0.0), to: (1.25, 0.7, 0.0), r: (0.035, 0.035)),
+            ]),
+            Group(name: "whip", mirror: true, use: "whip", offset: (3.0, 27.4, -2.2)),
+            Group(name: "whip_aft", mirror: true, use: "whip", offset: (3.0, 27.4, 2.2)),
+            Tube(name: "dome_foot", color: "steel", sides: 6, from: (-2.0, 27.3, 0.0), to: (-2.0, 27.8, 0.0), r: (0.35, 0.3)),
+            Group(name: "dome", offset: (-2.0, 27.7, 0.0), rot: (-90.0, 0.0, 0.0), parts: [Loft(name: "ball", color: "radome", sides: 10, smooth: 75.0, sections: [(z: 0.0, r: 0.5), (z: 0.4, r: 0.72), (z: 0.85, r: 0.62), (z: 1.15, r: 0.3), (z: 1.22, r: 0.05)])]),
+            Block(name: "cooler", color: "steel", at: (2.0, 27.8, 0.4), size: (1.4, 0.9, 1.6)),
+            // Shaft fittings.
+            Group(name: "slit", repeat: (4, (0.0, 4.0, 0.078)), parts: [Block(name: "pane", color: "window", at: (0.0, 5.6, -3.1), size: (0.7, 1.5, 0.12))]),
+            Extrude(name: "duct", color: "trim", axis: X, from: -0.35, to: 0.35, outline: [(3.1, 0.6), (3.44, 0.6), (3.0, 20.6), (2.66, 20.6)]),
+            Group(name: "flood", mirror: true, parts: [
+                Tube(name: "arm", color: "trim", sides: 4, from: (1.6, 22.7, -5.1), to: (1.6, 22.5, -6.1), r: (0.05, 0.05)),
+                Block(name: "lamp", color: "lamp", at: (1.6, 22.4, -6.1), size: (0.6, 0.35, 0.3), top: (0.8, 0.8)),
+            ]),
+        ]),
+
+        // Operations building.
+        Extrude(name: "annex", color: "concrete", ends: "tar", axis: Y, from: -0.4, to: 4.0, outline: [(-9.2, -5.4), (1.4, -5.4), (1.4, 5.4), (-9.2, 5.4)]),
+        Extrude(name: "upper", color: "concrete", ends: "tar", axis: Y, from: 3.9, to: 7.2, outline: [(-9.0, -1.2), (-2.4, -1.2), (-2.4, 5.2), (-9.0, 5.2)]),
+        Block(name: "coping", color: "white", at: (-3.9, 4.05, -5.35), size: (10.8, 0.4, 0.3)),
+        Block(name: "coping", color: "white", at: (-3.9, 4.05, 5.35), size: (10.8, 0.4, 0.3)),
+        Block(name: "coping", color: "white", at: (-9.15, 4.05, 0.0), size: (0.3, 0.4, 10.6)),
+        Block(name: "coping", color: "white", at: (1.35, 4.05, 0.0), size: (0.3, 0.4, 10.6)),
+        Block(name: "fascia", color: "white", at: (-5.7, 7.25, 2.0), size: (7.0, 0.3, 6.8)),
+        Group(name: "window_front", use: "window", offset: (-8.0, 2.0, -5.4), repeat: (3, (2.4, 0.0, 0.0))),
+        Group(name: "window_left", use: "window", rot: (0.0, 90.0, 0.0), offset: (-9.2, 2.0, -3.6), repeat: (4, (0.0, 0.0, 2.4))),
+        Group(name: "window_rear", use: "window", rot: (0.0, 180.0, 0.0), offset: (-8.0, 2.0, 5.4), repeat: (3, (2.4, 0.0, 0.0))),
+        Group(name: "window_upper", use: "window", offset: (-7.8, 5.7, -1.2), repeat: (3, (2.1, 0.0, 0.0))),
+        Group(name: "window_upper_left", use: "window", rot: (0.0, 90.0, 0.0), offset: (-9.0, 5.7, 0.4), repeat: (2, (0.0, 0.0, 3.0))),
+        Group(name: "window_upper_rear", use: "window", rot: (0.0, 180.0, 0.0), offset: (-7.4, 5.7, 5.2), repeat: (2, (3.2, 0.0, 0.0))),
+        Group(name: "entrance", use: "door", offset: (-0.4, 0.0, -5.4)),
+        Block(name: "porch", color: "white", at: (-0.4, 2.65, -6.2), size: (2.8, 0.18, 1.8)),
+        Tube(name: "porch_post", color: "trim", sides: 6, from: (-1.6, 0.0, -6.9), to: (-1.6, 2.6, -6.9), r: (0.06, 0.06)),
+        Tube(name: "porch_post", color: "trim", sides: 6, from: (0.8, 0.0, -6.9), to: (0.8, 2.6, -6.9), r: (0.06, 0.06)),
+        Group(name: "service_door", use: "door", rot: (0.0, 180.0, 0.0), offset: (-0.6, 0.0, 5.4)),
+        Group(name: "roof_door", use: "door", rot: (0.0, -90.0, 0.0), offset: (-2.4, 4.0, 2.0)),
+        Block(name: "cooler", color: "steel", at: (-0.6, 4.6, -2.6), size: (1.5, 1.2, 1.8)),
+        Tube(name: "cooler_fan", color: "dark", sides: 8, from: (-0.6, 5.15, -2.6), to: (-0.6, 5.3, -2.6), r: (0.55, 0.55)),
+        Block(name: "tank", color: "steel", at: (-6.6, 7.9, 3.2), size: (1.8, 1.1, 1.8)),
+        Group(name: "annex_whip", use: "whip", offset: (-3.4, 7.4, -0.4)),
+        Tube(name: "generator_pipe", color: "steel", sides: 6, from: (-6.8, 0.0, 5.75), to: (-6.8, 4.9, 5.75), r: (0.12, 0.12)),
+        Block(name: "generator", color: "door", at: (-5.7, 0.55, 6.0), size: (2.6, 1.3, 1.3)),
+    ],
+    paints: [
+        // Rain stains below the gallery and on the shaft.
+        (color: "stain", axis: Z, facing: -1.0, on: ["mast.shaft"], outline: [(3.2, 20.6), (3.75, 20.6), (3.55, 13.5)]),
+        (color: "stain", axis: Z, facing: -1.0, on: ["mast.shaft"], outline: [(4.6, 20.6), (5.1, 20.6), (4.9, 16.8)]),
+        (color: "stain", axis: X, facing: 1.0, on: ["mast.shaft"], outline: [(-0.7, 20.6), (0.5, 20.6), (-0.2, 11.0)]),
+        (color: "stain", axis: X, facing: -1.0, on: ["mast.shaft"], outline: [(-0.3, 20.6), (0.8, 20.6), (0.3, 14.5)]),
+        (color: "stain", axis: Y, on: ["annex"], over: ["concrete"], depth: (-0.5, 0.55), outline: [(-10.0, -6.0), (2.0, -6.0), (2.0, 6.0), (-10.0, 6.0)]),
+        // Colored line around the roof edge.
+        (color: "navy", axis: Y, on: ["mast.roof"], over: ["white"], depth: (26.84, 27.02), outline: [(-2.0, -6.0), (10.0, -6.0), (10.0, 6.0), (-2.0, 6.0)]),
+        // Name of the building beside the entrance.
+        (color: "navy", axis: Z, facing: -1.0, on: ["annex"], text: (s: "OPS", at: (-1.9, 3.05), size: 0.55, flip: true), width: 0.1),
+    ],
+    views: [
+        (name: "front", eye: (-10.0, 5.0, -46.0), at: (1.0, 15.0, 0.0), fov: 44.0),
+        (name: "cab", eye: (-5.0, 28.5, -14.0), at: (4.0, 25.3, 0.0), fov: 38.0),
+        (name: "cab_level", eye: (4.0, 25.4, -16.0), at: (4.0, 25.4, 0.0), fov: 40.0),
+        (name: "inside", eye: (3.4, 25.5, 1.4), at: (4.0, 23.6, -10.0), fov: 70.0),
+        (name: "annex", eye: (-22.0, 8.0, -18.0), at: (-3.0, 3.0, 0.0), fov: 40.0),
+        (name: "rear", eye: (26.0, 14.0, 30.0), at: (0.0, 13.0, 0.0), fov: 48.0),
+        (name: "roof", eye: (14.0, 37.0, -8.0), at: (3.5, 28.0, 0.5), fov: 38.0),
+        (name: "below", eye: (12.0, 1.7, -14.0), at: (3.0, 14.0, 0.0), fov: 66.0),
+    ],
+)

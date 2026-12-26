@@ -3,6 +3,9 @@ name = "modelgen"
 version = "0.0.0"
 edition = "2024"
 
+# Builds on its own, also as a copy in work/.
+[workspace]
+
 [dependencies]
 anyhow = "1"
 glam = "0.30"

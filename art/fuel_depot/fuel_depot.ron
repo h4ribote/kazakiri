@@ -1,0 +1,99 @@
+// Airfield fuel depot: two upright tanks inside a containment wall, two lying tanks on saddles, and a pump house with a filling point.
+// The origin is the center of the footprint on the ground and the filling point faces -Z.
+(
+    name: "fuel_depot",
+    palette: {
+        "pad": (132, 130, 122), "wall": (158, 156, 146), "tank": (196, 198, 188), "tank_low": (164, 166, 156), "roof": (178, 180, 170), "band": (92, 98, 100), "rust": (118, 90, 68), "oil": (104, 102, 96),
+        "steel": (112, 116, 118), "pipe": (142, 148, 142), "red": (168, 44, 36), "yellow": (206, 168, 52), "house": (142, 118, 98), "tar": (74, 76, 76), "door": (86, 104, 100), "window": (44, 62, 72),
+        "white": (222, 222, 214), "dark": (34, 36, 38), "navy": (24, 40, 84), "lamp": (246, 240, 210),
+    },
+    prefabs: {
+        // Upright tank whose axis passes through the origin.
+        "upright": [
+            Tube(name: "shell", color: "tank", sides: 14, smooth: 30.0, from: (0.0, 0.0, 0.0), to: (0.0, 8.0, 0.0), r: (4.6, 4.6)),
+            Tube(name: "dome", color: "roof", sides: 14, from: (0.0, 7.98, 0.0), to: (0.0, 8.9, 0.0), r: (4.75, 0.6)),
+            Tube(name: "vent", color: "steel", sides: 4, from: (0.0, 8.8, 0.0), to: (0.0, 9.7, 0.0), r: (0.22, 0.36)),
+            // Stairs that climb around the shell.
+            Rail(name: "stairs", color: "steel", path: [(1.42, 0.05, -4.75), (3.75, 2.9, -3.2), (4.92, 5.5, -0.4), (3.75, 8.05, 3.2)], up: (0.0, 1.0, 0.0), rails: [0.0, 1.0], spacing: 4.6, r: (0.035, 0.05)),
+            Rail(name: "guard", color: "steel", path: [(3.45, 8.0, 3.2), (4.65, 8.0, 0.0), (3.4, 8.0, -3.2), (0.0, 8.0, -4.65)], up: (0.0, 1.0, 0.0), rails: [1.0], spacing: 4.0, r: (0.035, 0.04)),
+        ],
+        // Lying tank along Z.
+        "lying": [
+            Loft(name: "shell", color: "tank", sides: 8, smooth: 50.0, bands: [(-2.8, -2.5, "red")], sections: [(z: -4.4, y: 2.3, r: 0.8), (z: -3.8, y: 2.3, r: 1.4), (z: 3.8, y: 2.3, r: 1.4), (z: 4.4, y: 2.3, r: 0.8)]),
+            Block(name: "saddle", color: "wall", at: (0.0, 0.7, -2.0), size: (2.2, 1.5, 0.6), top: (0.95, 0.8)),
+            Block(name: "saddle", color: "wall", at: (0.0, 0.7, 2.6), size: (2.2, 1.5, 0.6), top: (0.95, 0.8)),
+            Tube(name: "dome", color: "band", sides: 6, from: (0.0, 3.6, 0.0), to: (0.0, 3.95, 0.0), r: (0.5, 0.45)),
+        ],
+        // Valve on a pipe with its wheel on top.
+        "valve": [
+            Block(name: "body", color: "steel", at: (0.0, 0.05, 0.0), size: (0.5, 0.6, 0.5), top: (0.4, 0.4)),
+            Tube(name: "wheel", color: "red", sides: 6, from: (0.0, 0.32, 0.0), to: (0.0, 0.42, 0.0), r: (0.3, 0.3)),
+        ],
+        // Fuel dispenser that faces -Z.
+        "dispenser": [
+            Block(name: "case", color: "white", at: (0.0, 1.0, 0.0), size: (1.0, 1.8, 0.6)),
+            Block(name: "panel", color: "dark", at: (0.0, 1.45, -0.29), size: (0.7, 0.5, 0.06)),
+            Block(name: "foot", color: "red", at: (0.0, 0.3, 0.0), size: (1.06, 0.5, 0.66)),        ],
+    },
+    parts: [
+        Block(name: "pad", color: "pad", at: (0.0, -0.15, 0.0), size: (36.0, 0.5, 25.0)),
+        // Containment around the upright tanks.
+        Block(name: "wall_front", color: "wall", at: (-6.0, 0.7, -3.4), size: (23.4, 1.3, 0.4)),
+        Block(name: "wall_rear", color: "wall", at: (-6.0, 0.7, 11.8), size: (23.4, 1.3, 0.4)),
+        Block(name: "wall_left", color: "wall", at: (-17.5, 0.7, 4.2), size: (0.4, 1.3, 15.6)),
+        Block(name: "wall_right", color: "wall", at: (5.5, 0.7, 4.2), size: (0.4, 1.3, 15.6)),
+        Group(name: "tank_a", use: "upright", offset: (-11.7, 0.05, 4.2)),
+        Group(name: "tank_b", use: "upright", offset: (-0.7, 0.05, 4.2)),
+        // Lying tanks.
+        Group(name: "lying", use: "lying", offset: (-15.2, 0.0, -7.9), repeat: (2, (3.8, 0.0, 0.0))),
+
+        // Pump house with its filling point.
+        Extrude(name: "house", color: "house", axis: Y, from: 0.0, to: 3.7, outline: [(8.0, 1.0), (16.6, 1.0), (16.6, 9.0), (8.0, 9.0)]),
+        Block(name: "house_roof", color: "tar", at: (12.3, 3.75, 5.0), size: (9.2, 0.3, 8.6)),
+        Block(name: "house_door", color: "door", at: (14.6, 1.25, 1.0), size: (1.9, 2.3, 0.14)),
+        Block(name: "house_window", color: "window", at: (10.6, 2.1, 1.0), size: (2.6, 1.1, 0.12)),
+        Block(name: "house_window", color: "window", at: (16.6, 2.1, 5.0), size: (0.12, 1.1, 3.0)),
+        Block(name: "house_louver", color: "band", at: (12.3, 1.9, 9.0), size: (3.4, 1.8, 0.14)),
+        Block(name: "canopy", color: "white", at: (12.3, 4.35, -6.6), size: (9.4, 0.4, 5.0)),
+        Block(name: "canopy_edge", color: "red", at: (12.3, 4.35, -6.6), size: (9.5, 0.16, 5.1)),
+        Group(name: "canopy_post", repeat: (2, (7.0, 0.0, 0.0)), parts: [Block(name: "column", color: "steel", at: (8.8, 2.1, -6.6), size: (0.35, 4.2, 0.35))]),
+        Block(name: "island", color: "wall", at: (12.3, 0.2, -6.6), size: (8.6, 0.3, 1.5)),
+        Group(name: "dispenser", use: "dispenser", offset: (10.8, 0.3, -6.6), repeat: (2, (3.0, 0.0, 0.0))),
+
+        // Pipes from the tanks to the pump house and on to the filling point.
+        Pipe(name: "main_a", color: "pipe", sides: 5, r: 0.16, path: [(-11.7, 0.9, -0.2), (-11.7, 0.9, -1.6), (6.8, 0.9, -1.6), (6.8, 0.9, 3.0), (8.2, 0.9, 3.0)]),
+        Pipe(name: "main_b", color: "pipe", sides: 5, r: 0.16, path: [(-0.7, 0.55, -0.2), (-0.7, 0.55, -2.3), (7.4, 0.55, -2.3), (7.4, 0.55, 2.2), (8.2, 0.55, 2.2)]),
+        Pipe(name: "lying_line", color: "pipe", sides: 5, r: 0.12, path: [(-15.2, 1.5, -3.9), (-15.2, 0.6, -4.1), (7.9, 0.6, -4.1), (7.9, 0.6, 1.6), (8.2, 0.6, 1.6)]),
+        Pipe(name: "feed", color: "pipe", sides: 5, r: 0.12, path: [(9.2, 0.7, 1.2), (9.2, 0.7, -6.0), (10.4, 0.7, -6.3)]),
+        Group(name: "valve_a", use: "valve", offset: (2.0, 0.55, -2.3)),
+        Group(name: "valve_b", use: "valve", offset: (4.6, 0.6, -4.1)),
+        Group(name: "support", repeat: (2, (6.0, 0.0, 0.0)), parts: [Block(name: "foot", color: "wall", at: (-5.0, 0.3, -4.1), size: (0.4, 0.5, 0.4))]),
+
+        // Fire water, lamp and warning sign.
+        Tube(name: "hydrant", color: "red", sides: 6, from: (7.6, 0.0, -10.4), to: (7.6, 1.2, -10.4), r: (0.26, 0.18)),
+        Tube(name: "lamp_post", color: "steel", sides: 5, from: (5.4, 0.0, -9.0), to: (5.4, 8.6, -9.0), r: (0.13, 0.08)),
+        Block(name: "lamp_head", color: "lamp", at: (5.4, 8.6, -9.2), size: (1.4, 0.24, 0.6)),
+        Tube(name: "sign_post", color: "steel", sides: 4, from: (-4.6, 0.0, -10.6), to: (-4.6, 2.4, -10.6), r: (0.06, 0.06)),
+        Block(name: "sign", color: "yellow", at: (-4.6, 2.0, -10.66), size: (1.6, 1.0, 0.08)),
+    ],
+    paints: [
+        (color: "tank_low", axis: Y, on: ["tank_a.shell", "tank_b.shell"], depth: (-1.0, 1.2), outline: [(-18.0, -2.0), (6.0, -2.0), (6.0, 12.0), (-18.0, 12.0)]),
+        (color: "band", axis: Y, on: ["tank_a.shell", "tank_b.shell"], depth: (7.2, 9.0), outline: [(-18.0, -2.0), (6.0, -2.0), (6.0, 12.0), (-18.0, 12.0)]),
+        (color: "navy", axis: Z, facing: -1.0, on: ["tank_a.shell"], text: (s: "1", at: (-10.9, 3.4), size: 2.2, flip: true), width: 0.36),
+        (color: "navy", axis: Z, facing: -1.0, on: ["tank_b.shell"], text: (s: "2", at: (0.0, 3.4), size: 2.2, flip: true), width: 0.36),
+        (color: "rust", axis: Z, facing: -1.0, on: ["tank_a.shell"], over: ["tank"], outline: [(-14.2, 7.2), (-13.9, 7.2), (-14.1, 4.4)]),
+        // Oil on the ground at the filling point, and its stop line.
+        (color: "oil", axis: Y, facing: 1.0, on: ["pad"], outline: [(9.6, -9.6), (11.6, -9.9), (12.4, -8.9), (10.6, -8.5)]),
+        (color: "yellow", axis: Y, facing: 1.0, on: ["pad"], outline: [(7.6, -11.4), (17.2, -11.4), (17.2, -11.15), (7.6, -11.15)]),
+        (color: "red", axis: Z, facing: -1.0, on: ["sign"], outline: [(-5.2, 1.65), (-4.0, 1.65), (-4.6, 2.4)]),
+    ],
+    views: [
+        (name: "front", eye: (-18.0, 12.0, -36.0), at: (0.0, 2.5, 0.0), fov: 42.0),
+        (name: "filling", eye: (20.0, 4.0, -20.0), at: (10.5, 2.0, -3.0), fov: 42.0),
+        (name: "pipes", eye: (3.0, 6.0, -13.0), at: (-3.0, 0.8, -1.5), fov: 46.0),
+        (name: "tanks", eye: (12.0, 13.0, -12.0), at: (-4.0, 5.0, 4.0), fov: 42.0),
+        (name: "lying", eye: (-24.0, 4.5, -18.0), at: (-11.0, 2.0, -7.0), fov: 42.0),
+        (name: "rear", eye: (18.0, 12.0, 34.0), at: (0.0, 2.5, 0.0), fov: 44.0),
+        (name: "top", eye: (0.1, 52.0, 1.0), at: (0.0, 0.0, 0.0), fov: 42.0),
+    ],
+)

@@ -344,5 +344,7 @@
         (name: "mantlet", eye: (1.7, 2.7, -0.7), at: (0.1, 1.85, 2.4), fov: 34.0),
         (name: "low", eye: (-3.6, 0.7, -2.6), at: (-0.4, 0.95, 1.4), fov: 34.0),
         (name: "side", eye: (11.0, 1.7, 2.6), at: (0.0, 1.2, 2.6), fov: 30.0),
+        // Turret trained 60 degrees to the right with the guns raised.
+        (name: "trained", eye: (-3.0, 7.5, -5.0), at: (1.0, 1.4, 2.6), fov: 48.0, pose: {"turret": -60.0, "gun": 18.0, "roof_gun_mount": -30.0, "roof_gun": 30.0}),
     ],
 )

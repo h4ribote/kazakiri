@@ -35,6 +35,9 @@ pub struct View {
     /// Shows hinges at the end of their range.
     #[serde(default)]
     pub posed: bool,
+    /// Turns single hinges, given by node name, to angles in degrees; it takes precedence over `posed`.
+    #[serde(default)]
+    pub pose: BTreeMap<String, f32>,
 }
 
 #[derive(Deserialize, Clone, Copy, PartialEq)]

@@ -1,0 +1,6 @@
+# The origin is the center of the fenced area on the ground and the gate faces forward.
+file = "radio_mast.glb"
+
+[mounts]
+antenna = { at = [-3.4, 42.6, 0.0] }
+dish = { at = [-2.56, 28.1, -1.87] }

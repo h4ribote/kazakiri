@@ -30,6 +30,13 @@ pub struct Hinge {
     pub range: (f32, f32),
 }
 
+impl Hinge {
+    /// Limit of the range that lies farther from the rest position.
+    pub fn end(&self) -> f32 {
+        if self.range.1.abs() >= self.range.0.abs() { self.range.1 } else { self.range.0 }
+    }
+}
+
 /// All coordinates are model space in the rest pose, including those of children.
 #[derive(Clone, Default)]
 pub struct Node {
@@ -292,16 +299,15 @@ impl Node {
         self.walk_mut(&mut |n| n.name.push_str(s));
     }
 
-    /// Triangles with every hinge turned to the given fraction of its larger limit.
-    pub fn posed(&self, amount: f32, parent: Mat4, out: &mut Vec<Tri>) {
+    /// Triangles with every hinge turned by the angle in degrees that is given for its name.
+    pub fn posed(&self, angle: &dyn Fn(&str, &Hinge) -> f32, parent: Mat4, out: &mut Vec<Tri>) {
         let mut m = parent;
         if let Some(h) = &self.hinge {
-            let angle = if h.range.1.abs() >= h.range.0.abs() { h.range.1 } else { h.range.0 };
-            let q = Quat::from_axis_angle(h.axis, (angle * amount).to_radians());
+            let q = Quat::from_axis_angle(h.axis, angle(&self.name, h).to_radians());
             m = m * Mat4::from_translation(h.at) * Mat4::from_quat(q) * Mat4::from_translation(-h.at);
         }
         out.extend(self.tris.iter().map(|t| Tri { p: t.p.map(|p| m.transform_point3(p)), n: t.n.map(|n| m.transform_vector3(n)), c: t.c }));
-        self.children.iter().for_each(|c| c.posed(amount, m, out));
+        self.children.iter().for_each(|c| c.posed(angle, m, out));
     }
 
     /// Edges that are not matched by an opposite edge.

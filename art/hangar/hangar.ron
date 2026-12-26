@@ -1,0 +1,180 @@
+// Aircraft hangar of the 1960s with an arched sheet metal roof, six sliding door leaves of which some stand open, and a two storey workshop along its left side.
+// The origin is the center of the footprint on the ground and the doors face -Z; the hall is centered on x = 4.
+(
+    name: "hangar",
+    palette: {
+        "wall": (158, 163, 148), "wall_low": (122, 126, 114), "roof": (104, 112, 102), "seam": (84, 91, 83), "worn": (124, 128, 112), "rust": (118, 90, 68), "door": (112, 124, 116), "door_rib": (92, 102, 96),
+        "trim": (84, 88, 84), "concrete": (150, 148, 140), "floor": (116, 116, 110), "inside": (134, 138, 128), "beam": (96, 102, 96), "glass": (44, 62, 72), "skylight": (150, 164, 160),
+        "brick": (142, 118, 98), "tar": (74, 76, 76), "steel": (112, 116, 118), "dark": (34, 36, 38), "white": (222, 222, 214), "yellow": (206, 168, 52), "red": (168, 44, 36), "lamp": (246, 240, 210), "tool": (52, 78, 104), "wood": (134, 104, 66),
+    },
+    prefabs: {
+        // Door leaf that faces -Z, with its lower edge at y = 0.
+        "leaf": [
+            Block(name: "panel", color: "door", at: (0.0, 4.62, 0.0), size: (5.9, 9.2, 0.14)),
+            Block(name: "rib", color: "door_rib", at: (0.0, 0.4, -0.1), size: (5.9, 0.4, 0.1)),
+            Block(name: "rib", color: "door_rib", at: (0.0, 4.4, -0.1), size: (5.9, 0.24, 0.1)),
+            Block(name: "rib", color: "door_rib", at: (0.0, 8.9, -0.1), size: (5.9, 0.3, 0.1)),
+            Block(name: "stile", color: "door_rib", mirror: true, at: (2.85, 4.62, -0.1), size: (0.2, 8.4, 0.1)),
+            Block(name: "panes", color: "glass", at: (0.0, 6.7, -0.08), size: (4.8, 1.1, 0.04)),
+            Block(name: "bar", color: "door_rib", mirror: true, at: (0.8, 6.7, -0.1), size: (0.12, 1.1, 0.06)),
+        ],
+        // Wall fittings face -X with the wall at x = 0.
+        "window": [
+            Block(name: "frame", color: "white", at: (-0.02, 0.0, 0.0), size: (0.1, 1.5, 2.3)),
+            Block(name: "pane", color: "glass", at: (-0.06, 0.02, 0.0), size: (0.08, 1.3, 2.1)),
+        ],
+        "side_door": [
+            Block(name: "frame", color: "trim", at: (-0.03, 1.12, 0.0), size: (0.12, 2.24, 1.24)),
+            Block(name: "leaf", color: "door", at: (-0.08, 1.08, 0.0), size: (0.1, 2.08, 1.0)),
+            Block(name: "step", color: "concrete", at: (-0.5, 0.0, 0.0), size: (1.0, 0.24, 1.6)),
+        ],
+        "lamp": [
+            Tube(name: "arm", color: "trim", sides: 4, from: (0.1, 0.0, 0.0), to: (-0.7, 0.25, 0.0), r: (0.04, 0.04)),
+            Tube(name: "shade", color: "trim", ends: "lamp", sides: 6, from: (-0.7, 0.32, 0.0), to: (-0.7, 0.08, 0.0), r: (0.08, 0.26)),
+        ],
+        "drum": [Tube(name: "drum", color: "tool", sides: 8, from: (0.0, 0.0, 0.0), to: (0.0, 0.9, 0.0), r: (0.3, 0.3))],
+    },
+    parts: [
+        // The skin of the hall runs from the rear wall over the front wall and through the doorway into the interior.
+        Loft(name: "hall", color: "wall", back: "inside", sections: [
+            (z: 30.0, pts: [(-16.0, -0.4), (24.0, -0.4), (24.0, 9.4), (21.0, 11.2), (15.5, 12.8), (8.0, 13.8), (0.0, 13.8), (-7.5, 12.8), (-13.0, 11.2), (-16.0, 9.4)]),
+            (z: -29.2, pts: [(-16.0, -0.4), (24.0, -0.4), (24.0, 9.4), (21.0, 11.2), (15.5, 12.8), (8.0, 13.8), (0.0, 13.8), (-7.5, 12.8), (-13.0, 11.2), (-16.0, 9.4)]),
+            (z: -29.2, color: "trim", pts: [(-13.4, 0.06), (21.4, 0.06), (21.4, 9.0), (19.0, 9.1), (15.5, 9.1), (8.0, 9.1), (0.0, 9.1), (-7.5, 9.1), (-11.0, 9.1), (-13.4, 9.0)]),
+            (z: -28.6, color: "inside", pts: [(-13.4, 0.06), (21.4, 0.06), (21.4, 9.0), (19.0, 9.1), (15.5, 9.1), (8.0, 9.1), (0.0, 9.1), (-7.5, 9.1), (-11.0, 9.1), (-13.4, 9.0)]),
+            (z: -28.6, color: "inside", pts: [(-15.6, 0.03), (23.6, 0.03), (23.6, 9.2), (20.8, 10.9), (15.3, 12.4), (7.9, 13.4), (0.1, 13.4), (-7.3, 12.4), (-12.8, 10.9), (-15.6, 9.2)]),
+            (z: 29.5, color: "inside", pts: [(-15.6, 0.03), (23.6, 0.03), (23.6, 9.2), (20.8, 10.9), (15.3, 12.4), (7.9, 13.4), (0.1, 13.4), (-7.3, 12.4), (-12.8, 10.9), (-15.6, 9.2)]),
+        ]),
+        Block(name: "gutter", color: "trim", at: (24.05, 9.42, 0.4), size: (0.4, 0.34, 59.4)),
+        Block(name: "gutter", color: "trim", at: (-16.05, 9.42, 0.4), size: (0.4, 0.34, 59.4)),
+        Group(name: "ventilator", repeat: (4, (0.0, 0.0, 14.0)), parts: [
+            Block(name: "throat", color: "trim", at: (4.0, 14.1, -21.0), size: (1.3, 0.8, 5.0)),
+            Block(name: "hood", color: "roof", at: (4.0, 14.7, -21.0), size: (2.4, 0.6, 5.8), top: (0.25, 0.92)),
+        ]),
+        Group(name: "pilaster", repeat: (11, (0.0, 0.0, 5.86)), parts: [Block(name: "web", color: "wall_low", at: (24.1, 4.4, -29.0), size: (0.4, 9.7, 0.4))]),
+        Group(name: "clerestory", repeat: (10, (0.0, 0.0, 5.86)), parts: [Block(name: "panes", color: "glass", at: (24.02, 7.6, -26.07), size: (0.1, 1.5, 4.4))]),
+        Group(name: "downpipe", repeat: (3, (0.0, 0.0, 23.44)), parts: [Tube(name: "pipe", color: "steel", sides: 5, from: (24.36, -0.1, -22.6), to: (24.2, 9.4, -22.6), r: (0.09, 0.09))]),
+
+        // Doors with their gantry and the rails in the ground.
+        Block(name: "gantry", color: "beam", at: (4.0, 9.5, -29.72), size: (37.6, 0.7, 1.1)),
+        Block(name: "gantry_roof", color: "roof", at: (4.0, 9.92, -29.7), size: (37.9, 0.16, 1.3), top: (1.0, 0.8), shift: 0.12),
+        Group(name: "floor_rail", repeat: (3, (0.0, 0.0, -0.32)), parts: [Block(name: "bar", color: "steel", at: (4.0, 0.0, -29.38), size: (37.0, 0.08, 0.08))]),
+        Group(name: "leaf_a", use: "leaf", offset: (-10.75, 0.0, -29.36)),
+        Group(name: "leaf_b", use: "leaf", offset: (-4.85, 0.0, -29.36)),
+        Group(name: "leaf_c", use: "leaf", offset: (-5.5, 0.0, -29.68)),
+        Group(name: "leaf_d", use: "leaf", offset: (18.75, 0.0, -29.36)),
+        Group(name: "leaf_e", use: "leaf", offset: (18.2, 0.0, -29.68)),
+        Group(name: "leaf_f", use: "leaf", offset: (17.5, 0.0, -30.0)),
+        Group(name: "gable_lamp", rot: (0.0, -90.0, 0.0), offset: (-5.0, 10.8, -29.2), repeat: (2, (18.0, 0.0, 0.0)), use: "lamp"),
+        Block(name: "bollard", color: "yellow", at: (-14.6, 0.45, -30.0), size: (0.35, 1.0, 0.35)),
+        Block(name: "bollard", color: "yellow", at: (22.6, 0.45, -30.0), size: (0.35, 1.0, 0.35)),
+
+        // Interior, as far as it shows through the open doors.
+        Group(name: "truss", repeat: (4, (0.0, 0.0, 14.0)), parts: [
+            Block(name: "tie", color: "beam", at: (4.0, 9.9, -22.0), size: (37.0, 0.3, 0.25)),
+            Block(name: "post", color: "beam", at: (4.0, 11.7, -22.0), size: (0.25, 3.5, 0.2)),
+            Tube(name: "strut_l", color: "beam", sides: 4, from: (4.0, 10.0, -22.0), to: (-7.0, 12.5, -22.0), r: (0.12, 0.12)),
+            Tube(name: "strut_r", color: "beam", sides: 4, from: (4.0, 10.0, -22.0), to: (15.0, 12.5, -22.0), r: (0.12, 0.12)),
+            Block(name: "light", color: "lamp", at: (-3.0, 9.7, -22.0), size: (2.4, 0.14, 0.4)),
+            Block(name: "light", color: "lamp", at: (11.0, 9.7, -22.0), size: (2.4, 0.14, 0.4)),
+        ]),
+        Group(name: "stores", parts: [
+            Block(name: "bench", color: "wood", at: (22.4, 0.5, -20.0), size: (1.6, 0.9, 5.0)),
+            Block(name: "cabinet", color: "red", at: (22.8, 1.0, -14.0), size: (1.0, 1.9, 2.4)),
+            Block(name: "cabinet", color: "tool", at: (22.8, 1.0, -11.2), size: (1.0, 1.9, 2.4)),
+            Block(name: "crate", color: "wood", at: (-13.5, 0.8, -8.0), size: (2.4, 1.5, 3.0)),
+            Block(name: "crate", color: "wood", at: (-13.7, 2.0, -8.2), size: (1.8, 1.0, 1.8)),
+            Group(use: "drum", offset: (21.0, 0.04, -7.0), repeat: (3, (0.75, 0.0, 0.0))),
+        ]),
+        Group(name: "stand", offset: (9.0, 0.04, -4.0), parts: [
+            Block(name: "deck", color: "yellow", at: (0.0, 2.4, 0.0), size: (2.2, 0.14, 3.0)),
+            Tube(name: "leg", color: "yellow", mirror: true, sides: 4, from: (1.0, 0.0, -1.4), to: (1.0, 2.4, -1.4), r: (0.07, 0.07)),
+            Tube(name: "leg", color: "yellow", mirror: true, sides: 4, from: (1.0, 0.0, 1.4), to: (1.0, 2.4, 1.4), r: (0.07, 0.07)),
+            Rail(name: "guard", color: "yellow", path: [(-1.05, 2.4, -1.4), (-1.05, 2.4, 1.4), (1.05, 2.4, 1.4), (1.05, 2.4, -1.4)], spacing: 1.5),
+        ]),
+
+        // Workshop along the left side.
+        Extrude(name: "annex", color: "brick", ends: "tar", axis: Y, from: -0.4, to: 6.4, outline: [(-23.9, -19.0), (-15.9, -19.0), (-15.9, 27.0), (-23.9, 27.0)]),
+        Block(name: "coping", color: "concrete", at: (-23.8, 6.5, 4.0), size: (0.4, 0.5, 46.3)),
+        Block(name: "coping", color: "concrete", at: (-19.9, 6.5, -18.95), size: (7.9, 0.5, 0.4)),
+        Block(name: "coping", color: "concrete", at: (-19.9, 6.5, 26.95), size: (7.9, 0.5, 0.4)),
+        Block(name: "band", color: "concrete", at: (-23.92, 3.3, 4.0), size: (0.16, 0.28, 46.1)),
+        Group(name: "window_low", use: "window", offset: (-23.9, 1.85, -16.6), repeat: (4, (0.0, 0.0, 4.2))),
+        Group(name: "window_low_aft", use: "window", offset: (-23.9, 1.85, 8.6), repeat: (5, (0.0, 0.0, 4.2))),
+        Group(name: "window_high", use: "window", offset: (-23.9, 4.9, -16.6), repeat: (8, (0.0, 0.0, 6.0))),
+        Group(name: "window_front", use: "window", rot: (0.0, -90.0, 0.0), offset: (-22.0, 4.9, -19.0), repeat: (2, (3.6, 0.0, 0.0))),
+        Group(name: "door_side", use: "side_door", offset: (-23.9, 0.0, 1.0)),
+        Group(name: "door_front", use: "side_door", rot: (0.0, -90.0, 0.0), offset: (-18.4, 0.0, -19.0)),
+        Block(name: "canopy", color: "concrete", at: (-24.5, 2.7, 1.0), size: (1.4, 0.16, 2.6)),
+        Block(name: "canopy", color: "concrete", at: (-18.4, 2.7, -19.6), size: (2.6, 0.16, 1.4)),
+        Group(name: "annex_lamp", use: "lamp", offset: (-23.9, 3.5, 5.2)),
+        Group(name: "roller_door", offset: (-23.9, 0.0, 4.9), parts: [
+            Block(name: "frame", color: "trim", at: (-0.02, 1.4, 0.0), size: (0.12, 2.9, 3.6)),
+            Block(name: "slats", color: "steel", at: (-0.06, 1.35, 0.0), size: (0.12, 2.7, 3.2)),
+        ]),
+        Group(name: "cooler", offset: (-20.4, 6.4, -8.0), repeat: (2, (0.0, 0.0, 16.0)), parts: [
+            Block(name: "box", color: "steel", at: (0.0, 0.75, 0.0), size: (2.2, 1.4, 2.8)),
+            Tube(name: "fan", color: "dark", sides: 8, from: (0.0, 1.4, 0.0), to: (0.0, 1.6, 0.0), r: (0.8, 0.8)),
+            Block(name: "duct", color: "steel", at: (2.0, 0.4, 0.0), size: (2.6, 0.7, 0.8)),
+        ]),
+        Tube(name: "chimney", color: "steel", sides: 8, from: (-17.2, 6.3, 19.0), to: (-17.2, 11.6, 19.0), r: (0.36, 0.36)),
+        Tube(name: "chimney_cap", color: "dark", sides: 8, from: (-17.2, 11.5, 19.0), to: (-17.2, 12.0, 19.0), r: (0.56, 0.2)),
+        Rail(name: "roof_ladder", color: "steel", path: [(-20.3, 0.3, 27.12), (-20.3, 7.4, 27.12)], up: (0.5, 0.0, 0.0), rails: [0.0, 1.0], spacing: 1.0, r: (0.03, 0.04)),
+        Group(name: "fire_point", parts: [
+            Block(name: "board", color: "red", at: (-16.05, 1.6, -24.0), size: (0.14, 1.5, 1.4)),
+            Block(name: "bin", color: "red", at: (-16.4, 0.35, -24.0), size: (0.9, 0.8, 1.2)),
+        ]),
+
+        // Rear wall.
+        Group(name: "rear_louver", repeat: (2, (14.0, 0.0, 0.0)), parts: [
+            Block(name: "frame", color: "trim", at: (-3.0, 7.4, 30.02), size: (4.6, 2.4, 0.16)),
+            Rail(name: "slats", color: "wall_low", path: [(-5.1, 6.5, 30.12), (-0.9, 6.5, 30.12)], up: (0.0, 1.8, 0.0), rails: [0.0, 0.33, 0.67, 1.0], spacing: 0.0, r: (0.1, 0.12), sides: 4),
+        ]),
+        Group(name: "door_rear", use: "side_door", rot: (0.0, 90.0, 0.0), offset: (4.0, 0.0, 30.0)),
+        Block(name: "switchgear", color: "door_rib", at: (15.0, 1.0, 30.4), size: (2.6, 2.4, 1.0)),
+    ],
+    paints: [
+        (color: "roof", axis: Y, facing: 1.0, on: ["hall"], depth: (9.3, 15.0), outline: [(-20.0, -31.0), (26.0, -31.0), (26.0, 31.0), (-20.0, 31.0)]),
+        (color: "floor", axis: Y, facing: 1.0, on: ["hall"], depth: (0.0, 0.2), outline: [(-20.0, -31.0), (26.0, -31.0), (26.0, 31.0), (-20.0, 31.0)]),
+        // Stained foot of the walls.
+        (color: "wall_low", axis: Y, on: ["hall"], over: ["wall"], depth: (-1.0, 1.1), outline: [(-20.0, -31.0), (26.0, -31.0), (26.0, 31.0), (-20.0, 31.0)]),
+        // Skylights, repaired and bleached sheets, and the seams between the sheets.
+        (color: "skylight", axis: Y, facing: 1.0, on: ["hall"], over: ["roof"], outline: [(9.0, -24.0), (14.5, -24.0), (14.5, -22.0), (9.0, -22.0)]),
+        (color: "skylight", axis: Y, facing: 1.0, on: ["hall"], over: ["roof"], outline: [(9.0, -9.0), (14.5, -9.0), (14.5, -7.0), (9.0, -7.0)]),
+        (color: "skylight", axis: Y, facing: 1.0, on: ["hall"], over: ["roof"], outline: [(9.0, 6.0), (14.5, 6.0), (14.5, 8.0), (9.0, 8.0)]),
+        (color: "skylight", axis: Y, facing: 1.0, on: ["hall"], over: ["roof"], outline: [(9.0, 21.0), (14.5, 21.0), (14.5, 23.0), (9.0, 23.0)]),
+        (color: "skylight", axis: Y, facing: 1.0, on: ["hall"], over: ["roof"], outline: [(-6.5, -24.0), (-1.0, -24.0), (-1.0, -22.0), (-6.5, -22.0)]),
+        (color: "skylight", axis: Y, facing: 1.0, on: ["hall"], over: ["roof"], outline: [(-6.5, -9.0), (-1.0, -9.0), (-1.0, -7.0), (-6.5, -7.0)]),
+        (color: "skylight", axis: Y, facing: 1.0, on: ["hall"], over: ["roof"], outline: [(-6.5, 6.0), (-1.0, 6.0), (-1.0, 8.0), (-6.5, 8.0)]),
+        (color: "skylight", axis: Y, facing: 1.0, on: ["hall"], over: ["roof"], outline: [(-6.5, 21.0), (-1.0, 21.0), (-1.0, 23.0), (-6.5, 23.0)]),
+        (color: "worn", axis: Y, facing: 1.0, on: ["hall"], over: ["roof"], outline: [(15.5, -18.0), (24.5, -18.0), (24.5, -12.0), (15.5, -12.0)]),
+        (color: "worn", axis: Y, facing: 1.0, on: ["hall"], over: ["roof"], outline: [(-13.0, 9.0), (-7.5, 9.0), (-7.5, 18.0), (-13.0, 18.0)]),
+        (color: "worn", axis: Y, facing: 1.0, on: ["hall"], over: ["roof"], outline: [(8.0, 12.0), (15.5, 12.0), (15.5, 15.0), (8.0, 15.0)]),
+        (color: "rust", axis: Y, facing: 1.0, on: ["hall"], over: ["roof"], outline: [(21.2, 2.0), (24.5, 1.5), (24.5, 2.8)]),
+        (color: "rust", axis: Y, facing: 1.0, on: ["hall"], over: ["roof"], outline: [(-13.4, -5.0), (-16.5, -5.7), (-16.5, -4.6)]),
+        (color: "seam", axis: Y, facing: 1.0, on: ["hall"], over: ["roof", "worn"], line: [(-17.0, -18.0), (25.0, -18.0)], width: 0.16),
+        (color: "seam", axis: Y, facing: 1.0, on: ["hall"], over: ["roof", "worn"], line: [(-17.0, -3.0), (25.0, -3.0)], width: 0.16),
+        (color: "seam", axis: Y, facing: 1.0, on: ["hall"], over: ["roof", "worn"], line: [(-17.0, 12.0), (25.0, 12.0)], width: 0.16),
+        // Rust that runs down the walls.
+        (color: "rust", axis: X, facing: 1.0, on: ["hall"], over: ["wall"], depth: (23.0, 25.0), outline: [(-8.6, 9.3), (-7.7, 9.3), (-8.0, 5.6)]),
+        (color: "rust", axis: X, facing: 1.0, on: ["hall"], over: ["wall"], depth: (23.0, 25.0), outline: [(14.5, 9.3), (15.9, 9.3), (15.0, 4.4)]),
+        (color: "rust", axis: Z, facing: -1.0, on: ["hall"], over: ["wall"], depth: (-30.0, -29.0), outline: [(22.5, 9.2), (23.0, 9.2), (22.8, 4.8)]),
+        (color: "rust", axis: Z, facing: -1.0, on: ["leaf"], over: ["door"], outline: [(-11.9, 4.2), (-11.5, 4.2), (-11.75, 1.6)]),
+        (color: "rust", axis: Z, facing: -1.0, on: ["leaf"], over: ["door"], outline: [(-4.2, 6.1), (-3.8, 6.1), (-3.95, 4.6)]),
+        (color: "worn", axis: Z, facing: -1.0, on: ["leaf"], over: ["door"], outline: [(16.8, 0.6), (20.3, 0.6), (20.3, 2.3), (16.8, 2.3)]),
+        // Building number on the front and the rear gable.
+        (color: "white", axis: Z, facing: -1.0, on: ["hall"], depth: (-30.0, -29.0), text: (s: "H3", at: (5.7, 10.7), size: 2.0, flip: true), width: 0.34),
+        (color: "white", axis: Z, facing: 1.0, on: ["hall"], depth: (29.8, 31.0), text: (s: "H3", at: (2.3, 10.2), size: 2.0), width: 0.34),
+        // Guide line for aircraft.
+        (color: "yellow", axis: Y, facing: 1.0, on: ["hall"], depth: (0.0, 0.2), outline: [(5.9, -29.3), (6.15, -29.3), (6.15, 26.0), (5.9, 26.0)]),
+    ],
+    views: [
+        (name: "front", eye: (-22.0, 9.0, -72.0), at: (1.0, 6.0, -20.0), fov: 40.0),
+        (name: "doors", eye: (18.0, 3.0, -52.0), at: (5.0, 5.0, -26.0), fov: 46.0),
+        (name: "inside", eye: (6.0, 2.2, -31.0), at: (6.5, 4.0, 0.0), fov: 66.0),
+        (name: "annex", eye: (-52.0, 12.0, -34.0), at: (-22.0, 4.0, 0.0), fov: 40.0),
+        (name: "rear", eye: (42.0, 16.0, 68.0), at: (4.0, 6.0, 20.0), fov: 40.0),
+        (name: "right", eye: (78.0, 7.0, -10.0), at: (20.0, 6.0, 0.0), fov: 42.0),
+        (name: "roof", eye: (50.0, 56.0, -46.0), at: (0.0, 8.0, 0.0), fov: 44.0),
+        (name: "pilot", eye: (4.0, 3.0, -160.0), at: (0.0, 7.0, 0.0), fov: 24.0),
+    ],
+)
