@@ -2,9 +2,13 @@
 
 use crate::place::{Origin, Screen, Stage, Viewpoint};
 use crate::session::{Session, Tick};
+use bevy::core_pipeline::core_3d::CORE_3D_DEPTH_FORMAT;
 use bevy::core_pipeline::tonemapping::{DebandDither, Tonemapping};
 use bevy::prelude::*;
+use bevy::render::render_resource::{TextureFormat, WgpuFeatures};
+use bevy::render::renderer::{RenderAdapter, RenderDevice};
 use kazakiri_data::unit::Motion;
+use kazakiri_data::unit::motion::Aircraft;
 use kazakiri_sim::flight::facing;
 use kazakiri_sim::glam::{DQuat, DVec3};
 use kazakiri_sim::{Kind, Unit, UnitId};
@@ -66,7 +70,7 @@ impl View {
     /// Position of the pilot's eye relative to the center, while the camera sits there.
     pub fn seat(&self, session: &Session) -> Option<DVec3> {
         let unit = session.player().filter(|u| self.cockpit && self.subject == Subject::Player && u.alive())?;
-        Some(unit.kind.model.as_ref()?.mounts.get("eye")?.at - unit.kind.center)
+        Some(eye(&unit.kind) - unit.kind.center)
     }
 
     /// Turns the outside camera toward the attitude of the unit, or toward the horizon around a wreck.
@@ -92,6 +96,24 @@ fn level(attitude: DQuat) -> DQuat {
     facing((attitude * DVec3::NEG_Z).with_y(0.0).normalize_or(DVec3::NEG_Z))
 }
 
+/// Position of the pilot's eye in the coordinates of the model. Without the mount `eye` it is estimated from the dimensions.
+fn eye(kind: &Kind) -> DVec3 {
+    if let Some(mount) = kind.model.as_ref().and_then(|m| m.mounts.get("eye")) {
+        return mount.at;
+    }
+    match &kind.def.motion {
+        Motion::Aircraft(a) => canopy(a),
+        _ => kind.center + DVec3::Y * kind.hull.high.y,
+    }
+}
+
+/// Usual place of the seat, below the highest point of the front half.
+fn canopy(a: &Aircraft) -> DVec3 {
+    let nose = a.hull.iter().map(|p| p.z).fold(f64::INFINITY, f64::min);
+    let top = a.hull.iter().filter(|p| p.z <= nose + *a.length / 2.0).map(|p| p.y).fold(a.center.y, f64::max);
+    DVec3::new(0.0, (top - 0.5).max(a.center.y), nose + *a.length * 0.28)
+}
+
 /// Rough length of a unit in metres.
 pub fn extent(kind: &Kind) -> f64 {
     match &kind.def.motion {
@@ -102,11 +124,25 @@ pub fn extent(kind: &Kind) -> f64 {
     }
 }
 
+/// Wanted number of samples per pixel.
+#[derive(Resource)]
+pub struct Samples(pub u32);
+
+/// Gives the camera the wanted number of samples. Every graphics processor has 1 and 4, but not all have 2.
+fn smooth(samples: Option<Res<Samples>>, adapter: Option<Res<RenderAdapter>>, device: Option<Res<RenderDevice>>, mut cameras: Query<&mut Msaa, With<Camera3d>>) {
+    let wanted = samples.map_or(4, |s| s.0);
+    let has = |format| adapter.as_ref().is_some_and(|a| a.get_texture_format_features(format).flags.sample_count_supported(wanted));
+    let special = device.is_some_and(|d| d.features().contains(WgpuFeatures::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES));
+    let usable = wanted == 1 || (special && has(TextureFormat::Rgba8UnormSrgb) && has(CORE_3D_DEPTH_FORMAT));
+    cameras.iter_mut().for_each(|mut m| *m = Msaa::from_samples(if usable { wanted } else { 4 }));
+}
+
 pub struct ViewPlugin;
 
 impl Plugin for ViewPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<View>()
+            .add_systems(PostStartup, smooth)
             .add_systems(OnEnter(Screen::Mission), reset.after(crate::session::begin))
             .add_systems(Tick, |session: Res<Session>, mut view: ResMut<View>| view.trail(&session))
             .add_systems(Update, show.in_set(Stage::View));
@@ -159,6 +195,8 @@ mod tests {
     use super::*;
     use crate::place::{Anchor, place_anchors};
     use crate::session::tests::flight;
+    use kazakiri_data::Library;
+    use kazakiri_sim::Kinds;
 
     #[test]
     fn world_holds_still_when_the_origin_moves() {
@@ -192,6 +230,15 @@ mod tests {
         session.advance(0.1);
         view.trail(&session);
         assert!(view.seat(&session).is_none() && view.last.0 == DVec3::new(1.0, 2.0, 3.0));
+    }
+
+    #[test]
+    fn aircraft_without_an_eye_have_a_seat_below_their_canopy() {
+        let library = Library::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")).unwrap();
+        let kinds = Kinds::new(&library).unwrap();
+        let kind = kinds.get(&"std:interceptor".into()).unwrap();
+        let guess = canopy(&kind.aircraft.as_ref().unwrap().spec);
+        assert!(guess.distance(eye(kind)) < 0.5, "{guess} instead of {}", eye(kind));
     }
 
     #[test]

@@ -2,7 +2,7 @@
 
 use super::combat::paint;
 use super::{AMBER, BLUE, DIM, Frame, GREEN, RED};
-use crate::canvas::{Align, Canvas, turned};
+use crate::canvas::{Align, Canvas, LINE, turned};
 use crate::combat::{known, target};
 use crate::session::Session;
 use crate::words::degrees;
@@ -18,10 +18,33 @@ const RANGES: [f64; 5] = [10_000.0, 20_000.0, 40_000.0, 80_000.0, 160_000.0];
 
 /// Coastlines of the map as pairs of points in world coordinates.
 #[derive(Resource, Default)]
-pub struct Coast(Vec<[DVec2; 2]>);
+pub struct Coast {
+    all: Vec<[DVec2; 2]>,
+    /// Those near the place of the last search, which is kept with its radius.
+    near: Vec<[DVec2; 2]>,
+    around: (DVec2, f64),
+}
+
+impl Coast {
+    fn new(all: Vec<[DVec2; 2]>) -> Coast {
+        Coast { all, ..Default::default() }
+    }
+
+    /// Lines of which a part can lie within a range. They are searched again only after some movement.
+    fn within(&mut self, place: DVec2, range: f64) -> &[[DVec2; 2]] {
+        let (middle, radius) = self.around;
+        let spare = radius - range;
+        if middle.distance(place) > spare || spare > range {
+            self.around = (place, range * 1.3);
+            let far = |p: DVec2| p.distance(place) > range * 1.3;
+            self.near = self.all.iter().filter(|[a, b]| !far(*a) || !far(*b)).copied().collect();
+        }
+        &self.near
+    }
+}
 
 pub fn survey(session: Res<Session>, mut coast: ResMut<Coast>) {
-    coast.0 = coastline(&session.world.terrain, 180);
+    *coast = Coast::new(coastline(&session.world.terrain, 180));
 }
 
 /// Border between land and sea on a square grid with the given number of cells per side.
@@ -69,9 +92,13 @@ fn clip(a: Vec2, b: Vec2) -> Option<(Vec2, Vec2)> {
     (from < to).then(|| (a + d * from, a + d * to))
 }
 
-pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &Coast) {
+/// Room for the names of radars between the ring and the edges of the canvas.
+const BORDER: Vec2 = Vec2::new(98.0, 46.0);
+
+pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
     let radius = if frame.show.large_map { canvas.size.y * 0.26 } else { 104.0 };
-    let middle = canvas.size - Vec2::splat(radius + 46.0);
+    let middle = canvas.size - radius - BORDER;
+    canvas.reserve(middle - radius - 10.0, middle + radius + 10.0);
     let now = frame.session.time();
     let heading = degrees(frame.unit.forward());
     let own = frame.position;
@@ -84,11 +111,8 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &Coast) {
 
     canvas.disc(middle, radius, Color::srgba(0.01, 0.06, 0.07, 0.62));
     let origin = DVec2::new(own.x, own.z);
-    for [a, b] in &coast.0 {
-        if (a.distance(origin) - range) > 1000.0 {
-            continue;
-        }
-        let [a, b] = [a, b].map(|p| at(DVec3::new(p.x, 0.0, p.y)));
+    for line in coast.within(origin, range) {
+        let [a, b] = line.map(|p| at(DVec3::new(p.x, 0.0, p.y)));
         if let Some((a, b)) = clip(a, b) {
             canvas.line(middle + a * radius, middle + b * radius, 1.0, Color::srgba(0.62, 0.74, 0.58, 0.75));
         }
@@ -98,7 +122,9 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &Coast) {
     let north = turned(-heading.to_radians() as f32);
     canvas.line(middle + north * (radius - 8.0), middle + north * radius, 2.0, GREEN);
     canvas.text(middle + north * (radius - 18.0) - Vec2::Y * 8.0, Align::Center, 13.0, GREEN, frame.words.north);
-    canvas.text(middle + Vec2::new(-radius * 0.72, radius * 0.78), Align::Right, 13.0, DIM, format!("{:.0} km", range / 1000.0));
+    // The range stands at the lower end, or at the upper one while north is there.
+    let place = if north.y > 0.75 { 7.0 - radius } else { radius - 23.0 };
+    canvas.text(middle + Vec2::Y * place, Align::Center, 13.0, DIM, format!("{:.0} km", range / 1000.0));
 
     if let Some(goal) = &frame.goal {
         diamond(canvas, middle + at(goal.at).clamp_length_max(1.0) * radius, 6.0, AMBER);
@@ -165,6 +191,21 @@ fn bearings(threats: &[Threat], heading: f64) -> Vec<(RadarRole, f64)> {
     found
 }
 
+/// Size of the names of radars.
+const NAME: f32 = 12.0;
+
+/// Place of a name outside of the ring, which grows away from it.
+fn outward(middle: Vec2, distance: f32, out: Vec2) -> (Vec2, Align) {
+    let align = match out.x {
+        x if x > 0.35 => Align::Left,
+        x if x < -0.35 => Align::Right,
+        _ => Align::Center,
+    };
+    // At the sides the name begins close to the ring, and above and below it half its height is in the way.
+    let gap = if align == Align::Center { distance } else { distance - 10.0 * out.x.abs() };
+    (middle + out * gap - Vec2::Y * NAME * LINE / 2.0, align)
+}
+
 fn ring(canvas: &mut Canvas, frame: &Frame, middle: Vec2, radius: f32, heading: f64) {
     let r = radius + 7.0;
     let marks = bearings(&frame.session.world.threats(frame.unit.id), heading);
@@ -175,7 +216,8 @@ fn ring(canvas: &mut Canvas, frame: &Frame, middle: Vec2, radius: f32, heading: 
         let named = !marks[i + 1..].iter().any(|(_, other)| apart(*other, degrees) < 28.0);
         let label = |canvas: &mut Canvas, distance: f32, color: Color| {
             if named {
-                canvas.text(middle + out * distance - Vec2::Y * 7.0, Align::Center, 12.0, color, frame.words.radar(role));
+                let (at, align) = outward(middle, distance, out);
+                canvas.text(at, align, NAME, color, frame.words.radar(role));
             }
         };
         match role {
@@ -235,6 +277,38 @@ mod tests {
         let near = coast.iter().filter(|[a, _]| (0..8).any(|i| (terrain.ground(a.x, a.y) > 0.0) != (terrain.ground(a.x + 300.0 * (i as f64).cos(), a.y + 300.0 * (i as f64).sin()) > 0.0))).count();
         assert!(near * 10 > coast.len() * 9, "{near} of {}", coast.len());
         assert!(coastline(&Terrain::sea(), 10).is_empty());
+    }
+
+    #[test]
+    fn nearby_coast_is_complete() {
+        let all: Vec<[DVec2; 2]> = (0..400).map(|i| DVec2::from_angle(i as f64) * i as f64 * 200.0).map(|p| [p, p + 250.0]).collect();
+        let mut coast = Coast::new(all.clone());
+        let mut searches = 0;
+        for (i, range) in (0..300).map(|i| (i, if i < 200 { 20_000.0 } else { 10_000.0 })) {
+            let place = DVec2::new(i as f64 * 100.0, 0.0);
+            let before = coast.around;
+            let near = coast.within(place, range).to_vec();
+            searches += (coast.around != before) as usize;
+            assert!(all.iter().filter(|[a, b]| a.distance(place).min(b.distance(place)) < range).all(|l| near.contains(l)), "at {place}");
+        }
+        assert!((2..15).contains(&searches), "{searches} searches");
+    }
+
+    #[test]
+    fn names_of_radars_stay_visible_outside_of_the_ring() {
+        let radius = 104.0;
+        for words in ["ja", "en"].map(crate::words::Words::of) {
+            for role in [RadarRole::Search, RadarRole::Fire, RadarRole::Seeker] {
+                for degrees in 0..360 {
+                    let (at, align) = outward(Vec2::ZERO, radius + 7.0 + 24.0, turned((degrees as f32).to_radians()));
+                    let area = crate::canvas::area(at, align, NAME, words.radar(role));
+                    let limit = radius + BORDER;
+                    assert!(area.min.cmpge(-limit).all() && area.max.cmple(limit).all(), "{} at {degrees}: {area:?}", words.radar(role));
+                    let nearest = Vec2::ZERO.clamp(area.min, area.max);
+                    assert!(nearest.length() > radius + 10.0, "{} at {degrees} covers the ring", words.radar(role));
+                }
+            }
+        }
     }
 
     #[test]

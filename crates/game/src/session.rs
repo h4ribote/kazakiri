@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use kazakiri_data::{Id, Library};
 use kazakiri_sim::glam::{DQuat, DVec3};
 use kazakiri_sim::{Command, Event, Kinds, Order, STEP, Unit, UnitId, World as Sim};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 /// Content of all packs.
@@ -13,6 +14,8 @@ use std::sync::Arc;
 pub struct Content {
     pub library: Arc<Library>,
     pub kinds: Kinds,
+    /// The folder with the packs, which is also the root of the asset server.
+    pub packs: PathBuf,
 }
 
 /// Mission that starts when the screen changes to it.

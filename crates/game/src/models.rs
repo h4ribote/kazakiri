@@ -3,7 +3,8 @@
 use crate::place::{Origin, Phase, Screen, Stage, Viewpoint};
 use crate::session::{Content, Session, begin};
 use crate::view::View;
-use bevy::asset::LoadState;
+use bevy::asset::{LoadState, RecursiveDependencyLoadState};
+use bevy::camera::primitives::Aabb;
 use bevy::camera::visibility::VisibilitySystems;
 use bevy::gltf::GltfExtras;
 use bevy::light::NotShadowCaster;
@@ -96,9 +97,17 @@ pub struct Wardrobe {
 }
 
 impl Wardrobe {
-    /// Whether every model has arrived. A file that cannot be read counts as arrived, and its units stay invisible.
+    /// Whether every model has arrived. A file that cannot be read counts as arrived, and what depends on it stays invisible.
     pub fn complete(&self, assets: &AssetServer) -> bool {
-        self.scenes.values().all(|s| assets.is_loaded_with_dependencies(s) || matches!(assets.load_state(s), LoadState::Failed(_)))
+        self.scenes.values().all(|s| matches!(assets.load_state(s), LoadState::Failed(_)) || matches!(assets.recursive_dependency_load_state(s), RecursiveDependencyLoadState::Loaded | RecursiveDependencyLoadState::Failed(_)))
+    }
+}
+
+#[cfg(test)]
+impl Wardrobe {
+    /// Whether a model of the mission has arrived with everything that it needs.
+    pub fn loaded(&self, id: &Id, assets: &AssetServer) -> bool {
+        self.scenes.get(id).is_some_and(|s| assets.is_loaded_with_dependencies(s))
     }
 }
 
@@ -121,9 +130,9 @@ impl Plugin for ModelPlugin {
 /// Path of a model file for the asset server, whose root is the folder of the packs.
 fn asset_path(content: &Content, id: &Id) -> Option<String> {
     let entry = content.library.models.get(id)?;
-    let folder = entry.folder.components().rev().take(3).collect::<Vec<_>>();
-    let folder: Vec<String> = folder.iter().rev().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
-    Some(format!("{}/{}", folder.join("/"), entry.value.file))
+    let folder = entry.folder.strip_prefix(&content.packs).ok()?;
+    let steps = folder.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).chain([entry.value.file.clone()]);
+    Some(steps.collect::<Vec<_>>().join("/"))
 }
 
 /// Ids of all units that a mission can show, including those that launchers release.
@@ -225,25 +234,31 @@ fn hinge_axis(extras: &str) -> Option<Vec3> {
     <[f32; 3]>::try_from(list).ok().map(|a| Vec3::from(a).normalize())
 }
 
+/// Radius in metres below which a part casts no shadow, because nobody would miss it.
+const SHADOWLESS: f32 = 0.8;
+
 fn find_parts(
     ready: On<WorldInstanceReady>, mut commands: Commands, bodies: Query<&ChildOf, With<Body>>, plain: Query<&Plain>, parents: Query<&ChildOf>, children: Query<&Children>, mut shown: Query<&mut Shown>,
-    nodes: Query<(&Name, &Transform, Option<&GltfExtras>)>, transforms: Query<&Transform>, mut checked: Local<BTreeSet<Id>>,
+    nodes: Query<(&Name, &Transform, Option<&GltfExtras>)>, transforms: Query<&Transform>, bounds: Query<&Aabb>, mut checked: Local<BTreeSet<Id>>,
 ) {
-    let mut hide = |model: &Model| {
+    let mut simplify = |model: &Model| {
         for entity in children.iter_descendants(ready.entity) {
             if nodes.get(entity).is_ok_and(|(name, ..)| model.hidden.iter().any(|h| h == name.as_str())) {
                 commands.entity(entity).insert(Visibility::Hidden);
             }
+            if bounds.get(entity).is_ok_and(|b| Vec3::from(b.half_extents).length() < SHADOWLESS) {
+                commands.entity(entity).insert(NotShadowCaster);
+            }
         }
     };
     if let Ok(Plain(model)) = plain.get(ready.entity) {
-        return hide(model);
+        return simplify(model);
     }
     let Ok(root) = bodies.get(ready.entity).map(|b| b.parent()) else { return };
     let Ok(mut shown) = shown.get_mut(root) else { return };
     let kind = shown.kind.clone();
     let Some(model) = &kind.model else { return };
-    hide(model);
+    simplify(model);
     shown.values = vec![Smooth::default(); model.animations.len()];
     let mut parts: HashMap<&str, Entity> = HashMap::default();
     for entity in children.iter_descendants(ready.entity) {
@@ -294,8 +309,7 @@ fn place_units(session: Res<Session>, origin: Res<Origin>, mut shown: Query<(&Sh
     for (s, mut t) in &mut shown {
         if let Some(unit) = session.world.get(s.unit) {
             let (position, attitude) = session.shown(unit);
-            t.translation = origin.local(position);
-            t.rotation = attitude.as_quat();
+            t.set_if_neq(Transform { translation: origin.local(position), rotation: attitude.as_quat(), scale: Vec3::ONE });
         }
     }
 }
@@ -318,7 +332,8 @@ fn move_parts(session: Res<Session>, view: Res<View>, mut shown: Query<&mut Show
         for joint in joints {
             if let Ok(mut t) = parts.get_mut(joint.entity) {
                 let angle: f64 = joint.animations.iter().map(|i| angles[*i]).sum();
-                t.rotation = joint.rest * Quat::from_axis_angle(joint.axis, (angle % std::f64::consts::TAU) as f32);
+                let turned = t.with_rotation(joint.rest * Quat::from_axis_angle(joint.axis, (angle % std::f64::consts::TAU) as f32));
+                t.set_if_neq(turned);
             }
         }
         for part in hidden_inside {
@@ -343,7 +358,7 @@ fn show_flames(session: Res<Session>, shown: Query<&Shown>, mut flames: Query<(&
             let wave = 1.0 + 0.07 * (session.time() * 61.0 + i as f64 * 2.0).sin() as f32;
             let length = f.size.y * strength * wave;
             // The cone points along +Y in its own space and stands with its base in the nozzle.
-            *t = f.mount * Transform { translation: Vec3::Z * length / 2.0, rotation: Quat::from_rotation_x(std::f32::consts::FRAC_PI_2), scale: Vec3::new(f.size.x, length, f.size.x) };
+            t.set_if_neq(f.mount * Transform { translation: Vec3::Z * length / 2.0, rotation: Quat::from_rotation_x(std::f32::consts::FRAC_PI_2), scale: Vec3::new(f.size.x, length, f.size.x) });
         }
     }
 }

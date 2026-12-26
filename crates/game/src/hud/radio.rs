@@ -1,7 +1,7 @@
 //! Radio messages and short notes, which fade out after enough time to read them.
 
 use super::{AMBER, GREEN, RED, WHITE};
-use crate::canvas::{Canvas, width};
+use crate::canvas::{Align, Canvas, LINE, rows, width, wrap};
 use crate::session::{Content, Session};
 use crate::words::Words;
 use bevy::prelude::{Alpha, Color, Resource, Vec2};
@@ -12,8 +12,9 @@ use kazakiri_sim::event::Status;
 const FADING: f64 = 1.5;
 /// Lines that are shown at the same time.
 const MOST_LINES: usize = 5;
-/// Size of the letters and width at which a text breaks.
+/// Size of the letters of a text and of its sender, and width at which both break.
 const SIZE: f32 = 17.0;
+const SMALL: f32 = 13.0;
 const WIDEST: f32 = 476.0;
 
 struct Line {
@@ -82,22 +83,16 @@ impl Radio {
         let mut y = 40.0;
         for line in &self.lines {
             let k = opacity(line.until, now);
-            let heading = if line.from.is_empty() { 0.0 } else { 17.0 };
-            let height = heading + SIZE * 1.2 * rows(&line.text, WIDEST / SIZE) as f32;
-            let across = width(&line.text, SIZE).max(width(&line.from, 13.0)).min(WIDEST);
+            let (from, text) = (wrap(&line.from, SMALL, WIDEST), wrap(&line.text, SIZE, WIDEST));
+            let heading = if from.is_empty() { 0.0 } else { rows(&from) * SMALL * LINE + 1.4 };
+            let height = heading + rows(&text) * SIZE * LINE;
+            let across = text.lines().map(|l| width(l, SIZE)).chain(from.lines().map(|l| width(l, SMALL))).fold(0.0, f32::max);
             canvas.plate(Vec2::new(20.0, y), Vec2::new(20.0 + across, y + height), k);
-            if heading > 0.0 {
-                canvas.paragraph(Vec2::new(20.0, y), WIDEST, 13.0, AMBER.with_alpha(k), line.from.clone());
-            }
-            canvas.paragraph(Vec2::new(20.0, y + heading), WIDEST, SIZE, line.color.with_alpha(k), line.text.clone());
+            canvas.text(Vec2::new(20.0, y), Align::Left, SMALL, AMBER.with_alpha(k), from);
+            canvas.text(Vec2::new(20.0, y + heading), Align::Left, SIZE, line.color.with_alpha(k), text);
             y += height + 14.0;
         }
     }
-}
-
-/// Number of rows that a text needs, with a width in units of the font size.
-fn rows(text: &str, widest: f32) -> usize {
-    text.lines().map(|l| (width(l, 1.0) / widest).ceil().max(1.0) as usize).sum::<usize>().max(1)
 }
 
 #[cfg(test)]
@@ -109,11 +104,6 @@ mod tests {
         assert_eq!((opacity(10.0, 2.0), opacity(10.0, 11.0)), (1.0, 0.0));
         assert!((opacity(10.0, 9.25) - 0.5).abs() < 1e-6);
         assert!(reading_time("敵の駆逐艦が北の水道に向かっている") > reading_time("Go north") + 1.0);
-    }
-
-    #[test]
-    fn long_messages_take_more_rows() {
-        assert_eq!((rows("", 24.0), rows("Turn left", 24.0), rows(&"海".repeat(30), 24.0), rows("a\nb", 24.0)), (1, 1, 2, 2));
     }
 
     #[test]

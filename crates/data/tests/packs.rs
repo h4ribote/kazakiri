@@ -150,8 +150,14 @@ impl Packs {
 
     /// A GLB file without geometry.
     fn write_glb(&self, path: &str, nodes: &[&str]) {
+        self.write_glb_with(path, nodes, &[]);
+    }
+
+    /// A GLB file without geometry that refers to pictures.
+    fn write_glb_with(&self, path: &str, nodes: &[&str], pictures: &[&str]) {
         let nodes: Vec<String> = nodes.iter().map(|n| format!("{{\"name\":\"{n}\"}}")).collect();
-        let mut json = format!("{{\"asset\":{{\"version\":\"2.0\"}},\"nodes\":[{}]}}", nodes.join(","));
+        let pictures: Vec<String> = pictures.iter().map(|p| format!("{{\"uri\":\"{p}\"}}")).collect();
+        let mut json = format!("{{\"asset\":{{\"version\":\"2.0\"}},\"nodes\":[{}],\"images\":[{}]}}", nodes.join(","), pictures.join(","));
         json += &" ".repeat(json.len().next_multiple_of(4) - json.len());
         let mut data = b"glTF".to_vec();
         for number in [2, json.len() as u32 + 20, json.len() as u32] {
@@ -795,6 +801,16 @@ fn models_name_existing_parts() {
         packs.write("a/models/box/box.glb", content);
         assert_eq!(packs.mistake(), "a/models/box/model.toml:1: file: the file \"box.glb\" has no usable parts: it is not a GLB file");
     }
+}
+
+#[test]
+fn pictures_of_models_exist() {
+    let packs = Packs::full();
+    packs.write("a/models/box/blue paint.png", "");
+    packs.write_glb_with("a/models/box/box.glb", &["lid"], &["blue%20paint.png", "data:image/png;base64,AAAA"]);
+    assert_eq!(packs.mistakes(), Vec::<String>::new());
+    packs.write_glb_with("a/models/box/box.glb", &["lid"], &["blue%20paint.png", "skin.png"]);
+    assert_parts(&packs.mistake(), &["a/models/box/model.toml:1: file: \"box.glb\" needs the file \"skin.png\", which does not exist in "]);
 }
 
 #[test]

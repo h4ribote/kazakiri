@@ -9,6 +9,7 @@ use kazakiri_sim::event::{Refusal, Status};
 pub struct Words {
     pub missions: &'static str,
     pub unplayable: &'static str,
+    pub unplayable_note: &'static str,
     pub problems: &'static str,
     pub problem_note: &'static str,
     pub problem_keys: &'static str,
@@ -19,6 +20,7 @@ pub struct Words {
     pub quit: &'static str,
     pub menu_keys: &'static str,
     pub loading: &'static str,
+    pub loading_keys: &'static str,
     pub paused: &'static str,
     pub resume: &'static str,
     pub restart: &'static str,
@@ -60,8 +62,10 @@ pub struct Words {
     pub bearing: &'static str,
     pub closure: &'static str,
     pub north: &'static str,
-    pub help: &'static str,
 
+    keys: &'static str,
+    /// How to take off, with `{speed}` in place of the speed in knots.
+    takeoff: &'static str,
     classes: [&'static str; 6],
     radars: [&'static str; 3],
     refusals: [&'static str; 7],
@@ -105,6 +109,14 @@ impl Words {
         }]
     }
 
+    /// Meaning of the keys, and the way to take off with an aircraft that lifts off at a speed in knots.
+    pub fn help(&self, takeoff: Option<f64>) -> String {
+        // The pilot only needs the speed to the nearest 5 knots.
+        let speed = takeoff.map(|knots| (knots / 5.0).round() * 5.0);
+        let way = speed.map(|s| format!("\n\n{}", self.takeoff.replace("{speed}", &format!("{s:.0}"))));
+        format!("{}{}", self.keys, way.unwrap_or_default())
+    }
+
     pub fn status(&self, status: Status) -> &'static str {
         self.statuses[match status {
             Status::Hidden => 0,
@@ -118,6 +130,7 @@ impl Words {
 const JAPANESE: Words = Words {
     missions: "ミッション",
     unplayable: "誤りがあるため開始できない",
+    unplayable_note: "このミッションには誤りがあり、開始できない。理由は「問題」に書いてある。",
     problems: "問題",
     problem_note: "パックか設定に誤りがある。関係するもの以外はそのまま遊べる。",
     problem_keys: "上下、ホイール: 動かす   Enter、Esc: 戻る",
@@ -128,6 +141,7 @@ const JAPANESE: Words = Words {
     quit: "終了",
     menu_keys: "上下: 選択   左右: ボタン   Enter: 決定",
     loading: "準備中",
+    loading_keys: "Esc: ミッション一覧へ戻る",
     paused: "一時停止",
     resume: "続ける",
     restart: "最初からやり直す",
@@ -169,7 +183,8 @@ const JAPANESE: Words = Words {
     bearing: "方位",
     closure: "接近",
     north: "北",
-    help: "\
+
+    keys: "\
 マウス        操縦桿 (手前で機首上げ)
 W S A D       機首下げ 上げ 左右の傾き
 Q E           方向舵、地上では前輪
@@ -180,15 +195,11 @@ Y 中ボタン    機首に最も近い目標を選ぶ
 1 2 ... X     兵装を選ぶ
 Space 左      発射
 C J R         チャフ、電波妨害、レーダー
-Tab           戦術表示の大きさ
-V             機外とコックピット
+V ホイール    コックピット、機体との距離
 右ボタン      見回す
-ホイール      機体との距離
-F3 F12        性能表示、画像を保存
-H Esc         この説明、一時停止
-
-離陸: F、Shift を押し続ける、140 kt で軽く引く",
-
+Tab F3 F12    戦術表示、性能表示、画像を保存
+H Esc         この説明、一時停止",
+    takeoff: "離陸: F、Shift を押し続ける、{speed} kt で軽く引く",
     classes: ["航空機", "艦船", "車両", "施設", "ミサイル", "囮"],
     radars: ["捜索", "射撃管制", "誘導弾"],
     refusals: ["使えない", "残弾なし", "準備中", "故障", "目標未選択", "近すぎる", "遠すぎる"],
@@ -198,6 +209,7 @@ H Esc         この説明、一時停止
 const ENGLISH: Words = Words {
     missions: "MISSIONS",
     unplayable: "cannot be started because of mistakes",
+    unplayable_note: "This mission has mistakes and cannot be started. The page \"Problems\" tells the reasons.",
     problems: "Problems",
     problem_note: "There are mistakes in the packs or the settings. Everything that they do not concern can be played.",
     problem_keys: "Up/Down, wheel: move   Enter, Esc: back",
@@ -208,6 +220,7 @@ const ENGLISH: Words = Words {
     quit: "Quit",
     menu_keys: "Up/Down: select   Left/Right: button   Enter: confirm",
     loading: "LOADING",
+    loading_keys: "Esc: back to the list",
     paused: "PAUSED",
     resume: "Continue",
     restart: "Restart",
@@ -249,7 +262,8 @@ const ENGLISH: Words = Words {
     bearing: "BEARING",
     closure: "CLOSURE",
     north: "N",
-    help: "\
+
+    keys: "\
 Mouse         stick (pull for nose up)
 W S A D       nose down, up, roll
 Q E           rudder, nose wheel on the ground
@@ -260,15 +274,11 @@ Y, middle     contact nearest to the nose
 1 2 ... X     select weapon
 Space, left   launch
 C J R         chaff, jammer, radar
-Tab           size of the tactical display
-V             outside or cockpit
+V, wheel      cockpit, distance to the aircraft
 Right button  look around
-Wheel         distance to the aircraft
-F3 F12        performance, screenshot
-H Esc         this help, pause
-
-Takeoff: F, hold Shift, pull gently at 140 kt",
-
+Tab F3 F12    tactical display, speed, screenshot
+H Esc         this help, pause",
+    takeoff: "Takeoff: F, hold Shift, pull gently at {speed} kt",
     classes: ["AIRCRAFT", "SHIP", "VEHICLE", "STRUCTURE", "MISSILE", "DECOY"],
     radars: ["SEARCH", "FIRE CONTROL", "SEEKER"],
     refusals: ["NOT AVAILABLE", "EMPTY", "NOT READY", "BROKEN", "NO TARGET", "TOO CLOSE", "TOO FAR"],
@@ -322,6 +332,16 @@ mod tests {
     #[test]
     fn durations_have_two_digits_for_seconds() {
         assert_eq!((duration(5.9), duration(754.2)), ("0:05".into(), "12:34".into()));
+    }
+
+    #[test]
+    fn help_names_the_speed_of_the_aircraft() {
+        for language in ["ja", "en"] {
+            let words = Words::of(language);
+            assert!(words.help(Some(97.8)).lines().last().unwrap().contains("100 kt"));
+            assert!(!words.help(None).contains("kt") && !words.help(Some(138.0)).contains('{'));
+        }
+        assert_eq!(Words::of("ja").keys.lines().count(), Words::of("en").keys.lines().count());
     }
 
     #[test]

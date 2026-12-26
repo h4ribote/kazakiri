@@ -36,7 +36,7 @@ fn draw_into_image(app: &mut App, size: Size) {
     let mut image = Image::new_target_texture(size.width, size.height, TextureFormat::Rgba8UnormSrgb, None);
     image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
     let handle = app.world_mut().resource_mut::<Assets<Image>>().add(image);
-    app.insert_resource(Target(ImageRenderTarget { handle, scale_factor: size.scale }));
+    app.insert_resource(Target(ImageRenderTarget { handle, scale_factor: size.scale.unwrap_or(1.0) }));
     app.add_systems(Startup, |mut commands: Commands, target: Res<Target>| {
         commands.spawn((view::camera(), RenderTarget::Image(target.0.clone())));
     });

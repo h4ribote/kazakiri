@@ -255,8 +255,12 @@ fn model(model: &Model, folder: &Path) -> Found {
         found.push((top.key("file"), message));
         return found;
     }
-    let parts = match glb::node_names(&folder.join(&model.file)) {
-        Ok(parts) => parts,
+    let parts = match glb::outline(&folder.join(&model.file)) {
+        Ok(outline) => {
+            let lost = outline.files.iter().filter(|file| !folder.join(file).is_file());
+            found.extend(lost.map(|file| (top.key("file"), format!("\"{}\" needs the file \"{file}\", which does not exist in {}", model.file, folder.display()))));
+            outline.parts
+        }
         Err(e) => {
             found.push((top.key("file"), format!("the file \"{}\" has no usable parts: {e}", model.file)));
             return found;

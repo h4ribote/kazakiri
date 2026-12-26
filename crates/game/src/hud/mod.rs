@@ -5,7 +5,7 @@ mod flight;
 mod radio;
 mod tactical;
 
-use crate::canvas::{Align, Canvas, Draw, Lens, lens, width};
+use crate::canvas::{Align, Canvas, Draw, LINE, Lens, lens, rows, width, wrap};
 use crate::combat::{Roles, Selection};
 use crate::pilot::Hands;
 use crate::place::{Phase, Screen, Stage, Viewpoint};
@@ -30,7 +30,10 @@ pub const GREEN: Color = Color::srgb(0.42, 1.0, 0.52);
 pub const DIM: Color = Color::srgba(0.42, 1.0, 0.52, 0.65);
 pub const AMBER: Color = Color::srgb(1.0, 0.76, 0.26);
 pub const RED: Color = Color::srgb(1.0, 0.36, 0.28);
+/// Own missiles.
 pub const BLUE: Color = Color::srgb(0.50, 0.82, 1.0);
+/// Contacts that belong to nobody hostile.
+pub const GRAY: Color = Color::srgb(0.80, 0.78, 0.72);
 pub const WHITE: Color = Color::srgb(0.93, 0.96, 0.97);
 
 /// Parts of the display that the player switches.
@@ -144,7 +147,7 @@ impl Plugin for HudPlugin {
 }
 
 fn draw(
-    (session, content, words, settings): (Res<Session>, Res<Content>, Res<Words>, Res<Settings>), (hands, selection, show, view): (Res<Hands>, Res<Selection>, Res<Show>, Res<View>), (radio, coast, phase): (Res<Radio>, Res<Coast>, Res<State<Phase>>),
+    (session, content, words, settings): (Res<Session>, Res<Content>, Res<Words>, Res<Settings>), (hands, selection, show, view): (Res<Hands>, Res<Selection>, Res<Show>, Res<View>), (radio, mut coast, phase): (Res<Radio>, ResMut<Coast>, Res<State<Phase>>),
     (viewpoint, camera): (Res<Viewpoint>, Single<(&Transform, &Projection), With<Camera3d>>), diagnostics: Res<DiagnosticsStore>, adapter: Option<Res<RenderAdapterInfo>>, mut canvas: ResMut<Canvas>,
 ) {
     let canvas = &mut *canvas;
@@ -162,21 +165,22 @@ fn draw(
     // The panel with the result says the same.
     let playing = *phase != Phase::Result;
     if let Some(success) = session.world.mission().outcome.filter(|_| playing) {
-        canvas.text(Vec2::new(size.x / 2.0, size.y * 0.15), Align::Center, 34.0, if success { GREEN } else { RED }, if success { words.success } else { words.failure });
+        canvas.notice(Vec2::new(size.x / 2.0, size.y * 0.15), Align::Center, 34.0, if success { GREEN } else { RED }, if success { words.success } else { words.failure });
     }
     if show.help {
-        help(canvas, &words);
+        let craft = session.player().and_then(|u| u.kind.aircraft.as_ref());
+        help(canvas, &words.help(craft.map(|c| flight::landing_speed(c) * flight::KNOTS)));
     }
     let Some(unit) = session.player().filter(|u| u.alive()) else {
         if playing {
-            canvas.text(Vec2::new(size.x / 2.0, size.y * 0.25), Align::Center, 32.0, AMBER, words.lost);
+            canvas.notice(Vec2::new(size.x / 2.0, size.y * 0.25), Align::Center, 32.0, AMBER, words.lost);
         }
         return;
     };
     let frame = Frame {
         lens: lens(canvas, &viewpoint, *camera),
         position: session.shown(unit).0,
-        roles: Roles::of(&unit.kind),
+        roles: Roles::of(&unit.kind, &content.kinds),
         goal: goal(&session.world, language),
         session: &session,
         content: &content,
@@ -186,9 +190,10 @@ fn draw(
         selection: &selection,
         show: &show,
     };
-    combat::draw(canvas, &frame);
+    // Captions of moving things come last and take the room that everything else leaves.
     flight::draw(canvas, &frame, &hands);
-    tactical::draw(canvas, &frame, &coast);
+    tactical::draw(canvas, &frame, &mut coast);
+    combat::draw(canvas, &frame);
 }
 
 /// Upper left corner of the column with the altitude and the target. It makes room for the large tactical display.
@@ -196,25 +201,13 @@ fn right_column(canvas: &Canvas, show: &Show) -> Vec2 {
     Vec2::new(canvas.size.x / 2.0 + 345.0, if show.large_map { 122.0 } else { canvas.size.y * 0.42 })
 }
 
-/// Areas of the speed, and of the altitude with the target below it.
-fn readouts(canvas: &Canvas, show: &Show) -> [Rect; 2] {
-    let (left, right) = (Vec2::new(canvas.size.x / 2.0 - 345.0, canvas.size.y * 0.42), right_column(canvas, show));
-    [Rect::from_corners(left - Vec2::new(102.0, 27.0), left + Vec2::new(8.0, 100.0)), Rect::from_corners(right - Vec2::new(8.0, 27.0), right + Vec2::new(150.0, 199.0))]
+/// Upper end of the speed and of everything below it on the left.
+fn left_column(canvas: &Canvas) -> Vec2 {
+    Vec2::new(canvas.size.x / 2.0 - 345.0, canvas.size.y * 0.42)
 }
 
-/// Whether a centered text would lie over the flight data.
-fn covers(canvas: &Canvas, show: &Show, at: Vec2, size: f32, text: &str) -> bool {
-    let widest = text.lines().map(|l| width(l, size)).fold(0.0, f32::max);
-    let area = Rect::from_corners(at - Vec2::X * widest / 2.0, at + Vec2::new(widest / 2.0, size * 1.2 * text.lines().count() as f32));
-    readouts(canvas, show).iter().any(|r| !r.intersect(area).is_empty())
-}
-
-/// Text centered at a symbol that moves over the picture. It is left out where it would cover the flight data.
-fn caption(canvas: &mut Canvas, show: &Show, at: Vec2, size: f32, color: Color, text: String) {
-    if !covers(canvas, show, at, size, &text) {
-        canvas.text(at, Align::Center, size, color, text);
-    }
-}
+/// Widest line of an objective, which leaves the heading in the middle free.
+const WIDEST: f32 = 420.0;
 
 fn objectives(canvas: &mut Canvas, session: &Session, language: &str, words: &Words) {
     let progress = session.world.mission();
@@ -222,26 +215,30 @@ fn objectives(canvas: &mut Canvas, session: &Session, language: &str, words: &Wo
     if open.is_empty() {
         return;
     }
-    let (right, mut y) = (canvas.size.x - 20.0, 18.0);
-    let lines: Vec<String> = open.iter().map(|o| if o.required { o.text.get(language).to_string() } else { format!("{} ({})", o.text.get(language), words.optional) }).collect();
-    let widest = lines.iter().map(|l| width(l, 16.0)).fold(0.0, f32::max);
-    canvas.plate(Vec2::new(right - widest, y), Vec2::new(right, y + 18.0 + 21.0 * lines.len() as f32), 1.0);
-    canvas.text(Vec2::new(right, y), Align::Right, 14.0, AMBER, words.objectives);
-    for line in lines {
-        y += 21.0;
-        canvas.text(Vec2::new(right, y), Align::Right, 16.0, WHITE, line);
+    let size = 16.0;
+    let texts: Vec<String> = open.iter().map(|o| if o.required { o.text.get(language).to_string() } else { format!("{} ({})", o.text.get(language), words.optional) }).map(|t| wrap(&t, size, WIDEST)).collect();
+    let widest = texts.iter().flat_map(|t| t.lines()).map(|l| width(l, size)).fold(width(words.objectives, 14.0), f32::max);
+    let height = 21.0 + texts.iter().map(|t| rows(t) * size * LINE + 3.0).sum::<f32>();
+    let corner = Vec2::new(canvas.size.x - 20.0 - widest, 18.0);
+    canvas.plate(corner, corner + Vec2::new(widest, height - 3.0), 1.0);
+    canvas.text(corner, Align::Left, 14.0, AMBER, words.objectives);
+    let mut y = corner.y + 21.0;
+    for text in texts {
+        let high = rows(&text) * size * LINE + 3.0;
+        canvas.text(Vec2::new(corner.x, y), Align::Left, size, WHITE, text);
+        y += high;
     }
 }
 
-fn help(canvas: &mut Canvas, words: &Words) {
-    let lines = words.help.lines().count() as f32;
-    // Narrow enough to leave the speed visible in the smallest window.
-    let (size, wide) = (13.0, 318.0);
-    let height = lines * size * 1.2;
-    let corner = Vec2::new(18.0, (canvas.size.y - height) * 0.45);
-    let (a, b) = (corner - Vec2::splat(10.0), corner + Vec2::new(wide, height + 10.0));
+/// Meaning of the keys, between the speed and the state of the aircraft.
+fn help(canvas: &mut Canvas, text: &str) {
+    let size = 13.0;
+    let room = Vec2::new(text.lines().map(|l| width(l, size)).fold(0.0, f32::max), rows(text) * size * LINE);
+    let corner = Vec2::new(18.0, canvas.size.y - 124.0 - room.y);
+    let (a, b) = (corner - Vec2::new(10.0, 6.0), corner + room + Vec2::new(10.0, 6.0));
     canvas.panel(a, b, Color::srgba(0.02, 0.05, 0.08, 0.72));
-    canvas.text(corner, Align::Left, size, WHITE, words.help);
+    canvas.reserve(a, b);
+    canvas.text(corner, Align::Left, size, WHITE, text);
 }
 
 fn details(canvas: &mut Canvas, diagnostics: &DiagnosticsStore, adapter: Option<&RenderAdapterInfo>) {
@@ -250,16 +247,28 @@ fn details(canvas: &mut Canvas, diagnostics: &DiagnosticsStore, adapter: Option<
     canvas.text(Vec2::new(18.0, 14.0), Align::Left, 14.0, GREEN, text);
 }
 
-/// Arrow at the edge of the middle of the picture that points to something outside of the view.
-fn cue(canvas: &mut Canvas, frame: &Frame, direction: DVec3, color: Color, metres: f64) {
+/// Caption that waits until all symbols are drawn.
+struct Caption {
+    /// Possible places, the best one first.
+    places: Vec<(Vec2, Align)>,
+    size: f32,
+    color: Color,
+    text: String,
+}
+
+/// Arrow that points to something outside of the view, at a distance from the middle in shares of the height.
+fn cue(canvas: &mut Canvas, frame: &Frame, direction: DVec3, color: Color, metres: f64, reach: f32) -> Caption {
     let toward = frame.lens.toward(direction);
     let side = toward.perp();
-    let tip = canvas.size / 2.0 + toward * canvas.size.y * 0.36;
+    let tip = canvas.size / 2.0 + toward * canvas.size.y * reach;
     canvas.fill(&[tip, tip - toward * 20.0 + side * 10.0, tip - toward * 20.0 - side * 10.0], color);
-    let label = distance(metres);
+    let middle = tip - toward * 10.0;
+    canvas.reserve(middle - 9.0, middle + 9.0);
+    let (text, size) = (distance(metres), 15.0);
     // The label is wider than high, so it needs more room beside the arrow than above or below it.
-    let room = 28.0 + toward.x.abs() * width(&label, 15.0) / 2.0 + toward.y.abs() * 9.0;
-    canvas.text(tip - toward * room - Vec2::Y * 9.0, Align::Center, 15.0, color, label);
+    let beside = |d: Vec2| (middle + d * (18.0 + d.x.abs() * width(&text, size) / 2.0 + d.y.abs() * 9.0) - Vec2::Y * 9.0, Align::Center);
+    let places = [-toward, side, -side, toward].map(beside).to_vec();
+    Caption { places, size, color, text }
 }
 
 #[cfg(test)]
@@ -267,18 +276,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn captions_leave_the_flight_data_free() {
-        let mut canvas = Canvas::default();
-        canvas.size = Vec2::new(1511.0, 850.0);
-        let show = Show::default();
-        let middle = canvas.size.x / 2.0;
-        let covered = |x: f32, y: f32, text: &str| covers(&canvas, &show, Vec2::new(x, y), 14.0, text);
-        assert!(!covered(middle, 360.0, "Sink the destroyer\n54.4 km"));
-        assert!(covered(middle - 345.0, 360.0, "54.4 km"));
-        assert!(covered(middle + 400.0, 360.0, "54.4 km"));
-        assert!(!covered(middle + 400.0, 200.0, "54.4 km"));
-        // A long text reaches the speed from further away.
-        assert!(!covered(middle - 300.0, 360.0, "5 km"));
-        assert!(covered(middle - 300.0, 360.0, "Sink the hostile destroyer"));
+    fn help_leaves_the_flight_data_visible() {
+        for size in [Vec2::new(1477.0, 831.0), Vec2::new(1506.0, 847.0), Vec2::new(1130.0, 850.0)] {
+            for language in ["ja", "en"] {
+                let mut canvas = Canvas::default();
+                canvas.size = size;
+                help(&mut canvas, &Words::of(language).help(Some(140.0)));
+                let speed = left_column(&canvas) + Vec2::Y * 100.0;
+                assert!(!canvas.is_taken(Rect::from_corners(Vec2::new(0.0, 60.0), speed)), "the speed at {size}");
+                assert!(!canvas.is_taken(Rect::from_corners(flight::status_corner(&canvas) - Vec2::new(8.0, 9.0), canvas.size)), "the state of the aircraft at {size}");
+            }
+        }
     }
 }

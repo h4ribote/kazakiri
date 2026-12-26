@@ -2,7 +2,8 @@
 //!
 //! Positions count from the upper left corner in units of the interface, whose size follows that of the window.
 
-use crate::place::{Screen, Stage, Viewpoint};
+use crate::place::{Phase, Screen, Stage, Viewpoint};
+use crate::view::View;
 use bevy::asset::{RenderAssetUsages, uuid_handle};
 use bevy::camera::visibility::NoFrustumCulling;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
@@ -11,23 +12,82 @@ use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
 use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, CompareFunction, RenderPipelineDescriptor, SpecializedMeshPipelineError};
 use bevy::shader::ShaderRef;
-use bevy::text::Font;
+use bevy::text::{Font, FontHinting};
 use kazakiri_sim::glam::{DQuat, DVec3};
 
 const SHADER: Handle<Shader> = uuid_handle!("6d0b3c52-0a51-4c8e-9c37-2f1d5a0c7e11");
 const FONT: &[u8] = include_bytes!("../assets/BIZUDGothic-Regular.ttf");
+/// The hints of the font reduce the underscore to nothing at some sizes.
+pub const HINTING: FontHinting = FontHinting::Disabled;
 
-/// Window height for which the interface has its natural size.
-const NATURAL_HEIGHT: f32 = 850.0;
+/// Smallest window, in units, in which everything has room. A window of this size shows the interface in its natural size.
+const NATURAL: Vec2 = Vec2::new(1130.0, 850.0);
 
 pub const SHADOW: Color = Color::srgba(0.0, 0.03, 0.05, 0.85);
 /// Background of texts, which keeps them readable over bright clouds and grass.
-const PLATE: Color = Color::srgba(0.0, 0.05, 0.08, 0.42);
+const PLATE: Color = Color::srgba(0.0, 0.05, 0.08, 0.50);
+/// The same for small colored texts, which need more contrast.
+const DARK_PLATE: Color = Color::srgba(0.0, 0.05, 0.08, 0.66);
 
 /// Width of one line of text. Letters of the font are half as wide as high, and Japanese characters twice that.
 pub fn width(text: &str, size: f32) -> f32 {
     text.chars().map(|c| if c.is_ascii() { 0.5 } else { 1.0 }).sum::<f32>() * size
 }
+
+/// Whether a line may end between two characters: after a space, and around Japanese characters except next to punctuation that belongs to the other one.
+fn breaks(before: char, after: char) -> bool {
+    let japanese = !before.is_ascii() || !after.is_ascii();
+    before == ' ' || (japanese && after != ' ' && !"、。，．・ー？！）」』】)".contains(after) && !"（「『【(".contains(before))
+}
+
+/// Divides a text into lines that are not wider than a limit.
+pub fn wrap(text: &str, size: f32, widest: f32) -> String {
+    let mut lines = vec![];
+    for paragraph in text.lines() {
+        let mut rest = paragraph;
+        while width(rest, size) > widest {
+            let (mut end, mut wide) = (None, 0.0);
+            for ((_, a), (i, b)) in rest.char_indices().zip(rest.char_indices().skip(1)) {
+                wide += width(a.encode_utf8(&mut [0; 4]), size);
+                // A space at the end takes no room.
+                if wide - if a == ' ' { size / 2.0 } else { 0.0 } > widest && end.is_some() {
+                    break;
+                }
+                if breaks(a, b) {
+                    end = Some(i);
+                }
+            }
+            let Some(end) = end else { break };
+            lines.push(rest[..end].trim_end());
+            rest = &rest[end..];
+        }
+        lines.push(rest);
+    }
+    lines.join("\n")
+}
+
+/// Number of lines of a text, which is at least one.
+pub fn rows(text: &str) -> f32 {
+    text.lines().count().max(1) as f32
+}
+
+/// Room that a text takes, whose position counts for its upper edge.
+pub fn area(at: Vec2, align: Align, size: f32, text: &str) -> Rect {
+    let wide = text.lines().map(|l| width(l, size)).fold(0.0, f32::max);
+    let left = match align {
+        Align::Left => at.x,
+        Align::Center => at.x - wide / 2.0,
+        Align::Right => at.x - wide,
+    };
+    Rect::new(left, at.y, left + wide, at.y + size * LINE * rows(text))
+}
+
+/// Distance between lines relative to the size of the letters.
+pub const LINE: f32 = 1.2;
+
+/// Everything that fills the canvas anew. It rests while the picture cannot change.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+struct Redraw;
 
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Draw;
@@ -45,8 +105,6 @@ struct Label {
     size: f32,
     color: Color,
     text: String,
-    /// Width at which lines break.
-    width: Option<f32>,
 }
 
 #[derive(Default)]
@@ -94,6 +152,8 @@ pub struct Canvas {
     below: Shapes,
     above: Shapes,
     labels: Vec<Label>,
+    /// Areas that captions keep free.
+    taken: Vec<Rect>,
 }
 
 fn linear(color: Color) -> [f32; 4] {
@@ -140,7 +200,14 @@ impl Canvas {
 
     /// Background for texts between two corners, with its opacity relative to the usual one.
     pub fn plate(&mut self, a: Vec2, b: Vec2, strength: f32) {
-        self.panel(a - Vec2::new(8.0, 5.0), b + Vec2::new(8.0, 5.0), PLATE.with_alpha(PLATE.alpha() * strength));
+        let (a, b) = (a - Vec2::new(8.0, 5.0), b + Vec2::new(8.0, 5.0));
+        self.panel(a, b, PLATE.with_alpha(PLATE.alpha() * strength));
+        self.reserve(a, b);
+    }
+
+    /// Keeps captions away from an area between two corners.
+    pub fn reserve(&mut self, a: Vec2, b: Vec2) {
+        self.taken.push(Rect::from_corners(a, b));
     }
 
     /// Filled shape with convex outline.
@@ -153,12 +220,33 @@ impl Canvas {
 
     /// Text whose upper edge is at the given height.
     pub fn text(&mut self, at: Vec2, align: Align, size: f32, color: Color, text: impl Into<String>) {
-        self.labels.push(Label { at, align, size, color, text: text.into(), width: None });
+        self.labels.push(Label { at, align, size, color, text: text.into() });
     }
 
-    /// Text that starts at the left and breaks its lines.
-    pub fn paragraph(&mut self, at: Vec2, width: f32, size: f32, color: Color, text: impl Into<String>) {
-        self.labels.push(Label { at, align: Align::Left, size, color, text: text.into(), width: Some(width) });
+    /// Text that captions do not cover.
+    pub fn notice(&mut self, at: Vec2, align: Align, size: f32, color: Color, text: impl Into<String>) {
+        let text = text.into();
+        self.taken.push(area(at, align, size, &text));
+        self.text(at, align, size, color, text);
+    }
+
+    /// Whether something already lies in an area.
+    pub fn is_taken(&self, area: Rect) -> bool {
+        self.taken.iter().any(|t| !t.intersect(area).is_empty())
+    }
+
+    /// Text next to something that moves, at the first of several places that is free. Without one it is left out, so that the more important captions come first.
+    pub fn caption(&mut self, places: &[(Vec2, Align)], size: f32, color: Color, text: impl Into<String>) {
+        let text = text.into();
+        let inside = Rect::from_corners(Vec2::ZERO, self.size);
+        for &(at, align) in places {
+            let room = area(at, align, size, &text).inflate(2.0);
+            if inside.contains(room.min) && inside.contains(room.max) && !self.is_taken(room) {
+                self.panel(room.min - Vec2::X * 2.0, room.max + Vec2::X * 2.0, DARK_PLATE.with_alpha(DARK_PLATE.alpha() * color.alpha()));
+                self.taken.push(room);
+                return self.text(at, align, size, color, text);
+            }
+        }
     }
 
     /// Mesh of all lines and areas. It always contains something, which keeps the renderer prepared.
@@ -276,19 +364,27 @@ impl Plugin for CanvasPlugin {
             .init_resource::<Canvas>()
             .add_systems(OnEnter(Screen::Mission), spread_sheet)
             .add_systems(PreUpdate, fit)
-            .configure_sets(Update, Draw.in_set(Stage::Display))
-            .add_systems(Update, (wipe.before(Draw), print.after(Draw)).in_set(Stage::Display));
+            .configure_sets(Update, (Redraw.in_set(Stage::Display).run_if(changes), Draw.in_set(Redraw)))
+            .add_systems(Update, (wipe.before(Draw), print.after(Draw)).in_set(Redraw));
     }
 }
 
+/// Whether the displays may differ from those of the last frame. Behind the panels only a new size of the window changes them.
+fn changes(phase: Option<Res<State<Phase>>>, view: Res<View>, scale: Res<UiScale>, camera: Single<&Camera, With<Camera3d>>, mut last: Local<Option<Vec2>>) -> bool {
+    let size = camera.logical_viewport_size();
+    let resized = std::mem::replace(&mut *last, size) != size;
+    let still = phase.is_some_and(|p| matches!(**p, Phase::Paused | Phase::Result) && !p.is_changed()) && !view.is_changed();
+    !still || resized || scale.is_changed()
+}
+
 /// Size of the interface relative to its natural size, in steps that avoid new glyphs during every movement of the window border.
-fn scale_for(height: f32) -> f32 {
-    ((height / NATURAL_HEIGHT).clamp(0.85, 4.0) * 20.0).round() / 20.0
+fn scale_for(window: Vec2) -> f32 {
+    ((window / NATURAL).min_element().clamp(0.6, 4.0) * 20.0).round() / 20.0
 }
 
 fn fit(camera: Query<&Camera, With<Camera3d>>, mut scale: ResMut<UiScale>) {
     let Some(size) = camera.iter().next().and_then(|c| c.logical_viewport_size()) else { return };
-    let wanted = scale_for(size.y);
+    let wanted = scale_for(size);
     if scale.0 != wanted {
         scale.0 = wanted;
     }
@@ -323,14 +419,14 @@ fn print(mut commands: Commands, canvas: Res<Canvas>, mut meshes: ResMut<Assets<
         if *color != new_color {
             (*color, *shadow) = (new_color, new_shadow);
         }
-        if layout.justify != new_layout.justify || layout.linebreak != new_layout.linebreak {
+        if layout.justify != new_layout.justify {
             *layout = new_layout;
         }
         node.set_if_neq(new_node);
         transform.set_if_neq(new_transform);
     }
     for (i, label) in canvas.labels.iter().enumerate().skip(used) {
-        commands.spawn((Slot(i), Text::new(label.text.clone()), style(label), DespawnOnExit(Screen::Mission)));
+        commands.spawn((Slot(i), Text::new(label.text.clone()), HINTING, style(label), DespawnOnExit(Screen::Mission)));
     }
 }
 
@@ -340,14 +436,13 @@ fn style(label: &Label) -> (TextFont, TextColor, TextShadow, TextLayout, Node, U
         Align::Center => (Justify::Center, -50.0),
         Align::Right => (Justify::Right, -100.0),
     };
-    let layout = if label.width.is_some() { TextLayout::justify(justify) } else { TextLayout::justify(justify).with_no_wrap() };
     (
         TextFont::from_font_size(FontSize::Px(label.size)),
         TextColor(label.color),
         // The shadow fades together with the text.
         TextShadow { offset: Vec2::splat(1.2), color: SHADOW.with_alpha(SHADOW.alpha() * label.color.alpha()) },
-        layout,
-        Node { position_type: PositionType::Absolute, left: px(label.at.x), top: px(label.at.y), max_width: label.width.map_or(Val::Auto, px), ..default() },
+        TextLayout::justify(justify).with_no_wrap(),
+        Node { position_type: PositionType::Absolute, left: px(label.at.x), top: px(label.at.y), ..default() },
         UiTransform::from_translation(Val2::percent(shift, 0.0)),
     )
 }
@@ -382,9 +477,39 @@ mod tests {
 
     #[test]
     fn interface_fits_small_and_large_windows() {
-        for (height, natural) in [(720.0, 720.0 / 0.85), (900.0, 850.0), (2160.0, 850.0)] {
-            assert!((height / scale_for(height) - natural).abs() < 30.0, "{height}: {}", height / scale_for(height));
+        for window in [(960.0, 540.0), (1280.0, 720.0), (1024.0, 768.0), (1600.0, 900.0), (3840.0, 2160.0), (960.0, 1080.0)].map(Vec2::from) {
+            let units = window / scale_for(window);
+            assert!(units.cmpge(NATURAL * 0.96).all(), "{window} has only {units} units");
+            assert!((units / NATURAL).min_element() < 1.04, "{window} has {units} units");
         }
+    }
+
+    #[test]
+    fn lines_break_where_they_may() {
+        assert_eq!(wrap("Find every hostile ship", 10.0, 80.0), "Find every\nhostile ship");
+        assert_eq!(wrap("one\nand two", 10.0, 80.0), "one\nand two");
+        // The full stop stays with its sentence.
+        assert_eq!(wrap("敵艦を探せ。", 10.0, 50.0), "敵艦を探\nせ。");
+        assert_eq!(wrap("距離は 40 km だ", 10.0, 60.0), "距離は 40 km\nだ");
+        assert_eq!(wrap("Unbreakable", 10.0, 20.0), "Unbreakable");
+        for text in ["Fly along the northern coast of the main island, find every hostile ship and report it", "本島の北岸に沿って飛び、二つの水道の間にいる敵艦をすべて見つけて位置を報告する"] {
+            let lines = wrap(text, 16.0, 200.0);
+            assert!(lines.lines().count() > 2 && lines.lines().all(|l| width(l, 16.0) <= 200.0), "{lines}");
+        }
+    }
+
+    #[test]
+    fn captions_give_way_to_more_important_ones() {
+        let mut canvas = Canvas { size: Vec2::new(800.0, 600.0), ..default() };
+        let places = [(Vec2::new(400.0, 300.0), Align::Center), (Vec2::new(400.0, 340.0), Align::Center)];
+        for text in ["first", "second", "third"] {
+            canvas.caption(&places, 14.0, Color::WHITE, text);
+        }
+        assert_eq!(canvas.labels.iter().map(|l| (l.text.as_str(), l.at.y)).collect::<Vec<_>>(), [("first", 300.0), ("second", 340.0)]);
+        canvas.caption(&[(Vec2::new(790.0, 100.0), Align::Center)], 14.0, Color::WHITE, "outside");
+        canvas.plate(Vec2::ZERO, Vec2::splat(100.0), 1.0);
+        canvas.caption(&[(Vec2::new(50.0, 50.0), Align::Center)], 14.0, Color::WHITE, "covered");
+        assert_eq!(canvas.labels.len(), 2);
     }
 
     #[test]

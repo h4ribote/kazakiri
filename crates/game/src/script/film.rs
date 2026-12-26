@@ -44,7 +44,7 @@ pub struct FilmPlugin {
 
 impl Plugin for FilmPlugin {
     fn build(&self, app: &mut App) {
-        draw_into_image(app, Size { width: SIZE.x, height: SIZE.y, scale: SIZE.y as f32 / 850.0 });
+        draw_into_image(app, Size { width: SIZE.x, height: SIZE.y, scale: Some(SIZE.y as f32 / 850.0) });
         app.insert_resource(Scripted).insert_resource(Film { folder: self.folder.clone(), follow: self.follow.clone(), after: self.after, started: false, notes: vec![], frames: vec![] });
         app.add_systems(Update, roll.in_set(Stage::Simulate).run_if(in_state(Phase::Running))).add_systems(Last, take_note);
     }

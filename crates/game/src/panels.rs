@@ -1,6 +1,6 @@
 //! Buttons that work with mouse and keyboard, and the panels over a mission: loading, pause and result.
 
-use crate::canvas::SHADOW;
+use crate::canvas::{HINTING, SHADOW};
 use crate::hud::{AMBER, GREEN, RED, WHITE};
 use crate::menu::Menu;
 use crate::models::Wardrobe;
@@ -9,8 +9,10 @@ use crate::scenery::Pending;
 use crate::session::{Chosen, Content, Scripted, Session, Tick};
 use crate::settings::Settings;
 use crate::words::{Words, duration};
+use bevy::input::common_conditions::input_just_pressed;
 use bevy::prelude::*;
 use bevy::ui::RelativeCursorPosition;
+use bevy::window::WindowFocused;
 use kazakiri_sim::event::Status;
 
 pub const PANEL: Color = Color::srgba(0.055, 0.085, 0.11, 0.94);
@@ -39,9 +41,62 @@ pub struct Button(pub Act);
 #[derive(Component)]
 pub struct Turn(pub usize);
 
-/// Button that the enter key presses.
+/// Button that the enter key presses, and whether the mouse may press one.
 #[derive(Resource, Default)]
-pub struct Focus(pub usize);
+pub struct Focus {
+    turn: usize,
+    guard: Option<Guard>,
+}
+
+/// Protects a page that has just opened from a click that was meant for something else.
+struct Guard {
+    /// Remaining time in seconds.
+    rest: f32,
+    /// Pointer when it was seen first.
+    from: Option<Vec2>,
+    /// The pointer must move before a click counts.
+    still: bool,
+}
+
+/// Shortest time between the opening of a panel or the return to the window and a click that counts.
+const REFLEX: f32 = 0.4;
+/// Distance over which the pointer has moved on purpose.
+const ON_PURPOSE: f32 = 12.0;
+
+impl Focus {
+    /// Starts on a button of a page that the player has opened.
+    pub fn open(&mut self, turn: usize) {
+        *self = Focus { turn, guard: None };
+    }
+
+    /// Starts on a button of a panel that appears during the flight.
+    fn interrupt(&mut self, turn: usize) {
+        *self = Focus { turn, guard: Some(Guard { rest: REFLEX, from: None, still: true }) };
+    }
+
+    /// Takes the click with which the player returns to the window for nothing else.
+    fn come_back(&mut self) {
+        let still = self.guard.as_ref().is_some_and(|g| g.still);
+        self.guard = Some(Guard { rest: REFLEX, from: None, still });
+    }
+
+    fn watch(&mut self, pointer: Option<Vec2>, seconds: f32) {
+        let Some(guard) = &mut self.guard else { return };
+        guard.rest -= seconds;
+        guard.from = guard.from.or(pointer);
+        if let (Some(from), Some(now)) = (guard.from, pointer) {
+            guard.still &= from.distance(now) < ON_PURPOSE;
+        }
+        if guard.rest <= 0.0 && !guard.still {
+            self.guard = None;
+        }
+    }
+
+    /// Whether a click on a button counts. Continuing the flight does no harm at any time.
+    fn admits(&self, act: Act) -> bool {
+        act == Act::Resume || self.guard.is_none()
+    }
+}
 
 pub struct PanelPlugin;
 
@@ -55,18 +110,18 @@ impl Plugin for PanelPlugin {
             .add_systems(OnEnter(Phase::Loading), veil)
             .add_systems(Update, wait.after(Stage::Display).run_if(in_state(Phase::Loading)))
             .add_systems(OnEnter(Phase::Paused), pause)
-            .add_systems(Update, (|mut acts: MessageWriter<Act>| _ = acts.write(Act::Resume)).before(perform).run_if(in_state(Phase::Paused).and_then(bevy::input::common_conditions::input_just_pressed(KeyCode::Escape))))
-            .add_systems(Update, (|mut acts: MessageWriter<Act>| _ = acts.write(Act::List)).before(perform).run_if((|menu: Res<Menu>| menu.listing_problems).and_then(in_state(Screen::Menu)).and_then(bevy::input::common_conditions::input_just_pressed(KeyCode::Escape))))
+            .add_systems(Update, escape.before(perform).run_if(input_just_pressed(KeyCode::Escape)))
             .add_systems(OnEnter(Phase::Result), result.run_if(resource_exists::<Session>))
             .add_systems(Tick, finish.run_if(not(resource_exists::<Scripted>)));
     }
 }
 
 pub fn text(content: impl Into<String>, size: f32, color: Color) -> impl Bundle {
-    (Text::new(content), TextFont::from_font_size(FontSize::Px(size)), TextColor(color))
+    (Text::new(content), TextFont::from_font_size(FontSize::Px(size)), TextColor(color), HINTING)
 }
 
-pub fn button(label: &str, act: Act, turn: usize) -> impl Bundle {
+/// Button with a text. One that cannot do anything now is fainter.
+pub fn button(label: &str, act: Act, turn: usize, usable: bool) -> impl Bundle {
     (
         Button(act),
         Turn(turn),
@@ -74,8 +129,18 @@ pub fn button(label: &str, act: Act, turn: usize) -> impl Bundle {
         Node { min_width: px(210), padding: UiRect::axes(px(22), px(11)), border: UiRect::all(px(1)), justify_content: JustifyContent::Center, ..default() },
         BackgroundColor(RAISED),
         BorderColor::all(FAINT.with_alpha(0.4)),
-        children![text(label, 18.0, WHITE)],
+        children![text(label, 18.0, if usable { WHITE } else { FAINT.with_alpha(0.55) })],
     )
+}
+
+/// Leaves the page that is open. In the running mission the key opens the pause.
+fn escape(phase: Option<Res<State<Phase>>>, menu: Res<Menu>, mut acts: MessageWriter<Act>) {
+    match phase.map(|p| *p.get()) {
+        Some(Phase::Paused) => _ = acts.write(Act::Resume),
+        Some(Phase::Loading) => _ = acts.write(Act::List),
+        None if menu.listing_problems => _ = acts.write(Act::List),
+        _ => {}
+    }
 }
 
 /// Index of the button after a number of steps, which wraps around.
@@ -83,8 +148,16 @@ fn moved(focus: usize, steps: i32, count: usize) -> usize {
     if count == 0 { 0 } else { (focus as i32 + steps).rem_euclid(count as i32) as usize }
 }
 
-fn press(keys: Res<ButtonInput<KeyCode>>, mouse: Res<ButtonInput<MouseButton>>, mut pointer: MessageReader<CursorMoved>, screen: Res<State<Screen>>, mut focus: ResMut<Focus>, buttons: Query<(&Button, Option<&Turn>, &RelativeCursorPosition)>, mut acts: MessageWriter<Act>) {
-    let pointed = pointer.read().count() > 0;
+fn press(
+    (keys, mouse, time): (Res<ButtonInput<KeyCode>>, Res<ButtonInput<MouseButton>>, Res<Time<Real>>), (mut pointer, mut returns): (MessageReader<CursorMoved>, MessageReader<WindowFocused>), screen: Res<State<Screen>>, mut focus: ResMut<Focus>,
+    buttons: Query<(&Button, Option<&Turn>, &RelativeCursorPosition)>, mut acts: MessageWriter<Act>,
+) {
+    let place = pointer.read().last().map(|m| m.position);
+    let pointed = place.is_some();
+    if returns.read().any(|w| w.focused) {
+        focus.come_back();
+    }
+    focus.watch(place, time.delta_secs());
     let pressed = |k: &[KeyCode]| k.iter().any(|k| keys.just_pressed(*k)) as i32;
     let mut steps = pressed(&[KeyCode::ArrowRight]) - pressed(&[KeyCode::ArrowLeft]);
     // In the menu these keys move through the list.
@@ -93,21 +166,21 @@ fn press(keys: Res<ButtonInput<KeyCode>>, mouse: Res<ButtonInput<MouseButton>>, 
     }
     let count = buttons.iter().filter(|b| b.1.is_some()).count();
     if steps != 0 {
-        focus.0 = moved(focus.0, steps, count);
+        focus.turn = moved(focus.turn, steps, count);
     }
     for (button, turn, cursor) in &buttons {
         if !cursor.cursor_over {
             continue;
         }
         if let Some(turn) = turn.filter(|_| pointed) {
-            focus.0 = turn.0;
+            focus.turn = turn.0;
         }
-        if mouse.just_pressed(MouseButton::Left) {
+        if mouse.just_pressed(MouseButton::Left) && focus.admits(button.0) {
             acts.write(button.0);
         }
     }
     if pressed(&[KeyCode::Enter, KeyCode::NumpadEnter]) > 0
-        && let Some((button, ..)) = buttons.iter().find(|b| b.1.is_some_and(|t| t.0 == focus.0))
+        && let Some((button, ..)) = buttons.iter().find(|b| b.1.is_some_and(|t| t.0 == focus.turn))
     {
         acts.write(button.0);
     }
@@ -115,13 +188,13 @@ fn press(keys: Res<ButtonInput<KeyCode>>, mouse: Res<ButtonInput<MouseButton>>, 
 
 fn paint(focus: Res<Focus>, mut buttons: Query<(&Turn, &mut BackgroundColor, &mut BorderColor)>) {
     for (turn, mut back, mut border) in &mut buttons {
-        let focused = turn.0 == focus.0;
+        let focused = turn.0 == focus.turn;
         back.set_if_neq(BackgroundColor(if focused { Color::srgb(0.17, 0.24, 0.29) } else { RAISED }));
         border.set_if_neq(BorderColor::all(if focused { AMBER } else { FAINT.with_alpha(0.4) }));
     }
 }
 
-fn perform(mut acts: MessageReader<Act>, mut screen: ResMut<NextState<Screen>>, phase: Option<ResMut<NextState<Phase>>>, mut menu: ResMut<Menu>, mut chosen: ResMut<Chosen>, mut exit: MessageWriter<AppExit>) {
+fn perform(mut acts: MessageReader<Act>, mut screen: ResMut<NextState<Screen>>, phase: Option<ResMut<NextState<Phase>>>, mut menu: ResMut<Menu>, mut focus: ResMut<Focus>, mut chosen: ResMut<Chosen>, mut exit: MessageWriter<AppExit>) {
     // Of several presses in one frame only the last one counts.
     let Some(act) = acts.read().last() else { return };
     match act {
@@ -133,7 +206,10 @@ fn perform(mut acts: MessageReader<Act>, mut screen: ResMut<NextState<Screen>>, 
             }
         }
         Act::Quit => _ = exit.write(AppExit::Success),
-        Act::Problems => menu.listing_problems = true,
+        Act::Problems => {
+            menu.listing_problems = true;
+            focus.open(0);
+        }
         Act::List => {
             menu.listing_problems = false;
             screen.set(Screen::Menu);
@@ -156,7 +232,7 @@ fn veil(mut commands: Commands, words: Res<Words>, content: Res<Content>, chosen
     commands.spawn((
         cover(Color::srgb(0.04, 0.06, 0.08)),
         DespawnOnExit(Phase::Loading),
-        children![(Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, row_gap: px(14), ..default() }, children![text(name, 30.0, WHITE), text(words.loading, 16.0, FAINT)])],
+        children![(Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, row_gap: px(14), ..default() }, children![text(name, 30.0, WHITE), text(words.loading, 16.0, FAINT), text(words.loading_keys, 13.0, FAINT)])],
     ));
 }
 
@@ -175,13 +251,14 @@ fn boxed() -> impl Bundle {
     (Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(34)), row_gap: px(12), min_width: px(430), max_width: px(760), border: UiRect::top(px(3)), ..default() }, BackgroundColor(PANEL), BorderColor::all(AMBER))
 }
 
+/// Opens the panel of the pause. It lies low enough for the first button to be in the middle of the window, where the pointer is released.
 fn pause(mut commands: Commands, words: Res<Words>, mut focus: ResMut<Focus>) {
-    focus.0 = 0;
+    focus.interrupt(0);
     commands.spawn((cover(Color::srgba(0.0, 0.02, 0.04, 0.45)), DespawnOnExit(Phase::Paused))).with_children(|c| {
-        c.spawn(boxed()).with_children(|c| {
+        c.spawn((boxed(), UiTransform::from_translation(Val2::px(0.0, 38.0)))).with_children(|c| {
             c.spawn((text(words.paused, 28.0, WHITE), Node { margin: UiRect::bottom(px(10)), ..default() }));
             for (i, (label, act)) in [(words.resume, Act::Resume), (words.restart, Act::Restart), (words.to_list, Act::List)].into_iter().enumerate() {
-                c.spawn(button(label, act, i));
+                c.spawn(button(label, act, i, true));
             }
             c.spawn(text(words.panel_keys, 13.0, FAINT));
         });
@@ -224,7 +301,7 @@ fn result(mut commands: Commands, session: Res<Session>, words: Res<Words>, sett
     let success = progress.outcome.unwrap_or(false);
     let alive = session.player().is_some_and(|u| u.alive());
     // A lost aircraft leaves nothing but a new attempt.
-    focus.0 = if success { 1 } else { 0 };
+    focus.interrupt(if success { 1 } else { 0 });
     commands.spawn((cover(Color::srgba(0.0, 0.02, 0.04, 0.55)), DespawnOnExit(Phase::Result))).with_children(|c| {
         c.spawn(boxed()).with_children(|c| {
             c.spawn((text(if success { words.success } else { words.failure }, 34.0, if success { GREEN } else { RED }), TextShadow { offset: Vec2::splat(1.5), color: SHADOW }));
@@ -245,7 +322,7 @@ fn result(mut commands: Commands, session: Res<Session>, words: Res<Words>, sett
                 acts.push((words.fly_on, Act::Resume));
             }
             for (i, (label, act)) in acts.into_iter().enumerate() {
-                c.spawn(button(label, act, i));
+                c.spawn(button(label, act, i, true));
             }
             c.spawn(text(words.panel_keys, 13.0, FAINT));
         });
@@ -259,6 +336,30 @@ mod tests {
     #[test]
     fn focus_wraps_around() {
         assert_eq!((moved(0, -1, 3), moved(2, 1, 3), moved(1, 0, 3), moved(0, 1, 0)), (2, 0, 1, 0));
+    }
+
+    #[test]
+    fn clicks_count_after_a_deliberate_movement() {
+        let mut focus = Focus::default();
+        assert!(focus.admits(Act::Quit));
+        focus.interrupt(0);
+        let at = |x: f32| Some(Vec2::new(x, 300.0));
+        focus.watch(at(500.0), 1.0);
+        focus.watch(at(505.0), 1.0);
+        assert!(!focus.admits(Act::Restart) && focus.admits(Act::Resume), "a trembling hand is no movement");
+        focus.watch(at(520.0), 0.1);
+        assert!(focus.admits(Act::Restart));
+        // The mouse still moves the stick when a panel appears.
+        focus.interrupt(0);
+        focus.watch(at(500.0), 0.1);
+        focus.watch(at(700.0), 0.1);
+        assert!(!focus.admits(Act::Restart));
+        focus.watch(None, 0.3);
+        assert!(focus.admits(Act::Restart));
+        focus.come_back();
+        assert!(!focus.admits(Act::Restart));
+        focus.watch(None, 0.5);
+        assert!(focus.admits(Act::Restart), "returning to the window needs no movement");
     }
 
     #[test]

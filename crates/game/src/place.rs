@@ -2,6 +2,7 @@
 //!
 //! The origin of the renderer follows the camera in large steps, because single precision is too coarse far away from it. It is settled in `Stage::View`, and everything that depends on it is placed in `Stage::Place`.
 
+use crate::session::Session;
 use bevy::prelude::*;
 use kazakiri_sim::glam::DVec3;
 
@@ -73,7 +74,8 @@ impl Plugin for PlacePlugin {
         app.init_resource::<Origin>()
             .init_resource::<Viewpoint>()
             .add_sub_state::<Phase>()
-            .configure_sets(Update, (Stage::Input, Stage::Simulate, Stage::View, Stage::Place, Stage::Display).chain().run_if(in_state(Screen::Mission)))
+            // A mission that cannot begin has no session.
+            .configure_sets(Update, (Stage::Input, Stage::Simulate, Stage::View, Stage::Place, Stage::Display).chain().run_if(in_state(Screen::Mission).and_then(resource_exists::<Session>)))
             .configure_sets(Update, (Stage::Input, Stage::Simulate).run_if(in_state(Phase::Running)))
             .add_systems(Update, place_anchors.in_set(Stage::Place));
     }

@@ -2,34 +2,35 @@
 
 use crate::pilot::{Hands, capture_mouse};
 use crate::place::{Screen, Stage};
-use crate::session::{Scripted, Session, begin};
+use crate::session::{Content, Scripted, Session, begin};
 use bevy::prelude::*;
+use kazakiri_data::Id;
 use kazakiri_data::unit::{Class, Component};
 use kazakiri_sim::glam::DVec3;
-use kazakiri_sim::{Contact, ContactId, Kind, Order, Unit};
+use kazakiri_sim::{Contact, ContactId, Kind, Kinds, Order, Unit};
 
 /// Components of a unit by their use, as indices into its equipment.
 #[derive(Default, PartialEq, Debug)]
 pub struct Roles {
-    /// Launchers that need a target.
+    /// Launchers of everything except decoys, with or without a target.
     pub weapons: Vec<usize>,
-    /// Launchers that do not.
+    /// Launchers of decoys.
     pub countermeasures: Vec<usize>,
     pub jammer: Option<usize>,
     pub radar: Option<usize>,
 }
 
 impl Roles {
-    pub fn of(kind: &Kind) -> Roles {
-        Roles::sort(kind.equipment.iter().map(|e| &e.spec))
+    pub fn of(kind: &Kind, kinds: &Kinds) -> Roles {
+        Roles::sort(kind.equipment.iter().map(|e| &e.spec), |id| kinds.get(id).is_ok_and(|k| k.def.class == Class::Decoy))
     }
 
-    fn sort<'a>(components: impl Iterator<Item = &'a Component>) -> Roles {
+    fn sort<'a>(components: impl Iterator<Item = &'a Component>, is_decoy: impl Fn(&Id) -> bool) -> Roles {
         let mut roles = Roles::default();
         for (i, c) in components.enumerate() {
             match c {
-                Component::Launcher(l) if l.needs_target => roles.weapons.push(i),
-                Component::Launcher(_) => roles.countermeasures.push(i),
+                Component::Launcher(l) if is_decoy(&l.unit) => roles.countermeasures.push(i),
+                Component::Launcher(_) => roles.weapons.push(i),
                 Component::Jammer(_) => _ = roles.jammer.get_or_insert(i),
                 Component::Radar(_) => _ = roles.radar.get_or_insert(i),
                 _ => {}
@@ -57,10 +58,10 @@ pub fn can_be_target(contact: &Contact) -> bool {
     contact.hostile && !matches!(contact.class, Class::Missile | Class::Decoy)
 }
 
-/// Whether a launcher is meant for targets of a class.
+/// Whether a launcher is meant for targets of a class. What needs no target suits all of them.
 pub fn suits(launcher: &Component, class: Class) -> bool {
     match launcher {
-        Component::Launcher(l) => l.against.is_empty() || l.against.contains(&class),
+        Component::Launcher(l) => !l.needs_target || l.against.is_empty() || l.against.contains(&class),
         _ => false,
     }
 }
@@ -108,10 +109,10 @@ impl Plugin for CombatPlugin {
 
 const DIGITS: [KeyCode; 9] = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4, KeyCode::Digit5, KeyCode::Digit6, KeyCode::Digit7, KeyCode::Digit8, KeyCode::Digit9];
 
-fn keys(keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>, hands: Res<Hands>, mut selection: ResMut<Selection>, mut session: ResMut<Session>) {
+fn keys(keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>, content: Res<Content>, hands: Res<Hands>, mut selection: ResMut<Selection>, mut session: ResMut<Session>) {
     let Some(unit) = session.player().filter(|u| u.alive()) else { return };
     let (id, kind) = (unit.id, unit.kind.clone());
-    let roles = Roles::of(&kind);
+    let roles = Roles::of(&kind, &content.kinds);
     let mut orders = vec![];
 
     if let Some(i) = DIGITS.iter().position(|k| keys.just_pressed(*k)).filter(|i| *i < roles.weapons.len()) {
@@ -174,8 +175,10 @@ mod tests {
             component("type = 'radar'\nband = 'x'\nrange = '40km'"),
             component("type = 'launcher'\nunit = 'a:lance'\ncount = 1"),
             component("type = 'radar'\nband = 'l'\nrange = '90km'"),
+            component("type = 'launcher'\nunit = 'a:bomb'\ncount = 6\nneeds_target = false"),
         ];
-        assert_eq!(Roles::sort(all.iter()), Roles { weapons: vec![2, 4], countermeasures: vec![1], jammer: Some(0), radar: Some(3) });
+        let roles = Roles::sort(all.iter(), |id| id.0 == "a:smoke");
+        assert_eq!(roles, Roles { weapons: vec![2, 4, 6], countermeasures: vec![1], jammer: Some(0), radar: Some(3) }, "bombs need no target, but are no decoys");
     }
 
     #[test]
@@ -183,6 +186,7 @@ mod tests {
         let weapon = component("type = 'launcher'\nunit = 'a:arrow'\ncount = 2\nagainst = ['ship']");
         assert!(suits(&weapon, Class::Ship) && !suits(&weapon, Class::Aircraft));
         assert!(suits(&component("type = 'launcher'\nunit = 'a:arrow'\ncount = 2"), Class::Aircraft));
+        assert!(suits(&component("type = 'launcher'\nunit = 'a:bomb'\ncount = 2\nagainst = ['ship']\nneeds_target = false"), Class::Aircraft));
     }
 
     fn targets() -> Vec<(ContactId, DVec3)> {

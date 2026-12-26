@@ -1,7 +1,7 @@
 //! Building blocks of the flat shaded landscape: triangles with colors, and repeatable chance.
 
 use bevy::asset::RenderAssetUsages;
-use bevy::mesh::PrimitiveTopology;
+use bevy::mesh::{AttributeQuantization, PrimitiveTopology};
 use bevy::prelude::*;
 use kazakiri_data::Color as Written;
 
@@ -57,11 +57,14 @@ impl Facets {
         }
     }
 
+    /// Mesh with packed normals and colors. Colors are linear, so that 8 bits would show steps in dark tones.
     pub fn mesh(self) -> Mesh {
-        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions)
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors);
+        mesh.compress_normals().and_then(|m| m.quantize_colors(AttributeQuantization::Unorm16)).expect("both attributes have been inserted as floats");
+        mesh
     }
 }
 
@@ -93,4 +96,18 @@ impl Dice {
 
 pub fn matte(materials: &mut Assets<StandardMaterial>) -> Handle<StandardMaterial> {
     materials.add(StandardMaterial { perceptual_roughness: 0.95, reflectance: 0.15, ..default() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vertices_are_small() {
+        let mut facets = Facets::default();
+        facets.cuboid(Vec3::ZERO, Vec3::ONE, [0.2, 0.4, 0.1]);
+        let mesh = facets.mesh();
+        // Position, normal and color.
+        assert_eq!((mesh.count_vertices(), mesh.get_vertex_size()), (36, 12 + 4 + 8));
+    }
 }

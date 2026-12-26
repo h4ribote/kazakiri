@@ -4,11 +4,14 @@ use anyhow::{Context, Result, bail, ensure};
 use kazakiri_data::Id;
 use std::path::{Path, PathBuf};
 
-const USAGE: &str = "usage: kazakiri [--igpu] [--fullscreen] [--no-vsync] [--mission <pack:name>] [--seed <number>] [--bench | --shots <directory> | --film <directory> | --tour <directory>]
-  --shots takes one picture: [--after <seconds>] [--camera <east>,<north>,<altitude>,<heading>,<pitch> | --follow <unit>] [--screen mission|cockpit|help|menu|problems|pause|result]
-  --film checks consecutive frames for flashes: [--after <seconds>] [--follow <unit>]
-  --tour lets the automatic pilot fly the mission and takes pictures of what happens
-  pictures: [--size <width>x<height>[@<scale factor>]]";
+const USAGE: &str = "usage: kazakiri [--fullscreen | --size <size>] [--no-vsync]
+       kazakiri --bench [--fullscreen | --size <size>]
+       kazakiri --shots <directory> [--size <size>] [--screen mission|cockpit|help|menu|problems|pause|result] [--after <seconds>] [--camera <east>,<north>,<altitude>,<heading>,<pitch> | --follow <unit>]
+       kazakiri --film <directory> [--after <seconds>] [--follow <unit>]
+       kazakiri --tour <directory> [--size <size>]
+  all of them: [--igpu] [--mission <pack:name>] [--seed <number>]
+  <size>: <width>x<height>[@<scale factor>] in pixels
+  --bench measures the speed, --shots takes one picture, --film checks consecutive frames for flashes, and --tour takes pictures while the automatic pilot flies the mission";
 
 /// Folder of the pack that must exist and whose missions are listed without its name.
 pub const STANDARD_PACK: &str = "std";
@@ -22,6 +25,29 @@ pub enum Task {
     Shots(PathBuf),
     Film(PathBuf),
     Tour(PathBuf),
+}
+
+impl Task {
+    /// Options that have an effect on this task in addition to those that suit all.
+    fn options(&self) -> &'static [&'static str] {
+        match self {
+            Task::Play => &["--fullscreen", "--size", "--no-vsync"],
+            Task::Bench => &["--fullscreen", "--size"],
+            Task::Shots(_) => &["--size", "--screen", "--after", "--camera", "--follow"],
+            Task::Film(_) => &["--after", "--follow"],
+            Task::Tour(_) => &["--size"],
+        }
+    }
+
+    fn name(&self) -> &'static str {
+        match self {
+            Task::Play => "playing",
+            Task::Bench => "--bench",
+            Task::Shots(_) => "--shots",
+            Task::Film(_) => "--film",
+            Task::Tour(_) => "--tour",
+        }
+    }
 }
 
 /// Part of the interface that a picture shows.
@@ -38,12 +64,13 @@ pub enum Scene {
     Result,
 }
 
-/// Size of pictures in pixels with the scale factor of the interface.
+/// Size of the window or of pictures in pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Size {
     pub width: u32,
     pub height: u32,
-    pub scale: f32,
+    /// Scale factor of the interface. Without one, a window takes that of the system and a picture 1.
+    pub scale: Option<f32>,
 }
 
 #[derive(Default)]
@@ -75,7 +102,11 @@ impl Options {
 
 pub fn read(mut args: impl Iterator<Item = String>) -> Result<Options> {
     let mut o = Options::default();
+    let mut special = vec![];
     while let Some(arg) = args.next() {
+        if ["--fullscreen", "--size", "--no-vsync", "--screen", "--after", "--camera", "--follow"].contains(&arg.as_str()) {
+            special.push(arg.clone());
+        }
         let mut value = || args.next().context(USAGE);
         match arg.as_str() {
             "--igpu" => o.igpu = true,
@@ -114,15 +145,26 @@ pub fn read(mut args: impl Iterator<Item = String>) -> Result<Options> {
             _ => bail!("unknown option {arg}\n{USAGE}"),
         }
     }
+    if let Some(arg) = special.iter().find(|a| !o.task.options().contains(&a.as_str())) {
+        bail!("{arg} has no effect on {}\n{USAGE}", o.task.name());
+    }
     ensure!(o.camera.is_none() || o.follow.is_none(), "--camera and --follow exclude each other\n{USAGE}");
+    ensure!(!o.fullscreen || o.size.is_none(), "--fullscreen and --size exclude each other\n{USAGE}");
+    let in_menu = matches!(o.scene, Scene::Menu | Scene::Problems);
+    if let Some(arg) = special.iter().find(|a| in_menu && ["--after", "--camera", "--follow"].contains(&a.as_str())) {
+        bail!("{arg} has no effect on the menu\n{USAGE}");
+    }
     Ok(o)
 }
 
 fn size(text: &str) -> Option<Size> {
-    let (pixels, scale) = text.split_once('@').unwrap_or((text, "1"));
+    let (pixels, scale) = match text.split_once('@') {
+        Some((pixels, scale)) => (pixels, Some(scale.parse::<f32>().ok().filter(|s| *s > 0.0 && s.is_finite())?)),
+        None => (text, None),
+    };
     let (width, height) = pixels.split_once('x')?;
-    let size = Size { width: width.parse().ok()?, height: height.parse().ok()?, scale: scale.parse().ok()? };
-    (size.width > 0 && size.height > 0 && size.scale > 0.0).then_some(size)
+    let size = Size { width: width.parse().ok()?, height: height.parse().ok()?, scale };
+    (size.width > 0 && size.height > 0).then_some(size)
 }
 
 /// The folder with the packs, next to the program or in the working directory.
@@ -144,13 +186,24 @@ mod tests {
     fn options_are_understood() {
         let o = parse("--mission a:b --shots out --camera 1,-2,300,90,-5 --after 2.5 --screen pause --size 2400x1350@1.5").unwrap();
         assert_eq!((o.mission, o.task, o.camera, o.after), (Some(Id("a:b".into())), Task::Shots("out".into()), Some([1.0, -2.0, 300.0, 90.0, -5.0]), 2.5));
-        assert_eq!((o.scene, o.size), (Scene::Pause, Some(Size { width: 2400, height: 1350, scale: 1.5 })));
+        assert_eq!((o.scene, o.size), (Scene::Pause, Some(Size { width: 2400, height: 1350, scale: Some(1.5) })));
         assert_eq!(parse("").unwrap().task, Task::Play);
+        assert_eq!(parse("--size 960x540 --no-vsync").unwrap().size, Some(Size { width: 960, height: 540, scale: None }));
+    }
+
+    #[test]
+    fn options_without_effect_are_refused() {
+        for (line, option) in [("--after 3", "--after"), ("--screen menu", "--screen"), ("--film x --size 100x100", "--size"), ("--size 100x100 --film x", "--size"), ("--bench --no-vsync", "--no-vsync"), ("--shots x --fullscreen", "--fullscreen"), ("--tour x --follow a", "--follow"), ("--shots x --screen menu --after 2", "--after")] {
+            assert!(parse(line).err().unwrap().to_string().starts_with(&format!("{option} has no effect on")), "{line}");
+        }
+        for line in ["--igpu --seed 3 --mission a:b --fullscreen --no-vsync", "--bench --size 800x600 --igpu", "--film x --after 2 --follow a --seed 1", "--tour x --size 800x600"] {
+            assert!(parse(line).is_ok(), "{line}");
+        }
     }
 
     #[test]
     fn mistakes_are_refused() {
-        for line in ["--shot x", "--shots", "--camera 1,2", "--size 100", "--size 0x10", "--bench --film x", "--shots x --screen map", "--shots x --follow a --camera 1,2,3,4,5"] {
+        for line in ["--shot x", "--shots", "--camera 1,2", "--size 100", "--size 0x10", "--size 10x10@", "--size 10x10@0", "--size 10x10 --fullscreen","--bench --film x", "--shots x --screen map", "--shots x --follow a --camera 1,2,3,4,5"] {
             assert!(parse(line).is_err(), "{line}");
         }
     }

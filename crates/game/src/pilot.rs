@@ -47,11 +47,15 @@ fn grab(cursor: &mut CursorOptions, captured: bool) {
     }
 }
 
-fn take_mouse(mut hands: ResMut<Hands>, window: Option<Single<(&Window, &mut CursorOptions), With<PrimaryWindow>>>) {
+/// Holds the mouse from the start. A player who has gone to another window meanwhile finds the mission paused.
+fn take_mouse(mut hands: ResMut<Hands>, mut phase: ResMut<NextState<Phase>>, window: Option<Single<(&Window, &mut CursorOptions), With<PrimaryWindow>>>) {
     if let Some(window) = window {
         let (window, mut cursor) = window.into_inner();
         hands.captured = window.focused;
         grab(&mut cursor, hands.captured);
+        if !window.focused {
+            phase.set(Phase::Paused);
+        }
     }
 }
 
@@ -113,8 +117,10 @@ fn keys(keys: Res<ButtonInput<KeyCode>>, time: Res<Time>, session: Res<Session>,
         c.flaps = !c.flaps;
     }
     c.brake = keys.pressed(KeyCode::KeyB) || (on_wheels && c.lever < 0.02);
-    let push = held(KeyCode::ShiftLeft) - held(KeyCode::ControlLeft);
-    c.lever = move_lever(c.lever, push, keys.just_pressed(KeyCode::ShiftLeft) || keys.just_pressed(KeyCode::ControlLeft), time.delta_secs_f64());
+    const MORE: [KeyCode; 2] = [KeyCode::ShiftLeft, KeyCode::ShiftRight];
+    const LESS: [KeyCode; 2] = [KeyCode::ControlLeft, KeyCode::ControlRight];
+    let push = keys.any_pressed(MORE) as i8 - keys.any_pressed(LESS) as i8;
+    c.lever = move_lever(c.lever, push as f64, keys.any_just_pressed(MORE) || keys.any_just_pressed(LESS), time.delta_secs_f64());
     c.pitch = axis(KeyCode::KeyS, KeyCode::KeyW);
     c.roll = axis(KeyCode::KeyD, KeyCode::KeyA);
     c.yaw = held(KeyCode::KeyE) - held(KeyCode::KeyQ);

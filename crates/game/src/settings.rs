@@ -14,11 +14,37 @@ pub struct Settings {
     pub stick_travel: f32,
     /// Angle of the free look in radians per unit of mouse movement.
     pub look_speed: f32,
+    pub antialiasing: Antialiasing,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { language: "ja".into(), stick_travel: 330.0, look_speed: 0.003 }
+        Settings { language: "ja".into(), stick_travel: 330.0, look_speed: 0.003, antialiasing: Antialiasing::Auto }
+    }
+}
+
+/// Samples per pixel that smooth the edges of the picture.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+pub enum Antialiasing {
+    /// Four, or two on the integrated graphics processor.
+    #[serde(rename = "auto")]
+    Auto,
+    #[serde(rename = "off")]
+    Off,
+    #[serde(rename = "2x")]
+    Two,
+    #[serde(rename = "4x")]
+    Four,
+}
+
+impl Antialiasing {
+    pub fn samples(self, integrated: bool) -> u32 {
+        match self {
+            Antialiasing::Auto if integrated => 2,
+            Antialiasing::Off => 1,
+            Antialiasing::Two => 2,
+            Antialiasing::Auto | Antialiasing::Four => 4,
+        }
     }
 }
 
@@ -52,9 +78,16 @@ mod tests {
     fn example_file_contains_the_defaults() {
         let text = include_str!("../../../docs/settings.toml");
         assert_eq!(Settings::read(text).unwrap(), Settings::default());
-        for name in ["language", "stick_travel", "look_speed"] {
+        for name in ["language", "stick_travel", "look_speed", "antialiasing"] {
             assert!(text.lines().any(|l| l.starts_with(name)), "{name}");
         }
+    }
+
+    #[test]
+    fn integrated_graphics_smooths_less_unless_told() {
+        let samples = |text: &str| [false, true].map(|integrated| Settings::read(text).unwrap().antialiasing.samples(integrated));
+        assert_eq!([samples(""), samples("antialiasing = '4x'"), samples("antialiasing = '2x'"), samples("antialiasing = 'off'")], [[4, 2], [4, 4], [2, 2], [1, 1]]);
+        assert!(Settings::read("antialiasing = '3x'").is_err());
     }
 
     #[test]

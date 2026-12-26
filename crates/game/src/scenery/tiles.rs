@@ -210,7 +210,7 @@ mod tests {
         let kinds = Kinds::new(&library).unwrap();
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, AssetPlugin::default(), StatesPlugin)).init_asset::<Mesh>().init_asset::<StandardMaterial>();
-        app.insert_resource(Content { library: Arc::new(library), kinds }).insert_resource(Chosen("std:training".into())).init_state::<Screen>();
+        app.insert_resource(Content { library: Arc::new(library), kinds, packs: "packs".into() }).insert_resource(Chosen("std:training".into())).init_state::<Screen>();
         app.init_resource::<ClearColor>().init_resource::<GlobalAmbientLight>();
         app.add_plugins((PlacePlugin, SessionPlugin, SceneryPlugin));
         app.add_systems(Update, (|view: Res<Viewpoint>, mut origin: ResMut<Origin>| if origin.is_far_from(view.0) { origin.move_to(view.0) }).in_set(Stage::View));

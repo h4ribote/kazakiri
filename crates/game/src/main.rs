@@ -17,6 +17,8 @@ mod scenery;
 mod script;
 mod session;
 mod settings;
+#[cfg(test)]
+mod tests;
 mod view;
 mod words;
 
@@ -61,9 +63,11 @@ fn start() -> anyhow::Result<AppExit> {
     let in_menu = if options.task == Task::Play { options.mission.is_none() } else { matches!(options.scene, Scene::Menu | Scene::Problems) };
 
     let power = if options.igpu { PowerPreference::LowPower } else { PowerPreference::HighPerformance };
+    let mut resolution = options.size.map_or(WindowResolution::new(1600, 900), |s| WindowResolution::new(s.width, s.height));
+    resolution.set_scale_factor_override(options.size.and_then(|s| s.scale));
     let window = Window {
         title: "Kazakiri".into(),
-        resolution: WindowResolution::new(1600, 900),
+        resolution,
         present_mode: if options.no_vsync || options.task == Task::Bench { PresentMode::AutoNoVsync } else { PresentMode::AutoVsync },
         mode: if options.fullscreen { WindowMode::BorderlessFullscreen(MonitorSelection::Current) } else { WindowMode::Windowed },
         ..default()
@@ -80,15 +84,13 @@ fn start() -> anyhow::Result<AppExit> {
     } else {
         app.add_plugins(plugins);
     }
-    app.insert_resource(session::Content { library: Arc::new(library), kinds }).insert_resource(words::Words::of(&settings.language)).insert_resource(settings).insert_resource(menu);
     // Only a human gets another course of events at every start.
     let seed = options.seed.or((options.task != Task::Play).then_some(1));
-    app.insert_resource(session::Chosen(chosen)).insert_resource(session::Seed(seed));
+    app.insert_resource(session::Chosen(chosen)).insert_resource(session::Seed(seed)).insert_resource(view::Samples(settings.antialiasing.samples(options.igpu)));
     app.insert_state(if in_menu { place::Screen::Menu } else { place::Screen::Mission });
-    app.add_plugins((place::PlacePlugin, session::SessionPlugin, view::ViewPlugin, scenery::SceneryPlugin, models::ModelPlugin, effects::EffectsPlugin));
-    app.add_plugins((canvas::CanvasPlugin, hud::HudPlugin, pilot::PilotPlugin, combat::CombatPlugin, panels::PanelPlugin, menu::MenuPlugin));
+    furnish(&mut app, session::Content { library: Arc::new(library), kinds, packs }, settings, menu);
 
-    let size = options.size.unwrap_or(Size { width: 1280, height: 720, scale: 1.0 });
+    let size = options.size.unwrap_or(Size { width: 1280, height: 720, scale: None });
     match options.task {
         Task::Play => _ = app.insert_resource(hud::Show::at_first()),
         Task::Bench => _ = app.add_plugins(script::BenchPlugin),
@@ -102,6 +104,13 @@ fn start() -> anyhow::Result<AppExit> {
         });
     }
     Ok(app.run())
+}
+
+/// Adds everything of the game to an app that has the plugins of the engine, a chosen mission and a first screen.
+fn furnish(app: &mut App, content: session::Content, settings: settings::Settings, menu: menu::Menu) {
+    app.insert_resource(content).insert_resource(words::Words::of(&settings.language)).insert_resource(settings).insert_resource(menu);
+    app.add_plugins((place::PlacePlugin, session::SessionPlugin, view::ViewPlugin, scenery::SceneryPlugin, models::ModelPlugin, effects::EffectsPlugin));
+    app.add_plugins((canvas::CanvasPlugin, hud::HudPlugin, pilot::PilotPlugin, combat::CombatPlugin, panels::PanelPlugin, menu::MenuPlugin));
 }
 
 /// Prints a message and keeps it in a file, because the Windows program has no console.
