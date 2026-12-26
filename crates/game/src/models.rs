@@ -12,7 +12,7 @@ use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy::world_serialization::{WorldAsset, WorldInstanceReady};
 use kazakiri_data::model::barrel;
-use kazakiri_data::unit::Component as Spec;
+use kazakiri_data::unit::{Component as Spec, Motion};
 use kazakiri_data::{Id, Model};
 use kazakiri_sim::flight::facing;
 use kazakiri_sim::glam::DVec3;
@@ -376,13 +376,19 @@ fn turn_of(input: f64, length: f64, parts: usize) -> usize {
     ((input / length).rem_euclid(1.0) * parts as f64) as usize % parts
 }
 
-fn move_parts(session: Res<Session>, view: Res<View>, posts: Res<Posts>, mut shown: Query<&mut Shown>, mut parts: Query<&mut Transform, Without<Shown>>, mut visible: Query<&mut Visibility>) {
+fn move_parts(session: Res<Session>, view: Res<View>, posts: Res<Posts>, mut shown: Query<(Entity, &mut Shown)>, mut parts: Query<&mut Transform, Without<Shown>>, mut visible: Query<&mut Visibility>) {
     let inside = view.inside(&session, &posts);
     let now = session.time();
-    for mut s in &mut shown {
+    for (root, mut s) in &mut shown {
         let Shown { unit, kind, joints, values, cycles, hidden_inside, .. } = &mut *s;
         let (Some(unit), Some(model)) = (session.world.get(*unit), &kind.model) else { continue };
-        let blocks = |part: Entity| inside && unit.id == session.world.player() && hidden_inside.contains(&part);
+        let own = inside && unit.id == session.world.player();
+        // The sight of a ship looks past its masts and funnels in every direction.
+        let past = own && view.magnified && matches!(kind.def.motion, Motion::Ship(_));
+        if let Ok(mut v) = visible.get_mut(root) {
+            v.set_if_neq(if past { Visibility::Hidden } else { Visibility::Inherited });
+        }
+        let blocks = |part: Entity| own && hidden_inside.contains(&part);
         for (cycle, entities) in model.cycles.values().zip(cycles.iter()) {
             let turn = turn_of(unit.input(&cycle.input).unwrap_or(0.0), *cycle.length, entities.len());
             for (i, part) in entities.iter().enumerate().filter_map(|(i, p)| Some((i, (*p)?))) {

@@ -724,6 +724,31 @@ fn fire_ends_with_its_target_and_the_sight_opens_on_it() {
 }
 
 #[test]
+fn the_sight_of_a_ship_looks_past_its_own_masts() {
+    // Whether any unit hides a part together with its whole model.
+    let hidden = |game: &mut Game, part: &str| {
+        let world = game.0.world_mut();
+        let named: Vec<Entity> = world.query::<(Entity, &Name)>().iter(world).filter(|(_, n)| n.as_str() == part).map(|(e, _)| e).collect();
+        assert!(!named.is_empty(), "no unit has the part {part}");
+        let up = |e: &Entity| world.get::<ChildOf>(*e).map(|c| c.parent());
+        named.iter().any(|e| std::iter::successors(up(e), up).any(|above| world.get::<Visibility>(above) == Some(&Visibility::Hidden)))
+    };
+    let mut game = Game::standard();
+    for (mission, part, past) in [("std:ship_training", "ciws_aft.ciws_azimuth", true), ("std:tank_training", "turret", false)] {
+        game.fly(mission);
+        assert!(!hidden(&mut game, part));
+        game.button(MouseButton::Right, ButtonState::Pressed);
+        game.run(5);
+        assert!(game.get::<View>().magnified && hidden(&mut game, part) == past, "{mission}");
+        game.button(MouseButton::Right, ButtonState::Released);
+        game.run(5);
+        assert!(!hidden(&mut game, part), "{mission}: the model comes back");
+        game.0.world_mut().resource_mut::<NextState<Screen>>().set(Screen::Menu);
+        game.run(5);
+    }
+}
+
+#[test]
 fn a_mouse_button_does_not_stay_down_in_another_window() {
     let folder = trial_packs();
     let mut game = Game::new(folder.path());
