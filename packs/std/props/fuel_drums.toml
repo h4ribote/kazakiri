@@ -1,0 +1,8 @@
+name = { ja = "燃料のドラム缶", en = "Fuel drums" }
+model = "std:fuel_drums"
+health = 10
+armor = 2
+vehicles = "falls"
+
+[solids]
+drums = { at = [0, 0, -0.08], size = ["2m", "0.98m", "1.3m"] }

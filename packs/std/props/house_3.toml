@@ -1,6 +1,7 @@
 name = { ja = "町の建物", en = "Town house" }
 model = "std:house_3"
-health = 14
+health = 130
+armor = 24
 
 [solids]
 house = { size = ["10m", "10m", "9m"] }

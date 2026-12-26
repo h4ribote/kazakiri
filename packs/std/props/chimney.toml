@@ -1,0 +1,9 @@
+name = { ja = "工場の煙突", en = "Factory chimney" }
+model = "std:chimney"
+health = 200
+armor = 40
+
+[solids]
+foot = { at = [0, -1, 0], size = ["6.4m", "2.4m", "6.4m"] }
+shaft_low = { at = [0, 1.4, 0], size = ["4.6m", "23.6m", "4.6m"] }
+shaft_high = { at = [0, 25, 0], size = ["3.6m", "20.4m", "3.6m"] }

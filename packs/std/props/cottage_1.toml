@@ -1,0 +1,15 @@
+name = { ja = "平屋の民家", en = "Cottage" }
+model = "std:cottage_1"
+health = 65
+armor = 24
+ruin = "std:ruined_house"
+
+[solids]
+house = { at = [0.8, -1, 0], size = ["8.8m", "4m", "5.8m"] }
+store = { at = [-4.4, -1, 0.5], size = ["1.7m", "3.2m", "4.2m"] }
+roof = { at = [0.8, 3, 0], size = ["9.1m", "1m", "3m"] }
+
+[tints]
+walls = { color = "#d8c8a8", becomes = ["#d8c8a8", "#e2dccc", "#ccaa7a", "#dcc4a0", "#d2b48c"] }
+shutters = { color = "#4a6c88", becomes = ["#4a6c88", "#5c7464", "#785c44", "#8a4438"] }
+shutter_shades = { color = "#3a566e", becomes = ["#3a566e", "#4a5e52", "#624a36", "#6e362c"] }

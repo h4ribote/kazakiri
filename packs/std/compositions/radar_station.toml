@@ -1,0 +1,19 @@
+# A radar under its dome in a fenced yard with the gate at the front.
+name = { ja = "レーダー基地", en = "Radar station" }
+pad = { radius = "36m", blend = "30m" }
+
+[floors]
+yard = { surface = "std:gravel", outline = [[-21, -21], [21, -21], [21, 21], [-21, 21]] }
+
+[props]
+radar = { prop = "std:radar_dome", at = [2, -4] }
+store = { prop = "std:container", at = [-14, -14], heading = "90deg" }
+drums = { prop = "std:fuel_drums", at = [-15, -8], heading = "85deg" }
+light = { prop = "std:floodlight", at = [-18, 17], heading = "160deg" }
+tower = { prop = "std:watchtower", at = [17, 17] }
+van = { prop = "std:van", at = [-9, 9], heading = "75deg" }
+post = { prop = "std:sandbag_post", at = [-8, 27] }
+
+[lines]
+fence = { prop = "std:wire_fence", points = [[-4, 22], [-22, 22], [-22, -22], [22, -22], [22, 22], [4, 22]] }
+gate = { prop = "std:sandbags", points = [[10.76, 26], [5, 26]] }

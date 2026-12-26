@@ -1,0 +1,10 @@
+name = { ja = "納屋", en = "Barn" }
+model = "std:barn"
+health = 90
+armor = 24
+ruin = "std:ruined_house"
+
+[solids]
+barn = { at = [-1.1, -1, 0], size = ["8.2m", "5m", "12.8m"] }
+roof = { at = [-1.1, 4, 0], size = ["4.4m", "1.3m", "12.8m"] }
+bales = { at = [3.65, -1, 2.9], size = ["1.3m", "2.4m", "4.4m"] }

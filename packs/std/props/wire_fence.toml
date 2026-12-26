@@ -1,0 +1,10 @@
+name = { ja = "有刺鉄線の柵", en = "Security fence" }
+model = "std:wire_fence"
+health = 3
+vehicles = "falls"
+stops_shots = false
+blocks_sight = false
+joint = "4m"
+
+[solids]
+fence = { at = [0, 0, 0], size = ["0.14m", "2.5m", "4m"] }

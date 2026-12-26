@@ -1,0 +1,9 @@
+name = { ja = "道路標識", en = "Road sign" }
+model = "std:road_sign"
+health = 2
+vehicles = "falls"
+stops_shots = false
+blocks_sight = false
+
+[solids]
+post = { at = [0, 0, 0], size = ["0.1m", "2.6m", "0.1m"] }

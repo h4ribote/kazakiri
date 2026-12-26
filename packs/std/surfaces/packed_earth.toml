@@ -1,0 +1,3 @@
+name = { ja = "踏み固めた土", en = "Packed earth" }
+colors = ["#a48c66", "#9c8460"]
+resistance = 1.25

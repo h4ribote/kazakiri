@@ -1,0 +1,12 @@
+name = { ja = "乗用車", en = "Sedan" }
+model = "std:car_2"
+health = 14
+vehicles = "falls"
+leans = true
+
+[solids]
+body = { at = [0, 0.2, 0], size = ["1.7m", "0.7m", "4.36m"] }
+cabin = { at = [0, 0.9, 0.36], size = ["1.4m", "0.5m", "2.1m"] }
+
+[tints]
+paint = { color = "#cecabc", becomes = ["#cecabc", "#8c3f34", "#4a627c", "#80847a", "#aa9066", "#44484a"] }

@@ -1,0 +1,11 @@
+# Front left corner of a fenced area.
+name = { ja = "監視塔のある角", en = "Watchtower corner" }
+
+[props]
+tower = { prop = "std:watchtower", at = [0, 0], heading = "-45deg" }
+light = { prop = "std:floodlight", at = [8, 1], heading = "-20deg" }
+crates = { prop = "std:ammunition_crates", at = [4, -5], heading = "-40deg" }
+
+[lines]
+fence = { prop = "std:wire_fence", points = [[26, 6], [-6, 6], [-6, -26]] }
+bags = { prop = "std:sandbags", points = [[4.32, 3.6], [-1.44, 3.6]] }

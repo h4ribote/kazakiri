@@ -1,0 +1,9 @@
+name = { ja = "風力発電機", en = "Wind turbine" }
+model = "std:wind_turbine"
+health = 220
+armor = 24
+
+[solids]
+base = { at = [0, -2, 0], size = ["4.6m", "2.4m", "4.6m"] }
+tower = { at = [0, 0, 0], size = ["1.9m", "31m", "1.9m"] }
+nacelle = { at = [0, 31, 0.9], size = ["1.7m", "2m", "5m"] }

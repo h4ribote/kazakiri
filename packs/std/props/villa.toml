@@ -1,0 +1,15 @@
+name = { ja = "別荘", en = "Villa" }
+model = "std:villa"
+health = 200
+armor = 28
+ruin = "std:ruined_house"
+
+[solids]
+house = { at = [2, -1, 0.6], size = ["10m", "7.6m", "8m"] }
+tower = { at = [-4.9, -1, -2], size = ["4.2m", "9.8m", "5.2m"] }
+terrace = { at = [-4.9, -1, 2.6], size = ["4.2m", "5.5m", "4m"] }
+
+[tints]
+walls = { color = "#e0ccac", becomes = ["#e0ccac", "#e2dccc", "#d8b48c", "#dcbca0"] }
+shutters = { color = "#526e5c", becomes = ["#526e5c", "#4a6c88", "#5c7464", "#785c44"] }
+shutter_shades = { color = "#40584a", becomes = ["#40584a", "#3a566e", "#4a5e52", "#624a36"] }

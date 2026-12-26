@@ -1,0 +1,9 @@
+name = { ja = "変電所", en = "Substation" }
+model = "std:substation"
+health = 120
+armor = 6
+
+[solids]
+transformer_l = { at = [-2.6, 0, -0.6], size = ["2.6m", "2.8m", "2m"] }
+transformer_r = { at = [2.2, 0, -0.6], size = ["2.6m", "2.8m", "2m"] }
+house = { at = [5.4, 0, 3.4], size = ["3.8m", "2.9m", "3.6m"] }

@@ -1,0 +1,26 @@
+# Drums in three bays of sandbags below the open sky and one stock below a net, inside a fence with the gate at the front.
+name = { ja = "燃料集積所", en = "Fuel dump" }
+pad = { radius = "32m", blend = "25m" }
+
+[floors]
+yard = { surface = "std:gravel", outline = [[-19, -15], [19, -15], [19, 15], [-19, 15]] }
+
+[props]
+drums_1 = { prop = "std:fuel_drums", at = [-13, -8] }
+drums_2 = { prop = "std:fuel_drums", at = [-13, -5], heading = "180deg" }
+drums_3 = { prop = "std:fuel_drums", at = [-5, -8], heading = "5deg" }
+drums_4 = { prop = "std:fuel_drums", at = [-5, -5] }
+drums_5 = { prop = "std:fuel_drums", at = [-13, 6], heading = "90deg" }
+drums_6 = { prop = "std:fuel_drums", at = [-9.5, 6], heading = "88deg" }
+net = { prop = "std:camouflage_net", at = [10, -5] }
+drums_7 = { prop = "std:fuel_drums", at = [8, -7] }
+drums_8 = { prop = "std:fuel_drums", at = [12, -7], heading = "175deg" }
+drums_9 = { prop = "std:fuel_drums", at = [10, -3], heading = "90deg" }
+pickup = { prop = "std:pickup", at = [2, 8], heading = "20deg" }
+light = { prop = "std:floodlight", at = [16, 12], heading = "200deg" }
+sign = { prop = "std:road_sign", at = [6, 18] }
+
+[lines]
+bay_1 = { prop = "std:sandbags", points = [[-17, -2.36], [-17, -11], [-1, -11], [-1, -2.36]] }
+bay_2 = { prop = "std:sandbags", points = [[-9, -2.36], [-9, -10.6]] }
+fence = { prop = "std:wire_fence", points = [[-4, 16], [-20, 16], [-20, -16], [20, -16], [20, 16], [4, 16]] }

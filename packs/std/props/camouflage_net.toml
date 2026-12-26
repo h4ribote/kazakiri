@@ -1,0 +1,10 @@
+# Vehicles drive in below it and shots pass, so that it only hides.
+name = { ja = "偽装網", en = "Camouflage net" }
+model = "std:camouflage_net"
+health = 12
+vehicles = "yields"
+stops_shots = false
+
+[solids]
+middle = { at = [0, 0, -1.2], size = ["7m", "3.8m", "8.4m"] }
+foot = { at = [0, 0, -1.2], size = ["10.4m", "1.6m", "10.4m"] }

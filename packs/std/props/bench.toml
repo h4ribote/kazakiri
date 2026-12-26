@@ -1,0 +1,8 @@
+name = { ja = "ベンチ", en = "Bench" }
+model = "std:bench"
+health = 5
+vehicles = "falls"
+blocks_sight = false
+
+[solids]
+bench = { at = [0, 0, 0], size = ["1.8m", "0.8m", "0.5m"] }

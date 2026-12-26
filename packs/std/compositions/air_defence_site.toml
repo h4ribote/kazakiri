@@ -1,0 +1,19 @@
+# Three earth walls for launchers around the place of the command post; their entrances lie at the rear.
+name = { ja = "防空陣地", en = "Air defence site" }
+pad = { radius = "50m", blend = "40m" }
+
+[floors]
+middle = { surface = "std:packed_earth", outline = [[-14, -34], [14, -34], [14, 6], [-14, 6]] }
+
+[props]
+wall_front = { prop = "std:sam_site_berm", at = [0, 26] }
+wall_left = { prop = "std:sam_site_berm", at = [-30, -6], heading = "-60deg" }
+wall_right = { prop = "std:sam_site_berm", at = [30, -6], heading = "60deg" }
+net = { prop = "std:camouflage_net", at = [0, -7] }
+tent_1 = { prop = "std:tent", at = [-9, -31], heading = "4deg" }
+tent_2 = { prop = "std:tent", at = [1, -31], heading = "-3deg" }
+crates_1 = { prop = "std:ammunition_crates", at = [-9.5, 4], heading = "25deg" }
+crates_2 = { prop = "std:ammunition_crates", at = [9.5, 4], heading = "-15deg" }
+drums = { prop = "std:fuel_drums", at = [11, -24], heading = "40deg" }
+post_left = { prop = "std:sandbag_post", at = [-24, 28], heading = "-40deg" }
+post_right = { prop = "std:sandbag_post", at = [24, 28], heading = "40deg" }

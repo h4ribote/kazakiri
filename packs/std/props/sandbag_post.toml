@@ -1,0 +1,11 @@
+name = { ja = "土嚢の銃座", en = "Sandbag post" }
+model = "std:sandbag_post"
+health = 200
+armor = 60
+
+[solids]
+front = { at = [0, -0.5, -2.15], size = ["2.2m", "1.15m", "0.6m"] }
+corner_l = { at = [-1.55, -0.5, -1.6], size = ["1m", "1.4m", "1m"] }
+corner_r = { at = [1.55, -0.5, -1.6], size = ["1m", "1.4m", "1m"] }
+side_l = { at = [-2.1, -0.5, 0], size = ["0.6m", "1.4m", "2.4m"] }
+side_r = { at = [2.1, -0.5, 0], size = ["0.6m", "1.4m", "2.4m"] }

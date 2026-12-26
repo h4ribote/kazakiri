@@ -1,0 +1,7 @@
+name = { ja = "岩 (小)", en = "Boulder" }
+model = "std:rock_1"
+health = 600
+armor = 300
+
+[solids]
+rock = { at = [0, -0.5, 0], size = ["0.9m", "1m", "0.8m"] }

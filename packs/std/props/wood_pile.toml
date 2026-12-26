@@ -1,0 +1,8 @@
+name = { ja = "丸太の山", en = "Pile of logs" }
+model = "std:wood_pile"
+health = 40
+armor = 20
+leans = true
+
+[solids]
+logs = { at = [0, 0, 0], size = ["3m", "0.95m", "1.5m"] }

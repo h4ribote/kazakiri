@@ -1,0 +1,17 @@
+name = { ja = "中庭のある民家", en = "Cottage with a yard" }
+model = "std:cottage_3"
+health = 90
+armor = 24
+ruin = "std:ruined_house"
+
+[solids]
+house = { at = [0, -1, 2.9], size = ["11m", "4m", "5.2m"] }
+wing = { at = [3.35, -1, -2.6], size = ["4.3m", "3.7m", "5.8m"] }
+roof = { at = [0, 3, 2.9], size = ["11.3m", "0.8m", "2.8m"] }
+wall_left = { at = [-5.3, -1, -2.6], size = ["0.4m", "2.8m", "5.8m"] }
+wall_front = { at = [-2.15, -1, -5.32], size = ["6.7m", "2.8m", "0.4m"] }
+
+[tints]
+walls = { color = "#e2dccc", becomes = ["#e2dccc", "#d8c8a8", "#e6e0d4", "#dcc4a0", "#d9b898"] }
+shutters = { color = "#4a6c88", becomes = ["#4a6c88", "#5c7464", "#785c44", "#8a4438"] }
+shutter_shades = { color = "#3a566e", becomes = ["#3a566e", "#4a5e52", "#624a36", "#6e362c"] }

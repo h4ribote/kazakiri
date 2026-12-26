@@ -1,0 +1,12 @@
+# A substation at the end of a high voltage line, which arrives from the left; the gate is at the front.
+name = { ja = "変電所", en = "Substation" }
+pad = { radius = "14m", blend = "14m" }
+
+[props]
+station = { prop = "std:substation", at = [0, 0] }
+pylon = { prop = "std:pylon", at = [-30, 0], heading = "90deg" }
+van = { prop = "std:van", at = [6, 9.5], heading = "85deg" }
+lamp = { prop = "std:street_lamp", at = [-3, 8] }
+
+[lines]
+poles = { prop = "std:power_pole", points = [[13, 2], [48, 2]], spacing = "35m" }

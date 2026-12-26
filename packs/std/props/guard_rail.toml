@@ -1,0 +1,11 @@
+name = { ja = "ガードレール", en = "Guard rail" }
+model = "std:guard_rail"
+health = 12
+armor = 6
+vehicles = "falls"
+stops_shots = false
+blocks_sight = false
+joint = "4m"
+
+[solids]
+rail = { at = [0, 0, 0], size = ["0.22m", "0.76m", "4m"] }

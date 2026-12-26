@@ -1,6 +1,7 @@
 name = { ja = "農家", en = "Long farm house" }
 model = "std:house_2"
-health = 10
+health = 100
+armor = 24
 
 [solids]
 house = { at = [-1.6, 0, 0.4], size = ["11m", "7m", "7.2m"] }

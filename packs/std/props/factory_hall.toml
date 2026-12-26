@@ -1,0 +1,8 @@
+name = { ja = "工場", en = "Factory hall" }
+model = "std:factory_hall"
+health = 400
+armor = 16
+
+[solids]
+hall = { at = [1, -1, 0], size = ["24m", "7.6m", "26m"] }
+office = { at = [-13, -1, -7.7], size = ["4m", "7.5m", "9.4m"] }

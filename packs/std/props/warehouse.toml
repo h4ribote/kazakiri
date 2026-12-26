@@ -1,0 +1,12 @@
+name = { ja = "倉庫", en = "Warehouse" }
+model = "std:warehouse"
+health = 320
+armor = 16
+
+[solids]
+hall = { at = [0, -1, 0.8], size = ["26m", "7.2m", "12.4m"] }
+roof = { at = [0, 6.2, 0.8], size = ["26m", "1.2m", "6m"] }
+ramp = { at = [0, -1, -6.65], size = ["25.8m", "1.9m", "2.5m"] }
+
+[tints]
+walls = { color = "#ccba96", becomes = ["#ccba96", "#d6ccb4", "#c8a47c", "#bfb8a4"] }

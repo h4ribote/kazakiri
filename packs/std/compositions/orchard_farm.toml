@@ -1,0 +1,21 @@
+# A white farmhouse with a yard of its own, a store, a pen and a water tank for the fields.
+name = { ja = "果樹園の農場", en = "Orchard farm" }
+pad = { radius = "31m", blend = "18m" }
+
+[floors]
+drive = { surface = "std:gravel", outline = [[-1, -8], [12, -8], [12, 20], [-1, 20]] }
+
+[props]
+house = { prop = "std:cottage_3", at = [-8, -2] }
+store = { prop = "std:shed", at = [6, -11] }
+tank = { prop = "std:irrigation_tank", at = [18, -10] }
+hives = { prop = "std:beehives", at = [-17, -14], heading = "20deg" }
+pickup = { prop = "std:pickup", at = [3, 3], heading = "10deg" }
+bench = { prop = "std:bench", at = [-10, 5] }
+bale_1 = { prop = "std:hay_bale", at = [17, 6], heading = "75deg" }
+bale_2 = { prop = "std:hay_bale", at = [20, 9], heading = "20deg" }
+logs = { prop = "std:wood_pile", at = [-1.5, -11], heading = "4deg" }
+
+[lines]
+pen = { prop = "std:wooden_fence", points = [[13, 0], [25, 0], [25, 16], [13, 16], [13, 4]] }
+hedge = { prop = "std:hedge", points = [[-20, -18], [-20, 14]] }

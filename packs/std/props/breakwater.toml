@@ -1,0 +1,9 @@
+name = { ja = "防波堤", en = "Breakwater" }
+model = "std:breakwater"
+health = 5000
+armor = 300
+joint = "8m"
+
+[solids]
+crest = { at = [0, -5, 0], size = ["6m", "7.6m", "8m"] }
+foot = { at = [0, -5, 0], size = ["10.4m", "5.2m", "8m"] }

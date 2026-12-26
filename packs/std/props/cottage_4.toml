@@ -1,0 +1,15 @@
+name = { ja = "納屋の付いた農家", en = "Farmhouse with a barn" }
+model = "std:cottage_4"
+health = 120
+armor = 24
+ruin = "std:ruined_house"
+
+[solids]
+house = { at = [2.6, -1, 0], size = ["7.6m", "6.5m", "6m"] }
+barn = { at = [-3.8, -1, 0.3], size = ["5.2m", "4.4m", "5.4m"] }
+roof = { at = [2.6, 5.5, 0], size = ["7.9m", "1m", "3m"] }
+
+[tints]
+walls = { color = "#cca470", becomes = ["#cca470", "#dccfb4", "#d8c8a8", "#c89478", "#d2b48c"] }
+shutters = { color = "#607458", becomes = ["#607458", "#4a6c88", "#5c7464", "#785c44"] }
+shutter_shades = { color = "#4c5e46", becomes = ["#4c5e46", "#3a566e", "#4a5e52", "#624a36"] }

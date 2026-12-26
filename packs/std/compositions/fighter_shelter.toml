@@ -1,0 +1,19 @@
+# A hardened shelter with its pad for taxiing, which opens forward.
+name = { ja = "戦闘機の掩体", en = "Fighter shelter" }
+pad = { radius = "46m", blend = "35m" }
+
+[floors]
+pad = { surface = "std:concrete", outline = [[-15, 12], [15, 12], [15, 44], [-15, 44]] }
+side = { surface = "std:concrete", outline = [[15, 14], [27, 14], [27, 26], [15, 26]] }
+
+[props]
+shelter = { prop = "std:aircraft_shelter", at = [0, 0] }
+light = { prop = "std:floodlight", at = [-19, 20], heading = "120deg" }
+store = { prop = "std:container_blue", at = [24, 9] }
+drums = { prop = "std:fuel_drums", at = [21, 23], heading = "15deg" }
+crates_1 = { prop = "std:ammunition_crates", at = [21, 18.5] }
+crates_2 = { prop = "std:ammunition_crates", at = [24.5, 18.7], heading = "4deg" }
+pickup = { prop = "std:pickup", at = [18, 38], heading = "-15deg" }
+
+[lines]
+bags = { prop = "std:sandbags", points = [[-17, 34], [-22.76, 34], [-22.76, 25.36]] }

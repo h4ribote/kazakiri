@@ -1,0 +1,8 @@
+name = { ja = "弾薬箱", en = "Ammunition crates" }
+model = "std:ammunition_crates"
+health = 15
+armor = 4
+vehicles = "falls"
+
+[solids]
+boxes = { at = [0, 0, 0], size = ["2.3m", "0.85m", "1.3m"] }

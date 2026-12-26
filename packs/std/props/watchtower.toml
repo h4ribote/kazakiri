@@ -1,0 +1,8 @@
+name = { ja = "監視塔", en = "Watchtower" }
+model = "std:watchtower"
+health = 60
+armor = 6
+
+[solids]
+cabin = { at = [0, 6, 0], size = ["2.4m", "2.5m", "2.4m"] }
+legs = { at = [0, 0, 0], size = ["3.2m", "2m", "3.2m"] }

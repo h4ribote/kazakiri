@@ -1,0 +1,22 @@
+# Two rows of tents along a lane that runs forward, behind a line of sandbags.
+name = { ja = "野営地", en = "Base camp" }
+pad = { radius = "34m", blend = "25m" }
+
+[floors]
+lane = { surface = "std:packed_earth", outline = [[-4, -22], [4, -22], [4, 26], [-4, 26]] }
+
+[props]
+tent_1 = { prop = "std:tent", at = [-10, -14], heading = "90deg" }
+tent_2 = { prop = "std:tent", at = [-10, -3], heading = "90deg" }
+tent_3 = { prop = "std:tent", at = [-10, 8], heading = "90deg" }
+tent_4 = { prop = "std:tent", at = [10, -14], heading = "-90deg" }
+tent_5 = { prop = "std:tent", at = [10, -3], heading = "-90deg" }
+net = { prop = "std:camouflage_net", at = [15, 13] }
+crates = { prop = "std:ammunition_crates", at = [-5.5, 16], heading = "5deg" }
+drums = { prop = "std:fuel_drums", at = [-10, 17], heading = "-20deg" }
+tower = { prop = "std:watchtower", at = [-20, 20] }
+post = { prop = "std:sandbag_post", at = [8, 27] }
+
+[lines]
+bags = { prop = "std:sandbags", points = [[-5, 27], [-13.64, 27]] }
+poles = { prop = "std:power_pole", points = [[-22, 8], [-22, -20]], spacing = "28m" }

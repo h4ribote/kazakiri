@@ -1,0 +1,15 @@
+name = { ja = "外階段のある石造りの民家", en = "Stone cottage with outside stairs" }
+model = "std:cottage_2"
+health = 130
+armor = 30
+ruin = "std:ruined_house"
+
+[solids]
+house = { at = [0, -1, 0.5], size = ["7.6m", "6m", "5.8m"] }
+stairs = { at = [-2.6, -1, -2.97], size = ["2.2m", "3.4m", "1.2m"] }
+steps = { at = [-0.3, -1, -2.97], size = ["2.4m", "2.2m", "1.2m"] }
+roof = { at = [0, 5, 0.5], size = ["7.9m", "1m", "3m"] }
+
+[tints]
+shutters = { color = "#587054", becomes = ["#587054", "#4a6c88", "#5c7464", "#785c44"] }
+shutter_shades = { color = "#465a44", becomes = ["#465a44", "#3a566e", "#4a5e52", "#624a36"] }

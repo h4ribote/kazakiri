@@ -1,0 +1,14 @@
+name = { ja = "隅石のある町家 (3 階建て)", en = "Stately town house" }
+model = "std:townhouse_4"
+health = 140
+armor = 28
+ruin = "std:ruined_house"
+
+[solids]
+house = { at = [0, -1, 0], size = ["9.2m", "10.3m", "9m"] }
+roof = { at = [0, 9.3, 0], size = ["9.2m", "1.2m", "5m"] }
+
+[tints]
+walls = { color = "#d4be92", becomes = ["#d4be92", "#ded0b0", "#ce9c80", "#d0a874", "#dccfb4"] }
+shutters = { color = "#6e7a7e", becomes = ["#6e7a7e", "#4a6c88", "#5c7464", "#785c44"] }
+shutter_shades = { color = "#5a6468", becomes = ["#5a6468", "#3a566e", "#4a5e52", "#624a36"] }

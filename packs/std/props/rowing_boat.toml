@@ -1,0 +1,11 @@
+name = { ja = "手漕ぎボート", en = "Rowing boat" }
+model = "std:rowing_boat"
+health = 6
+vehicles = "falls"
+blocks_sight = false
+
+[solids]
+hull = { at = [0, -0.15, 0], size = ["1.3m", "0.65m", "3.6m"] }
+
+[tints]
+hull = { color = "#467a94", becomes = ["#467a94", "#d2ccbe", "#8e4636", "#5f7c56"] }

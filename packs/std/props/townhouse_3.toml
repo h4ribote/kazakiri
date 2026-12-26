@@ -1,0 +1,14 @@
+name = { ja = "陸屋根の町家", en = "Town house with a flat roof" }
+model = "std:townhouse_3"
+health = 110
+armor = 24
+ruin = "std:ruined_house"
+
+[solids]
+house = { at = [0, -1, 0], size = ["7.2m", "7.7m", "9m"] }
+stair_head = { at = [1.95, 6.7, 2.9], size = ["2.7m", "2m", "2.6m"] }
+
+[tints]
+walls = { color = "#e2dcce", becomes = ["#e2dcce", "#ded0b0", "#e6e0d4", "#d8c4a4", "#dcc0a4"] }
+shutters = { color = "#426894", becomes = ["#426894", "#4a6c88", "#5c7464", "#785c44"] }
+shutter_shades = { color = "#34547a", becomes = ["#34547a", "#3a566e", "#4a5e52", "#624a36"] }

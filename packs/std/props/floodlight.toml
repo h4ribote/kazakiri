@@ -1,0 +1,9 @@
+name = { ja = "投光器の柱", en = "Floodlight mast" }
+model = "std:floodlight"
+health = 30
+armor = 6
+stops_shots = false
+blocks_sight = false
+
+[solids]
+mast = { at = [0, -1, 0], size = ["0.6m", "16.6m", "0.6m"] }

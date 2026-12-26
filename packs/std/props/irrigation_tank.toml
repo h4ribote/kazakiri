@@ -1,0 +1,9 @@
+name = { ja = "農業用の貯水槽", en = "Irrigation tank" }
+model = "std:irrigation_tank"
+health = 120
+armor = 40
+
+[solids]
+tank_a = { at = [0, -1, 0], size = ["6.9m", "2.7m", "3.8m"] }
+tank_b = { at = [0, -1, 0], size = ["3.8m", "2.7m", "6.9m"] }
+tank_c = { at = [0, -1, 0], size = ["5.7m", "2.7m", "5.7m"] }

@@ -1,0 +1,12 @@
+# The passage between the towers is open.
+name = { ja = "城跡の門", en = "Castle gate" }
+model = "std:castle_gate"
+health = 1200
+armor = 120
+
+[solids]
+tower_left = { at = [-4.75, -1, -0.6], size = ["4.5m", "9.4m", "7.2m"] }
+tower_right = { at = [4.75, -1, -0.6], size = ["4.5m", "10.6m", "7.2m"] }
+jamb_left = { at = [-2.2, -1, 0], size = ["0.6m", "5m", "4.8m"] }
+jamb_right = { at = [2.2, -1, 0], size = ["0.6m", "5m", "4.8m"] }
+arch = { at = [0, 4.6, 0], size = ["5.2m", "3.4m", "4.8m"] }

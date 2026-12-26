@@ -1,0 +1,10 @@
+# Four turbines in a row across the wind, which comes from the front.
+name = { ja = "風力発電所", en = "Wind farm" }
+
+[props]
+turbine_1 = { prop = "std:wind_turbine", at = [-105, 0] }
+turbine_2 = { prop = "std:wind_turbine", at = [-35, 0] }
+turbine_3 = { prop = "std:wind_turbine", at = [35, 0] }
+turbine_4 = { prop = "std:wind_turbine", at = [105, 0] }
+store = { prop = "std:shed", at = [44, -9], heading = "10deg" }
+van = { prop = "std:van", at = [37, -8], heading = "80deg" }

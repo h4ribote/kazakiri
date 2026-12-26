@@ -1,0 +1,12 @@
+name = { ja = "小型トラック", en = "Pickup" }
+model = "std:pickup"
+health = 16
+vehicles = "falls"
+leans = true
+
+[solids]
+body = { at = [0, 0.3, 0], size = ["1.66m", "0.72m", "4.5m"] }
+cabin = { at = [0, 1.02, -0.2], size = ["1.4m", "0.56m", "1.3m"] }
+
+[tints]
+paint = { color = "#567468", becomes = ["#567468", "#9c4836", "#c4bda8", "#50708a", "#b48e42"] }

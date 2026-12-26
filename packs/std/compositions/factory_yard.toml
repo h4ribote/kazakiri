@@ -1,0 +1,27 @@
+# A factory hall with its chimney, a goods yard and parked cars; the yard opens forward.
+name = { ja = "工場の敷地", en = "Factory yard" }
+pad = { radius = "55m", blend = "35m" }
+
+[floors]
+yard = { surface = "std:concrete", outline = [[-34, 2], [34, 2], [34, 32], [-34, 32]] }
+
+[props]
+hall = { prop = "std:factory_hall", at = [-13, -14] }
+warehouse = { prop = "std:warehouse", at = [23, -9] }
+chimney = { prop = "std:chimney", at = [12, -32] }
+water = { prop = "std:water_tower", at = [28, -30] }
+box_1 = { prop = "std:container", at = [28, 12] }
+box_2 = { prop = "std:container_blue", at = [25.2, 12.2], heading = "2deg" }
+box_3 = { prop = "std:container", at = [22.4, 12] }
+box_4 = { prop = "std:container_blue", at = [26.6, 12], heading = "1deg", height = "2.6m" }
+box_5 = { prop = "std:container", at = [25, 21], heading = "88deg" }
+car_1 = { prop = "std:car_1", at = [-29, 8] }
+car_2 = { prop = "std:car_2", at = [-26, 8.2], heading = "180deg" }
+car_3 = { prop = "std:car_2", at = [-23, 8] }
+car_4 = { prop = "std:car_1", at = [-17, 8.1] }
+van = { prop = "std:van", at = [8, 6], heading = "185deg" }
+light_1 = { prop = "std:floodlight", at = [-32, 28], heading = "130deg" }
+light_2 = { prop = "std:floodlight", at = [32, 28], heading = "-130deg" }
+
+[lines]
+wall = { prop = "std:plaster_wall", points = [[-6, 33], [-36, 33], [-36, -38], [38, -38], [38, 33], [6, 33]] }

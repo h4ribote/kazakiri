@@ -1,0 +1,9 @@
+name = { ja = "生け垣", en = "Hedge" }
+model = "std:hedge"
+health = 10
+vehicles = "falls"
+stops_shots = false
+joint = "4m"
+
+[solids]
+hedge = { at = [0, -1, 0], size = ["1.1m", "2.65m", "4m"] }

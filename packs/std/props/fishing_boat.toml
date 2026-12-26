@@ -1,0 +1,11 @@
+name = { ja = "漁船", en = "Fishing boat" }
+model = "std:fishing_boat"
+health = 40
+
+[solids]
+hull = { at = [0, -0.7, 0], size = ["2.8m", "1.75m", "8m"] }
+house = { at = [0, 1.05, 2.45], size = ["1.5m", "1.45m", "1.7m"] }
+
+[tints]
+strake = { color = "#34628a", becomes = ["#34628a", "#944034", "#3f7a60", "#c08c3e"] }
+roof = { color = "#3e6c92", becomes = ["#3e6c92", "#a04a3c", "#4a846a", "#c89648"] }

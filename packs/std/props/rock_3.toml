@@ -1,0 +1,8 @@
+name = { ja = "石灰岩の露頭", en = "Limestone outcrop" }
+model = "std:rock_3"
+health = 4000
+armor = 500
+
+[solids]
+low = { at = [0, -1.6, 0], size = ["4.8m", "2.2m", "2.9m"] }
+high = { at = [-1.1, 0.6, 0], size = ["1.9m", "1.5m", "1.5m"] }

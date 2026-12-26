@@ -1,0 +1,14 @@
+# A ring without the entrance at the rear.
+name = { ja = "土塁", en = "Earth berm" }
+model = "std:sam_site_berm"
+health = 3000
+armor = 400
+
+[solids]
+front = { at = [0, -1, -10.1], size = ["8.4m", "3.6m", "3.2m"] }
+left = { at = [-10.1, -1, 0], size = ["3.2m", "3.6m", "8.4m"] }
+right = { at = [10.1, -1, 0], size = ["3.2m", "3.6m", "8.4m"] }
+front_l = { at = [-7.15, -1, -7.15], size = ["4m", "3.6m", "4m"] }
+front_r = { at = [7.15, -1, -7.15], size = ["4m", "3.6m", "4m"] }
+rear_l = { at = [-7.15, -1, 7.15], size = ["4m", "3.6m", "4m"] }
+rear_r = { at = [7.15, -1, 7.15], size = ["4m", "3.6m", "4m"] }

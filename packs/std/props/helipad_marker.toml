@@ -1,0 +1,5 @@
+# It lies almost level with the ground, so that nothing touches it.
+name = { ja = "ヘリパッド", en = "Helicopter pad" }
+model = "std:helipad_marker"
+health = 4000
+armor = 300

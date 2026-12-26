@@ -1,0 +1,9 @@
+name = { ja = "街灯", en = "Street lamp" }
+model = "std:street_lamp"
+health = 5
+vehicles = "falls"
+stops_shots = false
+blocks_sight = false
+
+[solids]
+mast = { at = [0, 0, 0], size = ["0.26m", "7.2m", "0.26m"] }

@@ -1,0 +1,14 @@
+name = { ja = "電柱", en = "Power pole" }
+model = "std:power_pole"
+health = 8
+vehicles = "falls"
+stops_shots = false
+blocks_sight = false
+
+[solids]
+pole = { at = [0, 0, 0], size = ["0.32m", "9m", "0.32m"] }
+
+[wires]
+left = [-1.08, 8.72, -0.14]
+middle = [0, 9.29, 0]
+right = [1.08, 8.72, -0.14]

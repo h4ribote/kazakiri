@@ -1,0 +1,7 @@
+name = { ja = "ミツバチの巣箱", en = "Beehives" }
+model = "std:beehives"
+health = 3
+vehicles = "falls"
+
+[solids]
+hives = { at = [0, 0, 0], size = ["3.2m", "0.95m", "0.6m"] }

@@ -1,0 +1,17 @@
+# Stands across a road that runs forward; traffic is checked from the front, and the fences close the ground beside the road.
+name = { ja = "検問所", en = "Checkpoint" }
+
+[props]
+barrier = { prop = "std:checkpoint", at = [0, 0] }
+post = { prop = "std:sandbag_post", at = [-10, 5] }
+tower = { prop = "std:watchtower", at = [13, -8] }
+tent = { prop = "std:tent", at = [-15, -10], heading = "90deg" }
+van = { prop = "std:van", at = [9, -16], heading = "-10deg" }
+crates = { prop = "std:ammunition_crates", at = [-9, -4], heading = "10deg" }
+lamp = { prop = "std:street_lamp", at = [-6.5, 8], heading = "90deg" }
+sign = { prop = "std:road_sign", at = [6.5, 26] }
+
+[lines]
+bags = { prop = "std:sandbags", points = [[13, 5], [7.24, 5]] }
+fence_right = { prop = "std:wire_fence", points = [[32, 0], [8, 0]] }
+fence_left = { prop = "std:wire_fence", points = [[-7, 0], [-31, 0]] }

@@ -1,0 +1,14 @@
+# Belongs beside a road that runs across its front.
+name = { ja = "田舎のバス停", en = "Country bus stop" }
+
+[floors]
+bay = { surface = "std:gravel", outline = [[-8, -2], [8, -2], [6, 5], [-6, 5]] }
+
+[props]
+shelter = { prop = "std:bus_stop", at = [0, 0] }
+lamp = { prop = "std:street_lamp", at = [-5, 1] }
+bench = { prop = "std:bench", at = [5, 0] }
+rock = { prop = "std:rock_1", at = [9, -2], heading = "40deg" }
+
+[lines]
+wall = { prop = "std:stone_wall", points = [[-10, -4], [10, -4]] }

@@ -1,0 +1,8 @@
+name = { ja = "塩の山", en = "Heap of salt" }
+model = "std:salt_heap"
+health = 1500
+armor = 200
+
+[solids]
+foot = { at = [0, -0.8, 0], size = ["10.4m", "1.9m", "6.6m"] }
+top = { at = [0, 1.1, 0], size = ["7m", "1.8m", "2.6m"] }

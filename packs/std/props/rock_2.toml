@@ -1,0 +1,8 @@
+name = { ja = "割れた岩", en = "Split rock" }
+model = "std:rock_2"
+health = 1500
+armor = 500
+
+[solids]
+blade = { at = [-0.4, -1, -0.1], size = ["1.3m", "2.4m", "1.2m"] }
+block = { at = [0.7, -1, 0.1], size = ["1.3m", "1.5m", "1.2m"] }

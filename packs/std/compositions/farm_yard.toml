@@ -1,0 +1,21 @@
+# A farmhouse and a barn around a walled yard, which opens forward.
+name = { ja = "石垣に囲まれた農場", en = "Walled farm" }
+pad = { radius = "28m", blend = "18m" }
+
+[floors]
+yard = { surface = "std:packed_earth", outline = [[-20, -7], [16, -7], [16, 13], [-20, 13]] }
+
+[props]
+house = { prop = "std:cottage_4", at = [-1, -11] }
+barn = { prop = "std:barn", at = [-13, 2], heading = "90deg" }
+shed = { prop = "std:shed", at = [11, -10] }
+well = { prop = "std:well", at = [2, 2], heading = "15deg" }
+tractor = { prop = "std:tractor", at = [8, 6], heading = "30deg" }
+trailer = { prop = "std:trailer", at = [12, 0], heading = "-20deg" }
+logs = { prop = "std:wood_pile", at = [15, -5], heading = "90deg" }
+bale_1 = { prop = "std:hay_bale", at = [-4.5, 9.5], heading = "8deg" }
+bale_2 = { prop = "std:hay_bale", at = [-3, 9.3], heading = "4deg" }
+bale_3 = { prop = "std:hay_bale", at = [-5.5, 7.6], heading = "50deg" }
+
+[lines]
+right = { prop = "std:stone_wall", points = [[6, 14], [18, 14], [18, -16], [-22, -16], [-22, 14], [-2, 14]] }

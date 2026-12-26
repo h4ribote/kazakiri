@@ -1,0 +1,23 @@
+# A resting place whose view opens to the front, with room for cars at the rear.
+name = { ja = "見晴らし台", en = "Viewpoint" }
+pad = { radius = "15m", blend = "14m" }
+
+[floors]
+place = { surface = "std:gravel", outline = [[-12, -10], [12, -10], [12, 6], [6, 10], [-6, 10], [-12, 6]] }
+
+[props]
+bench_1 = { prop = "std:bench", at = [-4, 6] }
+bench_2 = { prop = "std:bench", at = [4, 6] }
+# Two seats that face each other for a picnic.
+bench_3 = { prop = "std:bench", at = [-8, -1.2] }
+bench_4 = { prop = "std:bench", at = [-8, 1.2], heading = "180deg" }
+bench_5 = { prop = "std:bench", at = [8, -1.2] }
+bench_6 = { prop = "std:bench", at = [8, 1.2], heading = "180deg" }
+car_1 = { prop = "std:car_1", at = [-4, -6.5], heading = "4deg" }
+car_2 = { prop = "std:car_2", at = [0, -6.5], heading = "-3deg" }
+rock_1 = { prop = "std:rock_2", at = [13.5, 6], heading = "30deg" }
+rock_2 = { prop = "std:rock_1", at = [-13, 7], heading = "100deg" }
+sign = { prop = "std:road_sign", at = [10, -11], heading = "180deg" }
+
+[lines]
+wall = { prop = "std:stone_wall", points = [[11, 7], [6, 11], [-6, 11], [-11, 7]] }

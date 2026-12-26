@@ -1,0 +1,11 @@
+name = { ja = "バン", en = "Van" }
+model = "std:van"
+health = 16
+vehicles = "falls"
+leans = true
+
+[solids]
+body = { at = [0, 0.25, 0], size = ["1.76m", "1.65m", "4.4m"] }
+
+[tints]
+paint = { color = "#708a92", becomes = ["#708a92", "#b05a40", "#7e8a60", "#c0a45e", "#cfcabb"] }

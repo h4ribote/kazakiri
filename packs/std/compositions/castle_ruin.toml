@@ -1,0 +1,28 @@
+# A ruined castle on a square ground plan; the gate is at the front, one corner tower is gone, and the rear wall has a breach.
+name = { ja = "城跡", en = "Castle ruin" }
+pad = { radius = "34m", blend = "35m" }
+
+[floors]
+court = { surface = "std:packed_earth", outline = [[-20, -20], [20, -20], [20, 20], [-20, 20]] }
+
+[props]
+gate = { prop = "std:castle_gate", at = [0, 22] }
+tower_1 = { prop = "std:castle_tower", at = [-22, 22] }
+tower_2 = { prop = "std:castle_tower", at = [22, 22], heading = "90deg" }
+tower_3 = { prop = "std:castle_tower", at = [-22, -22], heading = "-90deg" }
+house = { prop = "std:ruined_house", at = [-11, -10], heading = "90deg" }
+well = { prop = "std:well", at = [6, 2] }
+fallen_1 = { prop = "std:rock_3", at = [22, -22], heading = "35deg" }
+fallen_2 = { prop = "std:rock_2", at = [17, -19], heading = "110deg" }
+fallen_3 = { prop = "std:rock_2", at = [0, -21] }
+fallen_4 = { prop = "std:rock_1", at = [3, -18.5], heading = "70deg" }
+fallen_5 = { prop = "std:rock_1", at = [-3, -24.5], heading = "200deg" }
+
+[lines]
+front_right = { prop = "std:castle_wall", points = [[18, 22], [7, 22]] }
+front_left = { prop = "std:castle_wall", points = [[-7, 22], [-18, 22]] }
+left = { prop = "std:castle_wall", points = [[-22, 18], [-22, -18]] }
+rear_left = { prop = "std:castle_wall", points = [[-18, -22], [-6, -22]] }
+rear_right = { prop = "std:castle_wall", points = [[6, -22], [18, -22]] }
+right = { prop = "std:castle_wall", points = [[22, -18], [22, 18]] }
+inner = { prop = "std:stone_wall_broken", points = [[10, -12], [10, -4]] }

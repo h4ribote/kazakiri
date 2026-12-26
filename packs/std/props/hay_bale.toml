@@ -1,0 +1,8 @@
+name = { ja = "わら束", en = "Straw bale" }
+model = "std:hay_bale"
+health = 15
+vehicles = "falls"
+leans = true
+
+[solids]
+bale = { at = [0, 0, 0], size = ["1.2m", "1.15m", "1.1m"] }

@@ -1,0 +1,3 @@
+name = { ja = "石畳", en = "Stone paving" }
+colors = ["#b5a88e", "#ada087", "#bbb097"]
+resistance = 1.05

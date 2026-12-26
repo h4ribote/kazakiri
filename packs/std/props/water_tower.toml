@@ -1,0 +1,9 @@
+name = { ja = "給水塔", en = "Water tower" }
+model = "std:water_tower"
+health = 200
+armor = 40
+
+[solids]
+stem = { at = [0, -1, 0], size = ["4.4m", "17.6m", "4.4m"] }
+cup = { at = [0, 16.6, 0], size = ["7m", "3.4m", "7m"] }
+tank = { at = [0, 20, 0], size = ["10.2m", "5.4m", "10.2m"] }

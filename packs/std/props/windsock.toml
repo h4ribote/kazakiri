@@ -1,0 +1,9 @@
+name = { ja = "吹き流し", en = "Windsock" }
+model = "std:windsock"
+health = 3
+vehicles = "falls"
+stops_shots = false
+blocks_sight = false
+
+[solids]
+mast = { at = [0, 0, 0], size = ["0.2m", "6.5m", "0.2m"] }

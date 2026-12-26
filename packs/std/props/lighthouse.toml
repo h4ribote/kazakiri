@@ -1,0 +1,10 @@
+name = { ja = "灯台", en = "Lighthouse" }
+model = "std:lighthouse"
+health = 260
+armor = 40
+
+[solids]
+tower_low = { at = [-4, -1, 0], size = ["5.8m", "12m", "5.8m"] }
+tower_high = { at = [-4, 11, 0], size = ["4.4m", "10.4m", "4.4m"] }
+lantern = { at = [-4, 21.4, 0], size = ["2.8m", "4m", "2.8m"] }
+house = { at = [3.05, -1, 0.1], size = ["9.1m", "4.6m", "5.4m"] }

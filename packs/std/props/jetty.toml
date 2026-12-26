@@ -1,0 +1,10 @@
+name = { ja = "木の桟橋", en = "Wooden jetty" }
+model = "std:jetty"
+health = 120
+armor = 12
+joint = "6m"
+
+[solids]
+deck = { at = [0, 0.8, 0], size = ["2.4m", "0.3m", "6m"] }
+piles = { at = [0, -5, -1.5], size = ["2.4m", "5.8m", "0.3m"] }
+piles_rear = { at = [0, -5, 1.5], size = ["2.4m", "5.8m", "0.3m"] }

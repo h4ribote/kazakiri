@@ -1,0 +1,10 @@
+name = { ja = "崩れた石垣", en = "Broken stone wall" }
+model = "std:stone_wall_broken"
+health = 40
+armor = 30
+vehicles = "falls"
+joint = "4m"
+
+[solids]
+front = { at = [0, -1, -1.5], size = ["0.6m", "1.9m", "1m"] }
+rear = { at = [0, -1, 1.5], size = ["0.6m", "1.9m", "1m"] }

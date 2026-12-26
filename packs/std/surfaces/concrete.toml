@@ -1,0 +1,3 @@
+name = { ja = "コンクリート舗装", en = "Concrete" }
+colors = ["#a39f93", "#9c988c"]
+resistance = 1

@@ -1,0 +1,10 @@
+name = { ja = "油圧ショベル", en = "Excavator" }
+model = "std:excavator"
+health = 50
+armor = 12
+leans = true
+
+[solids]
+tracks = { at = [0, 0, 0], size = ["3m", "1m", "3.5m"] }
+body = { at = [0, 1, 0.6], size = ["2.6m", "1.5m", "3.6m"] }
+bucket = { at = [0.1, 0, -5.2], size = ["1m", "1.3m", "1m"] }

@@ -1,0 +1,7 @@
+name = { ja = "小屋", en = "Shed" }
+model = "std:shed"
+health = 8
+vehicles = "falls"
+
+[solids]
+shed = { at = [0, -1, 0], size = ["3.8m", "3.4m", "3m"] }

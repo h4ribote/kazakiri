@@ -1,0 +1,13 @@
+name = { ja = "町家 (3 階建て)", en = "Town house, three floors" }
+model = "std:townhouse_2"
+health = 130
+armor = 24
+ruin = "std:ruined_house"
+
+[solids]
+house = { at = [0, -1, 0], size = ["6.2m", "10m", "9m"] }
+roof = { at = [0, 9, 0], size = ["6.2m", "1.2m", "5m"] }
+
+[tints]
+walls = { color = "#ce987c", becomes = ["#ce987c", "#d8c08c", "#ded0b0", "#d0a874", "#d9b6a0"] }
+shutters = { color = "#785c44", becomes = ["#785c44", "#4a6c88", "#5c7464", "#8a4438"] }

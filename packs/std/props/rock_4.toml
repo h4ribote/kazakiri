@@ -1,0 +1,9 @@
+name = { ja = "石灰岩の岩山", en = "Limestone crag" }
+model = "std:rock_4"
+health = 10000
+armor = 500
+
+[solids]
+tall = { at = [-0.9, -3, 0], size = ["3.2m", "7.4m", "3.4m"] }
+right = { at = [1.8, -3, -0.5], size = ["2.7m", "5.2m", "3.6m"] }
+left = { at = [-3, -3, -0.3], size = ["2m", "4.8m", "2.8m"] }

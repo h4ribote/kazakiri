@@ -1,0 +1,8 @@
+name = { ja = "農用トレーラー", en = "Farm trailer" }
+model = "std:trailer"
+health = 12
+vehicles = "falls"
+leans = true
+
+[solids]
+box = { at = [0, 0.6, 0], size = ["2m", "0.8m", "3.5m"] }

@@ -1,0 +1,21 @@
+# A crusher, a digger at work and broken rock at the rear.
+name = { ja = "採石場", en = "Quarry" }
+pad = { radius = "38m", blend = "30m" }
+
+[floors]
+ground = { surface = "std:gravel", outline = [[-27, -22], [24, -22], [30, 0], [24, 24], [-27, 24]] }
+
+[props]
+crusher = { prop = "std:quarry_crusher", at = [2, 0] }
+digger = { prop = "std:excavator", at = [-12, -13], heading = "160deg" }
+block_1 = { prop = "std:rock_2", at = [19, 16], heading = "25deg" }
+block_2 = { prop = "std:rock_1", at = [16.5, 18], heading = "80deg" }
+office = { prop = "std:container_blue", at = [-20, 16], heading = "80deg" }
+pickup = { prop = "std:pickup", at = [-13, 15], heading = "15deg" }
+rock_1 = { prop = "std:rock_4", at = [-9, -27], heading = "20deg" }
+rock_2 = { prop = "std:rock_4", at = [2, -29], heading = "170deg" }
+rock_3 = { prop = "std:rock_3", at = [11, -26], heading = "60deg" }
+rock_4 = { prop = "std:rock_2", at = [-15, -23], heading = "35deg" }
+rock_5 = { prop = "std:rock_1", at = [-7, -20] }
+rock_6 = { prop = "std:rock_1", at = [-17, -19], heading = "130deg" }
+light = { prop = "std:floodlight", at = [20, -15], heading = "-60deg" }

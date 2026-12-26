@@ -1,0 +1,10 @@
+# The barrier has no box, so that convoys drive through.
+name = { ja = "検問所", en = "Checkpoint" }
+model = "std:checkpoint"
+health = 70
+armor = 20
+
+[solids]
+hut = { at = [5.7, 0, 0.4], size = ["2.1m", "2.7m", "2.3m"] }
+guard_r = { at = [5.75, -0.4, -2.15], size = ["2.3m", "1.25m", "0.5m"] }
+guard_l = { at = [-4.85, -0.4, 0], size = ["2.3m", "1.25m", "0.5m"] }

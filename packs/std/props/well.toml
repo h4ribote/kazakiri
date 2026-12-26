@@ -1,0 +1,7 @@
+name = { ja = "井戸", en = "Well" }
+model = "std:well"
+health = 60
+armor = 40
+
+[solids]
+ring = { at = [0, 0, 0], size = ["2.1m", "0.86m", "2.1m"] }

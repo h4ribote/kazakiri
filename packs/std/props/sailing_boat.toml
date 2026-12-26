@@ -1,0 +1,9 @@
+name = { ja = "帆船", en = "Sailing boat" }
+model = "std:sailing_boat"
+health = 25
+
+[solids]
+hull = { at = [0, -0.4, 0.2], size = ["2.3m", "1.35m", "7.2m"] }
+
+[tints]
+cover = { color = "#305684", becomes = ["#305684", "#8a3c34", "#cfc4a8", "#3e6a5a"] }

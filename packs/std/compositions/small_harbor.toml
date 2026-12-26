@@ -1,0 +1,24 @@
+# Its middle belongs on the shore and its front toward the sea; the quay follows the ground, so that a flat shore suits it best.
+name = { ja = "小さな漁港", en = "Fishing harbor" }
+
+[floors]
+quay = { surface = "std:concrete", outline = [[-16, -18], [18, -18], [18, -3], [-16, -3]] }
+
+[props]
+boat_1 = { prop = "std:fishing_boat", at = [-4, 17], heading = "3deg" }
+boat_2 = { prop = "std:fishing_boat", at = [15, 24], heading = "62deg" }
+sloop = { prop = "std:sailing_boat", at = [3.6, 20], heading = "179deg" }
+dinghy_1 = { prop = "std:rowing_boat", at = [2.7, 11], heading = "-5deg" }
+dinghy_2 = { prop = "std:rowing_boat", at = [-11, 14], heading = "40deg" }
+buoy = { prop = "std:buoy", at = [12, 52] }
+shop = { prop = "std:shop", at = [10, -22.5] }
+shed_1 = { prop = "std:shed", at = [-9, -15] }
+shed_2 = { prop = "std:shed", at = [-13.5, -15], heading = "3deg" }
+pickup = { prop = "std:pickup", at = [0, -12], heading = "-70deg" }
+drums = { prop = "std:fuel_drums", at = [-7, -6], heading = "12deg" }
+bench = { prop = "std:bench", at = [8, -5] }
+lamp = { prop = "std:street_lamp", at = [3.5, -4] }
+
+[lines]
+jetty = { prop = "std:jetty", points = [[0, -2], [0, 28]] }
+breakwater = { prop = "std:breakwater", points = [[-26, 4], [-26, 52]] }

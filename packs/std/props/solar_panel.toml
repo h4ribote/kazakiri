@@ -1,0 +1,8 @@
+name = { ja = "太陽電池", en = "Solar panel" }
+model = "std:solar_panel"
+health = 5
+vehicles = "falls"
+
+[solids]
+low = { at = [0, 0, -0.5], size = ["5m", "1.3m", "1m"] }
+high = { at = [0, 0, 0.5], size = ["5m", "1.9m", "1m"] }

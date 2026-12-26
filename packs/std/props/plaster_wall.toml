@@ -1,0 +1,9 @@
+name = { ja = "白壁の塀", en = "Garden wall" }
+model = "std:plaster_wall"
+health = 25
+armor = 20
+vehicles = "falls"
+joint = "4m"
+
+[solids]
+wall = { at = [0, -1, 0], size = ["0.26m", "2.9m", "4m"] }

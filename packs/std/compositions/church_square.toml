@@ -1,0 +1,21 @@
+# A church above a paved square, with a walled churchyard at its rear.
+name = { ja = "教会の広場", en = "Church square" }
+pad = { radius = "30m", blend = "20m" }
+
+[floors]
+square = { surface = "std:paving", outline = [[-15, 0], [15, 0], [15, 22], [-15, 22]] }
+
+[props]
+church = { prop = "std:church", at = [-1, -10] }
+house_1 = { prop = "std:cottage_2", at = [-20, 8], heading = "90deg" }
+house_2 = { prop = "std:villa", at = [23, 9], heading = "-90deg" }
+well = { prop = "std:well", at = [0, 12] }
+bench_1 = { prop = "std:bench", at = [-8, 15], heading = "120deg" }
+bench_2 = { prop = "std:bench", at = [8, 15], heading = "-120deg" }
+bench_3 = { prop = "std:bench", at = [-8, 6], heading = "60deg" }
+lamp_1 = { prop = "std:street_lamp", at = [-12, 19], heading = "130deg" }
+lamp_2 = { prop = "std:street_lamp", at = [12, 3], heading = "-60deg" }
+
+[lines]
+churchyard = { prop = "std:plaster_wall", points = [[-7, -4], [-15, -4], [-15, -24], [13, -24], [13, -8]] }
+hedge = { prop = "std:hedge", points = [[-13, -6], [-13, -22]] }

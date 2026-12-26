@@ -1,0 +1,12 @@
+name = { ja = "砕石機", en = "Stone crusher" }
+model = "std:quarry_crusher"
+health = 260
+armor = 16
+
+[solids]
+ramp_low = { at = [-12.6, -1.2, 0], size = ["2.6m", "2.1m", "5.4m"] }
+ramp_high = { at = [-9.4, -1.2, 0], size = ["3.8m", "4.2m", "5.4m"] }
+hopper = { at = [-5.5, -1, 0], size = ["4m", "6.4m", "5.2m"] }
+house = { at = [-1.4, 2.6, 0], size = ["4.4m", "4m", "4.2m"] }
+legs = { at = [-1.4, -0.8, 0], size = ["3.9m", "3.4m", "4.1m"] }
+heap = { at = [10, -0.6, 0], size = ["4m", "2.6m", "4.4m"] }

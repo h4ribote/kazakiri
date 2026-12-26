@@ -1,0 +1,12 @@
+name = { ja = "発電所", en = "Power station" }
+model = "std:power_station"
+health = 600
+armor = 30
+
+[solids]
+hall = { at = [-2, -1, -4], size = ["32m", "14.9m", "14m"] }
+monitor = { at = [-2, 13.9, -4], size = ["26m", "1.8m", "5m"] }
+boiler = { at = [-2, -1, 7], size = ["32m", "11.2m", "8m"] }
+stack_left = { at = [-8, 10.2, 7], size = ["2.4m", "17.4m", "2.4m"] }
+stack_right = { at = [4, 10.2, 7], size = ["2.4m", "17.4m", "2.4m"] }
+transformers = { at = [16.6, -1, -2], size = ["2.4m", "3.8m", "12.4m"] }

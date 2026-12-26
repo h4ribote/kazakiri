@@ -1,0 +1,9 @@
+name = { ja = "木の柵", en = "Wooden fence" }
+model = "std:wooden_fence"
+health = 2
+vehicles = "falls"
+blocks_sight = false
+joint = "4m"
+
+[solids]
+fence = { at = [0.04, 0, 0], size = ["0.2m", "1.2m", "4m"] }

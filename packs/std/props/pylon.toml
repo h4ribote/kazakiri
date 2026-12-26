@@ -1,0 +1,21 @@
+name = { ja = "送電鉄塔", en = "Pylon" }
+model = "std:pylon"
+health = 90
+armor = 6
+stops_shots = false
+blocks_sight = false
+
+[solids]
+leg_a = { at = [-2.6, 0, -2.6], size = ["0.7m", "4m", "0.7m"] }
+leg_b = { at = [2.6, 0, -2.6], size = ["0.7m", "4m", "0.7m"] }
+leg_c = { at = [-2.6, 0, 2.6], size = ["0.7m", "4m", "0.7m"] }
+leg_d = { at = [2.6, 0, 2.6], size = ["0.7m", "4m", "0.7m"] }
+
+[wires]
+low_l = [-4.55, 16.9, 0]
+low_r = [4.55, 16.9, 0]
+mid_l = [-5.55, 20.9, 0]
+mid_r = [5.55, 20.9, 0]
+high_l = [-3.95, 24.9, 0]
+high_r = [3.95, 24.9, 0]
+earth = [0, 31, 0]

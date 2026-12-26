@@ -1,0 +1,7 @@
+name = { ja = "貨物コンテナ (青)", en = "Blue container" }
+model = "std:container_blue"
+health = 60
+armor = 3
+
+[solids]
+box = { at = [0, 0, 0], size = ["2.42m", "2.58m", "6.04m"] }

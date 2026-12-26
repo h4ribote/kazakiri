@@ -1,0 +1,8 @@
+name = { ja = "温室", en = "Greenhouse" }
+model = "std:greenhouse"
+health = 4
+vehicles = "falls"
+blocks_sight = false
+
+[solids]
+house = { at = [0, -1, 0], size = ["6m", "4m", "14m"] }

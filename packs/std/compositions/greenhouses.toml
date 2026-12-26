@@ -1,0 +1,20 @@
+# Five greenhouses side by side with their water tank and store.
+name = { ja = "温室の並ぶ畑", en = "Greenhouses" }
+pad = { radius = "30m", blend = "20m" }
+
+[floors]
+path = { surface = "std:packed_earth", outline = [[-22, 8], [22, 8], [22, 14], [-22, 14]] }
+
+[props]
+house_1 = { prop = "std:greenhouse", at = [-16, 0] }
+house_2 = { prop = "std:greenhouse", at = [-8, 0] }
+house_3 = { prop = "std:greenhouse", at = [0, 0] }
+house_4 = { prop = "std:greenhouse", at = [8, 0] }
+house_5 = { prop = "std:greenhouse", at = [16, 0] }
+tank = { prop = "std:irrigation_tank", at = [-12, -14] }
+store = { prop = "std:shed", at = [6, -12] }
+pickup = { prop = "std:pickup", at = [-4, 11], heading = "85deg" }
+tractor = { prop = "std:tractor", at = [12, 11.5], heading = "-80deg" }
+
+[lines]
+hedge = { prop = "std:hedge", points = [[-22, -19], [22, -19]] }

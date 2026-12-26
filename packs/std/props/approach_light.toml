@@ -1,0 +1,9 @@
+name = { ja = "進入灯", en = "Approach lights" }
+model = "std:approach_light"
+health = 3
+vehicles = "falls"
+stops_shots = false
+blocks_sight = false
+
+[solids]
+frame = { at = [0, 0, 0], size = ["2.6m", "2.4m", "0.12m"] }

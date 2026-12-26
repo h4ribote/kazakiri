@@ -1,0 +1,8 @@
+name = { ja = "レーダードーム", en = "Radar dome" }
+model = "std:radar_dome"
+health = 220
+armor = 24
+
+[solids]
+house = { at = [0, -1.6, 0], size = ["12.2m", "5.9m", "11.2m"] }
+dome = { at = [0, 4.3, 0], size = ["8.2m", "7.4m", "8.2m"] }

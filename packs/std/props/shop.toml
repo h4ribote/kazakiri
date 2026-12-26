@@ -1,0 +1,13 @@
+name = { ja = "商店", en = "Shop" }
+model = "std:shop"
+health = 110
+armor = 24
+ruin = "std:ruined_house"
+
+[solids]
+house = { at = [0, -1, 0], size = ["9.2m", "7.2m", "9m"] }
+roof = { at = [0, 6.2, 0], size = ["9.2m", "1.2m", "5m"] }
+
+[tints]
+walls = { color = "#decea8", becomes = ["#decea8", "#e2dccc", "#d4a880", "#d8c08c", "#d9b8a0"] }
+awning = { color = "#aa4838", becomes = ["#aa4838", "#4c7a5e", "#3f6c90"] }

@@ -1,0 +1,8 @@
+name = { ja = "軍用テント", en = "Army tent" }
+model = "std:tent"
+health = 6
+vehicles = "falls"
+stops_shots = false
+
+[solids]
+tent = { at = [0, 0, 0], size = ["4.8m", "2.4m", "6.9m"] }

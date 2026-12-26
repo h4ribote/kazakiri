@@ -1,0 +1,9 @@
+name = { ja = "土嚢の列", en = "Sandbags" }
+model = "std:sandbags"
+health = 120
+armor = 60
+vehicles = "falls"
+joint = "2.88m"
+
+[solids]
+bags = { at = [0.02, -0.5, 0], size = ["0.5m", "1.5m", "2.88m"] }

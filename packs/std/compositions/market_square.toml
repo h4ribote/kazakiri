@@ -1,0 +1,28 @@
+# Houses on three sides of a paved square with stalls; the square opens forward.
+name = { ja = "市場の広場", en = "Market square" }
+pad = { radius = "32m", blend = "20m" }
+
+[floors]
+square = { surface = "std:paving", outline = [[-17, -13], [17, -13], [17, 16], [-17, 16]] }
+
+[props]
+house_1 = { prop = "std:townhouse_1", at = [-12.3, -17.5] }
+shop = { prop = "std:shop", at = [-3.8, -17.5] }
+house_2 = { prop = "std:townhouse_2", at = [3.9, -17.5] }
+house_3 = { prop = "std:townhouse_4", at = [11.6, -17.5] }
+house_4 = { prop = "std:townhouse_3", at = [-21.5, -4], heading = "90deg" }
+house_5 = { prop = "std:townhouse_2", at = [-21.5, 2.7], heading = "90deg" }
+house_6 = { prop = "std:townhouse_1", at = [21.5, -4], heading = "-90deg" }
+well = { prop = "std:well", at = [0, 4] }
+stall_1 = { prop = "std:market_stall", at = [-9, -4] }
+stall_2 = { prop = "std:market_stall", at = [-5, -4] }
+stall_3 = { prop = "std:market_stall", at = [5, -4] }
+stall_4 = { prop = "std:market_stall", at = [9, -4] }
+stall_5 = { prop = "std:market_stall", at = [-9, 2], heading = "180deg" }
+stall_6 = { prop = "std:market_stall", at = [9, 2], heading = "180deg" }
+bench_1 = { prop = "std:bench", at = [-4, 8], heading = "150deg" }
+bench_2 = { prop = "std:bench", at = [4, 8], heading = "-150deg" }
+lamp_1 = { prop = "std:street_lamp", at = [-14, 10], heading = "90deg" }
+lamp_2 = { prop = "std:street_lamp", at = [14, 10], heading = "-90deg" }
+van = { prop = "std:van", at = [13, 14], heading = "90deg" }
+car = { prop = "std:car_1", at = [-13, 14], heading = "-88deg" }
