@@ -262,7 +262,7 @@ Mod を入れる
       set WGPU_BACKEND=dx12
       kazakiri.exe
     dx12 を vulkan に変えると、もう一方の方式になります。
-  - 動きが重い場合は、窓を小さくし (960x540 まで)、settings.toml の antialiasing を "2x" か "off" にしてください。F3 で使用中の GPU を確認できます。
+  - 動きが重い場合は、窓を小さくし (960x540 まで)、settings.toml の antialiasing を "2x" か "off" に、detail を "low" にしてください。F3 で使用中の GPU を確認できます。
   - 起動オプション: --fullscreen (全画面), --size <幅>x<高さ> (窓の大きさ), --no-vsync (垂直同期なし), --igpu (内蔵 GPU), --mission <ID> (一覧を出さずに始める)
 
 

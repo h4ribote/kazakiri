@@ -1,8 +1,9 @@
 //! Light, sky, haze and clouds.
 
-use super::Look;
 use super::facets::{Facets, Rgb, linear, mix, scaled};
+use super::{Look, SHADE_LAYER};
 use crate::place::{Anchor, Origin, Screen, Viewpoint};
+use bevy::camera::visibility::RenderLayers;
 use bevy::light::{CascadeShadowConfigBuilder, NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
 use kazakiri_sim::glam::DVec3 as SimVec;
@@ -74,6 +75,7 @@ pub fn light(mut commands: Commands, look: Res<Look>, mut clear: ResMut<ClearCol
             DirectionalLight { illuminance: SUNLIGHT, color: Color::linear_rgb(r, g, b), shadow_maps_enabled: true, ..default() },
             CascadeShadowConfigBuilder { num_cascades: 2, minimum_distance: 0.1, first_cascade_far_bound: 28.0, maximum_distance: 260.0, ..default() }.build(),
             Transform::default().looking_to(-direction, Vec3::Y),
+            RenderLayers::from_layers(&[0, SHADE_LAYER]),
         ));
     }
 }

@@ -6,7 +6,7 @@ mod sprites;
 use crate::combat::is_cannon;
 use crate::models::Posts;
 use crate::place::{Origin, Screen, Stage, Viewpoint};
-use crate::scenery::FallenTrees;
+use crate::scenery::{ChangedThings, FallenTrees};
 use crate::session::{Session, Tick, begin};
 use crate::view::{Subject, View, extent};
 use bevy::camera::visibility::NoFrustumCulling;
@@ -459,16 +459,19 @@ impl Plugin for EffectsPlugin {
         app.add_plugins(MaterialPlugin::<SpriteMaterial>::default())
             .init_resource::<Effects>()
             .add_systems(OnEnter(Screen::Mission), prepare.after(begin))
-            .add_systems(Tick, (|session: Res<Session>, viewpoint: Res<Viewpoint>, mut effects: ResMut<Effects>| effects.step(&session, viewpoint.0), fell_trees))
+            .add_systems(Tick, (|session: Res<Session>, viewpoint: Res<Viewpoint>, mut effects: ResMut<Effects>| effects.step(&session, viewpoint.0), report_losses))
             .add_systems(Update, draw.in_set(Stage::Place));
     }
 }
 
-/// Tells the scenery which trees have been run over.
-fn fell_trees(session: Res<Session>, mut fallen: ResMut<FallenTrees>) {
-    let felled = session.world.felled();
+/// Tells the scenery which trees have been run over, and which things have fallen or were destroyed.
+fn report_losses(session: Res<Session>, mut fallen: ResMut<FallenTrees>, mut changed: ResMut<ChangedThings>) {
+    let (felled, losses) = (session.world.felled(), session.world.statics().losses());
     if felled.falls().len() != fallen.0.falls().len() {
         fallen.0 = felled.clone();
+    }
+    if losses.len() != changed.0.log().len() {
+        changed.0.follow(losses);
     }
 }
 

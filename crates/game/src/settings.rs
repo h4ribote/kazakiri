@@ -17,11 +17,41 @@ pub struct Settings {
     /// The same for ships and vehicles, where guns follow the view. The sight divides it by its magnification.
     pub aim_speed: f32,
     pub antialiasing: Antialiasing,
+    pub detail: Detail,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { language: "ja".into(), stick_travel: 330.0, look_speed: 0.003, aim_speed: 0.0016, antialiasing: Antialiasing::Auto }
+        Settings { language: "ja".into(), stick_travel: 330.0, look_speed: 0.003, aim_speed: 0.0016, antialiasing: Antialiasing::Auto, detail: Detail::Medium }
+    }
+}
+
+/// How finely and how densely things and plants are drawn.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum Detail {
+    Low,
+    Medium,
+    High,
+}
+
+impl Detail {
+    /// Factor for the distances up to which things and plants are shown finely, and at all.
+    pub fn distance(self) -> f64 {
+        match self {
+            Detail::Low => 0.65,
+            Detail::Medium => 1.0,
+            Detail::High => 1.6,
+        }
+    }
+
+    /// Factor for the numbers of distant plants and of tufts of grass.
+    pub fn share(self) -> f64 {
+        match self {
+            Detail::Low => 0.5,
+            Detail::Medium => 1.0,
+            Detail::High => 1.7,
+        }
     }
 }
 
@@ -80,7 +110,7 @@ mod tests {
     fn example_file_contains_the_defaults() {
         let text = include_str!("../../../docs/settings.toml");
         assert_eq!(Settings::read(text).unwrap(), Settings::default());
-        for name in ["language", "stick_travel", "look_speed", "aim_speed", "antialiasing"] {
+        for name in ["language", "stick_travel", "look_speed", "aim_speed", "antialiasing", "detail"] {
             assert!(text.lines().any(|l| l.starts_with(name)), "{name}");
         }
     }
@@ -96,6 +126,9 @@ mod tests {
     fn mistakes_are_reported() {
         assert!(Settings::read("stick_travl = 3.0").unwrap_err().to_string().contains("stick_travl"));
         assert!(Settings::read("stick_travel = 0.0").is_err());
+        assert_eq!(Settings::read("detail = 'low'").unwrap().detail, Detail::Low);
+        let mistake = Settings::read("detail = 'best'").unwrap_err().to_string();
+        assert!(["low", "medium", "high"].iter().all(|name| mistake.contains(name)), "{mistake}");
         assert_eq!(Settings::read("\u{feff}language = 'en'").unwrap().language, "en");
     }
 

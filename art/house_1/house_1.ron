@@ -80,6 +80,26 @@
         // Weathered foot of the boards.
         (color: "wall_low", axis: Y, on: ["walls"], over: ["wall"], depth: (0.0, 0.85), outline: [(-6.0, -4.0), (6.0, -4.0), (6.0, 4.0), (-6.0, 4.0)]),
     ],
+    far: [
+        // Windows are panes whose edges meet at a point inside of the wall.
+        [
+            Extrude(name: "walls", color: "wall", axis: X, from: -4.3, to: 4.3, outline: [(-3.2, -2.0), (3.2, -2.0), (3.2, 2.95), (0.0, 5.45), (-3.2, 2.95)]),
+            Extrude(name: "roof", color: "roof", axis: X, from: -4.83, to: 4.83, outline: [(-3.82, 2.5), (0.0, 5.65), (3.82, 2.5), (0.0, 5.3)]),
+            Block(name: "chimney", color: "brick", at: (1.5, 5.5, 0.7), size: (0.62, 2.1, 0.62)),
+            Block(name: "porch", color: "stone", at: (-0.4, -0.84, -4.1), size: (2.5, 2.3, 1.8)),
+            Extrude(name: "porch_roof", color: "roof", axis: Z, from: -5.0, to: -3.1, outline: [(-1.84, 2.6), (1.04, 2.6), (-0.4, 3.44)]),
+            Block(name: "wood_store", color: "near", at: (-4.86, -0.2, -1.55), size: (1.2, 3.6, 2.4)),
+            Hull(name: "window", color: "glass", points: [(-3.45, 1.0, -3.26), (-2.35, 1.0, -3.26), (-2.35, 2.35, -3.26), (-3.45, 2.35, -3.26), (-2.9, 1.7, -3.1)]),
+            Hull(name: "window", color: "glass", points: [(1.65, 1.0, -3.26), (2.75, 1.0, -3.26), (2.75, 2.35, -3.26), (1.65, 2.35, -3.26), (2.2, 1.7, -3.1)]),
+            Hull(name: "window", color: "glass", points: [(2.35, 1.0, 3.26), (3.45, 1.0, 3.26), (3.45, 2.35, 3.26), (2.35, 2.35, 3.26), (2.9, 1.7, 3.1)]),
+            Hull(name: "window", color: "glass", points: [(-0.25, 1.0, 3.26), (0.85, 1.0, 3.26), (0.85, 2.35, 3.26), (-0.25, 2.35, 3.26), (0.3, 1.7, 3.1)]),
+        ],
+        [
+            Block(name: "walls", color: "wall", at: (0.0, 0.4, 0.0), size: (8.8, 4.8, 6.6)),
+            Extrude(name: "roof", color: "roof", ends: "wall", axis: X, from: -4.7, to: 4.7, outline: [(-3.7, 2.6), (3.7, 2.6), (0.0, 5.7)]),
+            Extrude(name: "porch", color: "roof", ends: "wall", axis: Z, from: -5.0, to: -3.1, outline: [(-1.84, 2.4), (1.04, 2.4), (-0.4, 3.44)]),
+        ],
+    ],
     views: [
         (name: "front", eye: (-7.0, 3.0, -13.0), at: (0.0, 2.4, 0.0), fov: 38.0),
         (name: "entrance", eye: (2.4, 2.2, -8.6), at: (-0.3, 1.8, -3.2), fov: 40.0),

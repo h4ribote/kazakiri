@@ -1,15 +1,22 @@
 //! Land and sea as squares that become finer toward the camera. Meshes are built in the background, and a square stays until everything that replaces it is there.
 
+use super::facets::Piece;
+use super::fade::{self, CoverMaterial, Dissolve, Paints};
 use super::gaze::{Gaze, Step};
-use super::{Aimed, FallenTrees, Look};
+use super::lost::{Changes, Loss, Lost};
+use super::wires::WireMaterial;
+use super::{Aimed, ChangedThings, FallenTrees, Look, SHADE_LAYER};
 use crate::place::{Anchor, Screen, Viewpoint};
-use bevy::light::NotShadowCaster;
+use crate::session::Session;
+use bevy::camera::primitives::Aabb;
+use bevy::camera::visibility::RenderLayers;
+use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use bevy::tasks::{AsyncComputeTaskPool, Task, futures::check_ready};
 use kazakiri_sim::glam::{DVec2, DVec3 as SimVec};
+use kazakiri_terrain::Felled;
 use kazakiri_terrain::noise::noise;
-use kazakiri_terrain::{Felled, Tree};
 use std::ops::RangeInclusive;
 use std::sync::Arc;
 
@@ -91,18 +98,46 @@ impl Square {
     }
 }
 
+/// Part of a square that turns steadily.
+pub struct Turning {
+    /// With its origin on the axis.
+    pub piece: Piece,
+    /// Place relative to the corner of the square.
+    pub rest: Transform,
+    pub axis: Vec3,
+    /// Radians per second, and the angle at the beginning.
+    pub rate: f32,
+    pub phase: f32,
+}
+
 /// Makes the squares of a surface.
 pub trait Builder: Send + Sync + 'static {
-    fn mesh(&self, square: Square, felled: &Felled) -> Mesh;
+    /// Everything that stands still in a square, relative to its corner.
+    fn piece(&self, square: Square, lost: &Lost) -> Piece;
 
-    /// Whether squares of a level show a tree that stands in them.
-    fn shows(&self, _level: i32, _tree: &Tree) -> bool {
-        false
+    /// Parts of a square that turn and are missing in its mesh. It is asked for them after the mesh.
+    fn turning(&self, _square: Square, _lost: &Lost) -> Vec<Turning> {
+        vec![]
+    }
+
+    /// Places whose squares of a level change with a loss.
+    fn touched(&self, _level: i32, _loss: Loss) -> Vec<DVec2> {
+        vec![]
+    }
+
+    /// Distance from the camera within which squares of a level are divided, where it differs from that of the ground. The height above the ground counts in full.
+    fn reach(&self, _level: i32) -> Option<f64> {
+        None
     }
 
     /// Height of the surface at a place.
     fn height(&self, _x: f64, _z: f64) -> f64 {
         0.0
+    }
+
+    /// Whether squares below level 0 also appear around the place in a magnified sight.
+    fn follows_sight(&self) -> bool {
+        true
     }
 }
 
@@ -113,9 +148,26 @@ pub enum Extent {
     Endless,
 }
 
+/// How the squares of a surface are drawn.
+#[derive(Clone)]
+pub enum Dress {
+    Ground(Handle<StandardMaterial>),
+    /// Squares dissolve into those that take their place.
+    Cover(Paints),
+    /// Invisible squares that only cast shadows.
+    Shade(Handle<CoverMaterial>),
+    Wires(Handle<WireMaterial>),
+}
+
+impl From<Handle<StandardMaterial>> for Dress {
+    fn from(material: Handle<StandardMaterial>) -> Dress {
+        Dress::Ground(material)
+    }
+}
+
 enum State {
-    Building(Task<Mesh>),
-    Built(Box<Mesh>),
+    Building(Task<Piece>),
+    Built(Box<Piece>),
     /// Squares without any triangle have no entity.
     Shown(Option<Entity>),
 }
@@ -128,37 +180,40 @@ pub struct Surface {
     /// Haze hides everything beyond this distance.
     reach: f64,
     builder: Arc<dyn Builder>,
-    material: Handle<StandardMaterial>,
+    dress: Dress,
+    /// Time of the frame, from which squares appear and vanish.
+    now: f32,
     squares: HashMap<Square, State>,
     /// Squares that are divided because of the camera, and because of the magnified sight.
     divided: HashSet<Square>,
     magnified: HashSet<Square>,
     /// Replaced squares, which stay for one more frame so that the surface never has a gap.
     leaving: Vec<Entity>,
-    /// Fallen trees that new squares take into account.
-    felled: Arc<Felled>,
-    /// Squares in which a tree has fallen since their mesh was begun.
+    /// Losses that new squares take into account.
+    lost: Arc<Lost>,
+    /// Squares in which something was lost since their mesh was begun.
     stale: HashSet<Square>,
     /// New meshes of squares that are shown.
-    renewals: HashMap<Square, Task<Mesh>>,
+    renewals: HashMap<Square, Task<Piece>>,
     gaze: Gaze,
     /// Squares that were begun when the surface last followed the magnified sight.
     awaited: Vec<Square>,
 }
 
 impl Surface {
-    pub fn new(extent: Extent, levels: RangeInclusive<i32>, look: &Look, material: Handle<StandardMaterial>, builder: impl Builder) -> Surface {
+    pub fn new(extent: Extent, levels: RangeInclusive<i32>, look: &Look, dress: impl Into<Dress>, builder: impl Builder) -> Surface {
         Surface {
             extent,
             levels,
             reach: *look.environment.visibility * 1.5,
             builder: Arc::new(builder),
-            material,
+            dress: dress.into(),
+            now: 0.0,
             squares: default(),
             divided: default(),
             magnified: default(),
             leaving: vec![],
-            felled: default(),
+            lost: default(),
             stale: default(),
             renewals: default(),
             gaze: default(),
@@ -174,6 +229,9 @@ impl Surface {
     /// Whether the camera is close enough for the parts of a square.
     fn is_near(&self, square: Square, view: SimVec, clearance: f64) -> bool {
         let margin = if self.divided.contains(&square) { MARGIN } else { 1.0 };
+        if let Some(reach) = self.builder.reach(square.level) {
+            return square.distance(view, clearance / CLEARANCE_WEIGHT) < reach * margin;
+        }
         let (near, height) = if square.level > 0 { (CLOSE, view.y.max(0.0) * HEIGHT_WEIGHT) } else { (NEAR, clearance) };
         square.distance(view, height) < near * margin * square.side()
     }
@@ -220,34 +278,63 @@ impl Surface {
         chosen
     }
 
-    /// Task that builds a square with the trees that lie now.
-    fn begin(&self, square: Square) -> Task<Mesh> {
-        let (builder, felled) = (self.builder.clone(), self.felled.clone());
-        AsyncComputeTaskPool::get().spawn(async move { builder.mesh(square, &felled) })
+    /// Task that builds a square with the losses that are known now.
+    fn begin(&self, square: Square) -> Task<Piece> {
+        let (builder, lost) = (self.builder.clone(), self.lost.clone());
+        AsyncComputeTaskPool::get().spawn(async move { builder.piece(square, &lost) })
     }
 
-    /// Puts a mesh into the world. Squares without any triangle have no entity.
-    fn show(&self, commands: &mut Commands, meshes: &mut Assets<Mesh>, square: Square, mesh: Mesh) -> Option<Entity> {
+    /// Puts a mesh into the world. Squares without any triangle have no entity. Those of the cover appear slowly, unless they only show a loss.
+    fn show(&self, commands: &mut Commands, meshes: &mut Assets<Mesh>, square: Square, piece: Piece, slowly: bool) -> Option<Entity> {
+        let Piece { mesh, center, scale, bounds } = piece;
+        if mesh.count_vertices() == 0 {
+            return None;
+        }
         let corner = square.corner();
-        let anchor = Anchor(SimVec::new(corner.x, 0.0, corner.y));
-        (mesh.count_vertices() > 0).then(|| commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(self.material.clone()), anchor, NotShadowCaster, Transform::default(), DespawnOnExit(Screen::Mission))).id())
+        let anchor = Anchor(SimVec::new(corner.x, 0.0, corner.y) + center.as_dvec3());
+        let shape = Mesh3d(meshes.add(mesh));
+        let mut entity = commands.spawn((shape, anchor, Transform::from_scale(Vec3::splat(scale)), DespawnOnExit(Screen::Mission)));
+        bounds.into_iter().for_each(|b| _ = entity.insert(Aabb::from_min_max(-b, b)));
+        match &self.dress {
+            Dress::Ground(material) => _ = entity.insert((MeshMaterial3d(material.clone()), NotShadowCaster)),
+            Dress::Shade(material) => _ = entity.insert((MeshMaterial3d(material.clone()), RenderLayers::layer(SHADE_LAYER))),
+            Dress::Wires(material) => _ = entity.insert((MeshMaterial3d(material.clone()), NotShadowCaster, NotShadowReceiver)),
+            Dress::Cover(paints) => {
+                fade::paint(&mut entity, paints, slowly.then_some(self.now));
+                for part in self.builder.turning(square, &self.lost) {
+                    let turning = Turns { rest: part.rest.rotation, axis: part.axis, rate: part.rate, phase: part.phase };
+                    // The transform of the square applies to its parts as well.
+                    let place = Transform { translation: (part.rest.translation - center) / scale, rotation: part.rest.rotation, scale: part.rest.scale * part.piece.scale / scale };
+                    let (mesh, reach) = (Mesh3d(meshes.add(part.piece.mesh)), Vec3::ONE);
+                    entity.with_children(|square| fade::paint(&mut square.spawn((mesh, place, turning, Aabb::from_min_max(-reach, reach))), paints, slowly.then_some(self.now)));
+                }
+            }
+        }
+        Some(entity.id())
     }
 
-    /// Notes in which squares trees have fallen.
-    fn notice(&mut self, felled: &Felled) {
-        let fresh = &felled.falls()[self.felled.falls().len()..];
+    /// Takes a square out of the world that others have replaced.
+    fn retire(&mut self, commands: &mut Commands, entity: Entity) {
+        match &self.dress {
+            Dress::Cover(paints) => fade::vanish(commands, paints, entity, self.now),
+            _ => self.leaving.push(entity),
+        }
+    }
+
+    /// Notes which squares have to change because of new losses.
+    fn notice(&mut self, felled: &Felled, things: &Changes) {
+        let fresh: Vec<Loss> = self.lost.fresh(felled, things).collect();
         if fresh.is_empty() {
             return;
         }
-        for tree in fresh.iter().map(|f| &f.tree) {
-            let place = DVec2::new(tree.foot.x, tree.foot.z);
-            let shown = self.levels.clone().filter(|l| self.builder.shows(*l, tree)).map(|l| Square::at(l, place));
-            self.stale.extend(shown.filter(|s| self.squares.contains_key(s)));
+        for loss in fresh {
+            let touched = self.levels.clone().flat_map(|l| self.builder.touched(l, loss).into_iter().map(move |p| Square::at(l, p)));
+            self.stale.extend(touched.filter(|s| self.squares.contains_key(s)));
         }
-        self.felled = Arc::new(felled.clone());
+        self.lost = Arc::new(Lost { trees: felled.clone(), things: things.clone() });
     }
 
-    /// Replaces the squares in which trees have fallen and returns the number of those that still show them standing. A square that changes again while its new mesh is being built is built once more after it.
+    /// Replaces the squares in which something was lost and returns the number of those that still show it. A square that changes again while its new mesh is being built is built once more after it.
     fn renew(&mut self, commands: &mut Commands, meshes: &mut Assets<Mesh>) -> usize {
         self.stale.retain(|s| self.squares.contains_key(s));
         self.renewals.retain(|s, _| self.squares.contains_key(s));
@@ -256,10 +343,10 @@ impl Surface {
             self.stale.remove(&square);
             self.renewals.insert(square, self.begin(square));
         }
-        let ready: Vec<(Square, Mesh)> = self.renewals.iter_mut().filter_map(|(s, task)| check_ready(task).map(|mesh| (*s, mesh))).collect();
-        for (square, mesh) in ready {
+        let ready: Vec<(Square, Piece)> = self.renewals.iter_mut().filter_map(|(s, task)| check_ready(task).map(|piece| (*s, piece))).collect();
+        for (square, piece) in ready {
             self.renewals.remove(&square);
-            let entity = self.show(commands, meshes, square, mesh);
+            let entity = self.show(commands, meshes, square, piece, false);
             if let Some(State::Shown(Some(old))) = self.squares.insert(square, State::Shown(entity)) {
                 self.leaving.push(old);
             }
@@ -270,16 +357,17 @@ impl Surface {
     /// Follows the place in the magnified sight, once all squares of the last step are shown or no longer needed. The levels of the sea do not depend on it.
     fn aim(&mut self, aimed: Option<SimVec>, view: SimVec, seconds: f64) -> Step {
         let working = self.awaited.iter().any(|s| self.squares.get(s).is_some_and(|state| !matches!(state, State::Shown(_))));
-        self.gaze.update(aimed.filter(|_| *self.levels.start() < 0), view, seconds, working)
+        self.gaze.update(aimed.filter(|_| *self.levels.start() < 0 && self.builder.follows_sight()), view, seconds, working)
     }
 
     /// Brings the surface up to date and returns the number of squares that are still being built, or at least one while the surface still has to follow the magnified sight.
-    fn update(&mut self, commands: &mut Commands, meshes: &mut Assets<Mesh>, view: SimVec, aimed: Option<SimVec>, seconds: f64, felled: &Felled) -> usize {
+    fn update(&mut self, commands: &mut Commands, meshes: &mut Assets<Mesh>, view: SimVec, aimed: Option<SimVec>, time: &Time, felled: &Felled, things: &Changes) -> usize {
         for entity in self.leaving.drain(..) {
             commands.entity(entity).despawn();
         }
-        self.notice(felled);
-        let step = self.aim(aimed, view, seconds);
+        self.now = time.elapsed_secs();
+        self.notice(felled, things);
+        let step = self.aim(aimed, view, time.delta_secs_f64());
         let chosen = self.choose(view);
         let new: Vec<Square> = chosen.iter().copied().filter(|s| !self.squares.contains_key(s)).collect();
         for &square in &new {
@@ -292,9 +380,9 @@ impl Surface {
         let mut old = vec![];
         self.squares.retain(|square, state| {
             if let State::Building(task) = state
-                && let Some(mesh) = check_ready(task)
+                && let Some(piece) = check_ready(task)
             {
-                *state = State::Built(Box::new(mesh));
+                *state = State::Built(Box::new(piece));
             }
             match state {
                 State::Shown(_) if !chosen.contains(square) => old.push(*square),
@@ -307,13 +395,13 @@ impl Surface {
         let (waiting, replaced): (Vec<Square>, Vec<Square>) = old.into_iter().partition(|o| building.iter().any(|b| b.overlaps(*o)));
         let built: Vec<Square> = self.squares.iter().filter(|(s, state)| matches!(state, State::Built(_)) && !waiting.iter().any(|w| w.overlaps(**s))).map(|(s, _)| *s).collect();
         for square in built {
-            let Some(State::Built(mesh)) = self.squares.remove(&square) else { unreachable!() };
-            let entity = self.show(commands, meshes, square, *mesh);
+            let Some(State::Built(piece)) = self.squares.remove(&square) else { unreachable!() };
+            let entity = self.show(commands, meshes, square, *piece, true);
             self.squares.insert(square, State::Shown(entity));
         }
         for square in replaced {
             if let Some(State::Shown(Some(entity))) = self.squares.remove(&square) {
-                self.leaving.push(entity);
+                self.retire(commands, entity);
             }
         }
         building.len() + self.renew(commands, meshes) + (step == Step::Wait) as usize
@@ -324,12 +412,30 @@ impl Surface {
 #[derive(Resource)]
 pub struct Surfaces(pub Vec<Surface>);
 
-/// Number of squares that are still being built.
+/// Number of squares that are still being built or change slowly.
 #[derive(Resource, Default)]
 pub struct Pending(pub usize);
 
-pub fn stream(mut commands: Commands, mut surfaces: ResMut<Surfaces>, mut meshes: ResMut<Assets<Mesh>>, time: Res<Time>, view: Res<Viewpoint>, aimed: Res<Aimed>, fallen: Res<FallenTrees>, mut pending: ResMut<Pending>) {
-    pending.0 = surfaces.0.iter_mut().map(|s| s.update(&mut commands, &mut meshes, view.0, aimed.0, time.delta_secs_f64(), &fallen.0)).sum();
+pub fn stream(mut commands: Commands, mut surfaces: ResMut<Surfaces>, mut meshes: ResMut<Assets<Mesh>>, time: Res<Time>, view: Res<Viewpoint>, aimed: Res<Aimed>, lost: (Res<FallenTrees>, Res<ChangedThings>), dissolving: Query<(), With<Dissolve>>, mut pending: ResMut<Pending>) {
+    let (trees, things) = lost;
+    let building: usize = surfaces.0.iter_mut().map(|s| s.update(&mut commands, &mut meshes, view.0, aimed.0, &time, &trees.0, &things.0)).sum();
+    pending.0 = building + dissolving.iter().count();
+}
+
+/// Turns steadily about an axis through its origin.
+#[derive(Component)]
+pub struct Turns {
+    rest: Quat,
+    axis: Vec3,
+    rate: f32,
+    phase: f32,
+}
+
+pub fn turn(session: Res<Session>, mut parts: Query<(&Turns, &mut Transform)>) {
+    for (t, mut transform) in &mut parts {
+        let angle = (session.time() * t.rate as f64 + t.phase as f64) % std::f64::consts::TAU;
+        transform.rotation = t.rest * Quat::from_axis_angle(t.axis, angle as f32);
+    }
 }
 
 #[cfg(test)]
@@ -337,19 +443,30 @@ mod tests {
     use super::*;
     use crate::place::{Origin, PlacePlugin, Stage};
     use crate::scenery::{SceneryPlugin, ground, paint};
-    use crate::session::{Chosen, Content, Session, SessionPlugin};
+    use crate::session::{Chosen, Content, SessionPlugin};
+    use crate::settings::{Detail, Settings};
+    use bevy::camera::CameraProjection;
+    use bevy::camera::primitives::{Frustum, MeshAabb};
+    use bevy::math::Affine3A;
+    use bevy::shape::ViewFrustum;
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
     use kazakiri_data::map::{Environment, Ground};
     use kazakiri_data::pack::Entry;
     use kazakiri_data::{Id, IndexMap};
     use kazakiri_sim::Kinds;
-    use kazakiri_terrain::Terrain;
+    use kazakiri_terrain::{Terrain, Tree};
 
     /// The game without a window, with a mission on the archipelago for tests and the same mission on a map without land.
     fn game() -> App {
+        game_with(|_| {})
+    }
+
+    /// The same with further content.
+    fn game_with(add: impl Fn(&mut kazakiri_data::Library)) -> App {
         let mut library = kazakiri_testing::library();
         let training = kazakiri_testing::on_archipelago(&mut library, "std:training");
+        add(&mut library);
         let entry = library.missions[&training].clone();
         let map = library.maps[&entry.value.map].clone();
         let bare = kazakiri_data::Map { layers: IndexMap::new(), ..(*map.value).clone() };
@@ -468,11 +585,20 @@ mod tests {
         view
     }
 
-    /// Squares of the land and what shows them.
-    fn land(app: &App) -> HashMap<Square, Option<Entity>> {
+    /// Squares of a surface and what shows them.
+    fn shown(app: &App, surface: usize) -> HashMap<Square, Option<Entity>> {
         let shown = |state: &State| if let State::Shown(e) = state { Some(*e) } else { None };
-        app.world().resource::<Surfaces>().0[0].squares.iter().filter_map(|(s, state)| shown(state).map(|e| (*s, e))).collect()
+        app.world().resource::<Surfaces>().0[surface].squares.iter().filter_map(|(s, state)| shown(state).map(|e| (*s, e))).collect()
     }
+
+    /// The same for the land.
+    fn land(app: &App) -> HashMap<Square, Option<Entity>> {
+        shown(app, 0)
+    }
+
+    /// Places of the surfaces of the cover and of its shadows.
+    const COVER: usize = 2;
+    const SHADE: usize = 3;
 
     /// Trees within a distance of a place, those of distant views first.
     fn trees(app: &App, at: SimVec, reach: f64) -> Vec<Tree> {
@@ -515,18 +641,21 @@ mod tests {
         settle(&mut app);
         let far = SimVec::new(2679.0, 0.0, -2941.0);
         let (near, distant) = (trees(&app, view, 100.0), trees(&app, far, 900.0));
-        // The first trees are visible at every distance, and the last ones only from nearby.
-        for (tree, visible) in [(near[0], true), (near[near.len() - 1], true), (distant[0], true), (distant[distant.len() - 1], false)] {
-            let before = land(&app);
+        // The first trees are visible at every distance, and the last ones of a grove only from nearby, where they also cast shadows.
+        let hidden = *distant.iter().rfind(|t| distant.iter().filter(|o| o.id.grove == t.id.grove).count() > 3).unwrap();
+        for (tree, visible, shadow) in [(near[0], true, true), (near[near.len() - 1], true, true), (distant[0], true, false), (hidden, false, false)] {
+            let before = [0, 1, COVER, SHADE].map(|i| shown(&app, i));
             assert!(fell(&mut app, tree));
-            assert_eq!(replaced_without_gap(&mut app, 70.0, true), visible as usize);
-            let after = land(&app);
-            assert!(before.keys().all(|s| after.contains_key(s)));
-            let changed: Vec<Square> = after.iter().filter(|(s, e)| before.get(*s) != Some(*e)).map(|(s, _)| *s).collect();
-            let place = DVec2::new(tree.foot.x, tree.foot.z);
-            let wanted: Vec<Square> = after.keys().copied().filter(|s| visible && Square::at(s.level, place) == *s).collect();
-            assert_eq!(changed, wanted);
-            assert_eq!((before.len(), wanted.len()), (after.len(), visible as usize));
+            assert_eq!(replaced_without_gap(&mut app, 70.0, true), visible as usize + shadow as usize);
+            let after = [0, 1, COVER, SHADE].map(|i| shown(&app, i));
+            for ((before, after), changes) in before.iter().zip(&after).zip([false, false, visible, shadow]) {
+                assert!(before.keys().all(|s| after.contains_key(s)));
+                let changed: Vec<Square> = after.iter().filter(|(s, e)| before.get(*s) != Some(*e)).map(|(s, _)| *s).collect();
+                let place = DVec2::new(tree.foot.x, tree.foot.z);
+                let wanted: Vec<Square> = after.keys().copied().filter(|s| changes && Square::at(s.level, place) == *s).collect();
+                assert_eq!(changed, wanted);
+                assert_eq!((before.len(), wanted.len()), (after.len(), changes as usize));
+            }
         }
         change(&mut app, Screen::Menu);
         app.update();
@@ -647,6 +776,167 @@ mod tests {
         }
     }
 
+    /// Number and size of meshes.
+    #[derive(Clone, Copy, Debug, Default)]
+    struct Load {
+        triangles: usize,
+        meshes: usize,
+        bytes: usize,
+    }
+
+    /// Everything that a camera sees of the ground with the sea, and of the cover with the wires, and everything that casts shadows around it.
+    #[derive(Clone, Copy, Debug, Default)]
+    struct Cost {
+        ground: Load,
+        cover: Load,
+        shade: Load,
+    }
+
+    impl Cost {
+        /// Triangles in the picture.
+        fn seen(&self) -> usize {
+            self.ground.triangles + self.cover.triangles
+        }
+    }
+
+    /// Looks from a place in a direction, given as the heading in degrees.
+    fn cost(app: &App, view: SimVec, heading: f32, pitch: f32) -> Cost {
+        let turn = Quat::from_rotation_y(-heading.to_radians()) * Quat::from_rotation_x(pitch.to_radians());
+        let lens = PerspectiveProjection { fov: 62f32.to_radians(), aspect_ratio: 16.0 / 9.0, near: 0.08, far: 120_000.0, ..default() };
+        let clip = lens.get_clip_from_view() * Mat4::from_quat(turn).inverse();
+        let frustum = Frustum(ViewFrustum::from_clip_from_world(&clip));
+        let meshes = app.world().resource::<Assets<Mesh>>();
+        let mut cost = Cost::default();
+        for (i, surface) in app.world().resource::<Surfaces>().0.iter().enumerate() {
+            for entity in surface.squares.values().filter_map(|s| if let State::Shown(e) = s { *e } else { None }) {
+                let entity = app.world().entity(entity);
+                let mesh = meshes.get(&entity.get::<Mesh3d>().unwrap().0).unwrap();
+                let place = Affine3A::from_scale_rotation_translation(entity.get::<Transform>().unwrap().scale, Quat::IDENTITY, (entity.get::<Anchor>().unwrap().0 - view).as_vec3());
+                let bounds = entity.get::<Aabb>().copied().unwrap_or_else(|| mesh.get_aabb().unwrap());
+                if i != SHADE && !frustum.intersects_obb(&bounds, &place, true, false) {
+                    continue;
+                }
+                let load = match i {
+                    SHADE => &mut cost.shade,
+                    _ if i < COVER => &mut cost.ground,
+                    _ => &mut cost.cover,
+                };
+                load.triangles += mesh.indices().map_or(mesh.count_vertices(), |i| i.len()) / 3;
+                load.meshes += 1;
+                load.bytes += mesh.count_vertices() * mesh.get_vertex_size() as usize + mesh.get_index_buffer_bytes().map_or(0, |b| b.len());
+            }
+        }
+        cost
+    }
+
+    /// Map with a town of several hundred houses, garden walls and streets on a plain, surrounded by striped fields, scrub and woods.
+    fn town() -> String {
+        let mut map = "name = 'Town'\nsize = '12km'\ndepth = '40m'\n[layers.land]\ntype = 'island'\nat = [0, 0]\nradius = '4km'\npeak = '200m'\nseed = 6\n".to_string();
+        map += "[layers.plain]\ntype = 'plateau'\nat = [0, 0]\nradius = '900m'\nheight = '30m'\nblend = '900m'\n[wild.woods]\ntrees = { plant = 'std:conifer', density = 2500 }\n";
+        // The mission begins on this airfield.
+        map += "[airfields.home]\nname = 'Home'\nat = [0, 2500]\nheading = '90deg'\nlength = '2400m'\nelevation = '30m'\n";
+        map += "[areas.scrub]\ncover = 'test:scrub'\nat = [1200, 0]\nradius = '700m'\n[areas.wood]\ncover = 'test:wood'\nat = [-1200, 0]\nradius = '700m'\n";
+        let props = ["townhouse_1", "cottage_1", "shop", "townhouse_4", "villa", "cottage_3", "townhouse_2"];
+        for (row, n) in (0..24).flat_map(|row| (-14..14).map(move |n| (row, n))) {
+            let (x, y) = (n as f64 * 13.0 + if n < 0 { -1.0 } else { 14.0 }, row as f64 * 24.0 - 288.0);
+            map += &format!("[objects.h{row}_{}]\nprop = 'std:{}'\nat = [{x}, {y}]\nheading = '{}deg'\n", n + 14, props[(row * 5 + n + 14) as usize % props.len()], row % 2 * 180);
+        }
+        map += "[roads.main]\nsurface = 'std:main_road'\nthrough = [[0, -1500], [0, 0], [0, 1800]]\n";
+        // The rows of houses face each other in pairs across a street, and have a wall between their gardens.
+        for row in 0..24 {
+            let y = row as f64 * 24.0 - 276.0;
+            map += &match row % 2 {
+                0 => format!("[roads.r{row}]\nsurface = 'test:track'\nthrough = [[-200, {y}], [0, {y}], [200, {y}]]\n"),
+                _ => format!("[lines.w{row}]\nprop = 'std:stone_wall'\npoints = [[-190, {y}], [190, {y}]]\n"),
+            };
+        }
+        for (i, k) in (-9..9).flat_map(|i| (-5..5).map(move |k| (i, k))).filter(|(i, k)| !(-3..3).contains(i) || !(-2..2).contains(k)) {
+            let (x, y) = (i * 90, k * 170);
+            map += &format!("[areas.f{}_{}]\ncover = 'test:furrows'\noutline = [[{x}, {y}], [{x}, {}], [{}, {}], [{}, {y}]]\n", i + 9, k + 5, y + 168, x + 88, y + 168, x + 88);
+        }
+        map
+    }
+
+    /// The game on the map of the town.
+    fn game_in_town(detail: Detail) -> App {
+        let mut app = game_with(|library| {
+            library.surfaces.insert("test:furrows".into(), kazakiri_testing::entry("name = 'Furrows'\ncolors = ['#a89970', '#7f6c5b']\nrows = { width = '3m' }"));
+            let map: kazakiri_data::Map = toml::from_str(&town()).unwrap();
+            let entry = library.maps[&"test:archipelago".into()].clone();
+            library.maps.insert("test:town".into(), Entry { value: Arc::new(map), ..entry });
+            let entry = library.missions[&"test:training".into()].clone();
+            let mission = kazakiri_data::Mission { map: "test:town".into(), ..(*entry.value).clone() };
+            library.missions.insert("test:town".into(), Entry { value: Arc::new(mission), ..entry });
+        });
+        app.insert_resource(Settings { detail, ..Settings::default() });
+        app.update();
+        enter(&mut app, "test:town");
+        app
+    }
+
+    #[test]
+    fn the_detail_scales_the_cost_of_the_cover() {
+        let costs = [Detail::Low, Detail::Medium, Detail::High].map(|detail| {
+            let mut app = game_in_town(detail);
+            let view = look_from(&mut app, 0.0, 2.0, 270.0);
+            settle(&mut app);
+            // Bytes of the ground and of the cover in views all around.
+            (0..6).map(|i| cost(&app, view, i as f32 * 60.0, -5.0)).fold([0; 2], |sum, c| [sum[0] + c.ground.bytes, sum[1] + c.cover.bytes])
+        });
+        assert!(costs[0][1] < costs[1][1] * 9 / 10 && costs[1][1] < costs[2][1] * 9 / 10, "{costs:?}");
+        assert!(costs.iter().all(|c| c[0] == costs[0][0]), "the ground has changed: {costs:?}");
+    }
+
+    #[test]
+    fn a_lost_house_changes_only_its_squares() {
+        let mut app = game_in_town(Detail::Medium);
+        look_from(&mut app, 0.0, 2.0, 270.0);
+        settle(&mut app);
+        let terrain = app.world().resource::<Session>().world.terrain.clone();
+        let house = *terrain.layout().things_near(DVec2::new(14.0, 288.0), 5.0).next().unwrap();
+        let place = DVec2::new(house.at.x, house.at.z);
+        // Shells turn the house into a ruin, and the ruin into nothing. Its place is seen in the cover and in the shadows.
+        for losses in 1..=2 {
+            let before = [0, 1, COVER, SHADE].map(|i| shown(&app, i));
+            let world = &mut app.world_mut().resource_mut::<Session>().world;
+            let by = world.player();
+            for _ in 0..40 {
+                if world.statics().losses().len() < losses {
+                    world.release(&"std:shell_120".into(), by, house.at + SimVec::new(1.0, 1.0, 30.0), SimVec::NEG_Z * 900.0, None).unwrap();
+                    (0..30).for_each(|_| world.step(&[]));
+                }
+            }
+            let list = world.statics().losses().to_vec();
+            assert_eq!((list.len(), list.iter().all(|l| l.thing == house.id), list[losses - 1].ruin.is_some()), (losses, true, losses == 1));
+            app.world_mut().resource_mut::<ChangedThings>().0.follow(&list);
+            settle(&mut app);
+            let after = [0, 1, COVER, SHADE].map(|i| shown(&app, i));
+            for (i, (before, after)) in before.iter().zip(&after).enumerate() {
+                let changed: Vec<Square> = after.iter().filter(|(s, e)| before.get(*s) != Some(*e)).map(|(s, _)| *s).collect();
+                assert_eq!(changed.len(), (i > 1) as usize, "surface {i}");
+                assert!(changed.iter().all(|s| Square::at(s.level, place) == *s));
+            }
+        }
+    }
+
+    #[test]
+    fn a_dense_town_keeps_to_the_budget() {
+        let mut app = game_in_town(Detail::Medium);
+        let terrain = app.world().resource::<Session>().world.terrain.clone();
+        assert!(terrain.layout().roads.len() == 13 && terrain.layout().covers.len() > 150);
+        for (x, z, height) in [(0.0, 270.0, 2.0), (-200.0, 0.0, 2.0), (0.0, 0.0, 120.0)] {
+            let view = look_from(&mut app, x, height, z);
+            settle(&mut app);
+            let costs = (0..12).map(|i| cost(&app, view, i as f32 * 30.0, -5.0));
+            let worst = costs.max_by_key(Cost::seen).unwrap();
+            println!("from {x} {z} at {height} m: {worst:?}");
+            // The houses are there, and they leave room for the ground.
+            assert!((100_000..600_000).contains(&worst.cover.triangles), "from {x} {z} at {height} m: {worst:?}");
+            assert!(worst.seen() < 1_000_000 && worst.ground.bytes + worst.cover.bytes < 60_000_000, "from {x} {z} at {height} m: {worst:?}");
+            assert!(worst.shade.triangles < 150_000, "from {x} {z} at {height} m: {worst:?}");
+        }
+    }
+
     #[test]
     fn farmland_costs_little_more_than_wild_land() {
         let look = Look { environment: Environment::default(), ground: Ground::default() };
@@ -656,7 +946,7 @@ mod tests {
         for height in [2.0, 150.0, 3000.0] {
             let [wild, farmed] = surfaces.each_mut().map(|s| {
                 let squares = s.choose(SimVec::new(100.0, 40.0 + height, 100.0));
-                squares.into_iter().map(|q| s.builder.mesh(q, &Felled::default()).count_vertices() / 3).sum::<usize>()
+                squares.into_iter().map(|q| s.builder.piece(q, &Lost::default()).mesh.count_vertices() / 3).sum::<usize>()
             });
             assert!(farmed * 2 < wild * 3, "{farmed} triangles instead of {wild} from {height} m");
         }

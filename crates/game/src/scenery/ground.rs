@@ -1,16 +1,17 @@
-//! Land: facets colored by height, slope and vegetation with everything that is painted on them, trees, and the surf along the coast.
+//! Land: facets colored by height, slope and vegetation with everything that is painted on them, and the surf along the coast.
 
 use super::Look;
-use super::facets::{Facets, Rgb, linear, mix, normal, scaled};
+use super::facets::{Facets, Piece, Rgb, linear, mix, normal, scaled};
+use super::lost::Lost;
 use super::paint::{self, Canvas, Paint, Plants};
 use super::sheet::{Facet, Sheet, patch};
 use super::tiles::{Builder, Square};
-use super::trees::{Wood, tuft};
+use super::trees::tuft;
 use bevy::prelude::*;
 use kazakiri_sim::glam::{DVec2, DVec3};
+use kazakiri_terrain::Terrain;
 use kazakiri_terrain::layout::Cover;
 use kazakiri_terrain::noise::{Dice, layered, noise, smooth};
-use kazakiri_terrain::{Felled, GROVE, Terrain, Tree};
 use std::cell::OnceCell;
 use std::ops::RangeInclusive;
 use std::sync::Arc;
@@ -40,16 +41,6 @@ pub struct Land {
 
 /// Corner of a polygon with its height above the upper end of the beach.
 type Corner = (Vec3, f32);
-
-/// Share of the trees that a level shows.
-fn share(level: i32) -> f64 {
-    match level {
-        ..=1 => 1.0,
-        2 => 0.4,
-        3 => 0.12,
-        _ => 0.0,
-    }
-}
 
 /// Divides a convex polygon where the value of its corners passes through zero, into the part below and the part above.
 fn cut(polygon: &[Corner], value: impl Fn(&Corner) -> f32) -> [Vec<Corner>; 2] {
@@ -183,20 +174,6 @@ impl Land {
         }
     }
 
-    /// Adds the trees whose foot lies in the square. A grove covers several of the finest squares.
-    fn trees(&self, f: &mut Facets, square: Square, felled: &Felled) {
-        let (corner, side) = (square.corner(), square.side());
-        let wood = Wood { leaves: self.forest, bark: scaled(self.cliff, 0.5) };
-        let (low, high) = ((corner / GROVE).floor().as_ivec2(), ((corner + side) / GROVE).ceil().as_ivec2());
-        for grove in (low.x..high.x).flat_map(|x| (low.y..high.y).map(move |z| [x, z])) {
-            for tree in self.terrain.grove(grove, share(square.level)) {
-                if Square::at(square.level, DVec2::new(tree.foot.x, tree.foot.z)) == square {
-                    wood.tree(f, &self.terrain, corner, &tree, felled.get(tree.id), square.level == Square::FINEST);
-                }
-            }
-        }
-    }
-
     /// Everything that is needed for the ground of a square, or nothing if all of it lies below the sea.
     fn site(&self, square: Square) -> Option<Site<'_>> {
         let canvas = self.paint.on(square);
@@ -301,21 +278,14 @@ impl Site<'_> {
 }
 
 impl Builder for Land {
-    fn mesh(&self, square: Square, felled: &Felled) -> Mesh {
+    fn piece(&self, square: Square, _: &Lost) -> Piece {
         let mut f = Facets::default();
-        let Some(site) = self.site(square) else { return f.mesh() };
+        let Some(site) = self.site(square) else { return f.mesh().into() };
         site.ground(&mut f);
         if square.level == Square::FINEST {
             site.grass(&mut f);
         }
-        if share(square.level) > 0.0 {
-            self.trees(&mut f, square, felled);
-        }
-        f.mesh()
-    }
-
-    fn shows(&self, level: i32, tree: &Tree) -> bool {
-        tree.rank < share(level)
+        f.mesh().into()
     }
 
     fn height(&self, x: f64, z: f64) -> f64 {
@@ -326,42 +296,6 @@ impl Builder for Land {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bevy::mesh::VertexAttributeValues;
-    use kazakiri_data::map::{Environment, Ground};
-
-    #[test]
-    fn fallen_trees_lie_in_the_direction_of_their_fall() {
-        let library = kazakiri_testing::library();
-        let terrain = Arc::new(Terrain::new(&library.maps[&"test:archipelago".into()], &library).unwrap());
-        let land = Land::new(terrain.clone(), &Look { environment: Environment::default(), ground: Ground::default() });
-        // Trees that stand alone, so that nothing else rises above the ground around them.
-        let alone = |t: &Tree| terrain.trees_near(t.foot.x, t.foot.z, t.height * 2.5).count() == 1;
-        let trees: Vec<Tree> = terrain.trees_near(3246.0, 5013.0, 400.0).filter(alone).take(6).collect();
-        assert_eq!(trees.len(), 6);
-        for (n, tree) in trees.iter().enumerate() {
-            let heading = n as f64;
-            let mut felled = Felled::default();
-            felled.fell(*tree, heading);
-            let top = tree.foot + DVec3::new(heading.sin(), 0.0, -heading.cos()) * tree.height;
-            for level in Square::FINEST..=1 {
-                let square = Square::at(level, DVec2::new(tree.foot.x, tree.foot.z));
-                let corner = square.corner();
-                // Places in the mesh with their height above the ground.
-                let points = |felled: &Felled| -> Vec<DVec3> {
-                    let mesh = land.mesh(square, felled);
-                    let Some(VertexAttributeValues::Float32x3(all)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else { panic!("the mesh has no positions") };
-                    let world = |p: &[f32; 3]| DVec3::new(corner.x + p[0] as f64, p[1] as f64, corner.y + p[2] as f64);
-                    all.iter().map(world).map(|p| p.with_y(p.y - terrain.ground(p.x, p.z))).collect()
-                };
-                let distance = |p: &DVec3, to: DVec3| (p.x - to.x).hypot(p.z - to.z);
-                let highest = |points: &[DVec3]| points.iter().filter(|p| distance(p, tree.foot) < tree.height * 1.2).map(|p| p.y).fold(0.0, f64::max);
-                let lies = |points: &[DVec3]| points.iter().any(|p| distance(p, top) < 0.3 && (0.1..0.5).contains(&p.y));
-                let (standing, fallen) = (points(&Felled::default()), points(&felled));
-                assert!((highest(&standing) - tree.height + 0.5).abs() < 0.1 && !lies(&standing), "level {level}: {:.1} m", highest(&standing));
-                assert!(highest(&fallen) < tree.height * 0.3 && lies(&fallen), "level {level}: {:.1} m", highest(&fallen));
-            }
-        }
-    }
 
     #[test]
     fn skirts_face_outward_and_up() {

@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+gltf.workspace = true
 kazakiri-check.workspace = true
 kazakiri-data.workspace = true
 kazakiri-sim.workspace = true

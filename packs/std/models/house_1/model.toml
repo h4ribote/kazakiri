@@ -1,2 +1,3 @@
 # The origin is the center of the footprint on the ground, the entrance faces forward and the foundation reaches 2 m into the ground.
 file = "house_1.glb"
+levels = ["house_1_1.glb", "house_1_2.glb"]

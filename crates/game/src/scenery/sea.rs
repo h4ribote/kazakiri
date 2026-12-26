@@ -1,14 +1,15 @@
 //! The sea: flat facets whose shading suggests waves, with paler water where the bottom is near.
 
 use super::Look;
-use super::facets::{Facets, Rgb, linear, mix, scaled};
+use super::facets::{Facets, Piece, Rgb, linear, mix, scaled};
+use super::lost::Lost;
 use super::tiles::{Builder, Square};
 use crate::place::{Origin, Screen, Viewpoint};
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
 use kazakiri_sim::glam::DVec2;
+use kazakiri_terrain::Terrain;
 use kazakiri_terrain::noise::{Dice, noise};
-use kazakiri_terrain::{Felled, Terrain};
 use std::sync::Arc;
 
 /// Cells per side of the finest squares and of all others.
@@ -69,7 +70,7 @@ impl Sea {
 }
 
 impl Builder for Sea {
-    fn mesh(&self, square: Square, _felled: &Felled) -> Mesh {
+    fn piece(&self, square: Square, _: &Lost) -> Piece {
         let corner = square.corner();
         let cells = CELLS[(square.level > 0) as usize];
         let row = cells + 1;
@@ -104,7 +105,7 @@ impl Builder for Sea {
         if square.level <= 1 {
             self.whitecaps(&mut f, square, &mut dice);
         }
-        f.mesh()
+        f.mesh().into()
     }
 }
 
