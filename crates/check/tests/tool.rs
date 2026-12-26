@@ -189,6 +189,31 @@ fn units_start_where_they_can_be() {
     assert!(shallow[0].contains("the ship starts in water that is only ") && shallow[0].ends_with("m deep; it needs at least 7m along its whole length"), "{shallow:#?}");
 }
 
+const CAR: &str = "name = \"Car\"\nclass = \"vehicle\"\nsignature = { front = \"9m2\", side = \"9m2\", rear = \"9m2\" }\nmotion = { type = \"vehicle\", length = \"5m\", width = \"2.4m\", height = \"2m\", center = [0, 1, 2.5], contacts = [[-1, 0, 1], [1, 0, 1], [-1, 0, 4], [1, 0, 4]], max_speed = \"20m/s\", reverse_speed = \"5m/s\", response = \"12s\", steering = { radius = \"7m\" }, climb = \"25deg\" }";
+
+#[test]
+fn vehicles_start_on_ground_that_they_can_drive_on() {
+    let map = "name = \"Map\"\nsize = \"40km\"\nlayers.land = { type = \"plateau\", at = [0, 0], radius = \"3km\", height = \"20m\", blend = \"900m\" }\nlayers.rock = { type = \"plateau\", at = [0, 0], radius = \"100m\", height = \"300m\", blend = \"400m\" }";
+    let start = |north: f64| {
+        let mission = format!("extends = \"a:good\"\nunits.x = {{ unit = \"a:car\", side = \"blue\", start = {{ at = [0, {north}] }} }}");
+        problems(&[("units/car.toml", CAR), ("maps/map.toml", map), ("missions/own.toml", &mission)])
+    };
+    assert_eq!((start(0.0), start(2000.0)), (vec![], vec![]));
+    // The middle of the slope rises by one and a half times the average.
+    assert_eq!(start(300.0), ["missions/own.toml:2: units.x.start.at: the vehicle starts on a slope of 47deg; it can only climb 25deg"]);
+    assert_eq!(start(9000.0), ["missions/own.toml:2: units.x.start.at: the vehicle starts in water that is 45.0m deep; it can only wade through 1.0m"]);
+}
+
+#[test]
+fn vehicles_need_a_performance_that_fits_together() {
+    let car = |change: &str| problems(&[("units/car.toml", CAR), ("units/own.toml", &format!("extends = \"a:car\"\n{change}"))]);
+    let [mistake] = &car("motion.response = \"2s\"")[..] else { panic!("not one mistake") };
+    assert!(mistake.starts_with("units/own.toml:2: motion.response: the pull that just climbs a slope of 25deg needs at least "), "{mistake}");
+    let least: f64 = mistake.split("at least ").nth(1).unwrap().split('s').next().unwrap().parse().unwrap();
+    assert!(car(&format!("motion.response = \"{least}s\"")).is_empty() && !car(&format!("motion.response = \"{:.1}s\"", least - 0.2)).is_empty(), "{mistake}");
+    assert_eq!(car("motion.contacts = [[0, 0, 1], [0, 0, 2], [0, 0, 4]]"), ["units/own.toml:2: motion.contacts: all contacts lie on one line, on which the vehicle cannot stand"]);
+}
+
 #[test]
 fn wrong_directories_are_not_a_success() {
     let empty = tempfile::tempdir().unwrap();

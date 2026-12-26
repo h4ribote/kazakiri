@@ -3098,7 +3098,7 @@
                   "$ref": "#/definitions/Speed"
                 }
               ],
-              "description": "Highest speed on level ground. Must be above 0m/s."
+              "description": "Highest speed on firm level ground, such as that of an airfield. Must be above 0m/s."
             },
             "response": {
               "allOf": [
@@ -3106,7 +3106,7 @@
                   "$ref": "#/definitions/Duration"
                 }
               ],
-              "description": "Time to reach nine tenths of the highest speed from rest on level ground. Must be above 0s."
+              "description": "Time to reach nine tenths of the highest speed from rest on firm level ground. Must be above 0s."
             },
             "reverse_speed": {
               "allOf": [
@@ -3701,7 +3701,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Highest speed on level ground. Must be above 0m/s."
+              "description": "Highest speed on firm level ground, such as that of an airfield. Must be above 0m/s."
             },
             "response": {
               "anyOf": [
@@ -3716,7 +3716,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Time to reach nine tenths of the highest speed from rest on level ground. Must be above 0s."
+              "description": "Time to reach nine tenths of the highest speed from rest on firm level ground. Must be above 0s."
             },
             "reverse_speed": {
               "anyOf": [

@@ -3,6 +3,7 @@
 use crate::aircraft::Aircraft;
 use crate::flight::facing;
 use crate::logic::Program;
+use crate::vehicle::Drivetrain;
 use anyhow::{Context, Result, bail, ensure};
 use glam::{DQuat, DVec3};
 use kazakiri_data::problem::{Item, Step};
@@ -55,6 +56,7 @@ pub struct Kind {
     pub center: DVec3,
     pub hull: Hull,
     pub aircraft: Option<Aircraft>,
+    pub drivetrain: Option<Drivetrain>,
     pub equipment: Vec<Equipment>,
     pub program: Program,
 }
@@ -114,7 +116,7 @@ impl Hull {
 pub struct Equipment {
     pub name: String,
     pub spec: Component,
-    /// Places relative to the center, one for every mount. Without a mount it is the center itself, or a place above it on units that stand on the ground.
+    /// Places relative to the center, one for every mount. Without a mount it is the center itself, a place above it on units that stand on the ground, or the top of the hull for optics.
     pub mounts: Vec<Place>,
     /// How a launcher, a gun or a fire radar turns.
     pub turret: Option<Turret>,
@@ -170,6 +172,11 @@ impl Kind {
             Motion::Aircraft(m) => Aircraft::solve((**m).clone()).map_err(|e| mistakes.0.extend(e.0)).ok(),
             _ => None,
         };
+        let drivetrain = match &def.motion {
+            Motion::Vehicle(m) => Drivetrain::new(m).map_err(|(entry, message)| mistakes.add(&["motion", entry], message)).ok(),
+            _ => None,
+        };
+        let hull = Hull::new(&def);
         let place = |mount: &str| -> Result<Place> {
             let m = model.as_ref().and_then(|m| m.mounts.get(mount)).with_context(|| {
                 let known: Vec<&str> = model.iter().flat_map(|m| m.mounts.keys()).map(|k| k.as_str()).collect();
@@ -193,7 +200,11 @@ impl Kind {
                     vec![]
                 });
                 if mounts.is_empty() {
-                    let height = if let Motion::Fixed(m) = &def.motion { *m.height } else { 0.0 };
+                    let height = match (&def.motion, spec) {
+                        (Motion::Fixed(m), _) => *m.height,
+                        (_, Component::Optic(_)) => hull.high.y,
+                        _ => 0.0,
+                    };
                     mounts.push(Place { at: DVec3::Y * height, direction: DVec3::NEG_Z });
                 }
                 let turret = turret_of(&def, name).cloned();
@@ -220,7 +231,7 @@ impl Kind {
         if !mistakes.0.is_empty() {
             return Err(mistakes);
         }
-        Ok(Kind { id: id.clone(), hull: Hull::new(&def), def, model, center, aircraft, equipment, program })
+        Ok(Kind { id: id.clone(), hull, def, model, center, aircraft, drivetrain, equipment, program })
     }
 
     pub fn component(&self, name: &str) -> Option<usize> {

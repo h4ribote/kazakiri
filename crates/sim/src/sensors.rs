@@ -1,17 +1,19 @@
-//! Radars, jammers, warning receivers and datalinks.
+//! Radars, optics, jammers, warning receivers and datalinks.
 //!
-//! A radar sees a target when the echo is stronger than the noise of its receiver and of the jammers. Search and fire control radars report to their unit and over its datalinks; each unit keeps its own list of contacts, and the picture of the side collects all of them.
+//! A radar sees a target when the echo is stronger than the noise of its receiver and of the jammers, and an optic when it looks large enough. Optics, search radars and fire control radars report to their unit and over its datalinks; each unit keeps its own list of contacts, and the picture of the side collects all of them.
 
 use crate::event::Event;
 use crate::flight::facing;
-use crate::kind::Kind;
+use crate::kind::{Hull, Kind};
 use crate::logic::{Signal, Source};
 use crate::picture::{Contact, ContactId, Estimate, Measurement, Threat, find, merge};
 use crate::random::Random;
+use crate::sight::Relief;
 use crate::unit::{SideId, Unit, UnitId};
 use crate::world::{STEPS_PER_TICK, TICK, World};
 use glam::{DQuat, DVec3};
-use kazakiri_data::unit::component::{Component, Datalink, Jammer, Radar, RadarRole};
+use kazakiri_data::quantity::Angle;
+use kazakiri_data::unit::component::{Component, Datalink, Jammer, Optic, Radar, RadarRole};
 use kazakiri_data::unit::{Class, Motion};
 use kazakiri_terrain::Terrain;
 use std::collections::HashMap;
@@ -34,6 +36,17 @@ const JAM_ERROR: f64 = 0.05;
 const DISTANCE_ERROR: f64 = 10.0;
 /// Error of a measured speed in metres per second.
 const SPEED_ERROR: f64 = 0.5;
+/// Width in metres that a target shows an optic at the distance named by its range.
+const RECOGNIZED: f64 = 3.0;
+/// Errors of an optic: of the direction in radians, and of the distance in metres, which a laser measures.
+const SIGHT_ERROR: f64 = 0.0003;
+const LASER_ERROR: f64 = 5.0;
+/// Share of the height of a target at which it is seen over a crest that hides its middle.
+const CREST: f64 = 0.9;
+/// Movement after which a line of sight to a target is checked again: a share of the distance, the least one in metres, and the most for targets far below a crest.
+const SIGHT_SHIFT: [f64; 3] = [0.005, 1.0, 40.0];
+/// Time after which a line of sight that nobody uses is forgotten.
+const SIGHT_MEMORY: f64 = 5.0;
 /// Difference in distance below which a radar does not separate echoes.
 const RANGE_GATE: f64 = 150.0;
 /// Distance around an assigned target within which a radar looks for its first echo.
@@ -77,7 +90,21 @@ struct Watch {
 pub(crate) struct Airwaves {
     /// Result and time of the next check for pairs of units.
     sights: HashMap<(UnitId, UnitId), (f64, bool)>,
+    /// What optics, given by their unit and component, see of a target.
+    views: HashMap<(UnitId, usize, UnitId), View>,
+    relief: Relief,
     reports: Vec<Report>,
+}
+
+/// Line of sight of an optic to a target.
+struct View {
+    eye: DVec3,
+    target: DVec3,
+    /// Share of the target above the land.
+    share: f64,
+    /// Movement of both ends after which it is checked again.
+    holds: f64,
+    used: f64,
 }
 
 /// Contacts of one look, or the end of a unit, that a datalink sends.
@@ -97,6 +124,9 @@ struct Body {
     position: DVec3,
     velocity: DVec3,
     forward: DVec3,
+    /// Turns world axes into those of the body.
+    into: DQuat,
+    hull: Hull,
     /// Highest point, which appears first above the horizon.
     top: DVec3,
     /// Radar cross section from the front, the side and the rear.
@@ -118,6 +148,7 @@ struct Antenna<'a, T> {
 struct Scene<'a> {
     bodies: Vec<Body>,
     radars: Vec<Antenna<'a, Radar>>,
+    optics: Vec<Antenna<'a, Optic>>,
     jammers: Vec<Antenna<'a, Jammer>>,
     links: Vec<Antenna<'a, Datalink>>,
     sides: usize,
@@ -137,14 +168,27 @@ struct Echo {
     distance: f64,
 }
 
+/// Target that a sensor reports.
+struct Sighting {
+    body: usize,
+    hostile: bool,
+    class: Class,
+    measurement: Measurement,
+}
+
 /// Azimuth to the right and elevation of a direction in the axes of an antenna.
 fn angles(direction: DVec3) -> (f64, f64) {
     (direction.x.atan2(-direction.z), direction.y.clamp(-1.0, 1.0).asin())
 }
 
-fn covers(radar: &Radar, local: DVec3) -> bool {
+/// Whether a direction lies in a sector with a half width and limits of the elevation.
+fn within(half: Angle, limits: [Angle; 2], local: DVec3) -> bool {
     let (azimuth, elevation) = angles(local);
-    azimuth.abs() <= *radar.azimuth && elevation >= *radar.elevation[0] && elevation <= *radar.elevation[1]
+    azimuth.abs() <= *half && elevation >= *limits[0] && elevation <= *limits[1]
+}
+
+fn covers(radar: &Radar, local: DVec3) -> bool {
+    within(radar.azimuth, radar.elevation, local)
 }
 
 fn above_horizon(a: DVec3, b: DVec3) -> bool {
@@ -191,12 +235,40 @@ impl Airwaves {
         self.sights.insert(key, (now + (a.1.distance(b.1) / 20_000.0).clamp(0.25, 2.0) * spread, clear));
         clear
     }
+
+    /// Share of the front of a target that an optic sees over the land. The answer is kept until one of both has moved noticeably.
+    fn shown(&mut self, terrain: &Terrain, optic: &Antenna<Optic>, me: UnitId, target: &Body, now: f64) -> f64 {
+        let key = (me, optic.component, target.id);
+        let eye = optic.place;
+        let known = self.views.get_mut(&key);
+        if let Some(v) = known
+            && v.eye.distance(eye) + v.target.distance(target.position) < v.holds
+        {
+            v.used = now;
+            return v.share;
+        }
+        let (low, high) = (target.hull.low, target.hull.high);
+        let mut hidden = |share: f64| {
+            let point = (low + high) / 2.0;
+            let point = target.position + target.into.inverse() * point.with_y(low.y + (high.y - low.y) * share);
+            over_land(eye, point, terrain).and_then(|(from, to)| self.relief.hides(terrain, from, to))
+        };
+        let (share, depth) = match hidden(CREST) {
+            Some(depth) => (0.0, depth),
+            None if hidden(0.5).is_some() => (0.5, 0.0),
+            None => (1.0, 0.0),
+        };
+        // A target far below the crest needs some way to come into view.
+        let holds = (SIGHT_SHIFT[0] * eye.distance(target.position)).max(SIGHT_SHIFT[1]).max(depth.min(SIGHT_SHIFT[2]));
+        self.views.insert(key, View { eye, target: target.position, share, holds, used: now });
+        share
+    }
 }
 
 impl<'a> Scene<'a> {
     fn new(units: &[Unit], kinds: &'a [Arc<Kind>], sides: usize, hostile: impl Fn(SideId, SideId) -> bool, now: f64) -> Scene<'a> {
         let enemies = (0..sides * sides).map(|i| hostile(SideId(i / sides), SideId(i % sides))).collect();
-        let mut scene = Scene { bodies: Vec::with_capacity(units.len()), radars: vec![], jammers: vec![], links: vec![], sides, enemies };
+        let mut scene = Scene { bodies: Vec::with_capacity(units.len()), radars: vec![], optics: vec![], jammers: vec![], links: vec![], sides, enemies };
         for (unit, kind) in units.iter().zip(kinds) {
             if !unit.alive() {
                 continue;
@@ -212,6 +284,8 @@ impl<'a> Scene<'a> {
                 position: unit.position,
                 velocity: unit.velocity,
                 forward: unit.forward(),
+                into: unit.attitude.inverse(),
+                hull: kind.hull,
                 top: unit.position + DVec3::Y * highest,
                 echo: [*s.front * size, *s.side * size, *s.rear * size],
                 prey: unit.prey(),
@@ -225,6 +299,7 @@ impl<'a> Scene<'a> {
                 let into = || (unit.attitude * facing(mount.direction) * turn(state.azimuth, state.elevation)).inverse();
                 match &e.spec {
                     Component::Radar(spec) => scene.radars.push(Antenna { body, component: i, spec, place, into: into() }),
+                    Component::Optic(spec) => scene.optics.push(Antenna { body, component: i, spec, place, into: into() }),
                     Component::Jammer(spec) => scene.jammers.push(Antenna { body, component: i, spec, place, into: into() }),
                     Component::Datalink(spec) => scene.links.push(Antenna { body, component: i, spec, place, into: DQuat::IDENTITY }),
                     _ => {}
@@ -293,6 +368,38 @@ impl<'a> Scene<'a> {
             }
         }
         echoes
+    }
+
+    /// Everything that an optic sees now, up to the distance at which haze hides it.
+    fn watch(&self, optic: &Antenna<Optic>, visibility: f64, air: &mut Airwaves, terrain: &Terrain, random: &mut Random, now: f64) -> Vec<Sighting> {
+        let me = &self.bodies[optic.body];
+        let spec = optic.spec;
+        let mut found = vec![];
+        for (body, target) in self.bodies.iter().enumerate() {
+            let sought = if spec.detects.is_empty() { target.class != Class::Decoy } else { spec.detects.contains(&target.class) };
+            if target.side == me.side || !sought {
+                continue;
+            }
+            let offset = target.position - optic.place;
+            let distance = offset.length().max(1.0);
+            let direction = offset / distance;
+            if distance > visibility || !within(spec.azimuth, spec.elevation, optic.into * direction) {
+                continue;
+            }
+            // The area that is seen has to grow with the square of the distance.
+            let needed = (RECOGNIZED * distance / *spec.range).powi(2);
+            let area = target.hull.shadow(target.into * direction);
+            if area < needed || !above_horizon(optic.place, target.top.max(target.position)) || area * air.shown(terrain, optic, me.id, target, now) < needed {
+                continue;
+            }
+            let (right, up) = direction.any_orthonormal_pair();
+            let across = SIGHT_ERROR * distance;
+            let position = target.position + (right * random.normal() + up * random.normal()) * across + direction * LASER_ERROR * random.normal();
+            let receding = target.velocity.dot(direction) + SPEED_ERROR * random.normal();
+            let measurement = Measurement { time: now, position, sight: direction, receding, error: across.hypot(LASER_ERROR) };
+            found.push(Sighting { body, hostile: self.hostile(me.side, target.side), class: target.class, measurement });
+        }
+        found
     }
 
     /// Echoes from the same place appear as one between them, weighted by their strength.
@@ -391,7 +498,7 @@ impl Watch {
 }
 
 impl World {
-    /// Looks with every radar whose turn it is, updates what the units and the sides know, and listens for hostile radars.
+    /// Looks with every radar and optic whose turn it is, updates what the units and the sides know, and listens for hostile radars.
     pub(crate) fn sense(&mut self) {
         let now = self.time();
         self.turn_antennas(now);
@@ -406,6 +513,9 @@ impl World {
         for radar in &scene.radars {
             self.look(&scene, radar, now);
         }
+        for optic in &scene.optics {
+            self.watch(&scene, optic, now);
+        }
         self.deliver(&scene, now);
         for unit in &mut self.units {
             if let Some((target, ..)) = unit.launch.and_then(|l| l.target)
@@ -417,17 +527,41 @@ impl World {
         }
         self.listen(&scene, now);
         self.airwaves.sights.retain(|_, (until, _)| *until > now);
+        self.airwaves.views.retain(|_, v| now - v.used < SIGHT_MEMORY);
+    }
+
+    /// Starts a look of a sensor if its turn has come. The next one follows after the period.
+    fn begins(&mut self, unit: usize, component: usize, period: f64, now: f64) -> bool {
+        let state = &mut self.units[unit].equipment[component];
+        // Half a tick of tolerance keeps the rhythm independent of rounding.
+        if now + TICK / 2.0 < state.ready {
+            return false;
+        }
+        state.ready = now + period;
+        true
+    }
+
+    fn watch(&mut self, scene: &Scene, optic: &Antenna<Optic>, now: f64) {
+        let me = &scene.bodies[optic.body];
+        let i = self.units.binary_search_by_key(&me.id, |u| u.id).unwrap();
+        let period = *optic.spec.period;
+        let first = self.units[i].equipment[optic.component].ready == 0.0;
+        if me.side.is_some() && self.begins(i, optic.component, period, now) {
+            if first {
+                // The later looks of units that appear together are spread over the period.
+                self.units[i].equipment[optic.component].ready -= period * me.id.phase();
+            }
+            let found = scene.watch(optic, self.visibility, &mut self.airwaves, &self.terrain, &mut self.random, now);
+            self.report(scene, me, i, period, found, now);
+        }
     }
 
     fn look(&mut self, scene: &Scene, radar: &Antenna<Radar>, now: f64) {
         let me = &scene.bodies[radar.body];
         let i = self.units.binary_search_by_key(&me.id, |u| u.id).unwrap();
-        let state = &mut self.units[i].equipment[radar.component];
-        // Half a tick of tolerance keeps the rhythm independent of rounding.
-        if now + TICK / 2.0 < state.ready {
+        if !self.begins(i, radar.component, *radar.spec.period, now) {
             return;
         }
-        state.ready = now + *radar.spec.period;
         let noise = scene.noise(radar, &mut self.airwaves, &self.terrain, now);
         let echoes = scene.look(radar, &noise, &mut self.airwaves, &self.terrain, now);
 
@@ -440,16 +574,23 @@ impl World {
             (*direction + (right * self.random.normal() + up * self.random.normal()) * JAM_ERROR * *radar.spec.beam).normalize()
         });
         watch.follow(scene, radar, &echoes, cue, &mut self.random, now);
-        let Some(side) = me.side.filter(|_| radar.spec.role != RadarRole::Seeker) else { return };
+        if radar.spec.role != RadarRole::Seeker && me.side.is_some() {
+            let sighting = |e: &Echo| Sighting { body: e.body, hostile: e.hostile, class: apparent(radar.spec, scene.bodies[e.body].class), measurement: scene.measure(radar, &[e], &mut self.random, now) };
+            let found = echoes.iter().map(sighting).collect();
+            self.report(scene, me, i, *radar.spec.period, found, now);
+        }
+    }
 
+    /// Adds what a sensor of a unit has found to the knowledge of the unit and of its side, and sends it over the datalinks.
+    fn report(&mut self, scene: &Scene, me: &Body, i: usize, period: f64, found: Vec<Sighting>, now: f64) {
+        let Some(side) = me.side else { return };
+        let unit = &mut self.units[i];
         let picture = &mut self.pictures[side.0];
-        let fades = now + FADE.max(3.0 * *radar.spec.period);
-        let watched = now + *radar.spec.period + TICK;
+        let fades = now + FADE.max(3.0 * period);
+        let watched = now + period + TICK;
         let mut contacts = vec![];
-        for echo in &echoes {
-            let target = &scene.bodies[echo.body];
-            let class = apparent(radar.spec, target.class);
-            let m = scene.measure(radar, &[echo], &mut self.random, now);
+        for Sighting { body, hostile, class, measurement: m } in found {
+            let target = &scene.bodies[body];
             let (id, new) = picture.number(target.id);
             let estimate = match find(&unit.senses.known, id) {
                 Some(c) => {
@@ -459,7 +600,7 @@ impl World {
                 }
                 None => Estimate::new(&m, class),
             };
-            let mut contact = Contact { id, position: DVec3::ZERO, velocity: DVec3::ZERO, seen: now, error: 0.0, class, hostile: echo.hostile, unit: target.id, estimate, fades, watched };
+            let mut contact = Contact { id, position: DVec3::ZERO, velocity: DVec3::ZERO, seen: now, error: 0.0, class, hostile, unit: target.id, estimate, fades, watched };
             contact.update(estimate, fades);
             match unit.senses.known.binary_search_by_key(&id, |c| c.id) {
                 Ok(k) => {
@@ -470,7 +611,7 @@ impl World {
                 Err(k) => unit.senses.known.insert(k, contact.clone()),
             }
             merge(&mut picture.contacts, &contact, now);
-            if new && echo.hostile {
+            if new && hostile {
                 self.events.push(Event::Detected { side, contact: id });
             }
             contacts.push(contact);
@@ -487,7 +628,7 @@ impl World {
         }
     }
 
-    /// Tells the units whose radars watch a unit that it has come to its end. They report it over their datalinks.
+    /// Tells the units whose radars or optics watch a unit that it has come to its end. They report it over their datalinks.
     pub(crate) fn witness(&mut self, gone: UnitId) {
         let now = self.time();
         for unit in self.units.iter_mut().filter(|u| u.senses.known.iter().any(|c| c.unit == gone && now <= c.watched)) {
@@ -601,7 +742,7 @@ impl World {
         self.get(unit).map_or(vec![], |u| u.senses.threats.clone())
     }
 
-    /// Contacts that a unit may use: those of its own radars and those that it has received over its datalinks, sorted by id.
+    /// Contacts that a unit may use: those of its own radars and optics and those that it has received over its datalinks, sorted by id.
     pub fn known(&self, unit: UnitId) -> &[Contact] {
         self.get(unit).map_or(&[], |u| &u.senses.known)
     }

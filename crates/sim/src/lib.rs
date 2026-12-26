@@ -16,6 +16,7 @@ pub mod pilot;
 pub mod random;
 pub mod sensors;
 pub mod ship;
+mod sight;
 pub mod trial;
 pub mod unit;
 pub mod vehicle;

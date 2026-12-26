@@ -184,13 +184,13 @@ pub struct Vehicle {
     /// Lowest points of the outer wheels or of the ends of the tracks, which stand on the ground.
     #[schemars(with = "Vec<[f64; 3]>", length(min = 3))]
     pub contacts: Vec<Vec3>,
-    /// Highest speed on level ground.
+    /// Highest speed on firm level ground, such as that of an airfield.
     #[schemars(extend("above" = "0m/s"))]
     pub max_speed: Speed,
     /// Highest speed backward.
     #[schemars(extend("above" = "0m/s"))]
     pub reverse_speed: Speed,
-    /// Time to reach nine tenths of the highest speed from rest on level ground.
+    /// Time to reach nine tenths of the highest speed from rest on firm level ground.
     #[schemars(extend("above" = "0s"))]
     pub response: Duration,
     pub steering: Steering,

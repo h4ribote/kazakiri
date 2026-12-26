@@ -20,6 +20,13 @@ use std::sync::Arc;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct UnitId(pub u32);
 
+impl UnitId {
+    /// Share of a period, evenly spread over the units, by which regular work of a unit is shifted.
+    pub(crate) fn phase(self) -> f64 {
+        (self.0 as f64 * 0.618_033_988_749_895).fract()
+    }
+}
+
 /// Index into the sides of the mission.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SideId(pub usize);
@@ -189,7 +196,7 @@ impl Unit {
     pub(crate) fn helm(&self) -> Drive {
         let throttle = match (&self.motion, &self.kind.def.motion) {
             (MotionState::Ship(s), Motion::Ship(spec)) => s.lever(spec),
-            (MotionState::Vehicle(s), Motion::Vehicle(spec)) => s.speed / *spec.max_speed,
+            (MotionState::Vehicle(s), Motion::Vehicle(spec)) => s.speed / if s.speed < 0.0 { *spec.reverse_speed } else { *spec.max_speed },
             _ => 0.0,
         };
         Drive { throttle, ..Drive::default() }

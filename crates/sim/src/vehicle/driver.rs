@@ -1,0 +1,547 @@
+//! Automatic drivers: they follow routes, close in on ordered targets and halt to shoot, with the same controls that a human has.
+
+use super::block::{Block, ahead, flat, right_of};
+use super::way::{Answer, Gait, Surroundings, WINDOW, Ways, detour};
+use super::{VehicleState, trunk};
+use crate::event::Drive;
+use crate::picture::{Contact, ContactId};
+use crate::pilot::{Orders, launchers};
+use crate::ship::wrap;
+use crate::unit::{MotionState, Unit, UnitId};
+use crate::weapons::suits;
+use crate::world::World;
+use glam::{DVec2, DVec3};
+use kazakiri_data::unit::motion::{Steering, Vehicle};
+use kazakiri_data::unit::{Class, Component, Motion};
+use std::f64::consts::{FRAC_PI_2, PI};
+
+/// Time between two looks at the way and at a target.
+const LOOK: f64 = 0.5;
+/// Distance from the end of a way at which it is reached, and from a point on the way, which grows with the speed.
+const ARRIVAL: f64 = 10.0;
+const PASSING: f64 = 20.0;
+/// Distance up to which the direct way to the goal is tried first.
+const DIRECT: f64 = 400.0;
+/// Shortest distance to the point that a vehicle drives to before a farther one is chosen.
+const AIM: f64 = 35.0;
+/// Points of a way among which the farthest one in a free line is chosen.
+const OUTLOOK: usize = 7;
+/// Distance within which boxes and trees are noticed.
+const NOTICE: f64 = 130.0;
+const TREES: f64 = 60.0;
+/// Shift of a moving target that needs a new way, as a share of its distance and at least in metres.
+const SHIFT: [f64; 2] = [0.1, 40.0];
+/// Time after which a standing vehicle is passed: one that has no way to go, and one that waits as well. Between vehicles without a gap the driver waits for the shorter one.
+const PATIENCE: [f64; 2] = [4.0, 10.0];
+/// Free way behind another vehicle at rest, and its growth per m/s. Vehicles that do not go on may be approached more closely.
+const GAP: f64 = 8.0;
+const HEADWAY: f64 = 0.9;
+const CLOSE: f64 = 2.0;
+/// Deceleration that is planned for a stop.
+const STOPPING: f64 = 1.5;
+/// Distance from the end of a route within which vehicles stop behind others that have arrived.
+const CROWD: f64 = 200.0;
+/// Time without progress, besides that of half a turn, after which a vehicle backs off, and the time for which it does.
+const STUCK: f64 = 4.0;
+const BACKING: f64 = 2.5;
+/// Attempts after which a passage is given up, and the distance from the goal at which the vehicle is content without another way.
+const ATTEMPTS: u32 = 3;
+const ENOUGH: f64 = 100.0;
+/// Largest angle at which a vehicle on tracks moves while it turns.
+const SLEW: f64 = 2.0;
+/// Distance from the straight line to a place that a turn may take in the open and between boxes.
+const SWERVE: [f64; 2] = [5.0, 1.0];
+/// Acceleration in planned turns.
+const TURNING: f64 = 3.0;
+/// Time that the front wheels take on average for the steering of a turn.
+const WHEEL_LAG: f64 = 0.25;
+/// Excess of speed that is left to the engine instead of the brakes.
+const COASTING: f64 = 1.5;
+/// Share of the range of the weapon at which a vehicle halts to shoot, its loss per second without a result, and the smallest share.
+const FIRING: f64 = 0.75;
+const IMPATIENCE: f64 = 0.01;
+const NEAREST: f64 = 0.2;
+/// Share of that distance by which a halted vehicle tolerates a target that moves away.
+const TOLERANCE: f64 = 1.15;
+/// Age of a measurement that is too old for a halt or a launch.
+const STALE: f64 = 4.0;
+/// Time for which a target that has disappeared is looked for at its last place, and the distance from it at which the search ends.
+const SEARCH: f64 = 60.0;
+const SEARCHED: f64 = 60.0;
+/// Missiles that a vehicle sends at a target before the result is known.
+const SALVO: usize = 1;
+/// Distance within which a standing vehicle turns its front toward an enemy, and the angle that it accepts.
+const ALERT: f64 = 4000.0;
+const FRONT: f64 = 0.15;
+
+/// How far an automatic driver has carried out its orders.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Driver {
+    /// Place to which the way leads.
+    goal: Option<DVec2>,
+    way: Vec<DVec2>,
+    /// Points of a way around boxes, which goes before.
+    detour: Vec<DVec2>,
+    /// Place that the vehicle drives to in a straight line, and the way to the right to let others pass.
+    aim: Option<DVec2>,
+    aside: f64,
+    /// The goal is reached, or as near as possible.
+    arrived: bool,
+    /// A fight has led away from the route.
+    strayed: bool,
+    /// The vehicle has somewhere to go.
+    going: bool,
+    /// Time of the next look.
+    look: f64,
+    /// Last place with the time at which the vehicle has made progress.
+    progress: (DVec2, f64),
+    attempts: u32,
+    /// Time until which the vehicle backs off.
+    backing: f64,
+    fight: Option<Fight>,
+}
+
+impl Driver {
+    /// Whether a vehicle has reached the next corner of its detour. On wheels the turn begins before it.
+    fn passes(&self, at: DVec2, speed: f64, steering: Steering) -> bool {
+        let Some(corner) = self.detour.first() else { return false };
+        let early = match (steering, self.detour.get(1)) {
+            (Steering::Radius(radius), Some(next)) => *radius * ((*corner - at).angle_to(*next - *corner).abs().min(FRAC_PI_2) / 2.0).tan() + speed.abs() * WHEEL_LAG,
+            _ => 0.0,
+        };
+        corner.distance(at) < early.max(CLOSE)
+    }
+}
+
+/// Attack on a target.
+#[derive(Clone, Debug)]
+struct Fight {
+    contact: ContactId,
+    target: UnitId,
+    /// Last known place, and the time at which the search there ends.
+    place: DVec3,
+    until: f64,
+    /// Time of the first halt.
+    since: Option<f64>,
+    halted: bool,
+    /// The vehicle has come as near as it can.
+    nearest: bool,
+}
+
+/// Where a vehicle shall go.
+struct Leg {
+    to: DVec2,
+    speed: f64,
+    /// Shift of the place that needs no new way.
+    slack: f64,
+    /// The vehicle stops there.
+    ends: bool,
+}
+
+/// Everything that a driver does in one moment.
+struct Decision {
+    drive: Drive,
+    target: Option<ContactId>,
+    launch: Option<usize>,
+}
+
+const HALT: Drive = Drive { throttle: 0.0, turn: 0.0, brake: true };
+
+/// Angle to the right from the front of a vehicle to a direction.
+fn angle(state: &VehicleState, direction: DVec2) -> f64 {
+    wrap(direction.x.atan2(-direction.y) - state.heading)
+}
+
+/// Position of the controls that turns a vehicle on tracks by an angle.
+fn pivot(angle: f64, rate: f64) -> f64 {
+    (2.5 * angle / rate).clamp(-1.0, 1.0)
+}
+
+/// Speed at which a turn by an angle leads away from the straight line by at most a distance.
+fn swing(steering: Steering, angle: f64, aside: f64) -> f64 {
+    let radius = aside / (1.0 - angle.cos()).max(1e-3);
+    match steering {
+        Steering::Pivot(_) if angle.abs() > SLEW => 0.0,
+        Steering::Pivot(rate) => (*rate * radius).min((TURNING * radius).sqrt()),
+        Steering::Radius(smallest) => (TURNING * radius.max(*smallest)).sqrt(),
+    }
+}
+
+impl World {
+    /// Decides about the way and the attacks of every vehicle without a human.
+    pub(crate) fn drive_by_orders(&mut self) {
+        let ids: Vec<UnitId> = self.units.iter().filter(|u| u.alive() && !u.manned && matches!(u.motion, MotionState::Vehicle(_))).map(|u| u.id).collect();
+        if ids.is_empty() {
+            return;
+        }
+        let mut ways = std::mem::take(&mut self.ways);
+        ways.work(&self.terrain, self.time());
+        for id in ids {
+            let mut driver = std::mem::take(&mut self.get_mut(id).unwrap().orders.driver);
+            let unit = self.get(id).unwrap();
+            let mut orders = unit.orders.clone();
+            let decision = self.decide_drive(unit, &mut orders, &mut driver, &mut ways);
+            orders.driver = driver;
+            let unit = self.get_mut(id).unwrap();
+            (unit.orders, unit.drive, unit.target) = (orders, decision.drive, decision.target);
+            if let Some(launcher) = decision.launch {
+                self.release_from(id, launcher, decision.target).expect("the launch was found possible");
+            }
+        }
+        self.ways = ways;
+    }
+
+    fn decide_drive(&self, unit: &Unit, orders: &mut Orders, driver: &mut Driver, ways: &mut Ways) -> Decision {
+        let now = self.time();
+        let (MotionState::Vehicle(state), Motion::Vehicle(spec)) = (&unit.motion, &unit.kind.def.motion) else { return Decision { drive: HALT, target: None, launch: None } };
+        let looks = now >= driver.look || driver.passes(flat(unit.position), state.speed, spec.steering);
+        if looks {
+            // The later looks of units that appear together are spread over the time between two of them.
+            driver.look = now + LOOK * if driver.look == 0.0 { 1.0 - unit.id.phase() } else { 1.0 };
+            self.judge_fight(unit, driver);
+        }
+        let target = driver.fight.as_ref().map(|f| f.contact);
+        let launch = target.and_then(|t| self.launch_at(unit, t));
+
+        let leg = if driver.fight.as_ref().is_some_and(|f| f.halted) { None } else { self.next_leg(unit, spec, state, orders, driver) };
+        driver.going = leg.is_some();
+        let Some(leg) = leg else {
+            (driver.goal, driver.aim) = (None, None);
+            driver.progress = (flat(unit.position), now);
+            return Decision { drive: self.face(unit, state, spec), target, launch };
+        };
+        if looks || driver.goal.is_none_or(|g| g.distance(leg.to) > leg.slack) {
+            self.navigate(unit, state, spec, driver, ways, &leg);
+            self.make_room(unit, spec, driver);
+        }
+        Decision { drive: self.follow(unit, state, spec, driver, &leg), target, launch }
+    }
+
+    /// Place to go to: the target of an attack, or else the next point of the route.
+    fn next_leg(&self, unit: &Unit, spec: &Vehicle, state: &VehicleState, orders: &mut Orders, driver: &mut Driver) -> Option<Leg> {
+        let at = flat(unit.position);
+        let route = orders.given.route.as_ref().and_then(|r| self.progress.mission.routes.get(r));
+        let speed = route.map_or(*spec.max_speed, |r| r.speed.min(*spec.max_speed));
+        if let Some(fight) = driver.fight.as_mut().filter(|f| !f.nearest) {
+            let to = flat(fight.place);
+            let slack = (SHIFT[0] * at.distance(to)).max(SHIFT[1]);
+            fight.nearest = driver.arrived && driver.goal.is_some_and(|g| g.distance(to) <= slack);
+            if !fight.nearest {
+                driver.strayed = true;
+                return Some(Leg { to, speed, slack, ends: true });
+            }
+        }
+        let route = route?;
+        let place = |i: usize| route.points.get(i).map(|p| DVec2::from(p.xz()));
+        if std::mem::take(&mut driver.strayed) {
+            // Points that a fight has led past are left out.
+            while let (Some(point), Some(after)) = (place(orders.next), place(orders.next + 1))
+                && at.distance(after) < point.distance(after)
+            {
+                orders.next += 1;
+            }
+        }
+        let is_last = |next: usize| next + 1 >= route.points.len() && (!route.repeat || next == 0);
+        let before = orders.next;
+        let ends = is_last(before);
+        let arrived = driver.arrived && driver.goal == place(before);
+        let reach = if arrived || (ends && self.behind_others(unit, orders)) {
+            f64::INFINITY
+        } else if ends {
+            ARRIVAL
+        } else {
+            PASSING + state.speed.abs()
+        };
+        let point = self.next_point(unit, orders, reach)?;
+        Some(Leg { to: flat(point), speed, slack: 0.0, ends: is_last(orders.next) })
+    }
+
+    /// Whether a vehicle that has reached the end of the same route stands in front of one that is near the end.
+    fn behind_others(&self, unit: &Unit, orders: &Orders) -> bool {
+        let Some(end) = orders.given.route.as_ref().and_then(|r| self.progress.mission.routes.get(r)).and_then(|r| r.points.last()) else { return false };
+        let left = |u: &Unit| flat(u.position).distance(DVec2::from(end.xz()));
+        let own = left(unit);
+        let reach = 2.0 * unit.kind.hull.reach() + GAP + CLOSE;
+        let arrived = |o: &Unit| o.alive() && o.side == unit.side && o.orders.given.route == orders.given.route && !o.orders.driver.going && matches!(o.motion, MotionState::Vehicle(_));
+        own < CROWD && self.units.iter().any(|o| o.id != unit.id && o.position.distance(unit.position) < reach && arrived(o) && left(o) < own && o.orders.driver.fight.is_none())
+    }
+
+    /// Finds the nearest ordered target, and decides whether to halt and shoot at it.
+    fn judge_fight(&self, unit: &Unit, driver: &mut Driver) {
+        let now = self.time();
+        let distance = |c: &Contact| c.at(now).distance(unit.position);
+        // Weapons deal with aircraft from wherever the vehicle is.
+        let on_ground = |c: &&Contact| matches!(c.class, Class::Vehicle | Class::Ship | Class::Structure);
+        let prey = self.attackable(unit).filter(on_ground).filter_map(|c| Some((c, self.longest_weapon(unit, c.class)?))).min_by(|a, b| distance(a.0).total_cmp(&distance(b.0)));
+        let Some((contact, (weapon, range))) = prey else {
+            driver.fight.take_if(|f| {
+                f.halted = false;
+                now > f.until || unit.senses.lost.contains(&f.target) || f.place.distance(unit.position) < SEARCHED || !launchers_left(unit)
+            });
+            return;
+        };
+        let place = contact.at(now);
+        let (since, halted, nearest) = driver.fight.as_ref().filter(|f| f.target == contact.unit).map_or((None, false, false), |f| (f.since, f.halted, f.nearest));
+        let share = (FIRING - IMPATIENCE * since.map_or(0.0, |t| now - t)).max(NEAREST);
+        let near = (range[0] + share * (range[1] - range[0])) * if halted { TOLERANCE } else { 1.0 };
+        let halted = distance(contact) < near && now - contact.seen < STALE && !self.terrain.blocks(unit.place(unit.kind.equipment[weapon].mounts[0].at), place + DVec3::Y * 0.5);
+        driver.fight = Some(Fight { contact: contact.id, target: contact.unit, place, until: now + SEARCH, since: since.or(halted.then_some(now)), halted, nearest });
+    }
+
+    /// Loaded weapon against a class that shoots the farthest, with its range. Guns need a fire control.
+    fn longest_weapon(&self, unit: &Unit, class: Class) -> Option<(usize, [f64; 2])> {
+        let controlled = |name: &str| unit.kind.equipment.iter().zip(&unit.equipment).any(|(e, s)| s.active() && matches!(&e.spec, Component::FireControl(f) if f.weapons.iter().any(|w| w == name)));
+        let loaded = unit.kind.equipment.iter().enumerate().filter(|(i, _)| unit.equipment[*i].active() && unit.equipment[*i].count > 0);
+        let ranges = loaded.filter_map(|(i, e)| match &e.spec {
+            Component::Launcher(l) if suits(l, class) => Some((i, [*l.range[0], *l.range[1]])),
+            Component::Gun(g) if controlled(&e.name) => Some((i, [0.0, *g.range])),
+            _ => None,
+        });
+        ranges.max_by(|a, b| a.1[1].total_cmp(&b.1[1]).then(b.0.cmp(&a.0)))
+    }
+
+    /// Launcher without fire control that can release at a contact now.
+    fn launch_at(&self, unit: &Unit, contact: ContactId) -> Option<usize> {
+        let contact = self.contact(unit, contact).filter(|c| self.time() - c.seen < STALE)?;
+        let controlled = |i: usize| unit.kind.equipment.iter().any(|e| matches!(&e.spec, Component::FireControl(f) if f.weapons.contains(&unit.kind.equipment[i].name)));
+        let mut free = launchers(unit).map(|(i, _)| i).filter(|i| !controlled(*i) && self.reaches(unit, *i, contact) && self.can_release(unit, *i, Some(contact.id)).is_ok());
+        free.next().filter(|_| self.in_flight(unit.id, contact.id) < SALVO)
+    }
+
+    /// Stands still. Vehicles on tracks turn their front toward the nearest enemy on the ground.
+    fn face(&self, unit: &Unit, state: &VehicleState, spec: &Vehicle) -> Drive {
+        let now = self.time();
+        let Steering::Pivot(rate) = spec.steering else { return HALT };
+        let distance = |c: &&Contact| c.at(now).distance(unit.position);
+        let dangers = self.known(unit.id).iter().filter(|c| c.hostile && matches!(c.class, Class::Vehicle | Class::Ship) && distance(c) < ALERT);
+        let toward = dangers.min_by(|a, b| distance(a).total_cmp(&distance(b))).map(|c| angle(state, flat(c.at(now) - unit.position)));
+        match toward {
+            Some(a) if a.abs() > FRONT && state.speed.abs() < 1.0 => Drive { throttle: 0.0, turn: pivot(a, *rate), brake: false },
+            _ => HALT,
+        }
+    }
+
+    /// Boxes that a vehicle has to go around, and whether vehicles are among them that may drive away. Enemies are only avoided if the unit knows them, and trees only on wheels.
+    fn surroundings(&self, unit: &Unit, spec: &Vehicle, gait: Gait) -> (Surroundings, bool) {
+        let near = |u: &&Unit| u.id != unit.id && (u.position - unit.position).with_y(0.0).length() < NOTICE + u.kind.hull.reach();
+        let drives = |u: &Unit| u.alive() && matches!(u.motion, MotionState::Vehicle(_));
+        let stands = |u: &Unit| match &u.motion {
+            MotionState::Vehicle(s) if u.alive() => s.idle > PATIENCE[usize::from(!u.manned && u.side == unit.side && u.orders.driver.going)] && self.notices(unit, u),
+            _ => true,
+        };
+        let at = flat(unit.position);
+        let units: Vec<&Unit> = self.units.iter().filter(near).filter(|u| stands(u)).collect();
+        let mut boxes: Vec<(Block, f64)> = units.iter().filter_map(|u| Some((Block::of(u)?, f64::INFINITY))).collect();
+        if matches!(spec.steering, Steering::Radius(_)) {
+            let standing = self.terrain.trees_near(at.x, at.y, TREES).filter(|t| self.felled.get(t.id).is_none());
+            boxes.extend(standing.map(|t| (trunk(&t), gait.width)));
+        }
+        (Surroundings::new(boxes, at), units.iter().any(|u| drives(u)))
+    }
+
+    /// Whether a driver may take notice of a vehicle.
+    fn notices(&self, unit: &Unit, other: &Unit) -> bool {
+        !self.hostile(unit.side, other.side) || self.known(unit.id).iter().any(|c| c.unit == other.id)
+    }
+
+    /// Chooses the place to drive to in a straight line on the way to the goal.
+    fn navigate(&self, unit: &Unit, state: &VehicleState, spec: &Vehicle, driver: &mut Driver, ways: &mut Ways, leg: &Leg) {
+        let (now, at, gait) = (self.time(), flat(unit.position), Gait::new(spec));
+        let new = driver.goal.is_none_or(|g| g.distance(leg.to) > leg.slack);
+        if new {
+            (driver.goal, driver.arrived, driver.attempts) = (Some(leg.to), false, 0);
+            driver.way.clear();
+            driver.detour.clear();
+        }
+        let goal = driver.goal.unwrap();
+        if driver.attempts >= ATTEMPTS {
+            let toward = (driver.aim.unwrap_or(goal) - at).normalize_or_zero();
+            return self.give_up(driver, ways, gait, at, at + toward * AIM / 2.0, leg.slack);
+        }
+        let (around, crowded) = self.surroundings(unit, spec, gait);
+        let open = |p: &DVec2| around.free(at, *p, gait.room) && gait.passes(&self.terrain, at, *p);
+        let far = |p: DVec2| p.distance(at) > AIM.max(2.0 * state.speed.abs());
+        // The present aim has been chosen with more room than the vehicle needs, and the ground in front of it has been checked.
+        let holds = |p: DVec2| around.free(at, p, gait.width);
+        if !new && driver.aim.is_some_and(|aim| (aim == goal || far(aim)) && holds(aim)) {
+            return;
+        }
+        if goal.distance(at) < DIRECT && open(&goal) {
+            driver.detour.clear();
+            driver.aim = Some(goal);
+            return;
+        }
+        if driver.passes(at, state.speed, spec.steering) && (driver.detour[0].distance(at) < CLOSE || driver.detour.get(1).is_some_and(|p| holds(*p))) {
+            driver.detour.remove(0);
+        }
+        if let Some(i) = driver.detour.iter().rposition(&open) {
+            driver.detour.drain(..i);
+        }
+        if let Some(p) = driver.detour.first().filter(|p| holds(**p) && (driver.detour.len() > 1 || p.distance(at) > ARRIVAL)) {
+            driver.aim = Some(*p);
+            return;
+        }
+        driver.detour.clear();
+        if driver.way.is_empty() {
+            match ways.ask(&self.terrain, gait, at, goal, leg.slack, now) {
+                // The vehicle goes on for a moment, because most answers come soon.
+                Answer::Pending => return,
+                Answer::Never => {
+                    (driver.arrived, driver.aim) = (true, None);
+                    return;
+                }
+                Answer::Way(way) => driver.way = way,
+            }
+        }
+        let nearest = driver.way.iter().take(2 * OUTLOOK).enumerate().min_by(|a, b| a.1.distance(at).total_cmp(&b.1.distance(at))).map_or(0, |(i, _)| i);
+        driver.way.drain(..nearest);
+        let end = driver.way[driver.way.len() - 1];
+        if end.distance(at) < ARRIVAL {
+            driver.arrived = true;
+        }
+        let next: Vec<DVec2> = driver.way.iter().copied().skip(1).take(OUTLOOK).collect();
+        if let Some(p) = next.iter().rfind(|p| open(p)) {
+            driver.aim = Some(*p);
+            return;
+        }
+        let near = |p: &&DVec2| p.distance(at) < WINDOW;
+        let to = next.iter().rfind(|p| near(p) && around.holds(**p, gait.room + CLOSE)).or(next.iter().rfind(near)).copied().unwrap_or(end);
+        let (mut way, mut reached) = detour(&self.terrain, gait, gait.room, &around, at, to);
+        if !reached {
+            (way, reached) = detour(&self.terrain, gait, gait.width, &around, at, to);
+        }
+        // A way that does not come nearer to its end is none.
+        if reached || way.last().is_some_and(|p| p.distance(to) + ARRIVAL < at.distance(to)) {
+            let first = way.iter().rposition(open).unwrap_or(0);
+            way.drain(..first);
+            driver.aim = way.first().copied();
+            driver.detour = way;
+        } else if crowded && goal.distance(at) > ENOUGH {
+            // Other vehicles in the way will move on.
+            (driver.aim, driver.look) = (None, now + PATIENCE[0]);
+        } else {
+            self.give_up(driver, ways, gait, at, next.first().copied().unwrap_or(end), leg.slack);
+        }
+    }
+
+    /// Ends the attempts to get through a place: another way leads around it, but near the goal the vehicle leaves it at that.
+    fn give_up(&self, driver: &mut Driver, ways: &mut Ways, gait: Gait, at: DVec2, place: DVec2, slack: f64) {
+        let goal = driver.goal.unwrap_or(at);
+        if goal.distance(at) < ENOUGH {
+            driver.arrived = true;
+        } else {
+            ways.bar(gait, goal, slack, place, self.time());
+        }
+        driver.way.clear();
+        driver.detour.clear();
+        (driver.aim, driver.attempts) = (None, 0);
+    }
+
+    /// Keeps to the right of a vehicle that comes the other way.
+    fn make_room(&self, unit: &Unit, spec: &Vehicle, driver: &mut Driver) {
+        const FAR: f64 = 80.0;
+        driver.aside = 0.0;
+        let Some(aim) = driver.aim else { return };
+        let (at, gait) = (flat(unit.position), Gait::new(spec));
+        let direction = (aim - at).normalize_or_zero();
+        let right = right_of(direction);
+        for other in self.units.iter().filter(|u| u.id != unit.id && u.alive() && matches!(u.motion, MotionState::Vehicle(_)) && u.position.distance(unit.position) < FAR) {
+            let (offset, needed) = (flat(other.position) - at, gait.width + other.kind.hull.high.x + CLOSE);
+            let (beside, along) = (offset.dot(right), offset.dot(direction));
+            if along > 0.0 && flat(other.velocity).dot(direction) < -1.0 && beside.abs() < needed && self.notices(unit, other) {
+                driver.aside = driver.aside.max(needed + beside.min(0.0));
+            }
+        }
+        let place = at + direction * AIM + right * driver.aside;
+        if driver.aside > 0.0 && !(self.surroundings(unit, spec, gait).0.free(at, place, gait.width) && gait.passes(&self.terrain, at, place)) {
+            driver.aside = 0.0;
+        }
+    }
+
+    /// Highest speed that keeps the distance to the vehicles ahead.
+    fn headway(&self, unit: &Unit, spec: &Vehicle, direction: DVec2) -> f64 {
+        let at = flat(unit.position);
+        let mut most = *spec.max_speed;
+        let reach = most * most / (2.0 * STOPPING) + 4.0 * GAP;
+        for other in self.units.iter().filter(|u| u.id != unit.id && u.alive() && matches!(u.motion, MotionState::Vehicle(_))) {
+            let offset = flat(other.position) - at;
+            let along = offset.dot(direction);
+            if along <= 0.0 || along > reach {
+                continue;
+            }
+            let Some(block) = Block::of(other) else { continue };
+            if offset.dot(right_of(direction)).abs() > *spec.width / 2.0 + block.extent(right_of(direction)) + 0.5 || !self.notices(unit, other) {
+                continue;
+            }
+            let velocity = flat(other.velocity);
+            let its = velocity.dot(direction);
+            // Where ways cross, the unit that appeared first goes first.
+            if velocity.length() > 1.0 && its < 0.5 * velocity.length() && unit.id < other.id {
+                continue;
+            }
+            let gap = along - *spec.length / 2.0 - block.extent(direction);
+            let keeps = if other.side == unit.side && other.orders.driver.going && !other.manned { GAP } else { CLOSE };
+            let its = its.max(0.0);
+            let room = gap - keeps - HEADWAY * its;
+            most = most.min(if room > 0.0 { (its * its + 2.0 * STOPPING * room).sqrt().min(its + 0.5 * room) } else { (its + 0.5 * room).max(0.0) });
+        }
+        most
+    }
+
+    /// Steers toward the aim, keeps the distance to others and backs off when nothing moves.
+    fn follow(&self, unit: &Unit, state: &VehicleState, spec: &Vehicle, driver: &mut Driver, leg: &Leg) -> Drive {
+        let (now, at) = (self.time(), flat(unit.position));
+        let Some(aim) = driver.aim else {
+            driver.progress = (at, now);
+            return HALT;
+        };
+        let line = aim - at;
+        let direction = line.normalize_or_zero();
+        let a = angle(state, if driver.aside > 0.0 { direction * AIM.min(line.length()) + right_of(direction) * driver.aside } else { line });
+        if now < driver.backing {
+            // The wheels turn the front toward the aim while the vehicle rolls backward.
+            let turn = if matches!(spec.steering, Steering::Pivot(_)) { a.signum() * 0.5 } else { -a.signum() };
+            return Drive { throttle: -0.6, turn, brake: false };
+        }
+
+        let mut speed = leg.speed.min(self.headway(unit, spec, direction));
+        let waits = speed < 0.5;
+        if leg.ends && Some(aim) == driver.goal {
+            speed = speed.min((2.0 * STOPPING * (line.length() - ARRIVAL / 2.0).max(0.0)).sqrt() + 1.0);
+        }
+        speed = speed.min(if driver.detour.is_empty() { swing(spec.steering, a, SWERVE[0]) } else { swing(spec.steering, a, SWERVE[1]) });
+        if let [first, second, ..] = driver.detour[..] {
+            // The vehicle slows down before the next corner.
+            let corner = swing(spec.steering, (first - at).angle_to(second - first), SWERVE[1]).max(1.0);
+            speed = speed.min((corner * corner + 2.0 * STOPPING * (line.length() - CLOSE).max(0.0)).sqrt());
+        }
+        let turn = match spec.steering {
+            Steering::Pivot(rate) => pivot(a, *rate),
+            Steering::Radius(radius) => {
+                let center = at + right_of(ahead(state.heading)) * a.signum() * *radius;
+                // A place within the turning circle can only be reached after some way backward.
+                if aim.distance(center) < 0.95 * *radius && a.abs() > 0.3 && !waits {
+                    driver.backing = now + BACKING;
+                }
+                let way = line.length().min((1.2 * state.speed.abs()).max(ARRIVAL));
+                if a.abs() > FRAC_PI_2 { a.signum() } else { (2.0 * a.sin() / way * *radius).clamp(-1.0, 1.0) }
+            }
+        };
+
+        let half_turn = if let Steering::Pivot(rate) = spec.steering { PI / *rate } else { 0.0 };
+        if waits || at.distance(driver.progress.0) > 2.0 {
+            driver.progress = (at, now);
+        } else if now - driver.progress.1 > STUCK + half_turn {
+            (driver.backing, driver.progress) = (now + BACKING, (at, now + BACKING));
+            driver.detour.clear();
+            driver.attempts += 1;
+        }
+        let brake = state.speed > speed + COASTING || waits && a.abs() < FRONT;
+        Drive { throttle: (speed / *spec.max_speed).min(1.0), turn, brake }
+    }
+}
+
+/// Whether a unit has anything left to shoot with.
+fn launchers_left(unit: &Unit) -> bool {
+    unit.kind.equipment.iter().zip(&unit.equipment).any(|(e, s)| s.active() && s.count > 0 && matches!(e.spec, Component::Launcher(_) | Component::Gun(_)))
+}

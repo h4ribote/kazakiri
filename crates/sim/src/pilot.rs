@@ -1,4 +1,4 @@
-//! Automatic pilots and captains: they follow routes and carry out attacks with the same controls and launches that a human has.
+//! Automatic pilots and captains, and the orders that automatic drivers share with them: they follow routes and carry out attacks with the same controls and launches that a human has.
 
 use crate::air::{self, GRAVITY};
 use crate::aircraft::Aircraft;
@@ -6,6 +6,7 @@ use crate::flight::{Controls, State};
 use crate::picture::{Contact, ContactId, Threat};
 use crate::ship::{heading, wrap};
 use crate::unit::{MotionState, Unit, UnitId};
+use crate::vehicle::driver::Driver;
 use crate::weapons::suits;
 use crate::world::World;
 use glam::{DQuat, DVec3};
@@ -74,6 +75,8 @@ pub struct Orders {
     chaff: f64,
     /// The unit that a ship hunts, with the place where it was last seen.
     sought: Option<(UnitId, DVec3)>,
+    /// Progress of the driver of a vehicle.
+    pub(crate) driver: Driver,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -167,7 +170,7 @@ fn circle(position: DVec3, center: DVec3, radius: f64) -> DVec3 {
     (tangent + outward * ((radius - out.length()) / radius * 2.0).clamp(-3.0, 3.0)).normalize()
 }
 
-fn launchers(unit: &Unit) -> impl Iterator<Item = (usize, &Launcher)> {
+pub(crate) fn launchers(unit: &Unit) -> impl Iterator<Item = (usize, &Launcher)> {
     unit.kind.equipment.iter().enumerate().filter(|(i, _)| unit.equipment[*i].active() && unit.equipment[*i].count > 0).filter_map(|(i, e)| if let Component::Launcher(l) = &e.spec { Some((i, l)) } else { None })
 }
 
@@ -185,6 +188,7 @@ impl World {
                 _ => {}
             }
         }
+        self.drive_by_orders();
     }
 
     /// Targets of the orders to attack that have appeared and that the unit has not seen perish.
@@ -193,12 +197,12 @@ impl World {
     }
 
     /// Those of them that the unit knows a place of.
-    fn attackable<'a>(&'a self, unit: &'a Unit) -> impl Iterator<Item = &'a Contact> {
+    pub(crate) fn attackable<'a>(&'a self, unit: &'a Unit) -> impl Iterator<Item = &'a Contact> {
         self.assigned(unit).filter_map(|id| self.known(unit.id).iter().find(|c| c.unit == id))
     }
 
     /// Moves the index of the route on at its points. Returns the point to go to, or `None` behind the last one.
-    fn next_point(&self, unit: &Unit, orders: &mut Orders, reach: f64) -> Option<DVec3> {
+    pub(crate) fn next_point(&self, unit: &Unit, orders: &mut Orders, reach: f64) -> Option<DVec3> {
         let route = self.progress.mission.routes.get(orders.given.route.as_ref()?)?;
         let place = |i: usize| {
             let (x, z) = route.points[i].xz();

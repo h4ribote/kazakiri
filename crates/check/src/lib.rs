@@ -5,7 +5,7 @@ use kazakiri_data::mission::{Start, StartPoint};
 use kazakiri_data::problem::{Item, Step};
 use kazakiri_data::unit::Motion;
 use kazakiri_data::{Id, Library, Mission, Problem, schema};
-use kazakiri_sim::{Kinds, World, ship};
+use kazakiri_sim::{Kinds, World, ship, vehicle};
 use kazakiri_terrain::Terrain;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -93,7 +93,7 @@ fn refers(item: &Item) -> bool {
     starts_with(item, "model") || (starts_with(item, "components") && item.0.len() > 2)
 }
 
-/// Finds ships without enough water under them, and vehicles and ground units in the sea.
+/// Finds ships without enough water under them, vehicles and ground units in the sea, and vehicles on slopes that they cannot climb.
 fn check_places(library: &Library, mission: &Mission, terrain: &Terrain) -> Vec<(Item, String)> {
     let mut found = vec![];
     for (name, placement) in &mission.units {
@@ -114,8 +114,12 @@ fn check_places(library: &Library, mission: &Mission, terrain: &Terrain) -> Vec<
             }
             Motion::Vehicle(spec) => {
                 let (x, z) = start.at.xz();
-                let depth = -terrain.ground(x, z);
-                (depth > *spec.ford).then(|| format!("the vehicle starts in water that is {:.1}m deep; it can only wade through {:.1}m", depth, *spec.ford))
+                let (depth, slope) = (-terrain.ground(x, z), vehicle::steepness(terrain, spec, x, z));
+                if depth > *spec.ford {
+                    Some(format!("the vehicle starts in water that is {:.1}m deep; it can only wade through {:.1}m", depth, *spec.ford))
+                } else {
+                    (slope > *spec.climb).then(|| format!("the vehicle starts on a slope of {:.0}deg; it can only climb {:.0}deg", slope.to_degrees().ceil(), spec.climb.to_degrees()))
+                }
             }
             Motion::Aircraft(_) | Motion::Missile(_) | Motion::Cloud(_) => None,
         };

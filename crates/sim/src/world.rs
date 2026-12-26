@@ -12,13 +12,14 @@ use crate::random::Random;
 use crate::sensors::{Airwaves, Senses};
 use crate::ship::ShipState;
 use crate::unit::{EquipmentState, MotionState, SideId, Unit, UnitId};
-use crate::vehicle::VehicleState;
+use crate::vehicle::way::Ways;
+use crate::vehicle::{VehicleState, standing};
 use anyhow::{Context, Result, bail, ensure};
 use glam::{DQuat, DVec3};
 use kazakiri_data::mission::{Placement, Start};
 use kazakiri_data::unit::Motion;
 use kazakiri_data::{Id, Library, Text};
-use kazakiri_terrain::Terrain;
+use kazakiri_terrain::{Felled, Terrain};
 use std::sync::Arc;
 
 /// Steps between two runs of sensors, logic and decisions, which need no finer resolution than that.
@@ -33,6 +34,12 @@ pub struct World {
     pub(crate) units: Vec<Unit>,
     pub(crate) pictures: Vec<Picture>,
     pub(crate) airwaves: Airwaves,
+    /// Distance at which haze hides everything.
+    pub(crate) visibility: f64,
+    /// Ways over land that automatic drivers have looked for.
+    pub(crate) ways: Ways,
+    /// Trees that vehicles have run over.
+    pub(crate) felled: Felled,
     pub(crate) progress: Progress,
     pub(crate) events: Vec<Event>,
     pub(crate) random: Random,
@@ -56,6 +63,9 @@ impl World {
             units: vec![],
             pictures: mission.sides.iter().map(|_| Picture::default()).collect(),
             airwaves: Airwaves::default(),
+            visibility: *map.value.environment.changed(&mission.environment).visibility,
+            ways: Ways::default(),
+            felled: Felled::default(),
             progress: Progress::new(mission.clone()),
             events: vec![],
             random: Random::new(seed),
@@ -98,15 +108,14 @@ impl World {
             }
             Start::At(s) => {
                 let (x, z) = s.at.xz();
-                let attitude = DQuat::from_rotation_y(-*s.heading);
                 // Ships float with their center at the height that it has in the model.
                 let y = match kind.def.motion {
                     Motion::Ship(_) => kind.center.y,
                     Motion::Fixed(_) => self.terrain.surface(x, z),
-                    Motion::Vehicle(ref spec) => crate::vehicle::standing(&self.terrain, spec, x, z).y,
                     _ => *s.altitude,
                 };
-                (DVec3::new(x, y, z), attitude * DVec3::NEG_Z * *s.speed, attitude)
+                let (place, attitude) = standing(&self.terrain, &kind, x, z, *s.heading).unwrap_or((DVec3::new(x, y, z), DQuat::from_rotation_y(-*s.heading)));
+                (place, attitude * DVec3::NEG_Z * *s.speed, attitude)
             }
         };
         let id = self.add(kind, name, Some(SideId(side)), position, velocity, attitude);
@@ -338,6 +347,11 @@ impl World {
 
     pub fn picture(&self, side: SideId) -> &Picture {
         &self.pictures[side.0]
+    }
+
+    /// Trees that vehicles have run over, in the order in which they fell.
+    pub fn felled(&self) -> &Felled {
+        &self.felled
     }
 
     pub fn side_name(&self, side: SideId) -> &Text {
