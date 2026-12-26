@@ -1,0 +1,10 @@
+extends = "std:cottage_4"
+name = { ja = "北の納屋の付いた農家", en = "Northern farmhouse with a barn" }
+
+[tints]
+walls = { color = "#cca470", becomes = ["#d6d1c4", "#c6bfae", "#cfbd8c", "#b4b9b4", "#a86a54"] }
+roof = { color = "#985a42", becomes = ["#4c5157", "#5b4a3f", "#44474a", "#6a4238"] }
+roof_edge = { color = "#7e4a38", becomes = ["#3e4247", "#493b32", "#37393c", "#55352d"] }
+roof_line = { color = "#8a503c", becomes = ["#454a4f", "#524338", "#3d4043", "#603b32"] }
+roof_old = { color = "#82503e", becomes = ["#585c61", "#53453c", "#4e5154", "#624038"] }
+ridge = { color = "#a6684e", becomes = ["#5d6268", "#6b584b", "#54575a", "#7a4f43"] }

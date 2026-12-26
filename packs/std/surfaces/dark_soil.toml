@@ -1,0 +1,4 @@
+name = { ja = "黒土の畑", en = "Ploughed dark soil" }
+colors = ["#65513f", "#5d4b3b", "#6e5945"]
+resistance = 1.7
+rows = { width = "3m", contrast = 0.2 }

@@ -1,0 +1,8 @@
+name = { ja = "トウヒ", en = "Spruce" }
+form = "cone"
+height = ["11m", "23m"]
+width = 0.32
+crown = 0.06
+trunk = "0.36m"
+leaves = ["#283d2b", "#486849"]
+bark = "#564638"

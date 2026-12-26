@@ -1,0 +1,12 @@
+# The churchyard has walls of field stones, and birches grow along it.
+extends = "std:church_square"
+name = { ja = "北の教会の広場", en = "Northern church square" }
+
+[props]
+church = { prop = "std:north_church" }
+house_1 = { prop = "std:house_1" }
+house_2 = { prop = "std:house_2", at = [24, 9] }
+
+[lines]
+churchyard = { prop = "std:stone_wall" }
+birches = { plant = "std:birch", points = [[-18, -4], [-18, -26], [14, -27]], spacing = "7m" }

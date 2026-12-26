@@ -1,0 +1,9 @@
+extends = "std:barn"
+name = { ja = "北の納屋", en = "Northern barn" }
+
+[tints]
+roof = { color = "#92684e", becomes = ["#5b4a3f", "#4c5157", "#6a4238"] }
+roof_edge = { color = "#76523e", becomes = ["#493b32", "#3e4247", "#55352d"] }
+roof_line = { color = "#845c46", becomes = ["#524338", "#454a4f", "#603b32"] }
+roof_old = { color = "#7c5a46", becomes = ["#53453c", "#585c61", "#624038"] }
+ridge = { color = "#a0765a", becomes = ["#6b584b", "#5d6268", "#7a4f43"] }

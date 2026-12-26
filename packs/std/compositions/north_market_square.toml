@@ -1,0 +1,11 @@
+extends = "std:market_square"
+name = { ja = "北の市場の広場", en = "Northern market square" }
+
+[props]
+house_1 = { prop = "std:north_townhouse_1" }
+shop = { prop = "std:north_shop" }
+house_2 = { prop = "std:north_townhouse_2" }
+house_3 = { prop = "std:north_townhouse_4" }
+house_4 = { prop = "std:north_townhouse_1" }
+house_5 = { prop = "std:north_townhouse_2" }
+house_6 = { prop = "std:north_townhouse_1" }

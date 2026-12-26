@@ -1,0 +1,10 @@
+extends = "std:school"
+name = { ja = "北の学校", en = "Northern school" }
+
+[tints]
+walls = { color = "#d6b886", becomes = ["#c6bfae"] }
+roof = { color = "#a65e42", becomes = ["#4c5157"] }
+roof_edge = { color = "#8c4e38", becomes = ["#3e4247"] }
+roof_line = { color = "#96543c", becomes = ["#454a4f"] }
+roof_old = { color = "#8e523e", becomes = ["#585c61"] }
+ridge = { color = "#b46c4e", becomes = ["#5d6268"] }

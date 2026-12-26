@@ -1,0 +1,5 @@
+# Follows the slope of hills instead of cutting through them.
+extends = "std:main_road"
+name = { ja = "急な幹線道路", en = "Steep main road" }
+road.steepest = "8.5deg"
+road.shoulder_color = "#7b7a5e"

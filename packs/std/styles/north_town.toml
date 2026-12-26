@@ -1,0 +1,49 @@
+# Rows of town houses with steep dark roofs around a market square, and houses in green gardens farther out.
+name = { ja = "北の町", en = "Northern town" }
+street = "std:town_street"
+lane = "std:village_street"
+block = ["60m", "92m"]
+gap = ["5m", "13m"]
+setback = ["3.5m", "8m"]
+back = ["10m", "22m"]
+ground = "std:north_town_ground"
+yard = "std:lawn"
+center = "std:north_market_square"
+
+[houses]
+row_steep = { prop = "std:north_house_3", row = true, within = [0, 0.55], weight = 4 }
+row_two = { prop = "std:north_townhouse_1", row = true, within = [0, 0.5], weight = 3 }
+row_narrow = { prop = "std:north_townhouse_2", row = true, within = [0, 0.35], weight = 2 }
+row_stately = { prop = "std:north_townhouse_4", row = true, within = [0, 0.3], weight = 1.6 }
+shops = { prop = "std:north_shop", row = true, within = [0, 0.35], weight = 1.4 }
+farmhouse = { prop = "std:house_2", within = [0.4, 1], weight = 3 }
+wooden = { prop = "std:house_1", within = [0.4, 1], weight = 3 }
+cottage = { prop = "std:north_cottage_1", within = [0.4, 1], weight = 2.5 }
+farm = { prop = "std:north_cottage_4", within = [0.7, 1], weight = 1.5 }
+church = { prop = "std:north_church", count = 1, within = [0.15, 0.5] }
+school = { prop = "std:north_school", count = 1, within = [0.3, 0.7] }
+fuel = { prop = "std:fuel_station", count = 1, within = [0.6, 1] }
+
+[fences]
+hedge = { prop = "std:hedge", share = 0.4 }
+wood = { prop = "std:wooden_fence", share = 0.3 }
+
+[garden]
+oaks = { plant = "std:oak", density = 500 }
+birches = { plant = "std:birch", density = 700 }
+apples = { plant = "std:apple_tree", density = 1800 }
+bushes = { plant = "std:bush", density = 3500 }
+
+[extras]
+shed = { prop = "std:shed", share = 0.35, place = "back" }
+wood = { prop = "std:wood_pile", share = 0.25, place = "back" }
+car = { prop = "std:car_2", share = 0.18, place = "front" }
+small_car = { prop = "std:car_1", share = 0.16, place = "front" }
+parked = { prop = "std:car_1", share = 0.12, place = "street" }
+parked_long = { prop = "std:car_2", share = 0.12, place = "street" }
+van = { prop = "std:van", share = 0.06, place = "street" }
+
+[furniture]
+lamps = { prop = "std:street_lamp", spacing = "28m", within = [0, 0.75] }
+poles = { prop = "std:power_pole", spacing = "42m", within = [0.6, 1] }
+trees = { plant = "std:birch", spacing = "18m", within = [0.1, 0.5] }

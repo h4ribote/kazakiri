@@ -1,0 +1,9 @@
+# Spruces, oaks and birches of the north.
+name = { ja = "混交林", en = "Mixed wood" }
+colors = ["#4d5d3b", "#465639"]
+resistance = 1.5
+fade = "50m"
+growth.spruces = { plant = "std:spruce", density = 420 }
+growth.oaks = { plant = "std:oak", density = 260 }
+growth.birches = { plant = "std:birch", density = 180 }
+growth.bushes = { plant = "std:bush", density = 350 }

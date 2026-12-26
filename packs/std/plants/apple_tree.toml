@@ -1,0 +1,9 @@
+name = { ja = "リンゴの木", en = "Apple tree" }
+form = "ball"
+height = ["3.2m", "5m"]
+width = 1.0
+crown = 0.32
+trunk = "0.2m"
+leaves = ["#4f6b34", "#83a04f"]
+bark = "#6a5a48"
+opacity = 0.6

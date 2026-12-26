@@ -1,0 +1,9 @@
+extends = "std:church"
+name = { ja = "北の教会", en = "Northern church" }
+
+[tints]
+roof = { color = "#96624a", becomes = ["#4c5157"] }
+roof_edge = { color = "#7a503e", becomes = ["#3e4247"] }
+roof_line = { color = "#885844", becomes = ["#454a4f"] }
+roof_old = { color = "#825644", becomes = ["#585c61"] }
+ridge = { color = "#a47056", becomes = ["#5d6268"] }

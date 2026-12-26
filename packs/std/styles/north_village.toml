@@ -1,0 +1,44 @@
+# Wooden and rendered houses in green gardens around a church.
+name = { ja = "北の村", en = "Northern village" }
+street = "std:village_street"
+lane = "std:gravel_road"
+block = ["56m", "88m"]
+gap = ["5m", "15m"]
+setback = ["3m", "9m"]
+back = ["10m", "24m"]
+ground = "std:village_green"
+yard = "std:lawn"
+center = "std:north_church_square"
+
+[houses]
+wooden = { prop = "std:house_1", weight = 4 }
+farmhouse = { prop = "std:house_2", within = [0.1, 1], weight = 3 }
+cottage = { prop = "std:north_cottage_1", within = [0.1, 1], weight = 2 }
+farm = { prop = "std:north_cottage_4", within = [0.4, 1], weight = 2 }
+barn = { prop = "std:north_barn", within = [0.6, 1], weight = 0.8 }
+two_floors = { prop = "std:north_townhouse_1", row = true, within = [0, 0.3], weight = 1.5 }
+shop = { prop = "std:north_shop", row = true, count = 1, within = [0, 0.4] }
+
+[fences]
+hedge = { prop = "std:hedge", share = 0.3 }
+wood = { prop = "std:wooden_fence", share = 0.4 }
+
+[garden]
+oaks = { plant = "std:oak", density = 400 }
+birches = { plant = "std:birch", density = 700 }
+apples = { plant = "std:apple_tree", density = 2200 }
+bushes = { plant = "std:bush", density = 2600 }
+
+[extras]
+shed = { prop = "std:shed", share = 0.45, place = "back" }
+wood = { prop = "std:wood_pile", share = 0.4, place = "back" }
+hives = { prop = "std:beehives", share = 0.08, place = "back" }
+greenhouse = { prop = "std:greenhouse", share = 0.06, place = "back" }
+pickup = { prop = "std:pickup", share = 0.15, place = "front" }
+car = { prop = "std:car_2", share = 0.16, place = "front" }
+tractor = { prop = "std:tractor", share = 0.08, place = "front" }
+parked = { prop = "std:car_1", share = 0.08, place = "street" }
+
+[furniture]
+lamps = { prop = "std:street_lamp", spacing = "38m", within = [0, 0.5] }
+poles = { prop = "std:power_pole", spacing = "42m", within = [0.4, 1] }

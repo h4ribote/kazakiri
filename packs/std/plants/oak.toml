@@ -1,0 +1,8 @@
+name = { ja = "ナラ", en = "Oak" }
+form = "ball"
+height = ["9m", "18m"]
+width = 0.92
+crown = 0.27
+trunk = "0.6m"
+leaves = ["#3c562b", "#67833f"]
+bark = "#594c3e"

@@ -1,0 +1,3 @@
+name = { ja = "リンゴ園", en = "Apple orchard" }
+colors = ["#74874b", "#6c8047"]
+growth.trees = { plant = "std:apple_tree", spacing = ["6m", "5m"] }

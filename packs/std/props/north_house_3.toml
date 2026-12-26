@@ -1,0 +1,7 @@
+extends = "std:house_3"
+name = { ja = "暗い屋根の町の建物", en = "Town house with a dark roof" }
+
+[tints]
+roof = { color = "#70483c", becomes = ["#4c5157", "#5b4a3f", "#44474a"] }
+roof_old = { color = "#64443a", becomes = ["#585c61", "#53453c", "#4e5154"] }
+ridge = { color = "#5c3c34", becomes = ["#3e4247", "#493b32", "#37393c"] }

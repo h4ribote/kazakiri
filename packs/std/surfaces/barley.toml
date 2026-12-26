@@ -1,0 +1,4 @@
+name = { ja = "大麦畑", en = "Barley field" }
+colors = ["#a9a863", "#a0a35d", "#b3ac68"]
+resistance = 1.45
+rows = { width = "3m", contrast = 0.12 }

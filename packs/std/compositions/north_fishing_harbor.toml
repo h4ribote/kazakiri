@@ -1,0 +1,5 @@
+extends = "std:small_harbor"
+name = { ja = "北の漁港", en = "Northern fishing harbor" }
+
+[props]
+shop = { prop = "std:north_shop" }

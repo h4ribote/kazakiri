@@ -1,0 +1,11 @@
+# The oaks shelter the house from the wind.
+extends = "std:farm_yard"
+name = { ja = "北の農場", en = "Northern farm" }
+
+[props]
+house = { prop = "std:house_2", at = [0, -11] }
+barn = { prop = "std:north_barn" }
+shed = { at = [13, -10] }
+
+[lines]
+oaks = { plant = "std:oak", points = [[-22, -21], [20, -21]], spacing = "10m" }
