@@ -1,0 +1,118 @@
+# Subsonic anti-ship missile that skims the sea.
+name = { ja = "対艦ミサイル", en = "Anti-ship missile" }
+description = { ja = "海面すれすれを飛び、目標の近くで自分のレーダーを使い始める。", en = "Skims the sea and switches on its own radar near the target." }
+class = "missile"
+model = "std:gannet"
+health = 10
+signature = { front = "0.1m2", side = "0.6m2", rear = "0.3m2" }
+
+[motion]
+type = "missile"
+center = [0.0, -0.23, 0.0]
+# Falls clear of the aircraft, accelerates, and then cruises on a throttled engine.
+stages = [
+    { acceleration = "0g", time = "0.6s" },
+    { acceleration = "4g", time = "4s", speed = "0.85mach" },
+    { acceleration = "0.9g", time = "165s", speed = "0.85mach" },
+]
+drag = 0.00005
+max_load = 12.0
+corner_speed = "250m/s"
+stall_speed = "70m/s"
+lifetime = "172s"
+
+[components.seeker]
+type = "radar"
+role = "seeker"
+band = "X"
+range = "2.6km"
+azimuth = "45deg"
+elevation = ["-30deg", "30deg"]
+beam = "5deg"
+period = "0.1s"
+detects = ["ship"]
+on = false
+
+[components.uplink]
+type = "datalink"
+net = "tactical"
+range = "80km"
+
+[components.warhead]
+type = "warhead"
+damage = 400
+radius = "35m"
+fuse = "6m"
+arming = "3s"
+
+# On the way: the newest known course of the target, from the datalink or from the launch.
+[logic.expected]
+block = "select"
+first = ["uplink.track", "launch.track"]
+
+[logic.distance]
+block = "range"
+input = "expected"
+
+[logic.near]
+block = "compare"
+input = "distance"
+below = "13km"
+
+[logic."seeker.on"]
+block = "latch"
+input = "near"
+
+[logic."seeker.cue"]
+block = "select"
+first = ["expected"]
+
+# Turning back after passing the expected place lets the seeker search around it.
+[logic.approach]
+block = "guide"
+input = "expected"
+law = { pursuit = 0.8 }
+
+# At the end: the echo in the seeker, its last course for a while, or the source of jamming.
+[logic.last_seen]
+block = "hold"
+input = "seeker.track"
+time = "5s"
+
+[logic.target]
+block = "select"
+first = ["seeker.track", "seeker.jam", "last_seen"]
+
+[logic.attack]
+block = "guide"
+input = "target"
+law = { pro_nav = 4.0 }
+
+[logic.course]
+block = "select"
+first = ["attack", "approach"]
+
+[logic.cruise]
+block = "skim"
+input = "course"
+height = "15m"
+
+[logic.final_distance]
+block = "range"
+input = "target"
+
+[logic.final]
+block = "compare"
+input = "final_distance"
+below = "5km"
+
+[logic.dash]
+block = "skim"
+input = "course"
+height = "4m"
+
+[logic.steer]
+block = "when"
+condition = "final"
+then = "dash"
+otherwise = "cruise"

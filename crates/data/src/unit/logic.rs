@@ -1,9 +1,9 @@
 //! Blocks that turn signals into other signals.
 //!
-//! Every unit offers `self.time`, `self.altitude`, `self.speed` and, after a launch, `launch.track` (the target moved on from its last known course).
-//! Components add their own signals under their name. Outputs named `steer`, or after a switch of a component such as `seeker.on`, act on the unit.
+//! Every unit offers `self.time` (since its appearance), `self.altitude` (above the sea), `self.height` (above the surface), `self.speed` and, after a launch, `launch.track` (the target moved on from its last known course).
+//! Components add their own signals under their name. A block named `steer`, or after a switch of a component such as `seeker.on`, acts on the unit.
 
-use crate::quantity::{Length, Number};
+use crate::quantity::{Duration, Length, Number};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -21,11 +21,11 @@ pub enum SignalType {
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(tag = "block", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Block {
-    /// The first input that has a value.
+    /// The first input that has a value; empty when none has one. All inputs have the same type.
     Select { first: Vec<String> },
-    /// Distance to a target.
+    /// Distance to a target; empty for a mere direction.
     Range { input: String },
-    /// Whether a number lies between the limits; empty inputs give false.
+    /// Whether a number lies between the limits; an empty input gives false.
     Compare {
         input: String,
         #[serde(default)]
@@ -35,29 +35,36 @@ pub enum Block {
     },
     /// Whether an input has a value.
     Present { input: String },
+    /// Whether every input is true; empty inputs count as false.
     All { inputs: Vec<String> },
+    /// Whether at least one input is true; empty inputs count as false.
     Any { inputs: Vec<String> },
+    /// The opposite of the input; an empty input gives true.
     Not { input: String },
-    /// True from the first moment at which the input is true.
+    /// True from the first moment at which the input is true; empty inputs count as false.
     Latch { input: String },
-    /// Chooses between two signals of the same type.
+    /// Chooses between two signals of the same type. An empty condition counts as false, and without `otherwise` a false condition gives an empty signal.
     When {
         condition: String,
         then: String,
         #[serde(default)]
         otherwise: Option<String>,
     },
-    /// Acceleration that leads to a target.
+    /// Repeats the last value for a time after the input has become empty. Targets move on along their last course.
+    Hold { input: String, time: Duration },
+    /// Acceleration that leads to a target; empty without a target.
     Guide { input: String, law: Law },
-    /// Replaces the vertical part of a wanted acceleration so that the unit holds a height above the surface.
+    /// Replaces the vertical part of a wanted acceleration so that the unit holds a height above the surface and climbs before rising ground. An empty input leads straight on at that height.
     Skim { input: String, height: Length },
+    /// Adds upward acceleration where a wanted acceleration would lead below a height above the surface; an empty input stays empty.
+    Clear { input: String, height: Length },
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Law {
-    /// Proportional navigation with its gain.
+    /// Proportional navigation with its gain, which meets a moving target ahead of it. A target that is already behind gives no turn.
     ProNav(f64),
-    /// Flies straight at the target.
+    /// Turns the flight path to the target itself, at this many radians per second for each radian of deviation. After passing the target it turns back.
     Pursuit(f64),
 }

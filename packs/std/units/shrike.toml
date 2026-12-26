@@ -1,0 +1,82 @@
+# Medium range surface-to-air missile.
+name = { ja = "艦対空ミサイル", en = "Surface-to-air missile" }
+description = { ja = "艦からの情報で飛び、目標の近くでは自分のレーダーで追う。", en = "Follows the reports of the ship, and its own radar near the target." }
+class = "missile"
+model = "std:shrike"
+health = 5
+signature = { front = "0.05m2", side = "0.4m2", rear = "0.2m2" }
+
+[motion]
+type = "missile"
+center = [0.0, -0.18, 0.0]
+stages = [
+    { acceleration = "26g", time = "3.6s" },
+    { acceleration = "14g", time = "8s", speed = "2.5mach" },
+]
+drag = 0.00011
+max_load = 24.0
+corner_speed = "620m/s"
+stall_speed = "40m/s"
+response = "0.3s"
+lifetime = "50s"
+
+[components.seeker]
+type = "radar"
+role = "seeker"
+band = "X"
+range = "8km"
+azimuth = "50deg"
+elevation = ["-50deg", "50deg"]
+beam = "6deg"
+period = "0.05s"
+detects = ["aircraft", "missile"]
+minimum_speed = "60m/s"
+on = false
+
+[components.uplink]
+type = "datalink"
+net = "tactical"
+range = "60km"
+
+[components.warhead]
+type = "warhead"
+damage = 140
+radius = "28m"
+fuse = "12m"
+arming = "1.5s"
+
+# The target as the ship sees it, or its last known course.
+[logic.expected]
+block = "select"
+first = ["uplink.track", "launch.track"]
+
+[logic.distance]
+block = "range"
+input = "expected"
+
+[logic.near]
+block = "compare"
+input = "distance"
+below = "6km"
+
+[logic."seeker.on"]
+block = "latch"
+input = "near"
+
+[logic."seeker.cue"]
+block = "select"
+first = ["expected"]
+
+[logic.target]
+block = "select"
+first = ["seeker.track", "expected"]
+
+[logic.attack]
+block = "guide"
+input = "target"
+law = { pro_nav = 4.0 }
+
+[logic.steer]
+block = "clear"
+input = "attack"
+height = "3m"

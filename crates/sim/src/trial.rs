@@ -1,10 +1,46 @@
-//! Automatic test flights that measure an aircraft against its stated performance.
+//! Automatic test flights that measure an aircraft against its stated performance, and units placed by hand for scripted situations.
 
 use crate::air;
 use crate::aircraft::Aircraft;
-use crate::flight::{Controls, STEP, State};
-use glam::DVec3;
+use crate::flight::{Controls, STEP, State, facing};
+use crate::picture::{ContactId, find};
+use crate::unit::{Launch, MotionState, SideId, UnitId};
+use crate::world::World;
+use glam::{DQuat, DVec3};
+use kazakiri_data::Id;
 use kazakiri_terrain::Terrain;
+
+impl World {
+    /// Adds a unit that no mission has placed.
+    pub fn insert(&mut self, kind: &Id, side: Option<SideId>, position: DVec3, velocity: DVec3) -> anyhow::Result<UnitId> {
+        let kind = self.kinds.get(kind)?.clone();
+        let attitude = if velocity.length() > 0.0 { facing(velocity) } else { DQuat::IDENTITY };
+        Ok(self.add(kind, "", side, position, velocity, attitude))
+    }
+
+    /// Adds a unit that another one has just launched at a contact, without a launcher.
+    pub fn release(&mut self, kind: &Id, by: UnitId, position: DVec3, velocity: DVec3, target: Option<ContactId>) -> anyhow::Result<UnitId> {
+        let time = self.time();
+        let known = target.and_then(|t| find(self.known(by), t)).map(|c| (c.id, c.at(time), c.velocity));
+        let side = self.get(by).and_then(|u| u.side);
+        let id = self.insert(kind, side, position, velocity)?;
+        let unit = self.get_mut(id).unwrap();
+        (unit.target, unit.launch) = (target, Some(Launch { by, time, target: known }));
+        Ok(id)
+    }
+
+    /// Moves a unit to another place and course, with the nose along the course.
+    pub fn put(&mut self, unit: UnitId, position: DVec3, velocity: DVec3) {
+        let Some(unit) = self.get_mut(unit) else { return };
+        (unit.position, unit.velocity) = (position, velocity);
+        if velocity.length() > 0.0 {
+            unit.attitude = facing(velocity);
+        }
+        if let MotionState::Aircraft(s) = &mut unit.motion {
+            (s.position, s.velocity, s.attitude) = (unit.position, unit.velocity, unit.attitude);
+        }
+    }
+}
 
 /// One measured property with its goal.
 pub struct Result {

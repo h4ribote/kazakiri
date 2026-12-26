@@ -143,26 +143,42 @@ pub struct Missile {
     #[serde(default)]
     #[schemars(with = "[f64; 3]")]
     pub center: Vec3,
-    /// Burn one after the other from the launch.
+    /// Burn one after the other from the launch. Without stages the unit falls like a bomb.
+    #[serde(default)]
     pub stages: Vec<Stage>,
     /// Drag area divided by the mass, in square metres per kilogram.
     pub drag: f64,
     /// Highest sideways load in g.
     pub max_load: f64,
-    /// Below this speed the fins lose their effect.
+    /// Speed near the sea from which the fins reach `max_load`. Below it and in thin air the load shrinks with the dynamic pressure.
+    #[serde(default = "corner_speed")]
+    pub corner_speed: Speed,
+    /// Below this speed the fins have no effect.
     #[serde(default = "stall_speed")]
     pub stall_speed: Speed,
+    /// Time in which the airframe follows most of a change of the wanted acceleration.
+    #[serde(default = "response")]
+    pub response: Duration,
     /// Flight time after which the missile destroys itself.
     pub lifetime: Duration,
+}
+
+fn corner_speed() -> Speed {
+    Speed(300.0)
 }
 
 fn stall_speed() -> Speed {
     Speed(80.0)
 }
 
+fn response() -> Duration {
+    Duration(0.2)
+}
+
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Stage {
+    /// Thrust divided by the mass; zero lets the missile coast.
     pub acceleration: Acceleration,
     pub time: Duration,
     /// Speed that a throttled engine holds.
@@ -170,13 +186,23 @@ pub struct Stage {
     pub speed: Option<FlightSpeed>,
 }
 
+/// Cloud of reflecting particles. It keeps the speed of its launcher only for a moment, so that it falls behind and hardly moves over the ground.
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Cloud {
+    /// Speed at which the cloud falls in the end.
     pub sink: Speed,
+    /// Time in which the air takes most of the initial speed.
+    #[serde(default = "slowing")]
+    pub slowing: Duration,
     /// Time until the cloud has spread to its full radar cross section.
     pub bloom: Duration,
+    /// Time after which nothing is left; the echo fades during the second half of it.
     pub lifetime: Duration,
+}
+
+fn slowing() -> Duration {
+    Duration(0.4)
 }
 
 #[derive(Clone, Debug, Default, Deserialize, JsonSchema)]

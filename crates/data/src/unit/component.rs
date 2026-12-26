@@ -35,7 +35,9 @@ impl Component {
     }
 }
 
-/// Finds targets by their echo. Signals: `track` (strongest target) and `jam` (direction of the strongest jammer). Switch: `on`.
+/// Finds targets by their echo.
+///
+/// Signals: `track` (the followed target, which is the strongest echo at first and changes when another one becomes several times stronger; echoes that lie close together merge into one between them) and `jam` (direction of the strongest jammer). Switches: `on`, and `cue` (target near which the radar looks for its first echo, and to which a turning antenna points).
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Radar {
@@ -45,19 +47,25 @@ pub struct Radar {
     pub band: String,
     /// Distance at which a target of 1 m2 is just detected.
     pub range: Length,
-    /// Half of the width of the covered sector around the nose.
+    /// Half of the width of the covered sector around the direction of the mount. An antenna that covers all directions rotates once per `period`.
     #[serde(default = "all_around")]
     pub azimuth: Angle,
-    /// Lowest and highest covered elevation.
+    /// Lowest and highest covered elevation relative to the direction of the mount.
     #[serde(default = "sphere")]
     pub elevation: [Angle; 2],
+    /// Rate at which the antenna turns toward its target. The antenna, and with it the sector, turns when it does not cover all directions and its mount sits on a moving part of the model.
+    #[serde(default = "turn_rate")]
+    pub turn_rate: AngularRate,
+    /// Width of the beam. Noise from inside the beam hides targets, and a narrow beam measures directions more precisely.
+    #[serde(default = "beam")]
+    pub beam: Angle,
     /// Time between two looks at the same target.
     #[serde(default = "quick")]
     pub period: Duration,
-    /// Classes of targets that the radar looks for; empty means all.
+    /// Classes of targets that the radar looks for; empty means all. Decoys are always seen, because their echo looks like a target.
     #[serde(default)]
     pub detects: Vec<Class>,
-    /// Echoes with a smaller radial speed over the ground are rejected as clutter.
+    /// Echoes with a smaller radial speed over the ground are suppressed like clutter, the more the slower they are. This removes most of the echo of a cloud, but also hides a target that flies across the line of sight.
     #[serde(default)]
     pub minimum_speed: Option<Speed>,
     /// A radar that guides weapons makes warning receivers report a threat.
@@ -73,6 +81,7 @@ pub enum RadarRole {
     #[default]
     Search,
     Fire,
+    /// Guides only the unit that carries it; its detections are not reported to the side.
     Seeker,
 }
 
@@ -82,9 +91,11 @@ pub enum RadarRole {
 pub struct Jammer {
     #[serde(default)]
     pub mount: Option<String>,
+    /// Name of the frequency band of the jammed radars.
     pub band: String,
     /// Distance at which the noise equals the internal noise of a radar that looks at the jammer.
     pub range: Length,
+    /// Half of the width of the covered sector around the direction of the mount.
     #[serde(default = "all_around")]
     pub azimuth: Angle,
     #[serde(default)]
@@ -97,20 +108,24 @@ pub struct Jammer {
 pub struct Warning {
     #[serde(default)]
     pub mount: Option<String>,
+    /// Frequency bands of the radars that are heard.
     pub bands: Vec<String>,
     /// Distance at which a radar is heard, as a multiple of its range against 1 m2.
     #[serde(default = "far_hearing")]
     pub reach: f64,
 }
 
-/// Shares the detections of units on the same net. Signal: `track` (the assigned target).
+/// Shares the detections of units of the same side on the same net. Signal: `track` (the assigned target).
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Datalink {
     #[serde(default)]
     pub mount: Option<String>,
+    /// Name of the net.
     pub net: String,
+    /// Longest distance to another member; the shorter one of both members counts.
     pub range: Length,
+    /// Time from a measurement of this unit until the others receive it.
     #[serde(default)]
     pub delay: Duration,
 }
@@ -201,6 +216,14 @@ fn all_around() -> Angle {
 
 fn sphere() -> [Angle; 2] {
     [Angle(-std::f64::consts::FRAC_PI_2), Angle(std::f64::consts::FRAC_PI_2)]
+}
+
+fn turn_rate() -> AngularRate {
+    AngularRate(60f64.to_radians())
+}
+
+fn beam() -> Angle {
+    Angle(3f64.to_radians())
 }
 
 fn quick() -> Duration {

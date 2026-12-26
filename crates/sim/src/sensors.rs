@@ -1,15 +1,619 @@
 //! Radars, jammers, warning receivers and datalinks.
+//!
+//! A radar sees a target when the echo is stronger than the noise of its receiver and of the jammers. Search and fire control radars report to their unit and over its datalinks; each unit keeps its own list of contacts, and the picture of the side collects all of them.
 
-use crate::picture::Threat;
-use crate::unit::UnitId;
-use crate::world::World;
+use crate::event::Event;
+use crate::flight::facing;
+use crate::kind::Kind;
+use crate::logic::{Signal, Source};
+use crate::picture::{Contact, ContactId, Estimate, Measurement, Threat, find, merge};
+use crate::random::Random;
+use crate::unit::{SideId, Unit, UnitId};
+use crate::world::{STEPS_PER_TICK, TICK, World};
+use glam::{DQuat, DVec3};
+use kazakiri_data::unit::component::{Component, Datalink, Jammer, Radar, RadarRole};
+use kazakiri_data::unit::{Class, Motion};
+use kazakiri_terrain::Terrain;
+use std::collections::HashMap;
+use std::f64::consts::PI;
+use std::sync::Arc;
+
+/// Distance to the radio horizon in metres for a height of one metre; it grows with the square root of the height.
+const HORIZON: f64 = 4120.0;
+/// Share of the noise of a jammer that enters from outside the beam.
+const SIDE_LOBE: f64 = 0.001;
+/// Noise relative to that of the receiver at which the direction of a jammer is known.
+const JAM_HEARD: f64 = 3.0;
+/// Smallest share of a slow echo that passes the clutter filter.
+const CLUTTER_REST: f64 = 0.01;
+/// Error of a direction at the detection threshold as a share of the beam width, and the smallest error of strong echoes.
+const DIRECTION_ERROR: [f64; 2] = [0.1, 0.005];
+/// Error of the direction of a jammer as a share of the beam width.
+const JAM_ERROR: f64 = 0.05;
+/// Error of a distance in metres at the detection threshold.
+const DISTANCE_ERROR: f64 = 10.0;
+/// Error of a measured speed in metres per second.
+const SPEED_ERROR: f64 = 0.5;
+/// Difference in distance below which a radar does not separate echoes.
+const RANGE_GATE: f64 = 150.0;
+/// Distance around an assigned target within which a radar looks for its first echo.
+const CUE_GATE: f64 = 3000.0;
+/// How many times stronger another echo must be to draw a radar away from the followed target.
+const DISTRACTION: f64 = 4.0;
+/// Shortest time for which a followed target is expected to reappear.
+const COAST: f64 = 1.0;
+/// Shortest time after which a contact without a measurement is given up.
+const FADE: f64 = 6.0;
+/// Ticks between two runs of a warning receiver.
+const LISTENING: u64 = 5;
+/// Height above which no land is expected.
+const HIGHEST_LAND: f64 = 2500.0;
+
+/// What a unit perceives and has been told.
+#[derive(Clone, Debug, Default)]
+pub struct Senses {
+    /// Sorted by id.
+    pub(crate) known: Vec<Contact>,
+    pub(crate) threats: Vec<Threat>,
+    /// State of the radars by the index of the component.
+    radars: Vec<Watch>,
+    /// Newest report about the target of a launched unit.
+    assigned: Option<(DVec3, DVec3, f64)>,
+}
+
+/// What a radar follows.
+#[derive(Clone, Debug, Default)]
+struct Watch {
+    track: Option<Estimate>,
+    /// The last look found the followed target.
+    found: bool,
+    jam: Option<DVec3>,
+    /// Contact to which the antenna turns without an assignment.
+    guarded: Option<ContactId>,
+}
+
+/// Lines of sight that were checked recently, and reports on their way.
+#[derive(Default)]
+pub(crate) struct Airwaves {
+    /// Result and time of the next check for pairs of units.
+    sights: HashMap<(UnitId, UnitId), (f64, bool)>,
+    reports: Vec<Report>,
+}
+
+/// Contacts of one look that a datalink sends.
+struct Report {
+    due: f64,
+    from: UnitId,
+    component: usize,
+    contacts: Vec<Contact>,
+}
+
+/// Unit as the sensors of others meet it.
+struct Body {
+    id: UnitId,
+    side: Option<SideId>,
+    class: Class,
+    position: DVec3,
+    velocity: DVec3,
+    forward: DVec3,
+    /// Highest point, which appears first above the horizon.
+    top: DVec3,
+    /// Radar cross section from the front, the side and the rear.
+    echo: [f64; 3],
+}
+
+/// Component that is switched on, with the place and direction of its antenna.
+struct Antenna<'a, T> {
+    body: usize,
+    component: usize,
+    spec: &'a T,
+    place: DVec3,
+    /// Turns world axes into those of the antenna.
+    into: DQuat,
+}
+
+struct Scene<'a> {
+    bodies: Vec<Body>,
+    radars: Vec<Antenna<'a, Radar>>,
+    jammers: Vec<Antenna<'a, Jammer>>,
+    links: Vec<Antenna<'a, Datalink>>,
+    sides: usize,
+    /// Hostility of every pair of sides.
+    enemies: Vec<bool>,
+}
+
+/// Target that stands out of the noise during a look.
+struct Echo {
+    body: usize,
+    hostile: bool,
+    /// Strength relative to the detection threshold.
+    strength: f64,
+    direction: DVec3,
+    distance: f64,
+}
+
+/// Azimuth to the right and elevation of a direction in the axes of an antenna.
+fn angles(direction: DVec3) -> (f64, f64) {
+    (direction.x.atan2(-direction.z), direction.y.clamp(-1.0, 1.0).asin())
+}
+
+fn covers(radar: &Radar, local: DVec3) -> bool {
+    let (azimuth, elevation) = angles(local);
+    azimuth.abs() <= *radar.azimuth && elevation >= *radar.elevation[0] && elevation <= *radar.elevation[1]
+}
+
+fn above_horizon(a: DVec3, b: DVec3) -> bool {
+    let reach = HORIZON * (a.y.max(0.0).sqrt() + b.y.max(0.0).sqrt());
+    a.distance_squared(b) < reach * reach
+}
+
+/// Part of a line within the space that may contain land.
+fn over_land(a: DVec3, b: DVec3, half: f64) -> Option<(DVec3, DVec3)> {
+    let (mut from, mut to) = (0.0f64, 1.0f64);
+    let d = b - a;
+    for (start, change, low, high) in [(a.x, d.x, -half, half), (a.z, d.z, -half, half), (a.y, d.y, f64::NEG_INFINITY, HIGHEST_LAND)] {
+        if change.abs() < 1e-9 {
+            if start < low || start > high {
+                return None;
+            }
+            continue;
+        }
+        let (s, t) = ((low - start) / change, (high - start) / change);
+        from = from.max(s.min(t));
+        to = to.min(s.max(t));
+    }
+    (from < to).then(|| (a + d * from, a + d * to))
+}
+
+impl Airwaves {
+    /// Whether no land lies between two units. The answer is kept for a short time that grows with the distance.
+    fn clear(&mut self, terrain: &Terrain, a: (UnitId, DVec3), b: (UnitId, DVec3), now: f64) -> bool {
+        let Some((from, to)) = over_land(a.1, b.1, terrain.half_size) else { return true };
+        let key = (a.0.min(b.0), a.0.max(b.0));
+        if let Some((until, clear)) = self.sights.get(&key)
+            && *until > now
+        {
+            return *clear;
+        }
+        let clear = !terrain.blocks(from, to);
+        // Pairs that appear together are checked again at different times.
+        let spread = 1.0 + (key.0.0 * 7 + key.1.0 * 13).rem_euclid(16) as f64 / 32.0;
+        self.sights.insert(key, (now + (a.1.distance(b.1) / 20_000.0).clamp(0.25, 2.0) * spread, clear));
+        clear
+    }
+}
+
+impl<'a> Scene<'a> {
+    fn new(units: &[Unit], kinds: &'a [Arc<Kind>], sides: usize, hostile: impl Fn(SideId, SideId) -> bool, now: f64) -> Scene<'a> {
+        let enemies = (0..sides * sides).map(|i| hostile(SideId(i / sides), SideId(i % sides))).collect();
+        let mut scene = Scene { bodies: Vec::with_capacity(units.len()), radars: vec![], jammers: vec![], links: vec![], sides, enemies };
+        for (unit, kind) in units.iter().zip(kinds) {
+            if !unit.alive() || unit.spent(now).is_some() {
+                continue;
+            }
+            let body = scene.bodies.len();
+            let highest = kind.equipment.iter().flat_map(|e| &e.mounts).map(|m| m.at.y).fold(0.0, f64::max);
+            let s = &kind.def.signature;
+            let size = reflecting(unit, now);
+            scene.bodies.push(Body {
+                id: unit.id,
+                side: unit.side,
+                class: kind.def.class,
+                position: unit.position,
+                velocity: unit.velocity,
+                forward: unit.forward(),
+                top: unit.position + DVec3::Y * highest,
+                echo: [*s.front * size, *s.side * size, *s.rear * size],
+            });
+            for (i, (e, state)) in kind.equipment.iter().zip(&unit.equipment).enumerate() {
+                if !state.active() {
+                    continue;
+                }
+                let mount = e.mounts[0];
+                let place = unit.place(mount.at);
+                let into = || (unit.attitude * facing(mount.direction) * turn(state.azimuth, state.elevation)).inverse();
+                match &e.spec {
+                    Component::Radar(spec) => scene.radars.push(Antenna { body, component: i, spec, place, into: into() }),
+                    Component::Jammer(spec) => scene.jammers.push(Antenna { body, component: i, spec, place, into: into() }),
+                    Component::Datalink(spec) => scene.links.push(Antenna { body, component: i, spec, place, into: DQuat::IDENTITY }),
+                    _ => {}
+                }
+            }
+        }
+        scene
+    }
+
+    fn hostile(&self, a: Option<SideId>, b: Option<SideId>) -> bool {
+        matches!((a, b), (Some(a), Some(b)) if self.enemies[a.0 * self.sides + b.0])
+    }
+
+    /// Hostile jammers that a radar receives: direction, and noise relative to that of the receiver when the beam points at them.
+    fn noise(&self, radar: &Antenna<Radar>, air: &mut Airwaves, terrain: &Terrain, now: f64) -> Vec<(DVec3, f64)> {
+        let me = &self.bodies[radar.body];
+        let mut all = vec![];
+        for j in &self.jammers {
+            let from = &self.bodies[j.body];
+            if j.spec.band != radar.spec.band || !self.hostile(me.side, from.side) || !above_horizon(j.place, radar.place) {
+                continue;
+            }
+            let offset = j.place - radar.place;
+            let distance = offset.length().max(1.0);
+            let direction = offset / distance;
+            if angles(j.into * -direction).0.abs() <= *j.spec.azimuth && air.clear(terrain, (me.id, radar.place), (from.id, j.place), now) {
+                all.push((direction, (j.spec.range / distance).powi(2)));
+            }
+        }
+        all
+    }
+
+    /// Everything that a radar sees now.
+    fn look(&self, radar: &Antenna<Radar>, noise: &[(DVec3, f64)], air: &mut Airwaves, terrain: &Terrain, now: f64) -> Vec<Echo> {
+        let me = &self.bodies[radar.body];
+        let spec = radar.spec;
+        let reach = spec.range.powi(4);
+        let mut echoes = vec![];
+        for (body, target) in self.bodies.iter().enumerate() {
+            let sought = spec.detects.is_empty() || target.class == Class::Decoy || spec.detects.contains(&target.class);
+            if target.side == me.side || !sought {
+                continue;
+            }
+            let offset = target.position - radar.place;
+            let far = offset.length_squared().max(1.0);
+            let ratio = reach / (far * far);
+            if ratio * target.echo.iter().fold(0.0, |a: f64, b| a.max(*b)) < 1.0 || !above_horizon(radar.place, target.top) {
+                continue;
+            }
+            let distance = far.sqrt();
+            let direction = offset / distance;
+            if !covers(spec, radar.into * direction) {
+                continue;
+            }
+            let mut strength = ratio * cross_section(&target.echo, target.forward, direction);
+            if let Some(limit) = spec.minimum_speed {
+                strength *= (target.velocity.dot(direction) / *limit).powi(2).clamp(CLUTTER_REST, 1.0);
+            }
+            if strength < 1.0 {
+                continue;
+            }
+            strength /= 1.0 + noise.iter().map(|(from, level)| level * reception(from.dot(direction), *spec.beam)).sum::<f64>();
+            if strength >= 1.0 && air.clear(terrain, (me.id, radar.place), (target.id, target.top), now) {
+                echoes.push(Echo { body, hostile: self.hostile(me.side, target.side), strength, direction, distance });
+            }
+        }
+        echoes
+    }
+
+    /// Echoes from the same place appear as one between them, weighted by their strength.
+    fn measure(&self, radar: &Antenna<Radar>, echoes: &[&Echo], random: &mut Random, now: f64) -> Measurement {
+        let total: f64 = echoes.iter().map(|e| e.strength).sum();
+        let mean = |value: &dyn Fn(&Body) -> DVec3| echoes.iter().map(|e| value(&self.bodies[e.body]) * e.strength).sum::<DVec3>() / total;
+        let (position, velocity) = (mean(&|b| b.position), mean(&|b| b.velocity));
+        let offset = position - radar.place;
+        let distance = offset.length().max(1.0);
+        let sight = offset / distance;
+        let clarity = total.max(1.0).sqrt();
+        let error = distance * radar.spec.beam * (DIRECTION_ERROR[0] / clarity).max(DIRECTION_ERROR[1]);
+        let (right, up) = sight.any_orthonormal_pair();
+        let mut noisy = position + (right * random.normal() + up * random.normal()) * error + sight * (DISTANCE_ERROR / clarity * random.normal());
+        noisy.y = noisy.y.max(0.0);
+        Measurement { time: now, position: noisy, sight, receding: velocity.dot(sight) + SPEED_ERROR * random.normal(), error: error.max(1.0) }
+    }
+}
+
+/// Rotation of an antenna from its rest position.
+fn turn(azimuth: f64, elevation: f64) -> DQuat {
+    DQuat::from_rotation_y(-azimuth) * DQuat::from_rotation_x(elevation)
+}
+
+/// Share of the full radar cross section that a unit shows; clouds grow and fade.
+fn reflecting(unit: &Unit, now: f64) -> f64 {
+    let Motion::Cloud(cloud) = &unit.kind.def.motion else { return 1.0 };
+    let age = now - unit.born;
+    let grown = (age / cloud.bloom.max(TICK)).clamp(0.0, 1.0);
+    let left = (2.0 * (1.0 - age / *cloud.lifetime)).clamp(0.0, 1.0);
+    grown * left
+}
+
+/// Radar cross section in the direction from which a radar looks, blending smoothly between front, side and rear.
+fn cross_section([front, side, rear]: &[f64; 3], forward: DVec3, direction: DVec3) -> f64 {
+    let along = -forward.dot(direction);
+    let end = if along > 0.0 { front } else { rear };
+    side + (end - side) * along * along
+}
+
+/// Share of noise that enters an antenna that looks at an angle, given by its cosine, past the source.
+fn reception(cosine: f64, beam: f64) -> f64 {
+    let angle = cosine.clamp(-1.0, 1.0).acos();
+    // Half of the noise enters at the edge of the beam.
+    (-4.0 * std::f64::consts::LN_2 * (angle / beam).powi(2)).exp().max(SIDE_LOBE)
+}
+
+/// Whether the antenna of a radar points at single targets instead of covering its whole sector at rest.
+fn turns(kind: &Kind, spec: &Radar) -> bool {
+    let part = || kind.model.as_ref()?.mounts.get(spec.mount.as_ref()?)?.part.as_ref();
+    !rotates(spec) && part().is_some()
+}
+
+fn rotates(spec: &Radar) -> bool {
+    *spec.azimuth >= PI - 1e-6
+}
+
+impl Watch {
+    /// Follows one target through the echoes of a look: the one near the expected place, or else a new one.
+    fn follow(&mut self, scene: &Scene, radar: &Antenna<Radar>, echoes: &[Echo], cue: Signal, random: &mut Random, now: f64) {
+        let patience = COAST.max(2.5 * *radar.spec.period);
+        self.track.take_if(|t| now - t.time > patience);
+        self.found = false;
+        let strongest = |near: &dyn Fn(&Echo) -> bool| echoes.iter().filter(|e| e.hostile && near(e)).max_by(|a, b| a.strength.total_cmp(&b.strength));
+        let gate = |at: DVec3, slack: f64| {
+            let offset = at - radar.place;
+            let distance = offset.length().max(1.0);
+            let direction = offset / distance;
+            let width = radar.spec.beam / 2.0 + 3.0 * slack / distance;
+            move |e: &Echo| (e.distance - distance).abs() < RANGE_GATE + 3.0 * slack && e.direction.angle_between(direction) < width
+        };
+        if let (Some(t), Some(loudest)) = (&self.track, strongest(&|_| true)) {
+            let inside = gate(t.at(now), t.error(now));
+            if strongest(&inside).is_some_and(|e| loudest.strength > DISTRACTION * e.strength) {
+                self.track = None;
+            }
+        }
+        let center = match &self.track {
+            Some(t) => Some((t.at(now), t.error(now))),
+            None => {
+                let near = |e: &Echo| matches!(cue, Signal::Track { position, .. } if scene.bodies[e.body].position.distance(position) < CUE_GATE);
+                strongest(&near).or_else(|| strongest(&|_| true)).map(|e| (scene.bodies[e.body].position, 0.0))
+            }
+        };
+        let Some((at, slack)) = center else { return };
+        let inside = gate(at, slack);
+        let merged: Vec<&Echo> = echoes.iter().filter(|e| e.hostile && inside(e)).collect();
+        let Some(first) = strongest(&inside) else { return };
+        let m = scene.measure(radar, &merged, random, now);
+        self.found = true;
+        match &mut self.track {
+            Some(t) => t.measure(&m),
+            None => self.track = Some(Estimate::new(&m, scene.bodies[first.body].class)),
+        }
+    }
+}
 
 impl World {
-    /// Looks with every radar whose turn it is, updates the pictures of the sides and fills the signals of the components.
-    pub(crate) fn sense(&mut self) {}
+    /// Looks with every radar whose turn it is, updates what the units and the sides know, and listens for hostile radars.
+    pub(crate) fn sense(&mut self) {
+        let now = self.time();
+        self.turn_antennas(now);
+        let kinds: Vec<Arc<Kind>> = self.units.iter().map(|u| u.kind.clone()).collect();
+        let scene = Scene::new(&self.units, &kinds, self.pictures.len(), |a, b| self.hostile(Some(a), Some(b)), now);
+        for unit in &mut self.units {
+            unit.senses.known.retain(|c| c.fades > now);
+        }
+        for picture in &mut self.pictures {
+            picture.contacts.retain(|c| c.fades > now);
+        }
+        for radar in &scene.radars {
+            self.look(&scene, radar, now);
+        }
+        self.deliver(&scene, now);
+        for unit in &mut self.units {
+            if let Some((target, ..)) = unit.launch.and_then(|l| l.target)
+                && let Some(c) = find(&unit.senses.known, target)
+                && unit.senses.assigned.is_none_or(|(.., time)| c.seen > time)
+            {
+                unit.senses.assigned = Some((c.position, c.velocity, c.seen));
+            }
+        }
+        self.listen(&scene, now);
+        self.airwaves.sights.retain(|_, (until, _)| *until > now);
+    }
 
-    /// Radars that the warning receivers of a unit hear now.
-    pub fn threats(&self, _unit: UnitId) -> Vec<Threat> {
-        vec![]
+    fn look(&mut self, scene: &Scene, radar: &Antenna<Radar>, now: f64) {
+        let me = &scene.bodies[radar.body];
+        let i = self.units.binary_search_by_key(&me.id, |u| u.id).unwrap();
+        let state = &mut self.units[i].equipment[radar.component];
+        // Half a tick of tolerance keeps the rhythm independent of rounding.
+        if now + TICK / 2.0 < state.ready {
+            return;
+        }
+        state.ready = now + *radar.spec.period;
+        let noise = scene.noise(radar, &mut self.airwaves, &self.terrain, now);
+        let echoes = scene.look(radar, &noise, &mut self.airwaves, &self.terrain, now);
+
+        let unit = &mut self.units[i];
+        let cue = unit.cue(radar.component);
+        let watch = &mut unit.senses.radars[radar.component];
+        let loudest = noise.iter().filter(|(d, level)| *level > JAM_HEARD && covers(radar.spec, radar.into * *d)).max_by(|a, b| a.1.total_cmp(&b.1));
+        watch.jam = loudest.map(|(direction, _)| {
+            let (right, up) = direction.any_orthonormal_pair();
+            (*direction + (right * self.random.normal() + up * self.random.normal()) * JAM_ERROR * *radar.spec.beam).normalize()
+        });
+        watch.follow(scene, radar, &echoes, cue, &mut self.random, now);
+        let Some(side) = me.side.filter(|_| radar.spec.role != RadarRole::Seeker) else { return };
+
+        let picture = &mut self.pictures[side.0];
+        let fades = now + FADE.max(3.0 * *radar.spec.period);
+        let mut contacts = vec![];
+        for echo in &echoes {
+            let target = &scene.bodies[echo.body];
+            let m = scene.measure(radar, &[echo], &mut self.random, now);
+            let (id, new) = picture.number(target.id);
+            let estimate = match find(&unit.senses.known, id) {
+                Some(c) => {
+                    let mut e = c.estimate;
+                    e.measure(&m);
+                    e
+                }
+                None => Estimate::new(&m, target.class),
+            };
+            let mut contact = Contact { id, position: DVec3::ZERO, velocity: DVec3::ZERO, seen: now, error: 0.0, class: target.class, hostile: echo.hostile, unit: target.id, estimate, fades };
+            contact.update(estimate, fades);
+            match unit.senses.known.binary_search_by_key(&id, |c| c.id) {
+                Ok(k) => unit.senses.known[k].update(estimate, fades),
+                Err(k) => unit.senses.known.insert(k, contact.clone()),
+            }
+            merge(&mut picture.contacts, &contact, now);
+            if new && echo.hostile {
+                self.events.push(Event::Detected { side, contact: id });
+            }
+            contacts.push(contact);
+        }
+        if contacts.is_empty() {
+            return;
+        }
+        for (component, e) in unit.kind.equipment.iter().enumerate() {
+            if let Component::Datalink(link) = &e.spec {
+                self.airwaves.reports.push(Report { due: now + *link.delay, from: unit.id, component, contacts: contacts.clone() });
+            }
+        }
+    }
+
+    /// Hands the reports that have arrived to the members of the net that hear the sender.
+    fn deliver(&mut self, scene: &Scene, now: f64) {
+        let mut waiting = vec![];
+        for report in std::mem::take(&mut self.airwaves.reports) {
+            if report.due > now + TICK / 2.0 {
+                waiting.push(report);
+                continue;
+            }
+            let Some(sender) = scene.links.iter().find(|l| scene.bodies[l.body].id == report.from && l.component == report.component) else { continue };
+            let from = &scene.bodies[sender.body];
+            for link in &scene.links {
+                let to = &scene.bodies[link.body];
+                let range = link.spec.range.min(*sender.spec.range);
+                if to.side != from.side || to.id == from.id || link.spec.net != sender.spec.net || sender.place.distance_squared(link.place) > range * range {
+                    continue;
+                }
+                if above_horizon(sender.place, link.place) && self.airwaves.clear(&self.terrain, (from.id, sender.place), (to.id, link.place), now) {
+                    let i = self.units.binary_search_by_key(&to.id, |u| u.id).unwrap();
+                    for contact in &report.contacts {
+                        merge(&mut self.units[i].senses.known, contact, now);
+                    }
+                }
+            }
+        }
+        self.airwaves.reports = waiting;
+    }
+
+    /// Turns every antenna toward its target, or rotates it if it covers all directions.
+    fn turn_antennas(&mut self, now: f64) {
+        for unit in &mut self.units {
+            unit.senses.radars.resize_with(unit.equipment.len(), Watch::default);
+            let kind = unit.kind.clone();
+            for (i, e) in kind.equipment.iter().enumerate() {
+                let Component::Radar(spec) = &e.spec else { continue };
+                if !unit.equipment[i].active() || !unit.alive() {
+                    unit.senses.radars[i] = Watch::default();
+                    continue;
+                }
+                if rotates(spec) {
+                    unit.equipment[i].scan += TICK / spec.period.max(TICK);
+                    continue;
+                }
+                if !turns(&kind, spec) {
+                    continue;
+                }
+                let place = unit.place(e.mounts[0].at);
+                let toward = match unit.cue(i) {
+                    Signal::Track { position, .. } => Some(position - place),
+                    Signal::Bearing(direction) => Some(direction),
+                    _ => unit.guard(i, spec, now).map(|p| p - place),
+                };
+                let (azimuth, elevation) = toward.map_or((0.0, 0.0), |d| angles((unit.attitude * facing(e.mounts[0].direction)).inverse() * d.normalize_or(DVec3::NEG_Z)));
+                let state = &mut unit.equipment[i];
+                let most = *spec.turn_rate * TICK;
+                let wrap = |a: f64| (a + PI).rem_euclid(2.0 * PI) - PI;
+                state.azimuth = wrap(state.azimuth + wrap(azimuth - state.azimuth).clamp(-most, most));
+                state.elevation += (elevation - state.elevation).clamp(-most, most);
+            }
+        }
+    }
+
+    /// Finds the hostile radars that every warning receiver hears.
+    fn listen(&mut self, scene: &Scene, now: f64) {
+        let tick = self.steps / STEPS_PER_TICK;
+        for unit in &mut self.units {
+            if !(tick + unit.id.0 as u64).is_multiple_of(LISTENING) {
+                continue;
+            }
+            unit.senses.threats.clear();
+            if !unit.alive() {
+                continue;
+            }
+            for (e, state) in unit.kind.equipment.iter().zip(&unit.equipment) {
+                let Component::Warning(spec) = &e.spec else { continue };
+                if !state.active() {
+                    continue;
+                }
+                let place = unit.position + unit.attitude * e.mounts[0].at;
+                for radar in &scene.radars {
+                    let from = &scene.bodies[radar.body];
+                    let offset = radar.place - place;
+                    let strength = (spec.reach * *radar.spec.range).powi(2) / offset.length_squared().max(1.0);
+                    if strength < 1.0 || !scene.hostile(unit.side, from.side) || !spec.bands.contains(&radar.spec.band) || !above_horizon(radar.place, place) {
+                        continue;
+                    }
+                    let direction = offset.normalize_or(DVec3::Y);
+                    if covers(radar.spec, radar.into * -direction) && self.airwaves.clear(&self.terrain, (unit.id, place), (from.id, radar.place), now) {
+                        unit.senses.threats.push(Threat { direction, role: radar.spec.role, band: radar.spec.band.clone(), strength });
+                    }
+                }
+            }
+            unit.senses.threats.sort_by(|a, b| b.role.cmp(&a.role).then(b.strength.total_cmp(&a.strength)));
+        }
+    }
+
+    /// Radars that the warning receivers of a unit hear now, the most dangerous one first.
+    pub fn threats(&self, unit: UnitId) -> Vec<Threat> {
+        self.get(unit).map_or(vec![], |u| u.senses.threats.clone())
+    }
+
+    /// Contacts that a unit may use: those of its own radars and those that it has received over its datalinks, sorted by id.
+    pub fn known(&self, unit: UnitId) -> &[Contact] {
+        self.get(unit).map_or(&[], |u| &u.senses.known)
+    }
+}
+
+impl Unit {
+    /// Place to which a turning antenna points: the chosen target, or the nearest hostile contact that no other antenna of the unit has taken.
+    fn guard(&mut self, component: usize, spec: &Radar, now: f64) -> Option<DVec3> {
+        let suits = |c: &&Contact| if spec.detects.is_empty() { c.class != Class::Decoy } else { spec.detects.contains(&c.class) };
+        let known = &self.senses.known;
+        if let Some(c) = self.target.and_then(|t| find(known, t)).filter(suits) {
+            return Some(c.at(now));
+        }
+        let current = self.senses.radars[component].guarded.and_then(|id| find(known, id));
+        let taken = |c: &Contact| self.senses.radars.iter().enumerate().any(|(i, w)| i != component && w.guarded == Some(c.id));
+        let distance = |c: &Contact| c.at(now).distance_squared(self.position);
+        let chosen = current.or_else(|| known.iter().filter(|c| c.hostile && !taken(c)).filter(suits).min_by(|a, b| distance(a).total_cmp(&distance(b))));
+        let (id, place) = (chosen.map(|c| c.id), chosen.map(|c| c.at(now)));
+        self.senses.radars[component].guarded = id;
+        place
+    }
+
+    /// Current value of a signal that the unit offers to its logic.
+    pub(crate) fn sense(&self, source: Source, now: f64, terrain: &Terrain) -> Signal {
+        let track = |position: DVec3, velocity: DVec3, time: f64| Signal::Track { position: position + velocity * (now - time), velocity };
+        match source {
+            Source::Time => Signal::Number(now - self.born),
+            Source::Altitude => Signal::Number(self.position.y),
+            Source::Height => Signal::Number(self.position.y - terrain.surface(self.position.x, self.position.z)),
+            Source::Speed => Signal::Number(self.velocity.length()),
+            Source::Launch => {
+                let start = self.launch.and_then(|l| l.target.map(|(_, position, velocity)| (position, velocity, l.time)));
+                self.senses.assigned.or(start).map_or(Signal::Empty, |(position, velocity, time)| track(position, velocity, time))
+            }
+            Source::Track(i) => match &self.kind.equipment[i].spec {
+                Component::Radar(_) => {
+                    let watch = &self.senses.radars[i];
+                    watch.track.filter(|_| watch.found).map_or(Signal::Empty, |t| track(t.position, t.velocity, t.time))
+                }
+                _ => {
+                    let contact = self.target.filter(|_| self.equipment[i].active()).and_then(|t| find(&self.senses.known, t));
+                    contact.map_or(Signal::Empty, |c| track(c.position, c.velocity, c.seen))
+                }
+            },
+            Source::Jam(i) => self.senses.radars[i].jam.map_or(Signal::Empty, Signal::Bearing),
+            Source::Threat => self.senses.threats.first().map_or(Signal::Empty, |t| Signal::Bearing(t.direction)),
+        }
     }
 }

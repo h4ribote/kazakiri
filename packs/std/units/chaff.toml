@@ -1,0 +1,11 @@
+# Cloud of metal strips that looks like a target to radars.
+name = { ja = "チャフ", en = "Chaff" }
+class = "decoy"
+signature = { front = "25m2", side = "25m2", rear = "25m2" }
+
+[motion]
+type = "cloud"
+sink = "1m/s"
+slowing = "0.4s"
+bloom = "0.6s"
+lifetime = "14s"

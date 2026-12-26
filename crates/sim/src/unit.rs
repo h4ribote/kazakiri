@@ -6,6 +6,7 @@ use crate::logic::Signal;
 use crate::missile::MissileState;
 use crate::picture::ContactId;
 use crate::pilot::Orders;
+use crate::sensors::Senses;
 use crate::ship::ShipState;
 use glam::{DQuat, DVec3};
 use kazakiri_data::Text;
@@ -43,6 +44,7 @@ pub struct Unit {
     pub signals: Vec<Signal>,
     /// State of the blocks of the program.
     pub memory: Vec<Signal>,
+    pub senses: Senses,
     /// Controls of aircraft.
     pub controls: Controls,
     /// A human flies the unit.

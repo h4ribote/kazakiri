@@ -9,6 +9,7 @@ use crate::mission::{self, Progress};
 use crate::picture::Picture;
 use crate::pilot::Orders;
 use crate::random::Random;
+use crate::sensors::{Airwaves, Senses};
 use crate::ship::ShipState;
 use crate::unit::{EquipmentState, MotionState, SideId, Unit, UnitId};
 use anyhow::{Context, Result, bail};
@@ -30,6 +31,7 @@ pub struct World {
     /// Sorted by id.
     pub(crate) units: Vec<Unit>,
     pub(crate) pictures: Vec<Picture>,
+    pub(crate) airwaves: Airwaves,
     pub(crate) progress: Progress,
     pub(crate) events: Vec<Event>,
     pub(crate) random: Random,
@@ -51,6 +53,7 @@ impl World {
             terrain,
             units: vec![],
             pictures: mission.sides.iter().map(|_| Picture::default()).collect(),
+            airwaves: Airwaves::default(),
             progress: Progress::new(mission.clone()),
             events: vec![],
             random: Random::new(seed),
@@ -151,7 +154,8 @@ impl World {
             born: self.time(),
             equipment: kind.equipment.iter().map(|e| EquipmentState::new(&e.spec)).collect(),
             signals: vec![Signal::Empty; kind.program.slots],
-            memory: vec![],
+            memory: vec![Signal::Empty; kind.program.memory],
+            senses: Senses::default(),
             controls: Controls::default(),
             manned: false,
             orders: Orders::default(),

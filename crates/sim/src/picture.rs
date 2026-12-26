@@ -11,21 +11,105 @@ pub struct ContactId(pub u32);
 #[derive(Clone, Debug)]
 pub struct Contact {
     pub id: ContactId,
-    /// Last measured position and velocity.
+    /// Position and velocity as estimated from the measurements so far, at the time `seen`.
     pub position: DVec3,
     pub velocity: DVec3,
     /// Time of the last measurement.
     pub seen: f64,
+    /// Standard deviation of the position at that time.
+    pub error: f64,
     pub class: Class,
     pub hostile: bool,
     /// The unit behind the contact, which only the bookkeeping of the simulation uses.
     pub(crate) unit: UnitId,
+    pub(crate) estimate: Estimate,
+    /// Time at which the contact is given up without another measurement.
+    pub(crate) fades: f64,
 }
 
 impl Contact {
     /// Position expected at a time if the course did not change.
     pub fn at(&self, time: f64) -> DVec3 {
         self.position + self.velocity * (time - self.seen)
+    }
+
+    pub(crate) fn update(&mut self, estimate: Estimate, fades: f64) {
+        (self.position, self.velocity, self.seen, self.error) = (estimate.position, estimate.velocity, estimate.time, estimate.error(estimate.time));
+        self.estimate = estimate;
+        self.fades = self.fades.max(fades);
+    }
+}
+
+/// One look at a target.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Measurement {
+    pub time: f64,
+    pub position: DVec3,
+    /// Direction from the radar to the target.
+    pub sight: DVec3,
+    /// Speed along that direction, which the frequency shift of the echo tells directly.
+    pub receding: f64,
+    /// Standard deviation of the position.
+    pub error: f64,
+}
+
+/// Position and velocity that improve with every measurement (a Kalman filter with equal uncertainty in all directions).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Estimate {
+    pub position: DVec3,
+    pub velocity: DVec3,
+    pub time: f64,
+    /// Variance of the position, covariance of both, and variance of the velocity.
+    spread: [f64; 3],
+    /// Growth of the variance of the velocity per second by maneuvers.
+    agility: f64,
+}
+
+/// Standard deviation of the velocity across the line of sight before the second look.
+const UNKNOWN_SPEED: f64 = 250.0;
+
+/// Growth of the variance of the velocity per second by maneuvers of a class.
+pub(crate) fn agility(class: Class) -> f64 {
+    match class {
+        Class::Aircraft | Class::Missile | Class::Decoy => 900.0,
+        Class::Vehicle => 10.0,
+        Class::Ship => 0.3,
+        Class::Structure => 0.001,
+    }
+}
+
+impl Estimate {
+    pub fn new(m: &Measurement, class: Class) -> Estimate {
+        let speed = if matches!(class, Class::Ship | Class::Vehicle | Class::Structure) { UNKNOWN_SPEED / 10.0 } else { UNKNOWN_SPEED };
+        Estimate { position: m.position, velocity: m.sight * m.receding, time: m.time, spread: [m.error * m.error, 0.0, speed * speed], agility: agility(class) }
+    }
+
+    pub fn at(&self, time: f64) -> DVec3 {
+        self.position + self.velocity * (time - self.time)
+    }
+
+    fn spread_at(&self, time: f64) -> [f64; 3] {
+        let dt = time - self.time;
+        let ([p, c, v], q) = (self.spread, self.agility);
+        [p + 2.0 * dt * c + dt * dt * v + q * dt.powi(3) / 3.0, c + dt * v + q * dt * dt / 2.0, v + q * dt]
+    }
+
+    /// Standard deviation of the position expected at a time.
+    pub fn error(&self, time: f64) -> f64 {
+        self.spread_at(time)[0].sqrt()
+    }
+
+    pub fn measure(&mut self, m: &Measurement) {
+        let [p, c, v] = self.spread_at(m.time);
+        let total = p + m.error * m.error;
+        let (near, change) = (p / total, c / total);
+        let expected = self.at(m.time);
+        let miss = m.position - expected;
+        self.position = expected + miss * near;
+        self.velocity += miss * change;
+        self.velocity += m.sight * (m.receding - self.velocity.dot(m.sight));
+        self.spread = [p * (1.0 - near), c * (1.0 - near), v - change * c];
+        self.time = m.time;
     }
 }
 
@@ -40,15 +124,44 @@ pub struct Threat {
     pub strength: f64,
 }
 
-/// Knowledge of one side.
+/// Knowledge of one side: everything that any of its units has reported. A single unit may know less.
 #[derive(Clone, Debug, Default)]
 pub struct Picture {
+    /// Sorted by id.
     pub contacts: Vec<Contact>,
     pub(crate) next: u32,
 }
 
 impl Picture {
     pub fn get(&self, id: ContactId) -> Option<&Contact> {
-        self.contacts.iter().find(|c| c.id == id)
+        find(&self.contacts, id)
+    }
+
+    /// Number of the contact that stands for a unit, and whether it is a new one.
+    pub(crate) fn number(&mut self, unit: UnitId) -> (ContactId, bool) {
+        if let Some(c) = self.contacts.iter().find(|c| c.unit == unit) {
+            return (c.id, false);
+        }
+        self.next += 1;
+        (ContactId(self.next), true)
+    }
+}
+
+pub(crate) fn find(contacts: &[Contact], id: ContactId) -> Option<&Contact> {
+    contacts.binary_search_by_key(&id, |c| c.id).ok().map(|i| &contacts[i])
+}
+
+/// Adds a report to a sorted list, or improves the entry of the same contact if the report is more precise.
+pub(crate) fn merge(contacts: &mut Vec<Contact>, report: &Contact, now: f64) {
+    match contacts.binary_search_by_key(&report.id, |c| c.id) {
+        Ok(i) => {
+            let own = &mut contacts[i];
+            if report.estimate.error(now) <= own.estimate.error(now) {
+                own.update(report.estimate, report.fades);
+            } else {
+                own.fades = own.fades.max(report.fades);
+            }
+        }
+        Err(i) => contacts.insert(i, report.clone()),
     }
 }
