@@ -156,7 +156,7 @@ fn quick_start_has_the_described_effect() {
 
 #[test]
 fn shown_messages_are_real() {
-    let mistakes = [("gannet_long", "lifetime = ", "lifetme = "), ("interceptor", "my_mod:gannet_long", "my_mod:ganet_long"), ("patch_gannet", "description = ", "health = \"much\"\ndescription = ")];
+    let mistakes = [("gannet_long", "lifetime = ", "lifetme = "), ("interceptor", "my_mod:gannet_long", "my_mod:ganet_long"), ("interceptor", "\"5km\", \"60km\"", "\"60km\", \"5km\""), ("patch_gannet", "description = ", "health = \"much\"\ndescription = ")];
     for (name, right, wrong) in mistakes {
         let packs = tempfile::tempdir().unwrap();
         unpack(packs.path(), &examples());

@@ -1,6 +1,7 @@
 //! Comparing content with the schema of its type. Unlike reading it into the type, this finds all mistakes at once and knows the exact place of each one.
 
-use crate::problem::{Item, hint, list, similar};
+use crate::problem::{Item, Step, hint, list, similar};
+use crate::quantity;
 use crate::schema;
 use crate::tree::{Data, Entries, Node, Origin};
 use regex_lite::Regex;
@@ -120,7 +121,26 @@ fn expectation(form: &Value) -> String {
 fn mismatch(forms: &[&Value], node: &Node) -> String {
     let mut wanted: Vec<String> = forms.iter().map(|f| expectation(f)).collect();
     wanted.dedup();
-    format!("expected {}, found {}", wanted.join(" or "), node.describe())
+    let combines = matches!(node.data, Data::Array(_)) && tables(forms).into_iter().filter_map(variant).any(|v| v == "all");
+    let advice = if combines { "; combine several with { all = [...] } or { any = [...] }" } else { "" };
+    format!("expected {}, found {}{advice}", wanted.join(" or "), node.describe())
+}
+
+/// Rule for the order of two values.
+pub fn order(rising: &str) -> &'static str {
+    if rising == "strictly" { "the second value must be above the first" } else { "the second value must not be below the first" }
+}
+
+/// Allowed range of a value in words, such as "above 0 and at most 90".
+pub fn range(above: Option<&str>, least: Option<&str>, most: Option<&str>) -> String {
+    match (above, least, most) {
+        (_, Some(least), Some(most)) => format!("between {least} and {most}"),
+        (Some(above), _, Some(most)) => format!("above {above} and at most {most}"),
+        (Some(above), _, None) => format!("above {above}"),
+        (None, Some(least), None) => format!("at least {least}"),
+        (None, None, Some(most)) => format!("at most {most}"),
+        (None, None, None) => "a number".into(),
+    }
 }
 
 impl Shape {
@@ -151,6 +171,11 @@ impl Shape {
     /// Lays `over` on top of `base`. Tables are combined entry by entry unless they change to another form, everything else is replaced, and `{ remove = true }` deletes an entry.
     pub fn merge(&self, base: &mut Node, over: Node, merging: &mut Merging) {
         self.combine(base, over, &self.root, &Item::default(), merging);
+    }
+
+    /// Number of entries at the top that the type knows.
+    pub fn familiar(&self, node: &Node) -> usize {
+        node.table().map_or(0, |t| t.keys().filter(|key| self.root["properties"].get(key).is_some()).count())
     }
 
     fn matches(&self, pattern: &Value, text: &str) -> bool {
@@ -232,12 +257,39 @@ impl<'a> Check<'a> {
     fn value(&mut self, node: &Node, schema: &'a Value, item: &Item) {
         let forms = schema::forms(&self.shape.root, schema);
         let fitting: Vec<&Value> = forms.iter().copied().filter(|f| accepts(f, node)).collect();
+        let before = self.findings.len();
         match &node.data {
             Data::Value(toml::Value::String(text)) => self.text(node, text, &forms, &fitting, item),
             _ if fitting.is_empty() => self.report(node, item, mismatch(&forms, node)),
             Data::Table(table) => self.table(node, table, &fitting, item),
             Data::Array(list) => self.list(node, list, fitting[0], item),
             Data::Value(value) => self.number(node, value, fitting[0], item),
+        }
+        if self.findings.len() == before {
+            self.quantities(node, schema, item);
+        }
+    }
+
+    /// Compares a quantity, or a list of them, with the limits that the entry itself sets. They are written with units, because schemas have no words for that.
+    fn quantities(&mut self, node: &Node, schema: &Value, item: &Item) {
+        let limit = |key: &str| schema.get(key).and_then(Value::as_str);
+        let value = |text: &str| quantity::measure(text).map(|m| m.0);
+        let (above, least, most) = (limit("above"), limit("least"), limit("most"));
+        let mut one = |node: &Node, item: &Item| {
+            let Some((text, v)) = node.text().and_then(|t| Some((t, value(t)?))) else { return };
+            let beyond = |limit: Option<&str>, wrong: fn(&f64, &f64) -> bool| limit.and_then(value).is_some_and(|l| wrong(&v, &l));
+            if beyond(above, f64::le) || beyond(least, f64::lt) || beyond(most, f64::gt) {
+                self.report(node, item, format!("\"{text}\" is out of range; the value must be {}", range(above, least, most)));
+            }
+        };
+        let Data::Array(list) = &node.data else { return one(node, item) };
+        list.iter().enumerate().for_each(|(i, entry)| one(entry, &item.index(i)));
+        let Some(rising) = limit("rising") else { return };
+        if let [Some(first), Some(second)] = [0, 1].map(|i| list.get(i).and_then(Node::text))
+            && let (Some(a), Some(b)) = (value(first), value(second))
+            && (b < a || (b == a && rising == "strictly"))
+        {
+            self.report(node, item, format!("{}, found \"{first}\" and \"{second}\"", order(rising)));
         }
     }
 
@@ -261,20 +313,20 @@ impl<'a> Check<'a> {
 
     fn number(&mut self, node: &Node, value: &toml::Value, form: &Value, item: &Item) {
         let Some(number) = value.as_float().or_else(|| value.as_integer().map(|v| v as f64)) else { return };
+        // Limits of the type count only where they are exceeded.
         let (low, high) = match form["format"].as_str() {
-            Some("uint8") => (0.0, u8::MAX as f64),
             Some("uint32") => (0.0, u32::MAX as f64),
             Some("int32") => (i32::MIN as f64, i32::MAX as f64),
             _ => (f64::MIN, f64::MAX),
         };
-        let low = form["minimum"].as_f64().map_or(low, |m| m.max(low));
-        let high = form["maximum"].as_f64().map_or(high, |m| m.min(high));
+        let above = form["exclusiveMinimum"].as_f64();
+        let least = form["minimum"].as_f64().or((number < low).then_some(low));
+        let most = form["maximum"].as_f64().or((number > high).then_some(high));
         if !number.is_finite() {
             self.report(node, item, format!("expected a finite number, found {value}"));
-        } else if number < low {
-            self.report(node, item, format!("{value} is too small; the lowest value is {low}"));
-        } else if number > high {
-            self.report(node, item, format!("{value} is too large; the highest value is {high}"));
+        } else if above.is_some_and(|l| number <= l) || least.is_some_and(|l| number < l) || most.is_some_and(|l| number > l) {
+            let [above, least, most] = [above, least, most].map(|l| l.map(|l| l.to_string()));
+            self.report(node, item, format!("{value} is out of range; the value must be {}", range(above.as_deref(), least.as_deref(), most.as_deref())));
         }
     }
 
@@ -283,7 +335,8 @@ impl<'a> Check<'a> {
         let (least, most) = (count("minItems").unwrap_or(0), count("maxItems").unwrap_or(usize::MAX));
         if !(least..=most).contains(&entries.len()) {
             let wanted = if least == most { format!("{least}") } else { format!("at least {least}") };
-            self.report(node, item, format!("expected {wanted} values, found {}", entries.len()));
+            let what = if least == 1 { "value" } else { "values" };
+            self.report(node, item, format!("expected {wanted} {what}, found {}", entries.len()));
         }
         if let Some(schema) = form.get("items") {
             entries.iter().enumerate().for_each(|(i, entry)| self.value(entry, schema, &item.index(i)));
@@ -308,7 +361,15 @@ impl<'a> Check<'a> {
                 None if self.partial => self.closest(node, table, forms, item),
                 None => match similar(tag, table.keys().map(String::as_str)).first() {
                     Some(wrong) => self.report(&table[*wrong], &item.key(wrong), format!("unknown name \"{wrong}\"; did you mean \"{tag}\"?")),
-                    None => self.report(node, item, format!("\"{tag}\" is missing; {}", list(&known))),
+                    None => {
+                        // Without quotes, a dot in a name opens a table inside of another one.
+                        let inner = table.iter().find(|(_, v)| v.table().is_some_and(|t| t.contains_key(tag))).map(|(key, _)| key);
+                        let message = match (inner, item.0.last()) {
+                            (Some(inner), Some(Step::Key(outer))) => format!("\"{tag}\" is missing; a name with a dot is written in quotes, as in \"{outer}.{inner}\""),
+                            _ => format!("\"{tag}\" is missing; {}", list(&known)),
+                        };
+                        self.report(node, item, message);
+                    }
                 },
             };
         }
@@ -354,12 +415,11 @@ impl<'a> Check<'a> {
                 self.value(value, &form["additionalProperties"], &at);
             } else if form["additionalProperties"] == false {
                 let all: Vec<&str> = properties(form).map(|(k, _)| k).collect();
-                // The author may mean an entry that so far comes from another file, but not one that this file has as well.
-                let elsewhere = |k: &&str| table.get(*k).is_none_or(|n| n.origin.file.path != value.origin.file.path);
-                let close = similar(key, all.iter().copied().filter(elsewhere));
-                let hint = if close.is_empty() { list(&all) } else { hint(key, close.iter().copied()) };
+                // Entries of the top of the file end up in the last table when they are written below its heading.
+                let top = !item.0.is_empty() && self.shape.root["properties"].get(key).is_some();
+                let hint = if top { "it belongs to the top of the file, above the first [table]".into() } else { hint(key, all.iter().copied()) };
                 self.report(value, &at, format!("unknown name \"{key}\"; {hint}"));
-                meant.extend(close);
+                meant.extend(similar(key, all));
             }
         }
         if self.partial {

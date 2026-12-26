@@ -24,9 +24,11 @@ pub struct Unit {
     pub model: Option<Id>,
     /// Damage that destroys the unit.
     #[serde(default = "one")]
+    #[schemars(extend("exclusiveMinimum" = 0))]
     pub health: f64,
     /// Width of the body that shots and explosions meet. Aircraft and ships take it from the dimensions of their motion.
     #[serde(default)]
+    #[schemars(extend("above" = "0m"))]
     pub size: Option<Length>,
     /// Radar cross section.
     pub signature: Signature,

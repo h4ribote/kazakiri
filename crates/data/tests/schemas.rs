@@ -92,3 +92,40 @@ fn mistakes_in_changes_are_found() {
     }
     assert!(!mistakes(&unit, "extends = \"gannet\"").is_empty());
 }
+
+#[test]
+fn ranges_of_numbers_and_signs_are_part_of_the_schemas() {
+    let cases = [
+        ("unit", "health", ["0", "-5"], "0.5"),
+        ("unit", "components.warhead.damage", ["-1", "-0.1"], "0"),
+        ("unit", "components.rack.count", ["-1", "5001"], "5000"),
+        ("unit", "logic.steer.law.pro_nav", ["0", "-3"], "3"),
+        ("unit", "motion.drag", ["-0.1", "2"], "0"),
+        ("unit", "motion.lifetime", ["\"-3s\"", "3"], "\"+3s\""),
+        ("unit", "signature.front", ["\"-3m2\"", "\"3m\""], "\"0m2\""),
+        ("unit", "motion.engine.dry", ["\"-3kN\"", "\"3t\""], "\"3kN\""),
+        ("unit", "motion.hull", ["[]", "[[1]]"], "[[1, 2, 3]]"),
+        ("map", "environment.clouds", ["-0.1", "1.1"], "1"),
+        ("map", "forests.wood.density", ["-1", "3001"], "3000"),
+        ("map", "layers.isle.height", ["3", "\"3s\""], "\"-3m\""),
+        ("mission", "units.hero.start.speed", ["\"-3kt\"", "\"3m\""], "\"3kt\""),
+        ("mission", "environment.clouds", ["-0.1", "1.1"], "0"),
+    ];
+    for (kind, item, wrong, right) in cases {
+        let found = |value: &str| mistakes(&validator(kind), &format!("extends = \"a:b\"\n{item} = {value}"));
+        assert_eq!(found(right), Vec::<String>::new(), "{item} = {right}");
+        for wrong in wrong {
+            assert!(!found(wrong).is_empty(), "{item} = {wrong}");
+        }
+    }
+}
+
+#[test]
+fn ranges_of_quantities_are_described() {
+    let schemas = schema::files().into_iter().map(|(_, s)| s.to_string()).collect::<String>();
+    for text in ["Flight time after which the missile destroys itself. Must be above 0s.", "Must be between -90deg and 90deg. The second value must be above the first.", "Must be between 100m and 100km."] {
+        assert!(schemas.contains(text), "{text}");
+    }
+    // Editors do not know the words of the loader.
+    assert!(!["\"above\":\"", "\"least\":\"", "\"most\":\"", "\"rising\":\""].iter().any(|word| schemas.contains(word)));
+}

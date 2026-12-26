@@ -4,6 +4,7 @@
 
 mod check;
 pub mod color;
+mod compare;
 mod glb;
 pub mod map;
 pub mod mission;
@@ -13,6 +14,7 @@ mod place;
 pub mod problem;
 pub mod quantity;
 pub mod schema;
+mod sense;
 mod shape;
 pub mod text;
 mod tree;

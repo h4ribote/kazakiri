@@ -2,7 +2,7 @@
 
 use crate::pack::{Definition, PackInfo};
 use crate::problem::{NAME_PATTERN, NAME_RULE};
-use crate::{Map, Mission, Model, Unit};
+use crate::{Map, Mission, Model, Unit, shape};
 use schemars::generate::SchemaSettings;
 use schemars::JsonSchema;
 use serde_json::{Map as Object, Value, json};
@@ -27,6 +27,30 @@ fn restrict_names(schema: &mut Value) {
             o.values_mut().for_each(restrict_names);
         }
         Value::Array(list) => list.iter_mut().for_each(restrict_names),
+        _ => {}
+    }
+}
+
+/// Puts the limits of quantities into the descriptions, because editors do not know the words with which the loader reads them.
+fn describe_limits(schema: &mut Value) {
+    match schema {
+        Value::Object(o) => {
+            let limits = ["above", "least", "most", "rising"].map(|key| if o.get(key).is_some_and(Value::is_string) { o.remove(key) } else { None });
+            let [above, least, most, rising] = limits.each_ref().map(|l| l.as_ref().and_then(Value::as_str));
+            let mut text = o.get("description").and_then(Value::as_str).unwrap_or_default().to_string();
+            if above.or(least).or(most).is_some() {
+                text += &format!(" Must be {}.", shape::range(above, least, most));
+            }
+            if let Some(rising) = rising {
+                let order = shape::order(rising);
+                text += &format!(" {}{}.", order[..1].to_uppercase(), &order[1..]);
+            }
+            if !text.is_empty() {
+                o.insert("description".into(), text.trim_start().into());
+            }
+            o.values_mut().for_each(describe_limits);
+        }
+        Value::Array(list) => list.iter_mut().for_each(describe_limits),
         _ => {}
     }
 }
@@ -61,7 +85,8 @@ pub fn files() -> Vec<(&'static str, Value)> {
 }
 
 /// Adds the keys of the loader. Definitions that build on others may leave out everything that they do not change.
-fn for_editors(kind: &str, complete: Value) -> Value {
+fn for_editors(kind: &str, mut complete: Value) -> Value {
+    describe_limits(&mut complete);
     let mut whole = complete.as_object().cloned().unwrap_or_default();
     whole.retain(|key, _| !["$schema", "title", "definitions"].contains(&key.as_str()));
     let mut wanted = vec![];

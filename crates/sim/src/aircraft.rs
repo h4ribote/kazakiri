@@ -3,7 +3,8 @@
 //! Model coordinates have +X right, +Y up and +Z aft with the wheels on y = 0, like the 3D model.
 
 use crate::air::{self, GRAVITY, SEA_DENSITY};
-use anyhow::{Result, ensure};
+use crate::flight::{Flow, STEP, passive_torque};
+use crate::kind::Mistakes;
 use glam::DVec3;
 use kazakiri_data::quantity::FlightSpeed;
 use kazakiri_data::unit::motion::{Aircraft as Spec, Engine, Leg};
@@ -28,6 +29,10 @@ pub struct Coefficients {
 
 /// Mach number at which the drag starts to rise.
 const DRAG_RISE: f64 = 0.85;
+/// Largest length as a multiple of the span with which the rotation can be computed in steps.
+const SLENDEREST: f64 = 10.0;
+/// Lowest zero lift drag that an airframe can have.
+const LEAST_DRAG: f64 = 0.004;
 pub const ROLL_DAMPING: f64 = -0.32;
 
 #[derive(Clone, Debug)]
@@ -40,11 +45,13 @@ pub struct Aircraft {
 }
 
 impl Aircraft {
-    pub fn solve(spec: Spec) -> Result<Aircraft> {
+    pub fn solve(spec: Spec) -> Result<Aircraft, Mistakes> {
         let (wing, performance, engine) = (&spec.wing, &spec.performance, &spec.engine);
-        ensure!(engine.reheat >= engine.dry, "reheat thrust is lower than dry thrust");
-        ensure!(performance.max_load > 1.0 && performance.min_load <= 0.0, "load limits must include 0 to 1");
-        ensure!(spec.legs.len() >= 3, "at least three legs are needed");
+        let ensure = |holds: bool, path: &[&str], message: String| if holds { Ok(()) } else { Err(Mistakes::one(&[&["motion"], path].concat(), message)) };
+        ensure(engine.reheat >= engine.dry, &["engine", "reheat"], "the thrust with reheat is lower than \"dry\"".into())?;
+        ensure(performance.max_load > 1.0 && performance.min_load <= 0.0, &["performance"], "load limits must include 0 to 1".into())?;
+        ensure(spec.legs.len() >= 3, &["legs"], "at least three legs are needed".into())?;
+        ensure(*wing.span >= *spec.length / SLENDEREST, &["wing", "span"], format!("the span must be at least a tenth of the length, which is {:.1}m", *spec.length / SLENDEREST))?;
         let chord = wing.area / *wing.span;
         let half_fuel = (spec.mass.empty + spec.mass.fuel / 2.0) * GRAVITY;
         let sea = air::at(0.0);
@@ -53,8 +60,9 @@ impl Aircraft {
         let stall_speed = performance.landing_speed.at(sea.sound) / 1.2;
         let landing_weight = (spec.mass.empty + spec.mass.fuel / 4.0) * GRAVITY;
         let lift_max = spec.overrides.lift_max.unwrap_or(landing_weight / (0.5 * SEA_DENSITY * stall_speed.powi(2) * wing.area) - flap_lift);
-        ensure!(lift_max > 0.3, "the landing speed is too high for this wing: the clean wing would need a lift coefficient of only {lift_max:.2}");
-        ensure!(lift_max < 2.4, "the landing speed is too low for this wing: the clean wing would need a lift coefficient of {lift_max:.2}");
+        let landing = ["performance", "landing_speed"];
+        ensure(lift_max > 0.3, &landing, format!("the landing speed is too high for this wing: the clean wing would need a lift coefficient of only {lift_max:.2}"))?;
+        ensure(lift_max < 2.4, &landing, format!("the landing speed is too low for this wing: the clean wing would need a lift coefficient of {lift_max:.2}"))?;
 
         let induced = 1.0 / (std::f64::consts::PI * wing.span.powi(2) / wing.area * 0.78);
         // Thrust equals drag in level flight at each of the stated speeds.
@@ -69,13 +77,26 @@ impl Aircraft {
         let (dry_mach, dry_total) = level(performance.dry_speed, 0.0, 0.0);
         let (sea_mach, transonic) = level(performance.sea_speed, 0.0, 1.0);
         let (high_mach, supersonic) = level(performance.high_speed, *performance.altitude, 1.0);
-        ensure!(DRAG_RISE < sea_mach && sea_mach < high_mach && dry_mach < sea_mach, "speeds must rise from dry to sea level reheat (above Mach {DRAG_RISE}) to high altitude");
+        ensure(sea_mach > DRAG_RISE, &["performance", "sea_speed"], format!("the speed near the sea with reheat must be above {DRAG_RISE}mach"))?;
+        ensure(sea_mach > dry_mach, &["performance", "sea_speed"], "the speed with reheat must be above \"dry_speed\"".into())?;
+        ensure(high_mach > sea_mach, &["performance", "high_speed"], "the speed at altitude must be a higher Mach number than \"sea_speed\"".into())?;
         let transonic = spec.overrides.drag_transonic.unwrap_or(transonic);
         let supersonic = spec.overrides.drag_supersonic.unwrap_or(supersonic);
-        let rise = smooth((dry_mach - DRAG_RISE) / (sea_mach - DRAG_RISE));
-        let subsonic = spec.overrides.drag_subsonic.unwrap_or((dry_total - rise * transonic) / (1.0 - rise));
-        for (name, drag) in [("dry speed", subsonic), ("speed at sea level", transonic), ("speed at altitude", supersonic)] {
-            ensure!(drag > 0.004, "the {name} cannot be reached with this thrust: the drag coefficient would have to be {drag:.4}");
+        let rise = |dry_mach: f64| smooth((dry_mach - DRAG_RISE) / (sea_mach - DRAG_RISE));
+        let clean = |dry_mach: f64, total: f64| (total - rise(dry_mach) * transonic) / (1.0 - rise(dry_mach));
+        let subsonic = spec.overrides.drag_subsonic.unwrap_or(clean(dry_mach, dry_total));
+        let at_sea = |mach: f64| level(FlightSpeed::Mach(mach), 0.0, 1.0).1;
+        let up_high = |mach: f64| level(FlightSpeed::Mach(mach), *performance.altitude, 1.0).1;
+        let dry = |mach: f64| clean(mach, level(FlightSpeed::Mach(mach), 0.0, 0.0).1);
+        let speeds: [(&str, f64, f64, f64, &dyn Fn(f64) -> f64); 3] =
+            [("sea_speed", transonic, sea_mach, 0.0, &at_sea), ("high_speed", supersonic, high_mach, *performance.altitude, &up_high), ("dry_speed", subsonic, dry_mach, 0.0, &dry)];
+        for (name, drag, mach, altitude, needed) in speeds {
+            if drag > LEAST_DRAG {
+                continue;
+            }
+            let slower = (1..(mach * 100.0).ceil() as u32).rev().map(|m| m as f64 / 100.0).find(|m| needed(*m) > LEAST_DRAG);
+            let most = slower.map_or(String::new(), |m| format!("; the highest possible value is about {m}mach or {:.0}m/s", (m * air::at(altitude).sound).floor()));
+            return Err(Mistakes::one(&["motion", "performance", name], format!("this speed cannot be reached with the thrust of the engine{most}")));
         }
 
         let corner = (2.0 * performance.max_load * half_fuel / (SEA_DENSITY * wing.area * lift_max)).sqrt();
@@ -98,7 +119,18 @@ impl Aircraft {
         };
 
         let springs = springs(&spec)?;
-        Ok(Aircraft { spec, c, chord, springs })
+        let craft = Aircraft { spec, c, chord, springs };
+        let area_fits = craft.damping() * STEP < 1.0;
+        ensure(area_fits, &["wing"], "the wing is too large for the length and mass of the aircraft, or too narrow for its area".into())?;
+        Ok(craft)
+    }
+
+    /// Strongest damping of a rotation by the air, as a rate per second. It is highest near the sea without fuel.
+    fn damping(&self) -> f64 {
+        let air = air::at(0.0);
+        let speed = self.c.drag_mach[0] * air.sound;
+        let flow = Flow { velocity: DVec3::NEG_Z * speed, speed, alpha: 0.0, beta: 0.0, pressure: 0.5 * air.density * speed * speed, mach: self.c.drag_mach[0], density: air.density };
+        (passive_torque(self, DVec3::ONE, &flow) / self.inertia(*self.spec.mass.empty)).abs().max_element()
     }
 
     pub fn inertia(&self, mass: f64) -> DVec3 {
@@ -171,10 +203,12 @@ fn inertia(spec: &Spec, mass: f64) -> DVec3 {
 }
 
 /// Springs that hold the aircraft level at the height at which the model stands.
-fn springs(spec: &Spec) -> Result<Vec<(f64, f64, f64)>> {
+fn springs(spec: &Spec) -> Result<Vec<(f64, f64, f64)>, Mistakes> {
     let weight = (spec.mass.empty + *spec.mass.fuel) * GRAVITY;
     let (front, rear): (Vec<&Leg>, Vec<&Leg>) = spec.legs.iter().partition(|l| l.at.z < spec.center.z);
-    ensure!(!front.is_empty() && !rear.is_empty(), "the center of mass must lie between the legs");
+    if front.is_empty() || rear.is_empty() {
+        return Err(Mistakes::one(&["motion", "legs"], "the center of mass must lie between the legs"));
+    }
     let mean = |legs: &[&Leg]| legs.iter().map(|l| l.at.z).sum::<f64>() / legs.len() as f64;
     let (a, b) = (spec.center.z - mean(&front), mean(&rear) - spec.center.z);
     Ok(spec

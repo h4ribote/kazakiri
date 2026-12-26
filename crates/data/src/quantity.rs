@@ -9,8 +9,19 @@ type Units = &'static [(&'static str, f64)];
 const DEGREE: f64 = std::f64::consts::PI / 180.0;
 const G: f64 = 9.80665;
 
-fn parse(text: &str, units: Units) -> Result<f64, String> {
+/// Whether a quantity may be written with a minus sign.
+#[derive(Clone, Copy, PartialEq)]
+enum Sign {
+    Any,
+    /// Quantities such as masses and times are never below zero.
+    Never,
+}
+
+fn parse(text: &str, units: Units, sign: Sign) -> Result<f64, String> {
     let text = text.trim();
+    if sign == Sign::Never && text.starts_with('-') {
+        return Err(format!("\"{text}\" must not be negative"));
+    }
     let split = text.char_indices().find(|(i, c)| !(c.is_ascii_digit() || *c == '.' || (*i == 0 && "+-".contains(*c)))).map_or(text.len(), |(i, _)| i);
     let (number, unit) = (&text[..split], text[split..].trim());
     let names = || units.iter().map(|u| u.0).collect::<Vec<_>>().join(", ");
@@ -19,10 +30,11 @@ fn parse(text: &str, units: Units) -> Result<f64, String> {
 }
 
 /// Accepts exactly the texts that `parse` can read.
-fn schema<'a>(units: impl IntoIterator<Item = &'a str>) -> Schema {
+fn schema<'a>(units: impl IntoIterator<Item = &'a str>, sign: Sign) -> Schema {
     let names: Vec<&str> = units.into_iter().collect();
-    let pattern = format!("^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*({})\\s*$", names.join("|"));
-    json_schema!({ "type": "string", "description": format!("A number with one of the units {}, in quotes", names.join(", ")), "pattern": pattern })
+    let (signs, number) = if sign == Sign::Any { ("[+-]?", "A number") } else { ("\\+?", "A number of 0 or more") };
+    let pattern = format!("^\\s*{signs}([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*({})\\s*$", names.join("|"));
+    json_schema!({ "type": "string", "description": format!("{number} with one of the units {}, in quotes", names.join(", ")), "pattern": pattern })
 }
 
 fn names(units: Units) -> impl Iterator<Item = &'static str> {
@@ -47,7 +59,7 @@ macro_rules! operators {
 }
 
 macro_rules! quantities {
-    ($($(#[$doc:meta])* $name:ident: $units:expr;)*) => {
+    ($($(#[$doc:meta])* $name:ident $sign:ident: $units:expr;)*) => {
         $($(#[$doc])*
         #[derive(Clone, Copy, Debug, Default, PartialEq, PartialOrd)]
         pub struct $name(pub f64);
@@ -68,7 +80,7 @@ macro_rules! quantities {
 
         impl<'de> Deserialize<'de> for $name {
             fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-                parse(&String::deserialize(d)?, Self::UNITS).map($name).map_err(D::Error::custom)
+                parse(&String::deserialize(d)?, Self::UNITS, Sign::$sign).map($name).map_err(D::Error::custom)
             }
         }
 
@@ -77,25 +89,61 @@ macro_rules! quantities {
                 stringify!($name).into()
             }
             fn json_schema(_: &mut SchemaGenerator) -> Schema {
-                schema(names(Self::UNITS))
+                schema(names(Self::UNITS), Sign::$sign)
             }
         })*
     };
 }
 
 quantities! {
-    Mass: &[("kg", 1.0), ("t", 1000.0), ("lb", 0.453_592_37)];
-    Force: &[("N", 1.0), ("kN", 1000.0), ("lbf", 4.448_221_6)];
-    Length: &[("m", 1.0), ("km", 1000.0), ("ft", 0.3048), ("nm", 1852.0)];
-    Area: &[("m2", 1.0), ("ft2", 0.092_903_04)];
+    Mass Never: &[("kg", 1.0), ("t", 1000.0), ("lb", 0.453_592_37)];
+    Force Never: &[("N", 1.0), ("kN", 1000.0), ("lbf", 4.448_221_6)];
+    Length Any: &[("m", 1.0), ("km", 1000.0), ("ft", 0.3048), ("nm", 1852.0)];
+    Area Never: &[("m2", 1.0), ("ft2", 0.092_903_04)];
     /// In radians.
-    Angle: &[("deg", DEGREE), ("rad", 1.0)];
+    Angle Any: &[("deg", DEGREE), ("rad", 1.0)];
     /// In radians per second.
-    AngularRate: &[("deg/s", DEGREE), ("rad/s", 1.0)];
-    MassFlow: &[("kg/s", 1.0)];
-    Duration: &[("s", 1.0), ("min", 60.0)];
-    Speed: &[("m/s", 1.0), ("km/h", 1.0 / 3.6), ("kt", 1852.0 / 3600.0)];
-    Acceleration: &[("m/s2", 1.0), ("g", G)];
+    AngularRate Never: &[("deg/s", DEGREE), ("rad/s", 1.0)];
+    MassFlow Never: &[("kg/s", 1.0)];
+    Duration Never: &[("s", 1.0), ("min", 60.0)];
+    Speed Never: &[("m/s", 1.0), ("km/h", 1.0 / 3.6), ("kt", 1852.0 / 3600.0)];
+    Acceleration Never: &[("m/s2", 1.0), ("g", G)];
+}
+
+/// What a unit measures.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Dimension {
+    /// In words, with an article.
+    pub name: &'static str,
+    pub example: &'static str,
+    /// Unit of plain numbers.
+    pub si: &'static str,
+    units: Units,
+}
+
+pub(crate) const LENGTH: Dimension = Dimension { name: "a length", example: "9km", si: "m", units: Length::UNITS };
+pub(crate) const TIME: Dimension = Dimension { name: "a time", example: "20s", si: "s", units: Duration::UNITS };
+pub(crate) const SPEED: Dimension = Dimension { name: "a speed", example: "250m/s", si: "m/s", units: Speed::UNITS };
+
+/// Everything that can be written with a unit. Every unit belongs to only one of them.
+const DIMENSIONS: [&Dimension; 11] = [
+    &LENGTH,
+    &TIME,
+    &SPEED,
+    &Dimension { name: "an angle", example: "30deg", si: "rad", units: Angle::UNITS },
+    &Dimension { name: "a turning rate", example: "30deg/s", si: "rad/s", units: AngularRate::UNITS },
+    &Dimension { name: "an acceleration", example: "9g", si: "m/s2", units: Acceleration::UNITS },
+    &Dimension { name: "an area", example: "2m2", si: "m2", units: Area::UNITS },
+    &Dimension { name: "a mass", example: "2t", si: "kg", units: Mass::UNITS },
+    &Dimension { name: "a force", example: "90kN", si: "N", units: Force::UNITS },
+    &Dimension { name: "a mass flow", example: "2kg/s", si: "kg/s", units: MassFlow::UNITS },
+    // Near the sea, which is exact enough to compare a speed with a limit.
+    &Dimension { name: "a speed", example: "0.9mach", si: "m/s", units: &[("mach", 340.3)] },
+];
+
+/// Value in SI units and dimension of a quantity of any kind.
+pub(crate) fn measure(text: &str) -> Option<(f64, &'static Dimension)> {
+    DIMENSIONS.iter().find_map(|d| Some((parse(text, d.units, Sign::Any).ok()?, *d)))
 }
 
 /// Speed that is either absolute or relative to the speed of sound where it is used.
@@ -118,9 +166,9 @@ impl<'de> Deserialize<'de> for FlightSpeed {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let text = String::deserialize(d)?;
         if text.trim().ends_with("mach") {
-            return parse(&text, &[("mach", 1.0)]).map(FlightSpeed::Mach).map_err(D::Error::custom);
+            return parse(&text, &[("mach", 1.0)], Sign::Never).map(FlightSpeed::Mach).map_err(D::Error::custom);
         }
-        parse(&text, Speed::UNITS).map(FlightSpeed::Absolute).map_err(|e| D::Error::custom(format!("{e}, mach")))
+        parse(&text, Speed::UNITS, Sign::Never).map(FlightSpeed::Absolute).map_err(|e| D::Error::custom(format!("{e}, mach")))
     }
 }
 
@@ -129,7 +177,7 @@ impl JsonSchema for FlightSpeed {
         "FlightSpeed".into()
     }
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        schema(names(Speed::UNITS).chain(["mach"]))
+        schema(names(Speed::UNITS).chain(["mach"]), Sign::Never)
     }
 }
 
@@ -151,7 +199,7 @@ impl<'de> Deserialize<'de> for Number {
         match Raw::deserialize(d)? {
             Raw::Plain(v) => Ok(Number(v)),
             Raw::Written(text) => {
-                let value = NUMBER_UNITS.iter().find_map(|units| parse(&text, units).ok());
+                let value = NUMBER_UNITS.iter().find_map(|units| parse(&text, units, Sign::Any).ok());
                 value.map(Number).ok_or_else(|| D::Error::custom(format!("\"{text}\" is neither a number nor a quantity with a known unit")))
             }
         }
@@ -163,7 +211,7 @@ impl JsonSchema for Number {
         "Number".into()
     }
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        json_schema!({ "description": "Number, or a quantity with its unit", "anyOf": [{ "type": "number" }, schema(NUMBER_UNITS.into_iter().flat_map(names))] })
+        json_schema!({ "description": "Number, or a quantity with its unit", "anyOf": [{ "type": "number" }, schema(NUMBER_UNITS.into_iter().flat_map(names), Sign::Any)] })
     }
 }
 
@@ -191,7 +239,7 @@ impl<'de> Deserialize<'de> for Point {
         }
         let value = |s: Side| match s {
             Side::Metres(v) => Ok(v),
-            Side::Written(text) => parse(&text, Length::UNITS).map_err(D::Error::custom),
+            Side::Written(text) => parse(&text, Length::UNITS, Sign::Any).map_err(D::Error::custom),
         };
         let [east, north] = <[Side; 2]>::deserialize(d).map_err(|_| D::Error::custom("a position is written as [east, north] in metres or as lengths with units"))?;
         Ok(Point { east: value(east)?, north: value(north)? })
@@ -233,6 +281,26 @@ mod tests {
         assert!(read::<Mass>("\"12\"").unwrap_err().contains("kg, t, lb"));
         assert!(read::<Mass>("\"12kt\"").is_err());
         assert!(read::<Mass>("\"t\"").is_err());
+    }
+
+    #[test]
+    fn only_lengths_and_angles_may_be_negative() {
+        assert!(read::<Mass>("\"-1t\"").unwrap_err().contains("must not be negative"));
+        assert!(read::<Duration>("\"-1s\"").is_err() && read::<Area>("\"-1m2\"").is_err() && read::<Force>("\"-1kN\"").is_err() && read::<Speed>("\"-1kt\"").is_err() && read::<FlightSpeed>("\"-1mach\"").is_err());
+        assert_eq!(read::<Length>("\"-45m\""), Ok(Length(-45.0)));
+        assert_eq!(read::<Angle>("\"-1rad\""), Ok(Angle(-1.0)));
+    }
+
+    #[test]
+    fn every_unit_belongs_to_one_dimension() {
+        let mut units: Vec<&str> = DIMENSIONS.iter().flat_map(|d| names(d.units)).collect();
+        let count = units.len();
+        units.sort();
+        units.dedup();
+        assert_eq!(units.len(), count);
+        for d in DIMENSIONS {
+            assert_eq!(measure(d.example).map(|m| m.1.name), Some(d.name));
+        }
     }
 
     #[test]

@@ -1,8 +1,8 @@
 //! Weapon logic: blocks of a definition compiled into a program over signal slots.
 
+use crate::kind::Mistakes;
 use crate::unit::Unit;
 use crate::world::TICK;
-use anyhow::{Result, bail};
 use glam::DVec3;
 use kazakiri_data::unit::logic::{Block, Law, SignalType};
 use kazakiri_data::unit::{Component, Motion};
@@ -189,13 +189,18 @@ fn difference(a: &str, b: &str) -> usize {
     row[b.len()]
 }
 
+/// Whether a wrong name probably stands for a known one.
+fn alike(wrong: &str, known: &str) -> bool {
+    difference(wrong, known) <= wrong.chars().count().div_ceil(3)
+}
+
 /// Known names as a hint, with the most similar one in front if there is any.
 fn hint<'a>(wrong: &str, known: impl Iterator<Item = &'a str>) -> String {
     let known: Vec<&str> = known.collect();
     if known.is_empty() {
         return "there are none".into();
     }
-    let similar = known.iter().map(|k| (difference(wrong, k), k)).min().filter(|(d, _)| *d <= wrong.chars().count().div_ceil(3));
+    let similar = known.iter().map(|k| (difference(wrong, k), k)).min().filter(|(_, k)| alike(wrong, k));
     let guess = similar.map_or(String::new(), |(_, k)| format!("did you mean \"{k}\"? "));
     format!("{guess}known are {}", known.join(", "))
 }
@@ -222,17 +227,19 @@ fn sort(blocks: &[(&String, &Block)]) -> (Vec<usize>, Option<String>) {
 
 impl Program {
     /// Resolves names, checks types and sorts the blocks. The error lists all mistakes.
-    pub fn compile(def: &kazakiri_data::Unit) -> Result<Program> {
+    pub fn compile(def: &kazakiri_data::Unit) -> Result<Program, Mistakes> {
         if def.logic.is_empty() {
             return Ok(Program::default());
         }
         let (offered, accepted) = (offered(def), accepted(def));
         let blocks: Vec<(&String, &Block)> = def.logic.iter().collect();
-        let mut mistakes: Vec<String> = vec![];
+        let mut mistakes = Mistakes::default();
+        let mut unread: Vec<&str> = vec![];
 
         for (name, block) in &blocks {
+            let mut report = |message: String| mistakes.add(&["logic", name], message);
             if offered.iter().any(|(n, ..)| n == *name) {
-                mistakes.push(format!("{name}: a component already produces a signal with this name"));
+                report("a component already produces a signal with this name".into());
             }
             let empty = match block {
                 Block::Select { first } => first.is_empty().then_some("first"),
@@ -240,30 +247,42 @@ impl Program {
                 _ => None,
             };
             if let Some(field) = empty {
-                mistakes.push(format!("{name}: \"{field}\" needs at least one signal"));
+                report(format!("\"{field}\" needs at least one signal"));
             }
             if matches!(block, Block::Compare { above: None, below: None, .. }) {
-                mistakes.push(format!("{name}: a comparison needs \"above\", \"below\" or both"));
+                report("a comparison needs \"above\", \"below\" or both".into());
             }
             for input in reads(block) {
                 if !offered.iter().any(|(n, ..)| n == input) && !def.logic.contains_key(input) {
                     let known = offered.iter().map(|(n, ..)| n.as_str()).chain(blocks.iter().map(|(n, _)| n.as_str()).filter(|n| n != name));
-                    mistakes.push(format!("{name}: there is no signal \"{input}\"; {}", hint(input, known)));
+                    report(format!("there is no signal \"{input}\"; {}", hint(input, known)));
                 }
             }
             if accepted.iter().any(|(n, ..)| n == *name) {
                 continue;
             }
-            let effects = || hint(name, accepted.iter().map(|(n, ..)| n.as_str()));
             if name.contains('.') {
-                mistakes.push(format!("{name}: there is no switch with this name; {}", effects()));
+                report(format!("there is no switch with this name; {}", hint(name, accepted.iter().map(|(n, ..)| n.as_str()))));
             } else if !blocks.iter().any(|(_, b)| reads(b).contains(name)) {
-                mistakes.push(format!("{name}: no block reads this signal, and it does not act on the unit; {}", effects()));
+                unread.push(name);
+            }
+        }
+        // Without the last block, everything that leads to it seems useless.
+        let guided = accepted.iter().find(|(_, _, e)| matches!(e, Effect::Steer)).map(|(n, ..)| n).filter(|n| !def.logic.contains_key(*n));
+        match guided {
+            Some(steer) if !unread.is_empty() && unread.iter().all(|n| !alike(n, steer)) => {
+                mistakes.add(&["logic"], format!("a missile needs a block named \"{steer}\"; without it, nothing reads {}", unread.join(", ")));
+            }
+            _ => {
+                for name in unread {
+                    let effects = hint(name, accepted.iter().map(|(n, ..)| n.as_str()));
+                    mistakes.add(&["logic", name], format!("no block reads this signal, and it does not act on the unit; {effects}"));
+                }
             }
         }
         let (order, cycle) = sort(&blocks);
         if let Some(cycle) = cycle {
-            mistakes.push(format!("blocks depend on each other in a circle: {cycle}"));
+            mistakes.add(&["logic"], format!("blocks depend on each other in a circle: {cycle}"));
         }
 
         let mut known: Vec<(&str, SignalType)> = offered.iter().map(|(n, t, _)| (n.as_str(), *t)).collect();
@@ -274,7 +293,7 @@ impl Program {
             let Some((op, kind)) = translate(name, block, &known, &mut mistakes) else { continue };
             if let Some((_, wanted, effect)) = accepted.iter().find(|(n, ..)| n == name) {
                 if *wanted != kind {
-                    mistakes.push(format!("{name}: the block gives a {}, but a {} is needed here", word(kind), word(*wanted)));
+                    mistakes.add(&["logic", name], format!("the block gives a {}, but a {} is needed here", word(kind), word(*wanted)));
                 }
                 program.effects.push((*effect, known.len()));
             }
@@ -285,10 +304,7 @@ impl Program {
         }
         program.slots = known.len();
         program.names = known.iter().map(|(n, _)| n.to_string()).collect();
-        if !mistakes.is_empty() {
-            bail!("{}", mistakes.join("\n"));
-        }
-        Ok(program)
+        if mistakes.0.is_empty() { Ok(program) } else { Err(mistakes) }
     }
 
     /// Evaluates the blocks. The offered signals must be in their slots.
@@ -309,7 +325,7 @@ fn word(kind: SignalType) -> &'static str {
 }
 
 /// Resolves the inputs of a block whose inputs are all known, and finds the type of its result.
-fn translate(name: &str, block: &Block, known: &[(&str, SignalType)], mistakes: &mut Vec<String>) -> Option<(Op, SignalType)> {
+fn translate(name: &str, block: &Block, known: &[(&str, SignalType)], mistakes: &mut Mistakes) -> Option<(Op, SignalType)> {
     use SignalType::*;
     let slot = |input: &String| known.iter().position(|(n, _)| n == input);
     let mut need = |input: &String, wanted: SignalType| -> Option<usize> {
@@ -317,7 +333,7 @@ fn translate(name: &str, block: &Block, known: &[(&str, SignalType)], mistakes: 
         if known[i].1 != wanted {
             let fitting: Vec<&str> = known.iter().filter(|(_, t)| *t == wanted).map(|(n, _)| *n).collect();
             let list = if fitting.is_empty() { "there are none".to_string() } else { format!("known are {}", fitting.join(", ")) };
-            mistakes.push(format!("{name}: \"{input}\" is a {}, but a {} is needed; {list}", word(known[i].1), word(wanted)));
+            mistakes.add(&["logic", name], format!("\"{input}\" is a {}, but a {} is needed; {list}", word(known[i].1), word(wanted)));
             return None;
         }
         Some(i)

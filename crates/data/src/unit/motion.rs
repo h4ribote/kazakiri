@@ -24,14 +24,16 @@ pub struct Aircraft {
     /// Center of mass.
     #[schemars(with = "[f64; 3]")]
     pub center: Vec3,
+    #[schemars(extend("least" = "5m", "most" = "100m"))]
     pub length: Length,
     pub mass: MassLimits,
     pub wing: Wing,
     pub engine: Engine,
     pub performance: Performance,
+    #[schemars(length(min = 3))]
     pub legs: Vec<Leg>,
     /// Outermost points of the airframe, which scrape over the ground or break.
-    #[schemars(with = "Vec<[f64; 3]>")]
+    #[schemars(with = "Vec<[f64; 3]>", length(min = 1))]
     pub hull: Vec<Vec3>,
     #[serde(default)]
     pub overrides: Overrides,
@@ -41,16 +43,21 @@ pub struct Aircraft {
 #[serde(deny_unknown_fields)]
 pub struct MassLimits {
     /// Ready to fly with stores but without fuel.
+    #[schemars(extend("above" = "0kg"))]
     pub empty: Mass,
+    #[schemars(extend("above" = "0kg"))]
     pub fuel: Mass,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Wing {
+    #[schemars(extend("above" = "0m2"))]
     pub area: Area,
+    #[schemars(extend("least" = "3m", "most" = "100m"))]
     pub span: Length,
     /// Angle of attack with the most lift.
+    #[schemars(extend("above" = "0deg", "most" = "45deg"))]
     pub stall: Angle,
 }
 
@@ -58,11 +65,14 @@ pub struct Wing {
 #[serde(deny_unknown_fields)]
 pub struct Engine {
     /// Static thrust at sea level.
+    #[schemars(extend("above" = "0N"))]
     pub dry: Force,
+    #[schemars(extend("above" = "0N"))]
     pub reheat: Force,
     pub dry_flow: MassFlow,
     pub reheat_flow: MassFlow,
     /// Time to follow a change of the lever.
+    #[schemars(extend("above" = "0s"))]
     pub spool: Duration,
 }
 
@@ -71,18 +81,26 @@ pub struct Engine {
 #[serde(deny_unknown_fields)]
 pub struct Performance {
     /// Level speed near the sea without reheat.
+    #[schemars(extend("above" = "0m/s"))]
     pub dry_speed: FlightSpeed,
     /// Level speed near the sea with reheat.
+    #[schemars(extend("above" = "0m/s"))]
     pub sea_speed: FlightSpeed,
     /// Level speed with reheat at `altitude`.
+    #[schemars(extend("above" = "0m/s"))]
     pub high_speed: FlightSpeed,
+    #[schemars(extend("above" = "0m"))]
     pub altitude: Length,
     /// Approach speed with flaps and a quarter of the fuel, which is 1.2 times the stalling speed.
+    #[schemars(extend("above" = "0m/s"))]
     pub landing_speed: FlightSpeed,
     /// Reached at the lowest speed that allows the highest load.
+    #[schemars(extend("above" = "0deg/s"))]
     pub roll_rate: AngularRate,
     /// Load factors in g.
+    #[schemars(extend("exclusiveMinimum" = 1))]
     pub max_load: f64,
+    #[schemars(range(max = 0.0))]
     pub min_load: f64,
 }
 
@@ -103,12 +121,16 @@ pub struct Leg {
 #[serde(deny_unknown_fields)]
 pub struct Overrides {
     #[serde(default)]
+    #[schemars(extend("exclusiveMinimum" = 0))]
     pub lift_max: Option<f64>,
     #[serde(default)]
+    #[schemars(extend("exclusiveMinimum" = 0))]
     pub drag_subsonic: Option<f64>,
     #[serde(default)]
+    #[schemars(extend("exclusiveMinimum" = 0))]
     pub drag_transonic: Option<f64>,
     #[serde(default)]
+    #[schemars(extend("exclusiveMinimum" = 0))]
     pub drag_supersonic: Option<f64>,
 }
 
@@ -116,19 +138,26 @@ pub struct Overrides {
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Ship {
+    #[schemars(extend("above" = "0m"))]
     pub length: Length,
+    #[schemars(extend("above" = "0m"))]
     pub beam: Length,
+    #[schemars(extend("above" = "0m"))]
     pub draft: Length,
     /// Middle of the hull, about which the ship turns and at which weapons aim.
     #[schemars(with = "[f64; 3]")]
     pub center: Vec3,
+    #[schemars(extend("above" = "0m/s"))]
     pub max_speed: Speed,
     /// Time to reach nine tenths of the ordered speed from rest.
+    #[schemars(extend("above" = "0s"))]
     pub response: Duration,
     /// Radius of the turning circle at full rudder.
+    #[schemars(extend("above" = "0m"))]
     pub turning_radius: Length,
     /// Time from destruction until the ship has disappeared.
     #[serde(default = "sinking")]
+    #[schemars(extend("above" = "0s"))]
     pub sinks_in: Duration,
 }
 
@@ -147,11 +176,14 @@ pub struct Missile {
     #[serde(default)]
     pub stages: Vec<Stage>,
     /// Drag area divided by the mass, in square metres per kilogram.
+    #[schemars(range(min = 0.0, max = 0.05))]
     pub drag: f64,
     /// Highest sideways load in g.
+    #[schemars(range(min = 0.0))]
     pub max_load: f64,
     /// Speed near the sea from which the fins reach `max_load`. Below it and in thin air the load shrinks with the dynamic pressure.
     #[serde(default = "corner_speed")]
+    #[schemars(extend("above" = "0m/s"))]
     pub corner_speed: Speed,
     /// Below this speed the fins have no effect.
     #[serde(default = "stall_speed")]
@@ -160,6 +192,7 @@ pub struct Missile {
     #[serde(default = "response")]
     pub response: Duration,
     /// Flight time after which the missile destroys itself.
+    #[schemars(extend("above" = "0s"))]
     pub lifetime: Duration,
 }
 
@@ -180,9 +213,11 @@ fn response() -> Duration {
 pub struct Stage {
     /// Thrust divided by the mass; zero lets the missile coast.
     pub acceleration: Acceleration,
+    #[schemars(extend("above" = "0s"))]
     pub time: Duration,
     /// Speed that a throttled engine holds.
     #[serde(default)]
+    #[schemars(extend("above" = "0m/s"))]
     pub speed: Option<FlightSpeed>,
 }
 
@@ -198,6 +233,7 @@ pub struct Cloud {
     /// Time until the cloud has spread to its full radar cross section.
     pub bloom: Duration,
     /// Time after which nothing is left; the echo fades during the second half of it.
+    #[schemars(extend("above" = "0s"))]
     pub lifetime: Duration,
 }
 

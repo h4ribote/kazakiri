@@ -51,20 +51,32 @@ pub enum Block {
         otherwise: Option<String>,
     },
     /// Repeats the last value for a time after the input has become empty. Targets move on along their last course.
-    Hold { input: String, time: Duration },
+    Hold {
+        input: String,
+        #[schemars(extend("above" = "0s"))]
+        time: Duration,
+    },
     /// Acceleration that leads to a target; empty without a target.
     Guide { input: String, law: Law },
     /// Replaces the vertical part of a wanted acceleration so that the unit holds a height above the surface and climbs before rising ground. An empty input leads straight on at that height.
-    Skim { input: String, height: Length },
+    Skim {
+        input: String,
+        #[schemars(extend("least" = "0m"))]
+        height: Length,
+    },
     /// Adds upward acceleration where a wanted acceleration would lead below a height above the surface; an empty input stays empty.
-    Clear { input: String, height: Length },
+    Clear {
+        input: String,
+        #[schemars(extend("least" = "0m"))]
+        height: Length,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Law {
     /// Proportional navigation with its gain, which meets a moving target ahead of it. A target that is already behind gives no turn.
-    ProNav(f64),
+    ProNav(#[schemars(extend("exclusiveMinimum" = 0))] f64),
     /// Turns the flight path to the target itself, at this many radians per second for each radian of deviation. After passing the target it turns back.
-    Pursuit(f64),
+    Pursuit(#[schemars(extend("exclusiveMinimum" = 0))] f64),
 }

@@ -14,7 +14,12 @@
           "description": "Middle of the runway."
         },
         "elevation": {
-          "$ref": "#/definitions/Length"
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Must be above 0m."
         },
         "heading": {
           "allOf": [
@@ -25,13 +30,23 @@
           "description": "Direction of takeoff, clockwise from north."
         },
         "length": {
-          "$ref": "#/definitions/Length"
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Must be at least 400m."
         },
         "name": {
           "$ref": "#/definitions/Text"
         },
         "width": {
-          "$ref": "#/definitions/Length"
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Must be between 15m and 120m."
         }
       },
       "required": [
@@ -63,12 +78,17 @@
         "elevation": {
           "anyOf": [
             {
-              "$ref": "#/definitions/Length"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
             },
             {
               "$ref": "#/definitions/Remove"
             }
-          ]
+          ],
+          "description": "Must be above 0m."
         },
         "heading": {
           "anyOf": [
@@ -88,12 +108,17 @@
         "length": {
           "anyOf": [
             {
-              "$ref": "#/definitions/Length"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
             },
             {
               "$ref": "#/definitions/Remove"
             }
-          ]
+          ],
+          "description": "Must be at least 400m."
         },
         "name": {
           "anyOf": [
@@ -108,12 +133,17 @@
         "width": {
           "anyOf": [
             {
-              "$ref": "#/definitions/Length"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
             },
             {
               "$ref": "#/definitions/Remove"
             }
-          ]
+          ],
+          "description": "Must be between 15m and 120m."
         }
       },
       "type": "object"
@@ -154,7 +184,7 @@
               "$ref": "#/definitions/Length"
             }
           ],
-          "description": "Depth of the sea away from land."
+          "description": "Depth of the sea away from land. Must be above 0m."
         },
         "description": {
           "$ref": "#/definitions/Text"
@@ -216,7 +246,7 @@
               "$ref": "#/definitions/Length"
             }
           ],
-          "description": "Side of the square that contains all land, centered on `[0, 0]`. The sea continues beyond it."
+          "description": "Side of the square that contains all land, centered on `[0, 0]`. The sea continues beyond it. Must be above 0m."
         }
       },
       "required": [
@@ -230,7 +260,12 @@
       "description": "Light and weather. A mission may replace single values.",
       "properties": {
         "cloud_base": {
-          "$ref": "#/definitions/Length"
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Must be above 0m."
         },
         "cloud_top": {
           "$ref": "#/definitions/Length"
@@ -239,6 +274,8 @@
           "default": 0.12,
           "description": "Share of the sky that is covered by clouds from 0 to 1.",
           "format": "double",
+          "maximum": 1.0,
+          "minimum": 0.0,
           "type": "number"
         },
         "haze": {
@@ -266,7 +303,7 @@
               "$ref": "#/definitions/Angle"
             }
           ],
-          "description": "Height of the sun above the horizon. Below the horizon only the dim light of the sky remains."
+          "description": "Height of the sun above the horizon. Below the horizon only the dim light of the sky remains. Must be between -90deg and 90deg."
         },
         "sun_heading": {
           "allOf": [
@@ -282,7 +319,7 @@
               "$ref": "#/definitions/Length"
             }
           ],
-          "description": "Distance at which haze hides everything, from 100 m to 100 km."
+          "description": "Distance at which haze hides everything, from 100 m to 100 km. Must be between 100m and 100km."
         }
       },
       "type": "object"
@@ -294,12 +331,17 @@
         "cloud_base": {
           "anyOf": [
             {
-              "$ref": "#/definitions/Length"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
             },
             {
               "$ref": "#/definitions/Remove"
             }
-          ]
+          ],
+          "description": "Must be above 0m."
         },
         "cloud_top": {
           "anyOf": [
@@ -315,6 +357,8 @@
           "anyOf": [
             {
               "format": "double",
+              "maximum": 1.0,
+              "minimum": 0.0,
               "type": "number"
             },
             {
@@ -377,7 +421,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Height of the sun above the horizon. Below the horizon only the dim light of the sky remains."
+          "description": "Height of the sun above the horizon. Below the horizon only the dim light of the sky remains. Must be between -90deg and 90deg."
         },
         "sun_heading": {
           "anyOf": [
@@ -407,7 +451,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Distance at which haze hides everything, from 100 m to 100 km."
+          "description": "Distance at which haze hides everything, from 100 m to 100 km. Must be between 100m and 100km."
         }
       },
       "type": "object"
@@ -421,10 +465,17 @@
         "density": {
           "description": "Trees per square kilometre, at most 3000.",
           "format": "double",
+          "maximum": 3000.0,
+          "minimum": 0.0,
           "type": "number"
         },
         "radius": {
-          "$ref": "#/definitions/Length"
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Must be above 0m."
         }
       },
       "required": [
@@ -451,6 +502,8 @@
           "anyOf": [
             {
               "format": "double",
+              "maximum": 3000.0,
+              "minimum": 0.0,
               "type": "number"
             },
             {
@@ -462,12 +515,17 @@
         "radius": {
           "anyOf": [
             {
-              "$ref": "#/definitions/Length"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
             },
             {
               "$ref": "#/definitions/Remove"
             }
-          ]
+          ],
+          "description": "Must be above 0m."
         }
       },
       "type": "object"
@@ -638,15 +696,27 @@
               "$ref": "#/definitions/Point"
             },
             "peak": {
-              "$ref": "#/definitions/Length"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Must be at least 0m."
             },
             "radius": {
-              "$ref": "#/definitions/Length"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Must be above 0m."
             },
             "roughness": {
               "default": 0.9,
               "description": "Irregularity of the coast from 0 to 1.",
               "format": "double",
+              "maximum": 1.0,
+              "minimum": 0.0,
               "type": "number"
             },
             "seed": {
@@ -690,7 +760,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Width of the rim inside the image that blends into the surroundings; a tenth of the shorter side by default."
+              "description": "Width of the rim inside the image that blends into the surroundings; a tenth of the shorter side by default. Must be above 0m."
             },
             "file": {
               "description": "Grayscale PNG with 8 or 16 bits next to the map file. Its upper edge is in the north.",
@@ -706,7 +776,7 @@
               "type": "array"
             },
             "size": {
-              "description": "Extent from west to east and from north to south.",
+              "description": "Extent from west to east and from north to south. Must be above 0m.",
               "items": {
                 "$ref": "#/definitions/Length"
               },
@@ -736,13 +806,23 @@
               "$ref": "#/definitions/Point"
             },
             "blend": {
-              "$ref": "#/definitions/Length"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Must be above 0m."
             },
             "height": {
               "$ref": "#/definitions/Length"
             },
             "radius": {
-              "$ref": "#/definitions/Length"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Must be above 0m."
             },
             "type": {
               "const": "plateau",
@@ -779,27 +859,39 @@
             "peak": {
               "anyOf": [
                 {
-                  "$ref": "#/definitions/Length"
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
                 },
                 {
                   "$ref": "#/definitions/Remove"
                 }
-              ]
+              ],
+              "description": "Must be at least 0m."
             },
             "radius": {
               "anyOf": [
                 {
-                  "$ref": "#/definitions/Length"
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
                 },
                 {
                   "$ref": "#/definitions/Remove"
                 }
-              ]
+              ],
+              "description": "Must be above 0m."
             },
             "roughness": {
               "anyOf": [
                 {
                   "format": "double",
+                  "maximum": 1.0,
+                  "minimum": 0.0,
                   "type": "number"
                 },
                 {
@@ -865,7 +957,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Width of the rim inside the image that blends into the surroundings; a tenth of the shorter side by default."
+              "description": "Width of the rim inside the image that blends into the surroundings; a tenth of the shorter side by default. Must be above 0m."
             },
             "file": {
               "anyOf": [
@@ -908,7 +1000,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Extent from west to east and from north to south."
+              "description": "Extent from west to east and from north to south. Must be above 0m."
             },
             "type": {
               "const": "heightmap",
@@ -934,12 +1026,17 @@
             "blend": {
               "anyOf": [
                 {
-                  "$ref": "#/definitions/Length"
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
                 },
                 {
                   "$ref": "#/definitions/Remove"
                 }
-              ]
+              ],
+              "description": "Must be above 0m."
             },
             "height": {
               "anyOf": [
@@ -954,12 +1051,17 @@
             "radius": {
               "anyOf": [
                 {
-                  "$ref": "#/definitions/Length"
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
                 },
                 {
                   "$ref": "#/definitions/Remove"
                 }
-              ]
+              ],
+              "description": "Must be above 0m."
             },
             "type": {
               "const": "plateau",
@@ -1199,7 +1301,7 @@
           "$ref": "#/definitions/Remove"
         }
       ],
-      "description": "Depth of the sea away from land."
+      "description": "Depth of the sea away from land. Must be above 0m."
     },
     "description": {
       "anyOf": [
@@ -1362,7 +1464,7 @@
           "$ref": "#/definitions/Remove"
         }
       ],
-      "description": "Side of the square that contains all land, centered on `[0, 0]`. The sea continues beyond it."
+      "description": "Side of the square that contains all land, centered on `[0, 0]`. The sea continues beyond it. Must be above 0m."
     }
   },
   "title": "map",

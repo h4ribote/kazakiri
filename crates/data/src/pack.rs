@@ -122,13 +122,6 @@ impl Sources {
         self.definitions.iter().filter(move |((k, _), d)| *k == kind && matches!(d, Definitions::Broken)).map(|((_, id), _)| id.0.as_str())
     }
 
-    /// Describes a mistake at an entry of a usable definition.
-    pub(crate) fn locate(&self, kind: &'static str, id: &Id, item: Item, message: String) -> Option<Problem> {
-        let Some(Definitions::Usable { file, content }) = self.definitions.get(&(kind, id.clone())) else { return None };
-        let origin = content.find(&item).origin.clone();
-        Some(place(kind, id, file, Finding { item, origin, message }))
-    }
-
     /// Pack whose file contains an entry of a definition.
     pub(crate) fn author(&self, kind: &'static str, id: &Id, item: &Item) -> Option<&str> {
         match self.definitions.get(&(kind, id.clone()))? {
@@ -154,7 +147,7 @@ pub(crate) trait Definition: DeserializeOwned + JsonSchema {
         vec![]
     }
 
-    /// Replaces what the content takes from definitions of the kinds that were loaded before. Returns the mistakes in it.
+    /// Replaces what the content takes from definitions of the kinds that were loaded before. Returns the mistakes in it and in entries that only make sense together.
     fn resolve(_content: &mut Node, _library: &Library) -> Vec<Finding> {
         vec![]
     }
@@ -162,6 +155,10 @@ pub(crate) trait Definition: DeserializeOwned + JsonSchema {
 
 impl Definition for Unit {
     const KIND: &'static str = "unit";
+
+    fn resolve(content: &mut Node, _library: &Library) -> Vec<Finding> {
+        crate::compare::check(content)
+    }
 }
 
 impl Definition for Model {
@@ -233,13 +230,21 @@ impl Library {
         }
     }
 
-    /// A mistake that was found later in a definition of this library as a whole.
-    pub fn problem(&self, kind: &'static str, id: &Id, message: impl Into<String>) -> Problem {
+    /// A mistake that was found later in a definition of this library, at one of its entries or, with an empty item, in the whole of it.
+    pub fn problem(&self, kind: &'static str, id: &Id, item: Item, message: impl Into<String>) -> Problem {
+        let message = message.into();
         let file = match self.sources.definitions.get(&(kind, id.clone())) {
+            Some(Definitions::Usable { content, file }) if !item.0.is_empty() => {
+                let node = content.find(&item);
+                // Of an inherited table, the part that the definition itself writes is the likely cause.
+                let own = node.table().and_then(|t| t.values().find(|n| n.origin.file.path == *file)).filter(|_| node.origin.file.path != *file);
+                return place(kind, id, file, Finding { origin: own.unwrap_or(node).origin.clone(), item, message });
+            }
             Some(Definitions::Usable { file, .. }) => file.clone(),
+            // Definitions that were not read from files have no place.
             _ => format!("{kind} \"{id}\"").into(),
         };
-        Problem { definition: Some((kind, id.clone())), ..Problem::file(file, message) }
+        Problem { definition: Some((kind, id.clone())), item, ..Problem::file(file, message) }
     }
 
     /// Loads every pack in a directory. Definitions with mistakes are missing in the library.
@@ -296,7 +301,13 @@ fn entries(folder: &Path) -> std::io::Result<Vec<(String, PathBuf)>> {
 }
 
 fn parse(pack: &str, path: &Path, log: &mut Log) -> Option<Node> {
-    let text = std::fs::read_to_string(path).map_err(|e| log.add(Problem::file(path, e.to_string()))).ok()?;
+    let bytes = std::fs::read(path).map_err(|e| log.add(Problem::file(path, e.to_string()))).ok()?;
+    let text = String::from_utf8(bytes).map_err(|e| {
+        let start = &e.as_bytes()[..e.utf8_error().valid_up_to()];
+        let line = 1 + start.iter().filter(|b| **b == b'\n').count();
+        log.add(Problem { line: Some(line), ..Problem::file(path, "the text has another encoding than UTF-8; save the file as UTF-8") });
+    });
+    let text = text.ok()?;
     let source = Arc::new(Source { path: path.to_path_buf(), pack: pack.to_string() });
     Node::parse(&source, &text).map_err(|problems| problems.into_iter().for_each(|p| log.add(p))).ok()
 }
@@ -418,6 +429,25 @@ fn almost_toml(name: &str) -> bool {
     name.contains(".toml") || name.rsplit_once('.').is_some_and(|(_, end)| strsim::damerau_levenshtein(end, "toml") <= 1)
 }
 
+/// Content of a file that is not known to be a definition.
+fn try_parse(path: &Path) -> Option<Node> {
+    parse("", path, &mut Log::default())
+}
+
+/// Whether a text file contains a definition, which only lacks the right ending.
+fn is_definition(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e == "txt") && try_parse(path).is_some_and(|n| n.table().is_some_and(|t| !t.is_empty()))
+}
+
+/// Folder for the kind of definition that knows the most entries of a file, if there is only one such kind.
+fn likely_folder(path: &Path) -> Option<&'static str> {
+    let content = try_parse(path)?;
+    let known = [Shape::new::<Unit>(), Shape::new::<Model>(), Shape::new::<Map>(), Shape::new::<Mission>()].map(|s| s.familiar(&content));
+    let most = known.into_iter().max().filter(|m| *m > 0)?;
+    let mut best = FOLDERS.into_iter().zip(known).filter(|(_, n)| *n == most);
+    best.next().filter(|_| best.next().is_none()).map(|(folder, _)| folder)
+}
+
 struct Loader<'a> {
     root: &'a Path,
     /// Names and folders in the order of loading.
@@ -427,11 +457,19 @@ struct Loader<'a> {
 }
 
 impl Loader<'_> {
-    /// Finds misspelled folders for definitions. Other folders are left to the author.
+    /// Finds misspelled folders for definitions, and definitions outside of these folders. Other folders and files are left to the author.
     fn check_folders(&mut self, folder: &Path) {
         for (name, path) in entries(folder).unwrap_or_default() {
-            if path.is_dir() && !FOLDERS.contains(&name.as_str()) && !similar(&name, FOLDERS).is_empty() {
-                self.log.add(Problem::file(path, format!("unknown folder; {}", hint(&name, FOLDERS))));
+            if path.is_dir() {
+                if !FOLDERS.contains(&name.as_str()) && !similar(&name, FOLDERS).is_empty() {
+                    self.log.add(Problem::file(path, format!("unknown folder; {}", hint(&name, FOLDERS))));
+                }
+            } else if name != "pack.toml" && (almost_toml(&name) || is_definition(&path)) {
+                let advice = match likely_folder(&path) {
+                    Some(folder) => format!("move it to the folder \"{folder}\""),
+                    None => format!("definitions belong into one of the folders {}", FOLDERS.join(", ")),
+                };
+                self.log.add(Problem::file(path, format!("a definition directly in the folder of the pack is not loaded; {advice}")));
             }
         }
     }
@@ -466,7 +504,7 @@ impl Loader<'_> {
             } else if let Some(name) = name.strip_suffix(".toml") {
                 (name.to_string(), path)
             } else {
-                if almost_toml(&name) {
+                if almost_toml(&name) || is_definition(&path) {
                     self.log.add(Problem::file(path, "unknown file; the names of definitions end in \".toml\""));
                 }
                 continue;

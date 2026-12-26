@@ -86,6 +86,7 @@ pub struct StartPoint {
     pub heading: Angle,
     /// Height above the sea of aircraft.
     #[serde(default)]
+    #[schemars(extend("least" = "0m"))]
     pub altitude: Length,
     #[serde(default)]
     pub speed: Speed,
@@ -113,9 +114,11 @@ pub struct Route {
     /// Starts again at the first point after the last one.
     #[serde(default)]
     pub repeat: bool,
+    #[schemars(extend("above" = "0m/s"))]
     pub speed: Speed,
     /// Height above the sea for aircraft.
     #[serde(default)]
+    #[schemars(extend("above" = "0m"))]
     pub altitude: Option<Length>,
 }
 
@@ -124,9 +127,11 @@ pub struct Route {
 pub struct Zone {
     #[schemars(with = "Place")]
     pub at: Point,
+    #[schemars(extend("above" = "0m"))]
     pub radius: Length,
     /// Lowest and highest altitude above the sea.
     #[serde(default)]
+    #[schemars(extend("rising" = "strictly"))]
     pub altitude: Option<[Length; 2]>,
 }
 

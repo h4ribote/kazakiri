@@ -5,11 +5,46 @@ use crate::flight::facing;
 use crate::logic::Program;
 use anyhow::{Context, Result, bail, ensure};
 use glam::{DQuat, DVec3};
+use kazakiri_data::problem::{Item, Step};
 use kazakiri_data::unit::component::Turret;
 use kazakiri_data::unit::{Component, Motion};
 use kazakiri_data::{Id, Library, Model};
 use std::collections::BTreeMap;
+use std::fmt;
 use std::sync::Arc;
+
+/// Mistakes in the definition of a unit with the entries that contain them.
+#[derive(Debug, Default)]
+pub struct Mistakes(pub Vec<(Item, String)>);
+
+impl Mistakes {
+    /// A mistake at an entry, given by the names on the way to it.
+    pub fn one(path: &[&str], message: impl Into<String>) -> Mistakes {
+        let mut mistakes = Mistakes::default();
+        mistakes.add(path, message);
+        mistakes
+    }
+
+    pub fn add(&mut self, path: &[&str], message: impl Into<String>) {
+        self.0.push((path.iter().fold(Item::default(), |item, key| item.key(key)), message.into()));
+    }
+}
+
+/// One line for every mistake.
+impl fmt::Display for Mistakes {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        for (i, (item, message)) in self.0.iter().enumerate() {
+            let keys = item.0.iter().map(|s| match s {
+                Step::Key(key) => key.clone(),
+                Step::Index(index) => index.to_string(),
+            });
+            write!(f, "{}{}: {message}", if i > 0 { "\n" } else { "" }, keys.collect::<Vec<_>>().join("."))?;
+        }
+        Ok(())
+    }
+}
+
+impl std::error::Error for Mistakes {}
 
 pub struct Kind {
     pub id: Id,
@@ -102,12 +137,13 @@ impl Equipment {
 }
 
 impl Kind {
-    fn new(id: &Id, library: &Library) -> Result<Kind> {
+    fn new(id: &Id, library: &Library) -> Result<Kind, Mistakes> {
         let def = library.units[id].value.clone();
-        let model = match &def.model {
-            Some(name) => Some(library.models.get(name).with_context(|| format!("model: \"{name}\" does not exist"))?.value.clone()),
-            None => None,
-        };
+        let mut mistakes = Mistakes::default();
+        let model = def.model.as_ref().and_then(|name| library.models.get(name)).map(|m| m.value.clone());
+        if let (Some(name), None) = (&def.model, &model) {
+            mistakes.add(&["model"], format!("\"{name}\" does not exist"));
+        }
         let center = match &def.motion {
             Motion::Aircraft(m) => m.center,
             Motion::Ship(m) => m.center,
@@ -115,7 +151,7 @@ impl Kind {
             Motion::Cloud(_) | Motion::Fixed(_) => DVec3::ZERO,
         };
         let aircraft = match &def.motion {
-            Motion::Aircraft(m) => Some(Aircraft::solve((**m).clone()).context("motion")?),
+            Motion::Aircraft(m) => Aircraft::solve((**m).clone()).map_err(|e| mistakes.0.extend(e.0)).ok(),
             _ => None,
         };
         let place = |mount: &str| -> Result<Place> {
@@ -133,17 +169,36 @@ impl Kind {
                     Component::Launcher(l) => l.mounts.iter().map(|m| m.as_str()).collect(),
                     other => other.mount().into_iter().collect(),
                 };
-                let mut mounts = names.iter().map(|m| place(m)).collect::<Result<Vec<_>>>().with_context(|| format!("components.{name}"))?;
+                let mut mounts = names.iter().map(|m| place(m)).collect::<Result<Vec<_>>>().unwrap_or_else(|e| {
+                    // The mounts of a missing model are unknown.
+                    if model.is_some() || def.model.is_none() {
+                        mistakes.add(&["components", name], e.to_string());
+                    }
+                    vec![]
+                });
                 if mounts.is_empty() {
                     mounts.push(Place { at: DVec3::ZERO, direction: DVec3::NEG_Z });
                 }
-                Ok(Equipment { name: name.clone(), spec: spec.clone(), mounts })
+                Equipment { name: name.clone(), spec: spec.clone(), mounts }
             })
-            .collect::<Result<Vec<_>>>()?;
+            .collect::<Vec<_>>();
         for (name, spec) in &def.components {
-            check_component(spec, &def, library).with_context(|| format!("components.{name}"))?;
+            if let Component::Launcher(l) = spec
+                && !library.units.contains_key(&l.unit)
+            {
+                mistakes.add(&["components", name, "unit"], format!("\"{}\" does not exist", l.unit));
+            }
+            if let Err(e) = check_component(spec, &def) {
+                mistakes.add(&["components", name], e.to_string());
+            }
         }
-        let program = Program::compile(&def).context("logic")?;
+        let program = Program::compile(&def).unwrap_or_else(|e| {
+            mistakes.0.extend(e.0);
+            Program::default()
+        });
+        if !mistakes.0.is_empty() {
+            return Err(mistakes);
+        }
         Ok(Kind { id: id.clone(), hull: Hull::new(&def), def, model, center, aircraft, equipment, program })
     }
 
@@ -152,8 +207,8 @@ impl Kind {
     }
 }
 
-/// Checks what a component refers to outside of itself, and its limits.
-fn check_component(spec: &Component, def: &kazakiri_data::Unit, library: &Library) -> Result<()> {
+/// Checks which other components a component refers to, and its limits.
+fn check_component(spec: &Component, def: &kazakiri_data::Unit) -> Result<()> {
     let named = |list: &str, name: &String, fits: fn(&Component) -> bool| {
         if def.components.get(name).is_some_and(fits) {
             return Ok(());
@@ -168,7 +223,6 @@ fn check_component(spec: &Component, def: &kazakiri_data::Unit, library: &Librar
     };
     match spec {
         Component::Launcher(l) => {
-            ensure!(library.units.contains_key(&l.unit), "unit: \"{}\" does not exist", l.unit);
             ensure!(l.range[0] <= l.range[1], "range: the shortest distance is above the longest");
             l.turret.iter().try_for_each(turns)
         }
@@ -197,13 +251,13 @@ impl Kinds {
     /// Prepares all units, or fails with the mistakes of all that cannot be prepared.
     pub fn new(library: &Library) -> Result<Kinds> {
         let (kinds, failed) = Kinds::prepare(library);
-        let mistakes: Vec<String> = failed.iter().map(|(id, e)| format!("unit \"{id}\": {e:#}")).collect();
+        let mistakes: Vec<String> = failed.iter().map(|(id, e)| format!("unit \"{id}\": {e}")).collect();
         anyhow::ensure!(mistakes.is_empty(), mistakes.join("\n"));
         Ok(kinds)
     }
 
     /// Prepares every unit that can be prepared, and tells why the others cannot.
-    pub fn prepare(library: &Library) -> (Kinds, Vec<(Id, anyhow::Error)>) {
+    pub fn prepare(library: &Library) -> (Kinds, Vec<(Id, Mistakes)>) {
         let (mut kinds, mut failed) = (BTreeMap::new(), vec![]);
         for id in library.units.keys() {
             match Kind::new(id, library) {

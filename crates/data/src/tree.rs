@@ -84,6 +84,34 @@ impl Reader {
     }
 }
 
+/// Name of the table that a heading opens, step by step.
+fn heading(line: &str) -> Vec<String> {
+    let mut path = vec![];
+    // A heading alone is a file with nothing but empty tables inside of each other.
+    let mut table = DeTable::parse_recoverable(line).0.into_inner();
+    while let Some((name, value)) = table.into_iter().next() {
+        path.push(name.into_inner().into_owned());
+        let DeValue::Table(inner) = value.into_inner() else { break };
+        table = inner;
+    }
+    path
+}
+
+/// Headings of tables with their lines, counted from 0.
+fn headings(text: &str) -> impl DoubleEndedIterator<Item = (usize, &str)> {
+    text.lines().enumerate().filter(|(_, l)| l.starts_with('[')).collect::<Vec<_>>().into_iter()
+}
+
+/// Where an entry begins that was read first.
+fn first(table: &DeTable, path: &[String]) -> Option<usize> {
+    let (key, value) = table.get_key_value(path.first()?.as_str())?;
+    match (&path[1..], value.get_ref()) {
+        ([], _) => Some(key.span().start),
+        (rest, DeValue::Table(inner)) => first(inner, rest),
+        _ => None,
+    }
+}
+
 impl Node {
     /// Reads the text of a file, or finds all of its syntax errors.
     pub fn parse(file: &Arc<Source>, text: &str) -> Result<Node, Vec<Problem>> {
@@ -91,8 +119,38 @@ impl Node {
         let mut reader = Reader { file: file.clone(), lines, problems: vec![] };
         let (table, errors) = DeTable::parse_recoverable(text);
         if !errors.is_empty() {
-            let problem = |e: &toml::de::Error| Problem { line: e.span().map(|s| reader.line(s.start)), ..Problem::file(&file.path, e.message()) };
-            return Err(errors.iter().map(problem).collect());
+            let mut problems: Vec<Problem> = vec![];
+            // Heading of a table that is written twice, whose entries are all duplicates as well.
+            let mut repeated = None;
+            for e in &errors {
+                let Some(span) = e.span() else {
+                    problems.push(Problem::file(&file.path, e.message()));
+                    continue;
+                };
+                let line = reader.line(span.start);
+                let mut message = e.message().to_string();
+                if message == "duplicate key" {
+                    let above = headings(text).rev().find(|(i, _)| *i < line);
+                    let start = above.map(|(i, _)| i + 1);
+                    if repeated.is_some() && repeated == start {
+                        continue;
+                    }
+                    let mut path = above.map_or(vec![], |(_, l)| heading(l));
+                    let before = if start == Some(line) {
+                        repeated = start;
+                        headings(text).find(|(_, l)| heading(l) == path).map(|(i, _)| i + 1)
+                    } else {
+                        path.push(text[span].trim_matches(['"', '\'']).to_string());
+                        first(table.get_ref(), &path).map(|offset| reader.line(offset))
+                    };
+                    message = format!("\"{}\" is written twice", path.join("."));
+                    if let Some(before) = before.filter(|b| *b < line) {
+                        message += &format!("; the first one is in line {before}");
+                    }
+                }
+                problems.push(Problem { line: Some(line), ..Problem::file(&file.path, message) });
+            }
+            return Err(problems);
         }
         let data = reader.table(table.into_inner(), &Item::default());
         if reader.problems.is_empty() { Ok(Node { data, origin: Origin { file: file.clone(), line: 1 } }) } else { Err(reader.problems) }
@@ -184,5 +242,14 @@ mod tests {
         let problems = parse("a = \nb = 2\nb = 3\nc = 99999999999999999999\n").unwrap_err();
         assert_eq!(problems.iter().map(|p| p.line).collect::<Vec<_>>(), [Some(1), Some(3)]);
         assert!(parse("c = 99999999999999999999").unwrap_err()[0].to_string().starts_with("x.toml:1: c: the number"));
+    }
+
+    #[test]
+    fn duplicates_are_reported_once_with_their_name_and_first_line() {
+        let messages = |text: &str| parse(text).unwrap_err().iter().map(Problem::to_string).collect::<Vec<_>>();
+        let table = "[zones.high]\nat = 1\nradius = 2\n\n[zones.high]\nat = 1\nradius = 2\n[b]\nc = 1\nc = 2\n";
+        assert_eq!(messages(table), ["x.toml:5: \"zones.high\" is written twice; the first one is in line 1", "x.toml:10: \"b.c\" is written twice; the first one is in line 9"]);
+        assert_eq!(messages("a = 1\n\"a\" = 2\n"), ["x.toml:2: \"a\" is written twice; the first one is in line 1"]);
+        assert_eq!(messages("[t]\nx = { d = 1, d = 2 }\n").len(), 1);
     }
 }

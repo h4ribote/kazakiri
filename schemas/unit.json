@@ -3,8 +3,8 @@
   "additionalProperties": false,
   "definitions": {
     "Acceleration": {
-      "description": "A number with one of the units m/s2, g, in quotes",
-      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m/s2|g)\\s*$",
+      "description": "A number of 0 or more with one of the units m/s2, g, in quotes",
+      "pattern": "^\\s*\\+?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m/s2|g)\\s*$",
       "type": "string"
     },
     "Angle": {
@@ -13,13 +13,13 @@
       "type": "string"
     },
     "AngularRate": {
-      "description": "A number with one of the units deg/s, rad/s, in quotes",
-      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(deg/s|rad/s)\\s*$",
+      "description": "A number of 0 or more with one of the units deg/s, rad/s, in quotes",
+      "pattern": "^\\s*\\+?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(deg/s|rad/s)\\s*$",
       "type": "string"
     },
     "Area": {
-      "description": "A number with one of the units m2, ft2, in quotes",
-      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m2|ft2)\\s*$",
+      "description": "A number of 0 or more with one of the units m2, ft2, in quotes",
+      "pattern": "^\\s*\\+?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m2|ft2)\\s*$",
       "type": "string"
     },
     "Block": {
@@ -238,7 +238,12 @@
               "type": "string"
             },
             "time": {
-              "$ref": "#/definitions/Duration"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                }
+              ],
+              "description": "Must be above 0s."
             }
           },
           "required": [
@@ -279,7 +284,12 @@
               "type": "string"
             },
             "height": {
-              "$ref": "#/definitions/Length"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Must be at least 0m."
             },
             "input": {
               "type": "string"
@@ -301,7 +311,12 @@
               "type": "string"
             },
             "height": {
-              "$ref": "#/definitions/Length"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Must be at least 0m."
             },
             "input": {
               "type": "string"
@@ -595,12 +610,17 @@
             "time": {
               "anyOf": [
                 {
-                  "$ref": "#/definitions/Duration"
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    }
+                  ]
                 },
                 {
                   "$ref": "#/definitions/Remove"
                 }
-              ]
+              ],
+              "description": "Must be above 0s."
             }
           },
           "type": "object"
@@ -647,12 +667,17 @@
             "height": {
               "anyOf": [
                 {
-                  "$ref": "#/definitions/Length"
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
                 },
                 {
                   "$ref": "#/definitions/Remove"
                 }
-              ]
+              ],
+              "description": "Must be at least 0m."
             },
             "input": {
               "anyOf": [
@@ -678,12 +703,17 @@
             "height": {
               "anyOf": [
                 {
-                  "$ref": "#/definitions/Length"
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
                 },
                 {
                   "$ref": "#/definitions/Remove"
                 }
-              ]
+              ],
+              "description": "Must be at least 0m."
             },
             "input": {
               "anyOf": [
@@ -738,6 +768,7 @@
         "health": {
           "default": 1.0,
           "description": "Damage that destroys the unit.",
+          "exclusiveMinimum": 0,
           "format": "double",
           "type": "number"
         },
@@ -786,7 +817,7 @@
               "type": "null"
             }
           ],
-          "description": "Width of the body that shots and explosions meet. Aircraft and ships take it from the dimensions of their motion."
+          "description": "Width of the body that shots and explosions meet. Aircraft and ships take it from the dimensions of their motion. Must be above 0m."
         }
       },
       "required": [
@@ -809,7 +840,7 @@
                   "$ref": "#/definitions/Angle"
                 }
               ],
-              "description": "Half of the width of the covered sector around the direction of the mount. An antenna that covers all directions rotates once per `period`."
+              "description": "Half of the width of the covered sector around the direction of the mount. An antenna that covers all directions rotates once per `period`. Must be above 0deg and at most 180deg."
             },
             "band": {
               "description": "Name of the frequency band. Jammers and warning receivers work against radars of the same band.",
@@ -821,7 +852,7 @@
                   "$ref": "#/definitions/Angle"
                 }
               ],
-              "description": "Width of the beam. Noise from inside the beam hides targets, and a narrow beam measures directions more precisely."
+              "description": "Width of the beam. Noise from inside the beam hides targets, and a narrow beam measures directions more precisely. Must be above 0deg and at most 180deg."
             },
             "detects": {
               "description": "Classes of targets that the radar looks for; empty means all. Decoys are always seen, because their echo looks like a target.",
@@ -831,7 +862,7 @@
               "type": "array"
             },
             "elevation": {
-              "description": "Lowest and highest covered elevation relative to the direction of the mount.",
+              "description": "Lowest and highest covered elevation relative to the direction of the mount. Must be between -90deg and 90deg. The second value must be above the first.",
               "items": {
                 "$ref": "#/definitions/Angle"
               },
@@ -848,7 +879,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Echoes with a smaller radial speed over the ground are suppressed like clutter, the more the slower they are. This removes most of the echo of a cloud, but also hides a target that flies across the line of sight."
+              "description": "Echoes with a smaller radial speed over the ground are suppressed like clutter, the more the slower they are. This removes most of the echo of a cloud, but also hides a target that flies across the line of sight.\n\n0 suppresses nothing, like leaving the entry out."
             },
             "mount": {
               "default": null,
@@ -875,7 +906,7 @@
                   "$ref": "#/definitions/Length"
                 }
               ],
-              "description": "Distance at which a target of 1 m2 is just detected."
+              "description": "Distance at which a target of 1 m2 is just detected. Must be above 0m."
             },
             "role": {
               "allOf": [
@@ -915,7 +946,7 @@
                   "$ref": "#/definitions/Angle"
                 }
               ],
-              "description": "Half of the width of the covered sector around the direction of the mount."
+              "description": "Half of the width of the covered sector around the direction of the mount. Must be above 0deg and at most 180deg."
             },
             "band": {
               "description": "Name of the frequency band of the jammed radars.",
@@ -938,7 +969,7 @@
                   "$ref": "#/definitions/Length"
                 }
               ],
-              "description": "Distance at which the noise equals the internal noise of a radar that looks at the jammer."
+              "description": "Distance at which the noise equals the internal noise of a radar that looks at the jammer. Must be above 0m."
             },
             "type": {
               "const": "jammer",
@@ -973,6 +1004,7 @@
             "reach": {
               "default": 3.0,
               "description": "Distance at which a radar is heard, as a multiple of its range against 1 m2.",
+              "exclusiveMinimum": 0,
               "format": "double",
               "type": "number"
             },
@@ -1016,7 +1048,7 @@
                   "$ref": "#/definitions/Length"
                 }
               ],
-              "description": "Longest distance to another member; the shorter one of both members counts."
+              "description": "Longest distance to another member; the shorter one of both members counts. Must be above 0m."
             },
             "type": {
               "const": "datalink",
@@ -1043,6 +1075,7 @@
             },
             "count": {
               "format": "uint32",
+              "maximum": 5000,
               "minimum": 0,
               "type": "integer"
             },
@@ -1068,7 +1101,7 @@
               "type": "boolean"
             },
             "range": {
-              "description": "Shortest and longest distance to the target.",
+              "description": "Shortest and longest distance to the target. Must be at least 0m. The second value must be above the first.",
               "items": {
                 "$ref": "#/definitions/Length"
               },
@@ -1125,11 +1158,12 @@
                   "$ref": "#/definitions/Duration"
                 }
               ],
-              "description": "Length of one burst. Bursts follow each other while the target stays in reach."
+              "description": "Length of one burst. Bursts follow each other while the target stays in reach. Must be above 0s."
             },
             "damage": {
               "description": "Damage of one round.",
               "format": "double",
+              "minimum": 0.0,
               "type": "number"
             },
             "mount": {
@@ -1140,10 +1174,16 @@
               ]
             },
             "range": {
-              "$ref": "#/definitions/Length"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Must be above 0m."
             },
             "rate": {
               "description": "Rounds per second.",
+              "exclusiveMinimum": 0,
               "format": "double",
               "type": "number"
             },
@@ -1158,7 +1198,7 @@
                   "$ref": "#/definitions/Angle"
                 }
               ],
-              "description": "Standard deviation of the shots around the target."
+              "description": "Standard deviation of the shots around the target. Must be above 0deg."
             },
             "turret": {
               "$ref": "#/definitions/Turret"
@@ -1186,7 +1226,7 @@
               "default": 1,
               "description": "Targets that launchers engage at the same time. Every gun takes one more target on its own.",
               "format": "uint32",
-              "minimum": 0,
+              "minimum": 1,
               "type": "integer"
             },
             "director_turret": {
@@ -1231,7 +1271,7 @@
               "default": 1,
               "description": "Launches at one target before the result is known.",
               "format": "uint32",
-              "minimum": 0,
+              "minimum": 1,
               "type": "integer"
             },
             "type": {
@@ -1276,6 +1316,7 @@
             "damage": {
               "description": "Damage at the center of the explosion, which fades evenly toward `radius`.",
               "format": "double",
+              "minimum": 0.0,
               "type": "number"
             },
             "fuse": {
@@ -1284,7 +1325,7 @@
                   "$ref": "#/definitions/Length"
                 }
               ],
-              "description": "Distance to a hostile unit at which the warhead goes off."
+              "description": "Distance to a hostile unit at which the warhead goes off. Must be at least 0m."
             },
             "radius": {
               "allOf": [
@@ -1292,7 +1333,7 @@
                   "$ref": "#/definitions/Length"
                 }
               ],
-              "description": "Distance at which the damage has faded away."
+              "description": "Distance at which the damage has faded away. Must be above 0m."
             },
             "type": {
               "const": "warhead",
@@ -1328,7 +1369,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Half of the width of the covered sector around the direction of the mount. An antenna that covers all directions rotates once per `period`."
+              "description": "Half of the width of the covered sector around the direction of the mount. An antenna that covers all directions rotates once per `period`. Must be above 0deg and at most 180deg."
             },
             "band": {
               "anyOf": [
@@ -1354,7 +1395,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Width of the beam. Noise from inside the beam hides targets, and a narrow beam measures directions more precisely."
+              "description": "Width of the beam. Noise from inside the beam hides targets, and a narrow beam measures directions more precisely. Must be above 0deg and at most 180deg."
             },
             "detects": {
               "anyOf": [
@@ -1384,7 +1425,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Lowest and highest covered elevation relative to the direction of the mount."
+              "description": "Lowest and highest covered elevation relative to the direction of the mount. Must be between -90deg and 90deg. The second value must be above the first."
             },
             "minimum_speed": {
               "anyOf": [
@@ -1402,7 +1443,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Echoes with a smaller radial speed over the ground are suppressed like clutter, the more the slower they are. This removes most of the echo of a cloud, but also hides a target that flies across the line of sight."
+              "description": "Echoes with a smaller radial speed over the ground are suppressed like clutter, the more the slower they are. This removes most of the echo of a cloud, but also hides a target that flies across the line of sight.\n\n0 suppresses nothing, like leaving the entry out."
             },
             "mount": {
               "anyOf": [
@@ -1457,7 +1498,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Distance at which a target of 1 m2 is just detected."
+              "description": "Distance at which a target of 1 m2 is just detected. Must be above 0m."
             },
             "role": {
               "anyOf": [
@@ -1513,7 +1554,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Half of the width of the covered sector around the direction of the mount."
+              "description": "Half of the width of the covered sector around the direction of the mount. Must be above 0deg and at most 180deg."
             },
             "band": {
               "anyOf": [
@@ -1564,7 +1605,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Distance at which the noise equals the internal noise of a radar that looks at the jammer."
+              "description": "Distance at which the noise equals the internal noise of a radar that looks at the jammer. Must be above 0m."
             },
             "type": {
               "const": "jammer",
@@ -1608,6 +1649,7 @@
             "reach": {
               "anyOf": [
                 {
+                  "exclusiveMinimum": 0,
                   "format": "double",
                   "type": "number"
                 },
@@ -1682,7 +1724,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Longest distance to another member; the shorter one of both members counts."
+              "description": "Longest distance to another member; the shorter one of both members counts. Must be above 0m."
             },
             "type": {
               "const": "datalink",
@@ -1713,6 +1755,7 @@
               "anyOf": [
                 {
                   "format": "uint32",
+                  "maximum": 5000,
                   "minimum": 0,
                   "type": "integer"
                 },
@@ -1777,7 +1820,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Shortest and longest distance to the target."
+              "description": "Shortest and longest distance to the target. Must be at least 0m. The second value must be above the first."
             },
             "shown": {
               "anyOf": [
@@ -1858,12 +1901,13 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Length of one burst. Bursts follow each other while the target stays in reach."
+              "description": "Length of one burst. Bursts follow each other while the target stays in reach. Must be above 0s."
             },
             "damage": {
               "anyOf": [
                 {
                   "format": "double",
+                  "minimum": 0.0,
                   "type": "number"
                 },
                 {
@@ -1889,16 +1933,22 @@
             "range": {
               "anyOf": [
                 {
-                  "$ref": "#/definitions/Length"
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
                 },
                 {
                   "$ref": "#/definitions/Remove"
                 }
-              ]
+              ],
+              "description": "Must be above 0m."
             },
             "rate": {
               "anyOf": [
                 {
+                  "exclusiveMinimum": 0,
                   "format": "double",
                   "type": "number"
                 },
@@ -1933,7 +1983,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Standard deviation of the shots around the target."
+              "description": "Standard deviation of the shots around the target. Must be above 0deg."
             },
             "turret": {
               "anyOf": [
@@ -1960,7 +2010,7 @@
               "anyOf": [
                 {
                   "format": "uint32",
-                  "minimum": 0,
+                  "minimum": 1,
                   "type": "integer"
                 },
                 {
@@ -2047,7 +2097,7 @@
               "anyOf": [
                 {
                   "format": "uint32",
-                  "minimum": 0,
+                  "minimum": 1,
                   "type": "integer"
                 },
                 {
@@ -2115,6 +2165,7 @@
               "anyOf": [
                 {
                   "format": "double",
+                  "minimum": 0.0,
                   "type": "number"
                 },
                 {
@@ -2136,7 +2187,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Distance to a hostile unit at which the warhead goes off."
+              "description": "Distance to a hostile unit at which the warhead goes off. Must be at least 0m."
             },
             "radius": {
               "anyOf": [
@@ -2151,7 +2202,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Distance at which the damage has faded away."
+              "description": "Distance at which the damage has faded away. Must be above 0m."
             },
             "type": {
               "const": "warhead",
@@ -2163,8 +2214,8 @@
       ]
     },
     "Duration": {
-      "description": "A number with one of the units s, min, in quotes",
-      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(s|min)\\s*$",
+      "description": "A number of 0 or more with one of the units s, min, in quotes",
+      "pattern": "^\\s*\\+?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(s|min)\\s*$",
       "type": "string"
     },
     "Engine": {
@@ -2176,13 +2227,18 @@
               "$ref": "#/definitions/Force"
             }
           ],
-          "description": "Static thrust at sea level."
+          "description": "Static thrust at sea level. Must be above 0N."
         },
         "dry_flow": {
           "$ref": "#/definitions/MassFlow"
         },
         "reheat": {
-          "$ref": "#/definitions/Force"
+          "allOf": [
+            {
+              "$ref": "#/definitions/Force"
+            }
+          ],
+          "description": "Must be above 0N."
         },
         "reheat_flow": {
           "$ref": "#/definitions/MassFlow"
@@ -2193,7 +2249,7 @@
               "$ref": "#/definitions/Duration"
             }
           ],
-          "description": "Time to follow a change of the lever."
+          "description": "Time to follow a change of the lever. Must be above 0s."
         }
       },
       "required": [
@@ -2221,7 +2277,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Static thrust at sea level."
+          "description": "Static thrust at sea level. Must be above 0N."
         },
         "dry_flow": {
           "anyOf": [
@@ -2236,12 +2292,17 @@
         "reheat": {
           "anyOf": [
             {
-              "$ref": "#/definitions/Force"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Force"
+                }
+              ]
             },
             {
               "$ref": "#/definitions/Remove"
             }
-          ]
+          ],
+          "description": "Must be above 0N."
         },
         "reheat_flow": {
           "anyOf": [
@@ -2266,19 +2327,19 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Time to follow a change of the lever."
+          "description": "Time to follow a change of the lever. Must be above 0s."
         }
       },
       "type": "object"
     },
     "FlightSpeed": {
-      "description": "A number with one of the units m/s, km/h, kt, mach, in quotes",
-      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m/s|km/h|kt|mach)\\s*$",
+      "description": "A number of 0 or more with one of the units m/s, km/h, kt, mach, in quotes",
+      "pattern": "^\\s*\\+?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m/s|km/h|kt|mach)\\s*$",
       "type": "string"
     },
     "Force": {
-      "description": "A number with one of the units N, kN, lbf, in quotes",
-      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(N|kN|lbf)\\s*$",
+      "description": "A number of 0 or more with one of the units N, kN, lbf, in quotes",
+      "pattern": "^\\s*\\+?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(N|kN|lbf)\\s*$",
       "type": "string"
     },
     "Id": {
@@ -2293,6 +2354,7 @@
           "description": "Proportional navigation with its gain, which meets a moving target ahead of it. A target that is already behind gives no turn.",
           "properties": {
             "pro_nav": {
+              "exclusiveMinimum": 0,
               "format": "double",
               "type": "number"
             }
@@ -2307,6 +2369,7 @@
           "description": "Turns the flight path to the target itself, at this many radians per second for each radian of deviation. After passing the target it turns back.",
           "properties": {
             "pursuit": {
+              "exclusiveMinimum": 0,
               "format": "double",
               "type": "number"
             }
@@ -2327,6 +2390,7 @@
             "pro_nav": {
               "anyOf": [
                 {
+                  "exclusiveMinimum": 0,
                   "format": "double",
                   "type": "number"
                 },
@@ -2345,6 +2409,7 @@
             "pursuit": {
               "anyOf": [
                 {
+                  "exclusiveMinimum": 0,
                   "format": "double",
                   "type": "number"
                 },
@@ -2391,13 +2456,13 @@
       "type": "string"
     },
     "Mass": {
-      "description": "A number with one of the units kg, t, lb, in quotes",
-      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(kg|t|lb)\\s*$",
+      "description": "A number of 0 or more with one of the units kg, t, lb, in quotes",
+      "pattern": "^\\s*\\+?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(kg|t|lb)\\s*$",
       "type": "string"
     },
     "MassFlow": {
-      "description": "A number with one of the units kg/s, in quotes",
-      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(kg/s)\\s*$",
+      "description": "A number of 0 or more with one of the units kg/s, in quotes",
+      "pattern": "^\\s*\\+?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(kg/s)\\s*$",
       "type": "string"
     },
     "MassLimits": {
@@ -2409,10 +2474,15 @@
               "$ref": "#/definitions/Mass"
             }
           ],
-          "description": "Ready to fly with stores but without fuel."
+          "description": "Ready to fly with stores but without fuel. Must be above 0kg."
         },
         "fuel": {
-          "$ref": "#/definitions/Mass"
+          "allOf": [
+            {
+              "$ref": "#/definitions/Mass"
+            }
+          ],
+          "description": "Must be above 0kg."
         }
       },
       "required": [
@@ -2437,17 +2507,22 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Ready to fly with stores but without fuel."
+          "description": "Ready to fly with stores but without fuel. Must be above 0kg."
         },
         "fuel": {
           "anyOf": [
             {
-              "$ref": "#/definitions/Mass"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Mass"
+                }
+              ]
             },
             {
               "$ref": "#/definitions/Remove"
             }
-          ]
+          ],
+          "description": "Must be above 0kg."
         }
       },
       "type": "object"
@@ -2482,16 +2557,23 @@
                 "minItems": 3,
                 "type": "array"
               },
+              "minItems": 1,
               "type": "array"
             },
             "legs": {
               "items": {
                 "$ref": "#/definitions/Leg"
               },
+              "minItems": 3,
               "type": "array"
             },
             "length": {
-              "$ref": "#/definitions/Length"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Must be between 5m and 100m."
             },
             "mass": {
               "$ref": "#/definitions/MassLimits"
@@ -2528,7 +2610,12 @@
           "description": "Ship whose model floats with the waterline at y = 0.",
           "properties": {
             "beam": {
-              "$ref": "#/definitions/Length"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Must be above 0m."
             },
             "center": {
               "description": "Middle of the hull, about which the ship turns and at which weapons aim.",
@@ -2541,13 +2628,28 @@
               "type": "array"
             },
             "draft": {
-              "$ref": "#/definitions/Length"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Must be above 0m."
             },
             "length": {
-              "$ref": "#/definitions/Length"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Must be above 0m."
             },
             "max_speed": {
-              "$ref": "#/definitions/Speed"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Speed"
+                }
+              ],
+              "description": "Must be above 0m/s."
             },
             "response": {
               "allOf": [
@@ -2555,7 +2657,7 @@
                   "$ref": "#/definitions/Duration"
                 }
               ],
-              "description": "Time to reach nine tenths of the ordered speed from rest."
+              "description": "Time to reach nine tenths of the ordered speed from rest. Must be above 0s."
             },
             "sinks_in": {
               "allOf": [
@@ -2563,7 +2665,7 @@
                   "$ref": "#/definitions/Duration"
                 }
               ],
-              "description": "Time from destruction until the ship has disappeared."
+              "description": "Time from destruction until the ship has disappeared. Must be above 0s."
             },
             "turning_radius": {
               "allOf": [
@@ -2571,7 +2673,7 @@
                   "$ref": "#/definitions/Length"
                 }
               ],
-              "description": "Radius of the turning circle at full rudder."
+              "description": "Radius of the turning circle at full rudder. Must be above 0m."
             },
             "type": {
               "const": "ship",
@@ -2614,11 +2716,13 @@
                   "$ref": "#/definitions/Speed"
                 }
               ],
-              "description": "Speed near the sea from which the fins reach `max_load`. Below it and in thin air the load shrinks with the dynamic pressure."
+              "description": "Speed near the sea from which the fins reach `max_load`. Below it and in thin air the load shrinks with the dynamic pressure. Must be above 0m/s."
             },
             "drag": {
               "description": "Drag area divided by the mass, in square metres per kilogram.",
               "format": "double",
+              "maximum": 0.05,
+              "minimum": 0.0,
               "type": "number"
             },
             "lifetime": {
@@ -2627,11 +2731,12 @@
                   "$ref": "#/definitions/Duration"
                 }
               ],
-              "description": "Flight time after which the missile destroys itself."
+              "description": "Flight time after which the missile destroys itself. Must be above 0s."
             },
             "max_load": {
               "description": "Highest sideways load in g.",
               "format": "double",
+              "minimum": 0.0,
               "type": "number"
             },
             "response": {
@@ -2688,7 +2793,7 @@
                   "$ref": "#/definitions/Duration"
                 }
               ],
-              "description": "Time after which nothing is left; the echo fades during the second half of it."
+              "description": "Time after which nothing is left; the echo fades during the second half of it. Must be above 0s."
             },
             "sink": {
               "allOf": [
@@ -2780,6 +2885,7 @@
                     "minItems": 3,
                     "type": "array"
                   },
+                  "minItems": 1,
                   "type": "array"
                 },
                 {
@@ -2794,6 +2900,7 @@
                   "items": {
                     "$ref": "#/definitions/Leg"
                   },
+                  "minItems": 3,
                   "type": "array"
                 },
                 {
@@ -2804,12 +2911,17 @@
             "length": {
               "anyOf": [
                 {
-                  "$ref": "#/definitions/Length"
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
                 },
                 {
                   "$ref": "#/definitions/Remove"
                 }
-              ]
+              ],
+              "description": "Must be between 5m and 100m."
             },
             "mass": {
               "anyOf": [
@@ -2865,12 +2977,17 @@
             "beam": {
               "anyOf": [
                 {
-                  "$ref": "#/definitions/Length"
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
                 },
                 {
                   "$ref": "#/definitions/Remove"
                 }
-              ]
+              ],
+              "description": "Must be above 0m."
             },
             "center": {
               "anyOf": [
@@ -2892,32 +3009,47 @@
             "draft": {
               "anyOf": [
                 {
-                  "$ref": "#/definitions/Length"
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
                 },
                 {
                   "$ref": "#/definitions/Remove"
                 }
-              ]
+              ],
+              "description": "Must be above 0m."
             },
             "length": {
               "anyOf": [
                 {
-                  "$ref": "#/definitions/Length"
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
                 },
                 {
                   "$ref": "#/definitions/Remove"
                 }
-              ]
+              ],
+              "description": "Must be above 0m."
             },
             "max_speed": {
               "anyOf": [
                 {
-                  "$ref": "#/definitions/Speed"
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Speed"
+                    }
+                  ]
                 },
                 {
                   "$ref": "#/definitions/Remove"
                 }
-              ]
+              ],
+              "description": "Must be above 0m/s."
             },
             "response": {
               "anyOf": [
@@ -2932,7 +3064,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Time to reach nine tenths of the ordered speed from rest."
+              "description": "Time to reach nine tenths of the ordered speed from rest. Must be above 0s."
             },
             "sinks_in": {
               "anyOf": [
@@ -2947,7 +3079,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Time from destruction until the ship has disappeared."
+              "description": "Time from destruction until the ship has disappeared. Must be above 0s."
             },
             "turning_radius": {
               "anyOf": [
@@ -2962,7 +3094,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Radius of the turning circle at full rudder."
+              "description": "Radius of the turning circle at full rudder. Must be above 0m."
             },
             "type": {
               "const": "ship",
@@ -3009,12 +3141,14 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Speed near the sea from which the fins reach `max_load`. Below it and in thin air the load shrinks with the dynamic pressure."
+              "description": "Speed near the sea from which the fins reach `max_load`. Below it and in thin air the load shrinks with the dynamic pressure. Must be above 0m/s."
             },
             "drag": {
               "anyOf": [
                 {
                   "format": "double",
+                  "maximum": 0.05,
+                  "minimum": 0.0,
                   "type": "number"
                 },
                 {
@@ -3036,12 +3170,13 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Flight time after which the missile destroys itself."
+              "description": "Flight time after which the missile destroys itself. Must be above 0s."
             },
             "max_load": {
               "anyOf": [
                 {
                   "format": "double",
+                  "minimum": 0.0,
                   "type": "number"
                 },
                 {
@@ -3133,7 +3268,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Time after which nothing is left; the echo fades during the second half of it."
+              "description": "Time after which nothing is left; the echo fades during the second half of it. Must be above 0s."
             },
             "sink": {
               "anyOf": [
@@ -3204,6 +3339,7 @@
       "properties": {
         "drag_subsonic": {
           "default": null,
+          "exclusiveMinimum": 0,
           "format": "double",
           "type": [
             "number",
@@ -3212,6 +3348,7 @@
         },
         "drag_supersonic": {
           "default": null,
+          "exclusiveMinimum": 0,
           "format": "double",
           "type": [
             "number",
@@ -3220,6 +3357,7 @@
         },
         "drag_transonic": {
           "default": null,
+          "exclusiveMinimum": 0,
           "format": "double",
           "type": [
             "number",
@@ -3228,6 +3366,7 @@
         },
         "lift_max": {
           "default": null,
+          "exclusiveMinimum": 0,
           "format": "double",
           "type": [
             "number",
@@ -3244,6 +3383,7 @@
         "drag_subsonic": {
           "anyOf": [
             {
+              "exclusiveMinimum": 0,
               "format": "double",
               "type": [
                 "number",
@@ -3259,6 +3399,7 @@
         "drag_supersonic": {
           "anyOf": [
             {
+              "exclusiveMinimum": 0,
               "format": "double",
               "type": [
                 "number",
@@ -3274,6 +3415,7 @@
         "drag_transonic": {
           "anyOf": [
             {
+              "exclusiveMinimum": 0,
               "format": "double",
               "type": [
                 "number",
@@ -3289,6 +3431,7 @@
         "lift_max": {
           "anyOf": [
             {
+              "exclusiveMinimum": 0,
               "format": "double",
               "type": [
                 "number",
@@ -3309,7 +3452,12 @@
       "description": "Goals that the solved coefficients meet, with half fuel unless noted.",
       "properties": {
         "altitude": {
-          "$ref": "#/definitions/Length"
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Must be above 0m."
         },
         "dry_speed": {
           "allOf": [
@@ -3317,7 +3465,7 @@
               "$ref": "#/definitions/FlightSpeed"
             }
           ],
-          "description": "Level speed near the sea without reheat."
+          "description": "Level speed near the sea without reheat. Must be above 0m/s."
         },
         "high_speed": {
           "allOf": [
@@ -3325,7 +3473,7 @@
               "$ref": "#/definitions/FlightSpeed"
             }
           ],
-          "description": "Level speed with reheat at `altitude`."
+          "description": "Level speed with reheat at `altitude`. Must be above 0m/s."
         },
         "landing_speed": {
           "allOf": [
@@ -3333,15 +3481,17 @@
               "$ref": "#/definitions/FlightSpeed"
             }
           ],
-          "description": "Approach speed with flaps and a quarter of the fuel, which is 1.2 times the stalling speed."
+          "description": "Approach speed with flaps and a quarter of the fuel, which is 1.2 times the stalling speed. Must be above 0m/s."
         },
         "max_load": {
           "description": "Load factors in g.",
+          "exclusiveMinimum": 1,
           "format": "double",
           "type": "number"
         },
         "min_load": {
           "format": "double",
+          "maximum": 0.0,
           "type": "number"
         },
         "roll_rate": {
@@ -3350,7 +3500,7 @@
               "$ref": "#/definitions/AngularRate"
             }
           ],
-          "description": "Reached at the lowest speed that allows the highest load."
+          "description": "Reached at the lowest speed that allows the highest load. Must be above 0deg/s."
         },
         "sea_speed": {
           "allOf": [
@@ -3358,7 +3508,7 @@
               "$ref": "#/definitions/FlightSpeed"
             }
           ],
-          "description": "Level speed near the sea with reheat."
+          "description": "Level speed near the sea with reheat. Must be above 0m/s."
         }
       },
       "required": [
@@ -3380,12 +3530,17 @@
         "altitude": {
           "anyOf": [
             {
-              "$ref": "#/definitions/Length"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
             },
             {
               "$ref": "#/definitions/Remove"
             }
-          ]
+          ],
+          "description": "Must be above 0m."
         },
         "dry_speed": {
           "anyOf": [
@@ -3400,7 +3555,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Level speed near the sea without reheat."
+          "description": "Level speed near the sea without reheat. Must be above 0m/s."
         },
         "high_speed": {
           "anyOf": [
@@ -3415,7 +3570,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Level speed with reheat at `altitude`."
+          "description": "Level speed with reheat at `altitude`. Must be above 0m/s."
         },
         "landing_speed": {
           "anyOf": [
@@ -3430,11 +3585,12 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Approach speed with flaps and a quarter of the fuel, which is 1.2 times the stalling speed."
+          "description": "Approach speed with flaps and a quarter of the fuel, which is 1.2 times the stalling speed. Must be above 0m/s."
         },
         "max_load": {
           "anyOf": [
             {
+              "exclusiveMinimum": 1,
               "format": "double",
               "type": "number"
             },
@@ -3448,6 +3604,7 @@
           "anyOf": [
             {
               "format": "double",
+              "maximum": 0.0,
               "type": "number"
             },
             {
@@ -3468,7 +3625,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Reached at the lowest speed that allows the highest load."
+          "description": "Reached at the lowest speed that allows the highest load. Must be above 0deg/s."
         },
         "sea_speed": {
           "anyOf": [
@@ -3483,7 +3640,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Level speed near the sea with reheat."
+          "description": "Level speed near the sea with reheat. Must be above 0m/s."
         }
       },
       "type": "object"
@@ -3576,8 +3733,8 @@
       "type": "object"
     },
     "Speed": {
-      "description": "A number with one of the units m/s, km/h, kt, in quotes",
-      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m/s|km/h|kt)\\s*$",
+      "description": "A number of 0 or more with one of the units m/s, km/h, kt, in quotes",
+      "pattern": "^\\s*\\+?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m/s|km/h|kt)\\s*$",
       "type": "string"
     },
     "Stage": {
@@ -3600,10 +3757,15 @@
               "type": "null"
             }
           ],
-          "description": "Speed that a throttled engine holds."
+          "description": "Speed that a throttled engine holds. Must be above 0m/s."
         },
         "time": {
-          "$ref": "#/definitions/Duration"
+          "allOf": [
+            {
+              "$ref": "#/definitions/Duration"
+            }
+          ],
+          "description": "Must be above 0s."
         }
       },
       "required": [
@@ -3660,7 +3822,7 @@
       "description": "How a launcher or gun turns, measured from the direction of its mount.",
       "properties": {
         "azimuth": {
-          "description": "Limits to the left (negative) and to the right.",
+          "description": "Limits to the left (negative) and to the right. Must be between -180deg and 180deg. The second value must not be below the first.",
           "items": {
             "$ref": "#/definitions/Angle"
           },
@@ -3669,7 +3831,7 @@
           "type": "array"
         },
         "elevation": {
-          "description": "Limits downward (negative) and upward.",
+          "description": "Limits downward (negative) and upward. Must be between -90deg and 90deg. The second value must not be below the first.",
           "items": {
             "$ref": "#/definitions/Angle"
           },
@@ -3683,7 +3845,7 @@
               "$ref": "#/definitions/AngularRate"
             }
           ],
-          "description": "Speed of turning about each of the two axes."
+          "description": "Speed of turning about each of the two axes. Must be above 0deg/s."
         }
       },
       "type": "object"
@@ -3706,7 +3868,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Limits to the left (negative) and to the right."
+          "description": "Limits to the left (negative) and to the right. Must be between -180deg and 180deg. The second value must not be below the first."
         },
         "elevation": {
           "anyOf": [
@@ -3722,7 +3884,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Limits downward (negative) and upward."
+          "description": "Limits downward (negative) and upward. Must be between -90deg and 90deg. The second value must not be below the first."
         },
         "rate": {
           "anyOf": [
@@ -3737,7 +3899,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Speed of turning about each of the two axes."
+          "description": "Speed of turning about each of the two axes. Must be above 0deg/s."
         }
       },
       "type": "object"
@@ -3746,10 +3908,20 @@
       "additionalProperties": false,
       "properties": {
         "area": {
-          "$ref": "#/definitions/Area"
+          "allOf": [
+            {
+              "$ref": "#/definitions/Area"
+            }
+          ],
+          "description": "Must be above 0m2."
         },
         "span": {
-          "$ref": "#/definitions/Length"
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Must be between 3m and 100m."
         },
         "stall": {
           "allOf": [
@@ -3757,7 +3929,7 @@
               "$ref": "#/definitions/Angle"
             }
           ],
-          "description": "Angle of attack with the most lift."
+          "description": "Angle of attack with the most lift. Must be above 0deg and at most 45deg."
         }
       },
       "required": [
@@ -3773,22 +3945,32 @@
         "area": {
           "anyOf": [
             {
-              "$ref": "#/definitions/Area"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Area"
+                }
+              ]
             },
             {
               "$ref": "#/definitions/Remove"
             }
-          ]
+          ],
+          "description": "Must be above 0m2."
         },
         "span": {
           "anyOf": [
             {
-              "$ref": "#/definitions/Length"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
             },
             {
               "$ref": "#/definitions/Remove"
             }
-          ]
+          ],
+          "description": "Must be between 3m and 100m."
         },
         "stall": {
           "anyOf": [
@@ -3803,7 +3985,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Angle of attack with the most lift."
+          "description": "Angle of attack with the most lift. Must be above 0deg and at most 45deg."
         }
       },
       "type": "object"
@@ -3894,6 +4076,7 @@
     "health": {
       "anyOf": [
         {
+          "exclusiveMinimum": 0,
           "format": "double",
           "type": "number"
         },
@@ -4003,7 +4186,7 @@
           "$ref": "#/definitions/Remove"
         }
       ],
-      "description": "Width of the body that shots and explosions meet. Aircraft and ships take it from the dimensions of their motion."
+      "description": "Width of the body that shots and explosions meet. Aircraft and ships take it from the dimensions of their motion. Must be above 0m."
     }
   },
   "title": "unit",

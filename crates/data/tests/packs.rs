@@ -40,6 +40,33 @@ signature = { front = "9m2", side = "9m2", rear = "9m2" }
 motion = { type = "fixed" }
 "#;
 
+const PLANE: &str = r#"
+name = "Plane"
+class = "aircraft"
+signature = { front = "4m2", side = "15m2", rear = "8m2" }
+[motion]
+type = "aircraft"
+center = [0, 2, 11]
+length = "19m"
+mass = { empty = "17t", fuel = "7t" }
+wing = { area = "48m2", span = "12m", stall = "21deg" }
+engine = { dry = "128kN", reheat = "216kN", dry_flow = "3kg/s", reheat_flow = "11kg/s", spool = "2s" }
+performance = { dry_speed = "0.9mach", sea_speed = "1.1mach", high_speed = "2mach", altitude = "11km", landing_speed = "138kt", roll_rate = "210deg/s", max_load = 8, min_load = -3 }
+legs = [{ at = [0, 0, 6] }, { at = [-1, 0, 12] }, { at = [1, 0, 12] }]
+hull = [[0, 2, 0]]
+[components.rack]
+type = "launcher"
+unit = "a:missile"
+count = 4
+[components.gun]
+type = "gun"
+range = "1km"
+rate = 9
+rounds = 90
+damage = 9
+spread = "1deg"
+"#;
+
 const MAP: &str = r#"
 name = "Map"
 size = "10km"
@@ -72,9 +99,9 @@ map = "a:map"
 player = "hero"
 sides = { blue = { name = "Blue", color = "#0000ff" }, red = { name = "Red", color = "#ff0000", enemies = ["blue"] } }
 [units.hero]
-unit = "a:missile"
+unit = "a:plane"
 side = "blue"
-start = { at = [0, 0] }
+start = { at = [0, 0], altitude = "1km", speed = "200m/s" }
 [units.late]
 unit = "a:missile"
 side = "red"
@@ -90,7 +117,7 @@ radius = "100m"
 text = "Win"
 [triggers.begin]
 when = "start"
-do = [{ spawn = ["late"] }]
+do = [{ spawn = ["late"] }, { complete = "win" }]
 "##;
 
 impl Packs {
@@ -109,6 +136,7 @@ impl Packs {
         let packs = Packs::new(&["b"]);
         packs.write("a/units/missile.toml", MISSILE);
         packs.write("a/units/house.toml", HOUSE);
+        packs.write("a/units/plane.toml", PLANE);
         packs.write("a/maps/map.toml", MAP);
         packs.write("a/missions/mission.toml", MISSION);
         packs.write("a/models/box/model.toml", "file = \"box.glb\"\nmounts = { nose = { at = [0, 0, -1] } }");
@@ -321,7 +349,10 @@ fn inherited_files_stay_where_they_are() {
 #[test]
 fn unknown_keys_get_a_suggestion() {
     assert_eq!(mistake_in_heir("[motion]\nmax_lod = 3"), "b/units/own.toml:3: motion.max_lod: unknown name \"max_lod\"; did you mean \"max_load\"?");
-    assert_eq!(mistake_in_heir("[motion]\nmax_load = 2\nmax_lod = 3"), "b/units/own.toml:4: motion.max_lod: unknown name \"max_lod\"; known: center, corner_speed, drag, lifetime, max_load, response, stages, stall_speed, type");
+    assert_eq!(mistake_in_heir("[motion]\nmax_load = 2\nmax_lod = 3"), "b/units/own.toml:4: motion.max_lod: unknown name \"max_lod\"; did you mean \"max_load\"?");
+    assert_eq!(mistake_in_heir("[components.seeker]\nperiod = \"1s\"\n[component.nose]\ntype = \"radar\""), "b/units/own.toml:4: component: unknown name \"component\"; did you mean \"components\"?");
+    assert_eq!(mistake_in_heir("[components.seeker]\nhealth = 8"), "b/units/own.toml:3: components.seeker.health: unknown name \"health\"; it belongs to the top of the file, above the first [table]");
+    assert_eq!(mistake_in_heir("[logic]\nseeker.on = { block = \"present\", input = \"launch.track\" }"), "b/units/own.toml:3: logic.seeker: \"block\" is missing; a name with a dot is written in quotes, as in \"seeker.on\"");
     let packs = Packs::full();
     packs.write("a/units/missile.toml", &MISSILE.replace("max_load", "max_lod"));
     assert_eq!(packs.mistake(), "a/units/missile.toml:8: motion.max_lod: unknown name \"max_lod\"; did you mean \"max_load\"?");
@@ -344,6 +375,7 @@ fn mistakes_inside_of_components_and_blocks_have_their_place() {
 #[test]
 fn mistakes_inside_of_conditions_have_their_place() {
     assert_parts(&mistake_in_mission("triggers.begin.when = { all = [{ time = \"3s\" }, { airborn = \"hero\" }] }"), &["triggers.begin.when.all[1].airborn: unknown name \"airborn\"; did you mean \"airborne\"?"]);
+    assert_parts(&mistake_in_mission("triggers.begin.when = [\"start\"]"), &["triggers.begin.when: expected text or a table, found a list; combine several with { all = [...] } or { any = [...] }"]);
     assert_parts(&mistake_in_mission("triggers.begin.when = \"airborne\""), &["triggers.begin.when: \"airborne\" needs a value and is written as { airborne = ... }"]);
     assert_parts(&mistake_in_mission("triggers.begin.when = \"begin\""), &["triggers.begin.when: unknown name \"begin\"; known: start, "]);
     assert_parts(&mistake_in_mission("triggers.begin.do = [{ message = { txt = \"x\" } }]"), &["triggers.begin.do[0].message.txt: unknown name \"txt\"; did you mean \"text\"?"]);
@@ -356,11 +388,110 @@ fn mistakes_inside_of_conditions_have_their_place() {
 #[test]
 fn values_have_to_be_sensible() {
     assert_parts(&mistake_in_heir("health = nan"), &["own.toml:2: health: expected a finite number, found nan"]);
-    assert_parts(&mistake_in_heir("components.rack = { type = \"launcher\", unit = \"a:missile\", count = -1 }"), &["components.rack.count: -1 is too small; the lowest value is 0"]);
+    assert_parts(&mistake_in_heir("components.rack = { type = \"launcher\", unit = \"a:missile\", count = -1 }"), &["components.rack.count: -1 is out of range; the value must be between 0 and 5000"]);
+    assert_parts(&mistake_in_heir("components.seeker.azimuth = \"200deg\""), &["components.seeker.azimuth: \"200deg\" is out of range; the value must be above 0deg and at most 180deg"]);
+    assert_parts(&mistake_in_mission("order = 3000000000"), &["order: 3000000000 is out of range; the value must be at most 2147483647"]);
     assert_parts(&mistake_in_heir("components.rack = { type = \"launcher\", unit = \"a:missile\", count = 1.5 }"), &["components.rack.count: expected a whole number, found 1.5"]);
     assert_parts(&mistake_in_heir("components.rack = { type = \"launcher\", unit = \"missile\", count = 1 }"), &["components.rack.unit: expected name of a definition as \"pack:name\""]);
     assert_parts(&mistake_in_mission("sides.blue.color = \"blue\""), &["sides.blue.color: expected a color as \"#rrggbb\", found the text \"blue\""]);
     assert_parts(&mistake_in_mission("zones.\"Goal 2\" = { at = [0, 0], radius = \"1m\" }"), &["zones.\"Goal 2\": \"Goal 2\" is not a valid name; expected lowercase letters"]);
+}
+
+/// Mistake of a unit that extends another one with a single change.
+#[track_caller]
+fn mistake_in(parent: &str, change: &str) -> String {
+    let packs = Packs::full();
+    packs.write("b/units/own.toml", &format!("extends = \"a:{parent}\"\n{change}"));
+    packs.mistake()
+}
+
+#[test]
+fn values_outside_of_their_range_are_mistakes() {
+    let ship = "motion = { type = \"ship\", length = \"60m\", beam = \"9m\", draft = \"3m\", center = [0, 1, 30], max_speed = \"40kt\", response = \"20s\", turning_radius = \"200m\"";
+    let gun = "components.g = { type = \"gun\", range = \"1km\", rate = 9, rounds = 9, damage = 9, spread = \"1deg\"";
+    let negative = |unit: &str| format!("expected a number of 0 or more with one of the units {unit}, in quotes, found the text");
+    let cases = [
+        ("missile", "health = -5", "health: -5 is out of range; the value must be above 0".to_string()),
+        ("missile", "health = 0", "health: 0 is out of range; the value must be above 0".into()),
+        ("missile", "size = \"0m\"", "size: \"0m\" is out of range; the value must be above 0m".into()),
+        ("missile", "signature.front = \"-1m2\"", format!("signature.front: {}", negative("m2, ft2"))),
+        ("missile", "motion.lifetime = \"-1s\"", format!("motion.lifetime: {}", negative("s, min"))),
+        ("missile", "motion.lifetime = \"0s\"", "motion.lifetime: \"0s\" is out of range; the value must be above 0s".into()),
+        ("missile", "motion.drag = 2", "motion.drag: 2 is out of range; the value must be between 0 and 0.05".into()),
+        ("missile", "motion.stages = [{ acceleration = \"-2g\", time = \"9s\", speed = \"1mach\" }]", format!("motion.stages[0].acceleration: {}", negative("m/s2, g"))),
+        ("missile", "components.seeker.range = \"-3km\"", "components.seeker.range: \"-3km\" is out of range; the value must be above 0m".into()),
+        ("missile", "components.seeker.elevation = [\"30deg\", \"-50deg\"]", "components.seeker.elevation: the second value must be above the first, found \"30deg\" and \"-50deg\"".into()),
+        ("missile", "components.seeker.elevation = [\"0deg\", \"2rad\"]", "components.seeker.elevation[1]: \"2rad\" is out of range; the value must be between -90deg and 90deg".into()),
+        ("missile", "components.seeker.beam = \"0deg\"", "components.seeker.beam: \"0deg\" is out of range; the value must be above 0deg and at most 180deg".into()),
+        ("missile", "components.seeker.turn_rate = \"-1deg/s\"", format!("components.seeker.turn_rate: {}", negative("deg/s, rad/s"))),
+        ("missile", "components.warhead.damage = -350", "components.warhead.damage: -350 is out of range; the value must be at least 0".into()),
+        ("missile", "logic.steer.law = { pro_nav = -4 }", "logic.steer.law.pro_nav: -4 is out of range; the value must be above 0".into()),
+        ("plane", "components.rack.range = [\"9km\", \"1000m\"]", "components.rack.range: the second value must be above the first, found \"9km\" and \"1000m\"".into()),
+        ("plane", "components.rack.count = 5001", "components.rack.count: 5001 is out of range; the value must be between 0 and 5000".into()),
+        ("plane", "motion.engine.spool = \"0s\"", "motion.engine.spool: \"0s\" is out of range; the value must be above 0s".into()),
+        ("plane", "motion.performance.roll_rate = \"0deg/s\"", "motion.performance.roll_rate: \"0deg/s\" is out of range; the value must be above 0deg/s".into()),
+        ("plane", "motion.performance.high_speed = \"0mach\"", "motion.performance.high_speed: \"0mach\" is out of range; the value must be above 0m/s".into()),
+        ("plane", "motion.performance.max_load = 0", "motion.performance.max_load: 0 is out of range; the value must be above 1".into()),
+        ("plane", "motion.wing.stall = \"0deg\"", "motion.wing.stall: \"0deg\" is out of range; the value must be ".into()),
+        ("plane", "motion.wing.span = \"12km\"", "motion.wing.span: \"12km\" is out of range; the value must be between ".into()),
+        ("plane", "motion.length = \"1m\"", "motion.length: \"1m\" is out of range; the value must be between ".into()),
+        ("plane", "motion.hull = []", "motion.hull: expected at least 1 value, found 0".into()),
+        ("plane", "motion.legs = []", "motion.legs: expected at least 3 values, found 0".into()),
+        ("house", &format!("{ship}, sinks_in = \"0s\" }}"), "motion.sinks_in: \"0s\" is out of range; the value must be above 0s".into()),
+        ("house", &format!("{} }}", ship.replace("20s", "0s")), "motion.response: \"0s\" is out of range; the value must be above 0s".into()),
+        ("house", &format!("{} }}", ship.replace("200m", "0m")), "motion.turning_radius: \"0m\" is out of range; the value must be above 0m".into()),
+        ("house", &format!("{} }}", ship.replace("40kt", "0kt")), "motion.max_speed: \"0kt\" is out of range; the value must be above 0m/s".into()),
+        ("house", &format!("{gun}, burst = \"0s\" }}"), "components.g.burst: \"0s\" is out of range; the value must be above 0s".into()),
+        ("house", &format!("{gun}, turret = {{ azimuth = [\"9deg\", \"-9deg\"] }} }}"), "components.g.turret.azimuth: the second value must not be below the first, found \"9deg\" and \"-9deg\"".into()),
+    ];
+    for (parent, change, expected) in cases {
+        let mistake = mistake_in(parent, change);
+        assert!(mistake.starts_with(&format!("b/units/own.toml:2: {expected}")), "{change}: {mistake}");
+    }
+    assert_parts(&mistake_in_mission("zones.goal.altitude = [\"2km\", \"900m\"]"), &["own.toml:2: zones.goal.altitude: the second value must be above the first"]);
+    assert_parts(&mistake_in_mission("environment.clouds = 1.5"), &["own.toml:2: environment.clouds: 1.5 is out of range; the value must be between 0 and 1"]);
+    assert_parts(&mistake_in_mission("environment.visibility = \"20m\""), &["own.toml:2: environment.visibility: \"20m\" is out of range; the value must be between 100m and 100km"]);
+    let packs = Packs::full();
+    packs.write("b/maps/own.toml", "extends = \"a:map\"\nlayers.first.radius = \"0m\"");
+    assert_parts(&packs.mistake(), &["b/maps/own.toml:2: layers.first.radius: \"0m\" is out of range; the value must be above 0m"]);
+    let packs = Packs::full();
+    packs.write("b/models/own.toml", "extends = \"a:box\"\nmounts.nose.direction = [0, 0, 0]");
+    assert_eq!(packs.mistake(), "b/models/own.toml:2: mounts.nose.direction: a direction needs a length above 0");
+}
+
+#[test]
+fn values_at_the_edge_of_their_range_are_accepted() {
+    let packs = Packs::full();
+    packs.write(
+        "b/units/own.toml",
+        "extends = \"a:missile\"\nmotion = { drag = 0, center = [0, -1, 0], stages = [{ acceleration = \"0g\", time = \"1s\" }] }\ncomponents.seeker = { azimuth = \"180deg\", elevation = [\"-90deg\", \"90deg\"], minimum_speed = \"0m/s\", period = \"0s\" }\ncomponents.warhead = { fuse = \"0m\", damage = 0 }",
+    );
+    packs.write("b/units/post.toml", "extends = \"a:house\"\ncomponents.g = { type = \"gun\", range = \"1km\", rate = 9, rounds = 9, damage = 9, spread = \"1deg\", turret = { azimuth = [\"0deg\", \"0deg\"], elevation = [\"0deg\", \"0deg\"] } }");
+    packs.write("b/maps/own.toml", "extends = \"a:map\"\nlayers.third.height = \"-3m\"\nenvironment = { clouds = 0, sun_elevation = \"-10deg\" }");
+    assert_eq!(packs.mistakes(), Vec::<String>::new());
+}
+
+#[test]
+fn comparisons_need_the_unit_of_their_input() {
+    let block = |input: &str, limit: &str| format!("[logic]\ndistance = {{ block = \"range\", input = \"seeker.track\" }}\nlast = {{ block = \"hold\", input = \"distance\", time = \"1s\" }}\none = {{ block = \"select\", first = [\"last\", \"distance\"] }}\nnear = {{ block = \"compare\", input = \"{input}\", {limit} }}");
+    let wrong = [
+        ("distance", "below = \"9s\"", "below: \"9s\" is a time, but \"distance\" is a length; write the limit like \"9km\", or as a plain number in m"),
+        ("last", "above = \"9deg\"", "above: \"9deg\" is an angle, but \"last\" is a length"),
+        ("one", "below = \"9kt\"", "below: \"9kt\" is a speed, but \"one\" is a length"),
+        ("self.time", "above = \"2km\"", "above: \"2km\" is a length, but \"self.time\" is a time; write the limit like \"20s\", or as a plain number in s"),
+        ("self.altitude", "above = \"2s\"", "above: \"2s\" is a time, but \"self.altitude\" is a length"),
+        ("self.height", "above = \"2t\"", "above: \"2t\" is a mass, but \"self.height\" is a length"),
+        ("self.speed", "above = \"2g\"", "above: \"2g\" is an acceleration, but \"self.speed\" is a speed; write the limit like \"250m/s\", or as a plain number in m/s"),
+    ];
+    for (input, limit, expected) in wrong {
+        let mistake = mistake_in_heir(&block(input, limit));
+        assert!(mistake.starts_with(&format!("b/units/own.toml:6: logic.near.{expected}")), "{mistake}");
+    }
+    for (input, limit) in [("distance", "above = \"1nm\", below = \"9km\""), ("self.time", "above = \"1min\""), ("self.speed", "above = \"300kt\""), ("self.height", "above = 90"), ("one", "above = -5, below = 9000")] {
+        let packs = Packs::full();
+        packs.write("b/units/own.toml", &format!("extends = \"a:missile\"\n{}", block(input, limit)));
+        assert_eq!(packs.mistakes(), Vec::<String>::new(), "{input} {limit}");
+    }
 }
 
 #[test]
@@ -424,7 +555,7 @@ fn parents_and_targets_must_exist() {
     packs.write("b/units/own.toml", "extends = \"a:misile\"");
     assert_eq!(packs.mistake(), "b/units/own.toml:1: extends: there is no unit \"a:misile\"; did you mean \"a:missile\"?");
     packs.write("b/units/own.toml", "patch = \"a:tower\"");
-    assert_eq!(packs.mistake(), "b/units/own.toml:1: patch: there is no unit \"a:tower\"; known: a:house, a:missile");
+    assert_eq!(packs.mistake(), "b/units/own.toml:1: patch: there is no unit \"a:tower\"; known: a:house, a:missile, a:plane");
     packs.write("b/units/own.toml", "extends = \"missile\"");
     assert_eq!(packs.mistake(), "b/units/own.toml:1: extends: expected the name of a definition as \"pack:name\", found the text \"missile\"");
     packs.write("b/units/own.toml", "patch = \"a:missile\"\nabstract = true");
@@ -517,6 +648,72 @@ fn misnamed_files_are_noticed() {
     let packs = Packs::full();
     packs.write("c/pak.toml", "");
     assert_eq!(packs.mistake(), "c: the folder contains no \"pack.toml\"");
+    let packs = Packs::full();
+    packs.write("b/units/own.txt", HOUSE);
+    packs.write("b/units/notes.txt", "Things to do: build a house.");
+    assert_eq!(packs.mistake(), "b/units/own.txt: unknown file; the names of definitions end in \".toml\"");
+}
+
+#[test]
+fn definitions_outside_of_their_folders_are_noticed() {
+    let outside = "a definition directly in the folder of the pack is not loaded; ";
+    for (name, text, advice) in [
+        ("own.toml", HOUSE, "move it to the folder \"units\""),
+        ("changes.toml", "patch = \"a:missile\"\ncomponents.warhead.damage = 9", "move it to the folder \"units\""),
+        ("isle.toml", MAP, "move it to the folder \"maps\""),
+        ("sortie.toml", MISSION, "move it to the folder \"missions\""),
+        ("box.toml", "file = \"box.glb\"\nmounts = {}", "move it to the folder \"models\""),
+        ("own.txt", HOUSE, "move it to the folder \"units\""),
+        ("empty.toml", "", "definitions belong into one of the folders units, models, maps, missions"),
+        ("broken.toml", "name = ", "definitions belong into one of the folders units, models, maps, missions"),
+    ] {
+        let packs = Packs::full();
+        packs.write(&format!("b/{name}"), text);
+        assert_eq!(packs.mistake(), format!("b/{name}: {outside}{advice}"));
+    }
+    let packs = Packs::full();
+    packs.write("b/README.txt", "A pack with houses.");
+    packs.write("b/LICENSE", "name = \"x\"");
+    assert_eq!(packs.mistakes(), Vec::<String>::new());
+}
+
+#[test]
+fn other_encodings_are_noticed() {
+    let packs = Packs::full();
+    std::fs::write(packs.0.path().join("a/units/house.toml"), b"class = \"structure\"\nname = \"\x89\xc6\"\n").unwrap();
+    assert_eq!(packs.mistake(), "a/units/house.toml:2: the text has another encoding than UTF-8; save the file as UTF-8");
+}
+
+#[test]
+fn missions_have_to_work() {
+    let plane = "units.wing = { unit = \"a:plane\", side = \"blue\"";
+    let cases = [
+        ("units.hero.unit = \"a:missile\"", "player: the player needs an aircraft, but \"hero\" is none"),
+        ("sides.red.enemies = [\"blue\", \"red\"]", "sides.red.enemies[1]: the side \"red\" cannot be its own enemy"),
+        ("units.hero.start.speed = \"59m/s\"", "units.hero.start.speed: the aircraft starts in the air and needs a speed of at least 60m/s; on the ground it starts with { runway = \"...\" }"),
+        ("units.late.start.at = [\"-206km\", 0]", "units.late.start.at: the start is too far away; it must lie within 200km of the edge of the map, which is 5km from its center"),
+        ("units.late.waits = false\ntriggers.begin.do = [{ complete = \"win\" }]\ntriggers.x = { when = { airborne = \"late\" }, do = [] }", "triggers.x.when.airborne: the unit \"late\" cannot fly, so that this never becomes true"),
+        ("triggers.x = { when = { any = [{ not = { landed = { unit = \"late\", airfield = \"home\" } } }] }, do = [] }", "triggers.x.when.any[0].not.landed.unit: the unit \"late\" cannot fly"),
+        ("units.hero.orders.attack = [\"late\", \"hero\"]", "units.hero.orders.attack[1]: the unit \"hero\" is on the same side \"blue\""),
+        (&format!("triggers.x = {{ when = \"start\", do = [{{ order = {{ unit = \"wing\", orders = {{ attack = [\"hero\"] }} }} }}] }}\n{plane}, start = {{ runway = \"home\" }} }}"), "triggers.x.do[0].order.orders.attack[0]: the unit \"hero\" is on the same side \"blue\""),
+        ("triggers.begin.do = [{ complete = \"win\" }]", "units.late.waits: no trigger spawns this unit, so that it never appears; a trigger does it with { spawn = [\"late\"] }"),
+        ("triggers.begin.do = [{ spawn = [\"late\"] }, { fail = \"win\" }, { end = { success = false } }]", "objectives.win: no trigger completes this objective, so that the mission cannot succeed; a trigger does it with { complete = \"win\" }, or \"required = false\" makes it optional"),
+        (&format!("units.hero.start = {{ runway = \"home\" }}\n{plane}, start = {{ runway = \"home\" }} }}"), "units.wing.start.runway: the unit \"hero\" already starts on the runway of \"home\", where only one fits; start this one in the air or on another airfield"),    ];
+    for (change, expected) in cases {
+        let mistake = mistake_in_mission(change);
+        assert!(mistake.contains(&format!(": {expected}")), "{change}: {mistake}");
+    }
+    let works = [
+        "triggers.begin.do = [{ spawn = [\"late\"] }, { end = { success = true } }]".to_string(),
+        "triggers.begin.do = [{ spawn = [\"late\"] }]\nobjectives.win.required = false".into(),
+        "units.late.start.at = [\"-205km\", \"205km\"]\nunits.hero.start.speed = \"60m/s\"".into(),
+        format!("units.hero.start = {{ runway = \"home\" }}\n{plane}, start = {{ runway = \"home\" }}, waits = true }}\ntriggers.x = {{ when = {{ airborne = \"hero\" }}, do = [{{ spawn = [\"wing\"] }}] }}"),
+    ];
+    for change in works {
+        let packs = Packs::full();
+        packs.write("b/missions/own.toml", &format!("extends = \"a:mission\"\n{change}"));
+        assert_eq!(packs.mistakes(), Vec::<String>::new(), "{change}");
+    }
 }
 
 #[test]
@@ -533,7 +730,7 @@ fn units_refer_to_existing_things() {
     assert_eq!(mistake_in_heir("model = \"a:bok\""), "b/units/own.toml:2: model: there is no model \"a:bok\"; did you mean \"a:box\"?");
     assert_eq!(mistake_in_heir("model = \"a:box\"\ncomponents.seeker.mount = \"nse\""), "b/units/own.toml:3: components.seeker.mount: the model has no mount \"nse\"; did you mean \"nose\"?");
     assert_parts(&mistake_in_heir("components.seeker.mount = \"nose\""), &["components.seeker.mount: the unit has no model, and therefore no mount \"nose\""]);
-    assert_parts(&mistake_in_heir("components.rack = { type = \"launcher\", unit = \"a:flare\", count = 1 }"), &["components.rack.unit: there is no unit \"a:flare\"; known: "]);
+    assert_parts(&mistake_in_heir("components.rack = { type = \"launcher\", unit = \"a:balloon\", count = 1 }"), &["components.rack.unit: there is no unit \"a:balloon\"; known: "]);
     assert_parts(&mistake_in_heir("components.control = { type = \"fire_control\", weapons = [\"seeker\"], engages = [], reaction = \"1s\" }"), &["components.control.weapons[0]: the unit has no launcher or gun \"seeker\", only another component with this name; there are none"]);
     let control = |directors: &str| format!("components.control = {{ type = \"fire_control\", weapons = [], engages = [], reaction = \"1s\", directors = {directors} }}");
     assert_parts(&mistake_in_heir(&control("[\"seeker\", \"seekr\"]")), &["components.control.directors[1]: the unit has no radar \"seekr\"; did you mean \"seeker\"?"]);
@@ -601,20 +798,20 @@ fn missions_refer_to_existing_things() {
     let mistakes = [
         ("map = \"a:mapp\"", "map: there is no map \"a:mapp\"; did you mean \"a:map\"?"),
         ("player = \"herro\"", "player: the mission has no unit \"herro\"; did you mean \"hero\"?"),
-        ("player = \"late\"", "player: the unit \"late\" waits to be spawned"),
+        ("player = \"late\"\nunits.late = { unit = \"a:plane\", start.speed = \"90m/s\" }", "player: the unit \"late\" waits to be spawned"),
         ("sides.red.enemies = [\"blu\"]", "sides.red.enemies[0]: the mission has no side \"blu\"; did you mean \"blue\"?"),
         ("units.hero.unit = \"a:missle\"", "units.hero.unit: there is no unit \"a:missle\"; did you mean \"a:missile\"?"),
         ("units.hero.side = \"green\"", "units.hero.side: the mission has no side \"green\"; known: blue, red"),
-        ("units.hero.start = { runway = \"home\" }", "units.hero.start: only aircraft can start on a runway"),
+        ("units.late.start = { runway = \"home\" }", "units.late.start: only aircraft can start on a runway"),
         ("routes.none = { points = [], speed = \"1m/s\" }", "routes.none.points: a route needs at least one point"),
         ("environment.cloud_top = \"900m\"", "environment: cloud_top must be above cloud_base, which is 1300m"),
         ("units.hero.orders.route = \"patrl\"", "units.hero.orders.route: the mission has no route \"patrl\"; did you mean \"patrol\"?"),
         ("units.hero.orders.attack = [\"late\", \"x\"]", "units.hero.orders.attack[1]: the mission has no unit \"x\""),
-        ("units.hero.orders.switches.seker = true", "units.hero.orders.switches.seker: the unit has no component \"seker\"; did you mean \"seeker\"?"),
-        ("units.hero.loads.seeker = 3", "units.hero.loads.seeker: the unit has no launcher \"seeker\", only another component with this name; there are none"),
-        ("units.hero.loads.rack = 3", "units.hero.loads.rack: the unit has no launcher \"rack\"; there are none"),
+        ("units.late.orders.switches.seker = true", "units.late.orders.switches.seker: the unit has no component \"seker\"; did you mean \"seeker\"?"),
+        ("units.late.loads.seeker = 3", "units.late.loads.seeker: the unit has no launcher \"seeker\", only another component with this name; there are none"),
+        ("units.late.loads.rack = 3", "units.late.loads.rack: the unit has no launcher \"rack\"; there are none"),
         ("triggers.x = { when = { spent = { unit = \"her\", launcher = \"rack\" } }, do = [] }", "triggers.x.when.spent.unit: the mission has no unit \"her\""),
-        ("triggers.x = { when = { spent = { unit = \"hero\", launcher = \"rack\" } }, do = [] }", "triggers.x.when.spent.launcher: the unit has no launcher \"rack\""),
+        ("triggers.x = { when = { spent = { unit = \"late\", launcher = \"rack\" } }, do = [] }", "triggers.x.when.spent.launcher: the unit has no launcher \"rack\""),
         ("objectives.win.mark = { zone = \"gaol\" }", "objectives.win.mark.zone: the mission has no zone \"gaol\"; did you mean \"goal\"?"),
         ("triggers.x = { when = { inside = { unit = \"her\", zone = \"goal\" } }, do = [] }", "triggers.x.when.inside.unit: the mission has no unit \"her\""),
         ("triggers.x = { when = { inside = { unit = \"hero\", zone = \"gol\" } }, do = [] }", "triggers.x.when.inside.zone: the mission has no zone \"gol\""),
@@ -635,21 +832,8 @@ fn missions_refer_to_existing_things() {
 #[test]
 fn loads_and_runways_fit_the_unit() {
     let packs = Packs::full();
-    let motion = r#"
-type = "aircraft"
-center = [0, 2, 11]
-length = "19m"
-mass = { empty = "17t", fuel = "7t" }
-wing = { area = "48m2", span = "12m", stall = "21deg" }
-engine = { dry = "128kN", reheat = "216kN", dry_flow = "3kg/s", reheat_flow = "11kg/s", spool = "2s" }
-performance = { dry_speed = "0.9mach", sea_speed = "1.1mach", high_speed = "2mach", altitude = "11km", landing_speed = "138kt", roll_rate = "210deg/s", max_load = 8, min_load = -3 }
-legs = []
-hull = []
-"#;
-    let rack = "[components.rack]\ntype = \"launcher\"\nunit = \"a:missile\"\ncount = 4\n[components.gun]\ntype = \"gun\"\nrange = \"1km\"\nrate = 9\nrounds = 90\ndamage = 9\nspread = \"1deg\"\n";
-    packs.write("a/units/plane.toml", &format!("{}[motion]{motion}{rack}", HOUSE.replace("motion = { type = \"fixed\" }", "")));
     let check = |change: &str| {
-        packs.write("b/missions/own.toml", &format!("extends = \"a:mission\"\nunits.hero.unit = \"a:plane\"\n{change}"));
+        packs.write("b/missions/own.toml", &format!("extends = \"a:mission\"\n\n{change}"));
         packs.mistakes()
     };
     let none: [&str; 0] = [];
@@ -696,7 +880,9 @@ fn missions_name_places_of_their_map() {
 fn mistakes_in_the_environment_of_a_map_are_not_those_of_its_missions() {
     let packs = Packs::full();
     packs.write("a/maps/map.toml", &format!("{MAP}[environment]\nclouds = 2\n"));
-    assert_eq!(packs.mistake(), "a/maps/map.toml:24: environment: clouds must lie between 0 and 1");
+    assert_eq!(packs.mistake(), "a/maps/map.toml:25: environment.clouds: 2 is out of range; the value must be between 0 and 1");
+    packs.write("a/maps/map.toml", &format!("{MAP}[environment]\ncloud_top = \"1km\"\n"));
+    assert_eq!(packs.mistake(), "a/maps/map.toml:24: environment: cloud_top must be above cloud_base, which is 1300m");
 }
 
 #[test]

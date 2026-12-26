@@ -24,7 +24,7 @@ pub use aircraft::Aircraft;
 pub use event::{Command, Event, Order};
 pub use flight::{Controls, Crash, STEP, State};
 pub use glam;
-pub use kind::{Kind, Kinds};
+pub use kind::{Kind, Kinds, Mistakes};
 pub use picture::{Contact, ContactId, Picture};
 pub use unit::{SideId, Unit, UnitId};
 pub use world::World;

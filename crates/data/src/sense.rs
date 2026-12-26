@@ -1,0 +1,133 @@
+//! Missions that could be started but cannot work as they are written.
+
+use crate::mission::{Action, Condition, Mission, Orders, Start};
+use crate::problem::Item;
+use crate::unit::Motion;
+use crate::{IndexMap, Library, Map};
+use std::collections::BTreeSet;
+
+/// Lowest speed in m/s with which an aircraft can start in the air.
+const FLYING_SPEED: f64 = 60.0;
+/// Farthest start beyond the edge of the map in metres.
+const OUTSKIRTS: f64 = 200_000.0;
+
+struct Senses<'a> {
+    library: &'a Library,
+    mission: &'a Mission,
+    found: Vec<(Item, String)>,
+}
+
+/// Finds mistakes in a mission whose names all refer to something; entries with unknown names are passed over. Whatever depends on the terrain is not among them.
+pub fn check(library: &Library, mission: &Mission) -> Vec<(Item, String)> {
+    let top = Item::default();
+    let mut senses = Senses { library, mission, found: vec![] };
+    if senses.motion(&mission.player).is_some_and(|m| !matches!(m, Motion::Aircraft(_))) {
+        senses.add(top.key("player"), format!("the player needs an aircraft, but \"{}\" is none", mission.player));
+    }
+    for (name, side) in &mission.sides {
+        if let Some(i) = side.enemies.iter().position(|e| e == name) {
+            senses.add(top.key("sides").key(name).key("enemies").index(i), format!("the side \"{name}\" cannot be its own enemy"));
+        }
+    }
+    senses.starts(library.maps.get(&mission.map).map(|m| &*m.value));
+    for (name, unit) in &mission.units {
+        senses.orders(&top.key("units").key(name).key("orders"), name, &unit.orders);
+    }
+    senses.triggers();
+    senses.found
+}
+
+impl Senses<'_> {
+    fn add(&mut self, item: Item, message: String) {
+        self.found.push((item, message));
+    }
+
+    /// How a unit of the mission moves, if both the unit and its definition exist.
+    fn motion(&self, unit: &str) -> Option<&Motion> {
+        let placement = self.mission.units.get(unit)?;
+        self.library.units.get(&placement.unit).map(|u| &u.value.motion)
+    }
+
+    fn starts(&mut self, map: Option<&Map>) {
+        let mission = self.mission;
+        let mut runways: IndexMap<&str, &str> = IndexMap::new();
+        for (name, placement) in &mission.units {
+            let at = Item::default().key("units").key(name).key("start");
+            match &placement.start {
+                // Units that wait take the runway later, when the author knows it to be free.
+                Start::Runway(_) if placement.waits => {}
+                Start::Runway(field) => {
+                    if let Some(first) = runways.get(field.as_str()) {
+                        self.add(at.key("runway"), format!("the unit \"{first}\" already starts on the runway of \"{field}\", where only one fits; start this one in the air or on another airfield"));
+                    } else {
+                        runways.insert(field, name);
+                    }
+                }
+                Start::At(start) => {
+                    let aircraft = matches!(self.motion(name), Some(Motion::Aircraft(_)));
+                    if aircraft && *start.speed < FLYING_SPEED {
+                        self.add(at.key("speed"), format!("the aircraft starts in the air and needs a speed of at least {FLYING_SPEED}m/s; on the ground it starts with {{ runway = \"...\" }}"));
+                    }
+                    if let Some(map) = map
+                        && start.at.east.abs().max(start.at.north.abs()) > *map.size / 2.0 + OUTSKIRTS
+                    {
+                        let edge = *map.size / 2000.0;
+                        self.add(at.key("at"), format!("the start is too far away; it must lie within {}km of the edge of the map, which is {edge}km from its center", OUTSKIRTS / 1000.0));
+                    }
+                }
+            }
+        }
+    }
+
+    fn orders(&mut self, item: &Item, unit: &str, orders: &Orders) {
+        let side = |name: &str| self.mission.units.get(name).map(|p| p.side.as_str());
+        let Some(own) = side(unit) else { return };
+        let friends: Vec<_> = orders.attack.iter().enumerate().filter(|(_, target)| side(target) == Some(own)).collect();
+        for (i, target) in friends {
+            self.add(item.key("attack").index(i), format!("the unit \"{target}\" is on the same side \"{own}\""));
+        }
+    }
+
+    fn triggers(&mut self) {
+        let mission = self.mission;
+        let (mut spawned, mut completed, mut succeeds) = (BTreeSet::new(), BTreeSet::new(), false);
+        for (name, trigger) in &mission.triggers {
+            let at = Item::default().key("triggers").key(name);
+            self.condition(&at.key("when"), &trigger.when);
+            for (i, action) in trigger.actions.iter().enumerate() {
+                match action {
+                    Action::Spawn(units) => spawned.extend(units),
+                    Action::Complete(objective) => _ = completed.insert(objective),
+                    Action::End { success } => succeeds |= success,
+                    Action::Order { unit, orders } => self.orders(&at.key("do").index(i).key("order").key("orders"), unit, orders),
+                    Action::Message { .. } | Action::Reveal(_) | Action::Fail(_) => {}
+                }
+            }
+        }
+        // The missing start of the player has a message of its own.
+        for (name, _) in mission.units.iter().filter(|(name, p)| p.waits && !spawned.contains(name) && **name != mission.player) {
+            self.add(Item::default().key("units").key(name).key("waits"), format!("no trigger spawns this unit, so that it never appears; a trigger does it with {{ spawn = [\"{name}\"] }}"));
+        }
+        if succeeds {
+            return;
+        }
+        for (name, _) in mission.objectives.iter().filter(|(name, o)| o.required && !completed.contains(name)) {
+            let message = format!("no trigger completes this objective, so that the mission cannot succeed; a trigger does it with {{ complete = \"{name}\" }}, or \"required = false\" makes it optional");
+            self.add(Item::default().key("objectives").key(name), message);
+        }
+    }
+
+    fn condition(&mut self, item: &Item, condition: &Condition) {
+        let (item, unit) = match condition {
+            Condition::All(all) => return all.iter().enumerate().for_each(|(i, c)| self.condition(&item.key("all").index(i), c)),
+            Condition::Any(any) => return any.iter().enumerate().for_each(|(i, c)| self.condition(&item.key("any").index(i), c)),
+            Condition::Not(not) => return self.condition(&item.key("not"), not),
+            Condition::Airborne(unit) => (item.key("airborne"), unit),
+            Condition::Landed { unit, .. } => (item.key("landed").key("unit"), unit),
+            _ => return,
+        };
+        if self.motion(unit).is_some_and(|m| !matches!(m, Motion::Aircraft(_))) {
+            self.add(item, format!("the unit \"{unit}\" cannot fly, so that this never becomes true"));
+        }
+    }
+}

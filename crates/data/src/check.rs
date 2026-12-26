@@ -6,21 +6,21 @@ use crate::pack::{Definition, Entry, Usability};
 use crate::problem::{Item, Problem, hint};
 use crate::unit::component::Launcher;
 use crate::unit::{Component, Motion, Unit};
-use crate::{Id, IndexMap, Library, Map, Model, glb};
+use crate::{Id, IndexMap, Library, Map, Model, glb, sense};
 use std::path::Path;
 
 /// Mistakes with the entries that contain them.
 type Found = Vec<(Item, String)>;
 
 impl Library {
-    /// Finds names that refer to nothing in all definitions. Mistakes that need the simulation, such as unknown signals, are not among them.
+    /// Finds names that refer to nothing in all definitions, and missions that cannot work. Mistakes that need the simulation, such as unknown signals, are not among them.
     ///
     /// Every definition with an inherited mistake reports it; `Problem::tidy` reduces them to one.
     pub fn check(&self) -> Vec<Problem> {
         let units = self.check_all(&self.units, |entry, uses| self.unit(&entry.value, uses));
         let models = self.check_all(&self.models, |entry, _| model(&entry.value, &entry.folder));
         let maps = self.check_all(&self.maps, |entry, uses| self.map(&entry.value, &entry.folder, uses));
-        let missions = self.check_all(&self.missions, |entry, uses| self.mission(&entry.value, uses));
+        let missions = self.check_all(&self.missions, |entry, uses| [self.mission(&entry.value, uses), sense::check(self, &entry.value)].concat());
         [units, models, maps, missions].concat()
     }
 
@@ -43,11 +43,7 @@ impl Library {
                 let mistake = self.reference(kind, target).or_else(|| self.sources.reach_mistake(user, target));
                 found.extend(mistake.map(|message| (item, message)));
             }
-            for (item, message) in found {
-                // Definitions that were not read from files have no place.
-                let place = self.sources.locate(T::KIND, id, item.clone(), message.clone());
-                problems.push(place.unwrap_or_else(|| Problem { item, ..self.problem(T::KIND, id, message) }));
-            }
+            problems.extend(found.into_iter().map(|(item, message)| self.problem(T::KIND, id, item, message)));
         }
         problems
     }
@@ -222,6 +218,9 @@ fn model(model: &Model, folder: &Path) -> Found {
     for (name, flame) in &model.flames {
         let mount = missing("the model has no mount", &flame.mount, &model.mounts);
         found.extend(mount.map(|message| (top.key("flames").key(name).key("mount"), message)));
+    }
+    for (name, _) in model.mounts.iter().filter(|(_, m)| m.direction.length() < 1e-6) {
+        found.push((top.key("mounts").key(name).key("direction"), "a direction needs a length above 0".into()));
     }
     if let Some(message) = missing_file(folder, &model.file) {
         found.push((top.key("file"), message));

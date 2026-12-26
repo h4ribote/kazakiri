@@ -46,18 +46,22 @@ pub struct Radar {
     /// Name of the frequency band. Jammers and warning receivers work against radars of the same band.
     pub band: String,
     /// Distance at which a target of 1 m2 is just detected.
+    #[schemars(extend("above" = "0m"))]
     pub range: Length,
     /// Half of the width of the covered sector around the direction of the mount. An antenna that covers all directions rotates once per `period`.
     #[serde(default = "all_around")]
+    #[schemars(extend("above" = "0deg", "most" = "180deg"))]
     pub azimuth: Angle,
     /// Lowest and highest covered elevation relative to the direction of the mount.
     #[serde(default = "sphere")]
+    #[schemars(extend("least" = "-90deg", "most" = "90deg", "rising" = "strictly"))]
     pub elevation: [Angle; 2],
     /// Rate at which the antenna turns toward its target. The antenna, and with it the sector, turns when it does not cover all directions and its mount sits on a moving part of the model.
     #[serde(default = "turn_rate")]
     pub turn_rate: AngularRate,
     /// Width of the beam. Noise from inside the beam hides targets, and a narrow beam measures directions more precisely.
     #[serde(default = "beam")]
+    #[schemars(extend("above" = "0deg", "most" = "180deg"))]
     pub beam: Angle,
     /// Time between two looks at the same target.
     #[serde(default = "quick")]
@@ -66,6 +70,8 @@ pub struct Radar {
     #[serde(default)]
     pub detects: Vec<Class>,
     /// Echoes with a smaller radial speed over the ground are suppressed like clutter, the more the slower they are. This removes most of the echo of a cloud, but also hides a target that flies across the line of sight.
+    ///
+    /// 0 suppresses nothing, like leaving the entry out.
     #[serde(default)]
     pub minimum_speed: Option<Speed>,
     /// A radar that guides weapons makes warning receivers report a threat.
@@ -94,9 +100,11 @@ pub struct Jammer {
     /// Name of the frequency band of the jammed radars.
     pub band: String,
     /// Distance at which the noise equals the internal noise of a radar that looks at the jammer.
+    #[schemars(extend("above" = "0m"))]
     pub range: Length,
     /// Half of the width of the covered sector around the direction of the mount.
     #[serde(default = "all_around")]
+    #[schemars(extend("above" = "0deg", "most" = "180deg"))]
     pub azimuth: Angle,
     #[serde(default)]
     pub on: bool,
@@ -112,6 +120,7 @@ pub struct Warning {
     pub bands: Vec<String>,
     /// Distance at which a radar is heard, as a multiple of its range against 1 m2.
     #[serde(default = "far_hearing")]
+    #[schemars(extend("exclusiveMinimum" = 0))]
     pub reach: f64,
 }
 
@@ -124,6 +133,7 @@ pub struct Datalink {
     /// Name of the net.
     pub net: String,
     /// Longest distance to another member; the shorter one of both members counts.
+    #[schemars(extend("above" = "0m"))]
     pub range: Length,
     /// Time from a measurement of this unit until the others receive it.
     #[serde(default)]
@@ -135,6 +145,7 @@ pub struct Datalink {
 #[serde(deny_unknown_fields)]
 pub struct Launcher {
     pub unit: Id,
+    #[schemars(range(max = 5000))]
     pub count: u32,
     /// Mounts that are used in turn. With `shown`, each carries one of the first units visibly.
     #[serde(default)]
@@ -156,6 +167,7 @@ pub struct Launcher {
     pub needs_target: bool,
     /// Shortest and longest distance to the target.
     #[serde(default = "any_distance")]
+    #[schemars(extend("least" = "0m", "rising" = "strictly"))]
     pub range: [Length; 2],
     /// Speed added along the direction of the mount.
     #[serde(default)]
@@ -168,16 +180,21 @@ pub struct Launcher {
 pub struct Gun {
     #[serde(default)]
     pub mount: Option<String>,
+    #[schemars(extend("above" = "0m"))]
     pub range: Length,
     /// Rounds per second.
+    #[schemars(extend("exclusiveMinimum" = 0))]
     pub rate: f64,
     pub rounds: u32,
     /// Damage of one round.
+    #[schemars(range(min = 0.0))]
     pub damage: f64,
     /// Standard deviation of the shots around the target.
+    #[schemars(extend("above" = "0deg"))]
     pub spread: Angle,
     /// Length of one burst. Bursts follow each other while the target stays in reach.
     #[serde(default = "quick")]
+    #[schemars(extend("above" = "0s"))]
     pub burst: Duration,
     #[serde(default)]
     pub turret: Turret,
@@ -188,10 +205,13 @@ pub struct Gun {
 #[serde(default, deny_unknown_fields)]
 pub struct Turret {
     /// Speed of turning about each of the two axes.
+    #[schemars(extend("above" = "0deg/s"))]
     pub rate: AngularRate,
     /// Limits to the left (negative) and to the right.
+    #[schemars(extend("least" = "-180deg", "most" = "180deg", "rising" = "or equal"))]
     pub azimuth: [Angle; 2],
     /// Limits downward (negative) and upward.
+    #[schemars(extend("least" = "-90deg", "most" = "90deg", "rising" = "or equal"))]
     pub elevation: [Angle; 2],
 }
 
@@ -215,9 +235,11 @@ pub struct FireControl {
     pub reaction: Duration,
     /// Launches at one target before the result is known.
     #[serde(default = "single")]
+    #[schemars(range(min = 1))]
     pub salvo: u32,
     /// Targets that launchers engage at the same time. Every gun takes one more target on its own.
     #[serde(default = "single")]
+    #[schemars(range(min = 1))]
     pub channels: u32,
     /// Radars of the same unit that light up targets. Each serves one channel, points at its target and is on only during that time. If names are given, launchers need a working one.
     #[serde(default)]
@@ -232,10 +254,13 @@ pub struct FireControl {
 #[serde(deny_unknown_fields)]
 pub struct Warhead {
     /// Damage at the center of the explosion, which fades evenly toward `radius`.
+    #[schemars(range(min = 0.0))]
     pub damage: f64,
     /// Distance at which the damage has faded away.
+    #[schemars(extend("above" = "0m"))]
     pub radius: Length,
     /// Distance to a hostile unit at which the warhead goes off.
+    #[schemars(extend("least" = "0m"))]
     pub fuse: Length,
     /// Classes of units that the fuse reacts to at that distance; empty means all. Others set it off only by touching it.
     #[serde(default)]

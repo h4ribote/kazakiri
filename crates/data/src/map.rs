@@ -13,9 +13,11 @@ pub struct Map {
     #[serde(default)]
     pub description: Text,
     /// Side of the square that contains all land, centered on `[0, 0]`. The sea continues beyond it.
+    #[schemars(extend("above" = "0m"))]
     pub size: Length,
     /// Depth of the sea away from land.
     #[serde(default = "depth")]
+    #[schemars(extend("above" = "0m"))]
     pub depth: Length,
     /// Terrain, applied in the order of the file. Later layers build on the earlier ones.
     #[serde(default)]
@@ -46,13 +48,16 @@ pub enum Layer {
     /// Island with an irregular coast and mountains.
     Island {
         at: Point,
+        #[schemars(extend("above" = "0m"))]
         radius: Length,
+        #[schemars(extend("least" = "0m"))]
         peak: Length,
         /// Changes the shape without moving the island.
         #[serde(default)]
         seed: u32,
         /// Irregularity of the coast from 0 to 1.
         #[serde(default = "roughness")]
+        #[schemars(range(min = 0.0, max = 1.0))]
         roughness: f64,
     },
     /// Heights from an image, which replace the terrain of the earlier layers in its area.
@@ -62,15 +67,24 @@ pub enum Layer {
         /// Middle of the image.
         at: Point,
         /// Extent from west to east and from north to south.
+        #[schemars(extend("above" = "0m"))]
         size: [Length; 2],
         /// Heights of black and white.
         height: [Length; 2],
         /// Width of the rim inside the image that blends into the surroundings; a tenth of the shorter side by default.
         #[serde(default)]
+        #[schemars(extend("above" = "0m"))]
         blend: Option<Length>,
     },
     /// Level area that blends into its surroundings.
-    Plateau { at: Point, radius: Length, height: Length, blend: Length },
+    Plateau {
+        at: Point,
+        #[schemars(extend("above" = "0m"))]
+        radius: Length,
+        height: Length,
+        #[schemars(extend("above" = "0m"))]
+        blend: Length,
+    },
 }
 
 fn roughness() -> f64 {
@@ -114,8 +128,10 @@ impl Default for Ground {
 #[serde(deny_unknown_fields)]
 pub struct Forest {
     pub at: Point,
+    #[schemars(extend("above" = "0m"))]
     pub radius: Length,
     /// Trees per square kilometre, at most 3000.
+    #[schemars(range(min = 0.0, max = 3000.0))]
     pub density: f64,
 }
 
@@ -128,9 +144,12 @@ pub struct Airfield {
     /// Direction of takeoff, clockwise from north.
     pub heading: Angle,
     #[serde(default = "runway_length")]
+    #[schemars(extend("least" = "400m"))]
     pub length: Length,
     #[serde(default = "runway_width")]
+    #[schemars(extend("least" = "15m", "most" = "120m"))]
     pub width: Length,
+    #[schemars(extend("above" = "0m"))]
     pub elevation: Length,
 }
 
@@ -190,27 +209,27 @@ environment! {
     /// Direction from which the sun shines, clockwise from north.
     sun_heading: Angle = Angle(228f64.to_radians()),
     /// Height of the sun above the horizon. Below the horizon only the dim light of the sky remains.
+    #[schemars(extend("least" = "-90deg", "most" = "90deg"))]
     sun_elevation: Angle = Angle(46f64.to_radians()),
     sun_color: Color = Color::hex(0xfff9ee),
     /// Distance at which haze hides everything, from 100 m to 100 km.
+    #[schemars(extend("least" = "100m", "most" = "100km"))]
     visibility: Length = Length(42_000.0),
     /// Color of distant things and of the sky at the horizon.
     haze: Color = Color::hex(0xb3c9de),
     /// Color of the sky overhead.
     sky: Color = Color::hex(0x265492),
     /// Share of the sky that is covered by clouds from 0 to 1.
+    #[schemars(range(min = 0.0, max = 1.0))]
     clouds: f64 = 0.12,
+    #[schemars(extend("above" = "0m"))]
     cloud_base: Length = Length(1300.0),
     cloud_top: Length = Length(2600.0),
 }
 
 impl Environment {
-    /// Finds values outside their range.
+    /// Finds values that do not fit together. The range of each single value is part of its schema.
     pub fn check(&self) -> Result<()> {
-        ensure!(self.sun_elevation.abs() < std::f64::consts::FRAC_PI_2 + 1e-9, "sun_elevation must lie between -90deg and 90deg");
-        ensure!((100.0..=100_000.0).contains(&*self.visibility), "visibility must lie between 100m and 100km");
-        ensure!((0.0..=1.0).contains(&self.clouds), "clouds must lie between 0 and 1");
-        ensure!(*self.cloud_base > 0.0, "cloud_base must be above 0m");
         ensure!(self.cloud_top > self.cloud_base, "cloud_top must be above cloud_base, which is {:.0}m", *self.cloud_base);
         Ok(())
     }
@@ -233,7 +252,7 @@ mod tests {
     fn mistakes_name_the_value() {
         let read = |text: &str| toml::from_str::<EnvironmentChange>(text).map_err(|e| e.to_string()).and_then(|c| Environment::default().changed(&c).check().map_err(|e| e.to_string()));
         assert_eq!(read(""), Ok(()));
-        for (text, name) in [("clouds = 1.2", "clouds"), ("clouds = nan", "clouds"), ("cloud_top = \"900m\"", "cloud_top"), ("visibility = \"0m\"", "visibility"), ("haze = \"blue\"", "\"blue\""), ("fog = 1", "fog")] {
+        for (text, name) in [("cloud_top = \"900m\"", "cloud_top"), ("haze = \"blue\"", "\"blue\""), ("fog = 1", "fog")] {
             assert!(read(text).unwrap_err().contains(name), "{text}: {:?}", read(text));
         }
     }

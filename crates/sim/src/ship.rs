@@ -60,6 +60,11 @@ pub fn along(heading: f64) -> DVec3 {
     DVec3::new(heading.sin(), 0.0, -heading.cos())
 }
 
+/// Depth of water that a ship needs.
+pub fn depth(spec: &Ship) -> f64 {
+    spec.draft + CLEARANCE
+}
+
 /// Time constant with which the speed follows the engines.
 fn inertia(spec: &Ship) -> f64 {
     spec.response / std::f64::consts::LN_10
@@ -83,7 +88,7 @@ impl ShipState {
             let ahead = along(self.heading + turned);
             p += ahead * STRIDE;
             let side = DVec3::new(-ahead.z, 0.0, ahead.x) * (spec.beam * 2.0);
-            if [p, p + side, p - side].iter().any(|q| terrain.ground(q.x, q.z) > -(spec.draft + CLEARANCE)) {
+            if [p, p + side, p - side].iter().any(|q| terrain.ground(q.x, q.z) > -depth(spec)) {
                 return way - STRIDE;
             }
         }
