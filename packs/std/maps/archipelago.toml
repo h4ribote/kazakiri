@@ -135,38 +135,38 @@ heading = "270deg"
 
 [objects.pier_1]
 unit = "std:pier"
-at = [1660, 6622]
+at = [1660, 6630]
 heading = "270deg"
 
 [objects.pier_2]
 unit = "std:pier"
-at = [1720, 6622]
+at = [1720, 6630]
 heading = "270deg"
 
 [objects.pier_3]
 unit = "std:pier"
-at = [1780, 6622]
+at = [1780, 6630]
 heading = "270deg"
 
 [objects.pier_4]
 unit = "std:pier"
-at = [1840, 6622]
+at = [1840, 6630]
 heading = "270deg"
 
 [objects.pier_5]
 unit = "std:pier"
-at = [1900, 6622]
+at = [1900, 6630]
 heading = "270deg"
 
 [objects.crane_west]
 unit = "std:crane"
-at = [1735, 6622]
+at = [1735, 6630]
 heading = "270deg"
 height = "2.5m"
 
 [objects.crane_east]
 unit = "std:crane"
-at = [1865, 6622]
+at = [1865, 6630]
 heading = "270deg"
 height = "2.5m"
 
@@ -202,7 +202,7 @@ density = 500
 
 [places]
 harbor = [1780, 6500]
-berth = [1780, 6643]
+berth = [1780, 6651]
 roads = [1500, 8500]
 north_channel = [-3000, 17000]
 west_channel = [-18000, 1500]

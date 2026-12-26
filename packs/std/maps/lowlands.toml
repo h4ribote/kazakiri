@@ -92,36 +92,36 @@ elevation = "30m"
 
 [objects.pier_1]
 unit = "std:pier"
-at = [9562, -60]
+at = [9570, -60]
 
 [objects.pier_2]
 unit = "std:pier"
-at = [9562, -120]
+at = [9570, -120]
 
 [objects.pier_3]
 unit = "std:pier"
-at = [9562, -180]
+at = [9570, -180]
 
 [objects.pier_4]
 unit = "std:pier"
-at = [9562, -240]
+at = [9570, -240]
 
 [objects.pier_5]
 unit = "std:pier"
-at = [9562, -300]
+at = [9570, -300]
 
 [objects.pier_6]
 unit = "std:pier"
-at = [9562, -360]
+at = [9570, -360]
 
 [objects.crane_north]
 unit = "std:crane"
-at = [9562, -130]
+at = [9570, -130]
 height = "2.5m"
 
 [objects.crane_south]
 unit = "std:crane"
-at = [9562, -280]
+at = [9570, -280]
 height = "2.5m"
 
 [objects.warehouse_north]
@@ -320,6 +320,6 @@ density = 600
 
 [places]
 harbor = [9440, -210]
-berth = [9583, -210]
+berth = [9591, -210]
 roads = [11500, -400]
 town = [5800, 1300]

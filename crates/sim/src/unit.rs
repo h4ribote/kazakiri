@@ -71,7 +71,7 @@ pub struct Unit {
     /// Contact that weapons are launched at.
     pub target: Option<ContactId>,
     pub launch: Option<Launch>,
-    /// Hostile and ordered contacts that the fire control has noticed.
+    /// Hostile and ordered contacts that the fire control has noticed, sorted by contact.
     pub(crate) noticed: Vec<Noticed>,
     pub(crate) engagements: Vec<Engagement>,
     /// Time at which a wreck disappears.
@@ -186,6 +186,11 @@ impl Unit {
         self.launch.and_then(|l| l.prey)
     }
 
+    /// Contact that a missile in flight was launched at.
+    pub(crate) fn quarry(&self) -> Option<ContactId> {
+        self.launch.filter(|_| matches!(self.motion, MotionState::Missile(_))).and_then(|l| l.target).map(|t| t.0)
+    }
+
     pub fn flight(&self) -> Option<&State> {
         match &self.motion {
             MotionState::Aircraft(s) => Some(s),
@@ -203,8 +208,14 @@ impl Unit {
         Drive { throttle, ..Drive::default() }
     }
 
-    /// Hands the unit from a human to its automatic pilot, which finds everything at rest that only a human uses.
+    /// Hands the unit from a human to its automatic pilot, which finds everything at rest that only a human uses, and the components switched as its orders or its definition say.
     pub(crate) fn leave(&mut self) {
+        if self.manned {
+            let kind = self.kind.clone();
+            for (i, (state, e)) in self.equipment.iter_mut().zip(&kind.equipment).enumerate().filter(|(i, _)| !kind.program.switches(*i)) {
+                state.on = self.orders.given.switches.get(&kind.equipment[i].name).copied().unwrap_or(EquipmentState::new(&e.spec).on);
+            }
+        }
         (self.manned, self.sight, self.focus, self.defence) = (false, None, None, Defence::Free);
         self.equipment.iter_mut().for_each(|e| (e.trigger, e.claimed) = (false, 0.0));
         self.orders.driver = Driver::anew();

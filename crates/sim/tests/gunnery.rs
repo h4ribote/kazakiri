@@ -36,7 +36,7 @@ turret = { rate = "90deg/s", elevation = ["-20deg", "80deg"] }
 const CONTROL: &str = "[components.brain]\ntype = 'fire_control'\nweapons = ['cannon', 'gun']\nengages = ['ship', 'vehicle', 'aircraft', 'structure']\nreaction = '1s'\n";
 const SHELL: &str = r#"
 name = "Shell"
-class = "missile"
+class = "shell"
 signature = { front = "0.001m2", side = "0.001m2", rear = "0.001m2" }
 motion = { type = "missile", drag = 0.00012, max_load = 0, lifetime = "90s" }
 components.head = { type = "warhead", damage = 10, penetration = 100, radius = "3m", fuse = "0m", arming = "0s" }
@@ -285,6 +285,42 @@ fn guided_missiles_still_need_a_target() {
 }
 
 #[test]
+fn shells_are_no_missiles() {
+    // Bursts of a gun at a shell that flies past, which everybody knows of.
+    let wasted = |engages: &str| {
+        let boat = format!("{BOAT}{CONTROL}").replace("['ship', 'vehicle', 'aircraft', 'structure']", engages);
+        let (mut w, boat) = range(&boat, "");
+        let blue = w.side("blue");
+        let shell = w.insert(&"test:shell".into(), blue, DVec3::new(300.0, 300.0, -2000.0), DVec3::Z * 300.0).unwrap();
+        let events = run(&mut w, 5.0, |w| if w.get(shell).is_some() { show_all(w, "red") });
+        bursts(&events, boat)
+    };
+    assert_eq!(wasted("['missile', 'aircraft']"), 0);
+    assert!(wasted("['shell']") > 0, "a fire control that names them defends against them");
+
+    let shot = |class: &str| format!("[triggers.{class}]\nwhen = {{ launched = {{ by = 'boat', class = '{class}' }} }}\ndo = [{{ message = {{ text = '{class}' }} }}]\n");
+    let (mut w, boat) = range(&format!("{BOAT}{CONTROL}"), &(enemy("ship", "std:destroyer", "[0, 6000]") + &shot("missile") + &shot("shell")));
+    let events = run(&mut w, 10.0, |w| show_all(w, "red"));
+    let said: Vec<&str> = events.iter().filter_map(|(_, e)| if let Event::Message { text, .. } = e { Some(text.get("en")) } else { None }).collect();
+    assert!(shots(&events, boat) > 0 && said == ["shell"], "{said:?}");
+}
+
+#[test]
+fn a_barrel_changes_to_a_far_more_dangerous_target() {
+    // Both boxes stand still, so that the distance alone decides about the danger.
+    let aim = |appears: f64| {
+        let (mut w, boat) = range(&format!("{BOAT}{CONTROL}"), &(enemy("first", "test:box", "[0, 6000]") + &enemy("second", "test:box", "[90000, 0]")));
+        let (cannon, second) = (part(&w, boat, "cannon"), id(&w, "second"));
+        let events = run(&mut w, 10.0, |w| show_all(w, "red"));
+        assert!(shots(&events, boat) > 2);
+        put(&mut w, second, DVec3::new(appears, 1.5, 0.0), DVec3::ZERO);
+        run(&mut w, 8.0, |w| show_all(w, "red"));
+        w.get(boat).unwrap().equipment[cannon].azimuth.to_degrees().round()
+    };
+    assert_eq!((aim(5000.0), aim(2000.0)), (0.0, 90.0));
+}
+
+#[test]
 fn a_held_trigger_fires_until_it_is_released() {
     let friend = "[units.friend]\nunit = 'test:box'\nside = 'red'\nstart = { at = [0, 600] }\n";
     let (mut w, boat) = range(BOAT, &(enemy("near", "test:box", "[0, 900]") + friend + &enemy("beside", "test:box", "[200, 900]") + &enemy("far", "test:box", "[0, 2500]")));
@@ -314,6 +350,30 @@ fn a_held_trigger_fires_until_it_is_released() {
     board(&mut w, boat);
     order(&mut w, boat, &[Order::Aim(Some(sight))]);
     assert!(order(&mut w, boat, &[Order::Fire("gun".into(), true)]).iter().any(|e| matches!(e, Event::Refused { reason: Refusal::Empty, .. })));
+}
+
+#[test]
+fn rounds_meet_a_long_hull_from_end_to_end() {
+    // The freighter shows its long side. Aims are given along the hull from its middle, and up from the water.
+    let dealt = |along: f64, height: f64| {
+        let (mut w, boat) = range(BOAT, "[units.hulk]\nunit = 'std:freighter'\nside = 'blue'\nstart = { at = [0, 700], heading = '90deg' }\n");
+        let hulk = id(&w, "hulk");
+        let hull = w.get(hulk).unwrap().kind.hull;
+        assert!(hull.high.z > 50.0 && hull.high.y < 16.0);
+        board(&mut w, boat);
+        let sight = toward(&w, boat, DVec3::new(along, height, -700.0));
+        order(&mut w, boat, &[Order::Aim(Some(sight))]);
+        run(&mut w, 3.0, |_| {});
+        order(&mut w, boat, &[Order::Fire("gun".into(), true)]);
+        damage(&run(&mut w, 5.0, |_| {}), hulk)
+    };
+    let middle = dealt(0.0, 4.0);
+    assert!(middle > 45.0, "{middle} of 50 rounds");
+    for along in [-50.0, 45.0] {
+        let end = dealt(along, 4.0);
+        assert!(end > 0.9 * middle, "{end} at {along} m from the middle, and {middle} there");
+    }
+    assert_eq!([dealt(75.0, 4.0), dealt(0.0, 35.0)], [0.0; 2], "beside and above the hull");
 }
 
 #[test]

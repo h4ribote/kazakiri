@@ -328,7 +328,7 @@ impl World {
         let nearest = nearest.filter(|p| p.distance(flat(place)) <= shift(flat(unit.position), flat(place)));
         let share = (FIRING - IMPATIENCE * since.map_or(0.0, |t| now - t)).max(NEAREST);
         let near = (range[0] + share * (range[1] - range[0])) * if halted { TOLERANCE } else { 1.0 };
-        let halted = distance(contact) < near && now - contact.seen < STALE && !self.terrain.blocks(unit.place(unit.kind.equipment[weapon].mounts[0].at), place + DVec3::Y * 0.5) && !self.walled(unit, weapon, contact);
+        let halted = distance(contact) < near && now - contact.seen < STALE && self.can_hit(unit, weapon, contact.id);
         driver.fight = Some(Fight { contact: contact.id, target: contact.unit, place, until: now + SEARCH, since: since.or(halted.then_some(now)), halted, nearest });
     }
 
@@ -348,7 +348,7 @@ impl World {
     fn launch_at(&self, unit: &Unit, contact: ContactId) -> Option<usize> {
         let contact = self.contact(unit, contact).filter(|c| self.time() - c.seen < STALE)?;
         let controlled = |i: usize| unit.kind.equipment.iter().any(|e| matches!(&e.spec, Component::FireControl(f) if f.weapons.contains(&unit.kind.equipment[i].name)));
-        let mut free = launchers(unit).map(|(i, _)| i).filter(|i| !controlled(*i) && self.reaches(unit, *i, contact) && !self.walled(unit, *i, contact) && self.can_release(unit, *i, Some(contact.id)).is_ok());
+        let mut free = launchers(unit).map(|(i, _)| i).filter(|i| !controlled(*i) && self.open(unit, *i, contact.id) && self.reaches(unit, *i, contact) && self.can_release(unit, *i, Some(contact.id)).is_ok());
         free.next().filter(|_| self.in_flight(unit.id, contact.id) < SALVO)
     }
 
@@ -412,25 +412,6 @@ impl World {
         let half = if velocity.length() > 1.0 { DVec2::new(half.x, half.z) } else { DVec2::splat(half.x.max(half.z)) };
         let block = Block { center: flat(place), ahead: velocity.normalize_or(DVec2::NEG_Y), half, height: [place.y + hull.low.y, place.y + hull.high.y] };
         Some(Neighbor { block, velocity })
-    }
-
-    /// Whether a building or a wreck stands on the line from a weapon to a contact.
-    fn walled(&self, unit: &Unit, weapon: usize, contact: &Contact) -> bool {
-        let (from, to) = (flat(unit.muzzle(weapon).0), flat(contact.at(self.time())));
-        let heights = [unit.muzzle(weapon).0.y, contact.at(self.time()).y];
-        let way = from.distance(to);
-        self.units.iter().filter(|o| o.id != unit.id && o.id != contact.unit && (!o.alive() || matches!(o.motion, MotionState::Fixed))).any(|o| {
-            let at = flat(o.position);
-            // Only what lies beside the line somewhere between its ends is looked at closely.
-            let share = ((at - from).dot(to - from) / (way * way)).clamp(0.0, 1.0);
-            let reach = o.kind.hull.reach();
-            if from.lerp(to, share).distance(at) > reach {
-                return false;
-            }
-            let Some(block) = Block::of(o) else { return false };
-            let height = heights[0] + (heights[1] - heights[0]) * share;
-            block.crosses(from, to, 0.5) && height < block.height[1] && height > block.height[0]
-        })
     }
 
     /// Chooses the place to drive to in a straight line on the way to the goal.

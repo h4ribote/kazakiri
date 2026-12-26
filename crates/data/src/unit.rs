@@ -58,7 +58,16 @@ pub enum Class {
     Vehicle,
     Structure,
     Missile,
+    /// Round of a cannon. Sensors and fuses that name no classes leave it out.
+    Shell,
     Decoy,
+}
+
+impl Class {
+    /// Whether a sensor or a fuse with a list of classes looks for this one. An empty list stands for everything except shells.
+    pub fn sought(self, list: &[Class]) -> bool {
+        if list.is_empty() { self != Class::Shell } else { list.contains(&self) }
+    }
 }
 
 /// Thickness of steel in millimetres that protects as well as each face of the body. Weapons whose `penetration` is lower do little damage.

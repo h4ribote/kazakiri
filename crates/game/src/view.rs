@@ -114,7 +114,7 @@ fn breadth(class: Class) -> f64 {
         Class::Structure => 15.0,
         Class::Aircraft => 10.0,
         Class::Vehicle => 4.0,
-        Class::Missile | Class::Decoy => 0.0,
+        Class::Missile | Class::Shell | Class::Decoy => 0.0,
     }
 }
 

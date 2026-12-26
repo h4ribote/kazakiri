@@ -5,13 +5,14 @@ use crate::damage::first;
 use crate::event::Refusal;
 use crate::flight::STEP;
 use crate::kind::Hull;
-use crate::picture::ContactId;
+use crate::picture::{Contact, ContactId};
 use crate::unit::{EquipmentState, MotionState, Unit, UnitId};
+use crate::vehicle::block::{Block, flat};
 use crate::weapons::{GUN_ERROR, LAUNCHER_ERROR, hit_chance, points_at, turret};
 use crate::world::World;
 use glam::{DQuat, DVec2, DVec3};
 use kazakiri_data::unit::component::Gun;
-use kazakiri_data::unit::{Component, Motion};
+use kazakiri_data::unit::{Class, Component, Motion};
 use kazakiri_terrain::Terrain;
 
 /// Largest error of direction with which a cannon fires. The shell itself leaves exactly along the solution.
@@ -22,8 +23,18 @@ const CLAIM: f64 = 5.0;
 const FAR: f64 = 30_000.0;
 /// Steps in which the flight of a shell to its target is calculated, as long as it keeps its speed.
 const STRIDES: f64 = 20.0;
-/// Way of a shell between two looks at the ground below it.
-const SAMPLE: f64 = 20.0;
+/// Shortest distance of a mark from the pivot of a turret, as a multiple of the largest offset of its barrel. Weapons are laid on nearer ones as if they were there.
+const NEAREST: f64 = 3.0;
+/// Time of flight for which the path of a shell counts as straight.
+const SAMPLE: f64 = 0.1;
+/// Lowest height above the surface at which weapons aim at a contact.
+const LOWEST: f64 = 0.8;
+/// Distance before a contact at which its hull begins.
+const BESIDE: f64 = 3.0;
+/// Way of a missile after which it has sunk the most, and how far.
+const SINK: [f64; 2] = [20.0, 0.3];
+/// Distance before a point on the ground, in metres and as a share of the way, from which a shell counts as short of it.
+const SHORT: [f64; 2] = [10.0, 0.03];
 /// Largest angle between the barrel and the line to the target.
 const STEEPEST: f64 = 0.8;
 /// Chance to hit below which a unit counts as out of the line of fire.
@@ -43,6 +54,8 @@ pub(crate) struct Mark {
 pub(crate) struct Bearing {
     pub azimuth: f64,
     pub elevation: f64,
+    /// Place in the world on the line of the barrel at its pivot, which does not depend on where the barrel points now.
+    pub from: DVec3,
     /// The same as a direction in world axes.
     pub direction: DVec3,
     /// Time of flight of a shell.
@@ -70,6 +83,8 @@ pub struct Lay {
     pub at: Option<DVec3>,
     /// Where a shell or round that leaves the barrel now would strike: at the distance of the target, or at land or water before it. Other launchers have none.
     pub impact: Option<DVec3>,
+    /// Land, water or a building stops the shell, the rounds or a missile that flies straight before the target.
+    pub blocked: bool,
     /// The weapon works, is loaded, and the time since the last shot is over.
     pub ready: bool,
     /// The barrel has reached the direction in which it hits.
@@ -169,6 +184,16 @@ fn solve(shell: &Shell, from: DVec3, carrier: DVec3, mark: &Mark) -> Option<(DVe
     None
 }
 
+/// Height above the center of a class at which weapons aim when land covers the center.
+fn upper_part(class: Class) -> f64 {
+    match class {
+        Class::Vehicle => 0.8,
+        Class::Structure => 1.2,
+        Class::Ship => 4.0,
+        Class::Aircraft | Class::Missile | Class::Shell | Class::Decoy => 0.0,
+    }
+}
+
 /// Way along a line at which it enters a box, or `None` if it passes beside or behind.
 fn enters(hull: &Hull, from: DVec3, direction: DVec3) -> Option<f64> {
     let (a, b) = ((hull.low - from) / direction, (hull.high - from) / direction);
@@ -216,17 +241,46 @@ impl Unit {
         (self.place(place), self.attitude * turn * DVec3::NEG_Z)
     }
 
-    /// Place in the world from which a component aims: the middle of all its mounts.
-    fn aims_from(&self, component: usize) -> DVec3 {
-        let mounts = self.kind.equipment[component].mounts.len();
-        self.place((0..mounts).map(|m| self.pose(component, m).0).sum::<DVec3>() / mounts as f64)
+    /// Place in the world from which a component aims at a point, and the point itself, moved out of the reach of the barrel.
+    ///
+    /// The line of the barrel begins beside the pivot, as far aside as the middle of the mounts lies, because the length of the barrel does not change its direction. How that place turns with the component is solved together with the direction.
+    fn aims_from(&self, component: usize, at: DVec3) -> (DVec3, DVec3) {
+        let e = &self.kind.equipment[component];
+        let (mount, rest) = (&e.mounts[0], e.mounts[0].turned(0.0, 0.0).inverse());
+        let middle = e.mounts.iter().map(|m| m.at).sum::<DVec3>() / e.mounts.len() as f64;
+        let aside = (rest * (middle - e.pivot)).with_z(0.0);
+        let axis = e.base.map_or(e.pivot, |b| self.kind.equipment[b].pivot);
+        let origin = self.place(axis);
+        let reach = aside.length() + (e.pivot - axis).length();
+        if reach < 1e-6 {
+            return (origin, at);
+        }
+        let line = at - origin;
+        let at = if line.length() < NEAREST * reach { origin + line.normalize_or(self.forward()) * NEAREST * reach } else { at };
+        let into = self.attitude.inverse();
+        let mut from = origin;
+        for _ in 0..8 {
+            let (azimuth, elevation) = mount.angles(mount.at + into * (at - from));
+            let raised = e.pivot + mount.turned(0.0, elevation) * aside;
+            let before = std::mem::replace(&mut from, self.place(axis + mount.turned(azimuth, 0.0) * rest * (raised - axis)));
+            if before.distance_squared(from) < 1e-8 {
+                break;
+            }
+        }
+        (from, at)
+    }
+
+    /// Height above the expected place of a noticed contact at which a component can hit it, or `None` if it cannot.
+    fn exposure(&self, component: usize, contact: ContactId) -> Option<f64> {
+        let i = self.noticed.binary_search_by_key(&contact, |n| n.contact).ok()?;
+        self.noticed[i].exposed.iter().find(|(i, _)| *i == component).map(|(_, lift)| *lift)
     }
 
     /// Bearing of a component along a direction in the world.
-    fn bearing_along(&self, component: usize, direction: DVec3, time: f64) -> Bearing {
+    fn bearing_along(&self, component: usize, from: DVec3, direction: DVec3, time: f64) -> Bearing {
         let mount = &self.kind.equipment[component].mounts[0];
         let (azimuth, elevation) = mount.angles(mount.at + self.attitude.inverse() * direction);
-        Bearing { azimuth, elevation, direction, time }
+        Bearing { azimuth, elevation, from, direction, time }
     }
 }
 
@@ -256,16 +310,30 @@ impl World {
         contact.or_else(|| unit.focus.filter(|_| unit.manned).map(|at| Mark { contact: None, at, velocity: DVec3::ZERO }))
     }
 
+    /// The same for one component, which aims at the part of the contact that it can hit.
+    pub(crate) fn aim(&self, unit: &Unit, component: usize, target: Option<ContactId>) -> Option<Mark> {
+        let mark = self.mark(unit, target)?;
+        let lift = mark.contact.and_then(|c| unit.exposure(component, c)).unwrap_or(0.0);
+        Some(Mark { at: mark.at + DVec3::Y * lift, ..mark })
+    }
+
+    /// Whether land and buildings leave a component a free way to a contact, as far as it needs one.
+    pub(crate) fn open(&self, unit: &Unit, component: usize, contact: ContactId) -> bool {
+        !self.needs_free_way(&unit.kind.equipment[component].spec) || unit.exposure(component, contact).is_some()
+    }
+
     /// How a component has to point at a mark, or `None` if its shells do not reach it.
     pub(crate) fn bearing(&self, unit: &Unit, component: usize, mark: &Mark) -> Option<Bearing> {
         let Some(shell) = self.shell(&unit.kind.equipment[component].spec) else { return Some(self.straight(unit, component, mark)) };
-        let (direction, time) = solve(&shell, unit.aims_from(component), unit.velocity, mark)?;
-        Some(unit.bearing_along(component, direction, time))
+        let (from, at) = unit.aims_from(component, mark.at);
+        let (direction, time) = solve(&shell, from, unit.velocity, &Mark { at, ..*mark })?;
+        Some(unit.bearing_along(component, from, direction, time))
     }
 
     /// Bearing of the straight line to a mark.
     pub(crate) fn straight(&self, unit: &Unit, component: usize, mark: &Mark) -> Bearing {
-        unit.bearing_along(component, (mark.at - unit.aims_from(component)).normalize_or(unit.forward()), 0.0)
+        let (from, at) = unit.aims_from(component, mark.at);
+        unit.bearing_along(component, from, (at - from).normalize_or(unit.forward()), 0.0)
     }
 
     /// Whether a weapon with a turret can point along a bearing and has turned far enough to fire.
@@ -279,18 +347,61 @@ impl World {
         self.allows(unit, component, bearing) && points_at(unit, component, bearing, error)
     }
 
-    /// Whether nothing solid lies on the way of a shell to its mark.
-    pub(crate) fn flies_clear(&self, unit: &Unit, component: usize, mark: &Mark) -> bool {
-        let e = &unit.kind.equipment[component];
-        let Some((shell, b)) = self.shell(&e.spec).zip(self.bearing(unit, component, mark)) else { return true };
-        let from = unit.aims_from(component);
-        // The last metres are over the ground on which the target stands.
-        let way = (mark.at + mark.velocity * b.time - from).with_y(0.0).length() - SAMPLE;
-        self.strike(from, unit.velocity + b.direction * shell.speed, &shell, way).1
+    /// Whether land and buildings stop what a component fires, so that it needs a free way to its target.
+    pub(crate) fn needs_free_way(&self, spec: &Component) -> bool {
+        match spec {
+            Component::Gun(_) => true,
+            Component::Launcher(l) => l.direct || self.shell(spec).is_some(),
+            _ => false,
+        }
     }
 
-    /// Follows a shell until it has gone a horizontal way or meets the surface before. The second value tells whether it got so far.
-    fn strike(&self, from: DVec3, velocity: DVec3, shell: &Shell, way: f64) -> (DVec3, bool) {
+    /// Those of the given components for which land and buildings leave a part of a contact open, each with the height of that part above the expected place.
+    pub(crate) fn exposed(&self, unit: &Unit, components: &[usize], contact: &Contact) -> Vec<(usize, f64)> {
+        let at = contact.at(self.time());
+        // Errors of the measurement do not move the target below the surface.
+        let raise = (self.terrain.surface(at.x, at.z) + LOWEST - at.y).max(0.0);
+        let walls = self.walls(unit, contact);
+        // Without land between both, only buildings can lie in the way.
+        if walls.is_empty() && unit.position.y > 0.0 && !self.terrain.blocks(unit.position.with_y(0.0), at.with_y(0.0)) {
+            return components.iter().map(|i| (*i, raise)).collect();
+        }
+        let lifts = [0.0, upper_part(contact.class)].map(|part| part + raise);
+        let mark = |lift: f64| Mark { contact: Some(contact.id), at: at + DVec3::Y * lift, velocity: contact.velocity };
+        components.iter().filter_map(|i| Some((*i, lifts.into_iter().find(|lift| self.has_free_way(unit, *i, &mark(*lift), &walls))?))).collect()
+    }
+
+    /// Buildings near the line from a unit to a contact that could stop a shell. Shells pass through those of the own side, and through wrecks.
+    fn walls(&self, unit: &Unit, contact: &Contact) -> Vec<Block> {
+        let (from, to) = (flat(unit.position), flat(contact.at(self.time())));
+        let line = to - from;
+        let near = |o: &Unit| {
+            let share = ((flat(o.position) - from).dot(line) / line.length_squared().max(1.0)).clamp(0.0, 1.0);
+            from.lerp(to, share).distance(flat(o.position)) < o.kind.hull.reach() + unit.kind.hull.reach()
+        };
+        let stops = |o: &&Unit| matches!(o.motion, MotionState::Fixed) && o.alive() && o.id != contact.unit && o.id != unit.id && (o.side.is_none() || o.side != unit.side);
+        self.units.iter().filter(stops).filter(|o| near(o)).filter_map(Block::of).collect()
+    }
+
+    /// Whether nothing solid lies between a component and a mark, on the path of a shell or on the straight line.
+    fn has_free_way(&self, unit: &Unit, component: usize, mark: &Mark, walls: &[Block]) -> bool {
+        let Some(b) = self.bearing(unit, component, mark) else { return false };
+        let (from, spec) = (b.from, &unit.kind.equipment[component].spec);
+        let free = |a: DVec3, b: DVec3| !self.terrain.blocks(a, b) && walls.iter().all(|w| w.entry(a, b).is_none());
+        if matches!(spec, Component::Gun(_)) {
+            return free(from, mark.at);
+        }
+        let Some(shell) = self.shell(spec) else {
+            // A missile sinks a little before its engine carries it.
+            let low = from.lerp(mark.at, (SINK[0] / from.distance(mark.at)).min(0.5)) - DVec3::Y * SINK[1];
+            return free(from, low) && free(low, mark.at);
+        };
+        let way = (mark.at + mark.velocity * b.time - from).with_y(0.0).length() - BESIDE;
+        self.strike(from, unit.velocity + b.direction * shell.speed, &shell, way, walls).1
+    }
+
+    /// Follows a shell until it has gone a horizontal way or meets the surface or a building before. The second value tells whether it got so far.
+    fn strike(&self, from: DVec3, velocity: DVec3, shell: &Shell, way: f64, walls: &[Block]) -> (DVec3, bool) {
         let ahead = velocity.with_y(0.0).normalize_or(DVec3::NEG_Z);
         let place = |p: &Path| from + ahead * p.at.x + DVec3::Y * p.at.y;
         let free = |p: DVec3| p.y - self.terrain.surface(p.x, p.z);
@@ -298,15 +409,21 @@ impl World {
         let mut path = Path { at: DVec2::ZERO, velocity: DVec2::new(velocity.dot(ahead), velocity.y), time: 0.0 };
         while path.time < shell.lifetime && path.at.x < way {
             let before = path;
-            let time = SAMPLE / path.velocity.length().max(1.0);
-            fall.advance(&mut path, time);
-            let (a, b) = (place(&before), place(&path));
-            let end = if path.at.x > way { (way - before.at.x) / (path.at.x - before.at.x) } else { 1.0 };
-            if free(a.lerp(b, end)) <= 0.0 {
-                return (a.lerp(b, first(end, |t| free(a.lerp(b, t)) <= 0.0)), false);
+            fall.advance(&mut path, SAMPLE);
+            let (a, mut b) = (place(&before), place(&path));
+            let arrives = path.at.x >= way;
+            if arrives {
+                b = a.lerp(b, (way - before.at.x) / (path.at.x - before.at.x));
             }
-            if end < 1.0 {
-                return (a.lerp(b, end), true);
+            let wall = walls.iter().filter_map(|w| w.entry(a, b)).min_by(f64::total_cmp);
+            if wall.is_some() || free(b) <= 0.0 || self.terrain.blocks(a, b) {
+                let (line, length) = ((b - a).normalize_or(DVec3::NEG_Y), a.distance(b));
+                let sea = if b.y < 0.0 { length * a.y.max(0.0) / (a.y.max(0.0) - b.y) } else { length };
+                let solid = sea.min(wall.map_or(length, |w| w * length));
+                return (a + line * meets_land(&self.terrain, a, line, solid).unwrap_or(solid), false);
+            }
+            if arrives {
+                return (b, true);
             }
         }
         (place(&path), path.at.x >= way)
@@ -386,7 +503,7 @@ impl World {
         if mark.contact.is_some() && unit.position.distance(mark.at) > *gun.range {
             return Err(Refusal::TooFar);
         }
-        let settled = self.bearing(unit, component, &mark).is_some_and(|b| self.settled(unit, component, &b));
+        let settled = self.aim(unit, component, unit.target).and_then(|m| self.bearing(unit, component, &m)).is_some_and(|b| self.settled(unit, component, &b));
         if self.time() < state.ready || !settled { Err(Refusal::NotReady) } else { Ok(()) }
     }
 
@@ -394,13 +511,13 @@ impl World {
     pub(crate) fn fire_by_hand(&mut self, id: UnitId) {
         let unit = self.get(id).unwrap();
         let kind = unit.kind.clone();
-        let Some(mark) = self.mark(unit, unit.target) else { return };
         for (i, e) in kind.equipment.iter().enumerate() {
             let Component::Gun(gun) = &e.spec else { continue };
             let unit = self.get(id).unwrap();
             if !unit.equipment[i].trigger || self.can_fire(unit, i).is_err() {
                 continue;
             }
+            let Some(mark) = self.aim(unit, i, unit.target) else { continue };
             let muzzle = unit.muzzle(i).0;
             let targets = self.in_line(unit, gun, muzzle, mark.at);
             let rounds = self.spend(id, i, gun, mark.at);
@@ -426,8 +543,9 @@ impl World {
             if way <= 0.0 || other.distance(muzzle) > *gun.range {
                 continue;
             }
-            let chance = hit_chance(gun, muzzle, muzzle + line * way, other);
-            if chance > NEGLIGIBLE && !self.terrain.blocks(muzzle, other.position.with_y(other.position.y.max(self.terrain.surface(other.position.x, other.position.z) + 1.0))) {
+            let place = muzzle + line * way;
+            let chance = hit_chance(gun, muzzle, place, other);
+            if chance > NEGLIGIBLE && !self.terrain.blocks(muzzle, place.with_y(place.y.max(self.terrain.surface(place.x, place.z) + 1.0))) {
                 all.push((way, other.id, chance));
             }
         }
@@ -442,19 +560,29 @@ impl World {
         turret(&unit.kind, component)?;
         let state = &unit.equipment[component];
         let (from, direction) = unit.muzzle(component);
-        let mark = self.mark(unit, state.aim.or(unit.target.filter(|_| unit.manned)));
+        let mark = self.aim(unit, component, state.aim.or(unit.target.filter(|_| unit.manned)));
         let bearing = mark.and_then(|m| self.bearing(unit, component, &m));
         let way = |m: Mark| (m.at + m.velocity * bearing.map_or(0.0, |b| b.time) - from).with_y(0.0).length();
-        let impact = match (&e.spec, self.shell(&e.spec)) {
-            (_, Some(shell)) => Some(self.strike(from, unit.velocity + direction * shell.speed, &shell, mark.map_or(f64::INFINITY, way)).0),
-            (Component::Gun(g), None) => {
-                let mut limit = mark.map_or(*g.range, |m| m.at.distance(from));
-                if direction.y < 0.0 {
-                    limit = limit.min((-from.y / direction.y).max(0.0));
-                }
-                Some(from + direction * meets_land(&self.terrain, from, direction, limit).unwrap_or(limit))
+        // The surface around the target belongs to it.
+        let around = |way: f64| if mark.is_some_and(|m| m.contact.is_some()) { BESIDE } else { SHORT[0].max(SHORT[1] * way) };
+        let short = |flown: f64, whole: f64| mark.is_some() && flown < whole - around(whole);
+        // A line of sight without a contact ends at the first building already.
+        let walls = mark.and_then(|m| self.contact(unit, m.contact?)).map_or(vec![], |c| self.walls(unit, c));
+        let (impact, blocked) = match (&e.spec, self.shell(&e.spec)) {
+            (_, Some(shell)) => {
+                let whole = mark.map_or(f64::INFINITY, way);
+                let impact = self.strike(from, unit.velocity + direction * shell.speed, &shell, whole, &walls).0;
+                (Some(impact), short((impact - from).with_y(0.0).length(), whole))
             }
-            _ => None,
+            (Component::Gun(g), None) => {
+                let whole = mark.map_or(*g.range, |m| m.at.distance(from));
+                let sea = if direction.y < 0.0 { whole.min((-from.y / direction.y).max(0.0)) } else { whole };
+                let limit = walls.iter().filter_map(|w| w.entry(from, from + direction * sea)).fold(sea, |least, w| least.min(w * sea));
+                let flown = meets_land(&self.terrain, from, direction, limit).unwrap_or(limit);
+                (Some(from + direction * flown), short(flown, whole))
+            }
+            (Component::Launcher(l), None) if l.direct => (None, mark.is_some_and(|m| m.contact.is_some() && !self.has_free_way(unit, component, &m, &walls))),
+            _ => (None, false),
         };
         Some(Lay {
             from,
@@ -462,6 +590,7 @@ impl World {
             target: mark.and_then(|m| m.contact),
             at: mark.map(|m| m.at),
             impact,
+            blocked,
             ready: unit.alive() && state.active() && state.count > 0 && self.time() >= state.ready,
             settled: bearing.is_some_and(|b| self.settled(unit, component, &b)),
         })

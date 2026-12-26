@@ -36,7 +36,7 @@ pub struct Progress {
 
 /// Whether a side lives as long as it has units of a class.
 pub(crate) fn fights(class: Class) -> bool {
-    !matches!(class, Class::Missile | Class::Decoy)
+    !matches!(class, Class::Missile | Class::Shell | Class::Decoy)
 }
 
 #[derive(Clone, Debug, Default)]

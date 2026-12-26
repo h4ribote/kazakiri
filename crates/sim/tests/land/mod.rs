@@ -139,6 +139,7 @@ const UNITS: &[(&str, &str)] = &[
         interval = "5s"
         range = ["100m", "2km"]
         speed = "120m/s"
+        direct = true
         turret = { rate = "30deg/s", elevation = ["1deg", "20deg"] }
         "#,
     ),

@@ -148,15 +148,40 @@ fn fall(state: &mut State, terrain: &Terrain) -> bool {
     true
 }
 
+/// Units from the west to the east, so that those near a place are found without a look at all others.
+struct Row<'a> {
+    /// With the way to the east of every one.
+    units: Vec<(f64, &'a Unit)>,
+    /// Largest distance from the center of a unit up to which it can be met during a step.
+    reach: f64,
+}
+
+impl<'a> Row<'a> {
+    fn new(units: &[&'a Unit]) -> Row<'a> {
+        let mut units: Vec<(f64, &Unit)> = units.iter().map(|u| (u.position.x, *u)).collect();
+        // Equal places leave the order of the ids.
+        units.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let reach = units.iter().map(|(_, u)| u.kind.hull.reach() + u.velocity.length() * STEP).fold(0.0, f64::max);
+        Row { units, reach }
+    }
+
+    /// Units that may come closer than a distance to a place given by its way to the east.
+    fn around(&self, x: f64, distance: f64) -> impl Iterator<Item = &'a Unit> {
+        let first = self.units.partition_point(|u| u.0 < x - distance - self.reach);
+        self.units[first..].iter().take_while(move |u| u.0 <= x + distance + self.reach).map(|u| u.1)
+    }
+}
+
 impl World {
     /// Sets off warheads, applies damage and removes what is gone.
     pub(crate) fn settle(&mut self) {
         let shell = |u: &Unit| u.launch.is_some_and(|l| l.shell);
         let bodies: Vec<&Unit> = self.units.iter().filter(|u| u.alive() && !matches!(u.motion, MotionState::Cloud)).collect();
         // Shells are too small to meet each other.
-        let large: Vec<&Unit> = bodies.iter().copied().filter(|u| !shell(u)).collect();
+        let all = Row::new(&bodies);
+        let large = Row { units: all.units.iter().copied().filter(|(_, u)| !shell(u)).collect(), ..all };
         let missiles = bodies.iter().filter(|u| matches!(u.kind.def.motion, Motion::Missile(_)));
-        let impacts: Vec<Impact> = missiles.filter_map(|u| self.impact(u, if shell(u) { &large } else { &bodies })).collect();
+        let impacts: Vec<Impact> = missiles.filter_map(|u| self.impact(u, if shell(u) { &large } else { &all })).collect();
         for impact in &impacts {
             let missile = self.get_mut(impact.missile).unwrap();
             missile.position = impact.at;
@@ -173,13 +198,13 @@ impl World {
     }
 
     /// Decides whether and where a missile ended its flight during the last step, on one of the given bodies or on the surface.
-    fn impact(&self, missile: &Unit, bodies: &[&Unit]) -> Option<Impact> {
+    fn impact(&self, missile: &Unit, bodies: &Row) -> Option<Impact> {
         let Motion::Missile(motion) = &missile.kind.def.motion else { return None };
         let end = missile.position;
         let at = |t: f64| end - missile.velocity * STEP * (1.0 - t);
         let age = self.time() - missile.born;
         let armed = warhead(missile).filter(|(_, w)| age >= *w.arming);
-        let below = |p: DVec3| p.y <= self.terrain.surface(p.x, p.z);
+        let below = |p: DVec3| p.y <= 0.0 || (p.y <= self.terrain.ceiling(p.x, p.z) && p.y <= self.terrain.ground(p.x, p.z));
 
         let mut when: Option<(f64, bool, Option<(UnitId, DVec3)>)> = None;
         let mut consider = |t: f64, water: bool, touched: Option<(UnitId, DVec3)>| {
@@ -191,7 +216,7 @@ impl World {
             let t = if below(at(0.0)) { 0.0 } else { first(1.0, |t| below(at(t))) };
             consider(t, self.terrain.ground(at(t).x, at(t).z) < 0.0, None);
         }
-        let reach = |target: &Unit| armed.filter(|(_, w)| w.against.is_empty() || w.against.contains(&target.class())).map_or(0.0, |(_, w)| *w.fuse);
+        let reach = |target: &Unit| armed.filter(|(_, w)| target.class().sought(&w.against)).map_or(0.0, |(_, w)| *w.fuse);
         let sought = |u: &Unit| self.hostile(missile.side, u.side) || missile.prey() == Some(u.id);
         // Shells also break on neutral units and buildings, which no fuse looks for.
         let shell = missile.launch.is_some_and(|l| l.shell);
@@ -199,7 +224,7 @@ impl World {
         // Most units are far away, which is cheaper to find out than whom they belong to.
         let widest = armed.map_or(0.0, |(_, w)| *w.fuse) + missile.velocity.length() * STEP;
         let near = |u: &Unit| missile.position.distance(u.position) <= widest + u.velocity.length() * STEP + u.kind.hull.reach();
-        for target in bodies.iter().copied().filter(|u| near(u)) {
+        for target in bodies.around(missile.position.x, widest).filter(|u| near(u)) {
             let distance = if sought(target) {
                 reach(target)
             } else if blocks(target) {
@@ -228,7 +253,8 @@ impl World {
                 None => passes(BLAST_PENETRATION * warhead.penetration, facing_blast(armor, hull, local)),
             }
         };
-        let near = self.units.iter().filter(|u| u.alive() && !matches!(u.motion, MotionState::Cloud)).map(|u| (u, strength(u.distance(at)))).filter(|(_, d)| *d > 0.0);
+        let within = |u: &&Unit| u.position.distance(at) < *warhead.radius + u.kind.hull.reach();
+        let near = self.units.iter().filter(|u| u.alive() && !matches!(u.motion, MotionState::Cloud)).filter(within).map(|u| (u, strength(u.distance(at)))).filter(|(_, d)| *d > 0.0);
         let hit: Vec<(UnitId, f64, f64)> = near.map(|(u, damage)| (u.id, damage, share(u))).collect();
         for (id, damage, share) in hit {
             self.hurt(id, damage * share, by);

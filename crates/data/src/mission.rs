@@ -190,7 +190,7 @@ pub enum Condition {
     Time(Duration),
     /// Every named unit is destroyed.
     Destroyed(Vec<String>),
-    /// Every unit of the side that has appeared so far is destroyed; missiles and decoys do not count.
+    /// Every unit of the side that has appeared so far is destroyed; missiles, shells and decoys do not count.
     SideDestroyed(String),
     /// A unit is inside a zone.
     Inside { unit: String, zone: String },

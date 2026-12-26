@@ -201,7 +201,7 @@ impl World {
 
     /// Those of them that the unit knows a place of.
     pub(crate) fn attackable<'a>(&'a self, unit: &'a Unit) -> impl Iterator<Item = &'a Contact> {
-        self.assigned(unit).filter_map(|id| self.known(unit.id).iter().find(|c| c.unit == id))
+        self.assigned(unit).filter_map(|id| self.contact(unit, self.picture(unit.side?).known(id)?))
     }
 
     /// Moves the index of the route on at its points. Returns the point to go to, or `None` behind the last one.
@@ -383,7 +383,7 @@ impl World {
             if line.length() < launch_distance(l) {
                 if now - contact.seen > STALE {
                     altitude = PEEK;
-                } else if unit.forward().angle_between(direction) < LAUNCH_ANGLE && now >= unit.equipment[i].ready {
+                } else if unit.forward().angle_between(direction) < LAUNCH_ANGLE && now >= unit.equipment[i].ready && self.open(unit, i, contact.id) {
                     launches.push(i);
                 }
             }
@@ -429,8 +429,7 @@ impl World {
         let due = |launcher: usize, c: &Contact| cannon(launcher) || self.in_flight(id, c.id) < SHIP_SALVO;
         let fresh: Vec<&Contact> = self.attackable(unit).filter(|c| now - c.seen < STALE).collect();
         let pairs: Vec<(usize, ContactId)> = fresh.iter().flat_map(|c| free.iter().filter(|i| due(**i, c) && self.reaches(unit, **i, c)).map(|i| (*i, c.id))).collect();
-        let open = |launcher: usize, target: ContactId| !cannon(launcher) || self.mark(unit, Some(target)).is_some_and(|m| self.flies_clear(unit, launcher, &m));
-        let ready = pairs.iter().copied().find(|(launcher, target)| self.can_release(unit, *launcher, Some(*target)).is_ok() && open(*launcher, *target));
+        let ready = pairs.iter().copied().find(|(launcher, target)| self.open(unit, *launcher, *target) && self.can_release(unit, *launcher, Some(*target)).is_ok());
         // Launchers that have to turn follow the first target that one of them can hit.
         let target = pairs.first().map(|p| p.1).or_else(|| self.attackable(unit).find(|c| self.weapon_against(unit, Some(c)).is_some()).map(|c| c.id));
         let on_route = course.is_some();

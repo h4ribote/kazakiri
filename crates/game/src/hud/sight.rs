@@ -72,7 +72,7 @@ fn compass(canvas: &mut Canvas, frame: &Frame) {
     mark(frame.unit.forward(), GREEN, 7.0);
 }
 
-/// Cross in the middle, a ring where the barrel points or the shell would land, the measured distance, and the progress of loading.
+/// Cross in the middle, a ring where the barrel points or the shell would land, which is red and crossed out if that is land before the target, the measured distance, and the progress of loading.
 fn reticle(canvas: &mut Canvas, frame: &Frame) {
     let middle = canvas.size / 2.0;
     let (gap, long, wide) = if frame.view.magnified { (14.0, 34.0, 130.0) } else { (9.0, 12.0, 12.0) };
@@ -84,12 +84,26 @@ fn reticle(canvas: &mut Canvas, frame: &Frame) {
     let weapon = frame.selection.component(&frame.roles);
     let goal = frame.lay.and_then(|l| l.at).unwrap_or(frame.gaze);
     if let Some(lay) = &frame.lay {
-        let color = if lay.settled { GREEN } else { AMBER };
+        // While the barrel still turns, what lies in its way does not matter yet.
+        let blocked = lay.settled && lay.blocked;
+        let color = if blocked {
+            RED
+        } else if lay.settled {
+            GREEN
+        } else {
+            AMBER
+        };
         let place = lay.impact.unwrap_or(lay.from + lay.direction * goal.distance(lay.from));
         match frame.lens.inside(place - frame.lens.eye, 12.0) {
             Some(at) => {
                 canvas.circle(at, 7.0, 2.0, color);
-                canvas.line(at - 0.5, at + 0.5, 2.6, color);
+                if blocked {
+                    for arm in [Vec2::new(9.0, 9.0), Vec2::new(9.0, -9.0)] {
+                        canvas.line(at - arm, at + arm, 2.0, color);
+                    }
+                } else {
+                    canvas.line(at - 0.5, at + 0.5, 2.6, color);
+                }
             }
             None => {
                 // The barrel points out of the picture, toward the side of the arrow.

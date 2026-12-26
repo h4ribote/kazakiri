@@ -81,6 +81,8 @@ pub struct Words {
     pub unsuitable: &'static str,
     pub reloading: &'static str,
     pub turning: &'static str,
+    /// Land or a building lies on the way to the target.
+    pub blocked: &'static str,
     pub target: &'static str,
     pub distance: &'static str,
     pub bearing: &'static str,
@@ -102,7 +104,7 @@ pub struct Words {
     defences: [&'static str; 3],
     /// Components that have no key.
     components: [&'static str; 7],
-    classes: [&'static str; 6],
+    classes: [&'static str; 7],
     radars: [&'static str; 3],
     refusals: [&'static str; 7],
     statuses: [&'static str; 4],
@@ -121,7 +123,8 @@ impl Words {
             Class::Vehicle => 2,
             Class::Structure => 3,
             Class::Missile => 4,
-            Class::Decoy => 5,
+            Class::Shell => 5,
+            Class::Decoy => 6,
         }]
     }
 
@@ -276,6 +279,7 @@ const JAPANESE: Words = Words {
     unsuitable: "この目標には向かない",
     reloading: "装填中",
     turning: "旋回中",
+    blocked: "手前で遮られる",
     target: "攻撃目標",
     distance: "距離",
     bearing: "方位",
@@ -338,7 +342,7 @@ H Esc         この説明、一時停止",
     orders: ["後進全速", "後進半速", "停止", "微速", "半速", "原速", "強速", "最大"],
     defences: ["自由", "指示目標のみ", "停止"],
     components: ["発射装置", "機関砲", "光学照準", "警報装置", "データリンク", "射撃管制", "弾頭"],
-    classes: ["航空機", "艦船", "車両", "施設", "ミサイル", "囮"],
+    classes: ["航空機", "艦船", "車両", "施設", "ミサイル", "砲弾", "囮"],
     radars: ["捜索", "射撃管制", "誘導弾"],
     refusals: ["使えない", "残弾なし", "準備中", "故障", "目標未選択", "近すぎる", "遠すぎる"],
     statuses: ["", "未達成", "達成", "失敗"],
@@ -410,6 +414,7 @@ const ENGLISH: Words = Words {
     unsuitable: "WRONG KIND OF TARGET",
     reloading: "LOADING",
     turning: "TURNING",
+    blocked: "NO CLEAR SHOT",
     target: "TARGET",
     distance: "RANGE",
     bearing: "BEARING",
@@ -472,7 +477,7 @@ H Esc         this help, pause",
     orders: ["FULL ASTERN", "HALF ASTERN", "STOP", "SLOW", "HALF", "STANDARD", "FULL", "FLANK"],
     defences: ["FREE", "TARGET ONLY", "HOLD"],
     components: ["LAUNCHER", "GUN", "SIGHT", "WARNING RECEIVER", "DATALINK", "FIRE CONTROL", "WARHEAD"],
-    classes: ["AIRCRAFT", "SHIP", "VEHICLE", "STRUCTURE", "MISSILE", "DECOY"],
+    classes: ["AIRCRAFT", "SHIP", "VEHICLE", "STRUCTURE", "MISSILE", "SHELL", "DECOY"],
     radars: ["SEARCH", "FIRE CONTROL", "SEEKER"],
     refusals: ["NOT AVAILABLE", "EMPTY", "NOT READY", "BROKEN", "NO TARGET", "TOO CLOSE", "TOO FAR"],
     statuses: ["", "open", "complete", "failed"],
@@ -567,7 +572,7 @@ mod tests {
     #[test]
     fn only_japanese_players_get_japanese() {
         assert_eq!((Words::of("ja").start, Words::of("en").start, Words::of("de").start), ("出撃", "Start", "Start"));
-        for class in [Class::Aircraft, Class::Ship, Class::Vehicle, Class::Structure, Class::Missile, Class::Decoy] {
+        for class in [Class::Aircraft, Class::Ship, Class::Vehicle, Class::Structure, Class::Missile, Class::Shell, Class::Decoy] {
             assert!(Words::of("en").class(class).is_ascii());
         }
     }

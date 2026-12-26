@@ -105,11 +105,10 @@ impl Library {
     fn unseen_targets(&self, mission: &Mission) -> Found {
         let kind = |name: &str| mission.units.get(name).and_then(|p| Some((&p.side, &self.units.get(&p.unit)?.value)));
         let nets = |unit: &Unit| unit.components.values().filter_map(|c| if let Component::Datalink(l) = c { Some(l.net.clone()) } else { None }).collect::<Vec<_>>();
-        let covers = |classes: &[Class], class: Class| classes.is_empty() || classes.contains(&class);
         let detects = |unit: &Unit, class: Class| {
             unit.components.values().any(|c| match c {
-                Component::Radar(r) => r.role != RadarRole::Seeker && covers(&r.detects, class),
-                Component::Optic(o) => covers(&o.detects, class),
+                Component::Radar(r) => r.role != RadarRole::Seeker && class.sought(&r.detects),
+                Component::Optic(o) => class.sought(&o.detects),
                 _ => false,
             })
         };

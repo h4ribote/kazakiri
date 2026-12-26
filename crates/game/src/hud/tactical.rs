@@ -258,6 +258,7 @@ fn symbol(canvas: &mut Canvas, at: Vec2, course: Vec2, class: Class, color: Colo
     match class {
         Class::Aircraft => canvas.fill(&[Vec2::new(-r, r), Vec2::new(0.0, -r), Vec2::new(r, r)].map(|d| at + d), color),
         Class::Missile => canvas.line(at - along * 2.0, at + along * 7.0, 2.2, color),
+        Class::Shell => canvas.line(at - along, at + along * 3.0, 1.6, color),
         Class::Decoy => canvas.line(at - Vec2::X * 2.0, at + Vec2::X * 2.0, 2.0, color.with_alpha(0.4)),
         // A hull with a pointed bow along the course.
         Class::Ship => {
@@ -269,7 +270,7 @@ fn symbol(canvas: &mut Canvas, at: Vec2, course: Vec2, class: Class, color: Colo
         // An empty house.
         Class::Structure => canvas.path(&[Vec2::new(-r, r), Vec2::new(-r, -1.0), Vec2::new(0.0, -r - 2.0), Vec2::new(r, -1.0), Vec2::new(r, r), Vec2::new(-r, r)].map(|d| at + d), 1.6, color),
     }
-    if !matches!(class, Class::Missile | Class::Structure) && course.length() > 1.0 {
+    if !matches!(class, Class::Missile | Class::Shell | Class::Structure) && course.length() > 1.0 {
         canvas.line(at + along * r, at + along * 14.0, 1.4, color);
     }
 }

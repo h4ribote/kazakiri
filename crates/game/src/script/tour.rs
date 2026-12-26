@@ -166,7 +166,7 @@ impl Tour {
                 if let Some(at) = world.get(*unit).map(|u| u.position).or(gone).filter(|_| lost.class() != Class::Decoy) {
                     let place = beside(world, at, extent(&lost.kind));
                     self.plan(now + 0.35, format!("end-of-{}", lost.name), place);
-                    if lost.class() != Class::Missile {
+                    if !matches!(lost.class(), Class::Missile | Class::Shell) {
                         self.plan(now + 6.0, format!("wreck-of-{}", lost.name), place);
                     }
                 }
@@ -175,7 +175,7 @@ impl Tour {
             }
             Event::Damaged { unit, damage, .. } => {
                 let hit = actor(self, unit)?;
-                if hit.class() != Class::Missile && *damage > 1.0 && self.is_new(format!("hit on {}", hit.name)) {
+                if !matches!(hit.class(), Class::Missile | Class::Shell) && *damage > 1.0 && self.is_new(format!("hit on {}", hit.name)) {
                     self.plan(now + 0.3, format!("hit-on-{}", hit.name), Subject::Unit(*unit));
                 }
                 format!("{} takes {damage:.0} damage", hit.name)

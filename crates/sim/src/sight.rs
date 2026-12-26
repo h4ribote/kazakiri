@@ -64,6 +64,9 @@ impl Relief {
 
     /// Depth below the ground at which the line between two points passes the first land that hides one from the other. The ground at both ends does not count.
     pub fn hides(&mut self, terrain: &Terrain, from: DVec3, to: DVec3) -> Option<f64> {
+        if terrain.overlooks(from, to) {
+            return None;
+        }
         let length = from.distance(to);
         let mut way = STRIDE.min(length / 2.0);
         while way < length {

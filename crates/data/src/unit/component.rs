@@ -68,7 +68,7 @@ pub struct Radar {
     /// Time between two looks at the same target.
     #[serde(default = "quick")]
     pub period: Duration,
-    /// Classes of targets that the radar looks for; empty means all. Decoys are always seen, because their echo looks like a target.
+    /// Classes of targets that the radar looks for; empty means all except shells. Decoys are always seen, because their echo looks like a target.
     #[serde(default)]
     pub detects: Vec<Class>,
     /// Echoes with a smaller radial speed over the ground are suppressed like clutter, the more the slower they are. This removes most of the echo of a cloud, but also hides a target that flies across the line of sight.
@@ -113,7 +113,7 @@ pub struct Optic {
     /// Time between two looks at the same target.
     #[serde(default = "quick")]
     pub period: Duration,
-    /// Classes of targets that are reported; empty means all except decoys.
+    /// Classes of targets that are reported; empty means all except shells and decoys.
     #[serde(default)]
     pub detects: Vec<Class>,
     #[serde(default = "yes")]
@@ -194,6 +194,9 @@ pub struct Launcher {
     /// The release needs a target.
     #[serde(default = "yes")]
     pub needs_target: bool,
+    /// The missile flies straight at its target, so that automatic pilots and fire control only release it while no land lies between the mount and the target. Shells of cannons are always tested along their path.
+    #[serde(default)]
+    pub direct: bool,
     /// Shortest and longest distance to the target.
     #[serde(default = "any_distance")]
     #[schemars(extend("least" = "0m", "rising" = "strictly"))]
@@ -313,7 +316,7 @@ pub struct Warhead {
     /// Distance to a hostile unit at which the warhead goes off.
     #[schemars(extend("least" = "0m"))]
     pub fuse: Length,
-    /// Classes of units that the fuse reacts to at that distance; empty means all. Others set it off only by touching it.
+    /// Classes of units that the fuse reacts to at that distance; empty means all except shells. Others set it off only by touching it.
     #[serde(default)]
     pub against: Vec<Class>,
     /// Time after the launch before which nothing goes off.

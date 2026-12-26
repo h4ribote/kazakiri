@@ -51,6 +51,7 @@ count = 6
 mounts = ["lance_l", "lance_r"]
 shown = true
 against = ["vehicle", "ship", "structure"]
+direct = true
 interval = "9s"
 range = ["150m", "3500m"]
 speed = "60m/s"

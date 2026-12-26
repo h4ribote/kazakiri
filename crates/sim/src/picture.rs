@@ -3,6 +3,7 @@
 use crate::unit::UnitId;
 use glam::DVec3;
 use kazakiri_data::unit::Class;
+use std::collections::BTreeMap;
 
 /// Track number, unique within a side and never reused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -40,6 +41,16 @@ impl Contact {
         self.estimate = estimate;
         self.fades = self.fades.max(fades);
     }
+
+    /// Takes over a report about the same contact as far as it is more precise.
+    fn improve(&mut self, report: &Contact, now: f64) {
+        self.watched = self.watched.max(report.watched);
+        if report.estimate.spread_at(now)[0] <= self.estimate.spread_at(now)[0] {
+            self.update(report.estimate, report.fades);
+        } else {
+            self.fades = self.fades.max(report.fades);
+        }
+    }
 }
 
 /// One look at a target.
@@ -73,7 +84,7 @@ const UNKNOWN_SPEED: f64 = 250.0;
 /// Growth of the variance of the velocity per second by maneuvers of a class.
 pub(crate) fn agility(class: Class) -> f64 {
     match class {
-        Class::Aircraft | Class::Missile | Class::Decoy => 900.0,
+        Class::Aircraft | Class::Missile | Class::Shell | Class::Decoy => 900.0,
         Class::Vehicle => 10.0,
         Class::Ship => 0.3,
         Class::Structure => 0.001,
@@ -131,6 +142,8 @@ pub struct Threat {
 pub struct Picture {
     /// Sorted by id.
     pub contacts: Vec<Contact>,
+    /// Contacts by the units behind them.
+    numbers: BTreeMap<UnitId, ContactId>,
     pub(crate) next: u32,
 }
 
@@ -139,13 +152,31 @@ impl Picture {
         find(&self.contacts, id)
     }
 
+    /// Contact that stands for a unit, if the side has one.
+    pub(crate) fn known(&self, unit: UnitId) -> Option<ContactId> {
+        self.numbers.get(&unit).copied()
+    }
+
     /// Number of the contact that stands for a unit, and whether it is a new one.
     pub(crate) fn number(&mut self, unit: UnitId) -> (ContactId, bool) {
-        if let Some(c) = self.contacts.iter().find(|c| c.unit == unit) {
-            return (c.id, false);
+        if let Some(id) = self.numbers.get(&unit) {
+            return (*id, false);
         }
         self.next += 1;
+        self.numbers.insert(unit, ContactId(self.next));
         (ContactId(self.next), true)
+    }
+
+    /// Gives up the contacts whose time is over.
+    pub(crate) fn fade(&mut self, now: f64) {
+        let numbers = &mut self.numbers;
+        self.contacts.retain(|c| {
+            let stays = c.fades > now;
+            if !stays {
+                numbers.remove(&c.unit);
+            }
+            stays
+        });
     }
 }
 
@@ -156,15 +187,21 @@ pub(crate) fn find(contacts: &[Contact], id: ContactId) -> Option<&Contact> {
 /// Adds a report to a sorted list, or improves the entry of the same contact if the report is more precise.
 pub(crate) fn merge(contacts: &mut Vec<Contact>, report: &Contact, now: f64) {
     match contacts.binary_search_by_key(&report.id, |c| c.id) {
-        Ok(i) => {
-            let own = &mut contacts[i];
-            own.watched = own.watched.max(report.watched);
-            if report.estimate.error(now) <= own.estimate.error(now) {
-                own.update(report.estimate, report.fades);
-            } else {
-                own.fades = own.fades.max(report.fades);
-            }
-        }
+        Ok(i) => contacts[i].improve(report, now),
         Err(i) => contacts.insert(i, report.clone()),
+    }
+}
+
+/// Adds many reports that are sorted by id as well.
+pub(crate) fn merge_all(contacts: &mut Vec<Contact>, reports: &[Contact], now: f64) {
+    let mut i = 0;
+    for report in reports {
+        while i < contacts.len() && contacts[i].id < report.id {
+            i += 1;
+        }
+        match contacts.get_mut(i) {
+            Some(own) if own.id == report.id => own.improve(report, now),
+            _ => contacts.insert(i, report.clone()),
+        }
     }
 }

@@ -130,6 +130,28 @@ fn destroyed_ship_sinks_and_disappears() {
     assert!(w.get(ship).is_none());
 }
 
+#[test]
+fn a_wreck_stops_at_the_ground() {
+    let mut library = library();
+    add_map(&mut library, "test:shore", "name = 'Shore'\nsize = '20km'\n[layers.land]\ntype = 'plateau'\nat = [0, 3000]\nradius = '1km'\nheight = '40m'\nblend = '300m'");
+    let mut w = try_world(library, "test:shore", &format!("{DESTROYER}start = {{ at = [0, 1500], speed = '15m/s' }}"), 1).unwrap();
+    let ship = id(&w, "ship");
+    let Motion::Ship(spec) = w.get(ship).unwrap().kind.def.motion.clone() else { panic!() };
+    w.get_mut(ship).unwrap().health = 1.0;
+    let mut bomb = None;
+    let (mut deepest, mut way) = (f64::MAX, 0.0f64);
+    run(&mut w, *spec.sinks_in, |w| {
+        bomb = bomb.or_else(|| Some(drop_bomb(w, "red", DVec3::new(0.0, 30.0, -1500.0))));
+        let Some(u) = w.get(ship).filter(|u| !u.alive()) else { return };
+        way = way.max(-u.position.z - 1500.0);
+        // Middle of the keel, while the ends dip deeper because the wreck leans.
+        let keel = u.position.y - u.kind.center.y - *spec.draft;
+        deepest = deepest.min(keel - w.terrain.ground(u.position.x, u.position.z));
+    });
+    assert!(way > 100.0, "slid {way:.0} m");
+    assert!(deepest > -0.5, "{deepest:.1} m under the ground after {way:.0} m");
+}
+
 /// Adds a resting explosive that belongs to a side and goes off after a second.
 fn drop_bomb(w: &mut World, side_of_victims: &str, at: DVec3) -> UnitId {
     let side = w.side(if side_of_victims == "red" { "blue" } else { "red" });

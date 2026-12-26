@@ -1,5 +1,5 @@
 name = { ja = "徹甲弾", en = "Armor piercing shell" }
-class = "missile"
+class = "shell"
 size = "0.12m"
 signature = { front = "0.001m2", side = "0.001m2", rear = "0.001m2" }
 

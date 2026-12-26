@@ -6,7 +6,7 @@ use crate::event::Event;
 use crate::flight::facing;
 use crate::kind::{Hull, Kind};
 use crate::logic::{Signal, Source};
-use crate::picture::{Contact, ContactId, Estimate, Measurement, Threat, find, merge};
+use crate::picture::{Contact, ContactId, Estimate, Measurement, Threat, find, merge, merge_all};
 use crate::random::Random;
 use crate::sight::Relief;
 use crate::unit::{SideId, Unit, UnitId};
@@ -16,7 +16,7 @@ use kazakiri_data::quantity::Angle;
 use kazakiri_data::unit::component::{Component, Datalink, Jammer, Optic, Radar, RadarRole};
 use kazakiri_data::unit::{Class, Motion};
 use kazakiri_terrain::Terrain;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::f64::consts::PI;
 use std::sync::Arc;
 
@@ -45,8 +45,11 @@ const LASER_ERROR: f64 = 5.0;
 const CREST: f64 = 0.9;
 /// Movement after which a line of sight to a target is checked again: a share of the distance, the least one in metres, and the most for targets far below a crest.
 const SIGHT_SHIFT: [f64; 3] = [0.005, 1.0, 40.0];
-/// Time after which a line of sight that nobody uses is forgotten.
+/// The same for radars and datalinks, as a share of the distance.
+const LINK_SHIFT: f64 = 0.015;
+/// Time after which a line of sight that nobody uses is forgotten, and the ticks between two looks for such lines.
 const SIGHT_MEMORY: f64 = 5.0;
+const TIDYING: u64 = 40;
 /// Difference in distance below which a radar does not separate echoes.
 const RANGE_GATE: f64 = 150.0;
 /// Distance around an assigned target within which a radar looks for its first echo.
@@ -59,6 +62,10 @@ const COAST: f64 = 1.0;
 const FADE: f64 = 6.0;
 /// Time between two reports over a datalink about a target that stands still.
 const RESTING: f64 = 3.0;
+/// Ticks between two times at which a member of a net gets its reports.
+const HEARING: u64 = 4;
+/// Radars that may all look in the same ticks. The looks of more than these are spread over their periods.
+const CROWD: usize = 64;
 /// Ticks between two runs of a warning receiver.
 const LISTENING: u64 = 5;
 
@@ -68,7 +75,7 @@ pub struct Senses {
     /// Sorted by id.
     pub(crate) known: Vec<Contact>,
     /// Units whose end was seen or reported.
-    pub(crate) lost: Vec<UnitId>,
+    pub(crate) lost: BTreeSet<UnitId>,
     pub(crate) threats: Vec<Threat>,
     /// State of the radars by the index of the component.
     radars: Vec<Watch>,
@@ -90,12 +97,23 @@ struct Watch {
 /// Lines of sight that were checked recently, and reports on their way.
 #[derive(Default)]
 pub(crate) struct Airwaves {
-    /// Result and time of the next check for pairs of units.
-    sights: HashMap<(UnitId, UnitId), (f64, bool)>,
+    /// Lines between pairs of units, the older one first.
+    sights: HashMap<(UnitId, UnitId), Sight>,
     /// What optics, given by their unit and component, see of a target.
     views: HashMap<(UnitId, usize, UnitId), View>,
     relief: Relief,
     reports: Vec<Report>,
+    /// What has arrived in the last ticks.
+    arrivals: VecDeque<Arrival>,
+}
+
+/// Line between two units that a radar or a datalink looks along.
+struct Sight {
+    ends: (DVec3, DVec3),
+    clear: bool,
+    /// Movement of both ends after which it is checked again.
+    holds: f64,
+    used: f64,
 }
 
 /// Line of sight of an optic to a target.
@@ -114,8 +132,60 @@ struct Report {
     due: f64,
     from: UnitId,
     component: usize,
+    /// Sorted by id.
     contacts: Vec<Contact>,
     lost: Option<UnitId>,
+}
+
+/// Reports put together: the best contacts, sorted by id, and units that have come to their end.
+#[derive(Default)]
+struct News {
+    contacts: Vec<Contact>,
+    lost: BTreeSet<UnitId>,
+}
+
+impl News {
+    fn add(&mut self, contacts: &[Contact], lost: impl IntoIterator<Item = UnitId>, now: f64) {
+        merge_all(&mut self.contacts, contacts, now);
+        self.lost.extend(lost);
+    }
+}
+
+/// Everything that arrives in one tick.
+struct Arrival {
+    /// What each antenna has sent, given by its unit and component.
+    news: Vec<((UnitId, usize), News)>,
+    /// The same put together for members of a net that hear the senders with the given indices.
+    bundles: Vec<(Vec<usize>, News)>,
+}
+
+impl Arrival {
+    fn new(reports: Vec<Report>, now: f64) -> Arrival {
+        let mut news: Vec<((UnitId, usize), News)> = vec![];
+        for report in reports {
+            let from = (report.from, report.component);
+            let i = news.iter().position(|(f, _)| *f == from).unwrap_or_else(|| {
+                news.push((from, News::default()));
+                news.len() - 1
+            });
+            news[i].1.add(&report.contacts, report.lost, now);
+        }
+        Arrival { news, bundles: vec![] }
+    }
+
+    /// Index of the bundle for a unit, or `None` if it hears nobody else. Its own reports may be among the others, because they tell it nothing new.
+    fn heard_by(&mut self, unit: UnitId, mut hears: impl FnMut((UnitId, usize)) -> bool, now: f64) -> Option<usize> {
+        let heard: Vec<usize> = (0..self.news.len()).filter(|i| hears(self.news[*i].0)).collect();
+        if heard.iter().all(|i| self.news[*i].0.0 == unit) {
+            return None;
+        }
+        Some(self.bundles.iter().position(|(from, _)| *from == heard).unwrap_or_else(|| {
+            let mut bundle = News::default();
+            heard.iter().map(|i| &self.news[*i].1).for_each(|n| bundle.add(&n.contacts, n.lost.iter().copied(), now));
+            self.bundles.push((heard, bundle));
+            self.bundles.len() - 1
+        }))
+    }
 }
 
 /// Unit as the sensors of others meet it.
@@ -144,6 +214,16 @@ impl Body {
     }
 }
 
+/// The little about a body that rules it out for most sensors.
+struct Blip {
+    position: DVec3,
+    side: Option<SideId>,
+    /// Largest radar cross section.
+    loudest: f64,
+    /// Index of the body.
+    body: usize,
+}
+
 /// Component that is switched on, with the place and direction of its antenna.
 struct Antenna<'a, T> {
     body: usize,
@@ -156,6 +236,8 @@ struct Antenna<'a, T> {
 
 struct Scene<'a> {
     bodies: Vec<Body>,
+    /// The bodies of every class.
+    classes: Vec<(Class, Vec<Blip>)>,
     radars: Vec<Antenna<'a, Radar>>,
     optics: Vec<Antenna<'a, Optic>>,
     jammers: Vec<Antenna<'a, Jammer>>,
@@ -229,19 +311,22 @@ fn over_land(a: DVec3, b: DVec3, terrain: &Terrain) -> Option<(DVec3, DVec3)> {
 }
 
 impl Airwaves {
-    /// Whether no land lies between two units. The answer is kept for a short time that grows with the distance.
+    /// Whether no land lies between two units. The answer is kept until both together have moved by a share of their distance.
     fn clear(&mut self, terrain: &Terrain, a: (UnitId, DVec3), b: (UnitId, DVec3), now: f64) -> bool {
         let Some((from, to)) = over_land(a.1, b.1, terrain) else { return true };
         let key = (a.0.min(b.0), a.0.max(b.0));
-        if let Some((until, clear)) = self.sights.get(&key)
-            && *until > now
+        let (first, second) = if a.0 < b.0 { (a.1, b.1) } else { (b.1, a.1) };
+        if let Some(s) = self.sights.get_mut(&key)
+            && s.ends.0.distance(first) + s.ends.1.distance(second) < s.holds
         {
-            return *clear;
+            s.used = now;
+            return s.clear;
         }
         let clear = !terrain.blocks(from, to);
         // Pairs that appear together are checked again at different times.
-        let spread = 1.0 + (key.0.0 * 7 + key.1.0 * 13).rem_euclid(16) as f64 / 32.0;
-        self.sights.insert(key, (now + (a.1.distance(b.1) / 20_000.0).clamp(0.25, 2.0) * spread, clear));
+        let spread = 1.0 + (key.0.0 * 7 + key.1.0 * 13).rem_euclid(16) as f64 / 16.0;
+        let holds = (LINK_SHIFT * first.distance(second)).max(1.0) * spread;
+        self.sights.insert(key, Sight { ends: (first, second), clear, holds, used: now });
         clear
     }
 
@@ -277,7 +362,7 @@ impl Airwaves {
 impl<'a> Scene<'a> {
     fn new(units: &[Unit], kinds: &'a [Arc<Kind>], sides: usize, hostile: impl Fn(SideId, SideId) -> bool, now: f64) -> Scene<'a> {
         let enemies = (0..sides * sides).map(|i| hostile(SideId(i / sides), SideId(i % sides))).collect();
-        let mut scene = Scene { bodies: Vec::with_capacity(units.len()), radars: vec![], optics: vec![], jammers: vec![], links: vec![], sides, enemies };
+        let mut scene = Scene { bodies: Vec::with_capacity(units.len()), classes: vec![], radars: vec![], optics: vec![], jammers: vec![], links: vec![], sides, enemies };
         for (unit, kind) in units.iter().zip(kinds) {
             if !unit.alive() {
                 continue;
@@ -286,6 +371,11 @@ impl<'a> Scene<'a> {
             let highest = kind.equipment.iter().flat_map(|e| &e.mounts).map(|m| m.at.y).fold(0.0, f64::max);
             let s = &kind.def.signature;
             let size = reflecting(unit, now);
+            let blip = Blip { position: unit.position, side: unit.side, loudest: s.front.max(*s.side).max(*s.rear) * size, body };
+            match scene.classes.iter_mut().find(|(class, _)| *class == kind.def.class) {
+                Some((_, list)) => list.push(blip),
+                None => scene.classes.push((kind.def.class, vec![blip])),
+            }
             scene.bodies.push(Body {
                 id: unit.id,
                 side: unit.side,
@@ -318,6 +408,11 @@ impl<'a> Scene<'a> {
         scene
     }
 
+    /// Bodies that do not belong to a side, of the classes that a sensor looks for.
+    fn sought(&self, side: Option<SideId>, wanted: impl Fn(Class) -> bool) -> impl Iterator<Item = &Blip> {
+        self.classes.iter().filter(move |(class, _)| wanted(*class)).flat_map(|(_, list)| list).filter(move |b| b.side != side)
+    }
+
     fn hostile(&self, a: Option<SideId>, b: Option<SideId>) -> bool {
         matches!((a, b), (Some(a), Some(b)) if self.enemies[a.0 * self.sides + b.0])
     }
@@ -341,21 +436,28 @@ impl<'a> Scene<'a> {
         all
     }
 
-    /// Everything that a radar sees now.
-    fn look(&self, radar: &Antenna<Radar>, noise: &[(DVec3, f64)], air: &mut Airwaves, terrain: &Terrain, now: f64) -> Vec<Echo> {
+    /// Everything that a radar would see now if no land lay between, from the strongest echo to the weakest.
+    fn look(&self, radar: &Antenna<Radar>, noise: &[(DVec3, f64)]) -> Vec<Echo> {
         let me = &self.bodies[radar.body];
         let spec = radar.spec;
         let reach = spec.range.powi(4);
         let mut echoes = vec![];
-        for (body, target) in self.bodies.iter().enumerate() {
-            let sought = spec.detects.is_empty() || target.class == Class::Decoy || spec.detects.contains(&target.class);
-            if target.side == me.side || !sought {
+        // Most targets are outside of the cone around a narrow sector, which is the cheapest to find out.
+        let widest = spec.elevation[0].abs().max(spec.elevation[1].abs());
+        let (axis, least) = (radar.into.inverse() * DVec3::NEG_Z, if *spec.azimuth < PI / 2.0 { spec.azimuth.cos() * widest.cos() - 1e-9 } else { -1.0 });
+        for blip in self.sought(me.side, |class| class == Class::Decoy || class.sought(&spec.detects)) {
+            let offset = blip.position - radar.place;
+            let far = offset.length_squared().max(1.0);
+            let along = offset.dot(axis);
+            if least > 0.0 && (along < 0.0 || along * along < least * least * far) {
                 continue;
             }
-            let offset = target.position - radar.place;
-            let far = offset.length_squared().max(1.0);
             let ratio = reach / (far * far);
-            if ratio * target.echo.iter().fold(0.0, |a: f64, b| a.max(*b)) < 1.0 || !above_horizon(radar.place, target.top) {
+            if ratio * blip.loudest < 1.0 {
+                continue;
+            }
+            let (body, target) = (blip.body, &self.bodies[blip.body]);
+            if !above_horizon(radar.place, target.top) {
                 continue;
             }
             let distance = far.sqrt();
@@ -371,11 +473,12 @@ impl<'a> Scene<'a> {
                 continue;
             }
             strength /= 1.0 + noise.iter().map(|(from, level)| level * reception(from.dot(direction), *spec.beam)).sum::<f64>();
-            if strength >= 1.0 && air.clear(terrain, (me.id, radar.place), (target.id, target.top), now) {
+            if strength >= 1.0 {
                 let hostile = self.hostile(me.side, target.side);
                 echoes.push(Echo { body, hostile, wanted: hostile || me.prey == Some(target.id), strength, direction, distance });
             }
         }
+        echoes.sort_by(|a, b| b.strength.total_cmp(&a.strength));
         echoes
     }
 
@@ -384,17 +487,17 @@ impl<'a> Scene<'a> {
         let me = &self.bodies[optic.body];
         let spec = optic.spec;
         let mut found = vec![];
-        for (body, target) in self.bodies.iter().enumerate() {
-            let sought = if spec.detects.is_empty() { target.class != Class::Decoy } else { spec.detects.contains(&target.class) };
-            if target.side == me.side || target.is_scenery() || !sought {
+        for blip in self.sought(me.side, |class| class.sought(&spec.detects) && !(spec.detects.is_empty() && class == Class::Decoy)) {
+            let offset = blip.position - optic.place;
+            if offset.length_squared() > visibility * visibility || self.bodies[blip.body].is_scenery() {
                 continue;
             }
-            let offset = target.position - optic.place;
             let distance = offset.length().max(1.0);
             let direction = offset / distance;
-            if distance > visibility || !within(spec.azimuth, spec.elevation, optic.into * direction) {
+            if !within(spec.azimuth, spec.elevation, optic.into * direction) {
                 continue;
             }
+            let (body, target) = (blip.body, &self.bodies[blip.body]);
             // The area that is seen has to grow with the square of the distance.
             let needed = (RECOGNIZED * distance / *spec.range).powi(2);
             let area = target.hull.shadow(target.into * direction);
@@ -467,12 +570,12 @@ fn rotates(spec: &Radar) -> bool {
 }
 
 impl Watch {
-    /// Follows one target through the echoes of a look: the one near the expected place, or else a new one.
-    fn follow(&mut self, scene: &Scene, radar: &Antenna<Radar>, echoes: &[Echo], cue: Signal, random: &mut Random, now: f64) {
+    /// Follows one target through the echoes of a look, given from the strongest to the weakest: the one near the expected place, or else a new one. Only echoes count that nothing hides.
+    fn follow(&mut self, scene: &Scene, radar: &Antenna<Radar>, echoes: &[Echo], mut open: impl FnMut(&Echo) -> bool, cue: Signal, random: &mut Random, now: f64) {
         let patience = COAST.max(2.5 * *radar.spec.period);
         self.track.take_if(|t| now - t.time > patience);
         self.found = false;
-        let strongest = |near: &dyn Fn(&Echo) -> bool| echoes.iter().filter(|e| e.wanted && near(e)).max_by(|a, b| a.strength.total_cmp(&b.strength));
+        let mut strongest = |near: &dyn Fn(&Echo) -> bool| echoes.iter().find(|e| e.wanted && near(e) && open(e));
         let gate = |at: DVec3, slack: f64| {
             let offset = at - radar.place;
             let distance = offset.length().max(1.0);
@@ -480,23 +583,24 @@ impl Watch {
             let width = radar.spec.beam / 2.0 + 3.0 * slack / distance;
             move |e: &Echo| (e.distance - distance).abs() < RANGE_GATE + 3.0 * slack && e.direction.angle_between(direction) < width
         };
-        if let (Some(t), Some(loudest)) = (&self.track, strongest(&|_| true)) {
-            let inside = gate(t.at(now), t.error(now));
-            if strongest(&inside).is_some_and(|e| loudest.strength > DISTRACTION * e.strength) {
-                self.track = None;
-            }
+        if let Some(t) = &self.track
+            && let Some(followed) = strongest(&gate(t.at(now), t.error(now)))
+            && strongest(&|e| e.strength > DISTRACTION * followed.strength).is_some()
+        {
+            self.track = None;
         }
         let center = match &self.track {
             Some(t) => Some((t.at(now), t.error(now))),
             None => {
                 let near = |e: &Echo| matches!(cue, Signal::Track { position, .. } if scene.bodies[e.body].position.distance(position) < CUE_GATE);
-                strongest(&near).or_else(|| strongest(&|_| true)).map(|e| (scene.bodies[e.body].position, 0.0))
+                let near = strongest(&near);
+                near.or_else(|| strongest(&|_| true)).map(|e| (scene.bodies[e.body].position, 0.0))
             }
         };
         let Some((at, slack)) = center else { return };
         let inside = gate(at, slack);
-        let merged: Vec<&Echo> = echoes.iter().filter(|e| e.wanted && inside(e)).collect();
-        let Some(first) = strongest(&inside) else { return };
+        let merged: Vec<&Echo> = echoes.iter().filter(|e| e.wanted && inside(e) && open(e)).collect();
+        let Some(first) = merged.first() else { return };
         let m = scene.measure(radar, &merged, random, now);
         self.found = true;
         match &mut self.track {
@@ -517,7 +621,7 @@ impl World {
             unit.senses.known.retain(|c| c.fades > now);
         }
         for picture in &mut self.pictures {
-            picture.contacts.retain(|c| c.fades > now);
+            picture.fade(now);
         }
         for radar in &scene.radars {
             self.look(&scene, radar, now);
@@ -535,18 +639,21 @@ impl World {
             }
         }
         self.listen(&scene, now);
-        self.airwaves.sights.retain(|_, (until, _)| *until > now);
-        self.airwaves.views.retain(|_, v| now - v.used < SIGHT_MEMORY);
+        if (self.steps / STEPS_PER_TICK).is_multiple_of(TIDYING) {
+            self.airwaves.sights.retain(|_, s| now - s.used < SIGHT_MEMORY);
+            self.airwaves.views.retain(|_, v| now - v.used < SIGHT_MEMORY);
+        }
     }
 
-    /// Starts a look of a sensor if its turn has come. The next one follows after the period.
-    fn begins(&mut self, unit: usize, component: usize, period: f64, now: f64) -> bool {
+    /// Starts a look of a sensor if its turn has come. The next one follows after the period. If the looks of units that appear together are spread over it, the second one comes earlier.
+    fn begins(&mut self, unit: usize, component: usize, period: f64, spread: bool, now: f64) -> bool {
+        let phase = self.units[unit].id.phase();
         let state = &mut self.units[unit].equipment[component];
         // Half a tick of tolerance keeps the rhythm independent of rounding.
         if now + TICK / 2.0 < state.ready {
             return false;
         }
-        state.ready = now + period;
+        state.ready = now + period * if state.ready == 0.0 && spread { 1.0 - phase } else { 1.0 };
         true
     }
 
@@ -554,12 +661,7 @@ impl World {
         let me = &scene.bodies[optic.body];
         let i = self.units.binary_search_by_key(&me.id, |u| u.id).unwrap();
         let period = *optic.spec.period;
-        let first = self.units[i].equipment[optic.component].ready == 0.0;
-        if me.side.is_some() && self.begins(i, optic.component, period, now) {
-            if first {
-                // The later looks of units that appear together are spread over the period.
-                self.units[i].equipment[optic.component].ready -= period * me.id.phase();
-            }
+        if me.side.is_some() && self.begins(i, optic.component, period, true, now) {
             let found = scene.watch(optic, self.visibility, &mut self.airwaves, &self.terrain, &mut self.random, now);
             self.report(scene, me, i, period, found, now);
         }
@@ -568,11 +670,16 @@ impl World {
     fn look(&mut self, scene: &Scene, radar: &Antenna<Radar>, now: f64) {
         let me = &scene.bodies[radar.body];
         let i = self.units.binary_search_by_key(&me.id, |u| u.id).unwrap();
-        if !self.begins(i, radar.component, *radar.spec.period, now) {
+        if !self.begins(i, radar.component, *radar.spec.period, scene.radars.len() > CROWD, now) {
             return;
         }
         let noise = scene.noise(radar, &mut self.airwaves, &self.terrain, now);
-        let echoes = scene.look(radar, &noise, &mut self.airwaves, &self.terrain, now);
+        let mut echoes = scene.look(radar, &noise);
+        let reports = radar.spec.role != RadarRole::Seeker && me.side.is_some();
+        let mut open = |e: &Echo| self.airwaves.clear(&self.terrain, (me.id, radar.place), (scene.bodies[e.body].id, scene.bodies[e.body].top), now);
+        if reports {
+            echoes.retain(&mut open);
+        }
 
         let unit = &mut self.units[i];
         let cue = unit.cue(radar.component);
@@ -582,8 +689,8 @@ impl World {
             let (right, up) = direction.any_orthonormal_pair();
             (*direction + (right * self.random.normal() + up * self.random.normal()) * JAM_ERROR * *radar.spec.beam).normalize()
         });
-        watch.follow(scene, radar, &echoes, cue, &mut self.random, now);
-        if radar.spec.role != RadarRole::Seeker && me.side.is_some() {
+        watch.follow(scene, radar, &echoes, |e| reports || open(e), cue, &mut self.random, now);
+        if reports {
             let sighting = |e: &Echo| Sighting { body: e.body, hostile: e.hostile, class: apparent(radar.spec, scene.bodies[e.body].class), measurement: scene.measure(radar, &[e], &mut self.random, now) };
             let matters = |e: &&Echo| !scene.bodies[e.body].is_scenery() || e.wanted;
             let found = echoes.iter().filter(matters).map(sighting).collect();
@@ -637,6 +744,7 @@ impl World {
         if contacts.is_empty() {
             return;
         }
+        contacts.sort_by_key(|c| c.id);
         for (component, e) in unit.kind.equipment.iter().enumerate() {
             if let Component::Datalink(link) = &e.spec {
                 // Reports count as fresh from their arrival, and their receivers do not watch the target themselves.
@@ -649,8 +757,13 @@ impl World {
     /// Tells the units whose radars or optics watch a unit that it has come to its end. They report it over their datalinks.
     pub(crate) fn witness(&mut self, gone: UnitId) {
         let now = self.time();
-        for unit in self.units.iter_mut().filter(|u| u.senses.known.iter().any(|c| c.unit == gone && now <= c.watched)) {
-            unit.senses.lost.push(gone);
+        let numbers: Vec<Option<ContactId>> = self.pictures.iter().map(|p| p.known(gone)).collect();
+        for unit in &mut self.units {
+            let contact = unit.side.and_then(|s| numbers[s.0]).and_then(|id| find(&unit.senses.known, id));
+            if !contact.is_some_and(|c| now <= c.watched) {
+                continue;
+            }
+            unit.senses.lost.insert(gone);
             for (component, e) in unit.kind.equipment.iter().enumerate() {
                 if let Component::Datalink(link) = &e.spec {
                     self.airwaves.reports.push(Report { due: now + *link.delay, from: unit.id, component, contacts: vec![], lost: Some(gone) });
@@ -659,31 +772,67 @@ impl World {
         }
     }
 
-    /// Hands the reports that have arrived to the members of the net that hear the sender.
+    /// Hands the reports that have arrived to the members of the net that hear the sender. Every member listens in some ticks only, and then gets everything since the last time at once.
     fn deliver(&mut self, scene: &Scene, now: f64) {
-        let mut waiting = vec![];
-        for report in std::mem::take(&mut self.airwaves.reports) {
-            if report.due > now + TICK / 2.0 {
-                waiting.push(report);
+        let tick = self.steps / STEPS_PER_TICK;
+        let (due, waiting): (Vec<Report>, Vec<Report>) = std::mem::take(&mut self.airwaves.reports).into_iter().partition(|r| r.due <= now + TICK / 2.0);
+        self.airwaves.reports = waiting;
+        let mut arrivals = std::mem::take(&mut self.airwaves.arrivals);
+        arrivals.push_back(Arrival::new(due, now));
+        if arrivals.len() > HEARING as usize {
+            arrivals.pop_front();
+        }
+        // Most members of a net hear the same senders, so that what these have sent is put together only once.
+        let mut bundles: Vec<(Vec<Option<usize>>, News)> = vec![];
+        // Number of the net of every antenna, because names take longer to compare.
+        let mut names: Vec<(Option<SideId>, &str)> = vec![];
+        let nets: Vec<usize> = scene
+            .links
+            .iter()
+            .map(|l| (scene.bodies[l.body].side, l.spec.net.as_str()))
+            .map(|name| {
+                names.iter().position(|n| *n == name).unwrap_or_else(|| {
+                    names.push(name);
+                    names.len() - 1
+                })
+            })
+            .collect();
+        for (link, net) in scene.links.iter().zip(&nets) {
+            let to = &scene.bodies[link.body];
+            if !(tick + to.id.0 as u64).is_multiple_of(HEARING) {
                 continue;
             }
-            let Some(sender) = scene.links.iter().find(|l| scene.bodies[l.body].id == report.from && l.component == report.component) else { continue };
-            let from = &scene.bodies[sender.body];
-            for link in &scene.links {
-                let to = &scene.bodies[link.body];
+            let mut hears = |(from, component): (UnitId, usize)| {
+                // The antennas are in the order of the units and their components.
+                let Ok(i) = scene.links.binary_search_by_key(&(from, component), |l| (scene.bodies[l.body].id, l.component)) else { return false };
+                let sender = &scene.links[i];
                 let range = link.spec.range.min(*sender.spec.range);
-                if to.side != from.side || to.id == from.id || link.spec.net != sender.spec.net || sender.place.distance_squared(link.place) > range * range {
-                    continue;
-                }
-                if above_horizon(sender.place, link.place) && self.airwaves.clear(&self.terrain, (from.id, sender.place), (to.id, link.place), now) {
-                    let i = self.units.binary_search_by_key(&to.id, |u| u.id).unwrap();
-                    let senses = &mut self.units[i].senses;
-                    report.contacts.iter().for_each(|c| merge(&mut senses.known, c, now));
-                    senses.lost.extend(report.lost);
-                }
+                let connected = nets[i] == *net && sender.place.distance_squared(link.place) <= range * range;
+                connected && above_horizon(sender.place, link.place) && self.airwaves.clear(&self.terrain, (from, sender.place), (to.id, link.place), now)
+            };
+            let receiver = self.units.binary_search_by_key(&to.id, |u| u.id).unwrap();
+            if let Some(target) = self.units[receiver].quarry() {
+                // A missile in flight listens for news about its target only.
+                let news = arrivals.iter().flat_map(|a| &a.news).filter_map(|(from, n)| Some((*from, find(&n.contacts, target)?)));
+                let heard: Vec<&Contact> = news.filter(|(from, _)| hears(*from)).map(|(_, c)| c).collect();
+                heard.into_iter().for_each(|c| merge(&mut self.units[receiver].senses.known, c, now));
+                continue;
             }
+            let heard: Vec<Option<usize>> = arrivals.iter_mut().map(|a| a.heard_by(to.id, &mut hears, now)).collect();
+            if heard.iter().all(|h| h.is_none()) {
+                continue;
+            }
+            let i = bundles.iter().position(|(from, _)| *from == heard).unwrap_or_else(|| {
+                let mut bundle = News::default();
+                arrivals.iter().zip(&heard).filter_map(|(a, h)| Some(&a.bundles[(*h)?].1)).for_each(|n| bundle.add(&n.contacts, n.lost.iter().copied(), now));
+                bundles.push((heard, bundle));
+                bundles.len() - 1
+            });
+            let senses = &mut self.units[receiver].senses;
+            merge_all(&mut senses.known, &bundles[i].1.contacts, now);
+            senses.lost.extend(&bundles[i].1.lost);
         }
-        self.airwaves.reports = waiting;
+        self.airwaves.arrivals = arrivals;
     }
 
     /// Turns every antenna toward its target, or rotates it if it covers all directions.
@@ -769,7 +918,7 @@ impl World {
 impl Unit {
     /// Place to which a turning antenna points: the chosen target, or the nearest hostile contact that no other antenna of the unit has taken.
     fn guard(&mut self, component: usize, spec: &Radar, now: f64) -> Option<DVec3> {
-        let suits = |c: &&Contact| spec.detects.is_empty() || spec.detects.contains(&c.class);
+        let suits = |c: &&Contact| c.class.sought(&spec.detects);
         let known = &self.senses.known;
         if let Some(c) = self.target.and_then(|t| find(known, t)).filter(suits) {
             return Some(c.at(now));

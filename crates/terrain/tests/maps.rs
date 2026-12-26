@@ -263,6 +263,22 @@ fn slanted_lines_of_sight_miss_nothing() {
 }
 
 #[test]
+fn no_ground_reaches_above_its_ceiling() {
+    let small = terrain("size = \"20km\"\n[layers.a]\ntype = \"island\"\nat = [0, 0]\nradius = \"600m\"\npeak = \"900m\"\n[layers.b]\ntype = \"plateau\"\nat = [3000, 0]\nradius = \"90m\"\nheight = \"300m\"\nblend = \"40m\"");
+    for (t, reach) in [(archipelago(), 37_000.0), (small, 5000.0)] {
+        let (mut sea, mut close) = (0, 0);
+        for (x, z) in places(200_000, reach) {
+            let (ground, ceiling) = (t.ground(x, z), t.ceiling(x, z));
+            assert!(ground <= ceiling, "{ground:.1} m at {x:.0}, {z:.0} under a ceiling of {ceiling:.1} m");
+            // The bed of the open sea is known exactly.
+            sea += (ceiling < -10.0) as usize;
+            close += (ceiling - ground < 150.0) as usize;
+        }
+        assert!(sea > 20_000 && close > 100_000, "{sea} places on the sea, {close} with a close ceiling");
+    }
+}
+
+#[test]
 fn steep_and_narrow_land_blocks_as_well() {
     let folder = folder("steep_and_narrow_land_blocks_as_well");
     // A wall of a single row of pixels, which are 15.6 m wide.

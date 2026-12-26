@@ -144,15 +144,24 @@
       "type": "string"
     },
     "Class": {
-      "enum": [
-        "aircraft",
-        "ship",
-        "vehicle",
-        "structure",
-        "missile",
-        "decoy"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "enum": [
+            "aircraft",
+            "ship",
+            "vehicle",
+            "structure",
+            "missile",
+            "decoy"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "shell",
+          "description": "Round of a cannon. Sensors and fuses that name no classes leave it out.",
+          "type": "string"
+        }
+      ]
     },
     "Color": {
       "description": "Color as \"#rrggbb\"",
@@ -350,7 +359,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "Every unit of the side that has appeared so far is destroyed; missiles and decoys do not count.",
+          "description": "Every unit of the side that has appeared so far is destroyed; missiles, shells and decoys do not count.",
           "properties": {
             "side_destroyed": {
               "type": "string"
@@ -632,7 +641,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "Every unit of the side that has appeared so far is destroyed; missiles and decoys do not count.",
+          "description": "Every unit of the side that has appeared so far is destroyed; missiles, shells and decoys do not count.",
           "properties": {
             "side_destroyed": {
               "anyOf": [

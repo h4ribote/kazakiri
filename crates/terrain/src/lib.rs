@@ -2,6 +2,7 @@
 //!
 //! World axes: +X east, +Y up, -Z north. `x` and `z` below are world coordinates, which a `DVec2` holds as its `x` and `y`.
 
+mod ceiling;
 mod check;
 pub mod noise;
 mod relief;
@@ -9,12 +10,13 @@ mod strip;
 mod trees;
 
 use anyhow::{Context, Result};
+use ceiling::Ceilings;
 pub use check::check;
 use glam::{DVec2, DVec3};
 use kazakiri_data::map::{Layer, Map};
 use kazakiri_data::pack::Entry;
 use kazakiri_data::quantity::Point;
-use noise::{layered, shift, smooth};
+use noise::{layered, shift, smooth, steepest};
 use relief::Relief;
 pub use strip::Strip;
 use trees::Plants;
@@ -24,6 +26,8 @@ pub use trees::{Fall, Felled, GROVE, Tree, TreeId};
 const HILLS: f64 = 64.0;
 /// Distance between coast and center, relative to the radius, at which an island has sunk to the bed of the sea.
 const SHELF: f64 = 1.12;
+/// Size of the largest bays and capes of an island.
+const COAST: f64 = 2600.0;
 
 /// Smallest value of a function with a single dip between two places, found by golden sections.
 fn lowest(f: impl Fn(f64) -> f64, mut low: f64, mut high: f64) -> f64 {
@@ -119,12 +123,24 @@ impl Shape {
         }
     }
 
+    /// Way in any direction from a place on the bed of the sea within which the layer changes nothing for certain.
+    fn leaves_alone(&self, p: DVec2) -> f64 {
+        match self {
+            Shape::Island { center, radius, roughness, shift, .. } => {
+                let coast = p.distance(*center) / radius + (layered((p + *shift) / COAST, 4) - 0.5) * roughness;
+                ((coast - SHELF) / (1.0 / radius + roughness * steepest(4) / COAST)).max(0.0)
+            }
+            Shape::Plateau { center, radius, blend, .. } => (p.distance(*center) - radius - blend).max(0.0),
+            Shape::Relief { .. } => 0.0,
+        }
+    }
+
     /// Lays the layer on top of ground of the given height, at a place in its area.
     fn apply(&self, p: DVec2, height: f64) -> f64 {
         match self {
             Shape::Island { center, radius, peak, shift, roughness } => {
                 let q = p + *shift;
-                let coast = p.distance(*center) / radius + (layered(q / 2600.0, 4) - 0.5) * roughness;
+                let coast = p.distance(*center) / radius + (layered(q / COAST, 4) - 0.5) * roughness;
                 if coast >= SHELF {
                     return height;
                 }
@@ -153,6 +169,7 @@ pub struct Terrain {
     pub strips: Vec<Strip>,
     /// Where the shapes and after them the strips rise from the bed of the sea.
     areas: Vec<Area>,
+    ceilings: Ceilings,
     plants: Plants,
     /// Half of the side of the square that contains all land.
     pub half_size: f64,
@@ -168,14 +185,14 @@ impl Terrain {
         let depth = *map.value.depth;
         let top = shapes.iter().map(|s| s.top()).chain(strips.iter().map(|s| s.center.y)).fold(-depth, f64::max);
         let areas = shapes.iter().map(|s| Area { slope: s.slope(top + depth).max(STEEP), ..s.area() }).chain(strips.iter().map(|s| Area::new(DVec2::new(s.center.x, s.center.z), DVec2::splat(s.level().length() + strip::BLEND)))).collect();
-        let terrain = Terrain { depth, shapes, strips, areas, plants: Plants::new(&map.value), half_size: *map.value.size / 2.0, top };
+        let terrain = Terrain { depth, shapes, strips, areas, ceilings: Ceilings::new(*map.value.size / 2.0), plants: Plants::new(&map.value), half_size: *map.value.size / 2.0, top };
         check::terrain(&terrain)?;
         Ok(terrain)
     }
 
     /// Open sea without any land.
     pub fn sea() -> Terrain {
-        Terrain { depth: 45.0, shapes: vec![], strips: vec![], areas: vec![], plants: Plants::wild(), half_size: 0.0, top: -45.0 }
+        Terrain { depth: 45.0, shapes: vec![], strips: vec![], areas: vec![], ceilings: Ceilings::new(0.0), plants: Plants::wild(), half_size: 0.0, top: -45.0 }
     }
 
     pub fn strip(&self, name: &str) -> Option<&Strip> {
@@ -219,6 +236,49 @@ impl Terrain {
         self.areas.iter().map(|a| a.distance_squared(p).sqrt().max(free.max(OVERLOOKED) / a.slope)).fold(f64::INFINITY, f64::min)
     }
 
+    /// Height that the ground does not exceed within a square.
+    fn highest(&self, middle: DVec2, side: f64) -> f64 {
+        /// Samples along the side of the square on the sea and on land.
+        const SEA: usize = 4;
+        const LAND: usize = 16;
+        let samples = |count: usize| {
+            let step = side / count as f64;
+            (0..count * count).map(move |i| middle - side / 2.0 + DVec2::new((i % count) as f64 + 0.5, (i / count) as f64 + 0.5) * step)
+        };
+        // Every point of the square lies this close to a sample.
+        let around = |count: usize| side / count as f64 * std::f64::consts::FRAC_1_SQRT_2;
+        let nearby: Vec<(usize, &Area)> = self.areas.iter().enumerate().filter(|(_, a)| a.distance_squared(middle).sqrt() < around(1)).collect();
+        let untouched = |p: DVec2, (i, area): &(usize, &Area)| area.distance_squared(p).sqrt().max(self.shapes.get(*i).map_or(0.0, |s| s.leaves_alone(p))) >= around(SEA);
+        if samples(SEA).all(|p| nearby.iter().all(|a| untouched(p, a))) {
+            return -self.depth;
+        }
+        let slope = nearby.iter().map(|(_, a)| a.slope).fold(0.0, f64::max);
+        let highest = samples(LAND).map(|p| self.ground(p.x, p.y)).fold(f64::MIN, f64::max);
+        (highest + slope * around(LAND)).min(self.top)
+    }
+
+    /// Way along a line, up to a limit, on which it stays above the ceilings of the squares below.
+    fn overlooked(&self, from: DVec3, line: DVec3, limit: f64) -> f64 {
+        let level = DVec2::new(line.x, line.z).length();
+        if level < 1e-6 {
+            return 0.0;
+        }
+        let rise = line.y / level;
+        let above = |ceiling: f64, start: f64, stop: f64| from.y + rise * if rise < 0.0 { stop } else { start } > ceiling;
+        self.ceilings.follow(DVec2::new(from.x, from.z), DVec2::new(line.x, line.z) / level, limit * level, |middle, side| self.highest(middle, side), above) / level
+    }
+
+    /// Whether the straight line between two points passes far above all land. It takes much less time than an exact search, but a negative answer means nothing.
+    pub fn overlooks(&self, a: DVec3, b: DVec3) -> bool {
+        let length = a.distance(b);
+        length > 0.0 && self.overlooked(a, (b - a) / length, length) >= length * (1.0 - 1e-9)
+    }
+
+    /// Height that the ground around a place does not exceed. Finding it takes much less time than the height itself.
+    pub fn ceiling(&self, x: f64, z: f64) -> f64 {
+        self.ceilings.at(DVec2::new(x, z), |middle, side| self.highest(middle, side))
+    }
+
     /// Whether land blocks the straight line between two points.
     pub fn blocks(&self, a: DVec3, b: DVec3) -> bool {
         let length = a.distance(b);
@@ -238,9 +298,22 @@ impl Terrain {
             let p = point(at);
             p.y - self.ground(p.x, p.z)
         };
+        let line = (b - a) / length;
         let mut before = (at, f64::INFINITY);
-        let mut free = clearance(at);
+        let mut free = f64::NAN;
         while at < end {
+            let way = self.overlooked(point(at), line, end - at);
+            if way > 0.0 {
+                at += way;
+                (before, free) = ((at, f64::INFINITY), f64::NAN);
+                if at >= end {
+                    break;
+                }
+            }
+            if free.is_nan() {
+                free = clearance(at);
+                before.0 = at;
+            }
             let p = point(at);
             let next = (at + self.stride(DVec2::new(p.x, p.z), free)).min(end);
             let after = clearance(next);

@@ -115,16 +115,27 @@ fn outline(spec: &Ship) -> [(f64, f64); 8] {
     [(0.0, end), (side, end / 2.0), (-side, end / 2.0), (side, 0.0), (-side, 0.0), (side, -end / 2.0), (-side, -end / 2.0), (0.0, -end)]
 }
 
-/// Whether a move leads a part of the hull onto ground, or farther up on it.
-fn strands(terrain: &Terrain, spec: &Ship, from: (DVec3, f64), to: (DVec3, f64)) -> bool {
-    let ground = |(at, heading): (DVec3, f64), (right, ahead): (f64, f64)| {
-        let bow = along(heading);
-        let p = at + bow * ahead + DVec3::new(-bow.z, 0.0, bow.x) * right;
-        terrain.ground(p.x, p.z)
-    };
+/// Point of a hull in the world, given to the right and ahead of its middle.
+fn hull_point((at, heading): (DVec3, f64), (right, ahead): (f64, f64)) -> DVec3 {
+    let bow = along(heading);
+    at + bow * ahead + DVec3::new(-bow.z, 0.0, bow.x) * right
+}
+
+/// Height of the ground below a point of a hull.
+fn below(terrain: &Terrain, hull: (DVec3, f64), point: (f64, f64)) -> f64 {
+    let p = hull_point(hull, point);
+    terrain.ground(p.x, p.z)
+}
+
+/// Whether a move leads a part of the hull, whose keel lies at a depth, onto ground, or farther up on it.
+fn strands(terrain: &Terrain, spec: &Ship, keel: f64, from: (DVec3, f64), to: (DVec3, f64)) -> bool {
     outline(spec).into_iter().any(|point| {
-        let after = ground(to, point);
-        after > -*spec.draft && after > ground(from, point)
+        let p = hull_point(to, point);
+        if terrain.ceiling(p.x, p.z) <= -keel {
+            return false;
+        }
+        let after = terrain.ground(p.x, p.z);
+        after > -keel && after > below(terrain, from, point)
     })
 }
 
@@ -309,15 +320,17 @@ impl World {
                     trim = state.list[1] * WRECK_TRIM * smooth(k);
                     // The end that comes up last is below the surface when the time is over.
                     sunk = (spec.length / 2.0 * WRECK_TRIM + 2.0 * spec.beam) * k * k;
+                    let bottom = outline(spec).into_iter().map(|p| below(&self.terrain, (unit.position, state.heading), p)).fold(f64::MIN, f64::max);
+                    sunk = sunk.min((-bottom - *spec.draft).max(0.0));
                 }
             }
             let before = unit.position;
             let heading = wrap(state.heading + state.turn * STEP);
             state.drift -= state.drift * STEP / DRIFTING;
             let after = before + (along(heading) * state.speed + state.drift) * STEP;
-            if unit.destroyed.is_none() && strands(&self.terrain, spec, (before, state.heading), (after, heading)) {
+            if strands(&self.terrain, spec, *spec.draft + sunk, (before, state.heading), (after, heading)) {
                 let impact = (after - before).length() / STEP;
-                if impact > GENTLE {
+                if impact > GENTLE && unit.destroyed.is_none() {
                     stranded.push((unit.id, unit.kind.def.health * (impact / GROUND_LIMIT).powi(2)));
                 }
                 // An automatic pilot that finds no way out astern tries it ahead again.

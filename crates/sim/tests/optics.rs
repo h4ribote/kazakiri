@@ -164,6 +164,27 @@ fn decoys_are_seen_only_by_name() {
 }
 
 #[test]
+fn sensors_report_shells_only_by_name() {
+    let mut library = scouts();
+    for class in ["shell", "missile"] {
+        add_unit(&mut library, &format!("test:round_{class}"), &format!("name = 'Round'\nclass = '{class}'\nsize = '1m'\nsignature = {{ front = '1m2', side = '1m2', rear = '1m2' }}\nmotion = {{ type = 'missile', drag = 0, max_load = 0, lifetime = '30s' }}"));
+    }
+    for eyes in ["type = \"optic\", range = \"2km\"", "type = \"radar\", band = \"X\", range = \"2km\""] {
+        let seen = |detects: &str, class: &str| {
+            let mut library = library.clone();
+            add_unit(&mut library, "test:watch", &SCOUT.replace("type = \"optic\", range = \"2km\"", &format!("{eyes}{detects}")));
+            let mut w = world_with(library, "test:meadow", "");
+            let watch = stand(&mut w, "test:watch", BLUE, [0.0, 0.0], DVec3::NEG_Z);
+            w.insert(&format!("test:round_{class}").as_str().into(), RED, DVec3::new(0.0, 90.0, -150.0), DVec3::Y * 5.0).unwrap();
+            run(&mut w, 1.0, |_| {});
+            w.known(watch).len()
+        };
+        assert_eq!((seen("", "missile"), seen("", "shell")), (1, 0), "{eyes}");
+        assert_eq!((seen(", detects = [\"missile\"]", "shell"), seen(", detects = [\"shell\"]", "shell")), (0, 1), "{eyes}");
+    }
+}
+
+#[test]
 fn an_optic_can_be_switched_off_and_leaves_out_friends() {
     let mut w = world_with(scouts(), "test:meadow", "");
     let eyes = stand(&mut w, "test:scout", BLUE, [0.0, 0.0], DVec3::NEG_Z);

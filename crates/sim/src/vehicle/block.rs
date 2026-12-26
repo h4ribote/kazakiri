@@ -24,6 +24,17 @@ pub(crate) fn flat(p: DVec3) -> DVec2 {
     DVec2::new(p.x, p.z)
 }
 
+/// Part of a span of a line, given in shares of its length, in which a coordinate that goes from `a` to `b` lies between two limits.
+fn clip([start, end]: [f64; 2], a: f64, b: f64, [low, high]: [f64; 2]) -> Option<[f64; 2]> {
+    let way = b - a;
+    if way.abs() < 1e-9 {
+        return (low < a && a < high && start < end).then_some([start, end]);
+    }
+    let (s, t) = ((low - a) / way, (high - a) / way);
+    let (start, end) = (start.max(s.min(t)), end.min(s.max(t)));
+    (start < end).then_some([start, end])
+}
+
 /// Upright box on the map.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Block {
@@ -87,19 +98,16 @@ impl Block {
     /// Whether a line meets the box with a frame of a given width around it.
     pub fn crosses(&self, from: DVec2, to: DVec2, frame: f64) -> bool {
         let (a, b, half) = (self.own(from), self.own(to), self.half + frame);
-        let way = b - a;
-        let (mut start, mut end) = (0.0f64, 1.0f64);
-        for i in 0..2 {
-            if way[i].abs() < 1e-9 {
-                if a[i].abs() >= half[i] {
-                    return false;
-                }
-                continue;
-            }
-            let (s, t) = ((-half[i] - a[i]) / way[i], (half[i] - a[i]) / way[i]);
-            (start, end) = (start.max(s.min(t)), end.min(s.max(t)));
-        }
-        start < end
+        let across = |i: usize, span| clip(span, a[i], b[i], [-half[i], half[i]]);
+        across(0, [0.0, 1.0]).and_then(|s| across(1, s)).is_some()
+    }
+
+    /// Share of a line in the world after which it enters the box, or `None` if it passes beside, above or below.
+    pub fn entry(&self, from: DVec3, to: DVec3) -> Option<f64> {
+        let (a, b) = (self.own(flat(from)), self.own(flat(to)));
+        let across = |i: usize, span| clip(span, a[i], b[i], [-self.half[i], self.half[i]]);
+        let span = across(0, [0.0, 1.0]).and_then(|s| across(1, s)).and_then(|s| clip(s, from.y, to.y, self.height))?;
+        Some(span[0])
     }
 
     /// Farthest point relative to the center in a direction, which moves from one corner to the other while a face turns through it.
@@ -175,5 +183,17 @@ mod tests {
         assert!(crosses(0.0) && crosses(6.9) && !crosses(7.1));
         assert!(!house.crosses(DVec2::new(0.0, 20.0), DVec2::new(0.0, 7.5), 2.0));
         assert_eq!((house.margin(DVec2::new(8.0, 9.0)), house.margin(DVec2::new(1.0, 1.0))), (4.0, 0.0));
+    }
+
+    #[test]
+    fn lines_enter_boxes_only_at_their_height() {
+        let house = block(0.0, 0.0, 0.0, [5.0, 5.0]);
+        let entry = |from: [f64; 3], to: [f64; 3]| house.entry(from.into(), to.into());
+        assert_eq!(entry([0.0, 1.0, 20.0], [0.0, 1.0, -20.0]), Some(0.375));
+        assert_eq!(entry([0.0, 3.0, 20.0], [0.0, 3.0, -20.0]), None, "above the roof");
+        assert_eq!(entry([0.0, 9.0, 20.0], [0.0, 1.0, -20.0]), None, "it comes down behind the house");
+        assert_eq!(entry([0.0, 4.0, 20.0], [0.0, 0.0, -20.0]), Some(0.5), "through the roof");
+        assert_eq!(entry([6.0, 1.0, 20.0], [6.0, 1.0, -20.0]), None, "beside it");
+        assert_eq!(entry([0.0, 1.0, 20.0], [0.0, 1.0, 6.0]), None, "short of it");
     }
 }

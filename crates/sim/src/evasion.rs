@@ -1,15 +1,15 @@
 //! What automatic ships do under attack by missiles: they turn so that their weapons bear, and release decoys.
 
-use crate::gunnery::Bearing;
+use crate::kind::Kind;
 use crate::sensors::cross_section;
 use crate::ship::{along, heading, wrap};
 use crate::unit::Unit;
-use crate::world::World;
-use glam::DVec3;
+use crate::weapons::sideways;
+use crate::world::{TICK, World};
 use kazakiri_data::unit::component::{Component, RadarRole};
 use kazakiri_data::unit::motion::Ship;
 use kazakiri_data::unit::{Class, Motion};
-use std::f64::consts::PI;
+use std::f64::consts::{PI, TAU};
 
 /// Time to its arrival from which a missile counts as an attack.
 const FORESIGHT: f64 = 120.0;
@@ -26,6 +26,12 @@ const CAREFUL_STEP: f64 = 0.07;
 const CAREFUL_TURNS: usize = 10;
 /// Time between two looks for such a course.
 const CARE_INTERVAL: f64 = 1.0;
+/// Time between two looks for approaching missiles.
+const LOOK: f64 = 0.25;
+/// Time between two decisions about the course under attack, unless more missiles show up.
+const DECISION_INTERVAL: f64 = 1.0;
+/// Missiles that count for the decision, the most important ones.
+const MOST_THREATS: usize = 16;
 /// Decoys that are released at once at the beginning of an attack.
 const FIRST_DECOYS: u32 = 2;
 /// Time between two further decoys, in which the ship leaves the last one behind.
@@ -46,10 +52,14 @@ const SLIM: f64 = 1.5;
 /// Course of an attack from the point of view of a ship.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Alarm {
+    /// Time of the next look for missiles.
+    look: f64,
     /// Time at which it is over unless another missile shows up.
     until: f64,
     /// Course and speed against the last missiles, which the ship keeps until then.
     course: Option<(f64, f64)>,
+    /// Time at which that was decided, and the number of missiles then.
+    decided: Option<(f64, usize)>,
     /// Decoys released so far, and time of the next one.
     released: u32,
     next: f64,
@@ -64,6 +74,41 @@ struct Threat {
     weight: f64,
 }
 
+/// Angles to the right of the bow at which a component bears on something, with a margin at both ends.
+struct Sector {
+    middle: f64,
+    half: f64,
+}
+
+impl Sector {
+    fn new(kind: &Kind, component: usize) -> Sector {
+        let Some([left, right]) = sideways(kind, component) else { return Sector { middle: 0.0, half: f64::INFINITY } };
+        let rest = heading(kind.equipment[component].mounts[0].direction);
+        Sector { middle: rest + (left + right) / 2.0, half: if right - left > TAU - 0.01 { f64::INFINITY } else { (right - left) / 2.0 - MARGIN } }
+    }
+
+    fn covers(&self, angle: f64) -> bool {
+        wrap(angle - self.middle).abs() <= self.half
+    }
+}
+
+/// Weapon against missiles, with the radars that have to light up the target for it.
+struct Weapon {
+    sector: Sector,
+    directors: Option<Vec<Sector>>,
+    /// Distance below which a missile is left to the guns.
+    shortest: f64,
+    value: f64,
+}
+
+impl Weapon {
+    /// Value against a missile that comes from an angle to the right of the bow.
+    fn bears(&self, distance: Option<f64>, angle: f64) -> f64 {
+        let lit = || self.directors.as_ref().is_none_or(|d| d.iter().any(|s| s.covers(angle)));
+        if distance.is_none_or(|d| d >= self.shortest) && self.sector.covers(angle) && lit() { self.value } else { 0.0 }
+    }
+}
+
 /// How a ship answers an attack.
 pub(crate) struct Answer {
     /// Course and speed, unless the ship may stay on its way.
@@ -76,13 +121,23 @@ impl World {
     /// Decides how a ship with an ordered course and speed answers the missiles that it knows of or whose seekers its warning receiver hears. On a route, it already watches those that could launch some.
     pub(crate) fn answer_attack(&self, unit: &Unit, spec: &Ship, ordered: (f64, f64), on_route: bool, alarm: &mut Alarm) -> Answer {
         let now = self.time();
+        if now < alarm.look {
+            return Answer { course: alarm.course, decoy: self.next_decoy(unit, alarm) };
+        }
+        alarm.look = now + LOOK * if alarm.look == 0.0 { unit.id.phase() } else { 1.0 } - TICK / 2.0;
         let threats = self.approaching(unit);
         if !threats.is_empty() {
             alarm.until = now + CALM_AFTER;
-            alarm.course = self.defensive_course(unit, spec, ordered.0, &threats);
+            if alarm.decided.is_none_or(|(time, count)| threats.len() > count || now - time >= DECISION_INTERVAL - TICK / 2.0) {
+                alarm.decided = Some((now, threats.len()));
+                let mut threats = threats;
+                threats.sort_by(|a, b| b.weight.total_cmp(&a.weight));
+                threats.truncate(MOST_THREATS);
+                alarm.course = self.defensive_course(unit, spec, ordered.0, &threats);
+            }
         } else if now >= alarm.until {
             let course = if on_route { self.careful_course(unit, ordered) } else { None };
-            *alarm = Alarm { until: now + CARE_INTERVAL, course, ..Alarm::default() };
+            *alarm = Alarm { until: now + CARE_INTERVAL, course, look: alarm.look, ..Alarm::default() };
         }
         Answer { course: alarm.course, decoy: self.next_decoy(unit, alarm) }
     }
@@ -97,7 +152,7 @@ impl World {
             return None;
         }
         let present = wrap(heading(unit.forward()) - ordered);
-        let defence = |steps: f64| self.defence(unit, &weapons, &sources, ordered + steps * CAREFUL_STEP);
+        let defence = |steps: f64| Self::defence(&weapons, &sources, ordered + steps * CAREFUL_STEP);
         let smallest = |side: f64| (1..=CAREFUL_TURNS).map(|i| side * i as f64).fold(0.0, |best, steps| if defence(steps) > defence(best) + 0.5 { steps } else { best });
         // The ship stays on the side to which it has turned, unless the other one is clearly better.
         let side = if present < 0.0 { -1.0 } else { 1.0 };
@@ -136,57 +191,42 @@ impl World {
             let turn = if bow.abs() <= PI / 2.0 { bow } else { wrap(bow + PI) };
             return Some((present + turn, *spec.max_speed));
         }
-        let defence = |turn: f64| self.defence(unit, &weapons, threats, present + turn) + hidden_by(unit, cloud, nearest.from, present + turn);
+        let defence = |turn: f64| Self::defence(&weapons, threats, present + turn) + hidden_by(unit, cloud, nearest.from, present + turn);
         let value = |turn: f64| defence(turn) - turn.abs() / TURN_VALUE;
-        let turns = (1..=36).flat_map(|i| [1.0, -1.0].map(|side| side * i as f64 * PI / 36.0));
-        let best = turns.fold((0.0, value(0.0)), |best, turn| if value(turn) > best.1 + 1e-6 { (turn, value(turn)) } else { best }).0;
+        let turns = (1..=36).flat_map(|i| [1.0, -1.0].map(|side| side * i as f64 * PI / 36.0)).map(|turn| (turn, value(turn)));
+        let best = turns.fold((0.0, value(0.0)), |best, next| if next.1 > best.1 + 1e-6 { next } else { best }).0;
         let lead = if best == 0.0 { 0.0 } else { LEAD * best.signum() };
         (defence(wrap(ordered - present)) < defence(best) - 1e-6).then_some((present + best + lead, *spec.max_speed))
     }
 
     /// Value of the weapons that bear on the threats while the ship is on a course, on average over the threats.
-    fn defence(&self, unit: &Unit, weapons: &[(usize, Vec<usize>)], threats: &[Threat], course: f64) -> f64 {
+    fn defence(weapons: &[Weapon], threats: &[Threat], course: f64) -> f64 {
         let total: f64 = threats.iter().map(|t| t.weight).sum();
-        let bears = |t: &Threat| weapons.iter().map(|w| self.bears(unit, w, t.distance, wrap(t.from - course))).sum::<f64>();
-        threats.iter().map(|t| t.weight / total * bears(t)).sum()
+        threats.iter().map(|t| t.weight / total * weapons.iter().map(|w| w.bears(t.distance, t.from - course)).sum::<f64>()).sum()
     }
 
     /// Weapons of the fire controls of a unit that can shoot at missiles, with the radars that have to light up the target for them.
-    fn weapons_against_missiles(&self, unit: &Unit) -> Vec<(usize, Vec<usize>)> {
+    fn weapons_against_missiles(&self, unit: &Unit) -> Vec<Weapon> {
         let kind = &unit.kind;
+        let sector = |i: usize| Sector::new(kind, i);
         let mut all = vec![];
         for (e, _) in kind.equipment.iter().zip(&unit.equipment).filter(|(_, s)| s.active()) {
             let Component::FireControl(control) = &e.spec else { continue };
             if !control.engages.contains(&Class::Missile) {
                 continue;
             }
-            let directors: Vec<usize> = control.directors.iter().filter_map(|d| kind.component(d)).collect();
+            let directors = || control.directors.iter().filter_map(|d| kind.component(d)).filter(|d| unit.equipment[*d].working).map(sector).collect();
             for i in control.weapons.iter().filter_map(|w| kind.component(w)).filter(|i| unit.equipment[*i].active() && unit.equipment[*i].count > 0) {
                 match &kind.equipment[i].spec {
-                    Component::Launcher(l) if crate::weapons::suits(l, Class::Missile) => all.push((i, directors.clone())),
-                    Component::Gun(_) => all.push((i, vec![])),
+                    Component::Launcher(l) if crate::weapons::suits(l, Class::Missile) => {
+                        all.push(Weapon { sector: sector(i), directors: (!control.directors.is_empty()).then(directors), shortest: *l.range[0], value: LAUNCHER_VALUE })
+                    }
+                    Component::Gun(_) => all.push(Weapon { sector: sector(i), directors: None, shortest: 0.0, value: 1.0 }),
                     _ => {}
                 }
             }
         }
         all
-    }
-
-    /// Value of a weapon against a missile that comes from an angle to the right of the bow.
-    fn bears(&self, unit: &Unit, (weapon, directors): &(usize, Vec<usize>), distance: Option<f64>, angle: f64) -> f64 {
-        let covers = |i: usize| {
-            let direction = unit.kind.equipment[i].mounts[0].direction;
-            let azimuth = wrap(angle - heading(direction));
-            [-MARGIN, MARGIN].iter().all(|m| self.allows(unit, i, &Bearing { azimuth: wrap(azimuth + m), elevation: 0.0, direction: DVec3::ZERO, time: 0.0 }))
-        };
-        let lit = directors.is_empty() || directors.iter().any(|d| unit.equipment[*d].working && covers(*d));
-        let useful = match &unit.kind.equipment[*weapon].spec {
-            // Too near for the launcher, a missile is left to the guns.
-            Component::Launcher(l) if distance.is_none_or(|d| d >= *l.range[0]) => LAUNCHER_VALUE,
-            Component::Gun(_) => 1.0,
-            _ => 0.0,
-        };
-        if lit && covers(*weapon) { useful } else { 0.0 }
     }
 
     /// Launcher that shall release a decoy now, while a seeker looks at the ship: some at once, and then one after the other as long as enough are left.

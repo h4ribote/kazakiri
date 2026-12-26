@@ -42,6 +42,14 @@ pub fn layered(mut p: DVec2, octaves: usize) -> f64 {
     sum / total
 }
 
+/// Slope per unit that layered noise never exceeds. Every layer is as steep as the first one, because it has half of its height on half of its length.
+pub fn steepest(octaves: usize) -> f64 {
+    /// Largest slope of the curve between two corners of a cell, in both directions together.
+    const SINGLE: f64 = 1.875 * std::f64::consts::SQRT_2;
+    let total: f64 = (0..octaves).map(|i| 0.5f64.powi(i as i32)).sum();
+    SINGLE * octaves as f64 / total
+}
+
 pub fn smooth(x: f64) -> f64 {
     let x = x.clamp(0.0, 1.0);
     x * x * (3.0 - 2.0 * x)

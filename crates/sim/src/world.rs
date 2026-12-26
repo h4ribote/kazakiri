@@ -123,10 +123,10 @@ impl World {
         Ok(id)
     }
 
-    /// Replaces the orders of a unit and sets the switches named in them.
+    /// Replaces the orders of a unit and sets the switches named in them. A human keeps the switches as they are, and those of the orders count after the human has left.
     pub(crate) fn give(&mut self, id: UnitId, orders: kazakiri_data::mission::Orders) {
         let Some(unit) = self.get_mut(id).filter(|u| u.alive()) else { return };
-        for (component, on) in &orders.switches {
+        for (component, on) in orders.switches.iter().filter(|_| !unit.manned) {
             if let Some(i) = unit.kind.component(component) {
                 unit.equipment[i].on = *on;
             }

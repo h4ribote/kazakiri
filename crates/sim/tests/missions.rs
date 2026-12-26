@@ -274,6 +274,21 @@ fn the_player_takes_over_playable_units() {
 }
 
 #[test]
+fn a_human_keeps_the_switches_until_leaving() {
+    let ship = |name: &str, east: f64, more: &str| format!("[units.{name}]\nunit = 'std:destroyer'\nside = 'blue'\nstart = {{ at = [{east}, 0] }}\n{more}\n");
+    let text = ship("player", 0.0, "orders = { switches = { sea_radar = false } }") + &ship("second", 5000.0, "playable = true") + "[triggers.order]\nwhen = { time = '5s' }\ndo = [{ order = { unit = 'player', orders = { switches = { air_radar = false, sea_radar = true } } } }]\n";
+    let mut w = world(&text);
+    let (me, second) = (id(&w, "player"), id(&w, "second"));
+    let on = |w: &World| ["air_radar", "surface_radar", "sea_radar"].map(|name| w.get(me).unwrap().equipment[part(w, me, name)].on);
+    assert_eq!(on(&w), [true, true, false], "the orders at the start count for everybody");
+    w.step(&[Command { unit: me, order: Order::Switch("surface_radar".into(), false) }]);
+    run(&mut w, 10.0, |_| {});
+    assert_eq!(on(&w), [true, false, false], "a trigger changes nothing under the hands of a human");
+    w.step(&[Command { unit: second, order: Order::Board }]);
+    assert_eq!(on(&w), [false, true, true], "the last orders count now, and the definition for everything else");
+}
+
+#[test]
 fn unknown_names_are_reported_with_their_place_and_the_known_ones() {
     let cases = [
         ("[units.x]\nunit = 'std:interceptor'\nside = 'green'\nstart = { at = [0, 0] }", vec!["units.x", "side \"green\"", "blue, red"]),

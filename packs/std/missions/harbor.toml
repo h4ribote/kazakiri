@@ -39,14 +39,22 @@ unit = "std:tank"
 side = "blue"
 name = { ja = "アンビル 2", en = "Anvil 2" }
 start = { at = [5615, 1303], heading = "95deg" }
-orders = { route = "road_2", attack = ["guard_2", "guard_1", "guard_3", "guard_4", "sentry"] }
+orders = { route = "road_1", attack = ["guard_2", "guard_1", "guard_3", "guard_4", "sentry"] }
+playable = true
+
+[units.anvil_3]
+unit = "std:tank"
+side = "blue"
+name = { ja = "アンビル 3", en = "Anvil 3" }
+start = { at = [5580, 1306], heading = "95deg" }
+orders = { route = "road_1", attack = ["guard_1", "guard_3", "guard_4", "guard_2", "sentry"] }
 playable = true
 
 [units.hammer]
 unit = "std:ifv"
 side = "blue"
 name = { ja = "ハンマー", en = "Hammer" }
-start = { at = [5580, 1306], heading = "95deg" }
+start = { at = [5510, 1312], heading = "95deg" }
 orders = { route = "road_1", attack = ["guard_3", "guard_4", "guard_1", "guard_2", "sentry"] }
 playable = true
 
@@ -209,7 +217,7 @@ do = [{ complete = "supply" }]
 
 # Without any vehicle left the harbor cannot be cleared.
 [triggers.no_army]
-when = { all = [{ destroyed = ["anvil_1", "anvil_2", "hammer", "shield"] }, { not = { complete = "harbor" } }] }
+when = { all = [{ destroyed = ["anvil_1", "anvil_2", "anvil_3", "hammer", "shield"] }, { not = { complete = "harbor" } }] }
 delay = "5s"
 do = [
     { fail = "harbor" },

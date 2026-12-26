@@ -1,7 +1,7 @@
 # Shell of large ship guns.
 name = { ja = "127 mm 砲弾", en = "127 mm shell" }
 description = { ja = "駆逐艦やフリゲートの主砲が撃つ榴弾。", en = "High explosive shell for the main guns of destroyers and frigates." }
-class = "missile"
+class = "shell"
 model = "std:shell"
 signature = { front = "0.005m2", side = "0.02m2", rear = "0.005m2" }
 

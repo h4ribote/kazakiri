@@ -116,7 +116,7 @@ impl Effects {
                 let Some(kind) = unit.map(|u| &u.kind).or(self.roster.get(id)).cloned() else { return };
                 let size = match kind.def.class {
                     Class::Decoy => return,
-                    Class::Missile => 1.5,
+                    Class::Missile | Class::Shell => 1.5,
                     _ => (extent(&kind) * 0.18).clamp(4.0, 20.0),
                 };
                 let gone = session.events.iter().find_map(|e| if let Event::Gone { unit, at } = e { (unit == id).then_some(*at) } else { None });
@@ -131,7 +131,7 @@ impl Effects {
                 }
             }
             Event::Gone { unit, at } => {
-                let missile = self.roster.get(unit).is_some_and(|k| k.def.class == Class::Missile);
+                let missile = self.roster.get(unit).is_some_and(|k| matches!(k.def.class, Class::Missile | Class::Shell));
                 // An explosion throws up a column of its own.
                 let burst = session.events.iter().any(|e| matches!(e, Event::Exploded { at: other, .. } if other.distance(*at) < 5.0));
                 if missile && !burst && at.y.abs() < 8.0 && world.terrain.ground(at.x, at.z) < 0.0 {

@@ -74,9 +74,9 @@ impl Selection {
     }
 }
 
-/// Contacts that can be chosen as targets. Missiles and decoys come and go too quickly for that.
+/// Contacts that can be chosen as targets. Missiles, shells and decoys come and go too quickly for that.
 pub fn can_be_target(contact: &Contact) -> bool {
-    contact.hostile && !matches!(contact.class, Class::Missile | Class::Decoy)
+    contact.hostile && !matches!(contact.class, Class::Missile | Class::Shell | Class::Decoy)
 }
 
 /// Whether a weapon is meant for targets of a class. Guns and what needs no target suit all of them.

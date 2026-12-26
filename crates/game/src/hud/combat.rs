@@ -122,7 +122,7 @@ fn designate(canvas: &mut Canvas, frame: &Frame, contact: &Contact, chosen: bool
     let Some(at) = frame.lens.inside(place - frame.lens.eye, 6.0) else {
         return chosen.then(|| cue(canvas, frame, place - frame.lens.eye, color, metres, 0.36));
     };
-    if contact.class == Class::Missile {
+    if matches!(contact.class, Class::Missile | Class::Shell) {
         let r = 9.0;
         diamond(canvas, at, r, color);
         canvas.reserve(at - r, at + r);
@@ -246,14 +246,17 @@ fn release(canvas: &mut Canvas, frame: &Frame) {
     let kinds = &frame.content.kinds;
     let fires = matches!(spec, Component::Gun(_)) || matches!(spec, Component::Launcher(l) if is_cannon(l, kinds));
     let ready = if fires { frame.words.ready_to_fire } else { frame.words.ready };
+    let blocked = frame.lay.is_some_and(|l| l.settled && l.blocked);
     let (ready, text) = match if matches!(spec, Component::Gun(_)) { can_fire(frame, weapon) } else { frame.session.world.can_launch(frame.unit.id, weapon) } {
         // The simulation leaves the choice to the player, who should know that it makes no sense.
         Ok(()) | Err(Refusal::NotReady) if !fits => (false, frame.words.unsuitable),
+        Ok(()) if blocked => (false, frame.words.blocked),
         Ok(()) => (true, ready),
         // The unit is busy with one of two things that take time.
         Err(Refusal::NotReady) if loading(frame, weapon).is_some() => (false, frame.words.reloading),
         Err(Refusal::NotReady) if turns => (false, frame.words.turning),
         // The pause between two shots of a rapid cannon does not count.
+        Err(Refusal::NotReady) if is_rapid(spec, kinds) && blocked => (false, frame.words.blocked),
         Err(Refusal::NotReady) if is_rapid(spec, kinds) => (true, ready),
         Err(reason) => (false, frame.words.refusal(reason)),
     };
