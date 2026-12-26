@@ -214,6 +214,117 @@ fn vehicles_need_a_performance_that_fits_together() {
     assert_eq!(car("motion.contacts = [[0, 0, 1], [0, 0, 2], [0, 0, 4]]"), ["units/own.toml:2: motion.contacts: all contacts lie on one line, on which the vehicle cannot stand"]);
 }
 
+const TANK: &str = "[components.gun]\ntype = \"launcher\"\nunit = \"a:shell\"\ncount = 9\nspeed = \"900m/s\"\nrange = [\"5m\", \"3km\"]\nturret = { azimuth = [\"-90deg\", \"90deg\"], elevation = [\"-5deg\", \"20deg\"] }\n[components.coax]\ntype = \"gun\"\nrange = \"1km\"\nrate = 9\nrounds = 90\ndamage = 1\nspread = \"1deg\"\nturret = { base = \"gun\" }\n[components.lookout]\ntype = \"optic\"\nrange = \"2km\"\n";
+const SHELL: &str = "name = \"Shell\"\nclass = \"missile\"\nsignature = { front = \"1m2\", side = \"1m2\", rear = \"1m2\" }\nmotion = { type = \"missile\", drag = 0.0001, max_load = 0, lifetime = \"9s\" }\ncomponents.head = { type = \"warhead\", damage = 9, radius = \"5m\", fuse = \"0m\" }";
+
+/// Problems of a definition that extends a tank with a cannon, a gun on its turret and an optic.
+fn problems_of_tank(change: &str) -> Vec<String> {
+    problems(&[("units/shell.toml", SHELL), ("units/tank.toml", &format!("{CAR}\n{TANK}")), ("units/own.toml", &format!("extends = \"a:tank\"\n{change}"))])
+}
+
+#[test]
+fn mistakes_in_turrets_name_the_inner_entry() {
+    assert_eq!(problems_of_tank(""), Vec::<String>::new());
+    let cases = [
+        ("components.gun.turret.azimuth = [\"10deg\", \"40deg\"]", "components.gun.turret.azimuth: azimuth must include 0deg, the direction of the mount"),
+        ("components.coax.turret.azimuth = [\"-40deg\", \"-1deg\"]", "components.coax.turret.azimuth: azimuth must include 0deg, the direction of the base"),
+        ("components.coax.turret.base = \"gnu\"", "components.coax.turret.base: the unit has no component \"gnu\"; possible are gun"),
+        ("components.coax.turret.base = \"lookout\"", "components.coax.turret.base: the component \"lookout\" has no turret; possible are gun"),
+        ("components.coax.turret.base = \"coax\"", "components.coax.turret.base: a component cannot carry itself; possible are gun"),
+        ("components.third = { type = \"gun\", range = \"1km\", rate = 9, rounds = 9, damage = 1, spread = \"1deg\", turret = { base = \"coax\" } }", "components.third.turret.base: the component \"coax\" is carried by \"gun\" and cannot carry another one; possible are gun"),
+        ("components.control = { type = \"fire_control\", weapons = [\"gun\"], engages = [\"ship\"], reaction = \"1s\", director_turret = { azimuth = [\"1deg\", \"2deg\"] } }", "components.control.director_turret.azimuth: azimuth must include 0deg, the direction of the mount"),
+        ("motion.steering = { pivot = \"20deg/s\", radius = \"8m\" }", "motion.steering.radius: only one entry is allowed, found \"radius\" and \"pivot\""),
+    ];
+    for (change, expected) in cases {
+        assert_eq!(problems_of_tank(change), [format!("units/own.toml:2: {expected}")], "{change}");
+    }
+    // Mistakes of several components are reported together, also beside a wrong name.
+    let both = problems_of_tank("components.gun.turret.azimuth = [\"10deg\", \"40deg\"]\ncomponents.coax.turret.base = \"gnu\"\ncomponents.lookout.mount = \"eye\"");
+    assert_eq!(both.len(), 3, "{both:#?}");
+}
+
+#[test]
+fn cannons_reach_as_far_as_they_say() {
+    // The shell reaches at most as far as it flies within its lifetime.
+    let [mistake] = &problems_of_tank("components.gun.range = [\"5m\", \"20km\"]")[..] else { panic!("not one mistake") };
+    assert!(mistake.starts_with("units/own.toml:2: components.gun.range: the \"range\" ends at 20km, but the shell \"a:shell\" only reaches "), "{mistake}");
+    let most: f64 = mistake.split("only reaches ").nth(1).unwrap().split("km").next().unwrap().parse().unwrap();
+    let range = |end: f64| problems_of_tank(&format!("components.gun.range = [\"5m\", \"{end:.1}km\"]"));
+    assert!((3.0..8.1).contains(&most) && range(most).is_empty() && range(most + 0.2).len() == 1, "{mistake}");
+    // The changed entry is blamed.
+    assert!(problems_of_tank("components.gun.speed = \"90m/s\"")[0].starts_with("units/own.toml:2: components.gun.speed: "));
+    assert!(problems_of_tank("components.gun.turret.elevation = [\"-5deg\", \"0deg\"]")[0].starts_with("units/own.toml:2: components.gun.turret.elevation: "));
+    assert!(problems_of_tank("components.gun.range = { remove = true }").is_empty(), "no range promises nothing");
+}
+
+#[test]
+fn units_start_beside_each_other() {
+    let map = "name = \"Map\"\nsize = \"40km\"\nlayers.land = { type = \"plateau\", at = [0, 0], radius = \"5km\", height = \"20m\", blend = \"900m\" }\nobjects.shed = { unit = \"a:shed\", at = [500, 0] }";
+    let shed = "name = \"Shed\"\nclass = \"structure\"\nsignature = { front = \"9m2\", side = \"9m2\", rear = \"9m2\" }\nmotion = { type = \"fixed\", body = [\"10m\", \"4m\", \"20m\"] }";
+    let start = |units: &[(&str, &str, &str)], rest: &str| {
+        let units: String = units.iter().map(|(name, unit, start)| format!("units.{name} = {{ unit = \"a:{unit}\", side = \"blue\", start = {start} }}\n")).collect();
+        problems(&[("units/car.toml", CAR), ("units/shed.toml", shed), ("maps/map.toml", map), ("missions/own.toml", &format!("extends = \"a:good\"\n{units}{rest}"))])
+    };
+    let none = Vec::<String>::new();
+    let beside = |east: f64| start(&[("x", "car", "{ at = [0, 0] }"), ("y", "car", &format!("{{ at = [{east}, 0] }}"))], "");
+    assert_eq!(beside(2.5), none);
+    assert_eq!(beside(1.0), ["missions/own.toml:3: units.y.start.at: the unit starts inside of the unit \"x\"; move it by at least 2m toward 90deg"]);
+    assert_eq!(start(&[("x", "car", "{ at = [493, 0] }")], ""), none);
+    assert_eq!(start(&[("x", "car", "{ at = [496, 0] }")], ""), ["missions/own.toml:2: units.x.start.at: the unit starts inside of the object \"shed\" of the map; move it by at least 3m toward 270deg"]);
+    assert_eq!(start(&[("x", "shed", "{ at = [505, 0] }")], ""), none, "buildings may consist of several units");
+    // An aircraft passes above.
+    assert_eq!(start(&[("x", "good", "{ at = [500, 0], altitude = \"60m\", speed = \"200m/s\" }")], ""), none);
+    let waiting = [("x", "car", "{ at = [0, 0] }, waits = true"), ("y", "car", "{ at = [0, 0] }, waits = true")];
+    assert_eq!(start(&waiting, "triggers.a = { when = \"start\", do = [{ spawn = [\"x\"] }] }\ntriggers.b = { when = { time = \"60s\" }, do = [{ spawn = [\"y\"] }] }"), none, "the first one may have left");
+    assert_eq!(start(&waiting, "triggers.a = { when = \"start\", do = [{ spawn = [\"x\", \"y\"] }] }").len(), 1);
+}
+
+#[test]
+fn routes_lead_where_units_can_go() {
+    let map = "name = \"Map\"\nsize = \"40km\"\nlayers.land = { type = \"plateau\", at = [0, 0], radius = \"3km\", height = \"20m\", blend = \"900m\" }\nplaces.bay = [0, \"9km\"]\nplaces.town = [0, 0]";
+    let boat = "name = \"Boat\"\nclass = \"ship\"\nsignature = { front = \"9m2\", side = \"9m2\", rear = \"9m2\" }\nmotion = { type = \"ship\", length = \"100m\", beam = \"9m\", draft = \"4m\", center = [0, 1, 50], max_speed = \"30kt\", response = \"60s\", turning_radius = \"300m\" }";
+    let from = |berth: &str, rest: &str| problems(&[("units/car.toml", CAR), ("units/boat.toml", boat), ("maps/map.toml", map), ("missions/own.toml", &format!("extends = \"a:good\"\nunits.car.unit = \"a:car\"\nunits.boat.unit = \"a:boat\"\nroutes.r = {{ points = [\"bay\", \"town\"], speed = \"9m/s\" }}\nunits.boat.start.at = \"{berth}\"\n{rest}\nunits.car.side = \"blue\"\nunits.car.start.at = \"town\"\nunits.boat.side = \"blue\""))]);
+    let mission = |rest: &str| from("bay", rest);
+    // Nobody follows the route, or only an aircraft does.
+    assert_eq!(mission(""), Vec::<String>::new());
+    assert_eq!(mission("units.hero.orders.route = \"r\""), Vec::<String>::new());
+    assert_eq!(mission("units.car.orders.route = \"r\""), ["missions/own.toml:4: routes.r.points[0]: the vehicle \"car\" cannot reach this point in water that is 45.0m deep; it can only wade through 1.0m"]);
+    let boat = ["missions/own.toml:4: routes.r.points[1]: the ship \"boat\" cannot reach this point on land; it needs water with a depth of at least 7m"];
+    assert_eq!(mission("units.boat.orders.route = \"r\""), boat);
+    assert_eq!(mission("triggers.t = { when = \"start\", do = [{ order = { unit = \"boat\", orders = { route = \"r\" } } }] }"), boat);
+    // Of an unknown place, only the name is a mistake.
+    assert_eq!(from("bya", ""), ["missions/own.toml:5: units.boat.start.at: the map has no place \"bya\"; did you mean \"bay\"?"]);
+}
+
+#[test]
+fn maps_are_drawn_and_measured() {
+    let folder = tempfile::tempdir().unwrap();
+    let (packs, file) = (root().join("packs"), folder.path().join("map.png"));
+    let on_map = |args: &[&str]| run(&[&packs, Path::new("--map")].into_iter().chain(args.iter().map(Path::new)).collect::<Vec<_>>());
+    assert_eq!(on_map(&["example:strait", file.to_str().unwrap()]), (0, vec![file.display().to_string()]));
+    let mut reader = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(&file).unwrap())).read_info().unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut pixels).unwrap();
+    assert!(info.width == 1600 && info.height > 1600);
+    // The picture reaches from the farthest place in the north to the same distance in the south.
+    let at = |east: f64, north: f64| {
+        let pixel = |v: f64| ((v + 29_400.0) / 58_800.0 * 1600.0) as usize;
+        let i = 3 * (pixel(-north) * 1600 + pixel(east));
+        [pixels[i], pixels[i + 1], pixels[i + 2]]
+    };
+    let [red, green, blue] = at(-2_300.0, -17_700.0);
+    assert!(blue > green && green > red, "the sea is blue");
+    let [red, _, blue] = at(-7_400.0, -7_400.0);
+    assert!(red > blue, "land is not");
+
+    assert_eq!(on_map(&["example:strait", "0", "-400"]), (0, vec!["[0, -400]: sea, 60.0m deep".to_string()]));
+    assert_eq!(on_map(&["example:strait", "-9km", "-6km"]), (0, vec!["[-9000, -6000]: land, 12.0m high, with a slope of 0deg".to_string()]));
+    for (args, code) in [(["example:strat", "0", "0"], 1), (["example:strait", "0", "x"], 1)] {
+        assert_eq!(on_map(&args), (code, vec![]), "{args:?}");
+    }
+    assert_eq!(on_map(&["example:strait", "map.gif"]).0, 2);
+}
+
 #[test]
 fn wrong_directories_are_not_a_success() {
     let empty = tempfile::tempdir().unwrap();
@@ -253,4 +364,10 @@ fn the_example_pack_changes_what_it_says() {
     let mission = &library.missions[&"example:strait".into()].value;
     let Component::Launcher(launcher) = &unit(&mission.units[&mission.player].unit.0).components["gannet"] else { panic!("not a launcher") };
     assert_eq!(launcher.unit, "example:gannet_er".into());
+
+    // The boat of the mission has a cannon with a shell of this pack, and no missiles.
+    let boat = unit(&mission.units["heron"].unit.0);
+    let Component::Launcher(cannon) = &boat.components["gun"] else { panic!("not a launcher") };
+    assert_eq!(cannon.unit, "example:shell_57".into());
+    assert!(cannon.turret.is_some() && !boat.components.contains_key("gannet") && mission.units["heron"].playable);
 }

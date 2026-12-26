@@ -66,8 +66,11 @@ do = [{ message = { from = { ja = "港湾管制", en = "Harbor control" }, text 
 
 [triggers.at_buoys]
 when = { inside = { unit = "kestrel", zone = "buoys" } }
+do = [{ complete = "buoys" }]
+
+[triggers.next_target]
+when = { all = [{ done = "at_buoys" }, { not = { destroyed = ["near_hulk"] } }] }
 do = [
-    { complete = "buoys" },
     { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "よし。北西に標的船がいる。T で選び、1 の砲で撃て。", en = "Good. There is a hulk in the northwest. Choose it with T, take the gun with 1, and fire." } } },
 ]
 

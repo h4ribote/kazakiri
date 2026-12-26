@@ -57,6 +57,8 @@ const DISTRACTION: f64 = 4.0;
 const COAST: f64 = 1.0;
 /// Shortest time after which a contact without a measurement is given up.
 const FADE: f64 = 6.0;
+/// Time between two reports over a datalink about a target that stands still.
+const RESTING: f64 = 3.0;
 /// Ticks between two runs of a warning receiver.
 const LISTENING: u64 = 5;
 
@@ -133,6 +135,13 @@ struct Body {
     echo: [f64; 3],
     /// Unit that this one was launched at.
     prey: Option<UnitId>,
+}
+
+impl Body {
+    /// Whether it is a building of the map, which belongs to nobody and is no news for anybody.
+    fn is_scenery(&self) -> bool {
+        self.side.is_none() && self.class == Class::Structure
+    }
 }
 
 /// Component that is switched on, with the place and direction of its antenna.
@@ -377,7 +386,7 @@ impl<'a> Scene<'a> {
         let mut found = vec![];
         for (body, target) in self.bodies.iter().enumerate() {
             let sought = if spec.detects.is_empty() { target.class != Class::Decoy } else { spec.detects.contains(&target.class) };
-            if target.side == me.side || !sought {
+            if target.side == me.side || target.is_scenery() || !sought {
                 continue;
             }
             let offset = target.position - optic.place;
@@ -576,7 +585,8 @@ impl World {
         watch.follow(scene, radar, &echoes, cue, &mut self.random, now);
         if radar.spec.role != RadarRole::Seeker && me.side.is_some() {
             let sighting = |e: &Echo| Sighting { body: e.body, hostile: e.hostile, class: apparent(radar.spec, scene.bodies[e.body].class), measurement: scene.measure(radar, &[e], &mut self.random, now) };
-            let found = echoes.iter().map(sighting).collect();
+            let matters = |e: &&Echo| !scene.bodies[e.body].is_scenery() || e.wanted;
+            let found = echoes.iter().filter(matters).map(sighting).collect();
             self.report(scene, me, i, *radar.spec.period, found, now);
         }
     }
@@ -592,13 +602,19 @@ impl World {
         for Sighting { body, hostile, class, measurement: m } in found {
             let target = &scene.bodies[body];
             let (id, new) = picture.number(target.id);
+            // Others hear rarely about what stands still.
+            let turn = |time: f64| (time / RESTING + target.id.phase()).floor();
+            let mut tells = target.velocity.length() > 0.1 || turn(now) > turn(now - period);
             let estimate = match find(&unit.senses.known, id) {
                 Some(c) => {
                     let mut e = c.estimate;
                     e.measure(&m);
                     e
                 }
-                None => Estimate::new(&m, class),
+                None => {
+                    tells = true;
+                    Estimate::new(&m, class)
+                }
             };
             let mut contact = Contact { id, position: DVec3::ZERO, velocity: DVec3::ZERO, seen: now, error: 0.0, class, hostile, unit: target.id, estimate, fades, watched };
             contact.update(estimate, fades);
@@ -614,7 +630,9 @@ impl World {
             if new && hostile {
                 self.events.push(Event::Detected { side, contact: id });
             }
-            contacts.push(contact);
+            if tells {
+                contacts.push(contact);
+            }
         }
         if contacts.is_empty() {
             return;

@@ -165,13 +165,13 @@ radius = "900m"
 at = [12500, 0]
 radius = "3km"
 
-[objectives.frigate]
-text = { ja = "沖のフリゲートを沈める", en = "Sink the frigate off the coast" }
-mark = { zone = "sea" }
-
 [objectives.harbor]
 text = { ja = "港の車両をすべて撃破する", en = "Destroy all vehicles in the harbor" }
 mark = { zone = "harbor" }
+
+[objectives.frigate]
+text = { ja = "沖のフリゲートを沈める", en = "Sink the frigate off the coast" }
+mark = { zone = "sea" }
 
 [objectives.supply]
 text = { ja = "埠頭の貨物船を沈める", en = "Sink the freighter at the pier" }

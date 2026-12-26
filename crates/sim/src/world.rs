@@ -8,12 +8,13 @@ use crate::missile::MissileState;
 use crate::mission::{Progress, fights};
 use crate::picture::{Contact, ContactId, Estimate, Measurement, Picture, merge};
 use crate::pilot::Orders;
+use crate::places;
 use crate::random::Random;
 use crate::sensors::{Airwaves, Senses};
 use crate::ship::ShipState;
 use crate::unit::{EquipmentState, MotionState, SideId, Unit, UnitId};
 use crate::vehicle::way::Ways;
-use crate::vehicle::{VehicleState, standing};
+use crate::vehicle::VehicleState;
 use anyhow::{Context, Result, bail, ensure};
 use glam::{DQuat, DVec3};
 use kazakiri_data::mission::{Placement, Start};
@@ -74,18 +75,10 @@ impl World {
             player: UnitId(0),
         };
         for (name, object) in &map.value.objects {
-            let kind = kinds.get(&object.unit).with_context(|| format!("map \"{}\": objects.{name}", mission.map))?.clone();
-            let (place, heading) = match &object.airfield {
-                Some(field) => {
-                    let strip = world.terrain.strip(field).with_context(|| format!("map \"{}\": objects.{name}: airfield \"{field}\" does not exist", mission.map))?;
-                    (strip.place(object.at.east, -object.at.north), strip.heading + *object.heading)
-                }
-                None => {
-                    let (x, z) = object.at.xz();
-                    (DVec3::new(x, world.terrain.surface(x, z), z), *object.heading)
-                }
-            };
-            world.add(kind, "", None, place + DVec3::Y * *object.height, DVec3::ZERO, DQuat::from_rotation_y(-heading));
+            let context = || format!("map \"{}\": objects.{name}", mission.map);
+            let kind = kinds.get(&object.unit).with_context(context)?.clone();
+            let (position, heading) = places::object(&world.terrain, &map.value, object).with_context(context)?;
+            world.add(kind, "", None, position, DVec3::ZERO, DQuat::from_rotation_y(-heading));
         }
         for (name, placement) in mission.units.iter().filter(|(_, p)| !p.waits) {
             world.place(name, placement).with_context(|| format!("mission \"{id}\": units.{name}"))?;
@@ -101,24 +94,9 @@ impl World {
         let mission = self.progress.mission.clone();
         let kind = self.kinds.get(&p.unit)?.clone();
         let side = mission.sides.get_index_of(&p.side).with_context(|| format!("side \"{}\" does not exist", p.side))?;
-        let (position, velocity, attitude) = match &p.start {
-            Start::Runway(field) => {
-                let strip = self.terrain.strip(field).with_context(|| format!("airfield \"{field}\" does not exist"))?;
-                (strip.start() + DVec3::Y * kind.center.y, DVec3::ZERO, strip.attitude())
-            }
-            Start::At(s) => {
-                let (x, z) = s.at.xz();
-                // Ships float with their center at the height that it has in the model.
-                let y = match kind.def.motion {
-                    Motion::Ship(_) => kind.center.y,
-                    Motion::Fixed(_) => self.terrain.surface(x, z),
-                    _ => *s.altitude,
-                };
-                let (place, attitude) = standing(&self.terrain, &kind, x, z, *s.heading).unwrap_or((DVec3::new(x, y, z), DQuat::from_rotation_y(-*s.heading)));
-                (place, attitude * DVec3::NEG_Z * *s.speed, attitude)
-            }
-        };
-        let id = self.add(kind, name, Some(SideId(side)), position, velocity, attitude);
+        let (position, attitude) = places::start(&self.terrain, &kind, &p.start)?;
+        let speed = if let Start::At(s) = &p.start { *s.speed } else { 0.0 };
+        let id = self.add(kind, name, Some(SideId(side)), position, attitude * DVec3::NEG_Z * speed, attitude);
         let runway = matches!(p.start, Start::Runway(_));
         let unit = self.get_mut(id).unwrap();
         if let Some(label) = &p.name {

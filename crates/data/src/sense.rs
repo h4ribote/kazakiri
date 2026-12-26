@@ -68,6 +68,14 @@ impl Senses<'_> {
         let mission = self.mission;
         let mut runways: IndexMap<&str, &str> = IndexMap::new();
         for (name, placement) in &mission.units {
+            let what = match self.motion(name) {
+                Some(Motion::Missile(_)) => Some("missile"),
+                Some(Motion::Cloud(_)) => Some("decoy"),
+                _ => None,
+            };
+            if let Some(what) = what {
+                self.add(Item::default().key("units").key(name).key("unit"), format!("\"{}\" is a {what}, which exists only after a launcher has released it", placement.unit));
+            }
             let at = Item::default().key("units").key(name).key("start");
             match &placement.start {
                 // Units that wait take the runway later, when the author knows it to be free.
@@ -80,10 +88,16 @@ impl Senses<'_> {
                     }
                 }
                 Start::At(start) => {
-                    let aircraft = matches!(self.motion(name), Some(Motion::Aircraft(_)));
-                    if aircraft && *start.speed < FLYING_SPEED {
-                        self.add(at.key("speed"), format!("the aircraft starts in the air and needs a speed of at least {FLYING_SPEED}m/s; on the ground it starts with {{ runway = \"...\" }}"));
-                    }
+                    let speed = *start.speed;
+                    // Rounding between units is not a mistake.
+                    let too_fast = |what: &str, highest: f64, unit: &str, factor: f64| (speed > highest * 1.001).then(|| format!("the {what} starts with {:.0}{unit}, faster than its highest speed of {:.0}{unit}", speed * factor, highest * factor));
+                    let mistake = match self.motion(name) {
+                        Some(Motion::Aircraft(_)) => (speed < FLYING_SPEED).then(|| format!("the aircraft starts in the air and needs a speed of at least {FLYING_SPEED}m/s; on the ground it starts with {{ runway = \"...\" }}")),
+                        Some(Motion::Ship(m)) => too_fast("ship", *m.max_speed, "kt", 3600.0 / 1852.0),
+                        Some(Motion::Vehicle(m)) => too_fast("vehicle", *m.max_speed, "km/h", 3.6),
+                        _ => None,
+                    };
+                    mistake.into_iter().for_each(|message| self.add(at.key("speed"), message));
                     if let Some(map) = map
                         && start.at.east.abs().max(start.at.north.abs()) > *map.size / 2.0 + OUTSKIRTS
                     {

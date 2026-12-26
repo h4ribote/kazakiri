@@ -241,6 +241,20 @@ fn travel_counts_the_way_of_both_sides() {
     assert!(state(&world, unit).travel[0] < before[0] - 10.0);
 }
 
+#[test]
+fn units_provide_the_inputs_that_models_may_use() {
+    let mut world = land_world("test:meadow", "");
+    let kinds = ["std:interceptor", "std:destroyer", "std:tank", "test:charge"];
+    let units = kinds.map(|kind| world.insert(&kind.into(), None, DVec3::Y * 900.0, DVec3::NEG_Z * 200.0).unwrap());
+    let provided = |name: &str| units.iter().any(|u| world.get(*u).unwrap().input(name).is_some());
+    for name in kazakiri_data::model::INPUTS {
+        assert!(provided(name), "no unit provides \"{name}\"");
+    }
+    for part in kazakiri_data::model::COMPONENT_INPUTS {
+        assert!(provided(&format!("gun.{part}")), "no component provides \"{part}\"");
+    }
+}
+
 /// Highest tree of the wood that stands alone, so that a vehicle can approach it from the south.
 fn lonely_tree(world: &World) -> Tree {
     let all: Vec<Tree> = world.terrain.trees_near(0.0, 0.0, 400.0).collect();

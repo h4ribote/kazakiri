@@ -389,7 +389,14 @@ impl<'a> Check<'a> {
                 let chosen = forms.iter().find(|f| fits(f, table)).expect("the only entry names a form");
                 self.entries(node, table, chosen, item);
             }
-            _ => self.report(node, item, format!("only one entry is allowed, found {}", table.keys().map(|k| format!("\"{k}\"")).collect::<Vec<_>>().join(" and "))),
+            _ => {
+                let message = format!("only one entry is allowed, found {}", table.keys().map(|k| format!("\"{k}\"")).collect::<Vec<_>>().join(" and "));
+                // An entry that another file adds to an inherited table is the one too many.
+                match table.iter().find(|(_, n)| n.origin.file.path != node.origin.file.path) {
+                    Some((key, added)) => self.report(added, &item.key(key), message),
+                    None => self.report(node, item, message),
+                }
+            }
         }
     }
 

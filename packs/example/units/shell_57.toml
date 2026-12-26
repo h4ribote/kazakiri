@@ -1,0 +1,15 @@
+#:schema ../../../schemas/unit.json
+# A shell is a missile without stages. It slows down faster than its larger parent and pierces less.
+extends = "std:shell_76"
+name = { ja = "57 mm 砲弾", en = "57 mm shell" }
+description = { ja = "小型艇の速射砲が撃つ、軽い砲弾", en = "Light shell for the quick cannons of small boats" }
+
+[motion]
+drag = 0.0002
+# The cannon cannot shoot farther than the shell flies in this time.
+lifetime = "40s"
+
+[components.warhead]
+damage = 7
+penetration = 30
+radius = "7m"

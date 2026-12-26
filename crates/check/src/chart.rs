@@ -1,0 +1,361 @@
+//! A map seen from above as a picture, for authors who place units and routes on it.
+
+use crate::font;
+use anyhow::{Context, Result, bail};
+use kazakiri_data::pack::Entry;
+use kazakiri_data::problem::hint;
+use kazakiri_data::quantity::Point;
+use kazakiri_data::unit::motion::{Ship, Steering, Vehicle};
+use kazakiri_data::unit::{Motion, Unit};
+use kazakiri_data::{Id, Library, Map};
+use kazakiri_sim::{ship, vehicle};
+use kazakiri_terrain::Terrain;
+use std::collections::BTreeSet;
+use std::path::Path;
+
+type Color = [u8; 3];
+
+/// Width and height of the map in the picture, in pixels.
+const SIDE: usize = 1600;
+/// Height of the explanations below the map.
+const LEGEND: usize = 172;
+/// Pixels per dot of a letter.
+const DOT: usize = 2;
+/// Share of the size of the map by which the picture may reach beyond it to show places.
+const SURROUNDINGS: f64 = 0.5;
+/// Width in metres over which a slope is measured where no vehicle tells it.
+const FOOT: f64 = 6.0;
+
+const PAPER: Color = [247, 246, 241];
+const INK: Color = [28, 30, 34];
+const GRID: Color = [40, 52, 66];
+const PLACE: Color = [176, 24, 72];
+const RUNWAY: Color = [58, 60, 66];
+const OBJECT: Color = [92, 40, 120];
+const STEEP: Color = [200, 40, 30];
+/// Water that is too shallow for every ship, deep enough for some, and for all.
+const SEA: [Color; 3] = [[196, 230, 226], [140, 192, 218], [82, 140, 190]];
+/// Land from the coast to the highest ground.
+const LAND: [Color; 5] = [[190, 206, 150], [222, 214, 160], [206, 176, 124], [168, 132, 104], [240, 238, 236]];
+
+/// A map of a library with its terrain.
+struct Site<'a> {
+    library: &'a Library,
+    id: Id,
+    map: &'a Map,
+    terrain: Terrain,
+}
+
+/// Reads the packs and finds a map in them. Mistakes in other definitions do not matter.
+fn with_map<T>(packs: &Path, id: &str, use_it: impl Fn(&Site) -> Result<T>) -> Result<T> {
+    let (library, problems) = Library::read(packs);
+    let id = Id::from(id);
+    let Some(entry): Option<&Entry<Map>> = library.maps.get(&id) else {
+        let own: Vec<String> = problems.iter().filter(|p| p.definition.as_ref().is_some_and(|d| *d == ("map", id.clone()))).map(|p| p.to_string()).collect();
+        if own.is_empty() {
+            bail!("there is no map \"{id}\" in {}; {}", packs.display(), hint(&id.0, library.maps.keys().map(|k| k.0.as_str())));
+        }
+        bail!("the map \"{id}\" has mistakes\n{}", own.join("\n"));
+    };
+    let terrain = Terrain::new(entry).with_context(|| format!("map \"{id}\""))?;
+    use_it(&Site { library: &library, id: id.clone(), map: &entry.value, terrain })
+}
+
+/// Describes the ground at a point of a map.
+pub fn height(packs: &Path, id: &str, at: Point) -> Result<String> {
+    with_map(packs, id, |site| {
+        let (x, z) = at.xz();
+        let ground = site.terrain.ground(x, z);
+        let slope = vehicle::slope(&site.terrain, FOOT, x, z).to_degrees();
+        let place = format!("[{}, {}]", at.east, at.north);
+        Ok(if ground < 0.0 { format!("{place}: sea, {:.1}m deep", -ground) } else { format!("{place}: land, {ground:.1}m high, with a slope of {slope:.0}deg") })
+    })
+}
+
+/// Draws a map into a PNG file, and names the places that lie outside of the picture.
+pub fn draw(packs: &Path, id: &str, file: &Path) -> Result<Vec<String>> {
+    with_map(packs, id, |site| {
+        let (picture, outside) = site.picture();
+        picture.save(file).with_context(|| file.display().to_string())?;
+        Ok(outside)
+    })
+}
+
+struct Picture {
+    width: usize,
+    height: usize,
+    pixels: Vec<Color>,
+    /// Areas that labels already cover, as left, upper, right and lower edge.
+    labels: Vec<[i64; 4]>,
+}
+
+impl Picture {
+    fn new(width: usize, height: usize) -> Picture {
+        Picture { width, height, pixels: vec![PAPER; width * height], labels: vec![] }
+    }
+
+    /// Mixes a color into a pixel. Pixels beside the picture are left out.
+    fn mix(&mut self, x: i64, y: i64, color: Color, share: f64) {
+        if (0..self.width as i64).contains(&x) && (0..self.height as i64).contains(&y) {
+            let pixel = &mut self.pixels[y as usize * self.width + x as usize];
+            *pixel = blend(*pixel, color, share);
+        }
+    }
+
+    fn fill(&mut self, [left, top, right, bottom]: [i64; 4], color: Color, share: f64) {
+        for y in top..bottom {
+            for x in left..right {
+                self.mix(x, y, color, share);
+            }
+        }
+    }
+
+    /// Fills a rectangle that is turned clockwise about its center.
+    fn block(&mut self, center: [f64; 2], half: [f64; 2], heading: f64, color: Color) {
+        let ([cx, cy], reach) = (center, half[0].hypot(half[1]).ceil() as i64 + 1);
+        let (sin, cos) = heading.sin_cos();
+        for y in cy as i64 - reach..=cy as i64 + reach {
+            for x in cx as i64 - reach..=cx as i64 + reach {
+                let (dx, dy) = (x as f64 + 0.5 - cx, y as f64 + 0.5 - cy);
+                if (dx * cos + dy * sin).abs() <= half[0] && (dy * cos - dx * sin).abs() <= half[1] {
+                    self.mix(x, y, color, 1.0);
+                }
+            }
+        }
+    }
+
+    /// Writes with the upper left corner of the first letter at a pixel.
+    fn write(&mut self, x: i64, y: i64, text: &str, color: Color) {
+        for (i, letter) in text.chars().enumerate() {
+            let left = x + (i * (font::SIZE[0] + 1) * DOT) as i64;
+            for (dx, dy) in font::dots(letter) {
+                let (px, py) = (left + (dx * DOT) as i64, y + (dy * DOT) as i64);
+                self.fill([px, py, px + DOT as i64, py + DOT as i64], color, 1.0);
+            }
+        }
+    }
+
+    /// Writes on a light ground, unless another label is there already. Returns whether it was written.
+    fn label(&mut self, x: i64, y: i64, text: &str, color: Color) -> bool {
+        let [width, height] = extent(text);
+        let area = [x - 3, y - 2, x + width + 1, y + height + 1];
+        let covers = |o: &[i64; 4]| area[0] < o[2] && o[0] < area[2] && area[1] < o[3] && o[1] < area[3];
+        if area[0] < 0 || area[1] < 0 || area[2] > SIDE as i64 || area[3] > SIDE as i64 || self.labels.iter().any(covers) {
+            return false;
+        }
+        self.labels.push(area);
+        self.fill(area, PAPER, 0.8);
+        self.write(x, y, text, color);
+        true
+    }
+
+    /// Writes beside a point where there is room.
+    fn name(&mut self, [x, y]: [f64; 2], gap: f64, text: &str, color: Color) -> bool {
+        let ([width, height], gap) = (extent(text), gap.ceil() as i64 + 4);
+        let (x, y) = (x as i64, y as i64);
+        let around = [(x + gap, y - height / 2), (x - gap - width, y - height / 2), (x - width / 2, y - gap - height), (x - width / 2, y + gap), (x + gap, y + gap), (x - gap - width, y - gap - height)];
+        around.into_iter().any(|(x, y)| self.label(x, y, text, color))
+    }
+
+    fn save(&self, file: &Path) -> Result<()> {
+        let mut encoder = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(file)?), self.width as u32, self.height as u32);
+        encoder.set_color(png::ColorType::Rgb);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder.write_header()?.write_image_data(self.pixels.as_flattened())?;
+        Ok(())
+    }
+}
+
+/// Width and height of a text in pixels.
+fn extent(text: &str) -> [i64; 2] {
+    [(text.chars().count() * (font::SIZE[0] + 1) * DOT) as i64, (font::SIZE[1] * DOT) as i64]
+}
+
+fn blend(a: Color, b: Color, share: f64) -> Color {
+    [0, 1, 2].map(|i| (a[i] as f64 + (b[i] as f64 - a[i] as f64) * share).round().clamp(0.0, 255.0) as u8)
+}
+
+/// Color of the land at a share of the height of the highest ground. Low land, of which there is the most, gets more of the colors.
+fn land(share: f64) -> Color {
+    let at = share.clamp(0.0, 1.0).sqrt() * (LAND.len() - 1) as f64;
+    let i = (at as usize).min(LAND.len() - 2);
+    blend(LAND[i], LAND[i + 1], at - i as f64)
+}
+
+/// Distance between the lines of the grid in kilometres, for about ten of them.
+fn spacing(width: f64) -> f64 {
+    let steps = [0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0];
+    steps.into_iter().find(|s| width / 1000.0 / s <= 12.0).unwrap_or(200.0)
+}
+
+impl Site<'_> {
+    /// Definitions of units that the pack of the map can use.
+    fn units(&self) -> Vec<&Unit> {
+        let mut packs = BTreeSet::from([self.id.pack().to_string()]);
+        let mut open: Vec<String> = packs.iter().cloned().collect();
+        while let Some(pack) = open.pop() {
+            for required in self.library.packs.get(&pack).into_iter().flat_map(|p| &p.requires) {
+                if packs.insert(required.clone()) {
+                    open.push(required.clone());
+                }
+            }
+        }
+        self.library.units.iter().filter(|(id, _)| packs.contains(id.pack())).map(|(_, u)| &*u.value).collect()
+    }
+
+    fn picture(&self) -> (Picture, Vec<String>) {
+        let units = self.units();
+        let ships: Vec<&Ship> = units.iter().filter_map(|u| if let Motion::Ship(s) = &u.motion { Some(s) } else { None }).collect();
+        let depths = ships.iter().map(|s| ship::depth(s));
+        let needs = [depths.clone().fold(f64::INFINITY, f64::min), depths.fold(0.0, f64::max)];
+        let tracked = units.iter().filter_map(|u| if let Motion::Vehicle(v) = &u.motion { Some(v) } else { None }).filter(|v| matches!(v.steering, Steering::Pivot(_)));
+        let tracked: Option<&Vehicle> = tracked.min_by(|a, b| a.climb.total_cmp(&b.climb));
+
+        let own = *self.map.size / 2.0;
+        let farthest = self.map.places.values().map(|p| p.east.abs().max(p.north.abs())).fold(0.0, f64::max) * 1.05;
+        let half = own.max(farthest.min(own * (1.0 + SURROUNDINGS)));
+        let scale = SIDE as f64 / (2.0 * half);
+        let pixel = |p: Point| [(p.east + half) * scale, (half - p.north) * scale];
+        let mut picture = Picture::new(SIDE, SIDE + LEGEND);
+        let highest = self.ground(&mut picture, half, needs, tracked);
+        self.grid(&mut picture, half);
+
+        // Large things come first, so that small ones stay visible on them.
+        for field in self.map.airfields.values() {
+            picture.block(pixel(field.at), [(*field.width / 2.0 * scale).max(3.0), *field.length / 2.0 * scale], *field.heading, RUNWAY);
+        }
+        let objects: Vec<_> = self.map.objects.iter().map(|(name, o)| (name, pixel(self.map.place(o)), self.map.heading(o), self.library.units.get(&o.unit).map(|u| u.value.body()))).collect();
+        for (_, at, heading, body) in &objects {
+            let half = body.map_or([0.0; 2], |[low, high]| [(high.x - low.x) / 2.0 * scale, (high.z - low.z) / 2.0 * scale]);
+            picture.block(*at, half.map(|h| h.max(2.0)), *heading, OBJECT);
+        }
+        let mut outside = vec![];
+        for (name, at) in &self.map.places {
+            if at.east.abs().max(at.north.abs()) > half {
+                outside.push(format!("the place \"{name}\" at [{}, {}] lies outside of the picture", at.east, at.north));
+                continue;
+            }
+            let [x, y] = pixel(*at);
+            for heading in [0.0, std::f64::consts::FRAC_PI_2] {
+                picture.block([x, y], [1.5, 8.0], heading, PLACE);
+            }
+            picture.name([x, y], 6.0, name, PLACE);
+        }
+        for (name, field) in &self.map.airfields {
+            picture.name(pixel(field.at), 6.0, name, RUNWAY);
+        }
+        for (name, at, _, _) in &objects {
+            picture.name(*at, 3.0, name, OBJECT);
+        }
+        self.legend(&mut picture, half, needs, tracked, highest);
+        (picture, outside)
+    }
+
+    /// Draws land and sea, and returns the height of the highest ground.
+    fn ground(&self, picture: &mut Picture, half: f64, needs: [f64; 2], tracked: Option<&Vehicle>) -> f64 {
+        let step = 2.0 * half / SIDE as f64;
+        let at = |i: usize| (i as f64 + 0.5) * step - half;
+        let heights: Vec<f64> = (0..SIDE * SIDE).map(|i| self.terrain.ground(at(i % SIDE), at(i / SIDE))).collect();
+        let highest = heights.iter().copied().fold(1.0, f64::max);
+        for (i, height) in heights.iter().enumerate() {
+            let (column, row) = (i % SIDE, i / SIDE);
+            let mut color = match *height {
+                h if h > 0.0 => {
+                    // The light comes from the northwest.
+                    let (east, south) = (heights[row * SIDE + (column + 1).min(SIDE - 1)], heights[(row + 1).min(SIDE - 1) * SIDE + column]);
+                    let light = ((east + south - 2.0 * h) / step).atan();
+                    let shade = if light < 0.0 { blend([0; 3], land(h / highest), 1.0 + 0.45 * light) } else { blend(land(h / highest), [255; 3], 0.45 * light) };
+                    if (column + row) % 6 < 2 && tracked.is_some_and(|v| vehicle::steepness(&self.terrain, v, at(column), at(row)) > *v.climb) { blend(shade, STEEP, 0.75) } else { shade }
+                }
+                h if needs[1] == 0.0 || h <= -needs[1] => SEA[2],
+                h if h <= -needs[0] => SEA[1],
+                _ => SEA[0],
+            };
+            // A thin line follows the coast.
+            let neighbor = if column > 0 { heights[i - 1] } else { *height };
+            let above = if row > 0 { heights[i - SIDE] } else { *height };
+            if (*height > 0.0) != (neighbor > 0.0) || (*height > 0.0) != (above > 0.0) {
+                color = blend(color, INK, 0.6);
+            }
+            picture.pixels[row * picture.width + column] = color;
+        }
+        highest
+    }
+
+    fn grid(&self, picture: &mut Picture, half: f64) {
+        let (side, scale, step) = (SIDE as i64, SIDE as f64 / (2.0 * half), spacing(2.0 * half));
+        let lines = (half / 1000.0 / step) as i64;
+        for i in -lines..=lines {
+            let kilometres = i as f64 * step;
+            let (across, down) = (((kilometres * 1000.0 + half) * scale) as i64, ((half - kilometres * 1000.0) * scale) as i64);
+            let share = if i == 0 { 0.75 } else { 0.3 };
+            picture.fill([across, 0, across + 1, side], GRID, share);
+            picture.fill([0, down, side, down + 1], GRID, share);
+            let text = format!("{kilometres}km");
+            let [width, height] = extent(&text);
+            picture.label((across - width / 2).clamp(3, side - width - 1), side - height - 3, &text, INK);
+            picture.label(4, (down - height / 2).clamp(2, side - 3 * height), &text, INK);
+        }
+    }
+
+    /// Explains the colors and marks below the map.
+    fn legend(&self, picture: &mut Picture, half: f64, needs: [f64; 2], tracked: Option<&Vehicle>, highest: f64) {
+        let top = SIDE as i64;
+        picture.fill([0, top, SIDE as i64, top + 2], INK, 1.0);
+        let row = |i: i64| top + 16 + i * 30;
+        let swatch = |picture: &mut Picture, x: i64, y: i64, color: Color, text: &str| {
+            picture.fill([x, y - 3, x + 34, y + 17], INK, 1.0);
+            picture.fill([x + 1, y - 2, x + 33, y + 16], color, 1.0);
+            picture.write(x + 46, y, text, INK);
+        };
+        picture.write(20, row(0), &format!("{}: {:.1}km from west to east, grid of {}km. positions are [east, north].", self.id, 2.0 * half / 1000.0, spacing(2.0 * half)), INK);
+        if needs[1] > 0.0 {
+            let up = |depth: f64| format!("{:.1}m", (depth * 10.0).ceil() / 10.0);
+            swatch(picture, 20, row(1), SEA[0], &format!("sea below {}: too shallow for all ships", up(needs[0])));
+            swatch(picture, 20, row(2), SEA[1], &format!("sea below {}: too shallow for some ships", up(needs[1])));
+            swatch(picture, 20, row(3), SEA[2], "deeper sea: all ships");
+        } else {
+            swatch(picture, 20, row(1), SEA[2], "sea");
+        }
+        let right = 820;
+        for i in 0..200 {
+            picture.fill([right + i, row(1) - 3, right + i + 1, row(1) + 17], land(i as f64 / 199.0), 1.0);
+        }
+        picture.write(right + 212, row(1), &format!("land up to {highest:.0}m, lit from the northwest"), INK);
+        if let Some(vehicle) = tracked {
+            swatch(picture, right, row(2), PAPER, &format!("steeper than {:.0}deg: too steep for some tracked vehicles", vehicle.climb.to_degrees()));
+            for i in 0..32 * 18 {
+                let (x, y) = (i % 32, i / 32);
+                if (x + y) % 6 < 2 {
+                    picture.mix(right + 1 + x, row(2) - 2 + y, STEEP, 0.75);
+                }
+            }
+        }
+        swatch(picture, right, row(3), RUNWAY, "airfield");
+        swatch(picture, right, row(4), OBJECT, "object. names without room are left out");
+        for heading in [0.0, std::f64::consts::FRAC_PI_2] {
+            picture.block([37.0, row(4) as f64 + 7.0], [1.5, 8.0], heading, PLACE);
+        }
+        picture.write(66, row(4), "place", INK);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn grids_have_about_ten_lines() {
+        for width in [900.0, 5000.0, 30_000.0, 44_000.0, 170_000.0] {
+            assert!((4.0..=12.0).contains(&(width / 1000.0 / spacing(width))), "{width}");
+        }
+    }
+
+    #[test]
+    fn labels_do_not_cover_each_other() {
+        let mut picture = Picture::new(SIDE, SIDE);
+        let written = (0..9).filter(|_| picture.name([800.0, 800.0], 3.0, "harbor", INK)).count();
+        assert!((2..9).contains(&written), "{written}");
+        assert!(!picture.label(SIDE as i64 - 10, 10, "harbor", INK), "it would leave the picture");
+    }
+}

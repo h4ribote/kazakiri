@@ -303,7 +303,7 @@ fn slowing() -> Duration {
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Fixed {
-    /// Height of components without a mount above the ground.
+    /// Height of components without a mount above the ground. Optics are at the top of the body instead.
     #[serde(default = "raised")]
     pub height: Length,
     /// Width, height and length of the body, which stands on the ground. It replaces `size`.

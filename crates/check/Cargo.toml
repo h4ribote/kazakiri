@@ -1,6 +1,6 @@
 [package]
 name = "kazakiri-check"
-description = "Reports the mistakes in content packs and writes the JSON schemas for editors"
+description = "Reports the mistakes in content packs, draws maps and writes the JSON schemas for editors"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -10,10 +10,10 @@ anyhow.workspace = true
 kazakiri-data.workspace = true
 kazakiri-sim.workspace = true
 kazakiri-terrain.workspace = true
+png = "0.18"
 serde_json.workspace = true
 
 [dev-dependencies]
-png = "0.18"
 serde.workspace = true
 tempfile.workspace = true
 toml.workspace = true

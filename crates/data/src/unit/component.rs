@@ -345,8 +345,11 @@ fn arming() -> Duration {
     Duration(1.0)
 }
 
+/// End in metres of the range of launchers that do not limit it.
+pub const UNLIMITED: f64 = 1e7;
+
 fn any_distance() -> [Length; 2] {
-    [Length(0.0), Length(1e7)]
+    [Length(0.0), Length(UNLIMITED)]
 }
 
 fn far_hearing() -> f64 {

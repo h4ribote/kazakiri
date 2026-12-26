@@ -5,7 +5,7 @@ mod support;
 
 use kazakiri_data::Library;
 use kazakiri_sim::glam::DVec3;
-use kazakiri_sim::{Contact, Order, SideId, UnitId, World};
+use kazakiri_sim::{Contact, Order, STEP, SideId, UnitId, World};
 use land::*;
 use support::*;
 
@@ -195,6 +195,52 @@ fn directions_are_precise_and_distances_fair() {
     }
     println!("{across:.2} m across, {along:.1} m along, {speed:.1} m/s");
     assert!(across < 1.5 && along > 1.0 && along < 15.0 && speed < 6.0);
+}
+
+#[test]
+fn an_optic_of_a_building_without_a_mount_is_on_its_top() {
+    let mut library = scouts();
+    let post = "name = 'Post'\nclass = 'structure'\nsignature = { front = '1m2', side = '1m2', rear = '1m2' }\nmotion = { type = 'fixed', height = '4m', body = ['9m', '12m', '9m'] }\ncomponents.eyes = { type = 'optic', range = '2km' }\ncomponents.radar = { type = 'radar', band = 'X', range = '2km' }";
+    add_unit(&mut library, "test:watchtower", post);
+    let mut w = world_with(library, "test:meadow", "");
+    let tower = stand(&mut w, "test:watchtower", BLUE, [0.0, 0.0], DVec3::NEG_Z);
+    let height = |name: &str| w.get(tower).unwrap().muzzle(part(&w, tower, name)).0.y - w.terrain.ground(0.0, 0.0);
+    assert!((height("eyes") - 12.0).abs() < 1e-6 && (height("radar") - 4.0).abs() < 1e-6);
+}
+
+#[test]
+fn buildings_of_the_map_are_no_news() {
+    let mut library = scouts();
+    add_map(&mut library, "test:town", "name = 'Town'\nsize = '20km'\nlayers.land = { type = 'plateau', at = [0, 0], radius = '4km', height = '50m', blend = '1km' }\nground = { tree_line = '-1km' }\nobjects.hall = { unit = 'test:hall', at = [0, 300] }");
+    let mut w = world_with(library, "test:town", "");
+    let eyes = stand(&mut w, "test:scout", BLUE, [0.0, 0.0], DVec3::NEG_Z);
+    let radar = stand(&mut w, "test:radar_scout", BLUE, [20.0, 0.0], DVec3::NEG_Z);
+    run(&mut w, 2.0, |_| {});
+    assert!(w.known(eyes).is_empty() && w.known(radar).is_empty());
+    stand(&mut w, "test:hall", RED, [300.0, 0.0], DVec3::NEG_Z);
+    run(&mut w, 2.0, |_| {});
+    assert!(w.known(eyes).len() == 1 && w.known(radar).len() == 1, "one that belongs to an enemy is");
+}
+
+#[test]
+fn others_hear_rarely_about_what_stands_still() {
+    let reports = |speed: f64| {
+        let mut w = world_with(scouts(), "test:meadow", "");
+        stand(&mut w, "test:linked_scout", BLUE, [0.0, 0.0], DVec3::NEG_Z);
+        let friend = stand(&mut w, "test:listener", BLUE, [100.0, 0.0], DVec3::NEG_Z);
+        let tank = stand(&mut w, "test:tank", RED, [0.0, 900.0], DVec3::X);
+        let mut times = std::collections::BTreeSet::new();
+        run(&mut w, 15.0, |w| {
+            let place = w.get(tank).unwrap().position;
+            put(w, tank, place + DVec3::X * speed * STEP, DVec3::X * speed);
+            times.extend(w.known(friend).iter().map(|c| c.seen.to_bits()));
+        });
+        // The contact never fades in between.
+        assert_eq!(w.known(friend).len(), 1);
+        times.len()
+    };
+    let (still, moving) = (reports(0.0), reports(5.0));
+    assert!((4..=6).contains(&still) && moving > 20, "{still} reports about a standing tank, {moving} about a moving one");
 }
 
 #[test]

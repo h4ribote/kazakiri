@@ -3,6 +3,7 @@
 //! Long ways come from a search over a coarse grid that starts at the goal, so that all vehicles with the same goal share it. It is spread over many ticks. Ways around boxes come from a search over a fine grid in the surroundings of a vehicle.
 
 use super::block::Block;
+use crate::unit::UnitId;
 use glam::DVec2;
 use kazakiri_data::unit::motion::{Steering, Vehicle};
 use kazakiri_terrain::Terrain;
@@ -15,8 +16,14 @@ const COARSE: f64 = 20.0;
 const FINE: f64 = 4.0;
 /// Distance from the vehicle to the edge of the fine grid.
 pub(crate) const WINDOW: f64 = 96.0;
-/// Cells that the searches visit per tick.
-const BUDGET: usize = 1500;
+/// Work of the searches per tick, counted in visited cells, and that of a cell whose ground is looked at for the first time.
+const BUDGET: usize = 7500;
+const FRESH: usize = 4;
+/// Cells whose ground is remembered for one kind of vehicle.
+const REMEMBERED: usize = 1_000_000;
+/// Cells that are visited to find a way out of impassable ground, and the cost of such ground relative to level ground.
+const ESCAPE: usize = 3000;
+const RISKY: f64 = 3.0;
 /// Distance over which slopes are measured, and between two looks at the ground along a line.
 const BASE: f64 = 5.0;
 /// Costs are counted in shares of a metre.
@@ -89,7 +96,7 @@ impl Gait {
     }
 
     /// The same vehicle with more reserve on slopes, for ways that it takes by choice.
-    fn careful(self) -> Gait {
+    pub fn careful(self) -> Gait {
         Gait { slope: 0.85 * self.slope, ..self }
     }
 
@@ -145,10 +152,9 @@ struct Field {
     to: Cell,
     goal: Cell,
     nodes: Table<Node>,
-    prices: Table<Option<f64>>,
     open: BinaryHeap<Open>,
-    /// Cells from which a way is wanted. The first one directs the search.
-    wanted: Vec<Cell>,
+    /// Cells from which vehicles want a way. The first one directs the search.
+    wanted: Vec<(UnitId, Cell)>,
     barred: Barred,
     /// Time of the last question.
     used: f64,
@@ -158,10 +164,23 @@ struct Field {
 pub(crate) enum Answer {
     /// The search still goes on.
     Pending,
-    /// Points of a way to the goal, which end at the goal itself or at the passable place nearest to it.
-    Way(Vec<DVec2>),
-    /// There is no way.
+    /// Points of a way to the goal, which end at the goal itself or at the passable place nearest to it. Those of `lead` come first and lead out of ground on which the vehicle cannot go everywhere.
+    Way { lead: Vec<DVec2>, way: Vec<DVec2> },
+    /// There is no way out of the place where the vehicle is.
+    Trapped,
+    /// There is no way to the goal.
     Never,
+}
+
+/// Cost of the ground of cells for one kind of vehicle, or nothing where it cannot go.
+type Prices = Table<Option<f64>>;
+
+/// What is known about the ground for one kind of vehicle.
+struct Land {
+    gait: Gait,
+    prices: Prices,
+    /// Cells that are known to lie in a hollow or on open land.
+    hollows: Table<bool>,
 }
 
 /// Searches for ways, which all vehicles share.
@@ -170,8 +189,7 @@ pub(crate) struct Ways {
     fields: Vec<Field>,
     /// Field that is continued first in the next tick.
     turn: usize,
-    /// Cells that are known to lie in a hollow or on open land, for every kind of vehicle.
-    lands: Vec<(Gait, Table<bool>)>,
+    lands: Vec<Land>,
 }
 
 fn cell(p: DVec2) -> Cell {
@@ -215,16 +233,56 @@ fn is_hollow(terrain: &Terrain, gait: Gait, land: &mut Table<bool>, start: Cell)
     hollow
 }
 
+/// Way out of ground on which a vehicle cannot go everywhere: downhill on slopes, toward the shore in water, and over passable ground wherever that is. It ends at a passable cell outside of hollows.
+fn escape(terrain: &Terrain, land: &mut Land, from: DVec2) -> Option<Vec<Cell>> {
+    let gait = land.gait;
+    let height = |c: Cell| terrain.ground(middle(c).x, middle(c).y);
+    let start = cell(from);
+    let mut nodes: Table<(u32, Cell, bool)> = [(start, (0, start, false))].into_iter().collect();
+    let mut open: BinaryHeap<(Reverse<u32>, Cell)> = [(Reverse(0), start)].into();
+    for _ in 0..ESCAPE {
+        let (_, here) = open.pop()?;
+        let (cost, _, closed) = nodes.get_mut(&here).unwrap();
+        if std::mem::replace(closed, true) {
+            continue;
+        }
+        let cost = *cost;
+        if here != start && gait.effort(terrain, middle(here)).is_some() && !is_hollow(terrain, gait, &mut land.hollows, here) {
+            let mut way = vec![here];
+            while way[way.len() - 1] != start {
+                way.push(nodes[&way[way.len() - 1]].1);
+            }
+            way.pop();
+            way.reverse();
+            return Some(way);
+        }
+        let own = if here == start { terrain.ground(from.x, from.y) } else { height(here) };
+        for (offset, across) in AROUND {
+            let there = beside(here, offset);
+            let length = COARSE * if across == 1 { std::f64::consts::SQRT_2 } else { 1.0 };
+            let (rise, passable) = (height(there) - own, gait.effort(terrain, middle(there)).is_some());
+            let drowned = height(there) < -gait.ford;
+            let allowed = if passable { rise <= gait.slope * length } else if drowned { rise >= 0.0 } else { rise <= 0.0 };
+            let cost = cost + (length * UNIT * if passable { 1.0 } else { RISKY }) as u32;
+            if allowed && nodes.get(&there).is_none_or(|n| !n.2 && n.0 > cost) {
+                nodes.insert(there, (cost, here, false));
+                open.push((Reverse(cost), there));
+            }
+        }
+    }
+    None
+}
+
 impl Field {
     /// Search for ways to a cell near the wanted one.
     fn new(gait: Gait, to: Cell, goal: Cell, barred: Barred, now: f64) -> Field {
         let nodes = [(goal, Node { cost: 0, next: goal, closed: false })].into_iter().collect();
-        Field { gait, to, goal, nodes, prices: Table::default(), open: vec![(Reverse(0), Reverse(0), goal)].into(), wanted: vec![], barred, used: now }
+        Field { gait, to, goal, nodes, open: vec![(Reverse(0), Reverse(0), goal)].into(), wanted: vec![], barred, used: now }
     }
 
     /// Directs the search toward the first wanted cell.
     fn turn(&mut self) {
-        let Some(wanted) = self.wanted.first() else { return };
+        let Some((_, wanted)) = self.wanted.first() else { return };
         let nodes = &self.nodes;
         self.open = self.open.drain().filter(|(.., c)| !nodes[c].closed).map(|(.., c)| (Reverse(nodes[&c].cost + least(c, *wanted, steps(COARSE))), Reverse(least(c, *wanted, steps(COARSE))), c)).collect();
     }
@@ -233,15 +291,22 @@ impl Field {
         self.nodes.get(&cell).is_some_and(|n| n.closed)
     }
 
-    /// Visits the most promising cell.
-    fn visit(&mut self, terrain: &Terrain) {
-        let Some((.., here)) = self.open.pop() else { return };
+    /// Visits the most promising cell, and returns the work that it took.
+    fn visit(&mut self, terrain: &Terrain, prices: &mut Prices) -> usize {
+        let Some((.., here)) = self.open.pop() else { return 0 };
         let node = self.nodes.get_mut(&here).unwrap();
         if std::mem::replace(&mut node.closed, true) {
-            return;
+            return 0;
         }
-        let (cost, gait, steps, wanted) = (node.cost, self.gait, steps(COARSE), self.wanted[0]);
-        let mut price = |c: Cell| *self.prices.entry(c).or_insert_with(|| gait.price(terrain, middle(c)).filter(|_| !self.barred.contains(&c)));
+        let (cost, gait, steps, (_, wanted)) = (node.cost, self.gait, steps(COARSE), self.wanted[0]);
+        let mut work = 1;
+        let mut price = |c: Cell| {
+            let known = *prices.entry(c).or_insert_with(|| {
+                work += FRESH;
+                gait.price(terrain, middle(c))
+            });
+            known.filter(|_| !self.barred.contains(&c))
+        };
         let own = price(here).unwrap_or(1.0);
         for (offset, across) in AROUND {
             let there = beside(here, offset);
@@ -254,26 +319,26 @@ impl Field {
             let left = least(there, wanted, steps);
             self.open.push((Reverse(cost + left), Reverse(left), there));
         }
+        work
     }
 
-    /// Visits up to a number of cells for the wanted ways, and returns how many it were.
-    fn advance(&mut self, terrain: &Terrain, share: usize) -> usize {
-        let mut visited = 0;
-        while let Some(wanted) = self.wanted.first() {
+    /// Searches for the wanted ways until a share of work is used up, and returns how much it was.
+    fn advance(&mut self, terrain: &Terrain, prices: &mut Prices, share: usize) -> usize {
+        let mut work = 0;
+        while let Some((_, wanted)) = self.wanted.first() {
             if self.open.is_empty() {
                 self.wanted.clear();
             } else if self.closed(*wanted) {
                 let nodes = &self.nodes;
-                self.wanted.retain(|c| !nodes.get(c).is_some_and(|n| n.closed));
+                self.wanted.retain(|(_, c)| !nodes.get(c).is_some_and(|n| n.closed));
                 self.turn();
-            } else if visited == share {
+            } else if work >= share {
                 break;
             } else {
-                self.visit(terrain);
-                visited += 1;
+                work += self.visit(terrain, prices);
             }
         }
-        visited
+        work
     }
 
     fn way(&self, from: Cell) -> Vec<DVec2> {
@@ -289,9 +354,9 @@ impl Field {
 
 impl Ways {
     /// Way from one place to another for a vehicle. The answer may take several ticks, during which the question has to be repeated. The way may end within a distance of the wanted place if another one is known that does.
-    pub fn ask(&mut self, terrain: &Terrain, gait: Gait, from: DVec2, to: DVec2, slack: f64, now: f64) -> Answer {
+    pub fn ask(&mut self, terrain: &Terrain, gait: Gait, who: UnitId, from: DVec2, to: DVec2, slack: f64, now: f64) -> Answer {
+        let Some((lead, start)) = self.leave(terrain, gait, from) else { return Answer::Trapped };
         let gait = gait.careful();
-        let Some(start) = self.stand(terrain, gait, from) else { return Answer::Never };
         let Some(i) = self.find(gait, to, slack).or_else(|| {
             let goal = self.stand(terrain, gait, to)?;
             self.fields.push(Field::new(gait, cell(to), goal, Barred::default(), now));
@@ -306,18 +371,52 @@ impl Ways {
             if gait.passes(terrain, middle(field.goal), to) {
                 *way.last_mut().unwrap() = to;
             }
-            return Answer::Way(way);
+            field.wanted.retain(|(w, _)| *w != who);
+            return Answer::Way { lead: lead.into_iter().map(middle).collect(), way };
         }
         if field.open.is_empty() {
             return Answer::Never;
         }
-        if !field.wanted.contains(&start) {
-            field.wanted.push(start);
-            if field.wanted.len() == 1 {
-                field.turn();
+        // A vehicle that moves on while it waits wants the way from its new place only.
+        match field.wanted.iter().position(|(w, _)| *w == who) {
+            Some(i) if field.wanted[i].1 == start => {}
+            Some(i) => {
+                field.wanted[i].1 = start;
+                if i == 0 {
+                    field.turn();
+                }
+            }
+            None => {
+                field.wanted.push((who, start));
+                if field.wanted.len() == 1 {
+                    field.turn();
+                }
             }
         }
         Answer::Pending
+    }
+
+    /// Cell from which the ways of a vehicle begin, after the cells that lead to it where the ground in between is impassable. The nearest one counts if nothing better is known.
+    fn leave(&mut self, terrain: &Terrain, gait: Gait, from: DVec2) -> Option<(Vec<Cell>, Cell)> {
+        let careful = gait.careful();
+        let near = self.stand(terrain, careful, from);
+        let land = self.land(careful);
+        if let Some(near) = near
+            && gait.passes(terrain, from, middle(near))
+            && !is_hollow(terrain, careful, &mut land.hollows, near)
+        {
+            return Some((vec![], near));
+        }
+        let way = escape(terrain, land, from);
+        way.and_then(|way| Some((way.last().copied()?, way))).map(|(end, way)| (way, end)).or(near.map(|near| (vec![], near)))
+    }
+
+    fn land(&mut self, gait: Gait) -> &mut Land {
+        let i = self.lands.iter().position(|l| l.gait == gait).unwrap_or_else(|| {
+            self.lands.push(Land { gait, prices: Table::default(), hollows: Table::default() });
+            self.lands.len() - 1
+        });
+        &mut self.lands[i]
     }
 
     /// Closes the surroundings of a place for the ways to a goal, after a vehicle has not got through.
@@ -338,12 +437,8 @@ impl Ways {
 
     /// Passable cell nearest to a place, outside of hollows if there is one.
     fn stand(&mut self, terrain: &Terrain, gait: Gait, p: DVec2) -> Option<Cell> {
-        let i = self.lands.iter().position(|(g, _)| *g == gait).unwrap_or_else(|| {
-            self.lands.push((gait, Table::default()));
-            self.lands.len() - 1
-        });
-        let land = &mut self.lands[i].1;
-        passable(terrain, gait, p).find(|c| !is_hollow(terrain, gait, land, *c)).or_else(|| passable(terrain, gait, p).next())
+        let hollows = &mut self.land(gait).hollows;
+        passable(terrain, gait, p).find(|c| !is_hollow(terrain, gait, hollows, *c)).or_else(|| passable(terrain, gait, p).next())
     }
 
     /// Continues the searches for one tick. All of them get an equal share of the work.
@@ -353,12 +448,18 @@ impl Ways {
         let mut left = self.fields.iter().filter(|f| !f.wanted.is_empty()).count();
         let mut budget = BUDGET;
         for n in 0..count {
-            let field = &mut self.fields[(self.turn + n) % count];
-            if field.wanted.is_empty() {
+            let i = (self.turn + n) % count;
+            if self.fields[i].wanted.is_empty() {
                 continue;
             }
+            let gait = self.fields[i].gait;
+            self.land(gait);
+            let land = self.lands.iter_mut().find(|l| l.gait == gait).unwrap();
+            if land.prices.len() > REMEMBERED {
+                land.prices.clear();
+            }
             let share = budget.div_ceil(left);
-            budget -= field.advance(terrain, share);
+            budget = budget.saturating_sub(self.fields[i].advance(terrain, &mut land.prices, share));
             left -= 1;
         }
         self.turn = if count > 0 { (self.turn + 1) % count } else { 0 };
@@ -474,10 +575,13 @@ mod tests {
     /// Asks until the search has ended. Returns the way and the number of ticks.
     fn search(ways: &mut Ways, terrain: &Terrain, from: DVec2, to: DVec2) -> (Option<Vec<DVec2>>, usize) {
         for tick in 0..2000 {
-            match ways.ask(terrain, TANK, from, to, 0.0, 0.0) {
+            match ways.ask(terrain, TANK, UnitId(0), from, to, 0.0, 0.0) {
                 Answer::Pending => ways.work(terrain, 0.0),
-                Answer::Way(way) => return (Some(way), tick),
-                Answer::Never => return (None, tick),
+                Answer::Way { lead, way } => {
+                    assert!(lead.is_empty(), "starts on impassable ground");
+                    return (Some(way), tick);
+                }
+                Answer::Never | Answer::Trapped => return (None, tick),
             }
         }
         panic!("the search does not end");

@@ -1,0 +1,157 @@
+//! Units whose entries contradict each other, or do not go together with the units that they release.
+
+use crate::problem::Item;
+use crate::unit::component::{Launcher, Turret};
+use crate::unit::{Class, Component, Motion, Unit};
+use crate::{Id, Library, Vec3};
+
+/// Heights of contacts in metres that still count as on the ground of the model.
+const GROUNDED: f64 = 0.1;
+/// Share of the length and of the width of a body by which points may lie beyond it.
+const SLACK: f64 = 0.1;
+
+/// Shell of a cannon: a launcher with a turret and a speed whose unit is a missile without an engine.
+pub fn shell<'a>(library: &'a Library, launcher: &Launcher) -> Option<&'a Unit> {
+    let unit = &library.units.get(&launcher.unit)?.value;
+    let falls = matches!(&unit.motion, Motion::Missile(m) if m.stages.is_empty());
+    (falls && launcher.turret.is_some() && *launcher.speed > 0.0).then_some(unit)
+}
+
+struct Fits<'a> {
+    library: &'a Library,
+    id: &'a Id,
+    unit: &'a Unit,
+    found: Vec<(Item, String)>,
+}
+
+/// Finds contradictions in a unit whose single entries are all allowed. Whatever depends on the flight of a shell is not among them.
+pub(crate) fn check(library: &Library, id: &Id, unit: &Unit) -> Vec<(Item, String)> {
+    let mut fits = Fits { library, id, unit, found: vec![] };
+    fits.class();
+    if fits.body() {
+        fits.pivots();
+    }
+    fits.cannons();
+    fits.fire_controls();
+    fits.found
+}
+
+fn motion(entry: &str) -> Item {
+    Item::default().key("motion").key(entry)
+}
+
+fn component(name: &str) -> Item {
+    Item::default().key("components").key(name)
+}
+
+impl Fits<'_> {
+    /// Adds a mistake to which several entries contribute.
+    fn add(&mut self, items: &[Item], message: String) {
+        self.found.push((self.library.cause("unit", self.id, items), message));
+    }
+
+    fn class(&mut self) {
+        let class = self.unit.class;
+        let (name, proper) = match &self.unit.motion {
+            Motion::Aircraft(_) => ("aircraft", Class::Aircraft),
+            Motion::Ship(_) => ("ship", Class::Ship),
+            Motion::Vehicle(_) => ("vehicle", Class::Vehicle),
+            Motion::Cloud(_) => ("cloud", Class::Decoy),
+            // Missiles may also be decoys that fly.
+            Motion::Missile(_) if matches!(class, Class::Aircraft | Class::Ship | Class::Vehicle | Class::Structure) => ("missile", Class::Missile),
+            // What stands still may be a building as well as a parked aircraft or vehicle.
+            Motion::Missile(_) | Motion::Fixed(_) => return,
+        };
+        if class != proper {
+            self.add(&[Item::default().key("class"), motion("type")], format!("the class \"{class}\" contradicts the motion \"{name}\", to which the class \"{proper}\" belongs"));
+        }
+    }
+
+    /// Checks the dimensions of ships and vehicles, and tells whether the place of the body in the model is known.
+    fn body(&mut self) -> bool {
+        let (width, length, low, high) = match &self.unit.motion {
+            Motion::Ship(m) => (*m.beam, *m.length, -*m.draft, *m.beam),
+            Motion::Vehicle(m) => (*m.width, *m.length, 0.0, *m.height),
+            _ => return true,
+        };
+        if let Motion::Ship(_) = self.unit.motion
+            && width > length
+        {
+            self.add(&[motion("beam"), motion("length")], format!("the beam of {width:.1}m is larger than the length of {length:.1}m"));
+        }
+        // The origin of the model lies in the body or at one of its ends, and the center in the middle of the body.
+        let center = self.unit.center();
+        let (side, end) = (width * (0.5 + SLACK), length * (0.5 + SLACK));
+        if center.x.abs() > side || center.z.abs() > end || center.y < low || center.y > high {
+            let [x, y, z] = center.to_array();
+            let limits = format!("the first value between {:.1} and {side:.1}, the second between {low:.1} and {high:.1}, the third between {:.1} and {end:.1}", -side, -end);
+            self.add(&[motion("center"), motion("length")], format!("the center [{x}, {y}, {z}] lies outside of the body; expected {limits}"));
+            return false;
+        }
+        let Motion::Vehicle(vehicle) = &self.unit.motion else { return true };
+        let at = |i: usize| motion("contacts").index(i);
+        if let Some((i, contact)) = vehicle.contacts.iter().enumerate().find(|(_, c)| c.y.abs() > GROUNDED) {
+            self.add(&[at(i)], format!("the contact lies at the height {}m of the model, whose ground is at 0; the second value must be within {GROUNDED}m of it", contact.y));
+        }
+        let beyond = |c: &Vec3| (c.x - center.x).abs() > side || (c.z - center.z).abs() > end;
+        if let Some((i, _)) = vehicle.contacts.iter().enumerate().find(|(_, c)| beyond(c)) {
+            let limits = format!("the first value between {:.1} and {:.1}, the third between {:.1} and {:.1}", center.x - side, center.x + side, center.z - end, center.z + end);
+            self.add(&[at(i), motion("length"), motion("width")], format!("the contact lies outside of the body; expected {limits}"));
+        }
+        true
+    }
+
+    /// Finds turrets that turn about a point far away from the body.
+    fn pivots(&mut self) {
+        let [low, high] = self.unit.body();
+        let (center, slack) = (self.unit.center(), (high - low).max_element() / 2.0);
+        let all = self.unit.components.iter().filter_map(|(name, c)| {
+            let (entry, turret): (_, &Turret) = match c {
+                Component::Launcher(l) => ("turret", l.turret.as_ref()?),
+                Component::Gun(g) => ("turret", &g.turret),
+                Component::FireControl(f) => ("director_turret", &f.director_turret),
+                _ => return None,
+            };
+            Some((component(name).key(entry).key("pivot"), turret.pivot?))
+        });
+        for (item, pivot) in all {
+            let offset = pivot - center;
+            let distance = offset.distance(offset.clamp(low, high));
+            if distance > slack {
+                let show = |p: Vec3| (p + center).to_array().map(|v| format!("{v:.1}")).join(", ");
+                self.found.push((item, format!("the pivot lies {distance:.0}m outside of the body, which reaches from [{}] to [{}] in the model", show(low), show(high))));
+            }
+        }
+    }
+
+    fn cannons(&mut self) {
+        for (name, c) in &self.unit.components {
+            let Component::Launcher(l) = c else { continue };
+            if shell(self.library, l).is_some_and(|shell| !shell.components.values().any(|c| matches!(c, Component::Warhead(_)))) {
+                self.add(&[component(name).key("unit")], format!("the shell \"{}\" has no warhead and does no harm; it needs a component with type = \"warhead\"", l.unit));
+            }
+        }
+    }
+
+    fn fire_controls(&mut self) {
+        let controls = || self.unit.components.iter().filter_map(|(name, c)| if let Component::FireControl(f) = c { Some((name, f)) } else { None });
+        let mut mistakes: Vec<(Vec<Item>, String)> = vec![];
+        for (n, (name, control)) in controls().enumerate() {
+            for (i, weapon) in control.weapons.iter().enumerate() {
+                let item = component(name).key("weapons").index(i);
+                if let Some((other, first)) = controls().take(n).find(|(_, f)| f.weapons.contains(weapon)) {
+                    let at = first.weapons.iter().position(|w| w == weapon).unwrap();
+                    mistakes.push((vec![item.clone(), component(other).key("weapons").index(at)], format!("the weapon \"{weapon}\" belongs to both \"{other}\" and \"{name}\"; only one fire control can use it")));
+                }
+                let Some(Component::Launcher(launcher)) = self.unit.components.get(weapon) else { continue };
+                if control.engages.is_empty() || launcher.against.is_empty() || control.engages.iter().any(|c| launcher.against.contains(c)) {
+                    continue;
+                }
+                let list = |classes: &[Class]| classes.iter().map(|c| format!("\"{c}\"")).collect::<Vec<_>>().join(", ");
+                let message = format!("\"{name}\" never uses \"{weapon}\", because it engages {}, but the launcher is \"against\" {}", list(&control.engages), list(&launcher.against));
+                mistakes.push((vec![component(name).key("engages"), component(weapon).key("against"), item], message));
+            }
+        }
+        mistakes.into_iter().for_each(|(items, message)| self.add(&items, message));
+    }
+}

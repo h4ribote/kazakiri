@@ -55,24 +55,19 @@ fn positions(mission: &mut Node) -> Vec<(Item, &mut Node)> {
     found
 }
 
-/// Replaces the names of places in the content of a mission by their coordinates. On an unknown map, which is a mistake of its own, every name stands for the center.
+/// Replaces the names of places in the content of a mission by their coordinates. An unknown name stands for the center, and so does every name on an unknown map, which is a mistake of its own.
 pub(crate) fn resolve(mission: &mut Node, maps: &BTreeMap<Id, Entry<Map>>) -> Vec<Finding> {
     let map = entry(mission, &["map"]).and_then(|m| maps.get(&Id::from(m.text()?)));
     let known: Option<&IndexMap<String, Point>> = map.map(|m| &m.value.places);
     let mut findings = vec![];
     for (item, node) in positions(mission) {
         let Some(name) = node.text() else { continue };
-        let point = match known {
-            Some(places) => match places.get(name) {
-                Some(point) => *point,
-                None => {
-                    let message = format!("the map has no place \"{name}\"; {}", hint(name, places.keys().map(String::as_str)));
-                    findings.push(Finding { item, origin: node.origin.clone(), message });
-                    continue;
-                }
-            },
-            None => Point::default(),
-        };
+        let found = known.and_then(|places| places.get(name));
+        if let (Some(places), None) = (known, found) {
+            let message = format!("the map has no place \"{name}\"; {}", hint(name, places.keys().map(String::as_str)));
+            findings.push(Finding { item, origin: node.origin.clone(), message });
+        }
+        let point = found.copied().unwrap_or_default();
         let number = |value: f64| Node { data: Data::Value(Value::Float(value)), origin: node.origin.clone() };
         node.data = Data::Array(vec![number(point.east), number(point.north)]);
     }

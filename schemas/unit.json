@@ -3326,7 +3326,7 @@
                   "$ref": "#/definitions/Length"
                 }
               ],
-              "description": "Height of components without a mount above the ground."
+              "description": "Height of components without a mount above the ground. Optics are at the top of the body instead."
             },
             "type": {
               "const": "fixed",
@@ -4037,7 +4037,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Height of components without a mount above the ground."
+              "description": "Height of components without a mount above the ground. Optics are at the top of the body instead."
             },
             "type": {
               "const": "fixed",

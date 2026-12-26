@@ -187,7 +187,8 @@ fn a_town_is_crossed_between_the_houses() {
     let mut touched = [0, 0];
     let mut check = |w: &World| {
         for car in &cars {
-            let at = w.get(*car).unwrap().position;            let touches = houses.iter().any(|h| w.get(*h).unwrap().position.distance(at) < 15.0 && touch(w, *car, *h));
+            let at = w.get(*car).unwrap().position;
+            let touches = houses.iter().any(|h| w.get(*h).unwrap().position.distance(at) < 15.0 && touch(w, *car, *h));
             touched[usize::from(*car == cars[1])] += touches as usize;
         }
     };
@@ -313,6 +314,171 @@ fn a_released_vehicle_returns_to_its_route() {
     }
     world.step(&[Command { unit: player, order: Order::Release }]);
     until(&mut world, 200.0, |_| {}, |w| left(w, player, end) < 12.0);
+}
+
+#[test]
+fn a_vehicle_leaves_ground_that_is_too_steep() {
+    // Between the limit of the vehicles and the steepest part of the cliff, with the front uphill, downhill and across.
+    let end = [0.0, -1500.0];
+    for kind in ["test:tank", "test:car"] {
+        for (north, heading) in [(-655.0, 180.0), (-645.0, 0.0), (-630.0, 90.0), (-610.0, 0.0)] {
+            let text = route("trip", &[end], 12.0, false) + &unit("traveller", kind, "blue", [0.0, north], heading, "route = 'trip'");
+            let mut world = land_world("test:cliff", &text);
+            let traveller = id(&world, "traveller");
+            let time = until(&mut world, 200.0, |_| {}, |w| left(w, traveller, end) < 12.0);
+            println!("{kind} from {north} with the front to {heading}: {time:.0} s");
+        }
+    }
+}
+
+#[test]
+fn a_human_leaves_a_vehicle_on_a_slope_and_it_goes_on() {
+    let end = [0.0, -2000.0];
+    let text = route("trip", &[end], 12.0, false) + &unit("player", "test:tank", "blue", [0.0, -900.0], 0.0, "route = 'trip'");
+    let mut world = land_world("test:cliff", &text);
+    let player = id(&world, "player");
+    let uphill = kazakiri_sim::Drive { throttle: 1.0, turn: 0.0, brake: false };
+    for _ in 0..(50.0 / STEP) as usize {
+        world.step(&[Command { unit: player, order: Order::Drive(uphill) }]);
+    }
+    let tilt = (world.get(player).unwrap().attitude * DVec3::Y).y.acos().to_degrees();
+    assert!(tilt > 28.0, "only {tilt:.0} degrees");
+    world.step(&[Command { unit: player, order: Order::Release }]);
+    until(&mut world, 250.0, |_| {}, |w| left(w, player, end) < 12.0);
+}
+
+#[test]
+fn a_human_leaves_a_vehicle_elsewhere_and_it_takes_the_sensible_way() {
+    // The way led around the eastern end of the ridge, but the human has taken the vehicle beyond the ridge and past the first point.
+    let points = [[-900.0, -300.0], [0.0, 1200.0]];
+    let text = route("trip", &points, 12.0, false) + &unit("player", "test:car", "blue", [-100.0, -700.0], 0.0, "route = 'trip'");
+    let mut world = land_world("test:ridge", &text);
+    let player = id(&world, "player");
+    world.step(&[Command { unit: player, order: Order::Release }]);
+    run(&mut world, 20.0, |_| {});
+    world.step(&[Command { unit: player, order: Order::Drive(kazakiri_sim::Drive { throttle: 0.0, turn: 0.0, brake: true }) }]);
+    run(&mut world, 5.0, |_| {});
+    let y = world.terrain.ground(-600.0, -300.0) + 1.0;
+    put(&mut world, player, DVec3::new(-600.0, y, -300.0), DVec3::ZERO);
+    run(&mut world, 1.0, |_| {});
+    world.step(&[Command { unit: player, order: Order::Release }]);
+    let mut back = f64::MIN;
+    let time = until(&mut world, 200.0, |w| back = back.max(w.get(player).unwrap().position.z), |w| left(w, player, points[1]) < 12.0);
+    assert!(time < 130.0 && back < -200.0, "{time:.0} s, back to {back:.0}");
+}
+
+#[test]
+fn vehicles_beside_each_other_go_on() {
+    let routes = route("there", &[[600.0, 0.0]], 12.0, false) + &route("back", &[[-600.0, 0.0]], 12.0, false);
+    for kind in ["std:truck", "std:tank"] {
+        for (beside, ahead) in [(2.6, 2.0), (3.6, 4.5), (-3.0, 6.0), (-3.6, 2.0)] {
+            // One that comes the other way, and one that stands there for good.
+            for orders in ["route = 'back'", ""] {
+                let beside = if kind == "std:tank" { beside + f64::signum(beside) } else { beside };
+                let text = routes.clone() + &unit("a", kind, "blue", [0.0, 0.0], 90.0, "route = 'there'") + &unit("b", kind, "blue", [ahead, -beside], 270.0, orders);
+                let mut world = land_world("test:meadow", &text);
+                let [a, b] = ["a", "b"].map(|n| id(&world, n));
+                until(&mut world, 200.0, |_| {}, |w| left(w, a, [600.0, 0.0]) < 12.0 && (orders.is_empty() || left(w, b, [-600.0, 0.0]) < 12.0));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_target_that_comes_down_is_pursued_again() {
+    // Nobody gets to the top of the cliff, where the target stands at first.
+    let text = unit("hunter", "test:hunter", "blue", [0.0, -2000.0], 0.0, "attack = ['prey']") + &unit("prey", "test:strong_tank", "red", [0.0, 0.0], 90.0, "");
+    let mut world = land_world("test:cliff", &text);
+    let (hunter, prey, blue) = (id(&world, "hunter"), id(&world, "prey"), world.side("blue").unwrap());
+    run(&mut world, 200.0, |w| _ = w.observe(blue, prey));
+    let y = world.terrain.ground(2000.0, 1500.0) + 1.0;
+    put(&mut world, prey, DVec3::new(2000.0, y, 1500.0), DVec3::ZERO);
+    let start = world.time();
+    while world.get(prey).is_some_and(|p| p.alive()) {
+        assert!(world.time() - start < 400.0, "stands at {:.0}", world.get(hunter).unwrap().position);
+        world.observe(blue, prey);
+        world.step(&[]);
+    }
+}
+
+#[test]
+fn a_building_in_the_line_of_fire_needs_another_place() {
+    let mut library = land_library();
+    let map = "name = 'Farm'\nsize = '20km'\nlayers.land = { type = 'plateau', at = [0, 0], radius = '4km', height = '50m', blend = '1km' }\nground = { tree_line = '-1km' }\nobjects.pier = { unit = 'std:pier', at = [0, 125], heading = '90deg' }\nobjects.hall = { unit = 'test:hall', at = [0, 100] }";
+    add_map(&mut library, "test:farm", map);
+    let text = unit("hunter", "test:lancer", "blue", [0.0, 0.0], 0.0, "attack = ['prey']") + &unit("prey", "test:strong_tank", "red", [0.0, 900.0], 90.0, "");
+    let mut world = try_world(library, "test:farm", &text, 1).unwrap();
+    let (hunter, prey, blue) = (id(&world, "hunter"), id(&world, "prey"), world.side("blue").unwrap());
+    let mut from = None;
+    for _ in 0..(200.0 / STEP) as usize {
+        world.observe(blue, prey);
+        world.step(&[]);
+        if world.events().iter().any(|e| matches!(e, Event::Launched { by, .. } if *by == hunter)) {
+            from.get_or_insert(world.get(hunter).unwrap().position);
+        }
+    }
+    let from = from.expect("never fires");
+    assert!(from.x.abs() > 25.0 || from.z < -130.0, "fires from {from:.0}");
+    assert!(!world.get(prey).is_some_and(|p| p.alive()));
+}
+
+#[test]
+fn drivers_see_enemies_where_their_contacts_are() {
+    // Speed after some seconds of a car that drives to the north. The enemy is reported at one place and really is at another one.
+    let speed = |reported: Option<f64>, real: DVec3| {
+        let text = route("trip", &[[0.0, 1500.0]], 15.0, false) + &unit("traveller", "test:car", "blue", [0.0, 0.0], 0.0, "route = 'trip'") + &unit("foe", "test:tank", "red", [reported.unwrap_or(900.0), 24.0], 90.0, "");
+        let mut world = land_world("test:meadow", &text);
+        let (traveller, foe, blue) = (id(&world, "traveller"), id(&world, "foe"), world.side("blue").unwrap());
+        if reported.is_some() {
+            world.observe(blue, foe);
+        }
+        put(&mut world, foe, real.with_y(51.0), DVec3::ZERO);
+        run(&mut world, 3.0, |_| {});
+        world.get(traveller).unwrap().velocity.length()
+    };
+    let far = DVec3::new(900.0, 0.0, -24.0);
+    let (free, before, hidden) = (speed(None, far), speed(Some(0.0), far), speed(None, DVec3::new(0.0, 0.0, -24.0)));
+    println!("{free:.1} m/s on a free way, {before:.1} m/s before a contact, {hidden:.1} m/s before an enemy that nobody has seen");
+    assert!(before < free - 1.0 && (hidden - free).abs() < 0.1);
+}
+
+/// Level places on the main island at the crossings of a grid, in an order that jumps over the island.
+fn level_places(terrain: &kazakiri_terrain::Terrain, from: [f64; 2], step: f64, side: usize) -> Vec<[f64; 2]> {
+    let count = side * side;
+    let all = (0..count).map(|i| (i * 7919) % count).map(|i| [from[0] + step * (i % side) as f64, from[1] + step * (i / side) as f64]);
+    all.filter(|p| terrain.ground(p[0], -p[1]) > 5.0 && kazakiri_sim::vehicle::slope(terrain, 40.0, p[0], -p[1]) < 0.12).collect()
+}
+
+#[test]
+fn many_vehicles_with_goals_of_their_own_set_out_soon() {
+    let terrain = land_world("std:archipelago", "").terrain.clone();
+    let (starts, goals) = (level_places(&terrain, [-1500.0, -1500.0], 60.0, 50), level_places(&terrain, [0.0, -6000.0], 450.0, 30));
+    let mut text = String::new();
+    for i in 0..100 {
+        let kind = if i % 2 == 0 { "test:tank" } else { "test:car" };
+        write!(text, "{}{}", route(&format!("r{i}"), &[goals[i]], 15.0, false), unit(&format!("v{i}"), kind, "blue", starts[i], 0.0, &format!("route = 'r{i}'"))).unwrap();
+    }
+    let mut world = land_world("std:archipelago", &text);
+    let ids: Vec<UnitId> = (0..100).map(|i| id(&world, &format!("v{i}"))).collect();
+    let (mut standing, mut longest, mut slowest) = (vec![0.0f64; 100], vec![0.0f64; 100], 0.0f64);
+    let begin = std::time::Instant::now();
+    while world.time() < 200.0 {
+        let before = std::time::Instant::now();
+        for _ in 0..6 {
+            world.step(&[]);
+        }
+        slowest = slowest.max(before.elapsed().as_secs_f64());
+        for (n, i) in ids.iter().enumerate() {
+            // Goals in the mountains that no way leads to are given up.
+            let u = world.get(*i).unwrap();
+            let rests = u.velocity.length() < 0.2 && u.orders.next == 0;
+            standing[n] = if rests { standing[n] + 0.05 } else { 0.0 };
+            longest[n] = longest[n].max(standing[n]);
+        }
+    }
+    longest.sort_by(f64::total_cmp);
+    println!("stood for {:.0} s in the middle, {:.0} s at nine of ten and {:.0} s at most; {:.1} ms per tick, {:.1} ms at most", longest[50], longest[90], longest[99], begin.elapsed().as_secs_f64() / 4000.0 * 1000.0, slowest * 1000.0);
+    assert!(longest[90] < 20.0);
 }
 
 /// Two platoons that meet among houses.

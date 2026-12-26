@@ -192,19 +192,33 @@ impl Node {
         }
     }
 
+    fn next(&self, step: &Step) -> Option<&Node> {
+        match (step, &self.data) {
+            (Step::Key(key), Data::Table(t)) => t.get(key),
+            (Step::Index(i), Data::Array(list)) => list.get(*i),
+            _ => None,
+        }
+    }
+
+    /// The entry at a path.
+    pub fn get(&self, item: &Item) -> Option<&Node> {
+        item.0.iter().try_fold(self, |node, step| node.next(step))
+    }
+
     /// The entry at a path, or the last one on the way to it that exists.
     pub fn find(&self, item: &Item) -> &Node {
         let mut node = self;
         for step in &item.0 {
-            let next = match (step, &node.data) {
-                (Step::Key(key), Data::Table(t)) => t.get(key),
-                (Step::Index(i), Data::Array(list)) => list.get(*i),
-                _ => None,
-            };
-            let Some(next) = next else { break };
+            let Some(next) = node.next(step) else { break };
             node = next;
         }
         node
+    }
+
+    /// The first entry in tables inside of this one whose origin fits.
+    pub fn within(&self, fits: &impl Fn(&Origin) -> bool) -> Option<&Node> {
+        let entries = || self.table().into_iter().flat_map(|t| t.values());
+        entries().find(|n| fits(&n.origin)).or_else(|| entries().find_map(|n| n.within(fits)))
     }
 
     /// What the entry is, in words.

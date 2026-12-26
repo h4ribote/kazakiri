@@ -10,6 +10,7 @@ use crate::pilot::Orders;
 use crate::sensors::Senses;
 use crate::ship::ShipState;
 use crate::vehicle::VehicleState;
+use crate::vehicle::driver::Driver;
 use crate::weapons::Noticed;
 use glam::{DQuat, DVec3};
 use kazakiri_data::Text;
@@ -206,6 +207,7 @@ impl Unit {
     pub(crate) fn leave(&mut self) {
         (self.manned, self.sight, self.focus, self.defence) = (false, None, None, Defence::Free);
         self.equipment.iter_mut().for_each(|e| (e.trigger, e.claimed) = (false, 0.0));
+        self.orders.driver = Driver::anew();
         if let MotionState::Ship(s) = &mut self.motion {
             s.keep_course();
         }

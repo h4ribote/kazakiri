@@ -1,0 +1,20 @@
+#:schema ../../../schemas/unit.json
+# A boat with a cannon of its own. The hull, the model, the sensors and the close-in gun are those of the standard missile boat.
+extends = "std:missile_boat"
+name = { ja = "哨戒艇", en = "Patrol boat" }
+description = { ja = "対艦ミサイルの代わりに 57 mm 速射砲で戦う小型艇", en = "Small boat that fights with a quick 57 mm cannon instead of missiles" }
+health = 100
+
+[motion]
+max_speed = "34kt"
+
+[components]
+gannet = { remove = true }
+
+# The launcher "gun" becomes another cannon: it fires the shell of this pack, faster but not as far. The turret and the mount stay, and the fire control "gunnery" of the parent uses it.
+[components.gun]
+unit = "example:shell_57"
+count = 400
+interval = "0.4s"
+range = ["100m", "8km"]
+speed = "1000m/s"

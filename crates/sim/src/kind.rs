@@ -4,11 +4,10 @@ use crate::aircraft::Aircraft;
 use crate::flight::facing;
 use crate::logic::Program;
 use crate::vehicle::Drivetrain;
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result};
 use glam::{DQuat, DVec3};
-use kazakiri_data::problem::{Item, Step};
+use kazakiri_data::problem::{Item, Step, hint, list};
 use kazakiri_data::unit::component::Turret;
-use kazakiri_data::unit::motion::Fixed;
 use kazakiri_data::unit::{Component, Motion};
 use kazakiri_data::{Id, Library, Model};
 use std::collections::BTreeMap;
@@ -70,29 +69,8 @@ pub struct Hull {
 
 impl Hull {
     fn new(def: &kazakiri_data::Unit) -> Hull {
-        let cube = |size: f64| Hull { low: DVec3::splat(-size / 2.0), high: DVec3::splat(size / 2.0) };
-        match &def.motion {
-            Motion::Aircraft(m) => {
-                let points = || m.hull.iter().map(|p| *p - m.center);
-                Hull { low: points().fold(DVec3::ZERO, DVec3::min), high: points().fold(DVec3::ZERO, DVec3::max) }
-            }
-            // The superstructure of a ship is about as high as the ship is wide.
-            Motion::Ship(m) => {
-                let (side, end) = (m.beam / 2.0, m.length / 2.0);
-                Hull { low: DVec3::new(-side, -*m.draft - m.center.y, -end), high: DVec3::new(side, m.beam - m.center.y, end) }
-            }
-            Motion::Vehicle(m) => {
-                let (side, end) = (m.width / 2.0, m.length / 2.0);
-                Hull { low: DVec3::new(-side, -m.center.y, -end), high: DVec3::new(side, m.height - m.center.y, end) }
-            }
-            Motion::Missile(_) => cube(def.size.map_or(0.5, |s| *s)),
-            Motion::Cloud(_) => cube(def.size.map_or(1.0, |s| *s)),
-            Motion::Fixed(Fixed { body: Some(body), .. }) => {
-                let [side, height, end] = [*body[0] / 2.0, *body[1], *body[2] / 2.0];
-                Hull { low: DVec3::new(-side, 0.0, -end), high: DVec3::new(side, height, end) }
-            }
-            Motion::Fixed(_) => cube(def.size.map_or(10.0, |s| *s)),
-        }
+        let [low, high] = def.body();
+        Hull { low, high }
     }
 
     /// Distance of a point from the box, which is zero inside.
@@ -116,7 +94,7 @@ impl Hull {
 pub struct Equipment {
     pub name: String,
     pub spec: Component,
-    /// Places relative to the center, one for every mount. Without a mount it is the center itself, a place above it on units that stand on the ground, or the top of the hull for optics.
+    /// Places relative to the center, one for every mount. Without a mount it is the top of the hull for optics, a place above the center on units that stand on the ground, and else the center itself.
     pub mounts: Vec<Place>,
     /// How a launcher, a gun or a fire radar turns.
     pub turret: Option<Turret>,
@@ -161,13 +139,7 @@ impl Kind {
         if let (Some(name), None) = (&def.model, &model) {
             mistakes.add(&["model"], format!("\"{name}\" does not exist"));
         }
-        let center = match &def.motion {
-            Motion::Aircraft(m) => m.center,
-            Motion::Ship(m) => m.center,
-            Motion::Vehicle(m) => m.center,
-            Motion::Missile(m) => m.center,
-            Motion::Cloud(_) | Motion::Fixed(_) => DVec3::ZERO,
-        };
+        let center = def.center();
         let aircraft = match &def.motion {
             Motion::Aircraft(m) => Aircraft::solve((**m).clone()).map_err(|e| mistakes.0.extend(e.0)).ok(),
             _ => None,
@@ -177,32 +149,30 @@ impl Kind {
             _ => None,
         };
         let hull = Hull::new(&def);
-        let place = |mount: &str| -> Result<Place> {
-            let m = model.as_ref().and_then(|m| m.mounts.get(mount)).with_context(|| {
-                let known: Vec<&str> = model.iter().flat_map(|m| m.mounts.keys()).map(|k| k.as_str()).collect();
-                format!("the model has no mount \"{mount}\"; it has {}", known.join(", "))
-            })?;
-            Ok(Place { at: m.at - center, direction: m.direction.normalize() })
-        };
         let equipment = def
             .components
             .iter()
             .map(|(name, spec)| {
-                let names: Vec<&str> = match spec {
-                    Component::Launcher(l) => l.mounts.iter().map(|m| m.as_str()).collect(),
-                    other => other.mount().into_iter().collect(),
+                let (entry, names): (_, Vec<&str>) = match spec {
+                    Component::Launcher(l) => ("mounts", l.mounts.iter().map(|m| m.as_str()).collect()),
+                    other => ("mount", other.mount().into_iter().collect()),
                 };
-                let mut mounts = names.iter().map(|m| place(m)).collect::<Result<Vec<_>>>().unwrap_or_else(|e| {
-                    // The mounts of a missing model are unknown.
-                    if model.is_some() || def.model.is_none() {
-                        mistakes.add(&["components", name], e.to_string());
+                let mut mounts = vec![];
+                for mount in names {
+                    match model.as_ref().and_then(|m| m.mounts.get(mount)) {
+                        Some(m) => mounts.push(Place { at: m.at - center, direction: m.direction.normalize() }),
+                        // The mounts of a missing model are unknown.
+                        None if model.is_none() && def.model.is_some() => {}
+                        None => {
+                            let known = model.iter().flat_map(|m| m.mounts.keys()).map(String::as_str);
+                            mistakes.add(&["components", name, entry], format!("the model has no mount \"{mount}\"; {}", hint(mount, known)));
+                        }
                     }
-                    vec![]
-                });
+                }
                 if mounts.is_empty() {
                     let height = match (&def.motion, spec) {
-                        (Motion::Fixed(m), _) => *m.height,
                         (_, Component::Optic(_)) => hull.high.y,
+                        (Motion::Fixed(m), _) => *m.height,
                         _ => 0.0,
                     };
                     mounts.push(Place { at: DVec3::Y * height, direction: DVec3::NEG_Z });
@@ -220,9 +190,7 @@ impl Kind {
             {
                 mistakes.add(&["components", name, "unit"], format!("\"{}\" does not exist", l.unit));
             }
-            if let Err(e) = check_component(spec, &def) {
-                mistakes.add(&["components", name], e.to_string());
-            }
+            check_component(name, spec, &def, &mut mistakes);
         }
         let program = Program::compile(&def).unwrap_or_else(|e| {
             mistakes.0.extend(e.0);
@@ -253,42 +221,62 @@ fn turret_of<'a>(def: &'a kazakiri_data::Unit, name: &str) -> Option<&'a Turret>
 }
 
 /// Checks which other components a component refers to, and its limits.
-fn check_component(spec: &Component, def: &kazakiri_data::Unit) -> Result<()> {
-    let named = |list: &str, name: &String, fits: fn(&Component) -> bool| {
-        if def.components.get(name).is_some_and(fits) {
-            return Ok(());
+fn check_component(name: &str, spec: &Component, def: &kazakiri_data::Unit, mistakes: &mut Mistakes) {
+    let mut fail = |path: &[&str], message: String| mistakes.add(&[&["components", name], path].concat(), message);
+    let known = |fits: &dyn Fn(&str, &Component) -> bool| {
+        let names: Vec<&str> = def.components.iter().filter(|(n, c)| fits(n, c)).map(|(n, _)| n.as_str()).collect();
+        list(&names)
+    };
+    let missing = |names: &[String], fits: fn(&Component) -> bool| {
+        let wrong = names.iter().find(|n| !def.components.get(*n).is_some_and(fits));
+        wrong.map(|n| format!("\"{n}\" is not suitable or does not exist; {}", known(&|_, c| fits(c))))
+    };
+    let (entry, turret) = match spec {
+        Component::Launcher(l) => ("turret", l.turret.as_ref()),
+        Component::Gun(g) => ("turret", Some(&g.turret)),
+        Component::FireControl(f) => ("director_turret", Some(&f.director_turret)),
+        _ => ("", None),
+    };
+    if let Some(t) = turret {
+        if *t.rate <= 0.0 {
+            fail(&[entry, "rate"], "must be above 0deg/s".into());
         }
-        let known: Vec<&str> = def.components.iter().filter(|(_, c)| fits(c)).map(|(n, _)| n.as_str()).collect();
-        bail!("{list}: \"{name}\" is not suitable or does not exist; possible are {}", known.join(", "))
-    };
-    let turns = |t: &Turret| {
-        ensure!(*t.rate > 0.0, "turret: the rate must be above zero");
-        ensure!(*t.azimuth[0] <= 0.0 && *t.azimuth[1] >= 0.0 && t.elevation[0] <= t.elevation[1], "turret: the limits must rise from left to right and from low to high, with the direction of the mount between them");
-        let Some(base) = &t.base else { return Ok(()) };
-        let carries = |name: &str| turret_of(def, name).is_some_and(|b| b.base.is_none());
-        let known: Vec<&str> = def.components.keys().map(|n| n.as_str()).filter(|n| carries(n)).collect();
-        ensure!(carries(base), "turret: base: \"{base}\" does not exist, has no turret or is carried by another one itself; possible are {}", known.join(", "));
-        Ok(())
-    };
+        if *t.azimuth[0] > 0.0 || *t.azimuth[1] < 0.0 {
+            fail(&[entry, "azimuth"], format!("azimuth must include 0deg, the direction of the {}", if t.base.is_some() { "base" } else { "mount" }));
+        }
+        if t.elevation[0] > t.elevation[1] {
+            fail(&[entry, "elevation"], "the first limit is above the second".into());
+        }
+        if let Some(base) = &t.base {
+            let carrier = turret_of(def, base);
+            let mistake = match carrier.map(|c| &c.base) {
+                _ if base == name => Some("a component cannot carry itself".to_string()),
+                _ if !def.components.contains_key(base) => Some(format!("the unit has no component \"{base}\"")),
+                None => Some(format!("the component \"{base}\" has no turret")),
+                Some(Some(other)) => Some(format!("the component \"{base}\" is carried by \"{other}\" and cannot carry another one")),
+                Some(None) => None,
+            };
+            if let Some(mistake) = mistake {
+                let carries = |n: &str, _: &Component| n != name && turret_of(def, n).is_some_and(|b| b.base.is_none());
+                fail(&[entry, "base"], format!("{mistake}; {}", known(&carries).replacen("known:", "possible are", 1)));
+            }
+        }
+    }
     match spec {
-        Component::Launcher(l) => {
-            ensure!(l.range[0] <= l.range[1], "range: the shortest distance is above the longest");
-            l.turret.iter().try_for_each(turns)
-        }
+        Component::Launcher(l) if l.range[0] > l.range[1] => fail(&["range"], "the shortest distance is above the longest".into()),
         Component::Gun(g) => {
-            ensure!(g.rate > 0.0 && *g.spread > 0.0 && *g.burst > 0.0, "rate, spread and burst must be above zero");
-            turns(&g.turret)
+            for (entry, value) in [("rate", g.rate), ("spread", *g.spread), ("burst", *g.burst)] {
+                if value <= 0.0 {
+                    fail(&[entry], "must be above 0".into());
+                }
+            }
         }
         Component::FireControl(f) => {
-            f.weapons.iter().try_for_each(|w| named("weapons", w, |c| matches!(c, Component::Launcher(_) | Component::Gun(_))))?;
-            f.directors.iter().try_for_each(|d| named("directors", d, |c| matches!(c, Component::Radar(_))))?;
-            turns(&f.director_turret)
+            missing(&f.weapons, |c| matches!(c, Component::Launcher(_) | Component::Gun(_))).into_iter().for_each(|m| fail(&["weapons"], m));
+            missing(&f.directors, |c| matches!(c, Component::Radar(_))).into_iter().for_each(|m| fail(&["directors"], m));
         }
-        Component::Warhead(w) => {
-            ensure!(*w.radius > 0.0, "radius: must be above zero");
-            Ok(())
-        }
-        _ => Ok(()),
+        Component::Warhead(w) if *w.radius <= 0.0 => fail(&["radius"], "must be above 0m".into()),
+        _ => {}
     }
 }
 

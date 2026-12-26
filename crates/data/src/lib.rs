@@ -5,6 +5,7 @@
 mod check;
 pub mod color;
 mod compare;
+pub mod fit;
 mod glb;
 pub mod map;
 pub mod mission;

@@ -142,6 +142,9 @@ pub(crate) trait Definition: DeserializeOwned + JsonSchema {
     /// Name of the kind, from which the names of folders and files are derived.
     const KIND: &'static str;
 
+    /// Whether content in which `resolve` finds mistakes is read nevertheless, so that the rest of it can be checked as well.
+    const LENIENT: bool = false;
+
     /// Names of files that belong to the definition, relative to its folder.
     fn files(&mut self) -> Vec<(Item, &mut String)> {
         vec![]
@@ -184,6 +187,7 @@ impl Definition for Map {
 
 impl Definition for Mission {
     const KIND: &'static str = "mission";
+    const LENIENT: bool = true;
 
     fn resolve(content: &mut Node, library: &Library) -> Vec<Finding> {
         crate::place::resolve(content, &library.maps)
@@ -237,7 +241,7 @@ impl Library {
             Some(Definitions::Usable { content, file }) if !item.0.is_empty() => {
                 let node = content.find(&item);
                 // Of an inherited table, the part that the definition itself writes is the likely cause.
-                let own = node.table().and_then(|t| t.values().find(|n| n.origin.file.path == *file)).filter(|_| node.origin.file.path != *file);
+                let own = node.within(&|origin| origin.file.path == *file).filter(|_| node.origin.file.path != *file);
                 return place(kind, id, file, Finding { origin: own.unwrap_or(node).origin.clone(), item, message });
             }
             Some(Definitions::Usable { file, .. }) => file.clone(),
@@ -247,7 +251,20 @@ impl Library {
         Problem { definition: Some((kind, id.clone())), item, ..Problem::file(file, message) }
     }
 
-    /// Loads every pack in a directory. Definitions with mistakes are missing in the library.
+    /// Of several entries that contradict each other, the one to blame: what a patch or the definition itself writes rather than what it inherits, and otherwise the first.
+    pub fn cause(&self, kind: &'static str, id: &Id, items: &[Item]) -> Item {
+        let rank = |item: &Item| {
+            let Some(Definitions::Usable { content, file }) = self.sources.definitions.get(&(kind, id.clone())) else { return 0 };
+            let Some(node) = content.get(item) else { return 0 };
+            let source = &node.origin.file;
+            let patches = source.pack != id.pack() && self.sources.reach.get(&source.pack).is_some_and(|reach| reach.contains(id.pack()));
+            if patches { 2 } else { (source.path == *file) as usize }
+        };
+        // Of equal ones, `max_by_key` takes the last.
+        items.iter().rev().max_by_key(|item| rank(item)).cloned().unwrap_or_default()
+    }
+
+    /// Loads every pack in a directory. Definitions with mistakes are missing in the library, except for missions that only name unknown places.
     pub fn read(packs: &Path) -> (Library, Vec<Problem>) {
         let mut log = Log::default();
         let mut library = Library::default();
@@ -552,17 +569,15 @@ impl Loader<'_> {
                 Some(raw) if sound.contains(&id) && raw.is_abstract => Definitions::Abstract,
                 Some(raw) if sound.contains(&id) => {
                     let (mut content, _) = done.remove(&id).flatten().expect("sound definitions have content");
-                    let findings = T::resolve(&mut content, library);
-                    let entry = if findings.is_empty() { self.finish::<T>(&raw.path, &content).map_err(|f| vec![f]) } else { Err(findings) };
+                    let mut findings = T::resolve(&mut content, library);
+                    let entry = if findings.is_empty() || T::LENIENT { self.finish::<T>(&raw.path, &content).map_err(|f| findings.push(f)).ok() } else { None };
+                    findings.into_iter().for_each(|f| self.log.add(place(T::KIND, &id, &raw.path, f)));
                     match entry {
-                        Ok(entry) => {
+                        Some(entry) => {
                             all.insert(id.clone(), entry);
                             Definitions::Usable { file: raw.path, content }
                         }
-                        Err(findings) => {
-                            findings.into_iter().for_each(|f| self.log.add(place(T::KIND, &id, &raw.path, f)));
-                            Definitions::Broken
-                        }
+                        None => Definitions::Broken,
                     }
                 }
                 _ => Definitions::Broken,

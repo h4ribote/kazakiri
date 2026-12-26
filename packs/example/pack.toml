@@ -1,6 +1,6 @@
 #:schema ../../schemas/pack.json
 name = { ja = "Mod の見本", en = "Example mod" }
-description = { ja = "兵器の派生型、標準の定義の変更、小さなマップとミッションの書き方を示す", en = "Shows how to write a variant of a weapon, a change of a standard definition, a small map and a mission" }
+description = { ja = "兵器の派生型、独自の大砲と弾を積んだ小型艇、標準の定義の変更、小さなマップとミッションの書き方を示す", en = "Shows how to write a variant of a weapon, a small boat with a cannon and a shell of its own, a change of a standard definition, a small map and a mission" }
 version = "1.0.0"
 author = "Project Kazakiri"
 requires = ["std"]

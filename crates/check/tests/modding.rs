@@ -3,6 +3,7 @@
 //! Every TOML block says what it is behind the language: `file=<path in packs>` for a whole file, or `in=<kind of unit, or map>` for a part of a definition.
 //! A comment `<!-- fields: Type -->` or `<!-- variants: Type -->` stands before the table that describes a type; `Type.tag` is one form of a type.
 
+use kazakiri_data::model::{COMPONENT_INPUTS, INPUTS};
 use kazakiri_data::pack::PackInfo;
 use kazakiri_data::unit::logic::SignalType;
 use kazakiri_data::unit::{Component, Motion};
@@ -177,6 +178,38 @@ fn table(document: &str, mark: &str) -> Option<Vec<Vec<String>>> {
     let (_, rest) = document.split_once(&format!("<!-- {mark} -->\n"))?;
     let rows = rest.lines().take_while(|l| l.starts_with('|')).skip(2);
     Some(rows.map(|l| l.trim_matches('|').split(" | ").map(|c| c.trim().to_string()).collect()).collect())
+}
+
+#[test]
+fn values_of_the_standard_pack_are_real() {
+    let library = Library::load(&root().join("packs")).unwrap();
+    let rows = |mark: &str| table(&document(), mark).unwrap_or_else(|| panic!("there is no table \"{mark}\""));
+    let unit = |row: &[String]| library.units[&row[0].trim_matches('`').into()].value.clone();
+    let numbers = |row: &[String]| row.iter().filter_map(|c| c.parse().ok()).collect::<Vec<f64>>();
+    let health = rows("examples of health and armor");
+    for row in &health {
+        let unit = unit(row);
+        assert_eq!(numbers(row), [unit.health, unit.armor.front, unit.armor.side], "{row:?}");
+    }
+    let weapons = rows("examples of damage and penetration");
+    for row in &weapons {
+        let real = match &unit(row).components[row[1].trim_matches('`')] {
+            Component::Gun(g) => [g.damage, g.penetration],
+            Component::Warhead(w) => [w.damage, w.penetration],
+            _ => panic!("{row:?} is not a weapon"),
+        };
+        assert_eq!(numbers(row), real, "{row:?}");
+    }
+    assert!(health.len() > 5 && weapons.len() > 5);
+}
+
+#[test]
+fn inputs_of_models_are_those_of_the_program() {
+    let document = document();
+    let (_, rest) = document.split_once("使える入力:\n").unwrap();
+    let described: BTreeSet<&str> = rest.lines().skip(3).take_while(|l| l.starts_with('|')).flat_map(|l| l.split('|').nth(1).unwrap().split(", ")).map(|w| w.trim().trim_matches('`')).collect();
+    let components: Vec<String> = COMPONENT_INPUTS.iter().map(|part| format!("<部品>.{part}")).collect();
+    assert_eq!(described, INPUTS.into_iter().chain(components.iter().map(String::as_str)).collect());
 }
 
 /// Words of a table cell.

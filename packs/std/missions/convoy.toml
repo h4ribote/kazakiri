@@ -6,11 +6,11 @@ player = "warden"
 [briefing]
 ja = """
 補給物資を積んだ貨物船 2 隻が北の港へ向かっている。赤軍のミサイル艇が島影から狙っている。駆逐艦ウォーデンを指揮し、少なくとも 1 隻を港まで送り届けよ。
-対空ミサイルと近接防御は自動で働く。飛んでくる対艦ミサイルには C のチャフも使うこと。N でミサイル艇ケストレルと戦闘機バイパーに乗り換えられる。
+対空ミサイルと近接防御は自動で働く。飛んでくる対艦ミサイルには C のチャフも使うこと。艦の真後ろには対空ミサイルが届かないので、敵には横か前を向けておく。N でミサイル艇ケストレルと戦闘機バイパーに乗り換えられる。
 """
 en = """
 Two freighters with supplies are on their way to the northern harbor, and red missile boats wait for them behind the islands. Command the destroyer Warden and bring at least one of them home.
-Surface-to-air missiles and close-in guns work by themselves. Release chaff with C against anti-ship missiles as well. N changes to the missile boat Kestrel and to the fighter Viper.
+Surface-to-air missiles and close-in guns work by themselves. Release chaff with C against anti-ship missiles as well. The launcher cannot reach straight astern, so show the enemy your side or your bow. N changes to the missile boat Kestrel and to the fighter Viper.
 """
 
 [sides.blue]

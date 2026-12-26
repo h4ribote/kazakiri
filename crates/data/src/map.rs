@@ -38,6 +38,22 @@ pub struct Map {
     pub environment: Environment,
 }
 
+impl Map {
+    /// Position of an object in the coordinates of the map. An unknown airfield is passed over.
+    pub fn place(&self, object: &Object) -> Point {
+        let Some(field) = object.airfield.as_ref().and_then(|f| self.airfields.get(f)) else { return object.at };
+        let (sin, cos) = field.heading.sin_cos();
+        let (right, along) = (object.at.east, object.at.north);
+        Point { east: field.at.east + right * cos + along * sin, north: field.at.north - right * sin + along * cos }
+    }
+
+    /// Direction of an object, clockwise from north.
+    pub fn heading(&self, object: &Object) -> f64 {
+        let field = object.airfield.as_ref().and_then(|f| self.airfields.get(f));
+        field.map_or(0.0, |f| *f.heading) + *object.heading
+    }
+}
+
 fn depth() -> Length {
     Length(45.0)
 }

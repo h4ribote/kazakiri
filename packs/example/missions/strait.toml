@@ -1,6 +1,6 @@
 #:schema ../../../schemas/mission.json
 name = { ja = "見本: 海峡の封鎖を破る", en = "Example: break the blockade" }
-briefing = { ja = "海峡の北に敵の駆逐艦がいる。射程延長型の対艦ミサイルで撃沈し、西島飛行場へ戻る。", en = "A hostile destroyer lies north of the strait. Sink it with extended range missiles and return to the airfield on the western island." }
+briefing = { ja = "海峡の北に敵の駆逐艦がいる。射程延長型の対艦ミサイルで撃沈し、西島飛行場へ戻る。海峡では、57 mm 砲を積んだ哨戒艇ヘロンが敵の補給船を待つ。", en = "A hostile destroyer lies north of the strait. Sink it with extended range missiles and return to the airfield on the western island. In the strait, the patrol boat Heron waits for a hostile supply ship with its 57 mm cannon." }
 order = 100
 map = "example:strait"
 player = "viper"
@@ -34,6 +34,30 @@ name = { ja = "封鎖艦", en = "Blockade ship" }
 start = { at = "blockade", heading = "90deg", speed = "12kt" }
 orders = { route = "patrol" }
 
+# The player can take over this boat, whose cannon and shell belong to this pack.
+[units.heron]
+unit = "example:patrol_boat"
+side = "blue"
+name = { ja = "ヘロン", en = "Heron" }
+start = { at = [0, "-3km"], heading = "10deg", speed = "15kt" }
+orders = { route = "guard", attack = ["supply"] }
+playable = true
+
+[units.supply]
+unit = "std:target_hulk"
+side = "red"
+name = { ja = "補給船", en = "Supply ship" }
+start = { at = ["3km", "13km"], heading = "190deg", speed = "8kt" }
+orders = { route = "delivery" }
+
+[routes.guard]
+points = ["strait"]
+speed = "20kt"
+
+[routes.delivery]
+points = ["strait", [0, "-20km"]]
+speed = "8kt"
+
 [routes.sortie]
 points = ["strait", "blockade", "strait"]
 speed = "240m/s"
@@ -56,6 +80,10 @@ mark = { at = "blockade" }
 text = { ja = "西島飛行場に着陸する", en = "Land at the airfield on the western island" }
 hidden = true
 
+[objectives.supply]
+text = { ja = "哨戒艇で補給船を沈める", en = "Sink the supply ship with the patrol boat" }
+required = false
+
 [triggers.takeoff]
 when = { airborne = "viper" }
 delay = "3s"
@@ -73,7 +101,16 @@ do = [{ complete = "sink" }, { reveal = "land" }]
 when = { all = [{ complete = "sink" }, { landed = { unit = "viper", airfield = "west" } }] }
 do = [{ complete = "land" }]
 
-# The mission is lost when all missiles have been used in vain. The loss of the player ends it without a trigger.
+[triggers.supply_sunk]
+when = { destroyed = ["supply"] }
+do = [{ complete = "supply" }]
+
+# The boat would keep the mission running after the loss of the aircraft, without which it cannot succeed any more.
+[triggers.lost]
+when = { destroyed = ["viper"] }
+do = [{ fail = "land" }]
+
+# The mission is lost when all missiles have been used in vain.
 [triggers.missed]
 when = { all = [{ spent = { unit = "viper", launcher = "gannet" } }, { not = { destroyed = ["blockade"] } }] }
 delay = "5s"

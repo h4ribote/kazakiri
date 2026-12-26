@@ -619,12 +619,12 @@ fn a_carried_launcher_turns_with_its_base() {
 #[test]
 fn a_base_must_have_a_turret_of_its_own() {
     // A name that does not exist, the dish itself, and a launcher that is carried as well.
-    for base in ["mast", "dish", "lance"] {
+    for (base, reason) in [("mast", "the unit has no component \"mast\""), ("dish", "is carried by"), ("lance", "the component \"lance\" is carried by \"gun\"")] {
         let mut library = arsenal(BOAT);
         add_model(&mut library, "test:tower", TOWER_MODEL);
         add_unit(&mut library, "test:tower", &TOWER.replace("\"80deg\"], base = \"gun\"", &format!("\"80deg\"], base = \"{base}\"")));
         let error = format!("{:#}", kazakiri_sim::Kinds::new(&library).err().expect("an error"));
-        assert!(error.contains("components.missiles") && error.contains(&format!("base: \"{base}\"")) && error.contains("possible are gun"), "{error}");
+        assert!(error.contains("components.missiles.director_turret.base: ") && error.contains(reason) && error.contains("possible are gun"), "{error}");
     }
 }
 

@@ -5,6 +5,11 @@ use crate::{IndexMap, Vec3};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
+/// Inputs that the motions of units provide.
+pub const INPUTS: [&str; 13] = ["elevator", "aileron", "rudder", "flaps", "gear", "airbrake", "power", "reheat", "speed", "helm", "steer", "travel_l", "travel_r"];
+/// Inputs that every component provides, written behind its name and a dot.
+pub const COMPONENT_INPUTS: [&str; 3] = ["azimuth", "elevation", "scan"];
+
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Model {

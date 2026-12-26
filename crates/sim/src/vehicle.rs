@@ -340,8 +340,13 @@ pub(crate) fn standing(terrain: &Terrain, kind: &Kind, x: f64, z: f64, heading: 
 
 /// Angle of the ground at a place, over the length of a vehicle.
 pub fn steepness(terrain: &Terrain, spec: &Vehicle, x: f64, z: f64) -> f64 {
-    let half = *spec.length / 2.0;
-    let rise = |dx: f64, dz: f64| (terrain.ground(x + dx, z + dz) - terrain.ground(x - dx, z - dz)) / *spec.length;
+    slope(terrain, *spec.length, x, z)
+}
+
+/// Angle of the ground at a place, over a length.
+pub fn slope(terrain: &Terrain, length: f64, x: f64, z: f64) -> f64 {
+    let half = length / 2.0;
+    let rise = |dx: f64, dz: f64| (terrain.ground(x + dx, z + dz) - terrain.ground(x - dx, z - dz)) / length;
     rise(half, 0.0).hypot(rise(0.0, half)).atan()
 }
 

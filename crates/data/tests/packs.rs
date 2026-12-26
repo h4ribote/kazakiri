@@ -40,6 +40,43 @@ signature = { front = "9m2", side = "9m2", rear = "9m2" }
 motion = { type = "fixed" }
 "#;
 
+const POST: &str = r#"
+extends = "a:house"
+name = "Post"
+components.seeker = { type = "radar", band = "x", range = "9km" }
+"#;
+
+const BOAT: &str = r#"
+name = "Boat"
+class = "ship"
+signature = { front = "9m2", side = "9m2", rear = "9m2" }
+motion = { type = "ship", length = "60m", beam = "9m", draft = "3m", center = [0, 1, 30], max_speed = "40kt", response = "20s", turning_radius = "200m" }
+[components.cannon]
+type = "launcher"
+unit = "b:shell"
+count = 9
+speed = "800m/s"
+against = ["ship"]
+turret = { pivot = [0, 5, 10] }
+[components.gun]
+type = "gun"
+range = "1km"
+rate = 9
+rounds = 90
+damage = 9
+spread = "1deg"
+[components.one]
+type = "fire_control"
+weapons = ["cannon"]
+engages = ["ship"]
+reaction = "1s"
+[components.two]
+type = "fire_control"
+weapons = ["gun"]
+engages = ["missile"]
+reaction = "1s"
+"#;
+
 const PLANE: &str = r#"
 name = "Plane"
 class = "aircraft"
@@ -107,7 +144,7 @@ unit = "a:plane"
 side = "blue"
 start = { at = [0, 0], altitude = "1km", speed = "200m/s" }
 [units.late]
-unit = "a:missile"
+unit = "a:post"
 side = "red"
 start = { at = [0, "5km"] }
 waits = true
@@ -140,6 +177,7 @@ impl Packs {
         let packs = Packs::new(&["b"]);
         packs.write("a/units/missile.toml", MISSILE);
         packs.write("a/units/house.toml", HOUSE);
+        packs.write("a/units/post.toml", POST);
         packs.write("a/units/plane.toml", PLANE);
         packs.write("a/maps/map.toml", MAP);
         packs.write("a/missions/mission.toml", MISSION);
@@ -372,7 +410,7 @@ fn unknown_keys_get_a_suggestion() {
 fn mistakes_inside_of_components_and_blocks_have_their_place() {
     assert_eq!(mistake_in_heir("[components.seeker]\nrange = \"9\""), "b/units/own.toml:3: components.seeker.range: expected a number with one of the units m, km, ft, nm, in quotes, found the text \"9\"");
     assert_eq!(mistake_in_heir("[logic]\nsteer = { law = { pro_naw = 3 } }"), "b/units/own.toml:3: logic.steer.law.pro_naw: unknown name \"pro_naw\"; did you mean \"pro_nav\"?");
-    assert_parts(&mistake_in_heir("[logic]\nsteer.law = { pro_nav = 3, pursuit = 3 }"), &["logic.steer.law: only one entry is allowed, found \"pro_nav\" and \"pursuit\""]);
+    assert_parts(&mistake_in_heir("[logic]\nsteer.law = { pro_nav = 3, pursuit = 3 }"), &["logic.steer.law.pro_nav: only one entry is allowed, found \"pro_nav\" and \"pursuit\""]);
     assert_parts(&mistake_in_heir("[logic]\n\"seeker.on\" = { above = true }"), &["own.toml:3: logic.\"seeker.on\".above: expected a number or", "found true"]);
     assert_parts(&mistake_in_heir("[components.nose]\ntype = \"rader\""), &["own.toml:3: components.nose.type: unknown name \"rader\"; did you mean \"radar\"?"]);
     assert_parts(&mistake_in_heir("[components.nose]\ntpye = \"radar\""), &["own.toml:3: components.nose.tpye: unknown name \"tpye\"; did you mean \"type\"?"]);
@@ -565,7 +603,7 @@ fn parents_and_targets_must_exist() {
     packs.write("b/units/own.toml", "extends = \"a:misile\"");
     assert_eq!(packs.mistake(), "b/units/own.toml:1: extends: there is no unit \"a:misile\"; did you mean \"a:missile\"?");
     packs.write("b/units/own.toml", "patch = \"a:tower\"");
-    assert_eq!(packs.mistake(), "b/units/own.toml:1: patch: there is no unit \"a:tower\"; known: a:house, a:missile, a:plane");
+    assert_eq!(packs.mistake(), "b/units/own.toml:1: patch: there is no unit \"a:tower\"; known: a:house, a:missile, a:plane, a:post");
     packs.write("b/units/own.toml", "extends = \"missile\"");
     assert_eq!(packs.mistake(), "b/units/own.toml:1: extends: expected the name of a definition as \"pack:name\", found the text \"missile\"");
     packs.write("b/units/own.toml", "patch = \"a:missile\"\nabstract = true");
@@ -698,7 +736,8 @@ fn other_encodings_are_noticed() {
 fn missions_have_to_work() {
     let plane = "units.wing = { unit = \"a:plane\", side = \"blue\"";
     let cases = [
-        ("units.hero.unit = \"a:missile\"", "player: the player needs an aircraft, a ship or a vehicle, but \"hero\" is none"),
+        ("units.late.unit = \"a:missile\"", "units.late.unit: \"a:missile\" is a missile, which exists only after a launcher has released it"),
+        ("units.hero.unit = \"a:post\"", "player: the player needs an aircraft, a ship or a vehicle, but \"hero\" is none"),
         ("units.foe = { unit = \"a:plane\", side = \"red\", start = { at = [0, 0], speed = \"90m/s\" }, playable = true }", "units.foe.playable: the player can only take over units of the side \"blue\""),
         ("units.late.playable = true", "units.late.playable: the player can only take over aircraft, ships and vehicles, but \"late\" is none"),
         ("sides.red.enemies = [\"blue\", \"red\"]", "sides.red.enemies[1]: the side \"red\" cannot be its own enemy"),
@@ -710,7 +749,8 @@ fn missions_have_to_work() {
         (&format!("triggers.x = {{ when = \"start\", do = [{{ order = {{ unit = \"wing\", orders = {{ attack = [\"hero\"] }} }} }}] }}\n{plane}, start = {{ runway = \"home\" }} }}"), "triggers.x.do[0].order.orders.attack[0]: the unit \"hero\" is on the same side \"blue\""),
         ("triggers.begin.do = [{ complete = \"win\" }]", "units.late.waits: no trigger spawns this unit, so that it never appears; a trigger does it with { spawn = [\"late\"] }"),
         ("triggers.begin.do = [{ spawn = [\"late\"] }, { fail = \"win\" }, { end = { success = false } }]", "objectives.win: no trigger completes this objective, so that the mission cannot succeed; a trigger does it with { complete = \"win\" }, or \"required = false\" makes it optional"),
-        (&format!("units.hero.start = {{ runway = \"home\" }}\n{plane}, start = {{ runway = \"home\" }} }}"), "units.wing.start.runway: the unit \"hero\" already starts on the runway of \"home\", where only one fits; start this one in the air or on another airfield"),    ];
+        (&format!("units.hero.start = {{ runway = \"home\" }}\n{plane}, start = {{ runway = \"home\" }} }}"), "units.wing.start.runway: the unit \"hero\" already starts on the runway of \"home\", where only one fits; start this one in the air or on another airfield"),
+    ];
     for (change, expected) in cases {
         let mistake = mistake_in_mission(change);
         assert!(mistake.contains(&format!(": {expected}")), "{change}: {mistake}");
@@ -726,6 +766,118 @@ fn missions_have_to_work() {
         packs.write("b/missions/own.toml", &format!("extends = \"a:mission\"\n{change}"));
         assert_eq!(packs.mistakes(), Vec::<String>::new(), "{change}");
     }
+}
+
+/// Mistakes of the pack "b" with a boat, its shell and further files.
+fn mistakes_with_boat(files: &[(&str, &str)]) -> Vec<String> {
+    let packs = Packs::full();
+    packs.write("b/units/boat.toml", BOAT);
+    packs.write("b/units/shell.toml", "extends = \"a:missile\"\nmotion.stages = []");
+    files.iter().for_each(|(path, text)| packs.write(path, text));
+    packs.mistakes()
+}
+
+#[test]
+fn entries_of_units_fit_together() {
+    assert_eq!(mistakes_with_boat(&[]), Vec::<String>::new());
+    let cases = [
+        ("class = \"vehicle\"", "class: the class \"vehicle\" contradicts the motion \"ship\", to which the class \"ship\" belongs"),
+        ("motion.beam = \"61m\"", "motion.beam: the beam of 61.0m is larger than the length of 60.0m"),
+        // Of two entries that contradict each other, the changed one is blamed.
+        ("motion.length = \"8m\"\nmotion.center = [0, 1, 4]\ncomponents.cannon.turret.pivot = [0, 5, 4]", "motion.length: the beam of 9.0m is larger than the length of 8.0m"),
+        ("motion.center = [0, 1, 300]", "motion.center: the center [0, 1, 300] lies outside of the body; expected the first value between -5.4 and 5.4, the second between -3.0 and 9.0, the third between -36.0 and 36.0"),
+        ("components.cannon.turret.pivot = [0, 5, 900]", "components.cannon.turret.pivot: the pivot lies 840m outside of the body, which reaches from [-4.5, -3.0, 0.0] to [4.5, 9.0, 60.0] in the model"),
+        ("components.two.weapons = [\"gun\", \"cannon\"]\ncomponents.two.engages = [\"ship\"]", "components.two.weapons[1]: the weapon \"cannon\" belongs to both \"one\" and \"two\"; only one fire control can use it"),
+        ("components.one.engages = [\"aircraft\", \"missile\"]", "components.one.engages: \"one\" never uses \"cannon\", because it engages \"aircraft\", \"missile\", but the launcher is \"against\" \"ship\""),
+        ("components.cannon.against = [\"vehicle\"]", "components.cannon.against: \"one\" never uses \"cannon\", because it engages \"ship\", but the launcher is \"against\" \"vehicle\""),
+    ];
+    for (change, expected) in cases {
+        let found = mistakes_with_boat(&[("b/units/own.toml", &format!("extends = \"b:boat\"\n{change}"))]);
+        assert!(found.len() == 1 && found[0].starts_with("b/units/own.toml:2: ") && found[0].ends_with(&format!(": {expected}")), "{change}: {found:#?}");
+    }
+    let shell = mistakes_with_boat(&[("b/units/dud.toml", "extends = \"b:shell\"\ncomponents.warhead.remove = true"), ("b/units/own.toml", "extends = \"b:boat\"\ncomponents.cannon.unit = \"b:dud\"")]);
+    assert_eq!(shell, ["b/units/own.toml:2: components.cannon.unit: the shell \"b:dud\" has no warhead and does no harm; it needs a component with type = \"warhead\""]);
+    let fine = [
+        "components.one.engages = []",
+        "components.cannon.against = []",
+        // Without a speed, the launcher is no cannon.
+        "components.cannon = { speed = \"0m/s\", unit = \"a:post\" }",
+        "components.cannon.turret.pivot = [0, 25, 10]",
+    ];
+    for change in fine {
+        assert_eq!(mistakes_with_boat(&[("b/units/own.toml", &format!("extends = \"b:boat\"\n{change}"))]), Vec::<String>::new(), "{change}");
+    }
+}
+
+#[test]
+fn vehicles_stand_on_their_contacts() {
+    let car = "name = \"Car\"\nclass = \"vehicle\"\nsignature = { front = \"9m2\", side = \"9m2\", rear = \"9m2\" }\n[motion]\ntype = \"vehicle\"\nlength = \"5m\"\nwidth = \"2.4m\"\nheight = \"2m\"\ncenter = [0, 1, 2.5]\nmax_speed = \"20m/s\"\nreverse_speed = \"5m/s\"\nresponse = \"12s\"\nsteering = { radius = \"7m\" }\nclimb = \"25deg\"\n";
+    let check = |contacts: &str| {
+        let packs = Packs::full();
+        packs.write("b/units/own.toml", &format!("{car}contacts = {contacts}"));
+        packs.mistakes()
+    };
+    assert_eq!(check("[[-1, 0.1, 0], [1, -0.1, 0], [0, 0, 5]]"), Vec::<String>::new());
+    assert_eq!(check("[[-1, 0, 0], [1, 0.4, 0], [0, 0, 5]]"), ["b/units/own.toml:15: motion.contacts[1]: the contact lies at the height 0.4m of the model, whose ground is at 0; the second value must be within 0.1m of it"]);
+    assert_eq!(check("[[-1, 0, 0], [1, 0, 0], [0, 0, 6]]"), ["b/units/own.toml:15: motion.contacts[2]: the contact lies outside of the body; expected the first value between -1.4 and 1.4, the third between -0.5 and 5.5"]);
+}
+
+#[test]
+fn patches_are_blamed_for_contradictions() {
+    let found = mistakes_with_boat(&[("a/units/tug.toml", &BOAT.replace("b:shell", "a:missile")), ("b/units/changes.toml", "patch = \"a:tug\"\ncomponents.cannon.against = [\"vehicle\"]")]);
+    assert!(found.len() == 1 && found[0].starts_with("b/units/changes.toml:2: components.cannon.against: "), "{found:#?}");
+}
+
+#[test]
+fn units_start_with_a_possible_speed() {
+    let boat = |speed: &str| mistakes_with_boat(&[("b/missions/own.toml", &format!("extends = \"a:mission\"\nunits.x = {{ unit = \"b:boat\", side = \"blue\", start = {{ at = [0, 0], speed = \"{speed}\" }} }}"))]);
+    assert_eq!(boat("40kt"), Vec::<String>::new());
+    assert_eq!(boat("90kt"), ["b/missions/own.toml:2: units.x.start.speed: the ship starts with 90kt, faster than its highest speed of 40kt"]);
+}
+
+#[test]
+fn objects_are_buildings_on_the_map() {
+    let packs = Packs::full();
+    packs.write("b/maps/own.toml", "extends = \"a:map\"\nobjects.far = { unit = \"a:house\", at = [0, \"-6km\"] }\nobjects.jet = { unit = \"a:plane\", at = [0, 0] }\nobjects.shed = { unit = \"a:house\", airfield = \"home\", at = [4900, 0] }\nobjects.tower = { unit = \"a:house\", airfield = \"home\", at = [0, 5100] }");
+    let found = packs.mistakes();
+    assert_eq!(found.len(), 3, "{found:#?}");
+    assert_eq!(found[0], "b/maps/own.toml:2: objects.far.at: the object lies outside of the map at [0, -6000]; both values must be between -5000 and 5000");
+    assert_parts(&found[1], &["own.toml:3: objects.jet.unit: \"a:plane\" is not a building; objects of a map have the motion \"fixed\""]);
+    assert_parts(&found[2], &["own.toml:5: objects.tower.at: ", "at [0, 5100]"]);
+}
+
+#[test]
+fn inputs_of_models_exist() {
+    let packs = Packs::full();
+    let check = |input: &str| {
+        let motion = format!("parts = [\"lid\"], input = \"{input}\"");
+        packs.write("b/models/own.toml", &format!("extends = \"a:box\"\nanimations.a = {{ {motion}, to = [\"0deg\", \"1deg\"] }}\ncycles.c = {{ {motion}, length = \"1m\" }}\nflames.f = {{ mount = \"nose\", input = \"{input}\", length = \"1m\", radius = \"1m\" }}"));
+        packs.mistakes()
+    };
+    // Which components a unit has is not known to its model.
+    for input in ["helm", "travel_l", "gun.azimuth", "anything.scan"] {
+        assert_eq!(check(input), Vec::<String>::new(), "{input}");
+    }
+    let found = check("helmm");
+    let expected = |line: usize, entry: &str| format!("b/models/own.toml:{line}: {entry}.input: there is no input \"helmm\"; did you mean \"helm\"?");
+    assert_eq!(found, [expected(2, "animations.a"), expected(3, "cycles.c"), expected(4, "flames.f")]);
+    assert_parts(&check("foo")[0], &["there is no input \"foo\"; known: elevator, ", "travel_r, <component>.azimuth, "]);
+    assert_parts(&check("gun.azimut")[0], &["components have no input \"azimut\"; did you mean \"azimuth\"?"]);
+}
+
+#[test]
+fn unknown_names_are_reported_beside_unknown_places() {
+    let packs = Packs::full();
+    packs.write("a/maps/map.toml", &format!("{MAP}[places]\nchannel = [\"2km\", 300]\n"));
+    packs.write("b/missions/own.toml", "extends = \"a:mission\"\nplayer = \"nobody\"\nunits.hero.start.at = \"chanel\"\nunits.hero.orders.route = \"petrol\"\nzones.goal.at = \"chanel\"");
+    let found = packs.mistakes();
+    let places: Vec<&str> = found.iter().map(|m| m.split(": ").nth(1).unwrap()).collect();
+    assert_eq!(places, ["player", "units.hero.start.at", "units.hero.orders.route", "zones.goal.at"], "{found:#?}");
+}
+
+#[test]
+fn a_second_form_is_blamed_on_the_file_that_adds_it() {
+    assert_parts(&mistake_in_heir("\nlogic.steer.law = { pursuit = 3, pro_nav = 3 }"), &["b/units/own.toml:3: logic.steer.law.", ": only one entry is allowed, found "]);
 }
 
 #[test]
@@ -775,7 +927,7 @@ fn models_and_maps_refer_to_existing_things() {
     assert_parts(&packs.mistake(), &["flames.main.mount: the model has no mount \"tail\"; known: nose"]);
     let packs = Packs::full();
     packs.write("b/maps/own.toml", "extends = \"a:map\"\nobjects.one = { unit = \"a:hose\", at = [0, 0] }\nobjects.two = { unit = \"a:house\", at = [0, 0], airfield = \"hom\" }");
-    assert_eq!(packs.mistakes(), ["b/maps/own.toml:2: objects.one.unit: there is no unit \"a:hose\"; did you mean \"a:house\"?", "b/maps/own.toml:3: objects.two.airfield: the map has no airfield \"hom\"; did you mean \"home\"?"]);
+    assert_eq!(packs.mistakes(), ["b/maps/own.toml:2: objects.one.unit: there is no unit \"a:hose\"; did you mean \"a:house\" or \"a:post\"?", "b/maps/own.toml:3: objects.two.airfield: the map has no airfield \"hom\"; did you mean \"home\"?"]);
     let packs = Packs::full();
     packs.write("b/maps/own.toml", "extends = \"a:map\"\nlayers.scan = { type = \"heightmap\", file = \"scan.png\", at = [0, 0], size = [\"1km\", \"1km\"], height = [\"0m\", \"1m\"] }");
     assert_parts(&packs.mistake(), &["layers.scan.file: the file \"scan.png\" does not exist"]);

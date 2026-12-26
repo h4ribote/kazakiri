@@ -6,21 +6,21 @@ use crate::pack::{Definition, Entry, Usability};
 use crate::problem::{Item, Problem, hint};
 use crate::unit::component::{Launcher, RadarRole};
 use crate::unit::{Class, Component, Motion, Unit};
-use crate::{Id, IndexMap, Library, Map, Model, glb, sense};
+use crate::{Id, IndexMap, Library, Map, Model, fit, glb, model, sense};
 use std::path::Path;
 
 /// Mistakes with the entries that contain them.
 type Found = Vec<(Item, String)>;
 
 impl Library {
-    /// Finds names that refer to nothing in all definitions, and missions that cannot work. Mistakes that need the simulation, such as unknown signals, are not among them.
+    /// Finds names that refer to nothing in all definitions, units whose entries contradict each other, and missions that cannot work. Mistakes that need the simulation, such as unknown signals, are not among them.
     ///
     /// Every definition with an inherited mistake reports it; `Problem::tidy` reduces them to one.
     pub fn check(&self) -> Vec<Problem> {
-        let units = self.check_all(&self.units, |entry, uses| self.unit(&entry.value, uses));
-        let models = self.check_all(&self.models, |entry, _| model(&entry.value, &entry.folder));
-        let maps = self.check_all(&self.maps, |entry, uses| self.map(&entry.value, &entry.folder, uses));
-        let missions = self.check_all(&self.missions, |entry, uses| [self.mission(&entry.value, uses), sense::check(self, &entry.value), self.unseen_targets(&entry.value)].concat());
+        let units = self.check_all(&self.units, |id, entry, uses| [self.unit(&entry.value, uses), fit::check(self, id, &entry.value)].concat());
+        let models = self.check_all(&self.models, |_, entry, _| model(&entry.value, &entry.folder));
+        let maps = self.check_all(&self.maps, |_, entry, uses| self.map(&entry.value, &entry.folder, uses));
+        let missions = self.check_all(&self.missions, |_, entry, uses| [self.mission(&entry.value, uses), sense::check(self, &entry.value), self.unseen_targets(&entry.value)].concat());
         [units, models, maps, missions].concat()
     }
 
@@ -32,11 +32,11 @@ impl Library {
         found.into_iter().map(|(item, message)| format!("{item}: {message}")).collect()
     }
 
-    fn check_all<'a, T: Definition>(&'a self, all: &'a std::collections::BTreeMap<Id, Entry<T>>, check: impl Fn(&'a Entry<T>, &mut Uses<'a>) -> Found) -> Vec<Problem> {
+    fn check_all<'a, T: Definition>(&'a self, all: &'a std::collections::BTreeMap<Id, Entry<T>>, check: impl Fn(&'a Id, &'a Entry<T>, &mut Uses<'a>) -> Found) -> Vec<Problem> {
         let mut problems = vec![];
         for (id, entry) in all {
             let mut uses = vec![];
-            let mut found = check(entry, &mut uses);
+            let mut found = check(id, entry, &mut uses);
             for (item, kind, target) in uses {
                 // Patches may use what their own pack requires, even if the pack of the definition does not.
                 let user = self.sources.author(T::KIND, id, &item).unwrap_or(id.pack());
@@ -129,8 +129,7 @@ impl Library {
                 // Radars never show the own side, which is a mistake of another kind.
                 let Some((_, target)) = kind(target).filter(|(s, _)| *s != side) else { continue };
                 if !helpers.iter().any(|u| detects(u, target.class)) {
-                    let class = format!("{:?}", target.class).to_lowercase();
-                    found.push((item.key("attack").index(i), format!("no radar or optic of \"{name}\", or of a unit of its side on the same net, detects the class \"{class}\", so that the order has no effect")));
+                    found.push((item.key("attack").index(i), format!("no radar or optic of \"{name}\", or of a unit of its side on the same net, detects the class \"{}\", so that the order has no effect", target.class)));
                 }
             }
         }
@@ -150,6 +149,13 @@ impl Library {
             uses.push((at.key("unit"), Unit::KIND, &object.unit));
             let field = object.airfield.as_ref().and_then(|f| missing("the map has no airfield", f, &map.airfields));
             found.extend(field.map(|message| (at.key("airfield"), message)));
+            if self.units.get(&object.unit).is_some_and(|u| !matches!(u.value.motion, Motion::Fixed(_))) {
+                found.push((at.key("unit"), format!("\"{}\" is not a building; objects of a map have the motion \"fixed\", and everything else belongs to the units of a mission", object.unit)));
+            }
+            let (place, half) = (map.place(object), *map.size / 2.0);
+            if place.east.abs().max(place.north.abs()) > half {
+                found.push((at.key("at"), format!("the object lies outside of the map at [{:.0}, {:.0}]; both values must be between -{half} and {half}", place.east, place.north)));
+            }
         }
         found
     }
@@ -248,12 +254,26 @@ fn radar(unit: &Unit, name: &str) -> Option<String> {
     component(unit, "radar", name, |c| matches!(c, Component::Radar(_)).then_some(())).err()
 }
 
+/// Mistake in the name of an input that no unit provides. Components are not known to the model, because many units may use it.
+fn input_mistake(input: &str) -> Option<String> {
+    match input.split_once('.') {
+        Some((_, part)) => (!model::COMPONENT_INPUTS.contains(&part)).then(|| format!("components have no input \"{part}\"; {}", hint(part, model::COMPONENT_INPUTS))),
+        None => (!model::INPUTS.contains(&input)).then(|| format!("there is no input \"{input}\"; {}", hint(input, model::INPUTS.into_iter().chain(["<component>.azimuth", "<component>.elevation", "<component>.scan"])))),
+    }
+}
+
 fn model(model: &Model, folder: &Path) -> Found {
     let mut found = vec![];
     let top = Item::default();
     for (name, flame) in &model.flames {
         let mount = missing("the model has no mount", &flame.mount, &model.mounts);
         found.extend(mount.map(|message| (top.key("flames").key(name).key("mount"), message)));
+    }
+    let animations = model.animations.iter().map(|(name, a)| ("animations", name, &a.input));
+    let cycles = model.cycles.iter().map(|(name, c)| ("cycles", name, &c.input));
+    let flames = model.flames.iter().map(|(name, f)| ("flames", name, &f.input));
+    for (table, name, input) in animations.chain(cycles).chain(flames) {
+        found.extend(input_mistake(input).map(|message| (top.key(table).key(name).key("input"), message)));
     }
     for (name, _) in model.mounts.iter().filter(|(_, m)| m.direction.length() < 1e-6) {
         found.push((top.key("mounts").key(name).key("direction"), "a direction needs a length above 0".into()));
