@@ -109,11 +109,13 @@ impl Web {
         if from.distance_squared(to) < NEAR * NEAR {
             return;
         }
-        let (mut here, goal) = (self.insert(from, line), self.insert(to, line));
-        // No line meets more triangles than there are.
-        for _ in 0..self.facets.len() {
-            let Some(next) = (here != goal).then(|| self.step(here, goal, line)).flatten() else { break };
-            here = next;
+        let (mut here, mut goal) = (self.insert(from, line), self.insert(to, line));
+        // Among very flat triangles no step may lead closer to the goal. The rest of the line is then made from its other end.
+        for _ in 0..2 {
+            while let Some(next) = (here != goal).then(|| self.step(here, goal, line)).flatten() {
+                here = next;
+            }
+            (here, goal) = (goal, here);
         }
     }
 
@@ -337,7 +339,7 @@ impl Web {
         found
     }
 
-    /// Goes from a point toward another one along an edge or through one triangle, whose opposite edge it divides, and returns where it arrives.
+    /// Goes from a point toward another one along an edge or through one triangle, whose opposite edge it divides, and returns where it arrives, which is always closer to the goal.
     fn step(&mut self, from: u32, to: u32, line: &Line) -> Option<u32> {
         let (start, goal) = (self.at(from), self.at(to));
         let (whole, ahead) = (start.distance(goal), (goal - start).normalize_or_zero());
@@ -350,7 +352,7 @@ impl Web {
             }
             let away = self.at(point) - start;
             let way = away.dot(ahead);
-            if way > 0.0 && way < whole && away.perp_dot(ahead).abs() < NEAR && passed.is_none_or(|(least, _)| way < least) {
+            if way > 0.0 && way < whole && self.at(point).distance(goal) < whole && away.perp_dot(ahead).abs() < NEAR && passed.is_none_or(|(least, _)| way < least) {
                 passed = Some((way, point));
             }
         }
@@ -361,10 +363,11 @@ impl Web {
             let [right, left] = ends(self, (f, i)).map(|p| self.at(p));
             // Distances from the line, positive to the left.
             let (a, b) = ((right - start).perp_dot(ahead), (left - start).perp_dot(ahead));
-            if a < 0.0 && b > 0.0 {
-                let share = a / (a - b);
+            let share = a / (a - b);
+            let meeting = right.lerp(left, share);
+            if a < 0.0 && b > 0.0 && meeting.distance(goal) < whole {
                 let edge = (i + 1) % 3;
-                return (self.across[f as usize][edge] != NONE).then(|| self.split_edge(f, edge, right.lerp(left, share), share, line));
+                return (self.across[f as usize][edge] != NONE).then(|| self.split_edge(f, edge, meeting, share, line));
             }
         }
         None
@@ -519,6 +522,30 @@ mod tests {
                 web.cut(&line);
             }
             check(&web);
+        }
+    }
+
+    #[test]
+    fn lines_between_the_same_places_never_run_in_circles() {
+        // Neighbouring fields have long edges that differ by anything from less than a millimetre to a few metres.
+        for seed in 0..400 {
+            let mut dice = Dice::new(seed);
+            let mut web = plain();
+            const SIZE: f64 = 100.0;
+            let shift = DVec2::new(3200.0, -19_400.0);
+            web.points.iter_mut().for_each(|p| *p = DVec3::new(p.x * SIZE + shift.x, p.y, p.z * SIZE + shift.y));
+            (web.low, web.high) = (shift, shift + 16.0 * SIZE);
+            let places: Vec<DVec2> = (0..4).map(|_| shift + DVec2::new(dice.between(400.0, 700.0) as f64, dice.between(400.0, 700.0) as f64)).collect();
+            for n in 0..40 {
+                let mut place = |k: usize| places[k % 4] + DVec2::from_angle(dice.between(0.0, 6.3) as f64) * 10f64.powf(dice.between(-4.0, 1.0) as f64);
+                let line = Line::on_ground(place(n), place(n + 1 + n / 20));
+                let before = web.points.len();
+                web.cut(&line);
+                let added: Vec<[u64; 2]> = web.points[before..].iter().map(|p| [p.x.to_bits(), p.z.to_bits()]).collect();
+                // Only the two halves of a line that is made from both ends may meet at the same place.
+                let repeated = added.len() - added.iter().collect::<HashSet<_>>().len();
+                assert!(repeated <= 1, "seed {seed}: line {n} adds {repeated} points where one is already");
+            }
         }
     }
 
