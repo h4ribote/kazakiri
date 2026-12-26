@@ -50,6 +50,11 @@ impl Square {
         SIDE * 2f64.powi(self.level)
     }
 
+    /// Distance from the camera up to which squares of a level are shown.
+    pub fn reach(level: i32) -> f64 {
+        Square { level: level + 1, x: 0, z: 0 }.side() * if level < 0 { NEAR } else { CLOSE }
+    }
+
     /// Northwestern corner as world X and Z.
     pub fn corner(self) -> DVec2 {
         DVec2::new(self.x as f64, self.z as f64) * self.side()
@@ -331,13 +336,15 @@ pub fn stream(mut commands: Commands, mut surfaces: ResMut<Surfaces>, mut meshes
 mod tests {
     use super::*;
     use crate::place::{Origin, PlacePlugin, Stage};
-    use crate::scenery::SceneryPlugin;
+    use crate::scenery::{SceneryPlugin, ground, paint};
     use crate::session::{Chosen, Content, Session, SessionPlugin};
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
+    use kazakiri_data::map::{Environment, Ground};
     use kazakiri_data::pack::Entry;
     use kazakiri_data::{Id, IndexMap};
     use kazakiri_sim::Kinds;
+    use kazakiri_terrain::Terrain;
 
     /// The game without a window, with a mission on the archipelago for tests and the same mission on a map without land.
     fn game() -> App {
@@ -637,6 +644,21 @@ mod tests {
                     assert!(all.iter().filter(|s| near(s) < 150.0).all(|s| s.level == Square::FINEST));
                 }
             }
+        }
+    }
+
+    #[test]
+    fn farmland_costs_little_more_than_wild_land() {
+        let look = Look { environment: Environment::default(), ground: Ground::default() };
+        let library = kazakiri_testing::library();
+        let wild = kazakiri_testing::entry("name = 'Wild'\nsize = '10km'\n[layers.land]\ntype = 'plateau'\nat = [0, 0]\nradius = '3km'\nheight = '40m'\nblend = '600m'");
+        let mut surfaces = [Terrain::new(&wild, &library).unwrap(), paint::tests::farmland()].map(|t| Surface::new(Extent::Map(t.half_size), ground::LEVELS, &look, Handle::default(), ground::Land::new(Arc::new(t), &look)));
+        for height in [2.0, 150.0, 3000.0] {
+            let [wild, farmed] = surfaces.each_mut().map(|s| {
+                let squares = s.choose(SimVec::new(100.0, 40.0 + height, 100.0));
+                squares.into_iter().map(|q| s.builder.mesh(q, &Felled::default()).count_vertices() / 3).sum::<usize>()
+            });
+            assert!(farmed * 2 < wild * 3, "{farmed} triangles instead of {wild} from {height} m");
         }
     }
 

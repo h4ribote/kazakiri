@@ -21,6 +21,9 @@ pub struct Surface {
     #[serde(default)]
     #[schemars(extend("least" = "0m"))]
     pub fade: Length,
+    /// Strips of different brightness, which give a field a direction. Only patches of ground with sharp edges show them.
+    #[serde(default)]
+    pub rows: Option<Rows>,
     /// Shape of a road with this surface. Only surfaces with this entry can be used for roads.
     #[serde(default)]
     pub road: Option<Profile>,
@@ -33,6 +36,23 @@ pub struct Surface {
 
 fn resistance() -> f64 {
     1.3
+}
+
+/// Traces of the machines that work a field. They run along its longest edge.
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Rows {
+    /// Width of a strip.
+    #[schemars(extend("least" = "2m", "most" = "50m"))]
+    pub width: Length,
+    /// Difference in brightness between the strips, as a share of the color.
+    #[serde(default = "contrast")]
+    #[schemars(range(min = 0.0, max = 0.5))]
+    pub contrast: f64,
+}
+
+fn contrast() -> f64 {
+    0.16
 }
 
 /// Cross section of a road.

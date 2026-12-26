@@ -141,6 +141,17 @@
             }
           ],
           "description": "Shape of a road with this surface. Only surfaces with this entry can be used for roads."
+        },
+        "rows": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Rows"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Strips of different brightness, which give a field a direction. Only patches of ground with sharp edges show them."
         }
       },
       "required": [
@@ -577,6 +588,69 @@
       ],
       "type": "object"
     },
+    "Rows": {
+      "additionalProperties": false,
+      "description": "Traces of the machines that work a field. They run along its longest edge.",
+      "properties": {
+        "contrast": {
+          "default": 0.16,
+          "description": "Difference in brightness between the strips, as a share of the color.",
+          "format": "double",
+          "maximum": 0.5,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "width": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Width of a strip. Must be between 2m and 50m."
+        }
+      },
+      "required": [
+        "width"
+      ],
+      "type": "object"
+    },
+    "RowsChanges": {
+      "additionalProperties": false,
+      "description": "Traces of the machines that work a field. They run along its longest edge.",
+      "properties": {
+        "contrast": {
+          "anyOf": [
+            {
+              "format": "double",
+              "maximum": 0.5,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": 0.16,
+          "description": "Difference in brightness between the strips, as a share of the color."
+        },
+        "width": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Width of a strip. Must be between 2m and 50m."
+        }
+      },
+      "type": "object"
+    },
     "Stripe": {
       "additionalProperties": false,
       "description": "Line that is painted along a road.",
@@ -886,6 +960,24 @@
         }
       ],
       "description": "Shape of a road with this surface. Only surfaces with this entry can be used for roads."
+    },
+    "rows": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RowsChanges"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Strips of different brightness, which give a field a direction. Only patches of ground with sharp edges show them."
     }
   },
   "title": "surface",

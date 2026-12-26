@@ -431,6 +431,7 @@ const HOSTS: &[(&str, &str, &str)] = &[
     ("Solid", "prop", "solids.a = { size = ['1m', '1m', '1m'], @ }"),
     ("Plant", "plant", "@"),
     ("Surface", "surface", "@"),
+    ("Rows", "surface", "rows = { width = '9m', @ }"),
     ("Profile", "surface", "road = { width = '9m', @ }"),
     ("Stripe", "surface", "road = { width = '9m', marks.a = { width = '1m', color = '#000000', @ } }"),
     ("Field", "surface", "plots = { size = ['99m', '99m'], fields.a = { surface = 'a:b', @ } }"),

@@ -115,10 +115,14 @@ impl Road {
         (away, a.at.y + (b.at.y - a.at.y) * share)
     }
 
-    /// Share from 0 to 1 with which the road decides about ground at a distance from its middle that it raises or lowers by a height. Its banks are wider where it cuts deeper.
+    /// Width of the bank between the shoulder and natural ground that lies higher or lower by a height. Banks are wider where the road cuts deeper.
+    pub fn bank(change: f64) -> f64 {
+        (roads::BANK[0] + 2.0 * change.abs()).min(roads::BANK[1])
+    }
+
+    /// Share from 0 to 1 with which the road decides about ground at a distance from its middle that it raises or lowers by a height.
     fn hold(&self, away: f64, change: f64) -> f64 {
-        let bank = (roads::BANK[0] + 2.0 * change.abs()).min(roads::BANK[1]);
-        smooth(1.0 - (away - self.half - self.shoulder) / bank)
+        smooth(1.0 - (away - self.half - self.shoulder) / Road::bank(change))
     }
 }
 

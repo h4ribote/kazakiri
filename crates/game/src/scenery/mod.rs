@@ -1,9 +1,11 @@
 //! Terrain, sea, sky, clouds and airfields of the map.
 
 mod airfield;
+mod cuts;
 mod facets;
 mod gaze;
 mod ground;
+mod paint;
 mod sea;
 mod sheet;
 mod sky;
@@ -18,7 +20,7 @@ use kazakiri_data::map::{Environment, Ground};
 use kazakiri_sim::glam::DVec3;
 use kazakiri_terrain::Felled;
 pub use tiles::Pending;
-use tiles::{Extent, Square, Surface, Surfaces, stream};
+use tiles::{Extent, Surface, Surfaces, stream};
 
 /// Trees of the running mission that lie on the ground. The picture follows when the set grows; a new mission begins with an empty one.
 #[derive(Resource, Default)]
@@ -67,7 +69,7 @@ fn surfaces(mut commands: Commands, session: Res<Session>, look: Res<Look>, mut 
     let water = materials.add(StandardMaterial { perceptual_roughness: 0.5, reflectance: 0.28, ..default() });
     sea::spawn_backing(&mut commands, meshes.add(sea.backing()), water.clone());
     commands.insert_resource(Surfaces(vec![
-        Surface::new(Extent::Map(terrain.half_size), Square::FINEST..=4, &look, facets::matte(&mut materials), land),
+        Surface::new(Extent::Map(terrain.half_size), ground::LEVELS, &look, facets::matte(&mut materials), land),
         Surface::new(Extent::Endless, 0..=6, &look, water, sea),
     ]));
 }

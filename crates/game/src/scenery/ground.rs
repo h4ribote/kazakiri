@@ -1,24 +1,35 @@
-//! Land: facets colored by height, slope and vegetation, trees, and the surf along the coast.
+//! Land: facets colored by height, slope and vegetation with everything that is painted on them, trees, and the surf along the coast.
 
 use super::Look;
 use super::facets::{Facets, Rgb, linear, mix, normal, scaled};
+use super::paint::{self, Canvas, Paint, Plants};
 use super::sheet::{Facet, Sheet, patch};
 use super::tiles::{Builder, Square};
 use super::trees::{Wood, tuft};
 use bevy::prelude::*;
 use kazakiri_sim::glam::{DVec2, DVec3};
+use kazakiri_terrain::layout::Cover;
 use kazakiri_terrain::noise::{Dice, layered, noise, smooth};
 use kazakiri_terrain::{Felled, GROVE, Terrain, Tree};
+use std::cell::OnceCell;
+use std::ops::RangeInclusive;
 use std::sync::Arc;
 
+/// Levels of the squares.
+pub const LEVELS: RangeInclusive<i32> = Square::FINEST..=4;
 /// Tufts of grass per square kilometre near the camera.
 const TUFTS: f64 = 45_000.0;
 /// Height of the wet sand above the water.
 const WET: f32 = 0.6;
+/// Distance from a road within which its banks change the slope.
+const BANKED: f64 = 30.0;
 
 /// Everything that decides how the land looks.
 pub struct Land {
     terrain: Arc<Terrain>,
+    paint: Paint,
+    /// Two colors of every cover, which take turns in it.
+    covers: Vec<[Rgb; 2]>,
     beach: Rgb,
     low: Rgb,
     forest: Rgb,
@@ -48,8 +59,10 @@ fn cut(polygon: &[Corner], value: impl Fn(&Corner) -> f32) -> [Vec<Corner>; 2] {
         let (va, vb) = (value(a), value(b));
         parts[(va >= 0.0) as usize].push(*a);
         if (va >= 0.0) != (vb >= 0.0) {
-            let k = va / (va - vb);
-            let middle = (a.0.lerp(b.0, k), a.1 + (b.1 - a.1) * k);
+            // Both triangles beside an edge compute the same point, because they begin at the same end.
+            let ((low, vl), (high, vh)) = if va < vb { ((a, va), (b, vb)) } else { ((b, vb), (a, va)) };
+            let k = vl / (vl - vh);
+            let middle = (low.0.lerp(high.0, k), low.1 + (high.1 - low.1) * k);
             parts.iter_mut().for_each(|p| p.push(middle));
         }
     }
@@ -63,10 +76,51 @@ fn skirt(a: Vec3, b: Vec3, step: f32) -> [[Vec3; 3]; 2] {
     [[a, b + down, b], [a, a + down, b + down]]
 }
 
+/// Colors of the land at a place.
+#[derive(Clone, Copy)]
+struct Soil {
+    grown: Rgb,
+    /// Color where it is too steep for plants.
+    rock: Rgb,
+    /// Slope from which on the rock appears.
+    hold: f32,
+    /// Slope around the place, or nothing beside a road, where that of each triangle counts.
+    slope: Option<f32>,
+}
+
+impl Soil {
+    /// Color of a triangle with a normal.
+    fn color(&self, normal: Vec3) -> Rgb {
+        let slope = self.slope.unwrap_or_else(|| normal.xz().length() / normal.y.max(0.01));
+        mix(self.grown, self.rock, (slope - self.hold) / 0.25)
+    }
+}
+
+/// A square while its mesh is made.
+struct Site<'a> {
+    land: &'a Land,
+    square: Square,
+    corner: DVec2,
+    canvas: Canvas<'a>,
+    /// Covers with an irregular edge in the square with their index.
+    covers: Vec<(usize, &'a Cover)>,
+    sheet: Sheet,
+    /// Colors of the land in the triangles before lines cut them, as far as anything of them is seen.
+    soils: Vec<OnceCell<Soil>>,
+}
+
 impl Land {
     pub fn new(terrain: Arc<Terrain>, look: &Look) -> Land {
         let g = &look.ground;
-        Land { terrain, beach: linear(g.beach), low: linear(g.low), forest: linear(g.forest), high: linear(g.high), cliff: linear(g.cliff), shallow: linear(g.sea_shallow) }
+        let layout = terrain.layout();
+        let pair = |c: &Cover| {
+            let all = &layout.surfaces[c.surface].value.colors;
+            let own = all.iter().position(|color| *color == c.color).unwrap_or(0);
+            [linear(c.color), linear(all[(own + 1) % all.len()])]
+        };
+        let covers = layout.covers.iter().map(pair).collect();
+        let paint = Paint::new(&terrain, LEVELS);
+        Land { terrain, paint, covers, beach: linear(g.beach), low: linear(g.low), forest: linear(g.forest), high: linear(g.high), cliff: linear(g.cliff), shallow: linear(g.sea_shallow) }
     }
 
     /// Height of the upper end of the beach. Steep coasts have none.
@@ -74,38 +128,34 @@ impl Land {
         (1.4 + 3.2 * noise(p / 170.0)) * smooth(1.6 - self.terrain.slope(p).length() / 0.25)
     }
 
-    /// Color of dry land.
-    fn soil(&self, p: DVec2, height: f64) -> Rgb {
+    /// Colors of dry land with the given covers on it.
+    fn soil(&self, p: DVec2, height: f64, covers: &[(usize, &Cover)]) -> Soil {
         let (broad, fine) = (layered(p / 1500.0, 2) as f32, layered(p / 130.0, 2) as f32);
-        let steep = self.terrain.slope(p).length() as f32;
         let meadow = mix(mix(self.low, self.beach, (0.45 - broad) * 1.1), self.forest, (broad - 0.5) * 0.9);
         let green = mix(meadow, self.forest, self.terrain.woods(p) as f32 * 0.85);
-        let grown = mix(green, self.high, self.terrain.bareness(p, height) as f32);
-        let rock = mix(self.cliff, self.high, (fine - 0.3) * 0.8);
-        mix(grown, rock, (steep + (fine - 0.5) * 0.5 - 0.68) / 0.25)
+        let bare = self.terrain.bareness(p, height) as f32;
+        // Beside a road, the slope around a place tells nothing about the place itself.
+        let banked = self.terrain.layout().road_at(p, BANKED).is_some();
+        Soil {
+            grown: self.covered(p, mix(green, self.high, bare), covers, bare),
+            rock: mix(self.cliff, self.high, (fine - 0.3) * 0.8),
+            hold: 0.68 - (fine - 0.5) * 0.5,
+            slope: (!banked).then(|| self.terrain.slope(p).length() as f32),
+        }
     }
 
-    /// Adds a triangle of land, divided into wet sand, dry sand and soil.
-    fn facet(&self, f: &mut Facets, t: [Corner; 3], corner: DVec2, shade: f32) {
-        if t.iter().all(|c| c.0.y < 0.0) {
-            return;
-        }
-        let normal = normal(t.map(|c| c.0));
-        let mut fan = |polygon: &[Corner], color: Rgb| {
-            for i in 2..polygon.len() {
-                f.shaded([polygon[0].0, polygon[i - 1].0, polygon[i].0], normal, [scaled(color, shade); 3]);
+    /// Lays covers with an irregular edge on a color. Those with plants fade where the land is bare.
+    fn covered(&self, p: DVec2, ground: Rgb, covers: &[(usize, &Cover)], bare: f32) -> Rgb {
+        covers.iter().fold(ground, |ground, (i, cover)| {
+            let share = cover.share(p) as f32;
+            if share == 0.0 {
+                return ground;
             }
-        };
-        let [sand, soil] = cut(&t, |c| c.1);
-        if soil.len() > 2 {
-            let middle = (t[0].0 + t[1].0 + t[2].0) / 3.0;
-            fan(&soil, self.soil(corner + DVec2::new(middle.x as f64, middle.z as f64), middle.y as f64));
-        }
-        if sand.len() > 2 {
-            let [wet, dry] = cut(&sand, |c| c.0.y - WET);
-            fan(&wet, scaled(self.beach, 0.62));
-            fan(&dry, self.beach);
-        }
+            let grown = !self.terrain.layout().surfaces[cover.surface].value.growth.is_empty();
+            let [own, other] = self.covers[*i];
+            let color = mix(own, other, smooth((layered(p / 120.0 + 31.0, 2) - 0.42) / 0.3) as f32 * 0.7);
+            mix(ground, color, share * if grown { 1.0 - bare } else { 1.0 })
+        })
     }
 
     /// Adds two lines of foam where a triangle passes through the surface of the sea.
@@ -147,24 +197,104 @@ impl Land {
         }
     }
 
+    /// Everything that is needed for the ground of a square, or nothing if all of it lies below the sea.
+    fn site(&self, square: Square) -> Option<Site<'_>> {
+        let canvas = self.paint.on(square);
+        let sheet = Sheet::new(&self.terrain, square, &canvas);
+        let corner = square.corner();
+        let covers = self.terrain.layout().covers_in(corner, corner + square.side()).filter(|(_, c)| c.fade > 0.0).collect();
+        let soils = sheet.middles.iter().map(|_| OnceCell::new()).collect();
+        sheet.points.iter().any(|p| p.y >= 0.0).then_some(Site { land: self, square, corner, canvas, covers, sheet, soils })
+    }
+}
+
+impl Site<'_> {
+    /// Colors of the land in a triangle, which all of its parts share.
+    fn soil(&self, whole: u32) -> Soil {
+        *self.soils[whole as usize].get_or_init(|| {
+            let p = self.sheet.middles[whole as usize];
+            self.land.soil(DVec2::new(p.x, p.z), p.y, &self.covers)
+        })
+    }
+
+    /// Adds a triangle, divided into wet sand, dry sand and soil where nothing is painted, and returns its color.
+    fn facet(&self, f: &mut Facets, t: [Corner; 3], whole: u32, shade: f32) -> Rgb {
+        let normal = normal(t.map(|c| c.0));
+        let (center, middle) = ((t[0].0 + t[1].0 + t[2].0) / 3.0, self.sheet.middles[whole as usize]);
+        let (p, middle) = (self.corner + DVec2::new(center.x as f64, center.z as f64), DVec2::new(middle.x, middle.z));
+        let wild = || scaled(self.soil(whole).color(normal), shade);
+        let look = self.canvas.look(p, |on| on.map_or_else(wild, |(color, cover)| self.land.covered(middle, color, &self.covers[self.covers.partition_point(|(i, _)| *i <= cover)..], 0.0)));
+        if let paint::Look::Painted(color) = look {
+            f.shaded(t.map(|c| c.0), normal, [color; 3]);
+            return color;
+        }
+        let wild = wild();
+        let mut fan = |polygon: &[Corner], color: Rgb| {
+            for i in 2..polygon.len() {
+                f.shaded([polygon[0].0, polygon[i - 1].0, polygon[i].0], normal, [color; 3]);
+            }
+        };
+        let [sand, soil] = cut(&t, |c| c.1);
+        fan(&soil, wild);
+        if sand.len() > 2 {
+            let [wet, dry] = cut(&sand, |c| c.0.y - WET);
+            fan(&wet, scaled(self.land.beach, 0.62 * shade));
+            fan(&dry, scaled(self.land.beach, shade));
+        }
+        wild
+    }
+
+    /// Adds the ground with the surf and the skirts, which reach below the neighbours and hide the gaps between squares of different detail.
+    fn ground(&self, f: &mut Facets) {
+        let (land, corner, square) = (self.land, self.corner, self.square);
+        let local = |p: &DVec3| (*p - DVec3::new(corner.x, 0.0, corner.y)).as_vec3();
+        let dry = |p: &DVec3| if (-60.0..12.0).contains(&p.y) { p.y - land.beach_top(DVec2::new(p.x, p.z)) } else { p.y };
+        let points: Vec<Corner> = self.sheet.points.iter().map(|p| (local(p), dry(p) as f32)).collect();
+        let step = patch(square) as f32;
+        // The parts of a divided triangle differ less from each other than whole triangles, so that squares of both kinds look alike from afar.
+        let mut dice = Dice::at(square.x as i64, square.z as i64, 20);
+        let vary = if square.level < 0 { 0.035 } else { 0.0 };
+        let vary: Vec<f32> = self.sheet.middles.iter().map(|_| dice.between(1.0 - vary, 1.0 + vary)).collect();
+        let mut colors = Vec::with_capacity(self.sheet.facets.len());
+        for i in 0..self.sheet.facets.len() {
+            let Facet { corners, shade, whole } = self.sheet.facets[i];
+            let t = corners.map(|n| points[n as usize]);
+            colors.push(if t.iter().any(|c| c.0.y >= 0.0) { self.facet(f, t, whole, shade * vary[whole as usize]) } else { land.shallow });
+            land.surf(f, t, corner, step);
+        }
+        for ([a, b], i) in self.sheet.border() {
+            let [a, b] = [a, b].map(|n| points[n as usize].0);
+            if a.y.max(b.y) > 0.0 {
+                let normal = normal(self.sheet.facets[i].corners.map(|n| points[n as usize].0));
+                skirt(a, b, step).into_iter().for_each(|t| f.shaded(t, normal, [colors[i]; 3]));
+            }
+        }
+    }
+
     /// Adds grass where plants grow, which lets a driver see the speed and the shape of the ground.
-    fn grass(&self, f: &mut Facets, square: Square) {
-        let (corner, side) = (square.corner(), square.side());
+    fn grass(&self, f: &mut Facets) {
+        let (land, terrain, square) = (self.land, &self.land.terrain, self.square);
+        let side = square.side();
         let mut dice = Dice::at(square.x as i64, square.z as i64, 30);
         for _ in 0..(TUFTS * (side / 1000.0).powi(2)) as usize {
             let p = DVec2::new(dice.roll() as f64, dice.roll() as f64) * side;
             let (size, turn, luck) = (dice.between(0.15, 0.55), dice.between(0.0, 6.0), dice.roll() as f64);
-            let q = corner + p;
-            let height = self.terrain.ground(q.x, q.y);
-            // Tufts stand together in patches.
-            let dense = smooth((noise(q / 23.0) - 0.2) / 0.5) * (1.0 - self.terrain.bareness(q, height));
-            if luck >= dense || height < self.beach_top(q) + 0.3 || self.terrain.strips.iter().any(|s| s.outside(q.x, q.y) == 0.0) {
+            let q = self.corner + p;
+            let height = terrain.ground(q.x, q.y);
+            // Wild tufts stand together in patches, and those of a field everywhere.
+            let wild = || smooth((noise(q / 23.0) - 0.2) / 0.5) * (1.0 - terrain.bareness(q, height));
+            let (dense, size, crop) = match self.canvas.plants(q) {
+                Plants::Nothing => continue,
+                Plants::Crop(color) => (0.7, size * 0.6, Some(color)),
+                Plants::Wild => (wild(), size, None),
+            };
+            if luck >= dense || height < land.beach_top(q) + 0.3 || terrain.strips.iter().any(|s| s.outside(q.x, q.y) == 0.0) {
                 continue;
             }
-            let slope = self.terrain.slope(q).as_vec2();
+            let slope = terrain.slope(q).as_vec2();
             if slope.length() < 0.6 {
                 let ground = Vec3::new(-slope.x, 1.0, -slope.y).normalize();
-                tuft(f, Vec3::new(p.x as f32, height as f32, p.y as f32), ground, size, turn, self.soil(q, height));
+                tuft(f, Vec3::new(p.x as f32, height as f32, p.y as f32), ground, size, turn, crop.unwrap_or_else(|| land.soil(q, height, &self.covers).color(ground)));
             }
         }
     }
@@ -173,39 +303,13 @@ impl Land {
 impl Builder for Land {
     fn mesh(&self, square: Square, felled: &Felled) -> Mesh {
         let mut f = Facets::default();
-        let sheet = Sheet::new(&self.terrain, square);
-        if sheet.points.iter().all(|p| p.y < 0.0) {
-            return f.mesh();
-        }
-        let corner = square.corner();
-        let local = |p: &DVec3| (*p - DVec3::new(corner.x, 0.0, corner.y)).as_vec3();
-        let dry = |p: &DVec3| if (-60.0..12.0).contains(&p.y) { p.y - self.beach_top(DVec2::new(p.x, p.z)) } else { p.y };
-        let points: Vec<Corner> = sheet.points.iter().map(|p| (local(p), dry(p) as f32)).collect();
-        let step = patch(square) as f32;
-        // The parts of a divided triangle differ less from each other than whole triangles, so that squares of both kinds look alike from afar.
-        let mut dice = Dice::at(square.x as i64, square.z as i64, 20);
-        let vary = if square.level < 0 { 0.035 } else { 0.0 };
-        for Facet { corners, shade } in &sheet.facets {
-            let t = corners.map(|n| points[n as usize]);
-            self.facet(&mut f, t, corner, shade * dice.between(1.0 - vary, 1.0 + vary));
-            self.surf(&mut f, t, corner, step);
-        }
-        // Skirts reach below the neighbours and hide the gaps between squares of different detail. They look like the facet that they hang from.
-        for ([a, b], Facet { corners, shade }) in sheet.border() {
-            let ((a, _), (b, _)) = (points[a as usize], points[b as usize]);
-            if a.y.max(b.y) > 0.0 {
-                let color = scaled(self.soil(corner + DVec2::new(a.x as f64, a.z as f64), a.y as f64), shade);
-                let normal = normal(corners.map(|n| points[n as usize].0));
-                for t in skirt(a, b, step) {
-                    f.shaded(t, normal, [color; 3]);
-                }
-            }
+        let Some(site) = self.site(square) else { return f.mesh() };
+        site.ground(&mut f);
+        if square.level == Square::FINEST {
+            site.grass(&mut f);
         }
         if share(square.level) > 0.0 {
             self.trees(&mut f, square, felled);
-        }
-        if square.level == Square::FINEST {
-            self.grass(&mut f, square);
         }
         f.mesh()
     }
