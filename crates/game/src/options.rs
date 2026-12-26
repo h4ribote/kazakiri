@@ -6,12 +6,12 @@ use std::path::{Path, PathBuf};
 
 const USAGE: &str = "usage: kazakiri [--fullscreen | --size <size>] [--no-vsync]
        kazakiri --bench [--fullscreen | --size <size>]
-       kazakiri --shots <directory> [--size <size>] [--screen mission|cockpit|help|menu|problems|pause|result] [--after <seconds>] [--camera <east>,<north>,<altitude>,<heading>,<pitch> | --follow <unit>]
+       kazakiri --shots <directory> [--size <size>] [--screen mission|cockpit|sight|help|menu|problems|pause|result] [--after <seconds>] [--camera <east>,<north>,<altitude>,<heading>,<pitch> | --follow <unit>]
        kazakiri --film <directory> [--after <seconds>] [--follow <unit>]
        kazakiri --tour <directory> [--size <size>]
   all of them: [--igpu] [--mission <pack:name>] [--seed <number>]
   <size>: <width>x<height>[@<scale factor>] in pixels
-  --bench measures the speed, --shots takes one picture, --film checks consecutive frames for flashes, and --tour takes pictures while the automatic pilot flies the mission";
+  --bench measures the speed, --shots takes one picture, --film checks consecutive frames for flashes, and --tour takes pictures while the automatic pilot carries out the mission";
 
 /// Folder of the pack that must exist and whose missions are listed without its name.
 pub const STANDARD_PACK: &str = "std";
@@ -56,6 +56,8 @@ pub enum Scene {
     #[default]
     Mission,
     Cockpit,
+    /// Magnified view of a ship or a vehicle.
+    Sight,
     Help,
     Menu,
     /// List of the problems in the packs.
@@ -124,6 +126,7 @@ pub fn read(mut args: impl Iterator<Item = String>) -> Result<Options> {
                 o.scene = match value()?.as_str() {
                     "mission" => Scene::Mission,
                     "cockpit" => Scene::Cockpit,
+                    "sight" => Scene::Sight,
                     "help" => Scene::Help,
                     "menu" => Scene::Menu,
                     "problems" => Scene::Problems,

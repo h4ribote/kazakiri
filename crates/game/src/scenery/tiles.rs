@@ -1,6 +1,7 @@
 //! Land and sea as squares that become finer toward the camera. Meshes are built in the background, and a square stays until everything that replaces it is there.
 
-use super::{FallenTrees, Look};
+use super::gaze::{Gaze, Step};
+use super::{Aimed, FallenTrees, Look};
 use crate::place::{Anchor, Screen, Viewpoint};
 use bevy::light::NotShadowCaster;
 use bevy::platform::collections::{HashMap, HashSet};
@@ -18,6 +19,8 @@ const SIDE: f64 = 512.0;
 const CLOSE: f64 = 1.3;
 /// The same for squares that are divided into those below level 0, which only cameras close to the ground need.
 const NEAR: f64 = 0.7;
+/// Distance in metres from the place in a magnified sight within which every square is divided.
+const AIMED: f64 = 140.0;
 /// Extra distance before the parts of a divided square are joined again, which keeps squares from switching back and forth.
 const MARGIN: f64 = 1.08;
 /// Share of the camera height that counts as distance.
@@ -122,7 +125,9 @@ pub struct Surface {
     builder: Arc<dyn Builder>,
     material: Handle<StandardMaterial>,
     squares: HashMap<Square, State>,
+    /// Squares that are divided because of the camera, and because of the magnified sight.
     divided: HashSet<Square>,
+    magnified: HashSet<Square>,
     /// Replaced squares, which stay for one more frame so that the surface never has a gap.
     leaving: Vec<Entity>,
     /// Fallen trees that new squares take into account.
@@ -131,6 +136,9 @@ pub struct Surface {
     stale: HashSet<Square>,
     /// New meshes of squares that are shown.
     renewals: HashMap<Square, Task<Mesh>>,
+    gaze: Gaze,
+    /// Squares that were begun when the surface last followed the magnified sight.
+    awaited: Vec<Square>,
 }
 
 impl Surface {
@@ -143,23 +151,38 @@ impl Surface {
             material,
             squares: default(),
             divided: default(),
+            magnified: default(),
             leaving: vec![],
             felled: default(),
             stale: default(),
             renewals: default(),
+            gaze: default(),
+            awaited: vec![],
         }
     }
 
-    /// Whether the camera is close enough for the parts of a square.
-    fn divides(&self, square: Square, view: SimVec, clearance: f64) -> bool {
-        let margin = if self.divided.contains(&square) { MARGIN } else { 1.0 };
-        let (near, height) = if square.level > 0 { (CLOSE, view.y.max(0.0) * HEIGHT_WEIGHT) } else { (NEAR, clearance.max(0.0) * CLEARANCE_WEIGHT) };
-        square.level > *self.levels.start() && square.distance(view, height) < near * margin * square.side()
+    /// Part of the height above the surface that counts as distance for the levels below 0.
+    fn clearance(&self, p: SimVec) -> f64 {
+        (p.y - self.builder.height(p.x, p.z)).max(0.0) * CLEARANCE_WEIGHT
     }
 
-    /// Squares to show for a camera position.
+    /// Whether the camera is close enough for the parts of a square.
+    fn is_near(&self, square: Square, view: SimVec, clearance: f64) -> bool {
+        let margin = if self.divided.contains(&square) { MARGIN } else { 1.0 };
+        let (near, height) = if square.level > 0 { (CLOSE, view.y.max(0.0) * HEIGHT_WEIGHT) } else { (NEAR, clearance) };
+        square.distance(view, height) < near * margin * square.side()
+    }
+
+    /// Whether a square is close enough to the place in the magnified sight, which has the given clearance.
+    fn is_aimed_at(&self, square: Square, place: SimVec, clearance: f64) -> bool {
+        let margin = if self.magnified.contains(&square) { MARGIN } else { 1.0 };
+        square.distance(place, clearance) < AIMED * margin
+    }
+
+    /// Squares to show for a camera position and the place in the magnified sight.
     fn choose(&mut self, view: SimVec) -> HashSet<Square> {
-        let clearance = view.y - self.builder.height(view.x, view.z);
+        let clearance = self.clearance(view);
+        let aimed = self.gaze.place.map(|p| (p, self.clearance(p)));
         let level = *self.levels.end();
         let side = Square { level, x: 0, z: 0 }.side();
         let range = |center: f64| match self.extent {
@@ -168,18 +191,27 @@ impl Surface {
         };
         let ((west, east), (north, south)) = (range(view.x), range(view.z));
         let mut open: Vec<Square> = (west..east).flat_map(|x| (north..south).map(move |z| Square { level, x, z })).collect();
-        let (mut chosen, mut divided) = (HashSet::default(), HashSet::default());
+        let (mut chosen, mut divided, mut magnified) = (HashSet::default(), HashSet::default(), HashSet::default());
         while let Some(square) = open.pop() {
             if square.distance(view, view.y.max(0.0) * HEIGHT_WEIGHT) > self.reach {
                 continue;
-            } else if self.divides(square, view, clearance) {
+            }
+            let divisible = square.level > *self.levels.start();
+            let near = divisible && self.is_near(square, view, clearance);
+            let aimed_at = divisible && aimed.is_some_and(|(place, clearance)| self.is_aimed_at(square, place, clearance));
+            if near {
                 divided.insert(square);
+            }
+            if aimed_at {
+                magnified.insert(square);
+            }
+            if near || aimed_at {
                 open.extend(square.children());
             } else {
                 chosen.insert(square);
             }
         }
-        self.divided = divided;
+        (self.divided, self.magnified) = (divided, magnified);
         chosen
     }
 
@@ -230,17 +262,26 @@ impl Surface {
         self.stale.len() + self.renewals.len()
     }
 
-    /// Brings the surface up to date and returns the number of squares that are still being built.
-    fn update(&mut self, commands: &mut Commands, meshes: &mut Assets<Mesh>, view: SimVec, felled: &Felled) -> usize {
+    /// Follows the place in the magnified sight, once all squares of the last step are shown or no longer needed. The levels of the sea do not depend on it.
+    fn aim(&mut self, aimed: Option<SimVec>, view: SimVec, seconds: f64) -> Step {
+        let working = self.awaited.iter().any(|s| self.squares.get(s).is_some_and(|state| !matches!(state, State::Shown(_))));
+        self.gaze.update(aimed.filter(|_| *self.levels.start() < 0), view, seconds, working)
+    }
+
+    /// Brings the surface up to date and returns the number of squares that are still being built, or at least one while the surface still has to follow the magnified sight.
+    fn update(&mut self, commands: &mut Commands, meshes: &mut Assets<Mesh>, view: SimVec, aimed: Option<SimVec>, seconds: f64, felled: &Felled) -> usize {
         for entity in self.leaving.drain(..) {
             commands.entity(entity).despawn();
         }
         self.notice(felled);
+        let step = self.aim(aimed, view, seconds);
         let chosen = self.choose(view);
-        for &square in &chosen {
-            if !self.squares.contains_key(&square) {
-                self.squares.insert(square, State::Building(self.begin(square)));
-            }
+        let new: Vec<Square> = chosen.iter().copied().filter(|s| !self.squares.contains_key(s)).collect();
+        for &square in &new {
+            self.squares.insert(square, State::Building(self.begin(square)));
+        }
+        if step == Step::Follow {
+            self.awaited = new;
         }
         let mut building = vec![];
         let mut old = vec![];
@@ -270,7 +311,7 @@ impl Surface {
                 self.leaving.push(entity);
             }
         }
-        building.len() + self.renew(commands, meshes)
+        building.len() + self.renew(commands, meshes) + (step == Step::Wait) as usize
     }
 }
 
@@ -282,8 +323,8 @@ pub struct Surfaces(pub Vec<Surface>);
 #[derive(Resource, Default)]
 pub struct Pending(pub usize);
 
-pub fn stream(mut commands: Commands, mut surfaces: ResMut<Surfaces>, mut meshes: ResMut<Assets<Mesh>>, view: Res<Viewpoint>, fallen: Res<FallenTrees>, mut pending: ResMut<Pending>) {
-    pending.0 = surfaces.0.iter_mut().map(|s| s.update(&mut commands, &mut meshes, view.0, &fallen.0)).sum();
+pub fn stream(mut commands: Commands, mut surfaces: ResMut<Surfaces>, mut meshes: ResMut<Assets<Mesh>>, time: Res<Time>, view: Res<Viewpoint>, aimed: Res<Aimed>, fallen: Res<FallenTrees>, mut pending: ResMut<Pending>) {
+    pending.0 = surfaces.0.iter_mut().map(|s| s.update(&mut commands, &mut meshes, view.0, aimed.0, time.delta_secs_f64(), &fallen.0)).sum();
 }
 
 #[cfg(test)]
@@ -293,6 +334,7 @@ mod tests {
     use crate::scenery::SceneryPlugin;
     use crate::session::{Chosen, Content, Session, SessionPlugin};
     use bevy::state::app::StatesPlugin;
+    use bevy::time::TimeUpdateStrategy;
     use kazakiri_data::pack::Entry;
     use kazakiri_data::{Id, IndexMap, Library};
     use kazakiri_sim::Kinds;
@@ -388,20 +430,20 @@ mod tests {
         assert!(replaced > 50, "only {replaced} squares were replaced");
     }
 
-    /// Runs one frame, or as many as it takes until every square is there, and returns the number of squares that were replaced. In each frame every place around the camera has to be covered once, up to six times the given distance.
+    /// Runs one frame, or as many as it takes until every square is there, and returns the number of squares that were replaced. In each frame every place around the camera and in the magnified sight has to be covered once, up to six times the given distance.
     fn replaced_without_gap(app: &mut App, spacing: f64, complete: bool) -> usize {
         let mut replaced = 0;
         for frame in 0..4000 {
             app.update();
-            let view = app.world().resource::<Viewpoint>().0;
+            let centers = || std::iter::once(app.world().resource::<Viewpoint>().0).chain(app.world().resource::<Aimed>().0);
             for surface in &app.world().resource::<Surfaces>().0 {
                 replaced += surface.leaving.len();
                 assert!(surface.leaving.iter().all(|e| app.world().get_entity(*e).is_ok()));
                 let shown: Vec<Square> = surface.squares.iter().filter(|(_, s)| matches!(s, State::Shown(_))).map(|(s, _)| *s).collect();
                 assert!(surface.squares.values().all(|s| !matches!(s, State::Shown(Some(e)) if app.world().get_entity(*e).is_err())));
-                for (x, z) in (-6..=6).flat_map(|x| (-6..=6).map(move |z| (x as f64 * spacing + 1.0, z as f64 * spacing + 1.0))) {
-                    let place = Square::at(Square::FINEST, DVec2::new(view.x + x, view.z + z));
-                    assert_eq!(shown.iter().filter(|s| s.overlaps(place)).count(), 1, "frame {frame} with the camera at {view}, {x} {z} from it");
+                for (center, x, z) in centers().flat_map(|c| (-6..=6).flat_map(move |x| (-6..=6).map(move |z| (c, x as f64 * spacing + 1.0, z as f64 * spacing + 1.0)))) {
+                    let place = Square::at(Square::FINEST, DVec2::new(center.x + x, center.z + z));
+                    assert_eq!(shown.iter().filter(|s| s.overlaps(place)).count(), 1, "frame {frame}, {x} {z} from {center}");
                 }
             }
             if !complete || app.world().resource::<Pending>().0 == 0 {
@@ -482,6 +524,92 @@ mod tests {
         change(&mut app, Screen::Menu);
         app.update();
         assert!(app.world().resource::<FallenTrees>().0.falls().is_empty(), "a new mission begins with all trees standing");
+    }
+
+    /// Aims the magnified sight at a place on the ground.
+    fn aim_at(app: &mut App, x: f64, z: f64) {
+        let height = app.world().resource::<Session>().world.terrain.surface(x, z);
+        app.insert_resource(Aimed(Some(SimVec::new(x, height, z))));
+    }
+
+    /// Squares of the land and of the sea that are being built.
+    fn work(app: &App) -> usize {
+        app.world().resource::<Surfaces>().0.iter().flat_map(|s| s.squares.values()).filter(|s| !matches!(s, State::Shown(_))).count()
+    }
+
+    /// The game with a camera at the height of a commander, after everything has been built, and with 60 frames per second.
+    fn commander() -> (App, SimVec) {
+        let mut app = game();
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs(1) / 60));
+        app.update();
+        enter(&mut app, "std:training");
+        let view = look_from(&mut app, WOOD[0], 2.5, WOOD[1]);
+        settle(&mut app);
+        (app, view)
+    }
+
+    #[test]
+    fn a_magnified_sight_refines_only_the_land_around_its_place() {
+        let (mut app, view) = commander();
+        let squares = |app: &App, i: usize| -> HashSet<Square> { app.world().resource::<Surfaces>().0[i].squares.keys().copied().collect() };
+        let (before, sea) = (squares(&app, 0), squares(&app, 1));
+        for (east, south) in [(1500.0, 0.0), (900.0, -2700.0), (1060.0, 1060.0)] {
+            let place = SimVec::new(view.x + east, 0.0, view.z + south);
+            aim_at(&mut app, place.x, place.z);
+            replaced_without_gap(&mut app, 60.0, true);
+            let after = squares(&app, 0);
+            let near = |s: &&Square| s.distance(place, 0.0) < 130.0;
+            assert!(after.iter().filter(near).all(|s| s.level == Square::FINEST));
+            // The square of the place and at least its four neighbours.
+            assert!(after.iter().filter(near).count() >= 5);
+            // Far from the place everything is as before, and the finer squares cost no more than those near the camera.
+            assert!(before.iter().filter(|s| s.distance(place, 0.0) > AIMED * MARGIN).all(|s| after.contains(s)));
+            assert!(after.len() <= before.len() + 45, "{} squares instead of {}", after.len(), before.len());
+            assert!(squares(&app, 1) == sea, "the sea has changed");
+        }
+        app.insert_resource(Aimed(None));
+        replaced_without_gap(&mut app, 60.0, true);
+        assert!(squares(&app, 0) == before, "the land is not as before");
+    }
+
+    #[test]
+    fn a_magnified_sight_follows_without_gaps_and_without_a_queue() {
+        let (mut app, view) = commander();
+        let squares = |app: &App| -> HashSet<Square> { land(app).into_keys().collect() };
+        let start = squares(&app);
+        // A sweep across the land at 45 degrees per second begins nothing.
+        let around = |angle: f64| (view.x + angle.cos() * 1500.0, view.z + angle.sin() * 1500.0);
+        for frame in 0..120 {
+            let (x, z) = around(frame as f64 * -0.013);
+            aim_at(&mut app, x, z);
+            assert_eq!(replaced_without_gap(&mut app, 60.0, false), 0);
+            assert_eq!(work(&app), 0);
+        }
+        assert!(squares(&app) == start, "the land has changed");
+        // A target that drives away is followed.
+        let (x, z) = around(-1.55);
+        replaced_without_gap(&mut app, 60.0, true);
+        let mut replaced = 0;
+        for frame in 0..400 {
+            let far = frame as f64 * 0.75;
+            aim_at(&mut app, x + far, z);
+            replaced += replaced_without_gap(&mut app, 60.0, frame % 20 == 0);
+            let below = Square::at(Square::FINEST, DVec2::new(x + far, z));
+            assert!(squares(&app).contains(&below), "the ground is coarse after {far} m");
+        }
+        assert!(replaced > 5);
+        // The line of sight jumps between a ridge and the ground behind it.
+        for frame in 0..160 {
+            let depth = if frame / 20 % 2 == 0 { 1000.0 } else { 2200.0 };
+            aim_at(&mut app, view.x + depth, view.z);
+            replaced_without_gap(&mut app, 60.0, false);
+            assert!(work(&app) < 60, "{} squares are being built", work(&app));
+        }
+        replaced_without_gap(&mut app, 60.0, true);
+        // A new mission begins without a sight.
+        change(&mut app, Screen::Menu);
+        app.update();
+        assert!(app.world().resource::<Aimed>().0.is_none());
     }
 
     #[test]

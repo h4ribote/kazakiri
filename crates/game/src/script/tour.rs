@@ -1,4 +1,4 @@
-//! A mission flown by the automatic pilot, with pictures of what happens.
+//! A mission carried out by the automatic pilot, with pictures of what happens.
 
 use super::{Calm, Target, draw_into_image, save_picture};
 use crate::combat::can_be_target;
@@ -58,7 +58,7 @@ struct Tour {
     started: bool,
 }
 
-/// Flies a mission without a window or a player. Pictures and `tour.txt` go to a folder.
+/// Carries out a mission without a window or a player. Pictures and `tour.txt` go to a folder.
 pub struct TourPlugin {
     pub folder: PathBuf,
     pub size: Size,
@@ -134,7 +134,7 @@ impl Tour {
                 self.log += &format!("{now:8.2} {line}\n");
             }
         }
-        let over = world.mission().outcome.is_some() || !session.player().is_some_and(|u| u.alive());
+        let over = world.mission().outcome.is_some() || world.seats().is_empty();
         if over {
             self.ends.get_or_insert(now + EPILOGUE);
         }
@@ -254,6 +254,7 @@ fn travel(world: &mut World) {
         return;
     }
     for _ in 0..STEPS_PER_FRAME {
+        succeed(&mut world.resource_mut::<Session>());
         tick(world, STEP);
         world.resource_scope(|world, mut tour: Mut<Tour>| tour.watch(world.resource::<Session>()));
         let now = world.resource::<Session>().world.time();
@@ -267,6 +268,18 @@ fn travel(world: &mut World) {
             world.resource_mut::<NextState<Phase>>().set(Phase::Result);
             return;
         }
+    }
+}
+
+/// Goes on with the next unit after the loss of the player's, and leaves it to its automatic pilot.
+fn succeed(session: &mut Session) {
+    let own = session.world.player();
+    if session.events.iter().any(|e| matches!(e, Event::Boarded(_))) {
+        session.order(own, Order::Release);
+    } else if !session.player().is_some_and(|u| u.alive())
+        && let Some(next) = session.seat(1)
+    {
+        session.board(next);
     }
 }
 
@@ -312,6 +325,20 @@ mod tests {
 
     fn tour() -> Tour {
         Tour { folder: PathBuf::new(), plans: vec![], current: None, calm: Calm::default(), taken: 0, met: BTreeMap::new(), cast: BTreeMap::new(), ends: None, log: String::new(), started: true }
+    }
+
+    #[test]
+    fn tours_go_on_with_the_next_unit() {
+        let mut session = crate::session::tests::afloat();
+        let own = session.world.player();
+        let ship = session.world.get_mut(own).unwrap();
+        (ship.health, ship.destroyed) = (0.0, Some(0.0));
+        for _ in 0..3 {
+            succeed(&mut session);
+            session.advance(STEP);
+        }
+        let unit = session.player().unwrap();
+        assert!(unit.name == "tank" && !unit.manned);
     }
 
     #[test]

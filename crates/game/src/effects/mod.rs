@@ -1,8 +1,10 @@
-//! Smoke, fire, spray, tracers, chaff and wakes. They follow from events and states of the simulation and never act on it.
+//! Smoke, fire, spray, dust, tracers, chaff and wakes. They follow from events and states of the simulation and never act on it.
 
 mod sprites;
 
+use crate::combat::is_cannon;
 use crate::place::{Origin, Screen, Stage, Viewpoint};
+use crate::scenery::FallenTrees;
 use crate::session::{Session, Tick, begin};
 use crate::view::extent;
 use bevy::camera::visibility::NoFrustumCulling;
@@ -13,7 +15,7 @@ use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::random::Random;
 use kazakiri_sim::{Event, Kind, Unit, UnitId};
 use sprites::{Batch, Puff, SHADER, SpriteMaterial, Tint, Trail, TrailStyle};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// Slow drift of all smoke.
@@ -29,11 +31,15 @@ const WAKE: TrailStyle = TrailStyle { interval: 0.8, life: 40.0, radius: 1.0, gr
 
 const FOAM: Tint = Tint::new(0.80, 0.90, 0.93, 0.75);
 const FIRE: Tint = Tint::glowing(1.0, 0.42, 0.10, 0.9);
+/// Dust that rises from the ground, and what is left of it in the air.
+const DUST: [Tint; 2] = [Tint::new(0.36, 0.31, 0.23, 0.5), Tint::new(0.47, 0.43, 0.36, 0.0)];
 
 #[derive(Resource)]
 pub struct Effects {
     puffs: Vec<Puff>,
     trails: BTreeMap<UnitId, Trail>,
+    /// Shells of cannons in flight, which glow.
+    shells: BTreeSet<UnitId>,
     /// Units that existed after the previous step, because events can name units that are already gone.
     roster: BTreeMap<UnitId, Arc<Kind>>,
     random: Random,
@@ -41,7 +47,7 @@ pub struct Effects {
 
 impl Default for Effects {
     fn default() -> Self {
-        Effects { puffs: vec![], trails: BTreeMap::new(), roster: BTreeMap::new(), random: Random::new(1) }
+        Effects { puffs: vec![], trails: BTreeMap::new(), shells: BTreeSet::new(), roster: BTreeMap::new(), random: Random::new(1) }
     }
 }
 
@@ -72,6 +78,7 @@ impl Effects {
         self.trails.values_mut().for_each(|t| t.fed = false);
         session.events.iter().for_each(|e| self.react(session, e));
         self.roster = session.world.units().iter().map(|u| (u.id, u.kind.clone())).collect();
+        self.shells.retain(|s| session.world.get(*s).is_some());
         for unit in session.world.units() {
             self.accompany(session, unit, now, dt);
         }
@@ -83,17 +90,22 @@ impl Effects {
     fn react(&mut self, session: &Session, event: &Event) {
         let world = &session.world;
         match event {
-            Event::Launched { by, unit, .. } => {
-                if let (Some(shooter), Some(launched)) = (world.get(*by), world.get(*unit)) {
+            Event::Launched { by, component, unit } => {
+                let (Some(shooter), Some(launched)) = (world.get(*by), world.get(*unit)) else { return };
+                if matches!(&shooter.kind.equipment[*component].spec, Spec::Launcher(l) if is_cannon(l, &world.kinds)) {
+                    self.shells.insert(*unit);
+                    let (muzzle, along) = shooter.muzzle(*component);
+                    self.blast(shooter, (muzzle, along), caliber(&launched.kind), world.terrain.ground(muzzle.x, muzzle.z));
+                } else {
                     self.launch(shooter, launched);
                 }
             }
             Event::Fired { by, component, toward } => {
                 let Some(shooter) = world.get(*by) else { return };
-                self.fire(shooter, *component, *toward);
+                self.fire(shooter, *component, *toward, world.terrain.ground(toward.x, toward.z));
             }
             Event::Exploded { at, radius, on_water } => {
-                let size = (radius * 0.35).clamp(2.0, 20.0);
+                let size = (radius * 0.35).clamp(0.5, 20.0);
                 self.explode(*at, size, world.terrain.surface(at.x, at.z), *on_water);
             }
             Event::Destroyed { unit: id, .. } => {
@@ -117,7 +129,9 @@ impl Effects {
             }
             Event::Gone { unit, at } => {
                 let missile = self.roster.get(unit).is_some_and(|k| k.def.class == Class::Missile);
-                if missile && at.y.abs() < 8.0 && world.terrain.ground(at.x, at.z) < 0.0 {
+                // An explosion throws up a column of its own.
+                let burst = session.events.iter().any(|e| matches!(e, Event::Exploded { at: other, .. } if other.distance(*at) < 5.0));
+                if missile && !burst && at.y.abs() < 8.0 && world.terrain.ground(at.x, at.z) < 0.0 {
                     self.splash(*at, 1.4);
                 }
             }
@@ -147,12 +161,35 @@ impl Effects {
         }
     }
 
-    /// Tracers and the flash at the muzzle.
-    fn fire(&mut self, shooter: &Unit, component: usize, toward: DVec3) {
+    /// Flash and smoke of a cannon, which grow with the size `k` of its shell, and what the blast raises from the surface below.
+    fn blast(&mut self, shooter: &Unit, (muzzle, along): (DVec3, DVec3), k: f64, ground: f64) {
+        let s = k as f32;
+        self.puffs.push(Puff { at: muzzle, life: 0.09, radius: [1.6 * s, 3.2 * s], tint: [Tint::glowing(1.0, 0.85, 0.6, 1.0), FIRE.faded(0.0)], ..default() });
+        for i in 0..5 {
+            let at = muzzle + along * (0.5 + i as f64 * 0.7) * k;
+            self.puffs.push(Puff { at, velocity: along * 14.0 * k, drag: 4.0, life: 0.13, radius: [(1.1 - i as f32 * 0.16) * s, 1.3 * s], tint: [Tint::glowing(1.0, 0.62, 0.24, 0.95), FIRE.faded(0.0)], ..default() });
+        }
+        for _ in 0..(5.0 + 9.0 * k) as usize {
+            let velocity = shooter.velocity * 0.6 + along * between(&mut self.random, 3.0, 30.0) * k + scatter(&mut self.random) * 3.5 * k + WIND;
+            let life = (between(&mut self.random, 1.2, 3.4) * k.sqrt()) as f32;
+            self.puffs.push(Puff { at: muzzle + along * k, velocity, drag: 2.6, lift: 0.3, life, radius: [0.5 * s, 2.8 * s], tint: [Tint::new(0.62, 0.61, 0.59, 0.42), Tint::new(0.74, 0.75, 0.77, 0.0)], ..default() });
+        }
+        if muzzle.y - ground.max(0.0) < 3.5 * k + 1.0 {
+            for _ in 0..(10.0 * k) as usize {
+                let side = scatter(&mut self.random).with_y(0.0) * 9.0 * k + along.with_y(0.0) * 5.0 * k;
+                let at = (muzzle + along * k * 2.0).with_y(ground.max(0.0) + 0.3) + side * 0.1;
+                let life = between(&mut self.random, 1.2, 2.6) as f32;
+                let tint = if ground < 0.0 { [FOAM.faded(0.5), FOAM.faded(0.0)] } else { DUST };
+                self.puffs.push(Puff { at, velocity: side + DVec3::Y * 0.8, drag: 2.4, life, radius: [0.5 * s, 2.6 * s], tint, ..default() });
+            }
+        }
+    }
+
+    /// Tracers, the flash at the muzzle, and the place that a burst of a gun hits.
+    fn fire(&mut self, shooter: &Unit, component: usize, toward: DVec3, ground: f64) {
         const SPEED: f64 = 1050.0;
-        let equipment = &shooter.kind.equipment[component];
-        let Spec::Gun(gun) = &equipment.spec else { return };
-        let mount = shooter.place(equipment.mounts[0].at);
+        let Spec::Gun(gun) = &shooter.kind.equipment[component].spec else { return };
+        let (mount, _) = shooter.muzzle(component);
         let line = (toward - mount).normalize_or(shooter.forward());
         let muzzle = mount + line * 1.5;
         let reach = (toward.distance(mount) * 1.15).min(*gun.range * 1.2);
@@ -163,6 +200,15 @@ impl Effects {
         }
         self.puffs.push(Puff { at: muzzle, velocity: shooter.velocity, life: 0.06, radius: [0.7, 1.1], tint: [Tint::glowing(1.0, 0.75, 0.4, 0.9), FIRE.faded(0.0)], ..default() });
         self.puffs.push(Puff { at: muzzle, velocity: shooter.velocity * 0.8 + line * 8.0 + WIND, drag: 2.0, life: 0.9, radius: [0.4, 2.2], tint: [Tint::new(0.6, 0.6, 0.6, 0.25), Tint::new(0.7, 0.7, 0.7, 0.0)], ..default() });
+        if toward.y - ground.max(0.0) < 2.5 {
+            let flight = (toward.distance(mount) / SPEED) as f32;
+            for _ in 0..4 {
+                let at = (toward + scatter(&mut self.random) * 1.2).with_y(ground.max(0.0) + 0.2);
+                let velocity = DVec3::Y * between(&mut self.random, 2.0, 6.0) + scatter(&mut self.random).with_y(0.0);
+                let tint = if ground < 0.0 { [FOAM, FOAM.faded(0.0)] } else { DUST };
+                self.puffs.push(Puff { at, velocity, lift: -6.0, drag: 0.8, age: -flight, life: 0.9, radius: [0.2, 0.9], tint, ..default() });
+            }
+        }
     }
 
     /// Fireball of about the given radius, with what the surface below adds to it.
@@ -248,12 +294,15 @@ impl Effects {
             }
             Motion::Ship(s) => {
                 let speed = unit.velocity.with_y(0.0).length();
+                let astern = unit.velocity.dot(unit.forward()) < 0.0;
                 if speed > 1.5 && position.y > -*s.draft {
                     let strength = (speed / 12.0).min(1.0) as f32;
                     let tint = WAKE.tint.map(|t| t.faded(strength));
                     let half = *s.length / 2.0;
-                    self.feed(unit.id, TrailStyle { radius: *s.beam as f32 * 0.42, tint, ..WAKE }, place(DVec3::Z * half * 0.93).with_y(0.25), now);
-                    for _ in 0..beats(now, dt, 5.0) {
+                    // The wake begins at the end that moves last, and only the bow throws waves aside.
+                    let end = if astern { -0.93 } else { 0.93 };
+                    self.feed(unit.id, TrailStyle { radius: *s.beam as f32 * 0.42, tint, ..WAKE }, place(DVec3::Z * half * end).with_y(0.25), now);
+                    for _ in 0..if astern { 0 } else { beats(now, dt, 5.0) } {
                         for side in [-1.0, 1.0] {
                             let at = place(DVec3::new(side * s.beam * 0.16, 0.0, -half * between(&mut self.random, 0.7, 0.88))).with_y(0.3);
                             let velocity = attitude * DVec3::X * side * speed * 0.16 + unit.velocity * 0.15;
@@ -272,8 +321,50 @@ impl Effects {
                 let size = (*s.length / 130.0).clamp(0.25, 1.3);
                 self.burn(unit, &fires(unit, place), if unit.alive() { damage } else { 1.0 }, size, now, dt);
             }
+            Motion::Vehicle(v) => {
+                let middle = place(DVec3::Y * unit.kind.hull.high.y * 0.5);
+                if !unit.alive() {
+                    return self.burn(unit, &[middle], 1.0, 0.45, now, dt);
+                }
+                // A tank that is hardly scratched does not smoke.
+                self.burn(unit, &[middle], damage - 0.2, 0.25, now, dt);
+                self.churn(session, unit, [*v.width * 0.4, *v.length * 0.45], now, dt);
+                let effort = unit.drive.throttle.abs().max(unit.velocity.length() / *v.max_speed).min(1.0);
+                for (_, pipe) in unit.kind.model.iter().flat_map(|m| &m.mounts).filter(|(name, _)| name.starts_with("exhaust")) {
+                    for _ in 0..beats(now, dt, 4.0 + 8.0 * effort) {
+                        let velocity = unit.velocity * 0.6 + attitude * pipe.direction * 2.5 + DVec3::Y * 0.8 + WIND * 0.5 + scatter(&mut self.random) * 0.4;
+                        let alpha = 0.10 + 0.22 * effort as f32;
+                        self.puffs.push(Puff { at: place(pipe.at - unit.kind.center), velocity, drag: 0.9, lift: 0.4, life: 1.6, radius: [0.16, 1.1], tint: [Tint::new(0.17, 0.17, 0.18, alpha), Tint::new(0.42, 0.42, 0.44, 0.0)], ..default() });
+                    }
+                }
+            }
             Motion::Fixed(_) => self.burn(unit, &[position + DVec3::Y * 4.0], if unit.alive() { damage } else { 1.0 }, 0.6, now, dt),
             _ => {}
+        }
+    }
+
+    /// Dust from the tracks or wheels of a vehicle, or spray in water, at the end that moves last.
+    fn churn(&mut self, session: &Session, unit: &Unit, [side, end]: [f64; 2], now: f64, dt: f64) {
+        let speed = unit.velocity.with_y(0.0).length();
+        if speed < 1.5 {
+            return;
+        }
+        let (position, attitude) = session.shown(unit);
+        let end = if unit.velocity.dot(unit.forward()) < 0.0 { -end } else { end };
+        let strength = (speed / 14.0).min(1.0) as f32;
+        for x in [-side, side] {
+            for _ in 0..beats(now, dt, 5.0 + speed) {
+                let at = position + attitude * DVec3::new(x + between(&mut self.random, -0.3, 0.3), 0.0, end);
+                let ground = session.world.terrain.ground(at.x, at.z);
+                let velocity = unit.velocity * 0.25 + DVec3::Y * between(&mut self.random, 0.4, 1.6) + scatter(&mut self.random) * 0.8 + WIND * 0.6;
+                let life = between(&mut self.random, 1.6, 3.6) as f32;
+                let puff = Puff { at: at.with_y(ground.max(0.0) + 0.2), velocity, drag: 0.9, life, radius: [0.45, 1.2 + 2.0 * strength], ..default() };
+                self.puffs.push(if ground < 0.0 {
+                    Puff { tint: [FOAM.faded(0.8 * strength), FOAM.faded(0.0)], lift: -5.0, life: life * 0.35, ..puff }
+                } else {
+                    Puff { tint: DUST.map(|t| t.faded(0.25 + 0.5 * strength)), ..puff }
+                });
+            }
         }
     }
 
@@ -319,8 +410,20 @@ impl Effects {
             if let Motion::Cloud(c) = &unit.kind.def.motion {
                 chaff(batch, session.shown(unit).0, unit.id, now - unit.born, *c.bloom, *c.lifetime);
             }
+            if self.shells.contains(&unit.id) && unit.alive() {
+                let k = caliber(&unit.kind) as f32;
+                let tint = Tint::glowing(1.0, 0.66, 0.28, 1.0);
+                batch.puff(&Puff { at: session.shown(unit).0, velocity: unit.velocity, radius: [0.05 + 0.1 * k; 2], tint: [tint; 2], streak: 0.018, ..default() });
+            }
         }
     }
+}
+
+/// Size of a shell relative to that of a tank gun: from its width, or else from its warhead, whose damage counts for solid shells and whose radius for explosive ones.
+fn caliber(shell: &Kind) -> f64 {
+    let warhead = shell.equipment.iter().find_map(|e| if let Spec::Warhead(w) = &e.spec { Some(w) } else { None });
+    let guess = || warhead.map_or(0.0, |w| (w.damage / 70.0).cbrt().max(*w.radius / 14.0));
+    shell.def.size.map_or_else(guess, |s| *s / 0.12).clamp(0.2, 2.5)
 }
 
 /// Where the smoke of an engine leaves a unit, relative to its center: the mount `nozzle`, or the first flame.
@@ -367,8 +470,16 @@ impl Plugin for EffectsPlugin {
         app.add_plugins(MaterialPlugin::<SpriteMaterial>::default())
             .init_resource::<Effects>()
             .add_systems(OnEnter(Screen::Mission), prepare.after(begin))
-            .add_systems(Tick, |session: Res<Session>, mut effects: ResMut<Effects>| effects.step(&session))
+            .add_systems(Tick, (|session: Res<Session>, mut effects: ResMut<Effects>| effects.step(&session), fell_trees))
             .add_systems(Update, draw.in_set(Stage::Place));
+    }
+}
+
+/// Tells the scenery which trees have been run over.
+fn fell_trees(session: Res<Session>, mut fallen: ResMut<FallenTrees>) {
+    let felled = session.world.felled();
+    if felled.falls().len() != fallen.0.falls().len() {
+        fallen.0 = felled.clone();
     }
 }
 
@@ -388,6 +499,8 @@ fn draw(session: Res<Session>, effects: Res<Effects>, origin: Res<Origin>, viewp
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::session::tests::{afloat, ashore};
+    use kazakiri_sim::{Drive, Order};
 
     #[test]
     fn steady_rates_do_not_depend_on_the_length_of_frames() {
@@ -413,6 +526,57 @@ mod tests {
         let air = effects_after(DVec3::Y * 900.0, false, 0.0, 1.2);
         assert!(water.puffs.iter().any(|p| p.flat) && !air.puffs.iter().any(|p| p.flat));
         assert!(highest(&water) > 18.0, "{:.0} m", highest(&water));
+    }
+
+    /// Drives the player's unit for some seconds and shows what follows from it.
+    fn driven(session: &mut Session, throttle: f64, seconds: f64) -> Effects {
+        let mut effects = Effects::default();
+        let own = session.world.player();
+        for _ in 0..(seconds * 30.0) as usize {
+            session.order(own, Order::Drive(Drive { throttle, ..default() }));
+            session.advance(1.0 / 30.0);
+            effects.step(session);
+        }
+        effects
+    }
+
+    #[test]
+    fn only_moving_units_leave_something_behind() {
+        let dust = |e: &Effects| e.puffs.iter().filter(|p| p.tint[0].color == DUST[0].color).count();
+        let mut session = ashore();
+        assert_eq!(dust(&driven(&mut session, 0.0, 3.0)), 0);
+        assert!(dust(&driven(&mut session, 1.0, 6.0)) > 20);
+
+        let mut session = afloat();
+        let ship = session.world.player();
+        let foam = |e: &Effects| e.puffs.iter().filter(|p| p.flat).count();
+        let moving = driven(&mut session, 0.5, 6.0);
+        assert!(moving.trails.contains_key(&ship) && foam(&moving) > 10);
+        driven(&mut session, 0.0, 400.0);
+        assert!(session.player().unwrap().velocity.length() < 1.0);
+        let still = driven(&mut session, 0.0, 6.0);
+        assert!(!still.trails.contains_key(&ship) && foam(&still) == 0, "a ship at rest makes waves");
+    }
+
+    #[test]
+    fn cannons_flash_and_their_shells_glow() {
+        let mut session = ashore();
+        let tank = session.world.player();
+        let mut effects = Effects::default();
+        let mut launched = None;
+        for i in 0..120 {
+            session.order(tank, Order::Aim(Some(DVec3::new(0.0, -0.004, -1.0))));
+            if i == 110 {
+                session.order(tank, Order::Launch("gun".into()));
+            }
+            session.advance(1.0 / 60.0);
+            effects.step(&session);
+            launched = session.events.iter().find_map(|e| if let Event::Launched { unit, .. } = e { Some(*unit) } else { None }).or(launched);
+        }
+        let shell = session.world.get(launched.expect("the cannon has fired")).unwrap();
+        assert!(effects.shells.contains(&shell.id) && !effects.puffs.is_empty());
+        assert!((caliber(&shell.kind) - 1.0).abs() < 1e-6, "the size of the shell decides about the flash");
+        assert!(caliber(&session.player().unwrap().kind) < 0.3, "without a size and a warhead little is left");
     }
 
     #[test]

@@ -1,0 +1,7 @@
+extends = "extra:convoy"
+name = { ja = "戦車から始める", en = "Start in a tank" }
+order = 901
+player = "tank"
+
+[units.ship]
+playable = true

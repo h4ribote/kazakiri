@@ -1,18 +1,23 @@
-//! Displays over the picture of a mission: flight data, contacts and weapons, the tactical display, messages and objectives.
+//! Displays over the picture of a mission: the state of the own unit, contacts and weapons, the tactical display, messages and objectives.
 
 mod combat;
 mod flight;
 mod radio;
+mod ship;
+mod sight;
 mod tactical;
+mod vehicle;
 
 use crate::canvas::{Align, Canvas, Draw, LINE, Lens, lens, rows, width, wrap};
 use crate::combat::{Roles, Selection};
-use crate::pilot::Hands;
+use crate::models::Posts;
+use crate::pace::Pace;
+use crate::pilot::{Handling, Hands};
 use crate::place::{Phase, Screen, Stage, Viewpoint};
-use crate::session::{Content, Scripted, Session, Tick, begin};
+use crate::session::{Content, Scripted, Session, Tick, begin, boarded};
 use crate::settings::Settings;
 use crate::view::{Subject, View};
-use crate::words::{Words, distance};
+use crate::words::{Words, bearing, distance};
 use bevy::diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin};
 use bevy::input::common_conditions::input_just_pressed;
 use bevy::prelude::*;
@@ -20,6 +25,7 @@ use bevy::render::renderer::RenderAdapterInfo;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use kazakiri_data::mission::Mark;
 use kazakiri_data::quantity::Point;
+use kazakiri_data::unit::component::RadarRole;
 use kazakiri_sim::event::Status;
 use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::{Unit, World as Sim};
@@ -43,24 +49,45 @@ pub struct Show {
     /// Frame rate and graphics processor.
     pub details: bool,
     pub large_map: bool,
-    /// Time in the air until the first help hides by itself; zero when it has done so.
+    /// Time under way until the first help hides by itself; zero when it has done so.
     pub introduction: f64,
+    /// Kinds of controls whose help opens by itself when the player meets them.
+    pub strange: Vec<Handling>,
 }
 
 impl Show {
     /// What a player sees at first.
     pub fn at_first() -> Show {
-        Show { help: true, introduction: 15.0, ..default() }
+        Show { strange: vec![Handling::Aircraft, Handling::Ship, Handling::Vehicle], ..default() }
     }
 
-    /// Hides the first help after some time in the air.
-    fn fly(&mut self, seconds: f64) {
+    /// Opens the help of controls that the player has not had before.
+    fn introduce(&mut self, handling: Handling) {
+        if self.strange.contains(&handling) {
+            self.strange.retain(|h| *h != handling);
+            (self.help, self.introduction) = (true, 15.0);
+        }
+    }
+
+    /// Hides the first help after some time under way.
+    fn travel(&mut self, seconds: f64) {
         if self.introduction > 0.0 {
             self.introduction -= seconds;
             self.help &= self.introduction > 0.0;
         }
     }
 }
+
+/// When the player took the present seat, and whether another one came before.
+#[derive(Resource, Default)]
+struct Arrival {
+    time: f64,
+    changed: bool,
+}
+
+/// Time in seconds in which the picture opens after a change of the seat, and in which the name of the unit is shown.
+const OPENING: f64 = 0.5;
+const NAMED: f64 = 4.0;
 
 fn switch(keys: Res<ButtonInput<KeyCode>>, mut show: ResMut<Show>) {
     if keys.just_pressed(KeyCode::KeyH) {
@@ -96,9 +123,18 @@ struct Frame<'a> {
     selection: &'a Selection,
     show: &'a Show,
     goal: Option<Goal>,
+    hands: &'a Hands,
+    handling: Handling,
+    view: &'a View,
+    posts: &'a Posts,
 }
 
 impl Frame<'_> {
+    /// Direction in the middle of the picture.
+    fn forward(&self) -> DVec3 {
+        self.lens.forward()
+    }
+
     /// Common beat of everything that blinks.
     fn blink(&self) -> bool {
         ((self.session.time() * 5.0) as u64).is_multiple_of(2)
@@ -133,11 +169,14 @@ impl Plugin for HudPlugin {
             .init_resource::<Show>()
             .init_resource::<Radio>()
             .init_resource::<Coast>()
-            .add_systems(OnEnter(Screen::Mission), (|mut radio: ResMut<Radio>| *radio = Radio::default(), tactical::survey.run_if(resource_exists::<Session>)).after(begin))
+            .init_resource::<Arrival>()
+            .add_systems(OnEnter(Screen::Mission), (|mut radio: ResMut<Radio>| *radio = Radio::default(), (tactical::survey, arrive).run_if(resource_exists::<Session>)).after(begin))
             .add_systems(Tick, |session: Res<Session>, settings: Res<Settings>, words: Res<Words>, content: Res<Content>, mut radio: ResMut<Radio>| radio.listen(&session, &content, &settings.language, &words))
+            .add_systems(Tick, arrive.run_if(boarded))
             .add_systems(Tick, |session: Res<Session>, mut show: ResMut<Show>| {
-                if session.player().and_then(|u| u.flight()).is_some_and(|s| !s.on_wheels) {
-                    show.fly(session.elapsed);
+                // An aircraft on the ground is not under way yet.
+                if session.player().is_some_and(|u| u.flight().is_none_or(|s| !s.on_wheels)) {
+                    show.travel(session.elapsed);
                 }
             })
             .add_systems(Update, switch.in_set(Stage::Input).run_if(not(resource_exists::<Scripted>)))
@@ -146,9 +185,18 @@ impl Plugin for HudPlugin {
     }
 }
 
+/// Takes note of a new seat.
+fn arrive(session: Res<Session>, mut arrival: ResMut<Arrival>, mut show: ResMut<Show>) {
+    *arrival = Arrival { time: session.time(), changed: session.time() > 0.0 };
+    if let Some(unit) = session.player() {
+        show.introduce(Handling::of(&unit.kind));
+    }
+}
+
 fn draw(
-    (session, content, words, settings): (Res<Session>, Res<Content>, Res<Words>, Res<Settings>), (hands, selection, show, view): (Res<Hands>, Res<Selection>, Res<Show>, Res<View>), (radio, mut coast, phase): (Res<Radio>, ResMut<Coast>, Res<State<Phase>>),
-    (viewpoint, camera): (Res<Viewpoint>, Single<(&Transform, &Projection), With<Camera3d>>), diagnostics: Res<DiagnosticsStore>, adapter: Option<Res<RenderAdapterInfo>>, mut canvas: ResMut<Canvas>,
+    (session, content, words, settings): (Res<Session>, Res<Content>, Res<Words>, Res<Settings>), (hands, selection, show, view, posts): (Res<Hands>, Res<Selection>, Res<Show>, Res<View>, Res<Posts>),
+    (radio, mut coast, phase, arrival, pace): (Res<Radio>, ResMut<Coast>, Res<State<Phase>>, Res<Arrival>, Res<Pace>), (viewpoint, camera): (Res<Viewpoint>, Single<(&Transform, &Projection), With<Camera3d>>), diagnostics: Res<DiagnosticsStore>, adapter: Option<Res<RenderAdapterInfo>>,
+    mut canvas: ResMut<Canvas>,
 ) {
     let canvas = &mut *canvas;
     let language = settings.language.as_str();
@@ -160,6 +208,10 @@ fn draw(
     if view.subject != Subject::Player {
         return;
     }
+    let since = session.time() - arrival.time;
+    if arrival.changed && since < OPENING {
+        canvas.panel(Vec2::ZERO, size, Color::srgba(0.0, 0.02, 0.03, 1.0 - (since / OPENING) as f32));
+    }
     radio.draw(canvas, session.time());
     objectives(canvas, &session, language, &words);
     // The panel with the result says the same.
@@ -169,14 +221,31 @@ fn draw(
     }
     if show.help {
         let craft = session.player().and_then(|u| u.kind.aircraft.as_ref());
-        help(canvas, &words.help(craft.map(|c| flight::landing_speed(c) * flight::KNOTS)));
+        help(canvas, &words.help(hands.handling, craft.map(|c| flight::landing_speed(c) * flight::KNOTS)));
+    }
+    if pace.rate > 1 {
+        let y = if hands.handling == Handling::Aircraft { 50.0 } else { 84.0 };
+        canvas.notice(Vec2::new(size.x / 2.0, y), Align::Center, 18.0, AMBER, format!("{} {}x", words.time, pace.rate));
     }
     let Some(unit) = session.player().filter(|u| u.alive()) else {
         if playing {
-            canvas.notice(Vec2::new(size.x / 2.0, size.y * 0.25), Align::Center, 32.0, AMBER, words.lost);
+            let at = Vec2::new(size.x / 2.0, size.y * 0.25);
+            canvas.notice(at, Align::Center, 32.0, AMBER, words.lost(hands.handling));
+            if session.seat(1).is_some() {
+                canvas.notice(at + Vec2::Y * 44.0, Align::Center, 20.0, WHITE, words.next_unit);
+            }
         }
         return;
     };
+    if since < NAMED {
+        let color = |c: Color| c.with_alpha(((NAMED - since) as f32).min(1.0));
+        let at = Vec2::new(size.x / 2.0, size.y * 0.33);
+        let (name, kind) = (unit.label.get(language), unit.kind.def.name.get(language));
+        canvas.notice(at, Align::Center, 26.0, color(WHITE), name);
+        if kind != name {
+            canvas.notice(at + Vec2::Y * 32.0, Align::Center, 15.0, color(GRAY), kind);
+        }
+    }
     let frame = Frame {
         lens: lens(canvas, &viewpoint, *camera),
         position: session.shown(unit).0,
@@ -189,11 +258,68 @@ fn draw(
         unit,
         selection: &selection,
         show: &show,
+        handling: Handling::of(&unit.kind),
+        hands: &hands,
+        view: &view,
+        posts: &posts,
     };
-    // Captions of moving things come last and take the room that everything else leaves.
-    flight::draw(canvas, &frame, &hands);
+    match frame.handling {
+        Handling::Aircraft => flight::draw(canvas, &frame),
+        Handling::Ship => ship::draw(canvas, &frame),
+        Handling::Vehicle => vehicle::draw(canvas, &frame),
+    }
+    missile_alarm(canvas, &frame);
     tactical::draw(canvas, &frame, &mut coast);
+    // Captions of moving things come last and take the room that everything else leaves.
     combat::draw(canvas, &frame);
+}
+
+/// Middle of the upper edge of urgent warnings. The alarm about missiles stands above it.
+fn warning_place(canvas: &Canvas) -> Vec2 {
+    Vec2::new(canvas.size.x / 2.0, canvas.size.y * 0.25)
+}
+
+fn missile_alarm(canvas: &mut Canvas, frame: &Frame) {
+    if !frame.session.world.threats(frame.unit.id).iter().any(|t| t.role == RadarRole::Seeker) {
+        return;
+    }
+    // The room stays reserved in both halves of the beat, so that captions do not jump.
+    let at = warning_place(canvas);
+    canvas.reserve(at + Vec2::new(-130.0, -44.0), at + Vec2::new(130.0, -4.0));
+    if frame.blink() {
+        canvas.text(at - Vec2::Y * 42.0, Align::Center, 32.0, RED, frame.words.missile_warning);
+    }
+}
+
+/// Speed of a ship or a vehicle with the heading of its hull.
+fn speed(canvas: &mut Canvas, frame: &Frame, speed: String) {
+    let Vec2 { x: left, y: top } = left_column(canvas);
+    canvas.plate(Vec2::new(left - 100.0, top - 22.0), Vec2::new(left, top + 54.0), 1.0);
+    canvas.text(Vec2::new(left, top - 22.0), Align::Right, 14.0, DIM, frame.words.speed);
+    canvas.text(Vec2::new(left, top), Align::Right, 26.0, GREEN, speed);
+    canvas.text(Vec2::new(left, top + 35.0), Align::Right, 17.0, GREEN, format!("{} {}", frame.words.heading, bearing(frame.unit.forward())));
+}
+
+/// Upper left corner of the state of the own unit.
+fn status_corner(canvas: &Canvas) -> Vec2 {
+    Vec2::new(20.0, canvas.size.y - 108.0)
+}
+
+/// Health of the own unit as a share, with a bar.
+fn condition(canvas: &mut Canvas, frame: &Frame, at: Vec2) {
+    let share = (frame.unit.health / frame.unit.kind.def.health).clamp(0.0, 1.0) as f32;
+    let color = match share {
+        s if s > 0.6 => GREEN,
+        s if s > 0.3 => AMBER,
+        _ => RED,
+    };
+    canvas.text(at, Align::Left, 14.0, DIM, frame.words.hull(frame.handling));
+    // A damaged unit never seems whole, and one that still lives never seems lost.
+    let percent = (share * 100.0).floor().max(1.0);
+    canvas.text(at + Vec2::new(78.0, -3.0), Align::Left, 18.0, color, format!("{percent:.0} %"));
+    let bar = at + Vec2::new(0.0, 18.0);
+    canvas.line(bar, bar + Vec2::X * 176.0, 1.4, DIM.with_alpha(0.3));
+    canvas.line(bar, bar + Vec2::X * 176.0 * share, 2.4, color);
 }
 
 /// Upper left corner of the column with the altitude and the target. It makes room for the large tactical display.
@@ -230,7 +356,7 @@ fn objectives(canvas: &mut Canvas, session: &Session, language: &str, words: &Wo
     }
 }
 
-/// Meaning of the keys, between the speed and the state of the aircraft.
+/// Meaning of the keys, between the speed and the state of the unit.
 fn help(canvas: &mut Canvas, text: &str) {
     let size = 13.0;
     let room = Vec2::new(text.lines().map(|l| width(l, size)).fold(0.0, f32::max), rows(text) * size * LINE);
@@ -276,16 +402,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn help_leaves_the_flight_data_visible() {
+    fn help_leaves_the_state_of_the_unit_visible() {
         for size in [Vec2::new(1477.0, 831.0), Vec2::new(1506.0, 847.0), Vec2::new(1130.0, 850.0)] {
-            for language in ["ja", "en"] {
+            for (language, handling, takeoff) in ["ja", "en"].into_iter().flat_map(|l| [(l, Handling::Aircraft, Some(140.0)), (l, Handling::Ship, None), (l, Handling::Vehicle, None)]) {
                 let mut canvas = Canvas::default();
                 canvas.size = size;
-                help(&mut canvas, &Words::of(language).help(Some(140.0)));
+                help(&mut canvas, &Words::of(language).help(handling, takeoff));
                 let speed = left_column(&canvas) + Vec2::Y * 100.0;
                 assert!(!canvas.is_taken(Rect::from_corners(Vec2::new(0.0, 60.0), speed)), "the speed at {size}");
-                assert!(!canvas.is_taken(Rect::from_corners(flight::status_corner(&canvas) - Vec2::new(8.0, 9.0), canvas.size)), "the state of the aircraft at {size}");
+                assert!(!canvas.is_taken(Rect::from_corners(status_corner(&canvas) - Vec2::new(8.0, 9.0), canvas.size)), "the state of the unit at {size}");
             }
         }
+    }
+
+    #[test]
+    fn strange_controls_are_explained_once() {
+        let mut show = Show::at_first();
+        for (handling, opens) in [(Handling::Ship, true), (Handling::Ship, false), (Handling::Vehicle, true), (Handling::Aircraft, true), (Handling::Vehicle, false)] {
+            show.introduce(handling);
+            assert_eq!(show.help, opens, "{handling:?}");
+            show.travel(14.0);
+            assert_eq!(show.help, opens);
+            show.travel(2.0);
+            assert!(!show.help);
+        }
+        let mut scripted = Show::default();
+        scripted.introduce(Handling::Ship);
+        assert!(!scripted.help);
     }
 }

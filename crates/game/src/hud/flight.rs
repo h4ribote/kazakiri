@@ -1,11 +1,9 @@
 //! Speed, altitude, attitude and the state of the aircraft. Symbols lie in the direction in the world that they stand for.
 
-use super::{AMBER, DIM, Frame, GREEN, RED, WHITE, left_column, right_column};
+use super::{AMBER, DIM, Frame, GREEN, WHITE, condition, left_column, right_column, status_corner, warning_place};
 use crate::canvas::{Align, Canvas, turned, width};
-use crate::pilot::Hands;
 use crate::words::{Words, bearing};
 use bevy::prelude::{Color, Vec2};
-use kazakiri_data::unit::component::RadarRole;
 use kazakiri_sim::glam::{DQuat, DVec3};
 use kazakiri_sim::{Aircraft, State, air};
 
@@ -18,13 +16,11 @@ pub fn landing_speed(craft: &Aircraft) -> f64 {
     craft.spec.performance.landing_speed.at(air::at(0.0).sound)
 }
 
-pub fn draw(canvas: &mut Canvas, frame: &Frame, hands: &Hands) {
+pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     let unit = frame.unit;
     let (Some(state), Some(craft)) = (unit.flight(), &unit.kind.aircraft) else { return };
-    let size = canvas.size;
-    let middle = size.x / 2.0;
     symbols(canvas, frame, state, frame.session.shown(unit).1);
-    canvas.notice(Vec2::new(middle, 14.0), Align::Center, 26.0, GREEN, bearing(state.forward()));
+    canvas.notice(Vec2::new(canvas.size.x / 2.0, 14.0), Align::Center, 26.0, GREEN, bearing(state.forward()));
 
     let flow = state.flow();
     let ground = frame.session.world.terrain.surface(state.position.x, state.position.z);
@@ -40,20 +36,10 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, hands: &Hands) {
     canvas.text(right, Align::Left, 26.0, GREEN, format!("{:.0} m", state.position.y));
     canvas.text(right + Vec2::Y * 34.0, Align::Left, 17.0, GREEN, format!("{:+} m/s\nAGL {height:.0}", state.velocity.y.round() as i32));
 
-    status(canvas, frame.words, state, state.fuel < LITTLE_FUEL * *craft.spec.mass.fuel, unit.controls.lever, (unit.controls.gear, unit.controls.flaps, unit.controls.brake));
-    stick(canvas, hands.stick);
-
-    let incoming = frame.session.world.threats(unit.id).iter().any(|t| t.role == RadarRole::Seeker);
-    let at = Vec2::new(middle, size.y * 0.25);
+    status(canvas, frame, state, state.fuel < LITTLE_FUEL * *craft.spec.mass.fuel);
+    stick(canvas, frame.hands.stick);
     if let Some(text) = warning(frame.words, state, craft, height, unit.controls.gear) {
-        canvas.notice(at, Align::Center, 32.0, AMBER, text);
-    }
-    if incoming {
-        // The room stays reserved in both halves of the beat, so that captions do not jump.
-        canvas.reserve(at + Vec2::new(-130.0, -44.0), at + Vec2::new(130.0, -4.0));
-        if frame.blink() {
-            canvas.text(at - Vec2::Y * 42.0, Align::Center, 32.0, RED, frame.words.missile_warning);
-        }
+        canvas.notice(warning_place(canvas), Align::Center, 32.0, AMBER, text);
     }
 }
 
@@ -118,24 +104,22 @@ fn stick(canvas: &mut Canvas, stick: Vec2) {
     canvas.circle(tip, 5.0, 2.0, AMBER);
 }
 
-/// Upper left corner of the power, the fuel and what is extended.
-pub fn status_corner(canvas: &Canvas) -> Vec2 {
-    Vec2::new(20.0, canvas.size.y - 108.0)
-}
-
-fn status(canvas: &mut Canvas, words: &Words, state: &State, thirsty: bool, lever: f64, (gear, flaps, brake): (bool, bool, bool)) {
+/// Power, fuel, health and what is extended.
+fn status(canvas: &mut Canvas, frame: &Frame, state: &State, thirsty: bool) {
+    let (words, controls) = (frame.words, &frame.unit.controls);
     let corner = status_corner(canvas);
-    canvas.plate(corner - Vec2::Y * 4.0, corner + Vec2::new(176.0, 76.0), 1.0);
-    let power = if lever > 1.0 { words.reheat.to_string() } else { format!("{:.0} %", lever * 100.0) };
+    canvas.plate(corner - Vec2::Y * 4.0, corner + Vec2::new(176.0, 92.0), 1.0);
+    let power = if controls.lever > 1.0 { words.reheat.to_string() } else { format!("{:.0} %", controls.lever * 100.0) };
     canvas.text(corner, Align::Left, 14.0, DIM, words.power);
-    canvas.text(corner + Vec2::new(78.0, -3.0), Align::Left, 18.0, if lever > 1.0 { AMBER } else { GREEN }, power);
-    canvas.text(corner + Vec2::Y * 26.0, Align::Left, 14.0, DIM, words.fuel);
-    canvas.text(corner + Vec2::new(78.0, 23.0), Align::Left, 18.0, if thirsty { AMBER } else { GREEN }, format!("{:.1} t", state.fuel / 1000.0));
+    canvas.text(corner + Vec2::new(78.0, -3.0), Align::Left, 18.0, if controls.lever > 1.0 { AMBER } else { GREEN }, power);
+    canvas.text(corner + Vec2::Y * 22.0, Align::Left, 14.0, DIM, words.fuel);
+    canvas.text(corner + Vec2::new(78.0, 19.0), Align::Left, 18.0, if thirsty { AMBER } else { GREEN }, format!("{:.1} t", state.fuel / 1000.0));
+    condition(canvas, frame, corner + Vec2::Y * 44.0);
     let mut x = 0.0;
-    for (name, wanted, now) in [(words.gear, gear, state.gear), (words.flaps, flaps, state.flaps), (words.brake, brake, 1.0)] {
+    for (name, wanted, now) in [(words.gear, controls.gear, state.gear), (words.flaps, controls.flaps, state.flaps), (words.brake, controls.brake, 1.0)] {
         if wanted || (now > 0.01 && now < 1.0) {
             let moving = (now - wanted as u8 as f64).abs() > 0.02;
-            canvas.text(corner + Vec2::new(x, 54.0), Align::Left, 16.0, if moving { AMBER } else { WHITE }, name);
+            canvas.text(corner + Vec2::new(x, 71.0), Align::Left, 16.0, if moving { AMBER } else { WHITE }, name);
             x += width(name, 16.0) + 10.0;
         }
     }

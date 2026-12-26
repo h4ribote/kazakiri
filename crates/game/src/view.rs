@@ -1,17 +1,22 @@
-//! The camera.
+//! The camera. Behind an aircraft it trails the attitude; around a ship or a vehicle it looks where the mouse looks, whatever the hull does.
 
+use crate::models::Posts;
+use crate::pilot::Handling;
 use crate::place::{Origin, Screen, Stage, Viewpoint};
-use crate::session::{Session, Tick};
+use crate::scenery::Aimed;
+use crate::session::{Session, Tick, begin, boarded};
 use bevy::core_pipeline::core_3d::CORE_3D_DEPTH_FORMAT;
 use bevy::core_pipeline::tonemapping::{DebandDither, Tonemapping};
 use bevy::prelude::*;
 use bevy::render::render_resource::{TextureFormat, WgpuFeatures};
 use bevy::render::renderer::{RenderAdapter, RenderDevice};
-use kazakiri_data::unit::Motion;
+use kazakiri_data::unit::{Class, Motion};
 use kazakiri_data::unit::motion::Aircraft;
 use kazakiri_sim::flight::facing;
-use kazakiri_sim::glam::{DQuat, DVec3};
+use kazakiri_sim::glam::{DQuat, DVec2, DVec3};
 use kazakiri_sim::{Kind, Unit, UnitId};
+use kazakiri_terrain::Terrain;
+use std::f32::consts::{PI, TAU};
 
 /// What the camera shows.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
@@ -32,31 +37,177 @@ pub struct View {
     pub cockpit: bool,
     /// Orientation of the outside camera, which trails behind that of the unit.
     pub chase: DQuat,
-    /// Free look as yaw and pitch.
+    /// The view keeps its direction in the world, as on ships and vehicles. `chase` then stays at north.
+    pub free: bool,
+    /// Yaw and pitch relative to the unit, or in the world if the view is free.
     pub look: Vec2,
+    /// Looks through the sight.
+    pub magnified: bool,
+    pub power: f32,
     pub distance: f32,
+    /// Shortest and longest distance that the player can choose.
+    pub reach: [f32; 2],
+    /// Height of the outside camera above the middle of the unit at least, so that the view passes above the unit.
+    pub lift: f64,
     /// Last known pose of the shown unit, which outlasts it.
     pub last: (DVec3, DQuat),
+    /// Part of the lean of the hull that a free view from inside shares.
+    pub lean: f64,
 }
 
 impl Default for View {
     fn default() -> Self {
-        View { subject: Subject::Player, cockpit: false, chase: DQuat::IDENTITY, look: Vec2::ZERO, distance: 27.0, last: (DVec3::ZERO, DQuat::IDENTITY) }
+        View { subject: Subject::Player, cockpit: false, chase: DQuat::IDENTITY, free: false, look: Vec2::ZERO, magnified: false, power: 6.0, distance: 27.0, reach: [14.0, 160.0], lift: 0.0, last: (DVec3::ZERO, DQuat::IDENTITY), lean: 0.0 }
     }
 }
 
 /// Distance from which a wreck is watched.
 const WRECK_DISTANCE: f32 = 48.0;
+/// Opening angles of the camera outside and inside in degrees.
+const OUTSIDE: f32 = 58.0;
+const INSIDE: f32 = 66.0;
+/// Weakest and strongest magnification of the sight.
+const POWERS: [f32; 2] = [4.0, 8.0];
+/// Distance to which the line of sight is followed.
+const FARTHEST: f64 = 30_000.0;
+
+/// Place, direction and opening angle in degrees of the camera.
+#[derive(Clone, Copy, Debug)]
+pub struct Pose {
+    pub eye: DVec3,
+    pub turn: DQuat,
+    pub fov: f32,
+}
+
+impl Pose {
+    pub fn forward(&self) -> DVec3 {
+        self.turn * DVec3::NEG_Z
+    }
+}
+
+/// First place on land or water along a line that begins at a distance from a point. A line that meets nothing ends far away.
+fn meets(terrain: &Terrain, from: DVec3, along: DVec3, start: f64) -> DVec3 {
+    let below = |way: f64| {
+        let p = from + along * way;
+        p.y <= terrain.surface(p.x, p.z)
+    };
+    let mut way = start;
+    while way < FARTHEST && (along.y < 0.0 || from.y + along.y * way < terrain.top) {
+        let next = way + 1.0 + way * 0.01;
+        if below(next) {
+            let (mut near, mut far) = (way, next);
+            for _ in 0..16 {
+                let middle = (near + far) / 2.0;
+                if below(middle) { far = middle } else { near = middle }
+            }
+            return from + along * far;
+        }
+        way = next;
+    }
+    from + along * FARTHEST
+}
+
+/// Distance from the middle of a contact within which a line of sight meets something of its class.
+fn breadth(class: Class) -> f64 {
+    match class {
+        Class::Ship => 40.0,
+        Class::Structure => 15.0,
+        Class::Aircraft => 10.0,
+        Class::Vehicle => 4.0,
+        Class::Missile | Class::Decoy => 0.0,
+    }
+}
+
+/// Yaw and pitch of a direction in the world.
+fn angles(direction: DVec3) -> Vec2 {
+    let d = direction.normalize_or(DVec3::NEG_Z);
+    DVec2::new((-d.x).atan2(-d.z), d.y.asin()).as_vec2()
+}
 
 impl View {
     /// Shows the player's unit from behind.
     pub fn behind(unit: &Unit) -> View {
-        View { chase: unit.attitude, last: (unit.position, unit.attitude), ..default() }
+        let last = (unit.position, unit.attitude);
+        if Handling::of(&unit.kind) == Handling::Aircraft {
+            return View { chase: unit.attitude, last, ..default() };
+        }
+        let size = extent(&unit.kind);
+        let ahead = angles(unit.forward().with_y(0.0));
+        // The highest equipment tells how far masts rise above the hull.
+        let top = unit.kind.model.iter().flat_map(|m| m.mounts.values()).map(|m| m.at.y - unit.kind.center.y).fold(unit.kind.hull.high.y, f64::max);
+        View { free: true, look: Vec2::new(ahead.x, -0.02), distance: size as f32 * 1.1 + 7.0, reach: [size as f32 * 0.6 + 4.0, size as f32 * 4.0 + 30.0], lift: top * 1.1 + size * 0.06, last, ..default() }
     }
 
     /// Shows a unit from behind, slightly to the side, at a distance that fits its size.
     pub fn follow(unit: &Unit) -> View {
         View { subject: Subject::Unit(unit.id), chase: level(unit.attitude), look: Vec2::new(0.75, -0.06), distance: extent(&unit.kind) as f32 * 1.1 + 7.0, last: (unit.position, unit.attitude), ..default() }
+    }
+
+    pub fn turn(&mut self, delta: Vec2) {
+        let look = self.look - delta;
+        // A free view goes around without an end, and numbers of the usual size keep their precision.
+        let yaw = if self.free { (look.x + PI).rem_euclid(TAU) - PI } else { look.x };
+        self.look = Vec2::new(yaw, look.y.clamp(-1.4, 1.4));
+    }
+
+    /// Changes the magnification of the sight, or outside of it the distance.
+    pub fn zoom(&mut self, lines: f32) {
+        if self.magnified {
+            self.power = (self.power * (1.0 + lines * 0.1)).clamp(POWERS[0], POWERS[1]);
+        } else {
+            self.distance = (self.distance * (1.0 - lines * 0.1)).clamp(self.reach[0], self.reach[1]);
+        }
+    }
+
+    /// Changes the place of the camera. A free view goes on showing the same place in its middle.
+    pub fn move_eye(&mut self, session: &Session, posts: &Posts, change: impl FnOnce(&mut View)) {
+        let place = self.gaze(session, posts);
+        change(self);
+        if self.free && place.distance(self.last.0) > self.distance as f64 * 2.0 {
+            for _ in 0..4 {
+                self.look = angles(place - self.pose(session, posts).eye);
+            }
+        }
+    }
+
+    /// Place in the middle of the picture: on land, on water, or on a contact that is seen there.
+    pub fn gaze(&self, session: &Session, posts: &Posts) -> DVec3 {
+        let pose = self.pose(session, posts);
+        let along = pose.forward();
+        // From outside only what lies beyond the unit is looked at.
+        let start = if self.inside(session, posts) { 0.0 } else { self.distance as f64 };
+        let surface = meets(&session.world.terrain, pose.eye, along, start);
+        let now = session.time();
+        let hits = session.world.known(session.world.player()).iter().filter_map(|c| {
+            let offset = c.at(now) - pose.eye;
+            let way = offset.dot(along);
+            (way > start && (offset - along * way).length() < breadth(c.class)).then_some(way)
+        });
+        pose.eye + along * hits.fold(surface.distance(pose.eye), f64::min)
+    }
+
+    pub fn pose(&self, session: &Session, posts: &Posts) -> Pose {
+        if let Subject::Place { eye, turn } = self.subject {
+            return Pose { eye, turn, fov: 62.0 };
+        }
+        let (position, attitude) = self.unit(session).map_or(self.last, |u| session.shown(u));
+        let look = DQuat::from_rotation_y(self.look.x as f64) * DQuat::from_rotation_x(self.look.y as f64);
+        let surface = |p: DVec3| session.world.terrain.surface(p.x, p.z);
+        let magnified = |fov: f32| if self.magnified { 2.0 * ((fov / 2.0).to_radians().tan() / self.power).atan().to_degrees() } else { fov };
+        if let Some(post) = self.post(session, posts) {
+            let mut eye = position + attitude * post;
+            if !self.free {
+                return Pose { eye, turn: attitude * look, fov: INSIDE };
+            }
+            eye.y = eye.y.max(surface(eye) + 0.4);
+            let lean = if self.magnified { 0.0 } else { self.lean };
+            return Pose { eye, turn: look * DQuat::from_rotation_z(lean), fov: if self.magnified { magnified(OUTSIDE) } else { INSIDE } };
+        }
+        let turn = self.chase * look;
+        let distance = self.distance as f64;
+        let mut eye = position + turn * DVec3::new(0.0, (0.16 * distance).max(self.lift), distance);
+        eye.y = eye.y.max(surface(eye) + 1.5);
+        Pose { eye, turn, fov: magnified(OUTSIDE) }
     }
 
     fn unit<'a>(&self, session: &'a Session) -> Option<&'a Unit> {
@@ -67,10 +218,16 @@ impl View {
         }
     }
 
-    /// Position of the pilot's eye relative to the center, while the camera sits there.
-    pub fn seat(&self, session: &Session) -> Option<DVec3> {
-        let unit = session.player().filter(|u| self.cockpit && self.subject == Subject::Player && u.alive())?;
-        Some(eye(&unit.kind) - unit.kind.center)
+    /// Place of the camera relative to the center of the player's unit, while it sits there. Without a place for a sight or a seat the magnified view stays outside.
+    fn post(&self, session: &Session, posts: &Posts) -> Option<DVec3> {
+        let unit = session.player().filter(|u| (self.cockpit || self.magnified) && self.subject == Subject::Player && u.alive())?;
+        let [eye, sight] = posts.of(unit);
+        sight.filter(|_| self.magnified).or(eye).or_else(|| self.cockpit.then(|| estimate(&unit.kind)))
+    }
+
+    /// Whether the camera sits in the player's unit.
+    pub fn inside(&self, session: &Session, posts: &Posts) -> bool {
+        self.post(session, posts).is_some()
     }
 
     /// Turns the outside camera toward the attitude of the unit, or toward the horizon around a wreck.
@@ -87,7 +244,12 @@ impl View {
             }
             None => level(self.chase),
         };
-        self.chase = self.chase.slerp(goal, 1.0 - (-3.5 * session.elapsed).exp()).normalize();
+        if self.free {
+            let up = DQuat::from_rotation_y(-self.look.x as f64) * self.last.1 * DVec3::Y;
+            self.lean += (-0.3 * up.x.atan2(up.y) - self.lean) * (1.0 - (-2.5 * session.elapsed).exp());
+        } else {
+            self.chase = self.chase.slerp(goal, 1.0 - (-3.5 * session.elapsed).exp()).normalize();
+        }
     }
 }
 
@@ -96,14 +258,11 @@ fn level(attitude: DQuat) -> DQuat {
     facing((attitude * DVec3::NEG_Z).with_y(0.0).normalize_or(DVec3::NEG_Z))
 }
 
-/// Position of the pilot's eye in the coordinates of the model. Without the mount `eye` it is estimated from the dimensions.
-fn eye(kind: &Kind) -> DVec3 {
-    if let Some(mount) = kind.model.as_ref().and_then(|m| m.mounts.get("eye")) {
-        return mount.at;
-    }
+/// Position of the seat relative to the center of a unit whose model has no mount `eye`, estimated from the dimensions.
+fn estimate(kind: &Kind) -> DVec3 {
     match &kind.def.motion {
-        Motion::Aircraft(a) => canopy(a),
-        _ => kind.center + DVec3::Y * kind.hull.high.y,
+        Motion::Aircraft(a) => canopy(a) - kind.center,
+        _ => DVec3::Y * (kind.hull.high.y + 0.5),
     }
 }
 
@@ -144,9 +303,18 @@ impl Plugin for ViewPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<View>()
             .add_systems(PostStartup, smooth)
-            .add_systems(OnEnter(Screen::Mission), reset.after(crate::session::begin))
-            .add_systems(Tick, |session: Res<Session>, mut view: ResMut<View>| view.trail(&session))
+            .add_systems(OnEnter(Screen::Mission), reset.after(begin))
+            .add_systems(Tick, (change_unit.run_if(boarded), |session: Res<Session>, mut view: ResMut<View>| view.trail(&session)).chain())
             .add_systems(Update, show.in_set(Stage::View));
+    }
+}
+
+/// Moves the camera to the unit that the player has taken over. Whoever sat inside sits inside again.
+fn change_unit(mut view: ResMut<View>, session: Res<Session>) {
+    if view.subject == Subject::Player
+        && let Some(unit) = session.player()
+    {
+        *view = View { cockpit: view.cockpit, ..View::behind(unit) };
     }
 }
 
@@ -165,20 +333,10 @@ pub fn camera() -> impl Bundle {
     )
 }
 
-/// Places the camera and settles the origin of this frame.
-fn show(session: Res<Session>, view: Res<View>, mut viewpoint: ResMut<Viewpoint>, mut origin: ResMut<Origin>, camera: Single<(&mut Transform, &mut Projection), With<Camera3d>>) {
-    let (position, attitude) = view.unit(&session).map_or(view.last, |u| session.shown(u));
-    let look = DQuat::from_rotation_y(view.look.x as f64) * DQuat::from_rotation_x(view.look.y as f64);
-    let (eye, turn, fov) = match (view.subject, view.seat(&session)) {
-        (Subject::Place { eye, turn }, _) => (eye, turn, 62.0),
-        (_, Some(seat)) => (position + attitude * seat, attitude * look, 66.0),
-        _ => {
-            let turn = view.chase * look;
-            let mut eye = position + turn * DVec3::new(0.0, 0.16, 1.0) * view.distance as f64;
-            eye.y = eye.y.max(session.world.terrain.surface(eye.x, eye.z) + 1.5);
-            (eye, turn, 58.0)
-        }
-    };
+/// Places the camera and settles the origin of this frame. A sight also tells the scenery at what it looks, unless that is the sky.
+fn show(session: Res<Session>, view: Res<View>, posts: Res<Posts>, mut viewpoint: ResMut<Viewpoint>, mut aimed: ResMut<Aimed>, mut origin: ResMut<Origin>, camera: Single<(&mut Transform, &mut Projection), With<Camera3d>>) {
+    let Pose { eye, turn, fov } = view.pose(&session, &posts);
+    aimed.0 = view.magnified.then(|| view.gaze(&session, &posts)).filter(|place| place.distance(eye) < FARTHEST - 1.0);
     viewpoint.0 = eye;
     if origin.is_far_from(eye) {
         origin.move_to(eye);
@@ -205,7 +363,7 @@ mod tests {
         let landmark = DVec3::new(300.0, 20.0, -4000.0);
         let mark = app.world_mut().spawn((Anchor(landmark), Transform::default())).id();
         let camera = app.world_mut().spawn((Camera3d::default(), Transform::default(), Projection::default())).id();
-        app.init_resource::<Origin>().init_resource::<Viewpoint>().init_resource::<View>().insert_resource(flight());
+        app.init_resource::<Origin>().init_resource::<Viewpoint>().init_resource::<View>().init_resource::<Posts>().init_resource::<Aimed>().insert_resource(flight());
         app.add_systems(Update, (|mut session: ResMut<Session>| session.advance(0.1), show, place_anchors).chain());
         let (mut moves, mut last) = (0, DVec3::ZERO);
         for i in 0..250 {
@@ -225,12 +383,59 @@ mod tests {
         let mut session = flight();
         let mut view = View::behind(session.player().unwrap());
         view.cockpit = true;
-        assert!(view.seat(&session).is_some());
+        let posts = Posts::default();
+        assert!(view.inside(&session, &posts));
         view.subject = Subject::Unit(UnitId(9999));
         view.last.0 = DVec3::new(1.0, 2.0, 3.0);
         session.advance(0.1);
         view.trail(&session);
-        assert!(view.seat(&session).is_none() && view.last.0 == DVec3::new(1.0, 2.0, 3.0));
+        assert!(!view.inside(&session, &posts) && view.last.0 == DVec3::new(1.0, 2.0, 3.0));
+    }
+
+    #[test]
+    fn a_free_view_keeps_its_place_when_the_camera_moves() {
+        let session = crate::session::tests::afloat();
+        let posts = Posts::default();
+        let mut view = View::behind(session.player().unwrap());
+        view.look.y = -0.02;
+        view.turn(Vec2::new(-2.0, 0.0));
+        let place = view.gaze(&session, &posts);
+        assert!(place.y.abs() < 0.1 && place.distance(view.last.0) > 800.0, "{place}");
+        for (cockpit, magnified) in [(true, false), (true, true), (false, false), (false, true), (false, false)] {
+            view.move_eye(&session, &posts, |v| (v.cockpit, v.magnified) = (cockpit, magnified));
+            let pose = view.pose(&session, &posts);
+            let error = pose.forward().angle_between(place - pose.eye);
+            assert!(error < 1e-3 && (pose.eye.distance(view.last.0) < 50.0) == (cockpit || magnified), "{error} rad from {}", pose.eye);
+        }
+        view.magnified = true;
+        assert!((4.0..8.1).contains(&(OUTSIDE / view.pose(&session, &posts).fov)));
+    }
+
+    #[test]
+    fn the_camera_stays_above_the_surface() {
+        let session = crate::session::tests::afloat();
+        let mut view = View::behind(session.player().unwrap());
+        for pitch in [-1.4, -0.5, 0.0, 0.6, 1.4] {
+            view.look.y = pitch;
+            for yaw in 0..12 {
+                view.look.x = yaw as f32 * 0.5;
+                let eye = view.pose(&session, &Posts::default()).eye;
+                assert!(eye.y >= session.world.terrain.surface(eye.x, eye.z) + 1.0, "{eye} at {pitch}");
+            }
+        }
+    }
+
+    #[test]
+    fn lines_end_at_the_first_land_or_water() {
+        let session = flight();
+        let terrain = &session.world.terrain;
+        let down = meets(terrain, DVec3::new(-30_000.0, 100.0, 30_000.0), DVec3::new(-0.6, -0.1, 0.8).normalize(), 0.0);
+        assert!(down.y.abs() < 0.1 && (down.distance(DVec3::new(-30_600.0, 0.0, 30_800.0)) < 1.0), "{down}");
+        // The main island rises between the point and the horizon.
+        let from = DVec3::new(-3000.0, 40.0, 0.0);
+        let hill = meets(terrain, from, DVec3::X, 0.0);
+        assert!((terrain.ground(hill.x, hill.z) - 40.0).abs() < 1.0 && !terrain.blocks(from, hill - DVec3::X * 40.0), "{hill}");
+        assert_eq!(meets(terrain, from, DVec3::Y, 0.0).y, 40.0 + FARTHEST);
     }
 
     #[test]
@@ -239,7 +444,8 @@ mod tests {
         let kinds = Kinds::new(&library).unwrap();
         let kind = kinds.get(&"std:interceptor".into()).unwrap();
         let guess = canopy(&kind.aircraft.as_ref().unwrap().spec);
-        assert!(guess.distance(eye(kind)) < 0.5, "{guess} instead of {}", eye(kind));
+        let eye = kind.model.as_ref().unwrap().mounts["eye"].at;
+        assert!(guess.distance(eye) < 0.5, "{guess} instead of {eye}");
     }
 
     #[test]

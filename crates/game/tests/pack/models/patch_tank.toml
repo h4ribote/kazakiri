@@ -1,0 +1,11 @@
+patch = "std:tank"
+
+[mounts]
+eye = { at = [0.52, 2.7, 3.65], part = "turret" }
+sight = { at = [0.6, 2.2, 1.0], part = "turret" }
+
+# Three parts of about the same size take the place of a track.
+[cycles.hatches]
+parts = ["driver_hatch", "commander_hatch", "loader_hatch"]
+input = "travel_l"
+length = "3m"

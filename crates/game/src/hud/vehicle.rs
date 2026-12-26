@@ -1,0 +1,53 @@
+//! State of a vehicle: speed and heading, the brake, and a figure that shows how hull, turret and view lie to each other.
+
+use super::{AMBER, DIM, Frame, GREEN, WHITE, condition, right_column, sight, speed, status_corner};
+use crate::canvas::{Align, Canvas, turned};
+use crate::words::degrees;
+use bevy::prelude::{Alpha, Vec2};
+use kazakiri_data::unit::Motion;
+use kazakiri_sim::unit::MotionState;
+
+pub fn draw(canvas: &mut Canvas, frame: &Frame) {
+    let unit = frame.unit;
+    let (MotionState::Vehicle(state), Motion::Vehicle(spec)) = (&unit.motion, &unit.kind.def.motion) else { return };
+    sight::draw(canvas, frame);
+    speed(canvas, frame, format!("{:.0} km/h", state.speed.abs() * 3.6));
+    figure(canvas, frame, (*spec.width / *spec.length) as f32);
+
+    let corner = status_corner(canvas) + Vec2::Y * 79.0;
+    let brake = if unit.drive.brake { 23.0 } else { 0.0 };
+    canvas.plate(corner - Vec2::Y * (4.0 + brake), corner + Vec2::new(176.0, 19.0), 1.0);
+    if unit.drive.brake {
+        canvas.text(corner - Vec2::Y * brake, Align::Left, 16.0, WHITE, frame.words.brake);
+    }
+    condition(canvas, frame, corner);
+}
+
+/// The vehicle from above with the direction of the view at the top.
+fn figure(canvas: &mut Canvas, frame: &Frame, slenderness: f32) {
+    let (radius, length) = (46.0, 27.0);
+    let middle = right_column(canvas, frame.show) + Vec2::new(radius + 2.0, radius - 26.0);
+    canvas.disc(middle, radius, bevy::prelude::Color::srgba(0.0, 0.05, 0.08, 0.55));
+    canvas.reserve(middle - radius, middle + radius);
+    canvas.circle(middle, radius, 1.2, DIM.with_alpha(0.4));
+    let view = degrees(frame.forward());
+    let relative = |direction| (degrees(direction) - view).to_radians() as f32;
+
+    // The opening angle of the picture.
+    let half = frame.lens.half_width();
+    for side in [-half, half] {
+        canvas.line(middle, middle + turned(side) * radius, 1.0, WHITE.with_alpha(0.3));
+    }
+    let ahead = turned(relative(frame.unit.forward()));
+    let side = ahead.perp() * length * slenderness;
+    let [front, rear] = [ahead * length, -ahead * length].map(|d| middle + d);
+    canvas.path(&[front - side, front + side, rear + side, rear - side, front - side], 1.8, GREEN);
+    // The nose of the hull is marked.
+    canvas.path(&[front - side - ahead * 9.0, front, front + side - ahead * 9.0], 1.4, GREEN);
+
+    if let Some(lay) = frame.selection.component(&frame.roles).and_then(|w| frame.session.world.lay(frame.unit.id, w)) {
+        let barrel = turned(relative(lay.direction));
+        canvas.circle(middle, length * slenderness * 0.75, 1.8, AMBER);
+        canvas.line(middle + barrel * length * slenderness * 0.75, middle + barrel * (radius - 5.0), 2.6, AMBER);
+    }
+}

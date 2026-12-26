@@ -1,10 +1,13 @@
 //! Boxes around contacts, the selected target, weapons and switches.
 
 use super::flight::grade;
+use super::sight::loading;
 use super::{AMBER, Caption, DIM, Frame, GRAY, GREEN, RED, WHITE, cue, right_column};
 use crate::canvas::{Align, Canvas, LINE, rows, width, wrap};
 use crate::combat::{known, suits, target};
+use crate::pilot::Handling;
 use crate::words::{bearing, distance};
+use kazakiri_sim::event::Refusal;
 use bevy::prelude::{Alpha, Color, Vec2};
 use kazakiri_data::unit::{Class, Component};
 use kazakiri_sim::glam::DVec3;
@@ -124,7 +127,8 @@ fn describe(canvas: &mut Canvas, frame: &Frame, contact: &Contact) {
     let now = frame.session.time();
     let place = contact.at(now);
     let words = frame.words;
-    let corner = right_column(canvas, frame.show) + Vec2::Y * 92.0;
+    // Ships show nothing else in this column.
+    let corner = right_column(canvas, frame.show) + Vec2::Y * if frame.handling == Handling::Ship { -22.0 } else { 92.0 };
     canvas.plate(corner, corner + Vec2::new(142.0, 102.0), 1.0);
     let color = paint(contact, now);
     canvas.text(corner, Align::Left, 14.0, DIM, words.target);
@@ -141,10 +145,32 @@ fn describe(canvas: &mut Canvas, frame: &Frame, contact: &Contact) {
     }
 }
 
-fn loaded_name<'a>(frame: &'a Frame, component: usize) -> &'a str {
-    let equipment = &frame.unit.kind.equipment[component];
-    let Component::Launcher(l) = &equipment.spec else { return &equipment.name };
-    frame.content.kinds.get(&l.unit).map_or(&equipment.name, |k| k.def.name.get(frame.language))
+/// Name of what a launcher releases, or a number for each of several guns.
+fn loaded_name(frame: &Frame, component: usize) -> String {
+    let equipment = &frame.unit.kind.equipment;
+    if let Component::Launcher(l) = &equipment[component].spec {
+        return frame.content.kinds.get(&l.unit).map_or(equipment[component].name.clone(), |k| k.def.name.get(frame.language).to_string());
+    }
+    let guns: Vec<usize> = (0..equipment.len()).filter(|i| matches!(equipment[*i].spec, Component::Gun(_))).collect();
+    let name = frame.words.component(&equipment[component].spec);
+    match guns.iter().position(|g| *g == component) {
+        Some(i) if guns.len() > 1 => format!("{name} {}", i + 1),
+        _ => name.into(),
+    }
+}
+
+/// Whether a gun could fire a burst at the present mark. Short pauses between bursts do not count.
+fn can_fire(frame: &Frame, component: usize) -> Result<(), Refusal> {
+    let Component::Gun(gun) = &frame.unit.kind.equipment[component].spec else { return Err(Refusal::Unknown) };
+    let lay = frame.session.world.lay(frame.unit.id, component);
+    let far = |at: DVec3| at.distance(frame.unit.position) > *gun.range;
+    match &frame.unit.equipment[component] {
+        e if !e.active() => Err(Refusal::Broken),
+        e if e.count == 0 => Err(Refusal::Empty),
+        _ if lay.is_some_and(|l| l.target.is_some() && l.at.is_some_and(far)) => Err(Refusal::TooFar),
+        _ if lay.is_some_and(|l| !l.settled) => Err(Refusal::NotReady),
+        _ => Ok(()),
+    }
 }
 
 /// Selected weapon with its count and whether it could be launched now.
@@ -152,22 +178,42 @@ fn release(canvas: &mut Canvas, frame: &Frame) {
     let Some(weapon) = frame.selection.component(&frame.roles) else { return };
     let count = frame.unit.equipment[weapon].count;
     let at = Vec2::new(canvas.size.x / 2.0, canvas.size.y * 0.69);
-    canvas.notice(at, Align::Center, 17.0, WHITE, format!("{}  {count}", loaded_name(frame, weapon)));
-    let fits = target(frame.session, frame.unit).is_none_or(|c| suits(&frame.unit.kind.equipment[weapon].spec, c.class));
-    let (ready, text) = match frame.session.world.can_launch(frame.unit.id, weapon) {
+    let name = format!("{}  {count}", loaded_name(frame, weapon));
+    let spec = &frame.unit.kind.equipment[weapon].spec;
+    let fits = target(frame.session, frame.unit).is_none_or(|c| suits(spec, c.class));
+    let world = &frame.session.world;
+    let turns = || world.lay(frame.unit.id, weapon).is_some_and(|l| !l.settled);
+    let (ready, text) = match if matches!(spec, Component::Gun(_)) { can_fire(frame, weapon) } else { world.can_launch(frame.unit.id, weapon) } {
         // The simulation leaves the choice to the player, who should know that it makes no sense.
-        Ok(()) if !fits => (false, frame.words.unsuitable),
+        Ok(()) | Err(Refusal::NotReady) if !fits => (false, frame.words.unsuitable),
         Ok(()) => (true, frame.words.ready),
+        // The unit is busy with one of two things that take time.
+        Err(Refusal::NotReady) if loading(frame, weapon).is_some() => (false, frame.words.reloading),
+        Err(Refusal::NotReady) if turns() => (false, frame.words.turning),
         Err(reason) => (false, frame.words.refusal(reason)),
     };
-    canvas.notice(at + Vec2::Y * 23.0, Align::Center, if ready { 20.0 } else { 16.0 }, grade(ready), text);
+    let size = if ready { 20.0 } else { 16.0 };
+    if frame.handling != Handling::Aircraft {
+        // The own hull lies behind the text there.
+        let half = width(&name, 17.0).max(width(text, size)) / 2.0;
+        canvas.plate(at - Vec2::X * half, at + Vec2::new(half, 46.0), 1.0);
+    }
+    canvas.notice(at, Align::Center, 17.0, WHITE, name);
+    canvas.notice(at + Vec2::Y * 23.0, Align::Center, size, grade(ready), text);
 }
 
-/// Weapons, countermeasures and switches with the keys that belong to them.
+/// Rows of a column of systems that have room below the help.
+const ROWS: usize = 5;
+/// Distance between two rows, and left end of the first column.
+const ROW: f32 = 23.0;
+const LEFT: f32 = 232.0;
+
+/// Weapons, countermeasures and switches with the keys that belong to them, and what else is broken.
 fn systems(canvas: &mut Canvas, frame: &Frame) {
     let words = frame.words;
+    let roles = &frame.roles;
     let state = |i: usize| &frame.unit.equipment[i];
-    let mut rows: Vec<(String, &str, String, Color)> = vec![];
+    let mut rows: Vec<(String, String, String, Color)> = vec![];
     for (n, weapon) in frame.roles.weapons.iter().enumerate() {
         let e = state(*weapon);
         let color = if n == frame.selection.weapon { GREEN } else { DIM };
@@ -177,23 +223,38 @@ fn systems(canvas: &mut Canvas, frame: &Frame) {
         let e = state(*i);
         rows.push(("C".into(), loaded_name(frame, *i), if e.working { e.count.to_string() } else { words.broken.into() }, grade(e.count > 0 && e.working)));
     }
-    for (key, name, component) in [("J", words.jammer, frame.roles.jammer), ("R", words.radar, frame.roles.radar)] {
-        let Some(e) = component.map(state) else { continue };
-        let text = if !e.working { words.broken } else if e.on { words.on } else { words.off };
-        rows.push((key.into(), name, text.into(), if !e.working { AMBER } else if e.on { GREEN } else { DIM }));
+    for (key, name, components) in [("J", words.jammer, roles.jammer.as_slice()), ("R", words.radar, &roles.radars)] {
+        if components.is_empty() {
+            continue;
+        }
+        let (text, color) = match (components.iter().any(|i| state(*i).working), components.iter().any(|i| state(*i).active())) {
+            (false, _) => (words.broken, AMBER),
+            (_, true) => (words.on, GREEN),
+            (_, false) => (words.off, DIM),
+        };
+        rows.push((key.into(), name.into(), text.into(), color));
     }
+    // Weapons and countermeasures tell their loss in their own row, and so does the last jammer or radar.
+    let told = |i: &usize| roles.weapons.contains(i) || roles.countermeasures.contains(i) || (roles.jammer == Some(*i)) || (roles.radars.contains(i) && roles.radars.iter().all(|r| !state(*r).working));
+    for i in (0..frame.unit.equipment.len()).filter(|i| !state(*i).working && !told(i)) {
+        rows.push((String::new(), words.component(&frame.unit.kind.equipment[i].spec).into(), words.broken.into(), AMBER));
+    }
+    // An aircraft has its stick beside the only column.
+    let most = if frame.handling == Handling::Aircraft { rows.len() } else { ROWS };
     let bottom = canvas.size.y - 26.0;
-    let count = rows.len();
-    // The column grows with long names of weapons.
-    let across = rows.iter().map(|r| 34.0 + width(r.1, 16.0) + width(&r.2, 16.0)).fold(200.0, f32::max);
-    if count > 0 {
-        canvas.plate(Vec2::new(232.0, bottom - (count - 1) as f32 * 23.0), Vec2::new(232.0 + across, bottom + 18.0), 1.0);
-    }
-    for (i, (key, name, value, color)) in rows.into_iter().enumerate() {
-        let at = Vec2::new(232.0, bottom - (count - 1 - i) as f32 * 23.0);
-        canvas.text(at, Align::Left, 14.0, DIM, key);
-        canvas.text(at + Vec2::new(18.0, -1.0), Align::Left, 16.0, color, name);
-        canvas.text(at + Vec2::new(across, -1.0), Align::Right, 16.0, color, value);
+    let mut left = LEFT;
+    for column in rows.chunks(most.max(1)) {
+        // The column grows with long names of weapons.
+        let across = column.iter().map(|r| 34.0 + width(&r.1, 16.0) + width(&r.2, 16.0)).fold(200.0, f32::max);
+        let top = bottom - (column.len() - 1) as f32 * ROW;
+        canvas.plate(Vec2::new(left, top), Vec2::new(left + across, bottom + 18.0), 1.0);
+        for (i, (key, name, value, color)) in column.iter().enumerate() {
+            let at = Vec2::new(left, top + i as f32 * ROW);
+            canvas.text(at, Align::Left, 14.0, DIM, key);
+            canvas.text(at + Vec2::new(18.0, -1.0), Align::Left, 16.0, *color, name);
+            canvas.text(at + Vec2::new(across, -1.0), Align::Right, 16.0, *color, value);
+        }
+        left += across + 28.0;
     }
 }
 

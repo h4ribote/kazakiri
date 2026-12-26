@@ -10,6 +10,7 @@ mod hud;
 mod menu;
 mod models;
 mod options;
+mod pace;
 mod panels;
 mod pilot;
 mod place;
@@ -109,7 +110,7 @@ fn start() -> anyhow::Result<AppExit> {
 /// Adds everything of the game to an app that has the plugins of the engine, a chosen mission and a first screen.
 fn furnish(app: &mut App, content: session::Content, settings: settings::Settings, menu: menu::Menu) {
     app.insert_resource(content).insert_resource(words::Words::of(&settings.language)).insert_resource(settings).insert_resource(menu);
-    app.add_plugins((place::PlacePlugin, session::SessionPlugin, view::ViewPlugin, scenery::SceneryPlugin, models::ModelPlugin, effects::EffectsPlugin));
+    app.add_plugins((place::PlacePlugin, session::SessionPlugin, pace::PacePlugin, view::ViewPlugin, scenery::SceneryPlugin, models::ModelPlugin, effects::EffectsPlugin));
     app.add_plugins((canvas::CanvasPlugin, hud::HudPlugin, pilot::PilotPlugin, combat::CombatPlugin, panels::PanelPlugin, menu::MenuPlugin));
 }
 

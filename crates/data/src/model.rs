@@ -12,7 +12,7 @@ pub struct Model {
     pub file: String,
     /// Named points for the pilot, equipment, stores and effects.
     ///
-    /// Some names have a meaning of their own: the camera in the cockpit is at `eye`, the smoke of an engine leaves at `nozzle`, and thin exhaust rises from every mount whose name begins with `funnel`.
+    /// Some names have a meaning of their own: the camera in the cockpit, on the bridge or at the hatch is at `eye`, that of the magnifying sight of a ship or a vehicle at `sight`, the smoke of an engine leaves at `nozzle`, and thin exhaust leaves every mount of a ship whose name begins with `funnel` and every one of a vehicle whose name begins with `exhaust`.
     #[serde(default)]
     pub mounts: IndexMap<String, Mount>,
     #[serde(default)]

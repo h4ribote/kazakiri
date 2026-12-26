@@ -1,38 +1,43 @@
 //! Targets, weapons and switches of the player's unit. What a key means follows from the types of the components.
 
-use crate::pilot::{Hands, capture_mouse};
-use crate::place::{Screen, Stage};
-use crate::session::{Content, Scripted, Session, begin};
+use crate::models::{Posts, resting};
+use crate::pilot::{Handling, Hands, PilotSet};
+use crate::place::{Phase, Screen, Stage};
+use crate::session::{Content, Scripted, Session, Tick, begin, boarded};
+use crate::view::View;
 use bevy::prelude::*;
 use kazakiri_data::Id;
-use kazakiri_data::unit::{Class, Component};
+use kazakiri_data::unit::component::{Launcher, RadarRole};
+use kazakiri_data::unit::{Class, Component, Motion};
 use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::{Contact, ContactId, Kind, Kinds, Order, Unit};
 
 /// Components of a unit by their use, as indices into its equipment.
 #[derive(Default, PartialEq, Debug)]
 pub struct Roles {
-    /// Launchers of everything except decoys, with or without a target.
+    /// Launchers of everything except decoys, with or without a target, and guns that the player aims.
     pub weapons: Vec<usize>,
     /// Launchers of decoys.
     pub countermeasures: Vec<usize>,
     pub jammer: Option<usize>,
-    pub radar: Option<usize>,
+    /// Radars that are switched together: the first one of an aircraft, and all others search radars, because a ship hides only when all of them are silent.
+    pub radars: Vec<usize>,
 }
 
 impl Roles {
     pub fn of(kind: &Kind, kinds: &Kinds) -> Roles {
-        Roles::sort(kind.equipment.iter().map(|e| &e.spec), |id| kinds.get(id).is_ok_and(|k| k.def.class == Class::Decoy))
+        Roles::sort(kind.equipment.iter().map(|e| &e.spec), Handling::of(kind) == Handling::Aircraft, |id| kinds.get(id).is_ok_and(|k| k.def.class == Class::Decoy))
     }
 
-    fn sort<'a>(components: impl Iterator<Item = &'a Component>, is_decoy: impl Fn(&Id) -> bool) -> Roles {
+    fn sort<'a>(components: impl Iterator<Item = &'a Component>, flies: bool, is_decoy: impl Fn(&Id) -> bool) -> Roles {
         let mut roles = Roles::default();
         for (i, c) in components.enumerate() {
             match c {
                 Component::Launcher(l) if is_decoy(&l.unit) => roles.countermeasures.push(i),
                 Component::Launcher(_) => roles.weapons.push(i),
+                Component::Gun(_) if !flies => roles.weapons.push(i),
                 Component::Jammer(_) => _ = roles.jammer.get_or_insert(i),
-                Component::Radar(_) => _ = roles.radar.get_or_insert(i),
+                Component::Radar(r) if if flies { roles.radars.is_empty() } else { r.role == RadarRole::Search } => roles.radars.push(i),
                 _ => {}
             }
         }
@@ -40,10 +45,19 @@ impl Roles {
     }
 }
 
+/// Whether a launcher is a cannon, which fires shells without an engine from a turret.
+pub fn is_cannon(launcher: &Launcher, kinds: &Kinds) -> bool {
+    launcher.turret.is_some() && *launcher.speed > 0.0 && kinds.get(&launcher.unit).is_ok_and(|k| matches!(&k.def.motion, Motion::Missile(m) if m.stages.is_empty()))
+}
+
 /// Weapon that the launch key releases, as an index into `Roles::weapons`.
 #[derive(Resource, Default)]
 pub struct Selection {
     pub weapon: usize,
+    /// The launch key has been held since it was pressed for this weapon.
+    firing: bool,
+    /// Gun whose trigger is pulled.
+    pulled: Option<String>,
 }
 
 impl Selection {
@@ -58,10 +72,11 @@ pub fn can_be_target(contact: &Contact) -> bool {
     contact.hostile && !matches!(contact.class, Class::Missile | Class::Decoy)
 }
 
-/// Whether a launcher is meant for targets of a class. What needs no target suits all of them.
-pub fn suits(launcher: &Component, class: Class) -> bool {
-    match launcher {
+/// Whether a weapon is meant for targets of a class. Guns and what needs no target suit all of them.
+pub fn suits(weapon: &Component, class: Class) -> bool {
+    match weapon {
         Component::Launcher(l) => !l.needs_target || l.against.is_empty() || l.against.contains(&class),
+        Component::Gun(_) => true,
         _ => false,
     }
 }
@@ -81,10 +96,10 @@ fn next_target(targets: &[(ContactId, DVec3)], current: Option<ContactId>, from:
     }
 }
 
-/// The target with the smallest angle to a direction.
-fn target_along(targets: &[(ContactId, DVec3)], from: DVec3, along: DVec3) -> Option<ContactId> {
+/// The target with the smallest angle to a direction, within a limit.
+fn target_along(targets: &[(ContactId, DVec3)], from: DVec3, along: DVec3, limit: f64) -> Option<ContactId> {
     let angle = |p: DVec3| (p - from).angle_between(along);
-    targets.iter().min_by(|a, b| angle(a.1).total_cmp(&angle(b.1))).map(|t| t.0)
+    targets.iter().filter(|t| angle(t.1) <= limit).min_by(|a, b| angle(a.1).total_cmp(&angle(b.1))).map(|t| t.0)
 }
 
 /// Contacts that a unit may use.
@@ -101,19 +116,50 @@ pub struct CombatPlugin;
 
 impl Plugin for CombatPlugin {
     fn build(&self, app: &mut App) {
+        let fresh = |mut s: ResMut<Selection>| *s = Selection::default();
         app.init_resource::<Selection>()
-            .add_systems(OnEnter(Screen::Mission), (|mut s: ResMut<Selection>| *s = Selection::default()).after(begin))
-            .add_systems(Update, keys.after(capture_mouse).in_set(Stage::Input).run_if(not(resource_exists::<Scripted>)));
+            .add_systems(OnEnter(Screen::Mission), fresh.after(begin))
+            .add_systems(Tick, fresh.run_if(boarded))
+            .add_systems(OnExit(Phase::Running), cease_fire.run_if(resource_exists::<Session>))
+            .add_systems(Update, (aim, keys).chain().after(PilotSet).in_set(Stage::Input).run_if(not(resource_exists::<Scripted>)));
     }
 }
 
-const DIGITS: [KeyCode; 9] = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4, KeyCode::Digit5, KeyCode::Digit6, KeyCode::Digit7, KeyCode::Digit8, KeyCode::Digit9];
+/// Place at which the line of sight of a unit begins, which the simulation measures from: the sight, else the seat, else the top of the body, all at rest.
+fn lookout(unit: &Unit) -> DVec3 {
+    let [eye, sight] = resting(&unit.kind);
+    unit.place(sight.or(eye).unwrap_or(DVec3::Y * unit.kind.hull.high.y))
+}
 
-fn keys(keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>, content: Res<Content>, hands: Res<Hands>, mut selection: ResMut<Selection>, mut session: ResMut<Session>) {
+/// Points the turrets of ships and vehicles at the place in the middle of the picture.
+pub fn aim(view: Res<View>, posts: Res<Posts>, mut session: ResMut<Session>) {
+    let Some(unit) = session.player().filter(|u| u.alive() && view.free) else { return };
+    let id = unit.id;
+    let direction = (view.gaze(&session, &posts) - lookout(unit)).normalize_or(unit.forward());
+    session.order(id, Order::Aim(Some(direction)));
+}
+
+/// Releases the trigger before the mission stands still.
+fn cease_fire(mut selection: ResMut<Selection>, mut session: ResMut<Session>) {
+    selection.firing = false;
+    if let Some(gun) = selection.pulled.take() {
+        let player = session.world.player();
+        session.order(player, Order::Fire(gun, false));
+    }
+}
+
+/// Keys that choose the weapons.
+pub const DIGITS: [KeyCode; 9] = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4, KeyCode::Digit5, KeyCode::Digit6, KeyCode::Digit7, KeyCode::Digit8, KeyCode::Digit9];
+
+/// Largest angle to the middle of the picture at which a target of a ship or a vehicle is picked, without magnification.
+const PICKED: f64 = 0.35;
+
+fn keys(keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>, content: Res<Content>, hands: Res<Hands>, view: Res<View>, posts: Res<Posts>, mut selection: ResMut<Selection>, mut session: ResMut<Session>) {
     let Some(unit) = session.player().filter(|u| u.alive()) else { return };
     let (id, kind) = (unit.id, unit.kind.clone());
     let roles = Roles::of(&kind, &content.kinds);
     let mut orders = vec![];
+    let before = selection.weapon;
 
     if let Some(i) = DIGITS.iter().position(|k| keys.just_pressed(*k)).filter(|i| *i < roles.weapons.len()) {
         selection.weapon = i;
@@ -130,17 +176,32 @@ fn keys(keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>,
     {
         orders.push(Order::Target(Some(next)));
     }
-    if (keys.just_pressed(KeyCode::KeyY) || buttons.just_pressed(MouseButton::Middle))
-        && let Some(nearest) = target_along(&targets(), unit.position, unit.forward())
-    {
-        orders.push(Order::Target(Some(nearest)));
+    if keys.just_pressed(KeyCode::KeyY) || buttons.just_pressed(MouseButton::Middle) {
+        if view.free {
+            // Guns follow a target by themselves, so the same key gives them back to the hand.
+            let pose = view.pose(&session, &posts);
+            let limit = PICKED / if view.magnified { view.power as f64 } else { 1.0 };
+            orders.push(Order::Target(target_along(&targets(), pose.eye, pose.forward(), limit).filter(|t| Some(*t) != unit.target)));
+        } else if let Some(nearest) = target_along(&targets(), unit.position, unit.forward(), f64::INFINITY) {
+            orders.push(Order::Target(Some(nearest)));
+        }
     }
 
     let name = |i: usize| kind.equipment[i].name.clone();
-    if (keys.just_pressed(KeyCode::Space) || hands.fires)
-        && let Some(weapon) = selection.component(&roles)
-    {
-        orders.push(Order::Launch(name(weapon)));
+    let pressed = keys.just_pressed(KeyCode::Space) || hands.fires;
+    selection.firing = pressed || (selection.firing && selection.weapon == before && (keys.pressed(KeyCode::Space) || hands.holds));
+    let mut pulled = None;
+    if let Some(weapon) = selection.component(&roles).filter(|_| selection.firing) {
+        match &kind.equipment[weapon].spec {
+            Component::Gun(_) => pulled = Some(name(weapon)),
+            Component::Launcher(l) if pressed || (is_cannon(l, &content.kinds) && session.world.can_launch(id, weapon).is_ok()) => orders.push(Order::Launch(name(weapon))),
+            _ => {}
+        }
+    }
+    if pulled != selection.pulled {
+        orders.extend(selection.pulled.take().map(|gun| Order::Fire(gun, false)));
+        orders.extend(pulled.clone().map(|gun| Order::Fire(gun, true)));
+        selection.pulled = pulled;
     }
     // An empty dispenser hands over to the next one.
     if keys.just_pressed(KeyCode::KeyC)
@@ -148,11 +209,10 @@ fn keys(keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>,
     {
         orders.push(Order::Launch(name(*i)));
     }
-    for (key, component) in [(KeyCode::KeyJ, roles.jammer), (KeyCode::KeyR, roles.radar)] {
-        if keys.just_pressed(key)
-            && let Some(i) = component
-        {
-            orders.push(Order::Switch(name(i), !unit.equipment[i].on));
+    for (key, components) in [(KeyCode::KeyJ, roles.jammer.as_slice()), (KeyCode::KeyR, &roles.radars)] {
+        if keys.just_pressed(key) {
+            let on = components.iter().any(|i| unit.equipment[*i].on);
+            orders.extend(components.iter().map(|i| Order::Switch(name(*i), !on)));
         }
     }
     orders.into_iter().for_each(|order| session.order(id, order));
@@ -176,9 +236,13 @@ mod tests {
             component("type = 'launcher'\nunit = 'a:lance'\ncount = 1"),
             component("type = 'radar'\nband = 'l'\nrange = '90km'"),
             component("type = 'launcher'\nunit = 'a:bomb'\ncount = 6\nneeds_target = false"),
+            component("type = 'gun'\nrange = '1km'\nrate = 9\nrounds = 90\ndamage = 1\nspread = '1deg'"),
+            component("type = 'radar'\nband = 'x'\nrange = '30km'\nrole = 'fire'"),
         ];
-        let roles = Roles::sort(all.iter(), |id| id.0 == "a:smoke");
-        assert_eq!(roles, Roles { weapons: vec![2, 4, 6], countermeasures: vec![1], jammer: Some(0), radar: Some(3) }, "bombs need no target, but are no decoys");
+        let roles = |flies| Roles::sort(all.iter(), flies, |id| id.0 == "a:smoke");
+        assert_eq!(roles(true), Roles { weapons: vec![2, 4, 6], countermeasures: vec![1], jammer: Some(0), radars: vec![3] }, "bombs need no target, but are no decoys");
+        assert_eq!((roles(false).weapons, roles(false).radars), (vec![2, 4, 6, 7], vec![3, 5]), "ships aim their guns and silence every search radar");
+        assert_eq!(Roles::sort([&all[8]].into_iter(), true, |_| false).radars, [0], "the radar of an aircraft may guide weapons");
     }
 
     #[test]
@@ -204,7 +268,9 @@ mod tests {
 
     #[test]
     fn nose_picks_the_target_ahead() {
-        assert_eq!(target_along(&targets(), DVec3::ZERO, DVec3::new(0.2, 0.0, -1.0)), Some(ContactId(7)));
-        assert_eq!(target_along(&targets(), DVec3::ZERO, DVec3::new(0.8, 0.1, 0.2)), Some(ContactId(3)));
+        let along = |x, y, z, limit| target_along(&targets(), DVec3::ZERO, DVec3::new(x, y, z), limit);
+        assert_eq!(along(0.2, 0.0, -1.0, f64::INFINITY), Some(ContactId(7)));
+        assert_eq!(along(0.8, 0.1, 0.2, f64::INFINITY), Some(ContactId(3)));
+        assert_eq!((along(0.2, 0.0, -1.0, 0.3), along(0.2, 0.0, -1.0, 0.1)), (Some(ContactId(7)), None), "a view picks only what it shows");
     }
 }

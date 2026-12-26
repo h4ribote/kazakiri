@@ -1,8 +1,10 @@
 //! Every text of the interface in both languages. Texts of missions and units come from the packs.
 
+use crate::pilot::{Handling, TELEGRAPH, notch};
 use bevy::prelude::Resource;
-use kazakiri_data::unit::Class;
 use kazakiri_data::unit::component::RadarRole;
+use kazakiri_data::unit::{Class, Component};
+use kazakiri_sim::Defence;
 use kazakiri_sim::event::{Refusal, Status};
 
 #[derive(Resource)]
@@ -31,7 +33,7 @@ pub struct Words {
     pub optional: &'static str,
     pub duration: &'static str,
     pub retry: &'static str,
-    pub fly_on: &'static str,
+    pub go_on: &'static str,
     pub panel_keys: &'static str,
 
     pub speed: &'static str,
@@ -42,13 +44,22 @@ pub struct Words {
     pub gear: &'static str,
     pub flaps: &'static str,
     pub brake: &'static str,
+    pub heading: &'static str,
+    pub engine: &'static str,
+    pub rudder: &'static str,
+    pub defence: &'static str,
+    /// Course of time.
+    pub time: &'static str,
 
     pub stall: &'static str,
     pub pull_up: &'static str,
     pub no_fuel: &'static str,
     pub gear_up: &'static str,
     pub missile_warning: &'static str,
-    pub lost: &'static str,
+    /// Stands before the distance.
+    pub shoal: &'static str,
+    pub aground: &'static str,
+    pub next_unit: &'static str,
 
     pub radar: &'static str,
     pub jammer: &'static str,
@@ -57,15 +68,25 @@ pub struct Words {
     pub broken: &'static str,
     pub ready: &'static str,
     pub unsuitable: &'static str,
+    pub reloading: &'static str,
+    pub turning: &'static str,
     pub target: &'static str,
     pub distance: &'static str,
     pub bearing: &'static str,
     pub closure: &'static str,
     pub north: &'static str,
 
-    keys: &'static str,
+    /// Meaning of the keys, the own body and its loss, in an aircraft, on a ship and in a vehicle.
+    keys: [&'static str; 3],
+    hulls: [&'static str; 3],
+    losses: [&'static str; 3],
     /// How to take off, with `{speed}` in place of the speed in knots.
     takeoff: &'static str,
+    /// Settings of the engine telegraph.
+    orders: [&'static str; TELEGRAPH.len()],
+    defences: [&'static str; 3],
+    /// Components that have no key.
+    components: [&'static str; 7],
     classes: [&'static str; 6],
     radars: [&'static str; 3],
     refusals: [&'static str; 7],
@@ -110,11 +131,47 @@ impl Words {
     }
 
     /// Meaning of the keys, and the way to take off with an aircraft that lifts off at a speed in knots.
-    pub fn help(&self, takeoff: Option<f64>) -> String {
+    pub fn help(&self, handling: Handling, takeoff: Option<f64>) -> String {
         // The pilot only needs the speed to the nearest 5 knots.
         let speed = takeoff.map(|knots| (knots / 5.0).round() * 5.0);
         let way = speed.map(|s| format!("\n\n{}", self.takeoff.replace("{speed}", &format!("{s:.0}"))));
-        format!("{}{}", self.keys, way.unwrap_or_default())
+        format!("{}{}", self.keys[handling as usize], way.unwrap_or_default())
+    }
+
+    pub fn hull(&self, handling: Handling) -> &'static str {
+        self.hulls[handling as usize]
+    }
+
+    pub fn lost(&self, handling: Handling) -> &'static str {
+        self.losses[handling as usize]
+    }
+
+    /// Order of the engine telegraph for a share of the highest speed.
+    pub fn telegraph(&self, throttle: f64) -> &'static str {
+        self.orders[notch(throttle)]
+    }
+
+    pub fn defends(&self, defence: Defence) -> &'static str {
+        self.defences[match defence {
+            Defence::Free => 0,
+            Defence::Target => 1,
+            Defence::Hold => 2,
+        }]
+    }
+
+    /// General name of a component.
+    pub fn component(&self, component: &Component) -> &'static str {
+        match component {
+            Component::Radar(_) => self.radar,
+            Component::Jammer(_) => self.jammer,
+            Component::Launcher(_) => self.components[0],
+            Component::Gun(_) => self.components[1],
+            Component::Optic(_) => self.components[2],
+            Component::Warning(_) => self.components[3],
+            Component::Datalink(_) => self.components[4],
+            Component::FireControl(_) => self.components[5],
+            Component::Warhead(_) => self.components[6],
+        }
     }
 
     pub fn status(&self, status: Status) -> &'static str {
@@ -152,7 +209,7 @@ const JAPANESE: Words = Words {
     optional: "任意",
     duration: "経過時間",
     retry: "もう一度",
-    fly_on: "このまま飛行を続ける",
+    go_on: "このまま続ける",
     panel_keys: "上下: 選択   Enter: 決定",
 
     speed: "速度",
@@ -163,13 +220,20 @@ const JAPANESE: Words = Words {
     gear: "脚",
     flaps: "フラップ",
     brake: "ブレーキ",
+    heading: "針路",
+    engine: "機関",
+    rudder: "舵",
+    defence: "自動防御",
+    time: "時間",
 
     stall: "失速",
     pull_up: "引き起こせ",
     no_fuel: "燃料切れ",
     gear_up: "脚を下ろせ",
     missile_warning: "ミサイル接近",
-    lost: "機体を失った",
+    shoal: "浅瀬まで",
+    aground: "座礁",
+    next_unit: "N: 次のユニットに移る",
 
     radar: "レーダー",
     jammer: "電波妨害",
@@ -178,13 +242,16 @@ const JAPANESE: Words = Words {
     broken: "故障",
     ready: "発射可能",
     unsuitable: "この目標には向かない",
+    reloading: "装填中",
+    turning: "旋回中",
     target: "攻撃目標",
     distance: "距離",
     bearing: "方位",
     closure: "接近",
     north: "北",
 
-    keys: "\
+    keys: [
+        "\
 マウス        操縦桿 (手前で機首上げ)
 W S A D       機首下げ 上げ 左右の傾き
 Q E           方向舵、地上では前輪
@@ -195,11 +262,47 @@ Y 中ボタン    機首に最も近い目標を選ぶ
 1 2 ... X     兵装を選ぶ
 Space 左      発射
 C J R         チャフ、電波妨害、レーダー
-V ホイール    コックピット、機体との距離
-右ボタン      見回す
+V 右 ホイール コックピット、見回す、距離
+N , .         次のユニットに移る、時間の加速
 Tab F3 F12    戦術表示、性能表示、画像を保存
 H Esc         この説明、一時停止",
+        "\
+W S           機関の段階を上げる、下げる
+A D           舵 (離すと中央に戻る)
+マウス        見回す。砲は画面の中央を狙う
+Space 左      発射 (砲は押している間続く)
+右ボタン      照準器で拡大 (ホイールで倍率)
+B             自動防御: 自由、指示目標、停止
+T             次の探知目標を選ぶ
+Y 中ボタン    中央の目標を選ぶ、もう一度で解除
+1 2 ... X     兵装を選ぶ
+C J R         デコイ、電波妨害、レーダー
+V ホイール    艦橋からの視点、艦との距離
+N , .         次のユニットに移る、時間の加速
+Tab F3 F12    戦術表示、性能表示、画像を保存
+H Esc         この説明、一時停止",
+        "\
+W S           前進、後退
+A D           左右に曲がる
+B             ブレーキ
+マウス        見回す。砲は画面の中央を狙う
+Space 左      発射 (砲は押している間続く)
+右ボタン      照準器で拡大 (ホイールで倍率)
+T             次の探知目標を選ぶ
+Y 中ボタン    中央の目標を選ぶ、もう一度で解除
+1 2 ... X     兵装を選ぶ
+C J R         デコイ、電波妨害、レーダー
+V ホイール    車長の視点、車両との距離
+N , .         次のユニットに移る、時間の加速
+Tab F3 F12    戦術表示、性能表示、画像を保存
+H Esc         この説明、一時停止",
+    ],
+    hulls: ["機体", "船体", "車体"],
+    losses: ["機体を失った", "艦を失った", "車両を失った"],
     takeoff: "離陸: F、Shift を押し続ける、{speed} kt で軽く引く",
+    orders: ["後進全速", "後進半速", "停止", "微速", "半速", "原速", "強速", "最大"],
+    defences: ["自由", "指示目標のみ", "停止"],
+    components: ["発射装置", "機関砲", "光学照準", "警報装置", "データリンク", "射撃管制", "弾頭"],
     classes: ["航空機", "艦船", "車両", "施設", "ミサイル", "囮"],
     radars: ["捜索", "射撃管制", "誘導弾"],
     refusals: ["使えない", "残弾なし", "準備中", "故障", "目標未選択", "近すぎる", "遠すぎる"],
@@ -231,7 +334,7 @@ const ENGLISH: Words = Words {
     optional: "optional",
     duration: "Time",
     retry: "Try again",
-    fly_on: "Keep flying",
+    go_on: "Go on",
     panel_keys: "Up/Down: select   Enter: confirm",
 
     speed: "SPD",
@@ -242,13 +345,20 @@ const ENGLISH: Words = Words {
     gear: "GEAR",
     flaps: "FLAPS",
     brake: "BRAKE",
+    heading: "HDG",
+    engine: "ENGINE",
+    rudder: "RUDDER",
+    defence: "DEFENCE",
+    time: "TIME",
 
     stall: "STALL",
     pull_up: "PULL UP",
     no_fuel: "NO FUEL",
     gear_up: "GEAR",
     missile_warning: "MISSILE",
-    lost: "AIRCRAFT LOST",
+    shoal: "SHALLOWS IN",
+    aground: "AGROUND",
+    next_unit: "N: take over the next unit",
 
     radar: "RADAR",
     jammer: "JAMMER",
@@ -257,13 +367,16 @@ const ENGLISH: Words = Words {
     broken: "BROKEN",
     ready: "READY TO LAUNCH",
     unsuitable: "WRONG KIND OF TARGET",
+    reloading: "LOADING",
+    turning: "TURNING",
     target: "TARGET",
     distance: "RANGE",
     bearing: "BEARING",
     closure: "CLOSURE",
     north: "N",
 
-    keys: "\
+    keys: [
+        "\
 Mouse         stick (pull for nose up)
 W S A D       nose down, up, roll
 Q E           rudder, nose wheel on the ground
@@ -274,11 +387,47 @@ Y, middle     contact nearest to the nose
 1 2 ... X     select weapon
 Space, left   launch
 C J R         chaff, jammer, radar
-V, wheel      cockpit, distance to the aircraft
-Right button  look around
+V right wheel cockpit, look around, distance
+N , .         next unit, speed of time
 Tab F3 F12    tactical display, speed, screenshot
 H Esc         this help, pause",
+        "\
+W S           engine telegraph up, down
+A D           rudder (returns to the middle)
+Mouse         look; guns aim at the middle
+Space, left   fire (guns go on while held)
+Right button  magnify (wheel: strength)
+B             defence: free, target only, hold
+T             next contact
+Y, middle     contact in the middle, again: none
+1 2 ... X     select weapon
+C J R         decoys, jammer, radar
+V, wheel      bridge, distance to the ship
+N , .         next unit, speed of time
+Tab F3 F12    tactical display, speed, screenshot
+H Esc         this help, pause",
+        "\
+W S           drive forward, backward
+A D           turn left, right
+B             brake
+Mouse         look; guns aim at the middle
+Space, left   fire (guns go on while held)
+Right button  magnify (wheel: strength)
+T             next contact
+Y, middle     contact in the middle, again: none
+1 2 ... X     select weapon
+C J R         decoys, jammer, radar
+V, wheel      commander's view, distance
+N , .         next unit, speed of time
+Tab F3 F12    tactical display, speed, screenshot
+H Esc         this help, pause",
+    ],
+    hulls: ["HULL", "HULL", "HULL"],
+    losses: ["AIRCRAFT LOST", "SHIP LOST", "VEHICLE LOST"],
     takeoff: "Takeoff: F, hold Shift, pull gently at {speed} kt",
+    orders: ["FULL ASTERN", "HALF ASTERN", "STOP", "SLOW", "HALF", "STANDARD", "FULL", "FLANK"],
+    defences: ["FREE", "TARGET ONLY", "HOLD"],
+    components: ["LAUNCHER", "GUN", "SIGHT", "WARNING RECEIVER", "DATALINK", "FIRE CONTROL", "WARHEAD"],
     classes: ["AIRCRAFT", "SHIP", "VEHICLE", "STRUCTURE", "MISSILE", "DECOY"],
     radars: ["SEARCH", "FIRE CONTROL", "SEEKER"],
     refusals: ["NOT AVAILABLE", "EMPTY", "NOT READY", "BROKEN", "NO TARGET", "TOO CLOSE", "TOO FAR"],
@@ -338,10 +487,28 @@ mod tests {
     fn help_names_the_speed_of_the_aircraft() {
         for language in ["ja", "en"] {
             let words = Words::of(language);
-            assert!(words.help(Some(97.8)).lines().last().unwrap().contains("100 kt"));
-            assert!(!words.help(None).contains("kt") && !words.help(Some(138.0)).contains('{'));
+            let help = |takeoff| words.help(Handling::Aircraft, takeoff);
+            assert!(help(Some(97.8)).lines().last().unwrap().contains("100 kt"));
+            assert!(!help(None).contains("kt") && !help(Some(138.0)).contains('{'));
         }
-        assert_eq!(Words::of("ja").keys.lines().count(), Words::of("en").keys.lines().count());
+    }
+
+    #[test]
+    fn both_languages_explain_the_same_keys() {
+        for handling in [Handling::Aircraft, Handling::Ship, Handling::Vehicle] {
+            let keys = |language: &str| Words::of(language).help(handling, None).lines().map(|l| l.split_whitespace().next().unwrap().trim_end_matches(',').to_string()).collect::<Vec<_>>();
+            let same = |(ja, en): (&String, &String)| ja == en || !ja.is_ascii();
+            let (ja, en) = (keys("ja"), keys("en"));
+            assert!(ja.len() == en.len() && ja.iter().zip(&en).all(same), "{ja:?} {en:?}");
+        }
+    }
+
+    #[test]
+    fn every_setting_of_the_telegraph_has_a_name() {
+        let words = Words::of("en");
+        let names: Vec<_> = TELEGRAPH.iter().map(|t| words.telegraph(*t)).collect();
+        assert_eq!(names, words.orders);
+        assert_eq!((words.telegraph(0.05), words.telegraph(-0.3)), ("STOP", "HALF ASTERN"));
     }
 
     #[test]

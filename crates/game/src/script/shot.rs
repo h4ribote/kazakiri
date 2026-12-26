@@ -1,6 +1,7 @@
 //! One picture of a mission or of another part of the interface.
 
 use super::{Calm, Target, draw_into_image, follow, save_picture};
+use crate::combat::aim;
 use crate::hud::Show;
 use crate::menu::Menu;
 use crate::options::{Scene, Size};
@@ -39,7 +40,16 @@ impl Plugin for ShotPlugin {
 /// Lets the mission run up to the moment of the picture and arranges what it shows.
 fn prepare(world: &mut World) {
     let shot = world.resource::<ShotPlugin>().clone();
+    match shot.scene {
+        Scene::Cockpit => world.resource_mut::<View>().cockpit = true,
+        Scene::Sight => world.resource_mut::<View>().magnified = true,
+        _ => {}
+    }
     for _ in 0..(shot.after / STEP).round() as usize {
+        // Turrets point where the picture will show it.
+        if let Err(e) = world.run_system_cached(aim) {
+            error!("{e}");
+        }
         tick(world, STEP);
     }
     if let Some(name) = &shot.follow
@@ -51,8 +61,7 @@ fn prepare(world: &mut World) {
         world.resource_mut::<View>().subject = Subject::Place { eye: DVec3::new(east, altitude, -north), turn: DQuat::from_rotation_y(-heading.to_radians()) * DQuat::from_rotation_x(pitch.to_radians()) };
     }
     match shot.scene {
-        Scene::Mission | Scene::Menu | Scene::Problems => {}
-        Scene::Cockpit => world.resource_mut::<View>().cockpit = true,
+        Scene::Mission | Scene::Cockpit | Scene::Sight | Scene::Menu | Scene::Problems => {}
         Scene::Help => world.resource_mut::<Show>().help = true,
         Scene::Pause => world.resource_mut::<NextState<Phase>>().set(Phase::Paused),
         Scene::Result => world.resource_mut::<NextState<Phase>>().set(Phase::Result),

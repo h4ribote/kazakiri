@@ -1,0 +1,5 @@
+patch = "std:destroyer"
+
+[mounts]
+bow = { at = [0.0, 10.0, 18.0] }
+eye = { at = [0.0, 17.5, 40.5] }

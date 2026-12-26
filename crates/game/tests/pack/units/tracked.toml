@@ -1,0 +1,46 @@
+name = { ja = "試験戦車", en = "Trial tank" }
+class = "vehicle"
+model = "std:tank"
+health = 100
+armor = { front = 300, side = 80, rear = 40, top = 30 }
+signature = { front = "10m2", side = "20m2", rear = "10m2" }
+
+[motion]
+type = "vehicle"
+length = "7m"
+width = "3.5m"
+height = "2.4m"
+center = [0.0, 1.2, 3.6]
+contacts = [[-1.4, 0.0, 0.8], [1.4, 0.0, 0.8], [-1.4, 0.0, 6.2], [1.4, 0.0, 6.2]]
+max_speed = "60km/h"
+reverse_speed = "25km/h"
+response = "8s"
+steering = { pivot = "40deg/s" }
+climb = "30deg"
+
+[components.gun]
+type = "launcher"
+unit = "extra:round"
+count = 40
+mounts = ["gun"]
+against = ["vehicle", "structure"]
+interval = "4s"
+range = ["0m", "4km"]
+speed = "1200m/s"
+spread = "0.02deg"
+turret = { rate = "40deg/s", elevation = ["-8deg", "20deg"] }
+
+[components.roof_gun]
+type = "gun"
+mount = "roof_gun"
+range = "1500m"
+rate = 10
+rounds = 600
+damage = 1
+spread = "0.3deg"
+turret = { rate = "60deg/s", elevation = ["-10deg", "50deg"] }
+
+[components.sight]
+type = "optic"
+mount = "sight"
+range = "4km"

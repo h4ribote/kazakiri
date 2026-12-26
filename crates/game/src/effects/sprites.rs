@@ -55,6 +55,7 @@ pub struct Puff {
     pub drag: f64,
     /// Upward acceleration.
     pub lift: f64,
+    /// Below zero the puff waits, invisible and at rest.
     pub age: f32,
     pub life: f32,
     /// Radius at the beginning and at the end.
@@ -76,6 +77,9 @@ impl Puff {
     /// Moves on and tells whether the puff still exists.
     pub fn step(&mut self, dt: f64) -> bool {
         self.age += dt as f32;
+        if self.age < 0.0 {
+            return true;
+        }
         self.velocity.y += self.lift * dt;
         self.velocity *= (-self.drag * dt).exp();
         self.at += self.velocity * dt;
@@ -200,6 +204,9 @@ impl<'a> Batch<'a> {
     }
 
     pub fn puff(&mut self, p: &Puff) {
+        if p.age < 0.0 {
+            return;
+        }
         let k = p.age / p.life;
         // Smoke swells quickly at first.
         let radius = p.radius[0] + (p.radius[1] - p.radius[0]) * k.sqrt();

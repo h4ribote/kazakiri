@@ -1,20 +1,51 @@
 //! Round map around the player's unit with its heading at the top, and the ring that shows where radars look from.
 
 use super::combat::paint;
-use super::{AMBER, BLUE, DIM, Frame, GREEN, RED};
+use super::{AMBER, BLUE, DIM, Frame, GREEN, RED, WHITE};
 use crate::canvas::{Align, Canvas, LINE, turned};
 use crate::combat::{known, target};
+use crate::pilot::Handling;
 use crate::session::Session;
 use crate::words::degrees;
 use bevy::prelude::{Alpha, Color, Res, ResMut, Resource, Vec2};
-use kazakiri_data::unit::Class;
 use kazakiri_data::unit::component::RadarRole;
+use kazakiri_data::unit::{Class, Motion};
+use kazakiri_sim::Unit;
 use kazakiri_sim::glam::{DVec2, DVec3};
 use kazakiri_sim::picture::Threat;
 use kazakiri_terrain::Terrain;
 
-/// Selectable ranges in metres. The smallest one that shows the target and the objective is used.
-const RANGES: [f64; 5] = [10_000.0, 20_000.0, 40_000.0, 80_000.0, 160_000.0];
+/// Selectable ranges in metres.
+const RANGES: [f64; 7] = [2_000.0, 5_000.0, 10_000.0, 20_000.0, 40_000.0, 80_000.0, 160_000.0];
+
+/// Ranges that suit a kind of unit. The smallest one that shows the target and the objective is used.
+struct Reach {
+    /// Shortest range.
+    least: f64,
+    /// Range without a target and an objective.
+    usual: f64,
+    /// Longest range that is chosen for an objective. Farther ones stay at the rim.
+    farthest: f64,
+}
+
+impl Reach {
+    fn of(handling: Handling) -> Reach {
+        match handling {
+            Handling::Aircraft => Reach { least: 10_000.0, usual: 40_000.0, farthest: 160_000.0 },
+            Handling::Ship => Reach { least: 5_000.0, usual: 20_000.0, farthest: 40_000.0 },
+            Handling::Vehicle => Reach { least: 2_000.0, usual: 5_000.0, farthest: 5_000.0 },
+        }
+    }
+
+    /// Range for the distances of the target and the objective.
+    fn range(&self, target: Option<f64>, goal: Option<f64>) -> f64 {
+        let marks = [target, goal.map(|g| g.min(self.farthest * MARGIN))];
+        marks.into_iter().flatten().reduce(f64::max).map_or(self.usual, |d| range_for(d).max(self.least))
+    }
+}
+
+/// Share of the range up to which a mark counts as shown.
+const MARGIN: f64 = 0.95;
 
 /// Coastlines of the map as pairs of points in world coordinates.
 #[derive(Resource, Default)]
@@ -71,7 +102,7 @@ fn coastline(terrain: &Terrain, cells: usize) -> Vec<[DVec2; 2]> {
 }
 
 fn range_for(farthest: f64) -> f64 {
-    RANGES.into_iter().find(|r| *r * 0.95 >= farthest).unwrap_or(RANGES[4])
+    RANGES.into_iter().find(|r| *r * MARGIN >= farthest).unwrap_or(RANGES[RANGES.len() - 1])
 }
 
 /// Position on the display relative to its middle, in shares of its radius.
@@ -96,7 +127,8 @@ fn clip(a: Vec2, b: Vec2) -> Option<(Vec2, Vec2)> {
 const BORDER: Vec2 = Vec2::new(98.0, 46.0);
 
 pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
-    let radius = if frame.show.large_map { canvas.size.y * 0.26 } else { 104.0 };
+    // Even the large display leaves the room to the left of it to the systems.
+    let radius = if frame.show.large_map { (canvas.size.y * 0.26).min((canvas.size.x - BORDER.x - 690.0) / 2.0) } else { 104.0 };
     let middle = canvas.size - radius - BORDER;
     canvas.reserve(middle - radius - 10.0, middle + radius + 10.0);
     let now = frame.session.time();
@@ -105,8 +137,7 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
     let flat = |p: DVec3| (p - own).with_y(0.0);
 
     let chosen = target(frame.session, frame.unit).map(|c| (c.id, c.at(now)));
-    let farthest = chosen.iter().map(|c| c.1).chain(frame.goal.iter().map(|g| g.at)).map(|p| flat(p).length()).fold(0.0, f64::max);
-    let range = if farthest > 0.0 { range_for(farthest) } else { RANGES[2] };
+    let range = Reach::of(frame.handling).range(chosen.map(|c| flat(c.1).length()), frame.goal.as_ref().map(|g| flat(g.at).length()));
     let at = |p: DVec3| plot(flat(p), heading, range);
 
     canvas.disc(middle, radius, Color::srgba(0.01, 0.06, 0.07, 0.62));
@@ -143,14 +174,46 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
             canvas.circle(p, 10.0, 1.6, color);
         }
     }
-    for m in frame.session.world.units().iter().filter(|u| u.alive() && u.class() == Class::Missile && u.side == frame.unit.side) {
+    // Shells and bombs, which have no engine, would only cover the other marks.
+    let flies = |u: &Unit| matches!(&u.kind.def.motion, Motion::Missile(m) if !m.stages.is_empty());
+    for m in frame.session.world.units().iter().filter(|u| u.alive() && flies(u) && u.side == frame.unit.side) {
         let place = at(m.position);
         if place.length() <= 1.0 {
             symbol(canvas, middle + place * radius, plot(m.velocity.with_y(0.0), heading, 1.0), Class::Missile, BLUE);
         }
     }
-    canvas.path(&[Vec2::new(-5.0, 6.0), Vec2::new(0.0, -7.0), Vec2::new(5.0, 6.0)].map(|d| middle + d), 1.8, GREEN);
+    seats(canvas, frame, middle, radius, &at, heading);
+    if frame.handling == Handling::Aircraft {
+        canvas.path(&[Vec2::new(-5.0, 6.0), Vec2::new(0.0, -7.0), Vec2::new(5.0, 6.0)].map(|d| middle + d), 1.8, GREEN);
+    } else {
+        // The view goes its own way there, so that the display shows its sector.
+        let view = (degrees(frame.forward()) - heading).to_radians() as f32;
+        for side in [-1.0, 1.0] {
+            let out = turned(view + side * frame.lens.half_width());
+            canvas.line(middle + out * 9.0, middle + out * radius, 1.0, WHITE.with_alpha(0.3));
+        }
+        symbol(canvas, middle, Vec2::NEG_Y, frame.unit.class(), GREEN);
+    }
     ring(canvas, frame, middle, radius, heading);
+}
+
+/// Marks the units that the player may take over. The next one has a ring and on the large display its name.
+fn seats(canvas: &mut Canvas, frame: &Frame, middle: Vec2, radius: f32, at: &dyn Fn(DVec3) -> Vec2, heading: f64) {
+    let world = &frame.session.world;
+    let next = frame.session.seat(1);
+    for unit in world.seats().into_iter().filter(|s| *s != frame.unit.id).filter_map(|s| world.get(s)) {
+        let place = at(unit.position);
+        let color = if place.length() > 1.0 { BLUE.with_alpha(0.6) } else { BLUE };
+        let p = middle + place.clamp_length_max(1.0) * radius;
+        symbol(canvas, p, plot(unit.forward().with_y(0.0) * unit.velocity.length().max(0.01), heading, 1.0), unit.class(), color);
+        if next == Some(unit.id) {
+            canvas.circle(p, 10.0, 1.4, color);
+            if frame.show.large_map {
+                let side = if place.x > 0.0 { (-14.0, Align::Right) } else { (14.0, Align::Left) };
+                canvas.text(p + Vec2::new(side.0, -8.0), side.1, 13.0, BLUE, unit.label.get(frame.language));
+            }
+        }
+    }
 }
 
 fn diamond(canvas: &mut Canvas, at: Vec2, r: f32, color: Color) {
@@ -165,9 +228,17 @@ fn symbol(canvas: &mut Canvas, at: Vec2, course: Vec2, class: Class, color: Colo
         Class::Aircraft => canvas.fill(&[Vec2::new(-r, r), Vec2::new(0.0, -r), Vec2::new(r, r)].map(|d| at + d), color),
         Class::Missile => canvas.line(at - along * 2.0, at + along * 7.0, 2.2, color),
         Class::Decoy => canvas.line(at - Vec2::X * 2.0, at + Vec2::X * 2.0, 2.0, color.with_alpha(0.4)),
-        Class::Ship | Class::Vehicle | Class::Structure => canvas.fill(&[Vec2::new(-r, -r), Vec2::new(r, -r), Vec2::new(r, r), Vec2::new(-r, r)].map(|d| at + d), color),
+        // A hull with a pointed bow along the course.
+        Class::Ship => {
+            let along = if along == Vec2::ZERO { Vec2::NEG_Y } else { along };
+            let side = along.perp() * 3.4;
+            canvas.fill(&[along * 9.0, along * 3.0 + side, side - along * 7.0, -side - along * 7.0, along * 3.0 - side].map(|d| at + d), color);
+        }
+        Class::Vehicle => canvas.fill(&[Vec2::new(-r, -r), Vec2::new(r, -r), Vec2::new(r, r), Vec2::new(-r, r)].map(|d| at + d), color),
+        // An empty house.
+        Class::Structure => canvas.path(&[Vec2::new(-r, r), Vec2::new(-r, -1.0), Vec2::new(0.0, -r - 2.0), Vec2::new(r, -1.0), Vec2::new(r, r), Vec2::new(-r, r)].map(|d| at + d), 1.6, color),
     }
-    if class != Class::Missile && course.length() > 1.0 {
+    if !matches!(class, Class::Missile | Class::Structure) && course.length() > 1.0 {
         canvas.line(at + along * r, at + along * 14.0, 1.4, color);
     }
 }
@@ -256,7 +327,11 @@ mod tests {
 
     #[test]
     fn range_grows_with_the_farthest_mark() {
-        assert_eq!([0.0, 9_000.0, 9_800.0, 45_000.0, 900_000.0].map(range_for), [10_000.0, 10_000.0, 20_000.0, 80_000.0, 160_000.0]);
+        let range = |handling, target, goal| Reach::of(handling).range(target, goal);
+        assert_eq!([0.0, 9_000.0, 9_800.0, 45_000.0, 900_000.0].map(|d| range(Handling::Aircraft, Some(d), None)), [10_000.0, 10_000.0, 20_000.0, 80_000.0, 160_000.0]);
+        assert_eq!([Handling::Aircraft, Handling::Ship, Handling::Vehicle].map(|h| range(h, None, None)), [40_000.0, 20_000.0, 5_000.0]);
+        // A tank keeps its surroundings in view, unless its target lies farther away.
+        assert_eq!([(None, Some(30_000.0)), (Some(700.0), None), (Some(700.0), Some(3_000.0)), (Some(8_000.0), Some(30_000.0))].map(|(t, g)| range(Handling::Vehicle, t, g)), [5_000.0, 2_000.0, 5_000.0, 10_000.0]);
     }
 
     #[test]

@@ -69,7 +69,7 @@ impl Focus {
         *self = Focus { turn, guard: None };
     }
 
-    /// Starts on a button of a panel that appears during the flight.
+    /// Starts on a button of a panel that appears during the mission.
     fn interrupt(&mut self, turn: usize) {
         *self = Focus { turn, guard: Some(Guard { rest: REFLEX, from: None, still: true }) };
     }
@@ -92,7 +92,7 @@ impl Focus {
         }
     }
 
-    /// Whether a click on a button counts. Continuing the flight does no harm at any time.
+    /// Whether a click on a button counts. Continuing the mission does no harm at any time.
     fn admits(&self, act: Act) -> bool {
         act == Act::Resume || self.guard.is_none()
     }
@@ -268,7 +268,7 @@ fn pause(mut commands: Commands, words: Res<Words>, mut focus: ResMut<Focus>) {
 /// Follows how the mission ends.
 #[derive(Resource, Default)]
 struct Ending {
-    /// Whether the mission is decided and whether the player's unit is lost.
+    /// Whether the mission is decided, and whether no unit is left that the player controls or may take over.
     state: (bool, bool),
     since: f64,
     shown: bool,
@@ -290,8 +290,7 @@ impl Ending {
 }
 
 fn finish(session: Res<Session>, mut ending: ResMut<Ending>, mut phase: ResMut<NextState<Phase>>) {
-    let lost = !session.player().is_some_and(|u| u.alive());
-    if ending.due((session.world.mission().outcome.is_some(), lost), session.time()) {
+    if ending.due((session.world.mission().outcome.is_some(), session.world.seats().is_empty()), session.time()) {
         phase.set(Phase::Result);
     }
 }
@@ -299,8 +298,6 @@ fn finish(session: Res<Session>, mut ending: ResMut<Ending>, mut phase: ResMut<N
 fn result(mut commands: Commands, session: Res<Session>, words: Res<Words>, settings: Res<Settings>, mut focus: ResMut<Focus>) {
     let progress = session.world.mission();
     let success = progress.outcome.unwrap_or(false);
-    let alive = session.player().is_some_and(|u| u.alive());
-    // A lost aircraft leaves nothing but a new attempt.
     focus.interrupt(if success { 1 } else { 0 });
     commands.spawn((cover(Color::srgba(0.0, 0.02, 0.04, 0.55)), DespawnOnExit(Phase::Result))).with_children(|c| {
         c.spawn(boxed()).with_children(|c| {
@@ -318,8 +315,9 @@ fn result(mut commands: Commands, session: Res<Session>, words: Res<Words>, sett
                 }
             });
             let mut acts = vec![(words.retry, Act::Restart), (words.to_list, Act::List)];
-            if alive {
-                acts.push((words.fly_on, Act::Resume));
+            // Without a unit nothing is left but a new attempt.
+            if !session.world.seats().is_empty() {
+                acts.push((words.go_on, Act::Resume));
             }
             for (i, (label, act)) in acts.into_iter().enumerate() {
                 c.spawn(button(label, act, i, true));
@@ -368,7 +366,7 @@ mod tests {
         assert!(!ending.due((false, false), 100.0));
         assert!(!ending.due((true, false), 101.0) && !ending.due((true, false), 105.0));
         assert!(ending.due((true, false), 106.5));
-        // The player flies on and crashes later.
+        // The player goes on and is lost later.
         assert!(!ending.due((true, false), 300.0) && !ending.due((true, true), 301.0));
         assert!(ending.due((true, true), 306.5) && !ending.due((true, true), 400.0));
     }

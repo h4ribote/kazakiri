@@ -28,7 +28,7 @@ pub fn is_built_in(id: &Id) -> bool {
     id.0.starts_with(PACK)
 }
 
-/// Adds one mission for every crowd. Map and aircraft are those of an existing mission.
+/// Adds one mission for every crowd. The map and, if there is one, the aircraft are those of an existing mission.
 pub fn add(library: &mut Library, kinds: &Kinds, model: &Id) -> Result<()> {
     let base = library.missions.get(model).with_context(|| format!("mission \"{model}\" does not exist"))?.value.clone();
     for (i, (count, hostile)) in CROWDS.into_iter().enumerate() {
@@ -65,8 +65,11 @@ fn build(library: &Library, kinds: &Kinds, base: &Mission, count: usize, hostile
         playable: false,
     };
 
-    let player = base.units.get(&base.player).with_context(|| format!("unit \"{}\" does not exist", base.player))?;
-    let mut units = IndexMap::from([("leader".to_string(), place(&player.unit, "blue", start, altitude, SPEED, None))]);
+    // The flight needs an aircraft, even if the player of the mission has none: another one that may be taken over, or any.
+    let flies = |id: &Id| kinds.get(id).is_ok_and(|k| k.aircraft.is_some());
+    let seats = base.units.iter().filter(|(name, p)| p.playable || **name == base.player).map(|(_, p)| &p.unit);
+    let leader = base.units.get(&base.player).map(|p| &p.unit).into_iter().chain(seats).chain(aircraft.iter().copied()).find(|id| flies(id)).context("no pack contains an aircraft")?;
+    let mut units = IndexMap::from([("leader".to_string(), place(leader, "blue", start, altitude, SPEED, None))]);
     let mut routes = IndexMap::new();
     for i in 0..count {
         let side = if i % 2 == 0 { "blue" } else { "red" };
@@ -128,6 +131,16 @@ pub fn steer(world: &mut World) {
 mod tests {
     use super::*;
     use kazakiri_sim::World;
+
+    #[test]
+    fn missions_of_ships_and_vehicles_lend_an_aircraft() {
+        let kazakiri_check::Content { mut library, kinds, .. } = kazakiri_check::load(crate::tests::trial_packs().path());
+        for mission in ["extra:convoy", "extra:patrol"] {
+            add(&mut library, &kinds, &mission.into()).unwrap();
+            let world = World::new(&library, &kinds, &id(0), 1).unwrap();
+            assert!(world.get(world.player()).unwrap().flight().is_some(), "{mission}");
+        }
+    }
 
     #[test]
     fn built_in_missions_can_be_flown() {

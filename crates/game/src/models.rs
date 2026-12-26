@@ -16,7 +16,7 @@ use kazakiri_data::{Id, Model};
 use kazakiri_sim::flight::facing;
 use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::world::TICK;
-use kazakiri_sim::{Kind, UnitId};
+use kazakiri_sim::{Kind, Unit, UnitId};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -28,9 +28,35 @@ struct Shown {
     joints: Vec<Joint>,
     /// Values of the animations in the order of the model.
     values: Vec<Smooth>,
+    /// Parts of the cycles in the order of the model, each in the order in which it is shown.
+    cycles: Vec<Vec<Option<Entity>>>,
     hidden_inside: Vec<Entity>,
     flames: Vec<Flame>,
     stores: Vec<Store>,
+    /// Moving parts that carry the places in `POSTS`, with these places relative to the parts.
+    posts: [Option<(Entity, Vec3)>; 2],
+}
+
+/// Mounts from which the player looks: the seat and the sight.
+const POSTS: [&str; 2] = ["eye", "sight"];
+
+/// Where these mounts of the player's unit are now, relative to its center in body axes.
+#[derive(Resource, Default)]
+pub struct Posts {
+    unit: Option<UnitId>,
+    places: [Option<DVec3>; 2],
+}
+
+impl Posts {
+    /// Places of the seat and the sight on a unit. Until its model has moved they are those of the parts at rest.
+    pub fn of(&self, unit: &Unit) -> [Option<DVec3>; 2] {
+        if self.unit == Some(unit.id) { self.places } else { resting(&unit.kind) }
+    }
+}
+
+/// Places of the seat and the sight relative to the center while all parts are at rest.
+pub fn resting(kind: &Kind) -> [Option<DVec3>; 2] {
+    POSTS.map(|name| kind.model.as_ref()?.mounts.get(name).map(|m| m.at - kind.center))
 }
 
 /// Part that turns about a hinge.
@@ -117,13 +143,14 @@ impl Plugin for ModelPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Cast>()
             .init_resource::<Wardrobe>()
+            .init_resource::<Posts>()
             .add_observer(find_parts)
             .add_systems(OnEnter(Screen::Mission), fill_wardrobe.after(begin).run_if(resource_exists::<Session>))
             .add_systems(OnExit(Screen::Mission), |mut cast: ResMut<Cast>| cast.0.clear())
             .add_systems(Update, (match_units, place_units).chain().in_set(Stage::Place))
             .add_systems(Update, rehearse.in_set(Stage::Place).run_if(in_state(Phase::Loading)))
             // After new scenes have been spawned, so that their first frame already shows the right pose.
-            .add_systems(PostUpdate, (move_parts, show_flames, show_stores).before(TransformSystems::Propagate).before(VisibilitySystems::VisibilityPropagate).run_if(in_state(Screen::Mission).and_then(resource_exists::<Session>)));
+            .add_systems(PostUpdate, ((move_parts, find_posts).chain(), show_flames, show_stores).before(TransformSystems::Propagate).before(VisibilitySystems::VisibilityPropagate).run_if(in_state(Screen::Mission).and_then(resource_exists::<Session>)));
     }
 }
 
@@ -216,7 +243,7 @@ fn match_units(mut commands: Commands, wardrobe: Res<Wardrobe>, content: Res<Con
                 stores.push(Store { entity, component, mount });
             }
         }
-        commands.entity(root).insert(Shown { unit: unit.id, kind: kind.clone(), joints: vec![], values: vec![], hidden_inside: vec![], flames, stores });
+        commands.entity(root).insert(Shown { unit: unit.id, kind: kind.clone(), joints: vec![], values: vec![], cycles: vec![], hidden_inside: vec![], flames, stores, posts: [None; 2] });
         cast.0.insert(unit.id, root);
     }
 }
@@ -225,7 +252,7 @@ fn match_units(mut commands: Commands, wardrobe: Res<Wardrobe>, content: Res<Con
 fn missing(model: &Model, exists: impl Fn(&str) -> bool) -> BTreeSet<&str> {
     let moved = model.animations.values().flat_map(|a| &a.parts);
     let carriers = model.mounts.values().filter_map(|m| m.part.as_ref());
-    moved.chain(carriers).chain(&model.hidden).chain(&model.hidden_from_cockpit).map(|p| p.as_str()).filter(|p| !exists(p)).collect()
+    moved.chain(model.cycles.values().flat_map(|c| &c.parts)).chain(carriers).chain(&model.hidden).chain(&model.hidden_from_cockpit).map(|p| p.as_str()).filter(|p| !exists(p)).collect()
 }
 
 fn hinge_axis(extras: &str) -> Option<Vec3> {
@@ -274,6 +301,8 @@ fn find_parts(
         }
     }
 
+    shown.cycles = model.cycles.values().map(|c| c.parts.iter().map(|p| parts.get(p.as_str()).copied()).collect()).collect();
+
     if let Some(id) = kind.def.model.as_ref().filter(|id| checked.insert((*id).clone())) {
         missing(model, |p| parts.contains_key(p)).iter().for_each(|p| warn!("model \"{id}\" has no part \"{p}\""));
     }
@@ -289,6 +318,8 @@ fn find_parts(
     let carrier = |mount: &str| model.mounts.get(mount).and_then(|m| m.part.as_deref()).and_then(|p| parts.get(p)).copied();
     let on_part = |part: Entity, pose: Transform| Transform::from_matrix(resting(part).to_matrix().inverse() * pose.to_matrix());
     let shown = &mut *shown;
+    let post = |name: &str| carrier(name).map(|part| (part, on_part(part, Transform::from_translation((model.mounts[name].at - kind.center).as_vec3())).translation));
+    shown.posts = POSTS.map(post);
     for s in &shown.stores {
         let Spec::Launcher(launcher) = &kind.equipment[s.component].spec else { continue };
         if let Some(part) = carrier(&launcher.mounts[s.mount]) {
@@ -314,12 +345,26 @@ fn place_units(session: Res<Session>, origin: Res<Origin>, mut shown: Query<(&Sh
     }
 }
 
-fn move_parts(session: Res<Session>, view: Res<View>, mut shown: Query<&mut Shown>, mut parts: Query<&mut Transform, Without<Shown>>, mut visible: Query<&mut Visibility>) {
-    let inside = view.seat(&session).is_some();
+/// Index of the part of a cycle that an input shows.
+fn turn_of(input: f64, length: f64, parts: usize) -> usize {
+    ((input / length).rem_euclid(1.0) * parts as f64) as usize % parts
+}
+
+fn move_parts(session: Res<Session>, view: Res<View>, posts: Res<Posts>, mut shown: Query<&mut Shown>, mut parts: Query<&mut Transform, Without<Shown>>, mut visible: Query<&mut Visibility>) {
+    let inside = view.inside(&session, &posts);
     let now = session.time();
     for mut s in &mut shown {
-        let Shown { unit, kind, joints, values, hidden_inside, .. } = &mut *s;
+        let Shown { unit, kind, joints, values, cycles, hidden_inside, .. } = &mut *s;
         let (Some(unit), Some(model)) = (session.world.get(*unit), &kind.model) else { continue };
+        let blocks = |part: Entity| inside && unit.id == session.world.player() && hidden_inside.contains(&part);
+        for (cycle, entities) in model.cycles.values().zip(cycles.iter()) {
+            let turn = turn_of(unit.input(&cycle.input).unwrap_or(0.0), *cycle.length, entities.len());
+            for (i, part) in entities.iter().enumerate().filter_map(|(i, p)| Some((i, (*p)?))) {
+                if let Ok(mut v) = visible.get_mut(part) {
+                    v.set_if_neq(if i == turn && !blocks(part) { Visibility::Inherited } else { Visibility::Hidden });
+                }
+            }
+        }
         let mut angles = vec![0.0; values.len()];
         for ((a, smooth), angle) in model.animations.values().zip(values.iter_mut()).zip(&mut angles) {
             let Some(mut value) = unit.input(&a.input) else { continue };
@@ -336,12 +381,28 @@ fn move_parts(session: Res<Session>, view: Res<View>, mut shown: Query<&mut Show
                 t.set_if_neq(turned);
             }
         }
-        for part in hidden_inside {
+        for part in hidden_inside.iter().filter(|p| !cycles.iter().flatten().any(|c| *c == Some(**p))) {
             if let Ok(mut v) = visible.get_mut(*part) {
-                v.set_if_neq(if inside && unit.id == session.world.player() { Visibility::Hidden } else { Visibility::Inherited });
+                v.set_if_neq(if blocks(*part) { Visibility::Hidden } else { Visibility::Inherited });
             }
         }
     }
+}
+
+/// Finds the places from which the player looks after the parts that carry them have moved.
+fn find_posts(session: Res<Session>, cast: Res<Cast>, shown: Query<&Shown>, transforms: Query<&Transform>, parents: Query<&ChildOf>, mut posts: ResMut<Posts>) {
+    let Some(unit) = session.player() else { return };
+    let mut places = resting(&unit.kind);
+    if let Some((root, s)) = cast.0.get(&unit.id).and_then(|root| Some((*root, shown.get(*root).ok()?))) {
+        for (place, (part, at)) in places.iter_mut().zip(s.posts).filter_map(|(place, post)| Some((place, post?))) {
+            let mut p = transforms.get(part).map_or(at, |t| t.transform_point(at));
+            for above in parents.iter_ancestors(part).take_while(|e| *e != root) {
+                p = transforms.get(above).map_or(p, |t| t.transform_point(p));
+            }
+            *place = Some(p.as_dvec3());
+        }
+    }
+    *posts = Posts { unit: Some(unit.id), places };
 }
 
 fn show_flames(session: Res<Session>, shown: Query<&Shown>, mut flames: Query<(&mut Transform, &mut Visibility)>) {
@@ -399,10 +460,17 @@ mod tests {
     }
 
     #[test]
+    fn cycles_show_their_parts_in_turn_in_both_directions() {
+        let shown = |inputs: &[f64]| inputs.iter().map(|i| turn_of(*i, 0.2, 4)).collect::<Vec<_>>();
+        assert_eq!(shown(&[0.0, 0.06, 0.11, 0.16, 0.21, 1000.06]), [0, 1, 2, 3, 0, 1]);
+        assert_eq!(shown(&[-0.01, -0.06, -0.16, -1e-20]), [3, 2, 0, 0]);
+    }
+
+    #[test]
     fn unknown_parts_are_found() {
-        let text = "file = 'a.glb'\nhidden = ['tank', 'cover']\n[mounts]\ngun = { at = [0, 0, 0], part = 'turret' }\n[animations]\nturn = { parts = ['turret', 'drum'], input = 'gun.azimuth', to = ['0rad', '1rad'] }";
+        let text = "file = 'a.glb'\nhidden = ['tank', 'cover']\n[mounts]\ngun = { at = [0, 0, 0], part = 'turret' }\n[animations]\nturn = { parts = ['turret', 'drum'], input = 'gun.azimuth', to = ['0rad', '1rad'] }\n[cycles]\ntrack = { parts = ['tank', 'belt'], input = 'travel_l', length = '0.2m' }";
         let model: Model = toml::from_str(text).unwrap();
-        assert_eq!(missing(&model, |p| p == "turret" || p == "tank"), BTreeSet::from(["cover", "drum"]));
+        assert_eq!(missing(&model, |p| p == "turret" || p == "tank"), BTreeSet::from(["belt", "cover", "drum"]));
         assert!(missing(&model, |_| true).is_empty());
     }
 

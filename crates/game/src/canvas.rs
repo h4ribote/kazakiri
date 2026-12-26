@@ -281,6 +281,16 @@ impl Lens {
         Lens { eye, turn, size, focus: size.y / 2.0 / (fov / 2.0).tan() }
     }
 
+    /// Direction in the world of the middle of the canvas.
+    pub fn forward(&self) -> DVec3 {
+        self.turn * DVec3::NEG_Z
+    }
+
+    /// Angle between the middle and the left or right edge in radians.
+    pub fn half_width(&self) -> f32 {
+        (self.size.x / 2.0 / self.focus).atan()
+    }
+
     /// Place of a direction in the world, or `None` behind the viewer.
     pub fn direction(&self, d: DVec3) -> Option<Vec2> {
         let p = (self.turn.inverse() * d.normalize_or_zero()).as_vec3();

@@ -1,0 +1,14 @@
+extends = "std:destroyer"
+name = { ja = "試験護衛艦", en = "Trial escort" }
+
+[components.cannon]
+type = "launcher"
+unit = "extra:round"
+count = 200
+mounts = ["bow"]
+against = ["ship"]
+interval = "2.5s"
+range = ["0m", "15km"]
+speed = "800m/s"
+spread = "0.05deg"
+turret = { rate = "30deg/s", azimuth = ["-150deg", "150deg"], elevation = ["-10deg", "70deg"] }

@@ -1,24 +1,52 @@
-//! Mouse and keyboard for the unit of the player. The mouse is the stick.
+//! Mouse and keyboard for the unit of the player. In an aircraft the mouse is the stick; on a ship and in a vehicle it turns the view, which guns follow.
 
+use crate::models::Posts;
 use crate::place::{Phase, Screen, Stage};
-use crate::session::{Scripted, Session, begin};
+use crate::session::{Scripted, Session, Tick, begin, boarded};
 use crate::settings::Settings;
 use crate::view::View;
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit};
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow, WindowFocused};
-use kazakiri_sim::{Controls, Order};
+use kazakiri_data::unit::Motion;
+use kazakiri_sim::{Controls, Defence, Drive, Kind, Order};
+
+/// Kind of controls and displays that a unit has.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Handling {
+    #[default]
+    Aircraft,
+    Ship,
+    Vehicle,
+}
+
+impl Handling {
+    pub fn of(kind: &Kind) -> Handling {
+        match kind.def.motion {
+            Motion::Ship(_) => Handling::Ship,
+            Motion::Vehicle(_) => Handling::Vehicle,
+            _ => Handling::Aircraft,
+        }
+    }
+}
 
 /// What the hands of the player hold.
 #[derive(Resource, Default)]
 pub struct Hands {
+    pub handling: Handling,
     pub controls: Controls,
     /// Stick held by the mouse: X to the right, Y toward the pilot, within a circle of radius 1.
     pub stick: Vec2,
+    /// Controls of a ship or a vehicle.
+    pub drive: Drive,
+    /// A vehicle keeps the speed that it had before the player came, until a key moves it.
+    rolls_on: bool,
     /// The mouse belongs to the game.
     pub captured: bool,
     /// The left button was pressed in this frame while the mouse already belonged to the game.
     pub fires: bool,
+    /// The left button has been held since such a press.
+    pub holds: bool,
 }
 
 pub struct PilotPlugin;
@@ -28,15 +56,42 @@ impl Plugin for PilotPlugin {
         let human = not(resource_exists::<Scripted>);
         app.init_resource::<Hands>()
             .add_systems(OnEnter(Screen::Mission), take_seat.after(begin))
+            .add_systems(Tick, take_seat.run_if(boarded))
             .add_systems(OnEnter(Phase::Running), take_mouse.run_if(human.clone()))
             .add_systems(OnExit(Phase::Running), release_mouse)
-            .add_systems(Update, (capture_mouse, keys, mouse, send).chain().in_set(Stage::Input).run_if(human));
+            .add_systems(Update, (change_seat, capture_mouse, look, fly, drive).chain().in_set(PilotSet).in_set(Stage::Input).run_if(human));
     }
 }
 
-fn take_seat(mut hands: ResMut<Hands>, session: Option<Res<Session>>) {
-    let controls = session.as_ref().and_then(|s| s.player()).map(|u| u.controls.clone()).unwrap_or_default();
-    *hands = Hands { controls, ..default() };
+/// Everything that the hands do, before weapons are used.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PilotSet;
+
+/// Takes the controls of the player's unit as they stand. The fire control of a vehicle leaves the guns to the player.
+fn take_seat(mut hands: ResMut<Hands>, mut session: Option<ResMut<Session>>) {
+    let captured = hands.captured;
+    let Some(unit) = session.as_ref().and_then(|s| s.player()) else {
+        *hands = Hands::default();
+        return;
+    };
+    let id = unit.id;
+    // The direction in which an automatic pilot was flying ends with it.
+    let controls = Controls { aim: None, ..unit.controls.clone() };
+    *hands = Hands { handling: Handling::of(&unit.kind), controls, drive: unit.drive, rolls_on: true, captured, ..default() };
+    if hands.handling == Handling::Vehicle
+        && let Some(session) = &mut session
+    {
+        session.order(id, Order::Defend(Defence::Hold));
+    }
+}
+
+/// Goes to the next unit that the player may take over, or back.
+fn change_seat(keys: Res<ButtonInput<KeyCode>>, mut session: ResMut<Session>) {
+    if keys.just_pressed(KeyCode::KeyN)
+        && let Some(seat) = session.seat(if keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) { -1 } else { 1 })
+    {
+        session.board(seat);
+    }
 }
 
 fn grab(cursor: &mut CursorOptions, captured: bool) {
@@ -60,19 +115,20 @@ fn take_mouse(mut hands: ResMut<Hands>, mut phase: ResMut<NextState<Phase>>, win
 }
 
 fn release_mouse(mut hands: ResMut<Hands>, cursor: Option<Single<&mut CursorOptions, With<PrimaryWindow>>>) {
-    hands.captured = false;
+    (hands.captured, hands.fires, hands.holds) = (false, false, false);
     if let Some(mut cursor) = cursor {
         grab(&mut cursor, false);
     }
 }
 
-pub fn capture_mouse(mut hands: ResMut<Hands>, keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>, mut focus: MessageReader<WindowFocused>, mut phase: ResMut<NextState<Phase>>, mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>) {
+fn capture_mouse(mut hands: ResMut<Hands>, keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>, mut focus: MessageReader<WindowFocused>, mut phase: ResMut<NextState<Phase>>, mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>) {
     let left = focus.read().any(|f| !f.focused);
     if keys.just_pressed(KeyCode::Escape) || left {
         phase.set(Phase::Paused);
     }
     let pressed = buttons.just_pressed(MouseButton::Left);
     hands.fires = pressed && hands.captured;
+    hands.holds = hands.fires || (hands.holds && buttons.pressed(MouseButton::Left));
     hands.captured |= pressed;
     grab(&mut cursor, hands.captured);
 }
@@ -102,13 +158,71 @@ fn move_lever(lever: f64, push: f64, fresh: bool, dt: f64) -> f64 {
     }
 }
 
-fn keys(keys: Res<ButtonInput<KeyCode>>, time: Res<Time>, session: Res<Session>, mut hands: ResMut<Hands>, mut view: ResMut<View>) {
+/// Difference of two keys, or `None` while neither is held.
+fn axis(keys: &ButtonInput<KeyCode>, plus: KeyCode, minus: KeyCode) -> Option<f64> {
     let held = |k: KeyCode| keys.pressed(k) as u8 as f64;
-    let axis = |plus: KeyCode, minus: KeyCode| (keys.pressed(plus) || keys.pressed(minus)).then_some(held(plus) - held(minus));
-    if keys.just_pressed(KeyCode::KeyV) {
-        view.cockpit = !view.cockpit;
+    keys.any_pressed([plus, minus]).then_some(held(plus) - held(minus))
+}
+
+/// Settings of the engine telegraph of a ship as shares of the highest speed, from full astern to flank speed.
+pub const TELEGRAPH: [f64; 8] = [-1.0, -0.5, 0.0, 0.2, 0.4, 0.6, 0.8, 1.0];
+
+/// The setting of the telegraph that is nearest to a share of the highest speed.
+pub fn notch(throttle: f64) -> usize {
+    let far = |i: &usize| (TELEGRAPH[*i] - throttle).abs();
+    (0..TELEGRAPH.len()).min_by(|a, b| far(a).total_cmp(&far(b))).unwrap()
+}
+
+/// The next setting of the telegraph above or below a share of the highest speed.
+fn move_telegraph(throttle: f64, up: bool) -> f64 {
+    const NEAR: f64 = 0.01;
+    let next = if up { TELEGRAPH.iter().find(|t| **t > throttle + NEAR) } else { TELEGRAPH.iter().rev().find(|t| **t < throttle - NEAR) };
+    next.copied().unwrap_or(throttle)
+}
+
+/// What an automatic defence may do after the key has been pressed once more.
+fn next_defence(defence: Defence) -> Defence {
+    match defence {
+        Defence::Free => Defence::Target,
+        Defence::Target => Defence::Hold,
+        Defence::Hold => Defence::Free,
+    }
+}
+
+fn drive(keys: Res<ButtonInput<KeyCode>>, mut hands: ResMut<Hands>, mut session: ResMut<Session>) {
+    let Some(unit) = session.player().filter(|u| u.alive()) else { return };
+    let (id, defence) = (unit.id, unit.defence);
+    let turn = axis(&keys, KeyCode::KeyD, KeyCode::KeyA).unwrap_or(0.0);
+    match hands.handling {
+        Handling::Aircraft => return,
+        Handling::Ship => {
+            let mut throttle = hands.drive.throttle;
+            for (key, up) in [(KeyCode::KeyW, true), (KeyCode::KeyS, false)] {
+                if keys.just_pressed(key) {
+                    throttle = move_telegraph(throttle, up);
+                }
+            }
+            hands.drive = Drive { throttle, turn, brake: false };
+            if keys.just_pressed(KeyCode::KeyB) {
+                session.order(id, Order::Defend(next_defence(defence)));
+            }
+        }
+        Handling::Vehicle => {
+            hands.rolls_on &= !keys.any_pressed([KeyCode::KeyW, KeyCode::KeyS, KeyCode::KeyA, KeyCode::KeyD, KeyCode::KeyB]);
+            if !hands.rolls_on {
+                hands.drive = Drive { throttle: axis(&keys, KeyCode::KeyW, KeyCode::KeyS).unwrap_or(0.0), turn, brake: keys.pressed(KeyCode::KeyB) };
+            }
+        }
+    }
+    session.order(id, Order::Drive(hands.drive));
+}
+
+fn fly(keys: Res<ButtonInput<KeyCode>>, time: Res<Time>, mut session: ResMut<Session>, mut hands: ResMut<Hands>) {
+    if hands.handling != Handling::Aircraft {
+        return;
     }
     let on_wheels = session.player().and_then(|u| u.flight()).is_some_and(|s| s.on_wheels);
+    let (pitch, roll) = stick_commands(hands.stick);
     let c = &mut hands.controls;
     if keys.just_pressed(KeyCode::KeyG) {
         c.gear = !c.gear;
@@ -121,30 +235,36 @@ fn keys(keys: Res<ButtonInput<KeyCode>>, time: Res<Time>, session: Res<Session>,
     const LESS: [KeyCode; 2] = [KeyCode::ControlLeft, KeyCode::ControlRight];
     let push = keys.any_pressed(MORE) as i8 - keys.any_pressed(LESS) as i8;
     c.lever = move_lever(c.lever, push as f64, keys.any_just_pressed(MORE) || keys.any_just_pressed(LESS), time.delta_secs_f64());
-    c.pitch = axis(KeyCode::KeyS, KeyCode::KeyW);
-    c.roll = axis(KeyCode::KeyD, KeyCode::KeyA);
-    c.yaw = held(KeyCode::KeyE) - held(KeyCode::KeyQ);
+    c.pitch = axis(&keys, KeyCode::KeyS, KeyCode::KeyW).or(Some(pitch));
+    c.roll = axis(&keys, KeyCode::KeyD, KeyCode::KeyA).or(Some(roll));
+    c.yaw = axis(&keys, KeyCode::KeyE, KeyCode::KeyQ).unwrap_or(0.0);
+    let player = session.world.player();
+    session.order(player, Order::Fly(hands.controls.clone()));
 }
 
-fn mouse(motion: Res<AccumulatedMouseMotion>, scroll: Res<AccumulatedMouseScroll>, buttons: Res<ButtonInput<MouseButton>>, time: Res<Time>, settings: Res<Settings>, mut view: ResMut<View>, mut hands: ResMut<Hands>) {
+/// Turns the view and moves the stick.
+fn look(
+    keys: Res<ButtonInput<KeyCode>>, (motion, scroll, buttons): (Res<AccumulatedMouseMotion>, Res<AccumulatedMouseScroll>, Res<ButtonInput<MouseButton>>), time: Res<Time>, settings: Res<Settings>, session: Res<Session>, posts: Res<Posts>, mut view: ResMut<View>,
+    mut hands: ResMut<Hands>,
+) {
     let lines = if scroll.unit == MouseScrollUnit::Line { scroll.delta.y } else { scroll.delta.y / 40.0 };
-    view.distance = (view.distance * (1.0 - lines * 0.1)).clamp(14.0, 160.0);
     let delta = if hands.captured { motion.delta } else { Vec2::ZERO };
-    if buttons.pressed(MouseButton::Right) {
-        let look = view.look - delta * settings.look_speed;
-        view.look = Vec2::new(look.x, look.y.clamp(-1.4, 1.4));
+    let right = buttons.pressed(MouseButton::Right);
+    let cockpit = view.cockpit ^ keys.just_pressed(KeyCode::KeyV);
+    let magnified = view.free && right && hands.captured;
+    if (cockpit, magnified) != (view.cockpit, view.magnified) {
+        view.move_eye(&session, &posts, |v| (v.cockpit, v.magnified) = (cockpit, magnified));
+    }
+    view.zoom(lines);
+    if view.free {
+        let slower = if view.magnified { view.power } else { 1.0 };
+        view.turn(delta * settings.aim_speed / slower);
+    } else if right {
+        view.turn(delta * settings.look_speed);
     } else {
         view.look = Vec2::new(view.look.x % std::f32::consts::TAU, view.look.y) * (-8.0 * time.delta_secs()).exp();
         hands.stick = push_stick(hands.stick, delta, settings.stick_travel);
     }
-    let (pitch, roll) = stick_commands(hands.stick);
-    hands.controls.pitch = hands.controls.pitch.or(Some(pitch));
-    hands.controls.roll = hands.controls.roll.or(Some(roll));
-}
-
-fn send(hands: Res<Hands>, mut session: ResMut<Session>) {
-    let player = session.world.player();
-    session.order(player, Order::Fly(hands.controls.clone()));
 }
 
 #[cfg(test)]
@@ -168,6 +288,15 @@ mod tests {
         assert_eq!(lever, 1.0);
         assert!(move_lever(lever, -1.0, false, 0.1) < 1.0);
         assert_eq!(move_lever(0.4, 0.0, false, 0.1), 0.4);
+    }
+
+    #[test]
+    fn telegraph_moves_one_setting_at_a_time_from_any_speed() {
+        assert_eq!((move_telegraph(0.0, true), move_telegraph(0.0, false)), (0.2, -0.5));
+        assert_eq!((move_telegraph(1.0, true), move_telegraph(-1.0, false)), (1.0, -1.0));
+        // A ship that was taken over at an odd speed keeps it until the first key.
+        assert_eq!((move_telegraph(0.53, true), move_telegraph(0.53, false)), (0.6, 0.4));
+        assert_eq!((move_telegraph(0.395, true), notch(0.395)), (0.6, 4), "a speed that is nearly reached counts as reached");
     }
 
     #[test]

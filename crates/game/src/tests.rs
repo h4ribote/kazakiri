@@ -1,17 +1,23 @@
 //! The complete game without a renderer, played with synthetic keys and mouse movements.
 
+use crate::combat::{DIGITS, Roles};
 use crate::hud::Show;
 use crate::menu::Menu;
+use crate::pace::Pace;
 use crate::panels::{Act, Button};
-use crate::pilot::Hands;
+use crate::pilot::{Handling, Hands};
 use crate::place::{Phase, Screen};
+use crate::scenery::Aimed;
 use crate::session::{Chosen, Content, Notice, Seed, Session};
 use crate::settings::Settings;
 use crate::view::{self, View};
-use crate::{furnish, models::Wardrobe};
+use crate::{
+    furnish,
+    models::{Posts, Wardrobe},
+};
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
-use bevy::input::mouse::{MouseButtonInput, MouseScrollUnit, MouseWheel};
+use bevy::input::mouse::{MouseButtonInput, MouseMotion, MouseScrollUnit, MouseWheel};
 use bevy::log::LogPlugin;
 use bevy::prelude::*;
 use bevy::render::RenderPlugin;
@@ -21,6 +27,9 @@ use bevy::time::TimeUpdateStrategy;
 use bevy::window::{ExitCondition, PrimaryWindow, WindowResolution};
 use bevy::winit::WinitPlugin;
 use kazakiri_data::Id;
+use kazakiri_data::unit::component::RadarRole;
+use kazakiri_sim::unit::{EquipmentState, MotionState};
+use kazakiri_sim::{Defence, Unit};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -45,6 +54,13 @@ pub fn packs(files: &[(&str, &str)]) -> tempfile::TempDir {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     }
+    folder
+}
+
+/// The standard pack together with the ships and vehicles for the tests, whose pack is called "extra".
+pub fn trial_packs() -> tempfile::TempDir {
+    let folder = packs(&[]);
+    copy(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/pack"), &folder.path().join("extra"));
     folder
 }
 
@@ -107,12 +123,55 @@ impl Game {
         self.run(1);
     }
 
-    fn click(&mut self) {
-        for state in [ButtonState::Pressed, ButtonState::Released] {
-            self.0.world_mut().write_message(MouseButtonInput { button: MouseButton::Left, state, window: Entity::PLACEHOLDER });
-            self.run(1);
-        }
+    fn button(&mut self, button: MouseButton, state: ButtonState) {
+        self.0.world_mut().write_message(MouseButtonInput { button, state, window: Entity::PLACEHOLDER });
         self.run(1);
+    }
+
+    fn click(&mut self) {
+        self.button(MouseButton::Left, ButtonState::Pressed);
+        self.button(MouseButton::Left, ButtonState::Released);
+        self.run(1);
+    }
+
+    /// Moves the mouse while it belongs to the game.
+    fn shove(&mut self, delta: Vec2) {
+        self.0.world_mut().write_message(MouseMotion { delta });
+        self.run(1);
+    }
+
+    fn unit(&self) -> &Unit {
+        self.get::<Session>().player().unwrap()
+    }
+
+    fn named(&self, name: &str) -> &Unit {
+        self.get::<Session>().world.find(name).unwrap()
+    }
+
+    fn equipment(&self, name: &str) -> &EquipmentState {
+        &self.unit().equipment[self.unit().kind.component(name).unwrap()]
+    }
+
+    /// Chooses a weapon by its number.
+    fn arm(&mut self, name: &str) {
+        let roles = Roles::of(&self.unit().kind, &self.get::<Content>().kinds);
+        let component = self.unit().kind.component(name).unwrap();
+        let number = roles.weapons.iter().position(|w| *w == component).unwrap();
+        self.press(DIGITS[number]);
+    }
+
+    /// Destroys a unit as a hit would.
+    fn sink(&mut self, name: &str) {
+        let id = self.named(name).id;
+        let mut session = self.0.world_mut().resource_mut::<Session>();
+        let unit = session.world.get_mut(id).unwrap();
+        (unit.health, unit.destroyed) = (0.0, Some(0.0));
+    }
+
+    /// Whether a visible text contains some words.
+    fn shows(&mut self, words: &str) -> bool {
+        let world = self.0.world_mut();
+        world.query::<(&Text, &Visibility)>().iter(world).any(|(t, v)| *v != Visibility::Hidden && t.0.contains(words))
     }
 
     /// Area of a button in the window.
@@ -289,6 +348,255 @@ fn both_sides_of_the_keyboard_move_the_lever() {
     game.hold(KeyCode::ControlRight, ButtonState::Pressed);
     game.run(20);
     assert!(lever(&game) < more - 0.1);
+}
+
+fn ship(unit: &Unit) -> &kazakiri_sim::ship::ShipState {
+    let MotionState::Ship(state) = &unit.motion else { panic!("{} is no ship", unit.name) };
+    state
+}
+
+#[test]
+fn a_ship_is_steered_and_fires() {
+    let folder = trial_packs();
+    let mut game = Game::new(folder.path());
+    game.fly("extra:convoy");
+    let start = game.unit().drive.throttle;
+    assert!((0.3..0.5).contains(&start), "the engines begin with the present speed: {start}");
+    game.run(5);
+    assert_eq!(game.unit().drive.throttle, start);
+    assert!(game.shows("Morning Mist") && game.shows("engine telegraph"));
+    game.press(KeyCode::KeyW);
+    assert_eq!(game.unit().drive.throttle, 0.4);
+    (0..4).for_each(|_| game.press(KeyCode::KeyS));
+    assert!(game.unit().drive.throttle == -1.0 && game.shows("FULL ASTERN"));
+    (0..5).for_each(|_| game.press(KeyCode::KeyW));
+    game.hold(KeyCode::KeyD, ButtonState::Pressed);
+    game.run(300);
+    assert!(ship(game.unit()).helm > 0.5);
+    game.hold(KeyCode::KeyD, ButtonState::Released);
+    game.run(600);
+    assert!(ship(game.unit()).helm.abs() < 0.1, "the rudder returns to the middle");
+
+    for (defence, name) in [(Defence::Target, "TARGET ONLY"), (Defence::Hold, "HOLD"), (Defence::Free, "FREE")] {
+        game.press(KeyCode::KeyB);
+        assert!(game.unit().defence == defence && game.shows(name), "{name}");
+    }
+
+    // One key silences every search radar and leaves the others to the fire control.
+    let radars = |game: &Game| -> Vec<bool> {
+        let unit = game.unit();
+        unit.kind.equipment.iter().zip(&unit.equipment).filter(|(e, _)| matches!(&e.spec, kazakiri_data::unit::Component::Radar(r) if r.role == RadarRole::Search)).map(|(_, s)| s.on).collect()
+    };
+    assert!(radars(&game).len() > 1);
+    for on in [true, false, true] {
+        assert!(radars(&game).iter().all(|r| *r == on), "{:?}", radars(&game));
+        game.press(KeyCode::KeyR);
+    }
+
+    // The mouse turns the view and with it the cannon, but not the hull.
+    game.arm("cannon");
+    let (heading, azimuth) = (ship(game.unit()).heading, game.equipment("cannon").azimuth);
+    game.shove(Vec2::new(400.0, 5.0));
+    game.run(240);
+    assert!(game.equipment("cannon").azimuth > azimuth + 0.3 && (ship(game.unit()).heading - heading).abs() < 0.3);
+    let count = game.equipment("cannon").count;
+    game.hold(KeyCode::Space, ButtonState::Pressed);
+    game.run(60 * 8);
+    game.hold(KeyCode::Space, ButtonState::Released);
+    let left = game.equipment("cannon").count;
+    assert!((3..=4).contains(&(count - left)), "{} shots in 8 s with 2.5 s between them", count - left);
+    game.run(200);
+    assert_eq!(game.equipment("cannon").count, left, "the released key stops the fire");
+}
+
+#[test]
+fn a_tank_drives_and_its_guns_follow_the_view() {
+    let folder = trial_packs();
+    let mut game = Game::new(folder.path());
+    game.fly("extra:patrol");
+    game.run(30);
+    assert_eq!(game.unit().defence, Defence::Hold, "only the player shoots");
+    let from = game.unit().position;
+    game.hold(KeyCode::KeyW, ButtonState::Pressed);
+    game.run(240);
+    let way = game.unit().position - from;
+    assert!(way.length() > 10.0 && way.dot(game.unit().forward()) > 0.0, "{way}");
+    game.hold(KeyCode::KeyW, ButtonState::Released);
+    game.hold(KeyCode::KeyB, ButtonState::Pressed);
+    game.run(240);
+    assert!(game.unit().velocity.length() < 0.5 && game.shows("BRAKE"), "{}", game.unit().velocity);
+    game.hold(KeyCode::KeyB, ButtonState::Released);
+
+    let look = |game: &Game| game.get::<View>().look;
+    let (facing, forward) = (look(&game), game.unit().forward());
+    game.hold(KeyCode::KeyA, ButtonState::Pressed);
+    game.run(120);
+    game.hold(KeyCode::KeyA, ButtonState::Released);
+    assert!(game.unit().forward().angle_between(forward) > 0.2 && look(&game) == facing, "the hull turns below a steady view");
+
+    // The sight magnifies, and the mouse becomes slower in proportion.
+    let fov = |game: &mut Game| {
+        let mut cameras = game.0.world_mut().query::<&Projection>();
+        let Projection::Perspective(p) = cameras.iter(game.0.world()).next().unwrap() else { panic!("the camera has no perspective") };
+        p.fov
+    };
+    let turned = |game: &mut Game| {
+        let before = look(game).x;
+        game.shove(Vec2::X * 100.0);
+        before - look(game).x
+    };
+    let (wide, step) = (fov(&mut game), turned(&mut game));
+    game.button(MouseButton::Right, ButtonState::Pressed);
+    game.run(2);
+    let narrow = fov(&mut game);
+    assert!((4.0..8.5).contains(&(wide / narrow)), "{wide} and {narrow}");
+    let aimed = game.get::<Aimed>().0.expect("the scenery knows the place in the sight");
+    assert!((game.get::<Session>().world.terrain.surface(aimed.x, aimed.z) - aimed.y).abs() < 0.5, "{aimed}");
+    assert!((step / turned(&mut game) - game.get::<View>().power).abs() < 0.1);
+    game.button(MouseButton::Right, ButtonState::Released);
+    assert!(game.get::<Aimed>().0.is_none());
+
+    // A gun fires while its trigger is held, and falls silent when the mission stands still.
+    game.arm("roof_gun");
+    game.run(120);
+    let rounds = game.equipment("roof_gun").count;
+    game.button(MouseButton::Left, ButtonState::Pressed);
+    game.run(60);
+    assert!(game.equipment("roof_gun").trigger && game.equipment("roof_gun").count < rounds);
+    game.press(KeyCode::Escape);
+    assert_eq!(game.phase(), Some(Phase::Paused));
+    game.press(KeyCode::Escape);
+    game.run(3);
+    assert!(!game.equipment("roof_gun").trigger);
+    let rounds = game.equipment("roof_gun").count;
+    game.run(60);
+    assert_eq!(game.equipment("roof_gun").count, rounds);
+}
+
+#[test]
+fn tracks_show_one_part_at_a_time_and_the_sight_turns_with_the_turret() {
+    let folder = trial_packs();
+    let mut game = Game::new(folder.path());
+    game.fly("extra:patrol");
+    let visible = |game: &mut Game| -> Vec<String> {
+        let world = game.0.world_mut();
+        let mut parts = world.query::<(&Name, &Visibility)>();
+        let names = parts.iter(world).filter(|(name, v)| name.ends_with("_hatch") && **v != Visibility::Hidden).map(|(name, _)| name.to_string());
+        names.collect()
+    };
+    let mut seen = vec![];
+    game.hold(KeyCode::KeyW, ButtonState::Pressed);
+    for _ in 0..240 {
+        game.run(1);
+        let mut now = visible(&mut game);
+        assert_eq!(now.len(), 1, "{now:?}");
+        if seen.last() != now.last() {
+            seen.append(&mut now);
+        }
+    }
+    game.hold(KeyCode::KeyW, ButtonState::Released);
+    assert!(seen.len() > 3 && seen.windows(3).all(|w| w[0] != w[2]), "{seen:?}");
+
+    // The turret goes to the right side, and the sight in front of its axis goes with it.
+    let sight = |game: &Game| game.get::<Posts>().of(game.unit())[1].unwrap();
+    let ahead = sight(&game);
+    game.shove(Vec2::X * std::f32::consts::FRAC_PI_2 / game.get::<Settings>().aim_speed);
+    game.run(300);
+    let aside = sight(&game);
+    assert!(aside.x > ahead.x + 1.0 && aside.z > ahead.z + 1.0, "from {ahead} to {aside}");
+}
+
+#[test]
+fn the_player_goes_on_in_another_unit() {
+    let folder = trial_packs();
+    let mut game = Game::new(folder.path());
+    game.fly("extra:convoy");
+    game.press(KeyCode::KeyV);
+    game.press(KeyCode::KeyW);
+    game.press(KeyCode::KeyN);
+    game.run(2);
+    assert_eq!((game.unit().name.as_str(), game.get::<Hands>().handling), ("tank", Handling::Vehicle));
+    assert!(game.shows("Saber One") && game.shows("drive forward") && game.get::<View>().cockpit);
+    game.run(20);
+    assert!(!game.named("ship").manned && game.unit().manned, "the ship returns to its automatic pilot");
+    assert_eq!((game.unit().defence, game.named("ship").defence), (Defence::Hold, Defence::Free));
+
+    // The aircraft goes on with the power that its automatic pilot had set, and does not dive.
+    game.press(KeyCode::KeyN);
+    game.run(2);
+    let lever = game.unit().controls.lever;
+    assert!(game.unit().name == "wing" && lever > 0.1);
+    game.run(180);
+    let wing = game.unit();
+    assert!((wing.controls.lever - lever).abs() < 1e-9 && wing.alive() && (wing.position.y - 1500.0).abs() < 300.0, "{}", wing.position);
+
+    game.hold(KeyCode::ShiftLeft, ButtonState::Pressed);
+    game.press(KeyCode::KeyN);
+    game.hold(KeyCode::ShiftLeft, ButtonState::Released);
+    game.run(2);
+    assert_eq!(game.unit().name, "tank");
+
+    game.sink("tank");
+    game.run(60 * 8);
+    assert_eq!(game.phase(), Some(Phase::Running), "other units are left");
+    assert!(game.shows("VEHICLE LOST") && game.shows("N: take over"));
+    game.press(KeyCode::KeyN);
+    game.run(2);
+    assert!(game.unit().name == "wing" && !game.shows("VEHICLE LOST"));
+    game.press(KeyCode::KeyN);
+    game.run(2);
+    assert_eq!(game.unit().name, "ship");
+    game.sink("wing");
+    game.sink("ship");
+    game.wait_for(Some(Phase::Result));
+    assert!(game.shows("MISSION FAILED") && !game.shows("Go on"));
+}
+
+#[test]
+fn time_runs_faster_until_something_happens() {
+    let folder = trial_packs();
+    let mut game = Game::new(folder.path());
+    game.0.world_mut().resource_mut::<Pace>().budget = f64::INFINITY;
+    game.fly("extra:convoy");
+    let passed = |game: &mut Game| {
+        let before = game.time();
+        game.run(60);
+        game.time() - before
+    };
+    assert!((passed(&mut game) - 1.0).abs() < 0.02);
+    for (rate, text) in [(2.0, "TIME 2x"), (4.0, "TIME 4x"), (8.0, "TIME 8x"), (8.0, "TIME 8x")] {
+        game.press(KeyCode::Period);
+        let seconds = passed(&mut game);
+        assert!((seconds - rate).abs() < 0.05 && game.shows(text), "{seconds} s at {rate}");
+    }
+    game.press(KeyCode::Comma);
+    assert!((passed(&mut game) - 4.0).abs() < 0.05);
+    game.press(KeyCode::KeyN);
+    game.run(2);
+    assert!(game.get::<Pace>().rate == 1 && !game.shows("TIME"), "a new seat needs attention");
+}
+
+/// Runs a mission at a rate up to a time in the simulation, and tells the exact time with the place of the ship.
+fn ship_after(rate: u32, seconds: f64) -> (f64, kazakiri_sim::glam::DVec3) {
+    let folder = trial_packs();
+    let mut game = Game::new(folder.path());
+    game.0.world_mut().resource_mut::<Pace>().budget = f64::INFINITY;
+    game.fly("extra:convoy");
+    game.0.world_mut().resource_mut::<Pace>().rate = rate;
+    while game.time() < seconds {
+        game.run(1);
+    }
+    let world = &game.get::<Session>().world;
+    (world.time(), world.find("ship").unwrap().position)
+}
+
+#[test]
+fn accelerated_time_takes_the_same_steps() {
+    let (slow, fast) = (ship_after(1, 12.0), ship_after(8, 12.0));
+    // Frames end at different steps, during which the ship moves on evenly.
+    let speed = (fast.1 - slow.1).length() / (fast.0 - slow.0).abs().max(1e-9);
+    assert!(fast.0 != slow.0 || fast.1 == slow.1, "equal steps lead to equal places");
+    assert!(fast.0 == slow.0 || (5.0..8.0).contains(&speed), "{speed} m/s between {slow:?} and {fast:?}");
 }
 
 #[test]

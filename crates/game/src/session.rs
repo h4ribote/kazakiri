@@ -1,6 +1,6 @@
 //! The running mission: loaded content, the simulated world, and its state between two steps for the display.
 
-use crate::place::{Screen, Stage};
+use crate::place::Screen;
 use bevy::ecs::schedule::ScheduleLabel;
 use bevy::prelude::*;
 use kazakiri_data::{Id, Library};
@@ -59,6 +59,8 @@ pub struct Session {
     before: Vec<(UnitId, DVec3, DQuat)>,
     /// Simulated time that the display is ahead of the world, below one step.
     rest: f64,
+    /// The player changes to another unit with the next step. Up to it, no further orders are accepted.
+    boarding: bool,
 }
 
 /// Present while a script controls the mission; keyboard and mouse are then ignored.
@@ -71,7 +73,6 @@ impl Plugin for SessionPlugin {
     fn build(&self, app: &mut App) {
         app.init_schedule(Tick).init_resource::<Notice>().init_resource::<Seed>();
         app.add_systems(OnEnter(Screen::Mission), begin).add_systems(OnExit(Screen::Mission), |mut commands: Commands| commands.remove_resource::<Session>());
-        app.add_systems(Update, simulate.in_set(Stage::Simulate).run_if(not(resource_exists::<Scripted>)));
     }
 }
 
@@ -96,34 +97,58 @@ pub fn tick(world: &mut World, seconds: f64) {
     world.run_schedule(Tick);
 }
 
-fn simulate(world: &mut World) {
-    let seconds = world.resource::<Time>().delta_secs_f64();
-    tick(world, seconds);
+/// Whether the player has taken over a unit during the last advance.
+pub fn boarded(session: Res<Session>) -> bool {
+    session.events.iter().any(|e| matches!(e, Event::Boarded(_)))
 }
+
+/// Longest time that the world advances at once. After a long pause the simulation slows down instead of trying to catch up.
+pub const LONGEST: f64 = 0.1;
 
 impl Session {
     pub fn new(world: Sim) -> Session {
-        Session { world, commands: vec![], events: vec![], elapsed: 0.0, before: vec![], rest: 0.0 }
+        Session { world, commands: vec![], events: vec![], elapsed: 0.0, before: vec![], rest: 0.0, boarding: false }
     }
 
     pub fn order(&mut self, unit: UnitId, order: Order) {
-        self.commands.push(Command { unit, order });
+        if !self.boarding {
+            self.commands.push(Command { unit, order });
+        }
+    }
+
+    /// Lets the player take over another unit with the next step.
+    pub fn board(&mut self, unit: UnitId) {
+        self.order(unit, Order::Board);
+        self.boarding = true;
     }
 
     pub fn player(&self) -> Option<&Unit> {
         self.world.get(self.world.player())
     }
 
+    /// Unit that the player can take over, a number of places after the present one in the order of the mission.
+    ///
+    /// After the loss of the own unit the count begins at the first one that appeared later.
+    pub fn seat(&self, steps: isize) -> Option<UnitId> {
+        let (seats, own) = (self.world.seats(), self.world.player());
+        let place = match seats.iter().position(|s| *s == own) {
+            Some(i) => i as isize + steps,
+            None => seats.iter().position(|s| *s > own).unwrap_or(0) as isize + steps - steps.signum().max(0),
+        };
+        let seat = *seats.get(place.rem_euclid(seats.len().max(1) as isize) as usize)?;
+        (seat != own).then_some(seat)
+    }
+
     pub fn advance(&mut self, seconds: f64) {
         self.events.clear();
-        // After a long pause the simulation slows down instead of trying to catch up.
-        self.elapsed = seconds.min(0.1);
+        self.elapsed = seconds.min(LONGEST);
         self.rest += self.elapsed;
         while self.rest >= STEP {
             self.rest -= STEP;
             self.before.clear();
             self.before.extend(self.world.units().iter().map(|u| (u.id, u.position, u.attitude)));
             self.world.step(&std::mem::take(&mut self.commands));
+            self.boarding = false;
             self.events.extend_from_slice(self.world.events());
         }
     }
@@ -155,6 +180,57 @@ pub mod tests {
         let kinds = Kinds::new(&library).unwrap();
         scenario::add(&mut library, &kinds, &"std:training".into()).unwrap();
         Session::new(Sim::new(&library, &kinds, &scenario::id(0), 1).unwrap())
+    }
+
+    /// A mission of the pack for the tests.
+    fn trial(mission: &str) -> Session {
+        let content = kazakiri_check::load(crate::tests::trial_packs().path());
+        assert!(content.problems.is_empty(), "{:?}", content.problems.iter().map(|p| p.to_string()).collect::<Vec<_>>());
+        Session::new(Sim::new(&content.library, &content.kinds, &mission.into(), 1).unwrap())
+    }
+
+    /// A ship at sea under the command of the player, with a tank and an aircraft to change to.
+    pub fn afloat() -> Session {
+        trial("extra:convoy")
+    }
+
+    /// The same with the player in the tank.
+    pub fn ashore() -> Session {
+        trial("extra:patrol")
+    }
+
+    #[test]
+    fn seats_follow_each_other_in_both_directions() {
+        let mut session = afloat();
+        let name = |s: &Session, steps| s.seat(steps).map(|u| s.world.get(u).unwrap().name.clone()).unwrap_or_default();
+        assert_eq!([1, 2, -1].map(|steps| name(&session, steps)), ["tank", "wing", "wing"]);
+        let tank = session.seat(1).unwrap();
+        session.board(tank);
+        session.advance(0.1);
+        assert_eq!([1, 2, -1].map(|steps| name(&session, steps)), ["wing", "ship", "ship"]);
+        // A lost unit leaves its place in the order.
+        let own = session.world.get_mut(tank).unwrap();
+        (own.health, own.destroyed) = (0.0, Some(0.0));
+        assert_eq!([1, -1].map(|steps| name(&session, steps)), ["wing", "ship"]);
+    }
+
+    #[test]
+    fn no_order_reaches_a_unit_that_has_been_left() {
+        let mut session = afloat();
+        let (ship, tank) = (session.world.player(), session.seat(1).unwrap());
+        session.board(tank);
+        // Two short frames pass before the next step.
+        session.order(ship, Order::Drive(kazakiri_sim::Drive { throttle: 1.0, ..Default::default() }));
+        session.advance(0.001);
+        assert_eq!(session.world.player(), ship);
+        session.order(ship, Order::Fire("gun_l".into(), true));
+        session.advance(0.02);
+        assert_eq!(session.world.player(), tank);
+        let left = session.world.get(ship).unwrap();
+        assert!(!left.manned && !left.equipment.iter().any(|e| e.trigger));
+        session.order(tank, Order::Drive(kazakiri_sim::Drive { throttle: 1.0, ..Default::default() }));
+        session.advance(0.02);
+        assert_eq!(session.player().unwrap().drive.throttle, 1.0);
     }
 
     #[test]

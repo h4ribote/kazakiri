@@ -1,0 +1,4 @@
+# Ships and vehicles for the tests of the game, independent of what the standard pack contains.
+name = { ja = "試験", en = "Trial" }
+version = "1"
+requires = ["std"]

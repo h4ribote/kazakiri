@@ -14,12 +14,14 @@ pub struct Settings {
     pub stick_travel: f32,
     /// Angle of the free look in radians per unit of mouse movement.
     pub look_speed: f32,
+    /// The same for ships and vehicles, where guns follow the view. The sight divides it by its magnification.
+    pub aim_speed: f32,
     pub antialiasing: Antialiasing,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { language: "ja".into(), stick_travel: 330.0, look_speed: 0.003, antialiasing: Antialiasing::Auto }
+        Settings { language: "ja".into(), stick_travel: 330.0, look_speed: 0.003, aim_speed: 0.0016, antialiasing: Antialiasing::Auto }
     }
 }
 
@@ -78,7 +80,7 @@ mod tests {
     fn example_file_contains_the_defaults() {
         let text = include_str!("../../../docs/settings.toml");
         assert_eq!(Settings::read(text).unwrap(), Settings::default());
-        for name in ["language", "stick_travel", "look_speed", "antialiasing"] {
+        for name in ["language", "stick_travel", "look_speed", "aim_speed", "antialiasing"] {
             assert!(text.lines().any(|l| l.starts_with(name)), "{name}");
         }
     }
