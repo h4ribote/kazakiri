@@ -1,0 +1,40 @@
+# The boat rides on its air cushion with the lower edge of the skirt at y = 0.
+file = "red_landing_craft.glb"
+
+[mounts]
+# Behind the front window of the control cabin, which stands on the starboard side.
+eye = { at = [3.98, 5.32, 5.95] }
+surface_radar = { at = [3.62, 8.67, 8.7] }
+gun_l = { at = [-3.5, 4.45, 3.17], part = "gatling_side.gatling_elevation_l" }
+gun_r = { at = [3.5, 4.45, 3.17], part = "gatling_side.gatling_elevation_r" }
+# Tubes of the two decoy launchers, which throw up and outward; odd numbers stand to port and even ones to starboard.
+decoy_1 = { at = [-4.25, 5.17, 17.31], direction = [-0.643, 0.766, 0.0] }
+decoy_2 = { at = [4.25, 5.17, 17.31], direction = [0.643, 0.766, 0.0] }
+decoy_3 = { at = [-4.04, 5.34, 17.57], direction = [-0.643, 0.766, 0.0] }
+decoy_4 = { at = [4.04, 5.34, 17.57], direction = [0.643, 0.766, 0.0] }
+decoy_5 = { at = [-4.25, 5.17, 17.83], direction = [-0.643, 0.766, 0.0] }
+decoy_6 = { at = [4.25, 5.17, 17.83], direction = [0.643, 0.766, 0.0] }
+decoy_7 = { at = [-4.04, 5.34, 18.09], direction = [-0.643, 0.766, 0.0] }
+decoy_8 = { at = [4.04, 5.34, 18.09], direction = [0.643, 0.766, 0.0] }
+# Middle of the deck, on which one tank stands with its nose to the bow, and the hinge of the ramp.
+vehicle = { at = [0.0, 2.1, 11.6] }
+vehicles_bow = { at = [0.0, 2.1, 1.4], direction = [0.0, 0.0, -1.0] }
+# Edge of the ramp, which touches the beach when it has fallen.
+ramp_toe = { at = [0.0, 5.75, 1.15], direction = [0.0, 1.0, 0.0], part = "bow_ramp" }
+funnel_l = { at = [-5.27, 3.6, 16.9], direction = [-0.9, 0.3, 0.3] }
+funnel_r = { at = [5.27, 3.6, 16.9], direction = [0.9, 0.3, 0.3] }
+propeller_l = { at = [-3.3, 6.3, 21.0], direction = [0.0, 0.0, 1.0] }
+propeller_r = { at = [3.3, 6.3, 21.0], direction = [0.0, 0.0, 1.0] }
+# Spray leaves the skirt on all sides, the most of it at the stern.
+wake = { at = [0.0, 0.0, 24.4], direction = [0.0, 0.0, 1.0] }
+flag = { at = [0.0, 8.75, 21.86] }
+
+[animations]
+surface_radar = { parts = ["nav_radar.nav_rotor"], input = "surface_radar.scan", to = ["0deg", "-360deg"] }
+# The port gun and rudders are mirror images, so that their axes point down.
+gun_l_azimuth = { parts = ["gatling_side.gatling_azimuth_l"], input = "gun_l.azimuth", to = ["0rad", "1rad"] }
+gun_l_elevation = { parts = ["gatling_side.gatling_elevation_l"], input = "gun_l.elevation", to = ["0rad", "1rad"] }
+gun_r_azimuth = { parts = ["gatling_side.gatling_azimuth_r"], input = "gun_r.azimuth", to = ["0rad", "-1rad"] }
+gun_r_elevation = { parts = ["gatling_side.gatling_elevation_r"], input = "gun_r.elevation", to = ["0rad", "1rad"] }
+rudder_l = { parts = ["thrust.air_rudder_0_l", "thrust.air_rudder_1_l", "thrust.air_rudder_2_l"], input = "helm", from = [-1, 1], to = ["30deg", "-30deg"] }
+rudder_r = { parts = ["thrust.air_rudder_0_r", "thrust.air_rudder_1_r", "thrust.air_rudder_2_r"], input = "helm", from = [-1, 1], to = ["-30deg", "30deg"] }

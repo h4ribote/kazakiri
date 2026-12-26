@@ -1,0 +1,85 @@
+file = "red_landing_ship.glb"
+
+[mounts]
+# Behind the middle window of the bridge.
+eye = { at = [0.0, 12.55, 53.25] }
+surface_radar = { at = [0.0, 21.6, 67.0] }
+# Inside the radome on the bridge roof.
+director = { at = [0.0, 14.9, 57.4] }
+gun = { at = [0.0, 8.95, 13.56], part = "main_gun.gun_elevation" }
+gun_l = { at = [-3.3, 9.55, 79.3], part = "gatling_side.gatling_elevation_l" }
+gun_r = { at = [3.3, 9.55, 79.3], part = "gatling_side.gatling_elevation_r" }
+# Muzzles of the two launchers of barrage rockets, row by row from the top.
+rocket_l1 = { at = [-4.88, 9.11, 8.2], part = "rockets.barrage_elevation_l" }
+rocket_l2 = { at = [-4.59, 9.11, 8.2], part = "rockets.barrage_elevation_l" }
+rocket_l3 = { at = [-4.3, 9.11, 8.2], part = "rockets.barrage_elevation_l" }
+rocket_l4 = { at = [-4.01, 9.11, 8.2], part = "rockets.barrage_elevation_l" }
+rocket_l5 = { at = [-3.72, 9.11, 8.2], part = "rockets.barrage_elevation_l" }
+rocket_l6 = { at = [-4.88, 8.84, 8.2], part = "rockets.barrage_elevation_l" }
+rocket_l7 = { at = [-4.59, 8.84, 8.2], part = "rockets.barrage_elevation_l" }
+rocket_l8 = { at = [-4.3, 8.84, 8.2], part = "rockets.barrage_elevation_l" }
+rocket_l9 = { at = [-4.01, 8.84, 8.2], part = "rockets.barrage_elevation_l" }
+rocket_l10 = { at = [-3.72, 8.84, 8.2], part = "rockets.barrage_elevation_l" }
+rocket_l11 = { at = [-4.88, 8.57, 8.2], part = "rockets.barrage_elevation_l" }
+rocket_l12 = { at = [-4.59, 8.57, 8.2], part = "rockets.barrage_elevation_l" }
+rocket_l13 = { at = [-4.3, 8.57, 8.2], part = "rockets.barrage_elevation_l" }
+rocket_l14 = { at = [-4.01, 8.57, 8.2], part = "rockets.barrage_elevation_l" }
+rocket_l15 = { at = [-3.72, 8.57, 8.2], part = "rockets.barrage_elevation_l" }
+rocket_l16 = { at = [-4.88, 8.3, 8.2], part = "rockets.barrage_elevation_l" }
+rocket_l17 = { at = [-4.59, 8.3, 8.2], part = "rockets.barrage_elevation_l" }
+rocket_l18 = { at = [-4.3, 8.3, 8.2], part = "rockets.barrage_elevation_l" }
+rocket_l19 = { at = [-4.01, 8.3, 8.2], part = "rockets.barrage_elevation_l" }
+rocket_l20 = { at = [-3.72, 8.3, 8.2], part = "rockets.barrage_elevation_l" }
+rocket_r1 = { at = [3.72, 9.11, 8.2], part = "rockets.barrage_elevation_r" }
+rocket_r2 = { at = [4.01, 9.11, 8.2], part = "rockets.barrage_elevation_r" }
+rocket_r3 = { at = [4.3, 9.11, 8.2], part = "rockets.barrage_elevation_r" }
+rocket_r4 = { at = [4.59, 9.11, 8.2], part = "rockets.barrage_elevation_r" }
+rocket_r5 = { at = [4.88, 9.11, 8.2], part = "rockets.barrage_elevation_r" }
+rocket_r6 = { at = [3.72, 8.84, 8.2], part = "rockets.barrage_elevation_r" }
+rocket_r7 = { at = [4.01, 8.84, 8.2], part = "rockets.barrage_elevation_r" }
+rocket_r8 = { at = [4.3, 8.84, 8.2], part = "rockets.barrage_elevation_r" }
+rocket_r9 = { at = [4.59, 8.84, 8.2], part = "rockets.barrage_elevation_r" }
+rocket_r10 = { at = [4.88, 8.84, 8.2], part = "rockets.barrage_elevation_r" }
+rocket_r11 = { at = [3.72, 8.57, 8.2], part = "rockets.barrage_elevation_r" }
+rocket_r12 = { at = [4.01, 8.57, 8.2], part = "rockets.barrage_elevation_r" }
+rocket_r13 = { at = [4.3, 8.57, 8.2], part = "rockets.barrage_elevation_r" }
+rocket_r14 = { at = [4.59, 8.57, 8.2], part = "rockets.barrage_elevation_r" }
+rocket_r15 = { at = [4.88, 8.57, 8.2], part = "rockets.barrage_elevation_r" }
+rocket_r16 = { at = [3.72, 8.3, 8.2], part = "rockets.barrage_elevation_r" }
+rocket_r17 = { at = [4.01, 8.3, 8.2], part = "rockets.barrage_elevation_r" }
+rocket_r18 = { at = [4.3, 8.3, 8.2], part = "rockets.barrage_elevation_r" }
+rocket_r19 = { at = [4.59, 8.3, 8.2], part = "rockets.barrage_elevation_r" }
+rocket_r20 = { at = [4.88, 8.3, 8.2], part = "rockets.barrage_elevation_r" }
+# Tubes of the two decoy launchers, which throw up and outward; odd numbers stand to port and even ones to starboard.
+decoy_1 = { at = [-5.33, 7.09, 89.68], direction = [-0.643, 0.766, 0.0] }
+decoy_2 = { at = [5.33, 7.09, 89.68], direction = [0.643, 0.766, 0.0] }
+decoy_3 = { at = [-5.05, 7.32, 90.03], direction = [-0.643, 0.766, 0.0] }
+decoy_4 = { at = [5.05, 7.32, 90.03], direction = [0.643, 0.766, 0.0] }
+decoy_5 = { at = [-5.33, 7.09, 90.38], direction = [-0.643, 0.766, 0.0] }
+decoy_6 = { at = [5.33, 7.09, 90.38], direction = [0.643, 0.766, 0.0] }
+decoy_7 = { at = [-5.05, 7.32, 90.73], direction = [-0.643, 0.766, 0.0] }
+decoy_8 = { at = [5.05, 7.32, 90.73], direction = [0.643, 0.766, 0.0] }
+funnel = { at = [0.0, 14.7, 73.5], direction = [0.0, 1.0, 0.0] }
+# Way of the vehicles over the vehicle deck, from its inner end to the hinge of the ramp.
+vehicles_inner = { at = [0.0, 1.5, 48.0], direction = [0.0, 0.0, -1.0] }
+vehicles_bow = { at = [0.0, 1.5, 2.4], direction = [0.0, 0.0, -1.0] }
+# Edge of the ramp, which touches the beach when it has fallen.
+ramp_toe = { at = [0.0, 7.8, 1.5], direction = [0.0, 1.0, 0.0], part = "bow_ramp" }
+wake = { at = [0.0, 0.0, 92.0], direction = [0.0, 0.0, 1.0] }
+flag = { at = [0.0, 9.4, 92.94] }
+
+[animations]
+surface_radar = { parts = ["surface_radar.surface_search_rotor", "mast_fit.nav_radar.nav_rotor"], input = "surface_radar.scan", to = ["0deg", "-360deg"] }
+gun_azimuth = { parts = ["main_gun.gun_azimuth"], input = "gun.azimuth", to = ["0rad", "-1rad"] }
+gun_elevation = { parts = ["main_gun.gun_elevation"], input = "gun.elevation", to = ["0rad", "1rad"] }
+# The port guns and launchers are mirror images, so that their axes point down.
+gun_l_azimuth = { parts = ["gatling_side.gatling_azimuth_l"], input = "gun_l.azimuth", to = ["0rad", "1rad"] }
+gun_l_elevation = { parts = ["gatling_side.gatling_elevation_l"], input = "gun_l.elevation", to = ["0rad", "1rad"] }
+gun_r_azimuth = { parts = ["gatling_side.gatling_azimuth_r"], input = "gun_r.azimuth", to = ["0rad", "-1rad"] }
+gun_r_elevation = { parts = ["gatling_side.gatling_elevation_r"], input = "gun_r.elevation", to = ["0rad", "1rad"] }
+rocket_l_azimuth = { parts = ["rockets.barrage_azimuth_l"], input = "rocket_l.azimuth", to = ["0rad", "1rad"] }
+rocket_l_elevation = { parts = ["rockets.barrage_elevation_l"], input = "rocket_l.elevation", to = ["0rad", "1rad"] }
+rocket_r_azimuth = { parts = ["rockets.barrage_azimuth_r"], input = "rocket_r.azimuth", to = ["0rad", "-1rad"] }
+rocket_r_elevation = { parts = ["rockets.barrage_elevation_r"], input = "rocket_r.elevation", to = ["0rad", "1rad"] }
+rudder_l = { parts = ["rudder_l"], input = "helm", from = [-1, 1], to = ["-25deg", "25deg"] }
+rudder_r = { parts = ["rudder_r"], input = "helm", from = [-1, 1], to = ["25deg", "-25deg"] }

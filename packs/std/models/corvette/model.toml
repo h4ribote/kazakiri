@@ -1,0 +1,53 @@
+file = "corvette.glb"
+
+[mounts]
+# Behind the middle window of the bridge.
+eye = { at = [0.0, 13.1, 29.8] }
+air_radar = { at = [0.0, 22.3, 44.0] }
+surface_radar = { at = [0.0, 17.5, 41.5] }
+# Inside the radome on the bridge roof.
+director = { at = [0.0, 16.3, 33.6] }
+sonar = { at = [0.0, -4.0, 5.0] }
+towed_sonar = { at = [0.0, 5.1, 95.0], direction = [0.0, 0.0, 1.0], part = "sonar_fish" }
+gun = { at = [0.0, 8.6, 10.3], part = "main_gun.gun_elevation" }
+# Muzzles of the rocket launcher, from port to starboard, the upper row first.
+rocket_1 = { at = [-0.5, 8.56, 21.75], part = "asw.rocket_elevation" }
+rocket_2 = { at = [0.0, 8.56, 21.75], part = "asw.rocket_elevation" }
+rocket_3 = { at = [0.5, 8.56, 21.75], part = "asw.rocket_elevation" }
+rocket_4 = { at = [-0.5, 8.08, 21.75], part = "asw.rocket_elevation" }
+rocket_5 = { at = [0.0, 8.08, 21.75], part = "asw.rocket_elevation" }
+rocket_6 = { at = [0.5, 8.08, 21.75], part = "asw.rocket_elevation" }
+# Mouths of the torpedo tubes, which turn outward before they fire; odd numbers lie to port and even ones to starboard.
+# The points lie as far above the axis of each tube as the back of a light torpedo lies above its own.
+torpedo_1 = { at = [-4.72, 7.26, 48.5], part = "torpedo.torpedo_azimuth_l" }
+torpedo_2 = { at = [4.72, 7.26, 48.5], part = "torpedo.torpedo_azimuth_r" }
+torpedo_3 = { at = [-5.03, 6.74, 48.5], part = "torpedo.torpedo_azimuth_l" }
+torpedo_4 = { at = [5.03, 6.74, 48.5], part = "torpedo.torpedo_azimuth_r" }
+torpedo_5 = { at = [-4.41, 6.74, 48.5], part = "torpedo.torpedo_azimuth_l" }
+torpedo_6 = { at = [4.41, 6.74, 48.5], part = "torpedo.torpedo_azimuth_r" }
+# Tubes of the two decoy launchers, which throw up and outward; odd numbers stand to port and even ones to starboard.
+decoy_1 = { at = [-3.44, 12.47, 41.0], direction = [-0.669, 0.743, 0.0] }
+decoy_2 = { at = [3.44, 12.47, 41.0], direction = [0.669, 0.743, 0.0] }
+decoy_3 = { at = [-3.17, 12.71, 41.4], direction = [-0.669, 0.743, 0.0] }
+decoy_4 = { at = [3.17, 12.71, 41.4], direction = [0.669, 0.743, 0.0] }
+decoy_5 = { at = [-3.44, 12.47, 41.8], direction = [-0.669, 0.743, 0.0] }
+decoy_6 = { at = [3.44, 12.47, 41.8], direction = [0.669, 0.743, 0.0] }
+funnel = { at = [0.0, 18.3, 53.85], direction = [0.0, 1.0, 0.0] }
+# Middle of the landing circle and of the hangar floor.
+helipad = { at = [0.0, 5.75, 77.6] }
+hangar = { at = [0.0, 5.78, 62.4] }
+wake = { at = [0.0, 0.0, 96.0], direction = [0.0, 0.0, 1.0] }
+flag = { at = [-4.2, 6.4, 96.95] }
+
+[animations]
+air_radar = { parts = ["air_radar.air_search_rotor"], input = "air_radar.scan", to = ["0deg", "-360deg"] }
+surface_radar = { parts = ["surface_radar.surface_search_rotor", "nav_radar.nav.surface_search_rotor"], input = "surface_radar.scan", to = ["0deg", "-360deg"] }
+gun_azimuth = { parts = ["main_gun.gun_azimuth"], input = "gun.azimuth", to = ["0rad", "-1rad"] }
+gun_elevation = { parts = ["main_gun.gun_elevation"], input = "gun.elevation", to = ["0rad", "1rad"] }
+rocket_azimuth = { parts = ["asw.rocket_azimuth"], input = "rocket.azimuth", to = ["0rad", "-1rad"] }
+rocket_elevation = { parts = ["asw.rocket_elevation"], input = "rocket.elevation", to = ["0rad", "1rad"] }
+# The port tubes are a mirror image, so that their axis points down.
+torpedo_l_azimuth = { parts = ["torpedo.torpedo_azimuth_l"], input = "torpedo_l.azimuth", to = ["0rad", "1rad"] }
+torpedo_r_azimuth = { parts = ["torpedo.torpedo_azimuth_r"], input = "torpedo_r.azimuth", to = ["0rad", "-1rad"] }
+rudder_l = { parts = ["rudder_l"], input = "helm", from = [-1, 1], to = ["-25deg", "25deg"] }
+rudder_r = { parts = ["rudder_r"], input = "helm", from = [-1, 1], to = ["25deg", "-25deg"] }

@@ -1,0 +1,43 @@
+file = "red_submarine.glb"
+
+[mounts]
+# On the open bridge at the top of the sail.
+eye = { at = [0.0, 7.95, 37.4] }
+# Lens of the search periscope, which looks along its own direction.
+sight = { at = [0.0, 11.7, 40.62], part = "search_periscope.search_periscope_azimuth" }
+periscope = { at = [0.0, 11.7, 40.62], part = "search_periscope.search_periscope_azimuth" }
+attack_periscope = { at = [0.0, 12.05, 39.47], part = "attack_periscope.attack_periscope_azimuth" }
+surface_radar = { at = [0.0, 10.4, 42.4], part = "radar_mast" }
+listening = { at = [0.0, 10.8, 44.4], part = "radio_mast" }
+snorkel = { at = [0.0, 8.65, 47.5], direction = [0.0, 0.1, 0.995], part = "snorkel" }
+sonar = { at = [0.0, -4.4, 0.6] }
+# Mouths of the torpedo tubes, from the middle outward; odd numbers lie to port and even ones to starboard.
+# The points lie as far above the axis of each tube as the back of a torpedo lies above its own.
+torpedo_1 = { at = [-0.8, -1.81, 0.3] }
+torpedo_2 = { at = [0.8, -1.81, 0.3] }
+torpedo_3 = { at = [-2.2, -1.91, 0.95] }
+torpedo_4 = { at = [2.2, -1.91, 0.95] }
+torpedo_5 = { at = [-3.45, -2.41, 1.9] }
+torpedo_6 = { at = [3.45, -2.41, 1.9] }
+# Missile tubes in pairs from the bow, which rise forward at 40 degrees; odd numbers lie to port and even ones to starboard.
+missile_1 = { at = [-2.35, 1.25, 14.6], direction = [0.0, 0.643, -0.766] }
+missile_2 = { at = [2.35, 1.25, 14.6], direction = [0.0, 0.643, -0.766] }
+missile_3 = { at = [-2.35, 1.25, 18.2], direction = [0.0, 0.643, -0.766] }
+missile_4 = { at = [2.35, 1.25, 18.2], direction = [0.0, 0.643, -0.766] }
+missile_5 = { at = [-2.35, 1.25, 21.8], direction = [0.0, 0.643, -0.766] }
+missile_6 = { at = [2.35, 1.25, 21.8], direction = [0.0, 0.643, -0.766] }
+missile_7 = { at = [-2.35, 1.25, 25.4], direction = [0.0, 0.643, -0.766] }
+missile_8 = { at = [2.35, 1.25, 25.4], direction = [0.0, 0.643, -0.766] }
+towed_sonar = { at = [0.0, 3.45, 102.0], direction = [0.0, 0.0, 1.0] }
+screw_l = { at = [-3.6, -3.0, 99.6], direction = [0.0, 0.0, 1.0] }
+screw_r = { at = [3.6, -3.0, 99.6], direction = [0.0, 0.0, 1.0] }
+# Where the hull leaves the water when the boat is surfaced.
+wake = { at = [0.0, 0.0, 88.5], direction = [0.0, 0.0, 1.0] }
+flag = { at = [0.0, 9.6, 51.08], part = "surface_fittings" }
+
+[animations]
+surface_radar = { parts = ["radar_mast.surface_search_rotor"], input = "surface_radar.scan", to = ["0deg", "-360deg"] }
+periscope_azimuth = { parts = ["search_periscope.search_periscope_azimuth"], input = "periscope.azimuth", to = ["0rad", "-1rad"] }
+attack_periscope_azimuth = { parts = ["attack_periscope.attack_periscope_azimuth"], input = "attack_periscope.azimuth", to = ["0rad", "-1rad"] }
+rudder_top = { parts = ["rudder_top"], input = "helm", from = [-1, 1], to = ["-28deg", "28deg"] }
+rudder_low = { parts = ["rudder_low"], input = "helm", from = [-1, 1], to = ["28deg", "-28deg"] }

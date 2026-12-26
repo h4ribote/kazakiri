@@ -1,0 +1,18 @@
+// Fictional depth charge that a rocket throws, 250 mm thick: a blunt charge with a fuze propeller, a thinner motor and six fins inside a ring.
+// It points toward -Z and the origin is in its middle.
+(
+    name: "depth_rocket",
+    palette: {"body": (86, 92, 82), "band": (206, 172, 52), "motor": (120, 122, 118), "metal": (104, 106, 104), "dark": (20, 21, 22), "burn": (52, 45, 41), "fin": (74, 79, 72), "stencil": (214, 216, 206), "brass": (168, 132, 66)},
+    parts: [
+        Loft(name: "body", color: "body", front: "metal", back: "dark", sides: 10, smooth: 40.0, bands: [(-0.52, -0.46, "band")], sections: [
+            (z: -0.9, r: 0.065, color: "metal"), (z: -0.84, r: 0.1), (z: -0.74, r: 0.124), (z: -0.1, r: 0.124), (z: 0.02, r: 0.088, color: "motor"), (z: 0.86, r: 0.08, color: "metal"),
+            (z: 0.95, r: 0.078, color: "metal"), (z: 0.95, r: 0.062, color: "burn"), (z: 0.86, r: 0.035),
+        ]),
+        Tube(name: "fuze", color: "brass", sides: 8, from: (0.0, 0.0, -0.96), to: (0.0, 0.0, -0.88), r: (0.02, 0.045)),
+        Group(name: "vane", radial: (4, Z), parts: [Group(rot: (0.0, 40.0, 0.0), offset: (0.0, 0.0, -0.93), parts: [Block(name: "blade", color: "brass", at: (0.0, 0.04, 0.0), size: (0.03, 0.06, 0.004))])]),
+        Group(name: "fin", radial: (6, Z), parts: [Extrude(name: "blade", color: "fin", axis: X, from: -0.003, to: 0.003, outline: [(0.58, 0.075), (0.68, 0.12), (0.86, 0.12), (0.86, 0.075)])]),
+        Loft(name: "ring", color: "fin", sides: 12, smooth: 45.0, sections: [(z: 0.7, r: 0.115), (z: 0.7, r: 0.124), (z: 0.86, r: 0.124), (z: 0.86, r: 0.115), (z: 0.705, r: 0.1145)]),
+    ],
+    paints: [(color: "stencil", axis: X, on: ["body"], outline: [(-0.36, -0.025), (-0.18, -0.025), (-0.18, 0.025), (-0.36, 0.025)])],
+    views: [(name: "side", eye: (-2.4, 0.4, 0.0), at: (0.0, 0.0, 0.0), fov: 32.0), (name: "nose", eye: (-0.8, 0.35, -1.7), at: (0.0, 0.0, -0.4), fov: 34.0), (name: "tail", eye: (0.7, 0.4, 1.8), at: (0.0, 0.0, 0.4), fov: 32.0)],
+)

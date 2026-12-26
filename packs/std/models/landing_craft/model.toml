@@ -1,0 +1,27 @@
+file = "landing_craft.glb"
+
+[mounts]
+# Behind the middle window of the wheelhouse.
+eye = { at = [0.0, 4.85, 17.2] }
+surface_radar = { at = [0.0, 8.6, 19.8] }
+gun_l = { at = [-2.55, 4.12, 15.6], part = "side_gun.gun_elevation_l" }
+gun_r = { at = [2.55, 4.12, 15.6], part = "side_gun.gun_elevation_r" }
+# Middle of the well, on which one tank stands with its nose to the bow, and the hinge of the ramp.
+vehicle = { at = [0.0, 0.95, 8.6] }
+vehicles_bow = { at = [0.0, 0.95, 1.4], direction = [0.0, 0.0, -1.0] }
+# Edge of the ramp, which touches the beach when it has fallen.
+ramp_toe = { at = [0.0, 4.0, 0.3], direction = [0.0, 1.0, 0.0], part = "bow_ramp" }
+funnel_l = { at = [-2.3, 4.12, 21.15], direction = [0.0, 1.0, 0.0] }
+funnel_r = { at = [2.3, 4.12, 21.15], direction = [0.0, 1.0, 0.0] }
+wake = { at = [0.0, 0.0, 22.7], direction = [0.0, 0.0, 1.0] }
+flag = { at = [0.0, 7.2, 21.37] }
+
+[animations]
+surface_radar = { parts = ["surface_radar.surface_search_rotor"], input = "surface_radar.scan", to = ["0deg", "-360deg"] }
+# The port gun is a mirror image, so that its axis points down.
+gun_l_azimuth = { parts = ["side_gun.gun_azimuth_l"], input = "gun_l.azimuth", to = ["0rad", "1rad"] }
+gun_l_elevation = { parts = ["side_gun.gun_elevation_l"], input = "gun_l.elevation", to = ["0rad", "1rad"] }
+gun_r_azimuth = { parts = ["side_gun.gun_azimuth_r"], input = "gun_r.azimuth", to = ["0rad", "-1rad"] }
+gun_r_elevation = { parts = ["side_gun.gun_elevation_r"], input = "gun_r.elevation", to = ["0rad", "1rad"] }
+rudder_l = { parts = ["rudder_l"], input = "helm", from = [-1, 1], to = ["-25deg", "25deg"] }
+rudder_r = { parts = ["rudder_r"], input = "helm", from = [-1, 1], to = ["25deg", "-25deg"] }

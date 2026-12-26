@@ -1,0 +1,22 @@
+file = "ferry.glb"
+
+[mounts]
+# Behind the middle windows of the wheelhouse, for the way ahead and for the way astern.
+eye = { at = [0.0, 10.85, 19.35] }
+eye_aft = { at = [0.0, 10.85, 24.65], direction = [0.0, 0.0, 1.0] }
+surface_radar = { at = [0.0, 13.45, 21.2] }
+funnel_l = { at = [-3.5, 12.0, 27.5], direction = [0.0, 1.0, 0.0] }
+funnel_r = { at = [3.5, 12.0, 27.5], direction = [0.0, 1.0, 0.0] }
+# Way of the cars over the deck, from one ramp to the other.
+vehicles_bow = { at = [0.0, 1.93, 3.0], direction = [0.0, 0.0, -1.0] }
+vehicles_stern = { at = [0.0, 1.93, 41.0], direction = [0.0, 0.0, 1.0] }
+# Edges of the two ramps, which lie on the pier when they are lowered.
+ramp_toe_bow = { at = [0.0, 5.3, 0.0], direction = [0.0, 1.0, 0.0], part = "bow_gate.ramp" }
+ramp_toe_stern = { at = [0.0, 5.3, 44.0], direction = [0.0, 1.0, 0.0], part = "stern_gate.ramp" }
+wake = { at = [0.0, 0.0, 41.4], direction = [0.0, 0.0, 1.0] }
+flag = { at = [0.0, 8.75, 34.95] }
+
+[animations]
+surface_radar = { parts = ["surface_radar.surface_search_rotor"], input = "surface_radar.scan", to = ["0deg", "-360deg"] }
+rudder_l = { parts = ["rudder_l"], input = "helm", from = [-1, 1], to = ["-25deg", "25deg"] }
+rudder_r = { parts = ["rudder_r"], input = "helm", from = [-1, 1], to = ["25deg", "-25deg"] }

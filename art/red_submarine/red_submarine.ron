@@ -1,0 +1,225 @@
+// Fictional missile submarine of the red side: a broad double hull with rows of flood openings, eight slanted missile tubes under oval hatches, a long low sail that flows into the deck, planes at the bow, two screws and a tail pod.
+// The boat floats surfaced with the waterline at y = 0; the axis of the hull runs at y = -3.
+(
+    name: "red_submarine",
+    palette: {
+        "hull": (56, 69, 79), "deck": (98, 53, 45), "sail": (64, 79, 90), "trim": (80, 95, 105), "bottom": (46, 74, 62), "line": (206, 208, 200), "soot": (12, 12, 13), "dark": (30, 36, 41), "fin": (52, 65, 75), "seam": (45, 56, 64),
+        "mast": (104, 118, 126), "mast_dark": (66, 78, 86), "steel": (90, 98, 104), "glass": (30, 50, 60), "pane": (120, 150, 160), "white": (222, 224, 218), "radome": (188, 194, 192), "bronze": (150, 112, 58),
+        "red": (178, 32, 28), "pale": (232, 214, 140), "green": (40, 140, 74), "lid": (62, 76, 86),
+    },
+    alpha: {"pane": 0.35},
+    prefabs: {
+        // Oval hatch of a missile tube, hinged at its outer edge; it lies on y = 0.
+        "hatch": [
+            Extrude(name: "frame", color: "trim", axis: Y, from: -0.35, to: 0.05, outline: [(-0.95, -0.95), (-0.5, -1.62), (0.5, -1.62), (0.95, -0.95), (0.95, 0.95), (0.5, 1.62), (-0.5, 1.62), (-0.95, 0.95)]),
+            Extrude(name: "bore", color: "soot", axis: Y, from: -0.1, to: 0.06, outline: [(-0.72, -0.8), (-0.36, -1.36), (0.36, -1.36), (0.72, -0.8), (0.72, 0.8), (0.36, 1.36), (-0.36, 1.36), (-0.72, 0.8)]),
+            Group(name: "lid", hinge: (at: (0.92, 0.1, 0.0), axis: (0.0, 0.0, 1.0), range: (-100.0, 0.0)), parts: [
+                Extrude(name: "cover", color: "lid", axis: Y, from: 0.065, to: 0.18, taper: 0.93, outline: [(-0.84, -0.88), (-0.44, -1.5), (0.44, -1.5), (0.84, -0.88), (0.84, 0.88), (0.44, 1.5), (-0.44, 1.5), (-0.84, 0.88)]),
+                Group(name: "arm", repeat: (2, (0.0, 0.0, 1.1)), offset: (0.0, 0.0, -0.55), parts: [Block(name: "bar", color: "trim", at: (0.55, 0.16, 0.0), size: (0.8, 0.1, 0.16))]),
+            ]),
+        ],
+        "crew_hatch": [
+            Tube(name: "ring", color: "trim", sides: 14, from: (0.0, -0.15, 0.0), to: (0.0, 0.1, 0.0), r: (0.66, 0.6)),
+            Tube(name: "lid", color: "lid", sides: 14, from: (0.0, 0.05, 0.0), to: (0.0, 0.2, 0.0), r: (0.5, 0.36)),
+            Pipe(name: "wheel", color: "steel", sides: 4, r: 0.025, closed: true, path: [(0.17, 0.25, 0.0), (0.0, 0.25, 0.17), (-0.17, 0.25, 0.0), (0.0, 0.25, -0.17)]),
+            Tube(name: "hub", color: "steel", sides: 5, from: (0.0, 0.1, 0.0), to: (0.0, 0.27, 0.0), r: (0.05, 0.05)),
+            Block(name: "spoke", color: "steel", at: (0.0, 0.25, 0.0), size: (0.34, 0.03, 0.04)),
+        ],
+        "cleat": [
+            Block(name: "plate", color: "trim", at: (0.0, 0.0, 0.0), size: (0.34, 0.08, 0.9)),
+            Tube(name: "horn", color: "steel", sides: 6, from: (0.0, 0.22, -0.38), to: (0.0, 0.22, 0.38), r: (0.07, 0.07)),
+            Group(name: "post", repeat: (2, (0.0, 0.0, 0.3)), offset: (0.0, 0.0, -0.15), parts: [Tube(name: "stem", color: "steel", sides: 6, from: (0.0, 0.0, 0.0), to: (0.0, 0.22, 0.0), r: (0.05, 0.05))]),
+        ],
+        "slot": [Block(name: "mouth", color: "soot", at: (0.0, 0.0, 0.0), size: (0.06, 0.2, 0.86))],
+        "low_slot": [Block(name: "mouth", color: "soot", at: (0.0, 0.0, 0.0), size: (0.06, 0.62, 0.34))],
+        "collar": [Tube(name: "ring", color: "dark", sides: 10, from: (0.0, -0.4, 0.0), to: (0.0, 0.08, 0.0), r: (0.42, 0.32))],
+        "blade": [
+            Loft(name: "blade", color: "bronze", smooth: 40.0, sections: [
+                (z: 0.3, pts: [(-0.3, -0.18), (0.0, 0.06), (0.32, 0.2), (0.02, -0.05)]),
+                (z: 0.8, pts: [(-0.44, -0.24), (0.02, 0.04), (0.48, 0.16), (0.04, -0.05)]),
+                (z: 1.3, pts: [(-0.34, -0.18), (0.12, 0.03), (0.56, 0.1), (0.14, -0.04)]),
+                (z: 1.68, pts: [(0.02, -0.08), (0.28, 0.01), (0.54, 0.03), (0.29, -0.03)]),
+                (z: 1.8, pts: [(0.24, -0.02), (0.36, 0.0), (0.46, 0.01), (0.36, -0.01)]),
+            ]),
+        ],
+    },
+    parts: [
+        Loft(name: "hull", color: "hull", sides: 28, subdiv: 2, smooth: 60.0, sections: [
+            (z: 0.0, y: -3.2, w: 0.4, t: 0.3, b: 0.3), (z: 0.4, y: -3.2, w: 1.9, t: 1.4, b: 1.5), (z: 1.4, y: -3.15, w: 3.2, t: 2.4, b: 2.6), (z: 3.4, y: -3.1, w: 4.4, t: 3.3, b: 3.7), (z: 7.0, y: -3.05, w: 5.4, t: 4.05, b: 4.6), (z: 12.0, y: -3.0, w: 6.0, t: 4.4, b: 5.1),
+            (z: 18.0, y: -3.0, w: 6.2, t: 4.5, b: 5.2), (z: 46.0, y: -3.0, w: 6.2, t: 4.5, b: 5.2), (z: 72.0, y: -3.0, w: 6.2, t: 4.5, b: 5.2), (z: 82.0, y: -3.0, w: 5.5, t: 3.95, b: 4.5), (z: 90.0, y: -3.0, w: 4.1, t: 2.8, b: 3.1), (z: 97.0, y: -3.0, w: 2.3, t: 1.6, b: 1.7), (z: 102.0, y: -3.0, w: 1.0, t: 0.75, b: 0.75), (z: 104.0, y: -3.0, r: 0.25),
+        ]),
+        // Low sail whose foot spreads out over the deck.
+        Loft(name: "sail", color: "sail", subdiv: 2, smooth: 50.0, sections: [
+            (z: 30.6, pts: [(-0.6, 0.4), (0.6, 0.4), (0.5, 0.9), (0.4, 1.3), (0.3, 1.45), (0.18, 1.55), (0.0, 1.6), (-0.18, 1.55), (-0.3, 1.45), (-0.4, 1.3), (-0.5, 0.9)]),
+            (z: 33.6, pts: [(-2.6, 0.4), (2.6, 0.4), (2.1, 1.25), (1.4, 2.0), (1.22, 2.9), (0.8, 3.5), (0.0, 3.75), (-0.8, 3.5), (-1.22, 2.9), (-1.4, 2.0), (-2.1, 1.25)]),
+            (z: 35.6, pts: [(-3.5, 0.4), (3.5, 0.4), (2.75, 1.3), (2.05, 2.5), (1.88, 5.1), (1.25, 6.0), (0.0, 6.25), (-1.25, 6.0), (-1.88, 5.1), (-2.05, 2.5), (-2.75, 1.3)]),
+            (z: 39.0, pts: [(-3.8, 0.4), (3.8, 0.4), (3.0, 1.35), (2.3, 2.6), (2.12, 5.7), (1.4, 6.65), (0.0, 6.9), (-1.4, 6.65), (-2.12, 5.7), (-2.3, 2.6), (-3.0, 1.35)]),
+            (z: 47.5, pts: [(-3.8, 0.4), (3.8, 0.4), (3.0, 1.35), (2.3, 2.6), (2.12, 5.7), (1.4, 6.65), (0.0, 6.9), (-1.4, 6.65), (-2.12, 5.7), (-2.3, 2.6), (-3.0, 1.35)]),
+            (z: 53.0, pts: [(-3.4, 0.4), (3.4, 0.4), (2.7, 1.3), (2.0, 2.4), (1.8, 5.1), (1.2, 6.1), (0.0, 6.35), (-1.2, 6.1), (-1.8, 5.1), (-2.0, 2.4), (-2.7, 1.3)]),
+            (z: 58.0, pts: [(-2.6, 0.4), (2.6, 0.4), (2.0, 1.2), (1.35, 2.0), (1.15, 3.3), (0.8, 4.05), (0.0, 4.3), (-0.8, 4.05), (-1.15, 3.3), (-1.35, 2.0), (-2.0, 1.2)]),
+            (z: 63.0, pts: [(-1.5, 0.4), (1.5, 0.4), (1.1, 1.1), (0.7, 1.55), (0.55, 2.0), (0.35, 2.3), (0.0, 2.4), (-0.35, 2.3), (-0.55, 2.0), (-0.7, 1.55), (-1.1, 1.1)]),
+            (z: 67.0, pts: [(-0.5, 0.4), (0.5, 0.4), (0.4, 1.0), (0.3, 1.2), (0.2, 1.38), (0.12, 1.46), (0.0, 1.5), (-0.12, 1.46), (-0.2, 1.38), (-0.3, 1.2), (-0.4, 1.0)]),
+        ]),
+        Extrude(name: "well", color: "sail", ends: "steel", axis: Y, from: 7.12, to: 5.6, hollow: 0.09, outline: [(-0.62, 36.9), (-0.3, 36.55), (0.3, 36.55), (0.62, 36.9), (0.62, 38.3), (-0.62, 38.3)]),
+        Extrude(name: "screen", color: "pane", axis: Y, from: 7.1, to: 7.5, outline: [(-0.7, 36.95), (-0.34, 36.5), (0.34, 36.5), (0.7, 36.95), (0.66, 36.97), (0.32, 36.54), (-0.32, 36.54), (-0.66, 36.97)]),
+        Pipe(name: "screen_rim", color: "trim", sides: 4, r: 0.03, path: [(-0.68, 7.5, 36.97), (-0.33, 7.5, 36.52), (0.33, 7.5, 36.52), (0.68, 7.5, 36.97)]),
+        Tube(name: "screen_post", color: "trim", mirror: true, sides: 4, from: (0.68, 7.05, 36.97), to: (0.68, 7.5, 36.97), r: (0.03, 0.03)),
+        Block(name: "compass", color: "trim", at: (0.0, 6.55, 36.8), size: (0.36, 1.1, 0.3), top: (1.0, 0.7)),
+        Tube(name: "top_light", color: "white", sides: 6, from: (0.0, 6.2, 52.6), to: (0.0, 6.75, 52.6), r: (0.09, 0.08)),
+        Block(name: "side_light_r", color: "green", at: (1.98, 5.0, 37.2), size: (0.3, 0.24, 0.4)),
+        Block(name: "side_light_l", color: "red", at: (-1.98, 5.0, 37.2), size: (0.3, 0.24, 0.4)),
+        Rail(name: "sail_steps", color: "trim", mirror: true, path: [(2.42, 2.35, 41.0), (2.33, 2.75, 41.0), (2.15, 5.6, 41.0), (1.55, 6.55, 41.0)], up: (0.0, 0.0, 0.46), rails: [0.0, 1.0], spacing: 0.45, r: (0.028, 0.02)),
+        Block(name: "sail_door", color: "trim", mirror: true, at: (2.22, 3.35, 44.0), size: (0.14, 1.7, 0.85)),
+        Rail(name: "sail_grab", color: "trim", mirror: true, path: [(2.3, 3.0, 45.2), (2.3, 3.0, 49.0)], up: (0.12, 0.0, 0.0), rails: [1.0], spacing: 0.95, r: (0.02, 0.025)),
+
+        // Planes at the bow and the fairings of their shafts.
+        Wing(name: "plane", color: "bottom", round: true, smooth: 30.0, mirror: true, pivot: 0.4, stations: [(at: (5.35, -2.4, 9.4), chord: 3.0, t: 0.42), (at: (8.7, -2.4, 10.0), chord: 2.0, t: 0.18)]),
+        Tube(name: "plane_root", color: "bottom", mirror: true, sides: 12, from: (5.0, -2.4, 10.6), to: (6.1, -2.4, 10.6), r: (0.95, 0.62)),
+
+        // Masts, drawn raised; each is a part of its own that slides down into the sail.
+        Group(name: "attack_periscope", separate: true, offset: (0.0, 0.0, 39.6), parts: [
+            Tube(name: "tube", color: "mast", sides: 10, smooth: 50.0, from: (0.0, 3.0, 0.0), to: (0.0, 11.0, 0.0), r: (0.14, 0.12)),
+            Group(name: "attack_periscope_azimuth", hinge: (at: (0.0, 11.0, 0.0), axis: (0.0, 1.0, 0.0), range: (-180.0, 180.0)), parts: [
+                Tube(name: "neck", color: "mast_dark", sides: 10, smooth: 50.0, from: (0.0, 10.95, 0.0), to: (0.0, 11.9, 0.0), r: (0.09, 0.07)),
+                Tube(name: "head", color: "mast_dark", sides: 8, smooth: 50.0, from: (0.0, 11.85, 0.0), to: (0.0, 12.25, 0.0), r: (0.11, 0.08)),
+                Block(name: "lens", color: "glass", at: (0.0, 12.05, -0.08), size: (0.11, 0.2, 0.06)),
+            ]),
+        ]),
+        Group(name: "search_periscope", separate: true, offset: (0.0, 0.0, 40.9), parts: [
+            Tube(name: "tube", color: "mast", sides: 12, smooth: 50.0, from: (0.0, 2.8, 0.0), to: (0.0, 11.0, 0.0), r: (0.2, 0.18)),
+            Group(name: "search_periscope_azimuth", hinge: (at: (0.0, 11.0, 0.0), axis: (0.0, 1.0, 0.0), range: (-180.0, 180.0)), parts: [
+                Tube(name: "neck", color: "mast_dark", sides: 12, smooth: 50.0, from: (0.0, 10.95, 0.0), to: (0.0, 11.4, 0.0), r: (0.2, 0.24)),
+                Tube(name: "head", color: "mast_dark", sides: 12, smooth: 50.0, from: (0.0, 11.35, 0.0), to: (0.0, 12.05, 0.0), r: (0.25, 0.2)),
+                Block(name: "lens", color: "glass", at: (0.0, 11.7, -0.2), size: (0.2, 0.34, 0.1)),
+                Tube(name: "warner", color: "radome", sides: 8, smooth: 50.0, from: (0.0, 12.0, 0.0), to: (0.0, 12.35, 0.0), r: (0.15, 0.09)),
+            ]),
+        ]),
+        Group(name: "radar_mast", separate: true, offset: (0.0, 0.0, 42.6), parts: [
+            Tube(name: "tube", color: "mast", sides: 10, smooth: 50.0, from: (0.0, 3.0, 0.0), to: (0.0, 9.8, 0.0), r: (0.26, 0.22)),
+            Tube(name: "motor", color: "mast_dark", sides: 10, from: (0.0, 9.75, 0.0), to: (0.0, 10.1, 0.0), r: (0.27, 0.24)),
+            Group(name: "surface_search_rotor", hinge: (at: (0.0, 10.0, 0.0), axis: (0.0, 1.0, 0.0), range: (-180.0, 180.0)), parts: [
+                Extrude(name: "reflector", color: "radome", axis: Y, from: 10.1, to: 10.75, taper: 0.88, outline: [(-0.95, -0.24), (-0.5, 0.02), (0.0, 0.1), (0.5, 0.02), (0.95, -0.24), (0.98, -0.18), (0.52, 0.1), (0.0, 0.19), (-0.52, 0.1), (-0.98, -0.18)]),
+                Block(name: "beam", color: "mast_dark", at: (0.0, 10.1, -0.15), size: (0.18, 0.1, 0.9)),
+                Block(name: "horn", color: "mast_dark", at: (0.0, 10.3, -0.55), size: (0.26, 0.3, 0.16)),
+            ]),
+        ]),
+        Group(name: "radio_mast", separate: true, offset: (0.0, 0.0, 44.4), parts: [
+            Tube(name: "tube", color: "mast", sides: 10, smooth: 50.0, from: (0.0, 3.2, 0.0), to: (0.0, 10.4, 0.0), r: (0.17, 0.14)),
+            Group(offset: (0.0, 10.35, 0.0), rot: (-90.0, 0.0, 0.0), parts: [Loft(name: "dome", color: "radome", sides: 12, smooth: 60.0, sections: [(z: 0.0, r: 0.18), (z: 0.15, r: 0.34), (z: 0.6, r: 0.34), (z: 0.85, r: 0.2), (z: 0.93, r: 0.04)])]),
+        ]),
+        Group(name: "snorkel", separate: true, offset: (0.0, 0.0, 46.3), parts: [
+            Extrude(name: "trunk", color: "mast", axis: Y, from: 2.8, to: 8.9, outline: [(0.0, -0.72), (0.3, -0.42), (0.4, 0.0), (0.3, 0.46), (0.0, 0.8), (-0.3, 0.46), (-0.4, 0.0), (-0.3, -0.42)]),
+            Extrude(name: "head", color: "mast_dark", axis: Y, from: 8.85, to: 9.75, taper: 0.8, outline: [(0.0, -0.9), (0.4, -0.55), (0.55, 0.0), (0.4, 0.6), (0.0, 1.0), (-0.4, 0.6), (-0.55, 0.0), (-0.4, -0.55)]),
+            Rail(name: "grille", color: "dark", mirror: true, path: [(0.52, 9.05, -0.06), (0.52, 9.05, 0.3)], up: (-0.05, 0.42, 0.0), rails: [0.0, 0.5, 1.0], spacing: 0.0, r: (0.02, 0.035)),
+            Tube(name: "exhaust", color: "soot", sides: 8, from: (0.0, 8.6, 0.78), to: (0.0, 8.7, 1.15), r: (0.2, 0.18)),
+        ]),
+        Group(name: "loop_mast", separate: true, offset: (0.0, 0.0, 48.6), parts: [
+            Tube(name: "tube", color: "mast", sides: 8, smooth: 50.0, from: (0.0, 3.6, 0.0), to: (0.0, 9.0, 0.0), r: (0.13, 0.11)),
+            Pipe(name: "loop", color: "mast_dark", sides: 5, r: 0.05, closed: true, path: [(0.0, 9.0, 0.0), (0.34, 9.18, 0.0), (0.42, 9.5, 0.0), (0.26, 9.82, 0.0), (0.0, 9.9, 0.0), (-0.26, 9.82, 0.0), (-0.42, 9.5, 0.0), (-0.34, 9.18, 0.0)]),
+            Pipe(name: "loop_cross", color: "mast_dark", sides: 5, r: 0.05, closed: true, path: [(0.0, 9.0, 0.0), (0.0, 9.18, 0.34), (0.0, 9.5, 0.42), (0.0, 9.82, 0.26), (0.0, 9.9, 0.0), (0.0, 9.82, -0.26), (0.0, 9.5, -0.42), (0.0, 9.18, -0.34)]),
+        ]),
+        Group(name: "mast_collar", parts: [
+            Group(name: "a", use: "collar", offset: (0.0, 6.88, 39.6), scale: 0.7), Group(name: "b", use: "collar", offset: (0.0, 6.88, 40.9), scale: 0.9), Group(name: "c", use: "collar", offset: (0.0, 6.88, 42.6)),
+            Group(name: "d", use: "collar", offset: (0.0, 6.88, 44.4), scale: 0.8), Group(name: "f", use: "collar", offset: (0.0, 6.84, 48.6), scale: 0.65),
+            Extrude(name: "e", color: "dark", axis: Y, from: 6.5, to: 6.96, outline: [(0.0, 45.42), (0.44, 45.8), (0.56, 46.3), (0.44, 46.9), (0.0, 47.3), (-0.44, 46.9), (-0.56, 46.3), (-0.44, 45.8)]),
+        ]),
+        // Fittings that are taken in before the boat dives.
+        Group(name: "surface_fittings", separate: true, parts: [
+            Tube(name: "staff", color: "white", sides: 6, from: (0.0, 6.3, 50.4), to: (0.0, 9.7, 51.1), r: (0.045, 0.03)),
+            Extrude(name: "ensign", color: "white", axis: X, from: -0.02, to: 0.02, outline: [(50.86, 8.4), (52.7, 8.1), (52.95, 9.25), (51.08, 9.6)]),
+            Rail(name: "guard", color: "trim", mirror: true, path: [(0.8, 6.86, 38.6), (0.95, 6.78, 42.0), (0.95, 6.78, 47.5), (0.8, 6.5, 49.8)], up: (0.0, 0.8, 0.0), rails: [0.55, 1.0], spacing: 1.4, r: (0.024, 0.018)),
+            Tube(name: "whip_base", color: "trim", sides: 6, from: (0.5, 6.6, 38.75), to: (0.5, 7.3, 38.75), r: (0.07, 0.06)),
+            Tube(name: "whip", color: "dark", sides: 3, from: (0.5, 7.25, 38.75), to: (0.9, 12.0, 39.4), r: (0.028, 0.012)),
+        ]),
+
+        // Hatches, cleats and openings of the outer hull.
+        Group(name: "missile", mirror: true, use: "hatch", offset: (2.35, 1.2, 14.6), rot: (0.0, 0.0, -16.5), repeat: (4, (0.0, 0.0, 3.6))),
+        Group(name: "fore_hatch", use: "crew_hatch", offset: (0.0, 1.48, 28.6)),
+        Group(name: "torpedo_hatch", offset: (0.0, 1.12, 9.4), rot: (-3.5, 0.0, 0.0), parts: [
+            Extrude(name: "frame", color: "trim", axis: Y, from: -0.2, to: 0.22, outline: [(-0.7, -1.2), (0.7, -1.2), (0.7, 1.2), (-0.7, 1.2)]),
+            Extrude(name: "lid", color: "lid", axis: Y, from: 0.1, to: 0.28, taper: 0.92, outline: [(-0.58, -1.08), (0.58, -1.08), (0.58, 1.08), (-0.58, 1.08)]),
+        ]),
+        Group(name: "aft_hatch", use: "crew_hatch", offset: (0.0, 1.48, 70.4)),
+        // Rescue buoy under a round cover.
+        Group(name: "buoy", offset: (0.0, 1.3, 76.0), rot: (2.5, 0.0, 0.0), parts: [
+            Tube(name: "cover", color: "white", sides: 14, from: (0.0, -0.2, 0.0), to: (0.0, 0.14, 0.0), r: (0.95, 0.8)), Tube(name: "cap", color: "red", sides: 14, from: (0.0, 0.1, 0.0), to: (0.0, 0.2, 0.0), r: (0.5, 0.4)),
+        ]),
+        Group(name: "cleat_fore", mirror: true, use: "cleat", offset: (1.1, 1.18, 11.6), rot: (0.0, -6.0, -10.0)),
+        Group(name: "cleat_mid", mirror: true, use: "cleat", offset: (1.5, 1.42, 28.8), rot: (0.0, 0.0, -10.0)),
+        Group(name: "cleat_aft", mirror: true, use: "cleat", offset: (1.5, 1.42, 68.4), rot: (0.0, 0.0, -10.0)),
+        Group(name: "cleat_stern", mirror: true, use: "cleat", offset: (1.0, 0.86, 81.6), rot: (6.0, 3.0, -8.0)),
+        Group(name: "flood", mirror: true, use: "slot", offset: (4.36, 0.23, 14.8), rot: (0.0, 0.0, 54.5), repeat: (35, (0.0, 0.0, 1.66))),
+        Group(name: "flood_low", mirror: true, use: "low_slot", offset: (5.45, -5.5, 19.0), rot: (0.0, 0.0, -33.0), repeat: (27, (0.0, 0.0, 1.95))),
+        Group(name: "flood_sail", mirror: true, offset: (2.26, 2.55, 45.4), rot: (0.0, 0.0, 6.0), repeat: (4, (0.0, 0.0, 1.0)), parts: [Block(name: "mouth", color: "soot", at: (0.0, 0.0, 0.0), size: (0.1, 0.24, 0.6))]),
+        Group(name: "deck_vent", mirror: true, offset: (2.05, 1.27, 57.2), rot: (0.0, 0.0, -14.0), repeat: (5, (0.0, 0.0, 2.4)), parts: [Block(name: "grate", color: "dark", at: (0.0, 0.0, 0.0), size: (0.5, 0.08, 1.4))]),
+        Group(name: "intake", mirror: true, offset: (5.72, -4.2, 74.6), rot: (0.0, -4.0, -18.0), parts: [Block(name: "frame", color: "trim", at: (0.0, 0.0, 0.0), size: (0.4, 1.0, 2.6)), Block(name: "mouth", color: "soot", at: (0.05, 0.0, 0.0), size: (0.36, 0.72, 2.3))]),
+
+        // Tail: shaft housings with their screws, planes ahead of them, and the fins with the pod of the towed sonar.
+        Loft(name: "shaft_housing", color: "bottom", mirror: true, sides: 14, subdiv: 2, smooth: 60.0, sections: [(z: 78.0, x: 3.4, y: -3.0, r: 0.5), (z: 84.0, x: 3.5, y: -3.0, r: 1.15), (z: 91.0, x: 3.6, y: -3.0, r: 0.95), (z: 98.6, x: 3.6, y: -3.0, r: 0.52)]),
+        Group(name: "prop", mirror: true, offset: (3.6, -3.0, 99.1), parts: [
+            Group(name: "screw", hinge: (at: (0.0, 0.0, 0.0), axis: (0.0, 0.0, 1.0), range: (-180.0, 180.0)), parts: [
+                Loft(name: "hub", color: "bronze", sides: 12, smooth: 50.0, sections: [(z: -0.54, r: 0.52), (z: 0.3, r: 0.46), (z: 0.9, r: 0.24), (z: 1.15, r: 0.06)]),
+                Group(name: "blades", radial: (5, Z), parts: [Group(rot: (-90.0, 0.0, 0.0), parts: [Group(name: "one", use: "blade", rot: (0.0, 0.0, -20.0))])]),
+            ]),
+        ]),
+        Wing(name: "stern_plane", color: "bottom", round: true, smooth: 30.0, mirror: true, stations: [(at: (1.6, -3.0, 90.2), chord: 7.0, t: 0.75), (at: (8.6, -3.0, 92.8), chord: 3.6, t: 0.28)], controls: [(name: "elevator", span: (0.4, 0.98), hinge: 0.7, range: (-28.0, 28.0))]),
+        Wing(name: "fin_top", color: "fin", round: true, smooth: 30.0, stations: [(at: (0.0, -1.8, 92.0), chord: 9.0, t: 0.8), (at: (0.0, 3.0, 95.4), chord: 4.8, t: 0.36)], controls: [(name: "rudder_top", span: (0.3, 0.88), hinge: 0.7, range: (-30.0, 30.0))]),
+        Wing(name: "fin_low", color: "bottom", round: true, smooth: 30.0, stations: [(at: (0.0, -4.0, 92.4), chord: 8.0, t: 0.8), (at: (0.0, -8.0, 95.0), chord: 4.6, t: 0.34)], controls: [(name: "rudder_low", span: (0.24, 0.96), hinge: 0.7, range: (-30.0, 30.0))]),
+        Loft(name: "tail_pod", color: "sail", sides: 14, subdiv: 2, smooth: 60.0, sections: [(z: 94.6, y: 3.45, r: 0.12), (z: 95.6, y: 3.45, r: 0.5), (z: 97.2, y: 3.45, r: 0.68), (z: 99.6, y: 3.45, r: 0.56), (z: 101.8, y: 3.45, r: 0.24)]),
+        Tube(name: "tail_cable", color: "soot", sides: 8, from: (0.0, 3.45, 101.7), to: (0.0, 3.45, 101.95), r: (0.16, 0.16)),
+        Block(name: "keel_skeg", color: "bottom", at: (0.0, -8.15, 44.0), size: (0.9, 0.35, 48.0), top: (1.4, 1.02)),
+    ],
+    paints: [
+        (color: "bottom", axis: X, on: ["hull"], outline: [(-2.0, -9.5), (110.0, -9.5), (110.0, -0.55), (-2.0, -0.55)]),
+        (color: "line", axis: X, on: ["hull"], outline: [(4.0, -0.55), (81.0, -0.55), (81.0, -0.32), (4.0, -0.32)]),
+        // Walkway along the back and a darker bow over the sonar.
+        (color: "deck", axis: Y, facing: 1.0, on: ["hull"], over: ["hull"], depth: (-1.0, 2.0), outline: [(-0.7, 7.0), (0.7, 7.0), (1.25, 11.0), (1.25, 34.0), (-1.25, 34.0), (-1.25, 11.0)]),
+        (color: "deck", axis: Y, facing: 1.0, on: ["hull"], over: ["hull"], depth: (-1.0, 2.0), outline: [(-1.25, 58.0), (1.25, 58.0), (1.25, 80.0), (0.6, 88.0), (-0.6, 88.0), (-1.25, 80.0)]),
+        (color: "dark", axis: Z, on: ["hull"], over: ["hull", "bottom"], depth: (-1.0, 3.0), outline: [(-7.0, -9.0), (7.0, -9.0), (7.0, -3.2), (-7.0, -3.2)]),
+        // Shutters of the torpedo tubes.
+        (color: "trim", axis: Z, mirror: true, facing: -1.0, on: ["hull"], depth: (-1.0, 6.0), outline: [(0.3, -2.55), (1.3, -2.55), (1.3, -1.6), (0.3, -1.6)]),
+        (color: "soot", axis: Z, mirror: true, facing: -1.0, on: ["hull"], depth: (-1.0, 6.0), disc: (0.8, -2.08, 0.36, 12)),
+        (color: "trim", axis: Z, mirror: true, facing: -1.0, on: ["hull"], depth: (-1.0, 6.0), outline: [(1.7, -2.65), (2.7, -2.65), (2.7, -1.7), (1.7, -1.7)]),
+        (color: "soot", axis: Z, mirror: true, facing: -1.0, on: ["hull"], depth: (-1.0, 6.0), disc: (2.2, -2.18, 0.36, 12)),
+        (color: "trim", axis: Z, mirror: true, facing: -1.0, on: ["hull"], depth: (-1.0, 6.0), outline: [(3.0, -3.15), (3.9, -3.15), (3.9, -2.2), (3.0, -2.2)]),
+        (color: "soot", axis: Z, mirror: true, facing: -1.0, on: ["hull"], depth: (-1.0, 6.0), disc: (3.45, -2.68, 0.36, 12)),
+        // Open bridge, and the windows of the closed one below it.
+        (cut: true, axis: Y, facing: 1.0, on: ["sail"], depth: (5.5, 7.2), outline: [(-0.62, 36.9), (-0.3, 36.55), (0.3, 36.55), (0.62, 36.9), (0.62, 38.3), (-0.62, 38.3)]),
+        (color: "glass", axis: Z, mirror: true, facing: -1.0, on: ["sail"], depth: (33.0, 37.0), outline: [(0.08, 4.75), (0.55, 4.75), (0.55, 5.25), (0.08, 5.25)]),
+        (color: "glass", axis: Z, mirror: true, facing: -1.0, on: ["sail"], depth: (33.0, 37.0), outline: [(0.7, 4.7), (1.15, 4.7), (1.1, 5.2), (0.7, 5.2)]),
+        (color: "glass", axis: X, mirror: true, facing: 1.0, on: ["sail"], outline: [(35.5, 4.55), (36.1, 4.55), (36.1, 5.0), (35.5, 5.0)]),
+        (color: "glass", axis: X, mirror: true, facing: 1.0, on: ["sail"], outline: [(36.35, 4.55), (36.95, 4.55), (36.95, 5.0), (36.35, 5.0)]),
+        // Seams between the coating panels.
+        (color: "seam", axis: X, on: ["hull"], over: ["hull"], line: [(8.0, 0.75), (86.0, 0.75)], width: 0.08),
+        (color: "seam", axis: Z, on: ["hull"], over: ["hull"], depth: (24.0, 24.14), outline: [(-7.0, -0.3), (7.0, -0.3), (7.0, 2.0), (-7.0, 2.0)]),
+        (color: "seam", axis: Z, on: ["hull"], over: ["hull"], depth: (62.0, 62.14), outline: [(-7.0, -0.3), (7.0, -0.3), (7.0, 2.0), (-7.0, 2.0)]),
+        // Hull number and national insignia.
+        (color: "white", axis: X, facing: -1.0, on: ["sail"], text: (s: "617", at: (41.95, 4.3), size: 1.35), width: 0.24),
+        (color: "white", axis: X, facing: 1.0, on: ["sail"], text: (s: "617", at: (45.15, 4.3), size: 1.35, flip: true), width: 0.24),
+        (color: "pale", axis: X, mirror: true, facing: 1.0, on: ["sail"], outline: [(50.0, 3.35), (50.95, 4.45), (50.0, 5.55), (49.05, 4.45)]),
+        (color: "red", axis: X, mirror: true, facing: 1.0, on: ["sail"], outline: [(50.0, 3.51), (50.81, 4.45), (50.0, 5.39), (49.19, 4.45)]),
+        (color: "pale", axis: X, on: ["surface_fittings.ensign"], outline: [(51.92, 8.36), (52.5, 8.84), (51.92, 9.32), (51.34, 8.84)]),
+        (color: "red", axis: X, on: ["surface_fittings.ensign"], outline: [(51.92, 8.45), (52.39, 8.84), (51.92, 9.23), (51.45, 8.84)]),
+        (color: "white", axis: Y, facing: 1.0, on: ["hull"], disc: (0.0, 70.4, 0.98, 18)),
+        (color: "deck", axis: Y, facing: 1.0, on: ["hull"], disc: (0.0, 70.4, 0.84, 18)),
+        (color: "white", axis: Y, facing: 1.0, on: ["hull"], disc: (0.0, 28.6, 0.98, 18)),
+        (color: "deck", axis: Y, facing: 1.0, on: ["hull"], disc: (0.0, 28.6, 0.84, 18)),
+        (color: "white", axis: X, on: ["hull"], line: [(9.0, -3.0), (9.5, -3.0)], width: 0.12),
+        (color: "white", axis: X, on: ["hull"], line: [(9.0, -2.4), (9.5, -2.4)], width: 0.12),
+        (color: "white", axis: X, on: ["hull"], line: [(9.0, -1.8), (9.5, -1.8)], width: 0.12),
+        (color: "white", axis: X, on: ["hull"], line: [(9.0, -1.2), (9.5, -1.2)], width: 0.12),
+    ],
+    views: [
+        (name: "sail", eye: (-19.0, 13.0, 21.0), at: (0.0, 4.5, 42.0), fov: 42.0),
+        (name: "bow", eye: (-14.0, 4.0, -13.0), at: (0.0, -2.0, 8.0), fov: 42.0),
+        (name: "hatches", eye: (-11.0, 9.5, 8.0), at: (0.0, 1.0, 21.0), fov: 45.0, pose: {"missile.lid_0_l": -95.0, "missile.lid_1_r": -95.0, "missile.lid_2_l": -50.0}),
+        (name: "tail", eye: (15.0, 5.0, 118.0), at: (0.0, -2.5, 95.0), fov: 40.0),
+        (name: "bridge", eye: (-4.0, 11.0, 31.5), at: (0.0, 6.6, 39.0), fov: 45.0),
+        (name: "masts", eye: (8.0, 13.0, 34.0), at: (0.0, 9.0, 44.5), fov: 44.0),
+        (name: "lookout", eye: (0.0, 7.95, 37.4), at: (0.0, 6.6, 10.0), fov: 62.0),
+        (name: "under", eye: (30.0, -24.0, 122.0), at: (0.0, -3.5, 60.0), fov: 44.0),
+        (name: "side", eye: (-95.0, 6.0, 52.0), at: (0.0, 0.5, 52.0), fov: 42.0),
+        (name: "top", eye: (-0.1, 82.0, 52.0), at: (0.0, 0.0, 52.0), fov: 52.0),
+        (name: "helm", eye: (12.0, 7.0, 116.0), at: (0.0, -2.0, 96.0), fov: 38.0, pose: {"rudder_top": 25.0, "rudder_low": -25.0, "elevator_l": 15.0, "elevator_r": -15.0}),
+    ],
+)

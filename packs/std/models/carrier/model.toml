@@ -1,0 +1,120 @@
+# The flight deck is a plane at y = 18.5 on which aircraft roll; the elevators and the blast deflectors lie flush in it.
+file = "carrier.glb"
+
+[mounts]
+# Behind the front windows of the bridge, which stands to starboard.
+eye = { at = [25.8, 30.2, 150.3] }
+# In the glazed station that looks over the landing area.
+flight_control = { at = [20.4, 30.2, 173.0], direction = [-1.0, 0.0, 0.0] }
+air_radar = { at = [26.2, 50.5, 160.4] }
+height_radar = { at = [27.6, 38.2, 189.0] }
+surface_radar = { at = [26.2, 41.5, 157.0] }
+gun_l = { at = [-21.3, 16.41, 51.29], part = "ciws_fore.ciws_elevation_l" }
+gun_r = { at = [21.3, 16.41, 51.29], part = "ciws_fore.ciws_elevation_r" }
+gun_aft_l = { at = [-24.2, 16.41, 275.91], direction = [0.0, 0.0, 1.0], part = "ciws_aft.ciws_elevation_l" }
+gun_aft_r = { at = [24.2, 16.41, 275.91], direction = [0.0, 0.0, 1.0], part = "ciws_aft.ciws_elevation_r" }
+# Lids of the three missile launchers, row by row from the top.
+# The points lie as far above the axis of each box as the back of a missile lies above its own.
+missile_fore_1 = { at = [20.27, 17.08, 59.3], part = "sam_fore.launcher_elevation" }
+missile_fore_2 = { at = [20.83, 17.08, 59.3], part = "sam_fore.launcher_elevation" }
+missile_fore_3 = { at = [22.37, 17.08, 59.3], part = "sam_fore.launcher_elevation" }
+missile_fore_4 = { at = [22.93, 17.08, 59.3], part = "sam_fore.launcher_elevation" }
+missile_fore_5 = { at = [20.27, 16.48, 59.3], part = "sam_fore.launcher_elevation" }
+missile_fore_6 = { at = [20.83, 16.48, 59.3], part = "sam_fore.launcher_elevation" }
+missile_fore_7 = { at = [22.37, 16.48, 59.3], part = "sam_fore.launcher_elevation" }
+missile_fore_8 = { at = [22.93, 16.48, 59.3], part = "sam_fore.launcher_elevation" }
+missile_l_1 = { at = [-25.53, 17.08, 263.9], part = "sam_aft.launcher_elevation_l" }
+missile_l_2 = { at = [-24.97, 17.08, 263.9], part = "sam_aft.launcher_elevation_l" }
+missile_l_3 = { at = [-23.43, 17.08, 263.9], part = "sam_aft.launcher_elevation_l" }
+missile_l_4 = { at = [-22.87, 17.08, 263.9], part = "sam_aft.launcher_elevation_l" }
+missile_l_5 = { at = [-25.53, 16.48, 263.9], part = "sam_aft.launcher_elevation_l" }
+missile_l_6 = { at = [-24.97, 16.48, 263.9], part = "sam_aft.launcher_elevation_l" }
+missile_l_7 = { at = [-23.43, 16.48, 263.9], part = "sam_aft.launcher_elevation_l" }
+missile_l_8 = { at = [-22.87, 16.48, 263.9], part = "sam_aft.launcher_elevation_l" }
+missile_r_1 = { at = [22.87, 17.08, 263.9], part = "sam_aft.launcher_elevation_r" }
+missile_r_2 = { at = [23.43, 17.08, 263.9], part = "sam_aft.launcher_elevation_r" }
+missile_r_3 = { at = [24.97, 17.08, 263.9], part = "sam_aft.launcher_elevation_r" }
+missile_r_4 = { at = [25.53, 17.08, 263.9], part = "sam_aft.launcher_elevation_r" }
+missile_r_5 = { at = [22.87, 16.48, 263.9], part = "sam_aft.launcher_elevation_r" }
+missile_r_6 = { at = [23.43, 16.48, 263.9], part = "sam_aft.launcher_elevation_r" }
+missile_r_7 = { at = [24.97, 16.48, 263.9], part = "sam_aft.launcher_elevation_r" }
+missile_r_8 = { at = [25.53, 16.48, 263.9], part = "sam_aft.launcher_elevation_r" }
+# Tubes of the two decoy launchers, which throw up and outward; odd numbers stand to port and even ones to starboard.
+decoy_1 = { at = [-22.78, 15.83, 56.58], direction = [-0.669, 0.743, 0.0] }
+decoy_2 = { at = [22.78, 15.83, 56.58], direction = [0.669, 0.743, 0.0] }
+decoy_3 = { at = [-22.49, 16.08, 57.0], direction = [-0.669, 0.743, 0.0] }
+decoy_4 = { at = [22.49, 16.08, 57.0], direction = [0.669, 0.743, 0.0] }
+decoy_5 = { at = [-22.78, 15.83, 57.42], direction = [-0.669, 0.743, 0.0] }
+decoy_6 = { at = [22.78, 15.83, 57.42], direction = [0.669, 0.743, 0.0] }
+funnel = { at = [29.9, 42.7, 176.9], direction = [0.16, 0.987, 0.0] }
+
+# Middle line of the landing area at the stern, in the direction of the landing.
+landing = { at = [3.0, 18.5, 283.0], direction = [-0.148, 0.0, -0.989] }
+# Lenses of the landing aid, which shine toward aircraft on their approach.
+landing_aid = { at = [-42.2, 19.5, 229.0], direction = [0.148, 0.0, 0.989] }
+# Middles of the arrestor wires, numbered from the stern.
+wire_1 = { at = [-5.13, 18.5, 228.6], direction = [-0.148, 0.0, -0.989], part = "wire_1" }
+wire_2 = { at = [-6.9, 18.5, 216.7], direction = [-0.148, 0.0, -0.989], part = "wire_2" }
+wire_3 = { at = [-8.68, 18.5, 204.9], direction = [-0.148, 0.0, -0.989], part = "wire_3" }
+wire_4 = { at = [-10.45, 18.5, 193.0], direction = [-0.148, 0.0, -0.989], part = "wire_4" }
+# Shuttles at the start of the catapults, which pull along their direction to the points that end in "_end".
+catapult_1 = { at = [9.0, 18.5, 86.0], part = "shuttle_1" }
+catapult_1_end = { at = [9.0, 18.5, 6.0] }
+catapult_2 = { at = [-9.0, 18.5, 86.0], part = "shuttle_2" }
+catapult_2_end = { at = [-9.0, 18.5, 6.0] }
+catapult_3 = { at = [-13.5, 18.5, 170.0], direction = [-0.136, 0.0, -0.991], part = "shuttle_3" }
+catapult_3_end = { at = [-24.4, 18.5, 90.7], direction = [-0.136, 0.0, -0.991] }
+catapult_4 = { at = [-26.9, 18.5, 171.0], direction = [-0.092, 0.0, -0.996], part = "shuttle_4" }
+catapult_4_end = { at = [-34.3, 18.5, 91.0], direction = [-0.092, 0.0, -0.996] }
+# Middles of the elevators.
+elevator_1 = { at = [26.15, 18.5, 97.0], part = "elevator_1" }
+elevator_2 = { at = [26.15, 18.5, 129.0], part = "elevator_2" }
+elevator_3 = { at = [26.15, 18.5, 209.0], part = "elevator_3" }
+elevator_4 = { at = [-30.55, 18.5, 209.0], part = "elevator_4" }
+hangar = { at = [0.0, 8.6, 150.0] }
+# Parking places: the point where the nose of an aircraft stands, and the direction in which it looks.
+# Aircraft on the places 1 to 5 block the first catapult.
+park_1 = { at = [-1.0, 18.5, 32.0], direction = [-1.0, 0.0, 0.0] }
+park_2 = { at = [-1.0, 18.5, 45.0], direction = [-1.0, 0.0, 0.0] }
+park_3 = { at = [-1.0, 18.5, 58.0], direction = [-1.0, 0.0, 0.0] }
+park_4 = { at = [-1.0, 18.5, 71.0], direction = [-1.0, 0.0, 0.0] }
+park_5 = { at = [-1.0, 18.5, 84.0], direction = [-1.0, 0.0, 0.0] }
+park_6 = { at = [-1.5, 18.5, 121.0], direction = [-1.0, 0.0, 0.0] }
+park_7 = { at = [-1.0, 18.5, 134.0], direction = [-1.0, 0.0, 0.0] }
+park_8 = { at = [-0.2, 18.5, 147.0], direction = [-1.0, 0.0, 0.0] }
+park_9 = { at = [0.8, 18.5, 160.0], direction = [-1.0, 0.0, 0.0] }
+park_10 = { at = [1.4, 18.5, 173.0], direction = [-1.0, 0.0, 0.0] }
+park_11 = { at = [2.2, 18.5, 186.0], direction = [-1.0, 0.0, 0.0] }
+park_12 = { at = [9.0, 18.5, 231.0], direction = [-1.0, 0.0, 0.0] }
+park_13 = { at = [11.0, 18.5, 244.0], direction = [-1.0, 0.0, 0.0] }
+park_14 = { at = [13.0, 18.5, 257.0], direction = [-1.0, 0.0, 0.0] }
+park_15 = { at = [-26.0, 18.5, 225.0], direction = [-0.148, 0.0, -0.989] }
+# These four places are the elevators.
+park_16 = { at = [26.15, 18.5, 87.8] }
+park_17 = { at = [26.15, 18.5, 119.8] }
+park_18 = { at = [26.15, 18.5, 199.8] }
+park_19 = { at = [-30.55, 18.5, 199.8] }
+wake = { at = [0.0, 0.0, 278.0], direction = [0.0, 0.0, 1.0] }
+flag = { at = [-21.4, 22.6, 283.9] }
+
+[animations]
+air_radar = { parts = ["air_radar.air_search_rotor"], input = "air_radar.scan", to = ["0deg", "-360deg"] }
+height_radar = { parts = ["height_radar.height_finder_rotor"], input = "height_radar.scan", to = ["0deg", "-360deg"] }
+surface_radar = { parts = ["surface_radar.surface_search_rotor", "nav_radar.nav.surface_search_rotor"], input = "surface_radar.scan", to = ["0deg", "-360deg"] }
+# The port guns and the port launcher are mirror images, so that their axes point down.
+gun_l_azimuth = { parts = ["ciws_fore.ciws_azimuth_l"], input = "gun_l.azimuth", to = ["0rad", "1rad"] }
+gun_l_elevation = { parts = ["ciws_fore.ciws_elevation_l"], input = "gun_l.elevation", to = ["0rad", "1rad"] }
+gun_r_azimuth = { parts = ["ciws_fore.ciws_azimuth_r"], input = "gun_r.azimuth", to = ["0rad", "-1rad"] }
+gun_r_elevation = { parts = ["ciws_fore.ciws_elevation_r"], input = "gun_r.elevation", to = ["0rad", "1rad"] }
+gun_aft_l_azimuth = { parts = ["ciws_aft.ciws_azimuth_l"], input = "gun_aft_l.azimuth", to = ["0rad", "1rad"] }
+gun_aft_l_elevation = { parts = ["ciws_aft.ciws_elevation_l"], input = "gun_aft_l.elevation", to = ["0rad", "1rad"] }
+gun_aft_r_azimuth = { parts = ["ciws_aft.ciws_azimuth_r"], input = "gun_aft_r.azimuth", to = ["0rad", "-1rad"] }
+gun_aft_r_elevation = { parts = ["ciws_aft.ciws_elevation_r"], input = "gun_aft_r.elevation", to = ["0rad", "1rad"] }
+missile_fore_azimuth = { parts = ["sam_fore.launcher_azimuth"], input = "missile_fore.azimuth", to = ["0rad", "-1rad"] }
+missile_fore_elevation = { parts = ["sam_fore.launcher_elevation"], input = "missile_fore.elevation", to = ["0rad", "1rad"] }
+missile_l_azimuth = { parts = ["sam_aft.launcher_azimuth_l"], input = "missile_l.azimuth", to = ["0rad", "1rad"] }
+missile_l_elevation = { parts = ["sam_aft.launcher_elevation_l"], input = "missile_l.elevation", to = ["0rad", "1rad"] }
+missile_r_azimuth = { parts = ["sam_aft.launcher_azimuth_r"], input = "missile_r.azimuth", to = ["0rad", "-1rad"] }
+missile_r_elevation = { parts = ["sam_aft.launcher_elevation_r"], input = "missile_r.elevation", to = ["0rad", "1rad"] }
+rudder_l = { parts = ["rudder_l"], input = "helm", from = [-1, 1], to = ["-25deg", "25deg"] }
+rudder_r = { parts = ["rudder_r"], input = "helm", from = [-1, 1], to = ["25deg", "-25deg"] }

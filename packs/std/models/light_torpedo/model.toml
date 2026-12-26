@@ -1,0 +1,9 @@
+# The origin is the suspension point on the back, in the middle between the two lugs.
+# The torpedo hangs below it and its long axis runs at y = -0.162.
+file = "light_torpedo.glb"
+
+[mounts]
+rail = { at = [0.0, 0.0, 0.0] }
+seeker = { at = [0.0, -0.162, -1.3] }
+screw = { at = [0.0, -0.162, 1.23], direction = [0.0, 0.0, 1.0] }
+parachute = { at = [0.0, -0.162, 1.4], direction = [0.0, 0.0, 1.0] }

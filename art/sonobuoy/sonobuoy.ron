@@ -1,0 +1,24 @@
+// Fictional sonobuoy of the time after it has reached the water: a canister that floats upright in an orange collar, with an aerial above and a hydrophone on a cable below.
+// The waterline lies at y = 0; the parachute of the fall is a part of its own.
+(
+    name: "sonobuoy",
+    palette: {"can": (196, 200, 196), "band": (214, 110, 40), "collar": (224, 118, 40), "metal": (112, 116, 116), "dark": (28, 30, 32), "cable": (36, 38, 40), "lamp": (240, 236, 210), "cloth": (222, 214, 196), "cloth_dark": (208, 104, 40)},
+    parts: [
+        Tube(name: "can", color: "can", ends: "metal", sides: 12, smooth: 40.0, from: (0.0, -0.72, 0.0), to: (0.0, 0.2, 0.0), r: (0.062, 0.062)),
+        Tube(name: "band", color: "band", sides: 12, smooth: 40.0, from: (0.0, -0.4, 0.0), to: (0.0, -0.32, 0.0), r: (0.064, 0.064)), Tube(name: "weight", color: "metal", sides: 12, smooth: 40.0, from: (0.0, -0.78, 0.0), to: (0.0, -0.7, 0.0), r: (0.045, 0.063)),
+        // Inflated collar in three lobes around the canister.
+        Pipe(name: "collar", color: "collar", sides: 6, smooth: 70.0, r: 0.07, closed: true, subdiv: 2, path: [(0.12, 0.03, 0.0), (0.075, 0.03, 0.13), (-0.06, 0.03, 0.104), (-0.15, 0.03, 0.0), (-0.06, 0.03, -0.104), (0.075, 0.03, -0.13)]),
+        Tube(name: "cap", color: "band", sides: 12, smooth: 40.0, from: (0.0, 0.19, 0.0), to: (0.0, 0.26, 0.0), r: (0.066, 0.045)),
+        Tube(name: "aerial", color: "dark", sides: 5, from: (0.0, 0.25, 0.0), to: (0.0, 0.82, 0.0), r: (0.009, 0.005)), Tube(name: "aerial_tip", color: "collar", sides: 6, from: (0.0, 0.8, 0.0), to: (0.0, 0.84, 0.0), r: (0.014, 0.014)),
+        Tube(name: "lamp", color: "lamp", sides: 6, from: (0.03, 0.22, 0.0), to: (0.03, 0.3, 0.0), r: (0.014, 0.01)),
+        Group(name: "hydrophone", separate: true, parts: [
+            Tube(name: "cable", color: "cable", sides: 4, from: (0.0, -0.76, 0.0), to: (0.0, -9.6, 0.0), r: (0.006, 0.006)), Tube(name: "disc", color: "dark", sides: 10, from: (0.0, -4.0, 0.0), to: (0.0, -4.03, 0.0), r: (0.11, 0.11)),
+            Tube(name: "head", color: "dark", sides: 10, smooth: 40.0, from: (0.0, -9.55, 0.0), to: (0.0, -9.95, 0.0), r: (0.045, 0.05)), Tube(name: "foot", color: "metal", sides: 10, smooth: 40.0, from: (0.0, -9.95, 0.0), to: (0.0, -10.02, 0.0), r: (0.05, 0.02)),
+        ]),
+        Group(name: "parachute", separate: true, parts: [
+            Group(offset: (0.0, 0.0, 0.0), rot: (-90.0, 0.0, 0.0), parts: [Loft(name: "canopy", color: "cloth", sides: 12, smooth: 50.0, sections: [(z: 1.62, r: 0.44, color: "cloth_dark"), (z: 1.62, r: 0.46, color: "cloth_dark"), (z: 1.8, r: 0.41), (z: 1.96, r: 0.27), (z: 2.02, r: 0.08), (z: 2.0, r: 0.07), (z: 1.94, r: 0.255), (z: 1.78, r: 0.395)])]),
+            Group(name: "line", radial: (6, Y), parts: [Tube(name: "cord", color: "cable", sides: 3, from: (0.02, 0.24, 0.0), to: (0.45, 1.63, 0.0), r: (0.004, 0.004))]),
+        ]),
+    ],
+    views: [(name: "water", eye: (-1.2, 0.6, -1.0), at: (0.0, 0.2, 0.0), fov: 40.0), (name: "can", eye: (0.9, 0.1, -0.7), at: (0.0, -0.25, 0.0), fov: 50.0), (name: "whole", eye: (-9.0, -2.0, -6.0), at: (0.0, -4.0, 0.0), fov: 62.0)],
+)

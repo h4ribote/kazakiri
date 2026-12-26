@@ -1,0 +1,399 @@
+// Fictional aircraft carrier of the blue side, 285 m long: an angled deck at 8.5 degrees, four catapults with their blast deflectors, four arrestor wires, four elevators at the edges with the open hangar behind them, and the island to starboard.
+// The flight deck is a plane at y = 18.5; the elevators and the deflectors lie flush in it.
+(
+    name: "carrier",
+    palette: {
+        "hull": (134, 142, 147), "house": (154, 161, 164), "trim": (112, 119, 124), "deck": (80, 87, 91), "flight": (66, 71, 74), "patch": (74, 79, 82), "worn": (56, 60, 62), "red": (124, 44, 38), "boot": (30, 32, 34), "black": (28, 29, 31), "soot": (12, 12, 13), "dark": (52, 56, 59), "glass": (26, 40, 50),
+        "white": (224, 226, 222), "radome": (206, 209, 206), "raft": (214, 217, 213), "bronze": (158, 118, 60), "mast": (92, 98, 103), "navy": (24, 40, 84), "orange": (214, 110, 40), "steel": (90, 95, 98), "canvas": (104, 110, 96), "yellow": (206, 168, 52), "hose": (164, 46, 36), "rubber": (62, 66, 70),
+        "inside": (168, 174, 172), "floor": (88, 93, 94), "lamp": (246, 244, 226), "warn": (178, 46, 40), "green": (52, 190, 96), "amber": (250, 176, 48), "wire": (40, 42, 44),
+    },
+    prefabs: {
+        // Upright lofts are written lying along Z and stood up by a rotation of -90 about X, which turns local Z into height and local -Y into aft.
+        "funnel": [
+            Group(rot: (-90.0, 0.0, 0.0), parts: [
+                Loft(name: "body", color: "house", sections: [
+                    (z: 0.0, pts: [(-1.7, -4.2), (1.7, -4.2), (2.7, -3.2), (2.7, 3.2), (1.7, 4.2), (-1.7, 4.2), (-2.7, 3.2), (-2.7, -3.2)]),
+                    (z: 6.5, y: -0.7, rake: 0.06, pts: [(-1.5, -3.6), (1.5, -3.6), (2.4, -2.7), (2.4, 2.7), (1.5, 3.6), (-1.5, 3.6), (-2.4, 2.7), (-2.4, -2.7)]),
+                    (z: 9.2, y: -1.0, rake: 0.12, pts: [(-1.4, -3.35), (1.4, -3.35), (2.25, -2.5), (2.25, 2.5), (1.4, 3.35), (-1.4, 3.35), (-2.25, 2.5), (-2.25, -2.5)]),
+                ]),
+                Loft(name: "cap", color: "black", back: "soot", sections: [
+                    (z: 9.1, y: -1.0, rake: 0.12, pts: [(-1.5, -3.5), (1.5, -3.5), (2.4, -2.6), (2.4, 2.6), (1.5, 3.5), (-1.5, 3.5), (-2.4, 2.6), (-2.4, -2.6)]),
+                    (z: 11.0, y: -1.2, rake: 0.14, pts: [(-1.45, -3.4), (1.45, -3.4), (2.3, -2.55), (2.3, 2.55), (1.45, 3.4), (-1.45, 3.4), (-2.3, 2.55), (-2.3, -2.55)]),
+                    (z: 11.0, y: -1.2, rake: 0.14, pts: [(-1.3, -3.1), (1.3, -3.1), (2.05, -2.35), (2.05, 2.35), (1.3, 3.1), (-1.3, 3.1), (-2.05, 2.35), (-2.05, -2.35)]),
+                    (z: 9.35, y: -1.1, rake: 0.12, pts: [(-1.3, -3.1), (1.3, -3.1), (2.05, -2.35), (2.05, 2.35), (1.3, 3.1), (-1.3, 3.1), (-2.05, 2.35), (-2.05, -2.35)]),
+                ]),
+                // Exhaust pipes standing inside the open cap.
+                Group(name: "uptake", repeat: (3, (0.0, -1.75, -0.22)), parts: [
+                    Loft(name: "pipe", color: "steel", back: "soot", sides: 8, sections: [(z: 9.4, y: 0.6, r: 0.72), (z: 11.55, y: 0.45, r: 0.72), (z: 11.55, y: 0.45, r: 0.58), (z: 10.2, y: 0.5, r: 0.58)]),
+                ]),
+            ]),
+            Group(name: "grille", mirror: true, use: "louver", offset: (2.55, 2.0, 0.3), rot: (0.0, 0.0, 2.6), scale: 1.5),
+            Group(name: "steps", offset: (0.0, 0.3, 4.32), rot: (4.0, -90.0, 0.0), parts: [Rail(name: "rungs", color: "trim", path: [(0.0, 0.0, -0.22), (0.0, 8.8, -0.22)], up: (0.0, 0.0, 0.44), rails: [0.0, 1.0], spacing: 0.6, r: (0.025, 0.03))]),
+        ],
+        // Wall fittings face +X with the wall at x = 0.
+        "door": [
+            Block(name: "frame", color: "trim", at: (0.02, 1.0, 0.0), size: (0.1, 2.05, 1.0)),
+            Block(name: "leaf", color: "steel", at: (0.07, 1.0, 0.0), size: (0.08, 1.75, 0.72)),
+        ],
+        "louver": [
+            Block(name: "frame", color: "dark", at: (0.0, 0.0, 0.0), size: (0.1, 1.0, 1.5)),
+            Rail(name: "slats", color: "trim", path: [(0.07, -0.4, -0.75), (0.07, -0.4, 0.75)], up: (0.0, 0.8, 0.0), rails: [0.0, 0.33, 0.67, 1.0], spacing: 0.0, r: (0.05, 0.06)),
+        ],
+        "ladder": [Rail(name: "rungs", color: "steel", path: [(0.1, 0.0, -0.22), (0.1, 2.75, -0.22)], up: (0.0, 0.0, 0.44), rails: [0.0, 1.0], spacing: 0.4, r: (0.022, 0.03))],
+        "porthole": [Tube(name: "glass", color: "glass", ends: "glass", sides: 6, from: (-0.05, 0.0, 0.0), to: (0.05, 0.0, 0.0), r: (0.2, 0.2))],
+        "vent": [
+            Tube(name: "neck", color: "house", sides: 6, from: (0.0, -0.05, 0.0), to: (0.0, 0.7, 0.0), r: (0.17, 0.17)),
+            Tube(name: "hood", color: "trim", sides: 6, from: (0.0, 0.62, 0.0), to: (0.0, 0.92, 0.0), r: (0.4, 0.25)),
+        ],
+        "raft": [
+            Tube(name: "shell", color: "raft", sides: 8, smooth: 50.0, from: (0.0, 0.5, -0.72), to: (0.0, 0.5, 0.72), r: (0.37, 0.37)),
+            Tube(name: "strap", color: "trim", sides: 8, from: (0.0, 0.5, -0.07), to: (0.0, 0.5, 0.07), r: (0.395, 0.395)),
+            Block(name: "cradle", color: "steel", at: (0.0, 0.12, 0.0), size: (0.5, 0.3, 1.0)),
+        ],
+        "bollard": [
+            Block(name: "plate", color: "steel", at: (0.0, 0.03, 0.0), size: (0.5, 0.14, 1.3)),
+            Group(name: "post", repeat: (2, (0.0, 0.0, 0.7)), offset: (0.0, 0.0, -0.35), parts: [Tube(name: "barrel", color: "steel", sides: 6, from: (0.0, 0.05, 0.0), to: (0.0, 0.7, 0.0), r: (0.16, 0.23))]),
+        ],
+        "dome": [
+            Tube(name: "foot", color: "house", sides: 8, from: (0.0, -0.1, 0.0), to: (0.0, 0.7, 0.0), r: (0.45, 0.35)),
+            Group(rot: (-90.0, 0.0, 0.0), parts: [Loft(name: "ball", color: "radome", sides: 14, smooth: 75.0, sections: [(z: 0.55, r: 0.42), (z: 0.8, r: 0.72), (z: 1.2, r: 0.86), (z: 1.6, r: 0.76), (z: 1.9, r: 0.48), (z: 2.05, r: 0.1)])]),
+        ],
+        "searchlight": [
+            Tube(name: "stand", color: "trim", sides: 6, from: (0.0, -0.05, 0.0), to: (0.0, 0.75, 0.0), r: (0.09, 0.07)),
+            Tube(name: "lamp", color: "trim", ends: "white", sides: 10, from: (0.0, 0.95, 0.2), to: (0.0, 0.95, -0.25), r: (0.24, 0.3)),
+        ],
+        "ciws": [
+            Extrude(name: "base", color: "trim", axis: Y, from: -0.1, to: 0.75, taper: 0.9, outline: [(-0.55, -0.95), (0.55, -0.95), (0.85, -0.6), (0.85, 0.6), (0.55, 0.95), (-0.55, 0.95), (-0.85, 0.6), (-0.85, -0.6)]),
+            Group(name: "ciws_azimuth", hinge: (at: (0.0, 0.0, 0.0), axis: (0.0, 1.0, 0.0), range: (-150.0, 150.0)), parts: [
+                Tube(name: "table", color: "house", sides: 12, from: (0.0, 0.7, 0.0), to: (0.0, 1.0, 0.0), r: (0.8, 0.74)),
+                Block(name: "cheek", color: "house", mirror: true, at: (0.6, 1.6, 0.1), size: (0.18, 1.35, 1.0), top: (1.0, 0.6)),
+                Group(name: "ciws_elevation", hinge: (at: (0.0, 1.8, 0.1), axis: (1.0, 0.0, 0.0), range: (-20.0, 80.0)), parts: [
+                    Block(name: "breech", color: "steel", at: (0.0, 1.75, 0.15), size: (1.04, 0.6, 1.5)),
+                    Tube(name: "magazine", color: "steel", sides: 10, from: (-0.4, 1.45, 0.45), to: (0.4, 1.45, 0.45), r: (0.36, 0.36)),
+                    Tube(name: "barrels", color: "black", sides: 6, from: (0.0, 1.72, -0.55), to: (0.0, 1.72, -2.2), r: (0.13, 0.11)),
+                    Tube(name: "clamp", color: "steel", sides: 8, from: (0.0, 1.72, -1.75), to: (0.0, 1.72, -1.9), r: (0.18, 0.18)),
+                    Group(offset: (0.0, 1.95, 0.35), rot: (-90.0, 0.0, 0.0), parts: [Loft(name: "radome", color: "white", sides: 12, smooth: 50.0, sections: [(z: 0.0, r: 0.5), (z: 1.15, r: 0.5), (z: 1.4, r: 0.43), (z: 1.58, r: 0.26), (z: 1.65, r: 0.04)])]),
+                ]),
+            ]),
+        ],
+        "air_search": [
+            Tube(name: "motor", color: "trim", sides: 10, from: (0.0, -0.1, 0.0), to: (0.0, 0.75, 0.0), r: (0.55, 0.45)),
+            Group(name: "air_search_rotor", hinge: (at: (0.0, 0.0, 0.0), axis: (0.0, 1.0, 0.0), range: (-180.0, 180.0)), parts: [
+                Tube(name: "spindle", color: "steel", sides: 8, from: (0.0, 0.7, 0.0), to: (0.0, 2.6, 0.25), r: (0.24, 0.16)),
+                Truss(name: "spine", color: "steel", from: (-3.6, 2.35, 0.2), to: (3.6, 2.35, 0.2), w: ((0.32, 0.26), (0.32, 0.26)), bays: 5, r: (0.05, 0.03)),
+                Rail(name: "grid_low", color: "steel", path: [(-4.1, 0.95, -1.25), (-2.2, 0.95, -0.69), (0.0, 0.95, -0.45), (2.2, 0.95, -0.69), (4.1, 0.95, -1.25)], up: (0.0, 0.9, 0.35), rails: [0.0, 0.33, 0.67, 1.0], spacing: 0.65, r: (0.03, 0.035)),
+                Rail(name: "grid_mid", color: "steel", path: [(-4.1, 1.85, -0.9), (-2.2, 1.85, -0.34), (0.0, 1.85, -0.1), (2.2, 1.85, -0.34), (4.1, 1.85, -0.9)], up: (0.0, 1.0, 0.0), rails: [0.33, 0.67, 1.0], spacing: 0.65, r: (0.03, 0.035)),
+                Rail(name: "grid_top", color: "steel", path: [(-4.1, 2.85, -0.9), (-2.2, 2.85, -0.34), (0.0, 2.85, -0.1), (2.2, 2.85, -0.34), (4.1, 2.85, -0.9)], up: (0.0, 0.9, -0.35), rails: [0.33, 0.67, 1.0], spacing: 0.65, r: (0.03, 0.035)),
+                Tube(name: "stay", color: "steel", mirror: true, sides: 3, from: (3.4, 2.35, 0.2), to: (3.4, 2.35, -0.7), r: (0.05, 0.05)),
+                Tube(name: "boom", color: "steel", sides: 6, from: (0.0, 1.5, 0.1), to: (0.0, 0.95, -3.0), r: (0.09, 0.07)),
+                Tube(name: "brace", color: "steel", mirror: true, sides: 3, from: (1.7, 0.98, -0.62), to: (0.1, 0.98, -2.9), r: (0.04, 0.04)),
+                Block(name: "feed", color: "trim", at: (0.0, 1.2, -3.0), size: (1.7, 0.36, 0.4)),
+                Block(name: "iff", color: "trim", at: (0.0, 3.85, -0.55), size: (3.6, 0.2, 0.3)),
+            ]),
+        ],
+        "surface_search": [
+            Tube(name: "motor", color: "trim", sides: 8, from: (0.0, -0.05, 0.0), to: (0.0, 0.6, 0.0), r: (0.34, 0.28)),
+            Group(name: "surface_search_rotor", hinge: (at: (0.0, 0.0, 0.0), axis: (0.0, 1.0, 0.0), range: (-180.0, 180.0)), parts: [
+                Tube(name: "neck", color: "steel", sides: 6, from: (0.0, 0.55, 0.0), to: (0.0, 0.8, 0.0), r: (0.14, 0.14)),
+                Extrude(name: "array", color: "radome", axis: Z, from: -0.22, to: 0.08, outline: [(-1.9, 0.75), (1.9, 0.75), (1.9, 0.98), (1.0, 1.22), (-1.0, 1.22), (-1.9, 0.98)]),
+                Block(name: "backing", color: "trim", at: (0.0, 0.95, 0.15), size: (1.8, 0.3, 0.2)),
+            ]),
+        ],
+        "chaff": [
+            Block(name: "stand", color: "trim", at: (0.0, 0.3, 0.0), size: (0.7, 0.7, 1.3)),
+            Group(name: "bank", rot: (0.0, 0.0, -42.0), offset: (0.0, 0.65, 0.0), parts: [Group(name: "row", repeat: (3, (0.0, 0.0, 0.42)), offset: (0.0, 0.0, -0.42), parts: [
+                Tube(name: "mortar", color: "house", ends: "soot", mirror: true, sides: 6, from: (0.19, -0.25, 0.0), to: (0.19, 0.95, 0.0), r: (0.16, 0.16)),
+            ])]),
+        ],
+        "anchor": [
+            Tube(name: "bolster", color: "trim", ends: "soot", sides: 8, from: (-0.4, 0.75, 0.0), to: (0.14, 0.75, 0.0), r: (0.5, 0.38)),
+            Block(name: "shank", color: "black", at: (0.05, 0.0, 0.0), size: (0.24, 1.6, 0.22)),
+            Extrude(name: "flukes", color: "black", axis: X, from: -0.14, to: 0.14, outline: [(-0.95, 0.1), (-0.65, -0.65), (0.0, -0.95), (0.65, -0.65), (0.95, 0.1), (0.42, -0.4), (-0.42, -0.4)]),
+        ],
+        "boat": [
+            Loft(name: "hull", color: "white", sections: [
+                (z: -3.4, pts: [(0.0, 0.62), (0.1, 0.8), (0.14, 1.25), (0.0, 1.28), (-0.14, 1.25), (-0.1, 0.8)]),
+                (z: -2.2, pts: [(0.0, 0.15), (0.62, 0.55), (0.82, 1.13), (0.0, 1.15), (-0.82, 1.13), (-0.62, 0.55)]),
+                (z: 0.0, pts: [(0.0, 0.0), (0.92, 0.42), (1.1, 1.05), (0.0, 1.07), (-1.1, 1.05), (-0.92, 0.42)]),
+                (z: 3.2, pts: [(0.0, 0.12), (0.8, 0.5), (0.92, 1.1), (0.0, 1.12), (-0.92, 1.1), (-0.8, 0.5)]),
+            ]),
+            Loft(name: "cover", color: "canvas", sections: [
+                (z: -3.0, pts: [(-0.42, 1.1), (0.42, 1.1), (0.3, 1.25), (0.0, 1.35), (-0.3, 1.25)]),
+                (z: -1.2, pts: [(-1.0, 1.0), (1.0, 1.0), (0.85, 1.2), (0.0, 1.72), (-0.85, 1.2)]),
+                (z: 1.6, pts: [(-1.05, 1.0), (1.05, 1.0), (0.9, 1.2), (0.0, 1.72), (-0.9, 1.2)]),
+                (z: 3.0, pts: [(-0.9, 1.0), (0.9, 1.0), (0.8, 1.15), (0.0, 1.4), (-0.8, 1.15)]),
+            ]),
+            Block(name: "keel", color: "trim", at: (0.0, 0.05, 0.8), size: (0.12, 0.22, 4.4)),
+            Block(name: "engine", color: "dark", at: (0.0, 0.9, 3.35), size: (0.5, 0.8, 0.4)),
+        ],
+        // Launcher with eight boxed missiles in two rows, whose lids lie at z = -2.1.
+        "box_launcher": [
+            Tube(name: "ring", color: "trim", sides: 16, from: (0.0, -0.3, 0.0), to: (0.0, 0.35, 0.0), r: (1.35, 1.2)),
+            Group(name: "launcher_azimuth", hinge: (at: (0.0, 0.0, 0.0), axis: (0.0, 1.0, 0.0), range: (-160.0, 160.0)), parts: [
+                Tube(name: "table", color: "house", sides: 16, from: (0.0, 0.32, 0.0), to: (0.0, 0.6, 0.0), r: (1.2, 1.1)), Block(name: "column", color: "house", at: (0.0, 1.2, 0.2), size: (1.5, 1.3, 1.6), top: (0.8, 0.7)),
+                Group(name: "launcher_elevation", hinge: (at: (0.0, 1.9, 0.2), axis: (1.0, 0.0, 0.0), range: (-5.0, 75.0)), parts: [
+                    Block(name: "box", color: "house", mirror: true, at: (1.05, 1.9, 0.0), size: (1.2, 1.3, 4.1)), Block(name: "beam", color: "trim", at: (0.0, 1.9, 0.2), size: (1.1, 0.7, 1.2)), Block(name: "strap", color: "trim", mirror: true, at: (1.05, 1.9, -1.1), size: (1.26, 1.36, 0.14)), Block(name: "strap_aft", color: "trim", mirror: true, at: (1.05, 1.9, 1.1), size: (1.26, 1.36, 0.14)),
+                    Group(name: "row", repeat: (2, (0.0, 0.6, 0.0)), parts: [Group(name: "col", repeat: (2, (0.56, 0.0, 0.0)), parts: [Block(name: "lid", color: "white", mirror: true, at: (0.77, 1.6, -2.07), size: (0.48, 0.5, 0.08))])]),
+                ]),
+            ]),
+        ],
+        // Rotating antenna with a flat face for the search in height.
+        "height_finder": [
+            Tube(name: "motor", color: "trim", sides: 14, from: (0.0, -0.1, 0.0), to: (0.0, 1.0, 0.0), r: (1.1, 0.9)),
+            Group(name: "height_finder_rotor", hinge: (at: (0.0, 0.0, 0.0), axis: (0.0, 1.0, 0.0), range: (-180.0, 180.0)), parts: [
+                Tube(name: "spindle", color: "steel", sides: 10, from: (0.0, 0.95, 0.0), to: (0.0, 1.7, 0.0), r: (0.5, 0.45)), Block(name: "bed", color: "steel", at: (0.0, 1.85, 0.2), size: (3.0, 0.4, 1.6)),
+                Group(name: "face", offset: (0.0, 3.9, -0.5), rot: (-12.0, 0.0, 0.0), parts: [
+                    Block(name: "panel", color: "radome", at: (0.0, 0.0, 0.0), size: (4.6, 4.2, 0.3)), Rail(name: "rows", color: "trim", path: [(-2.2, -1.9, -0.17), (2.2, -1.9, -0.17)], up: (0.0, 3.8, 0.0), rails: [0.0, 0.14, 0.28, 0.42, 0.57, 0.71, 0.85, 1.0], spacing: 0.0, r: (0.04, 0.045)), Block(name: "top_bar", color: "trim", at: (0.0, 2.25, 0.0), size: (3.4, 0.3, 0.3)), Block(name: "box", color: "house", at: (0.0, -0.4, 0.55), size: (2.4, 2.0, 0.9)),
+                ]),
+                Tube(name: "stay", color: "steel", mirror: true, sides: 5, from: (1.1, 1.95, 0.9), to: (1.1, 4.6, -0.3), r: (0.1, 0.08)),
+            ]),
+        ],
+        // Blast deflector whose upper face lies at y = 0; it is hinged at its front edge and leans aft when it rises.
+        "deflector": [
+            Extrude(name: "pit", color: "soot", axis: Y, from: -0.02, to: -0.24, hollow: 0.03, outline: [(-4.98, 0.02), (4.98, 0.02), (4.98, 4.48), (-4.98, 4.48)]),
+            Group(name: "deflector", hinge: (at: (0.0, -0.06, 0.12), axis: (1.0, 0.0, 0.0), range: (-52.0, 0.0)), parts: [
+                Group(name: "panel", repeat: (3, (3.3, 0.0, 0.0)), parts: [Block(name: "plate", color: "steel", at: (-3.3, -0.09, 2.25), size: (3.22, 0.18, 4.3))]), Group(name: "arm", repeat: (6, (1.8, 0.0, 0.0)), parts: [Block(name: "bar", color: "trim", at: (-4.5, -0.26, 2.2), size: (0.24, 0.18, 3.6))]),
+            ]),
+        ],
+        // Shuttle of a catapult, which stands at the origin and pulls toward -Z.
+        "shuttle": [Block(name: "body", color: "yellow", at: (0.0, 0.07, 0.0), size: (0.34, 0.16, 1.1), top: (0.7, 0.8)), Block(name: "hook", color: "steel", at: (0.0, 0.16, -0.2), size: (0.24, 0.1, 0.3))],
+        // Arrestor wire between its two sheaves across the landing area.
+        "arrestor_wire": [
+            Pipe(name: "wire", color: "wire", sides: 4, r: 0.035, path: [(-13.4, 0.05, 0.0), (-6.0, 0.09, 0.0), (6.0, 0.09, 0.0), (13.4, 0.05, 0.0)]), Tube(name: "sheave", color: "trim", mirror: true, sides: 8, from: (13.5, -0.05, 0.0), to: (13.5, 0.1, 0.0), r: (0.36, 0.28)),
+            Group(name: "bow_spring", repeat: (5, (4.0, 0.0, 0.0)), parts: [Block(name: "leaf", color: "steel", at: (-8.0, 0.03, 0.0), size: (0.1, 0.09, 0.7), top: (1.0, 0.4))]),
+        ],
+        // Elevator platform with its upper face at y = 0; x runs from the hull to the edge.
+        "platform": [
+            Block(name: "plate", color: "flight", at: (7.85, -0.25, 13.0), size: (15.6, 0.5, 25.9)), Block(name: "beam_fore", color: "trim", at: (7.8, -0.9, 1.2), size: (14.8, 0.9, 0.7), top: (1.04, 1.0)), Block(name: "beam_aft", color: "trim", at: (7.8, -0.9, 24.8), size: (14.8, 0.9, 0.7), top: (1.04, 1.0)),
+            Group(name: "girder", repeat: (4, (0.0, 0.0, 4.7)), parts: [Block(name: "web", color: "trim", at: (7.8, -0.8, 5.95), size: (14.4, 0.7, 0.3))]), Block(name: "edge_beam", color: "hull", at: (15.4, -0.8, 13.0), size: (0.5, 1.0, 25.6)),
+            Rail(name: "net", color: "steel", path: [(15.7, -0.35, 0.3), (15.7, -0.35, 25.7)], up: (1.3, 0.1, 0.0), rails: [0.5, 1.0], spacing: 2.6, r: (0.05, 0.045)), Group(name: "slipper", repeat: (2, (0.0, 0.0, 24.4)), parts: [Block(name: "shoe", color: "steel", at: (0.15, -1.2, 0.8), size: (0.5, 2.2, 0.7))]),
+        ],
+        // Opening of the hangar behind an elevator: guide rails, sill and rolled doors, with the wall at x = 0.
+        "hangar_mouth": [
+            Block(name: "guide", color: "trim", at: (0.12, 12.4, 0.8), size: (0.34, 7.6, 0.6)), Block(name: "guide_aft", color: "trim", at: (0.12, 12.4, 25.2), size: (0.34, 7.6, 0.6)), Block(name: "sill", color: "yellow", at: (0.1, 8.5, 13.0), size: (0.3, 0.26, 23.8)), Block(name: "door", color: "trim", at: (-0.5, 11.9, 4.0), size: (0.3, 6.6, 4.2)), Block(name: "door_aft", color: "trim", at: (-0.5, 11.9, 22.0), size: (0.3, 6.6, 4.2)),
+        ],
+        // Tow tractor of the flight deck.
+        "tractor": [
+            Block(name: "body", color: "yellow", at: (0.0, 0.62, 0.0), size: (1.5, 0.6, 3.0), top: (0.94, 0.95)), Block(name: "seat", color: "dark", at: (0.0, 1.05, 0.5), size: (0.9, 0.4, 0.5)), Block(name: "bumper", color: "black", at: (0.0, 0.5, -1.55), size: (1.4, 0.3, 0.16)),
+            Group(name: "axle", repeat: (2, (0.0, 0.0, 1.8)), offset: (0.0, 0.0, -0.9), parts: [Tube(name: "wheel", color: "black", mirror: true, sides: 8, from: (0.5, 0.35, 0.0), to: (0.8, 0.35, 0.0), r: (0.36, 0.36))]),
+        ],
+        "whip": [Tube(name: "base", color: "white", sides: 6, from: (0.0, -0.2, 0.0), to: (0.0, 1.0, 0.0), r: (0.16, 0.12)), Tube(name: "rod", color: "dark", sides: 3, from: (0.0, 0.95, 0.0), to: (0.0, 10.5, 0.0), r: (0.06, 0.02))],
+    },
+    parts: [
+        // Hull, whose sections run from the keel up the starboard side, across below the gallery and down the port side.
+        Loft(name: "hull", color: "hull", subdiv: 2, sections: [
+            (z: 12.0, rake: -0.3, curve: -0.0133, pts: [(0.0, -8.0), (0.15, -7.0), (0.2, -4.0), (0.25, 0.3), (0.4, 6.0), (0.9, 11.5), (1.6, 15.6), (0.0, 15.6), (-1.6, 15.6), (-0.9, 11.5), (-0.4, 6.0), (-0.25, 0.3), (-0.2, -4.0), (-0.15, -7.0)]),
+            (z: 16.0, rake: -0.27, curve: -0.012, pts: [(0.0, -9.5), (0.6, -8.0), (1.0, -4.5), (1.3, 0.3), (2.3, 6.0), (4.6, 11.5), (7.5, 15.6), (0.0, 15.6), (-7.5, 15.6), (-4.6, 11.5), (-2.3, 6.0), (-1.3, 0.3), (-1.0, -4.5), (-0.6, -8.0)]),
+            (z: 26.0, rake: -0.18, curve: -0.008, pts: [(0.0, -10.5), (1.8, -9.0), (3.3, -5.0), (4.2, 0.3), (6.2, 6.0), (9.2, 11.5), (12.2, 15.6), (0.0, 15.6), (-12.2, 15.6), (-9.2, 11.5), (-6.2, 6.0), (-4.2, 0.3), (-3.3, -5.0), (-1.8, -9.0)]),
+            (z: 44.0, rake: -0.06, pts: [(0.0, -11.0), (4.2, -10.0), (7.2, -6.0), (8.8, 0.3), (11.0, 6.0), (13.8, 11.5), (15.6, 15.6), (0.0, 15.6), (-15.6, 15.6), (-13.8, 11.5), (-11.0, 6.0), (-8.8, 0.3), (-7.2, -6.0), (-4.2, -10.0)]),
+            (z: 70.0, pts: [(0.0, -11.2), (9.5, -10.6), (13.2, -7.0), (14.6, 0.3), (16.2, 6.0), (17.8, 11.5), (18.0, 15.6), (0.0, 15.6), (-18.0, 15.6), (-17.8, 11.5), (-16.2, 6.0), (-14.6, 0.3), (-13.2, -7.0), (-9.5, -10.6)]),
+            (z: 86.0, pts: [(0.0, -11.2), (12.0, -10.7), (15.6, -7.3), (16.8, 0.3), (17.6, 6.0), (18.0, 8.0), (18.0, 15.6), (0.0, 15.6), (-18.0, 15.6), (-18.0, 8.0), (-17.6, 6.0), (-16.8, 0.3), (-15.6, -7.3), (-12.0, -10.7)]),
+            (z: 104.0, pts: [(0.0, -11.2), (13.5, -10.8), (17.0, -7.5), (17.8, 0.3), (18.0, 6.0), (18.0, 8.0), (18.0, 15.6), (0.0, 15.6), (-18.0, 15.6), (-18.0, 8.0), (-18.0, 6.0), (-17.8, 0.3), (-17.0, -7.5), (-13.5, -10.8)]),
+            (z: 195.0, pts: [(0.0, -11.2), (13.5, -10.8), (17.0, -7.5), (17.8, 0.3), (18.0, 6.0), (18.0, 8.0), (18.0, 15.6), (0.0, 15.6), (-18.0, 15.6), (-18.0, 8.0), (-18.0, 6.0), (-17.8, 0.3), (-17.0, -7.5), (-13.5, -10.8)]),
+            (z: 226.0, pts: [(0.0, -10.4), (12.0, -9.8), (16.0, -6.5), (17.4, 0.3), (18.0, 6.0), (18.0, 8.0), (18.0, 15.6), (0.0, 15.6), (-18.0, 15.6), (-18.0, 8.0), (-18.0, 6.0), (-17.4, 0.3), (-16.0, -6.5), (-12.0, -9.8)]),
+            (z: 256.0, pts: [(0.0, -6.0), (10.5, -5.4), (14.5, -3.4), (16.2, 0.3), (17.4, 6.0), (18.0, 8.0), (18.0, 15.6), (0.0, 15.6), (-18.0, 15.6), (-18.0, 8.0), (-17.4, 6.0), (-16.2, 0.3), (-14.5, -3.4), (-10.5, -5.4)]),
+            (z: 280.0, pts: [(0.0, -1.5), (9.0, -1.2), (13.0, -0.3), (14.8, 1.2), (16.4, 6.0), (17.0, 8.0), (17.0, 15.6), (0.0, 15.6), (-17.0, 15.6), (-17.0, 8.0), (-16.4, 6.0), (-14.8, 1.2), (-13.0, -0.3), (-9.0, -1.2)]),
+        ]),
+        Loft(name: "bulb", color: "red", sides: 14, subdiv: 2, smooth: 50.0, sections: [(z: 7.5, y: -8.2, r: 0.5), (z: 9.0, y: -8.2, w: 1.8, t: 1.9, b: 1.8), (z: 13.0, y: -8.2, w: 2.6, t: 2.8, b: 2.5), (z: 20.0, y: -8.0, w: 2.2, t: 2.6, b: 2.3), (z: 30.0, y: -8.0, w: 0.8, t: 1.0, b: 0.9)]),
+        // Gallery between the hull and the flight deck, with gaps at the elevators.
+        Extrude(name: "gallery", color: "hull", axis: Y, from: 15.4, to: 18.2, outline: [
+            (8.0, 2.5), (11.0, 6.5), (15.0, 21.0), (16.5, 45.0), (19.5, 73.0), (19.5, 83.5), (18.2, 83.6), (18.22, 110.4), (32.0, 110.6), (32.0, 115.4), (18.2, 115.6), (18.23, 142.4), (32.0, 142.6), (32.02, 195.4), (18.2, 195.6), (18.22, 222.4), (32.0, 222.6), (31.0, 249.0), (22.5, 266.0), (19.0, 282.0),
+            (-19.0, 282.0), (-22.5, 264.0), (-29.5, 245.0), (-36.5, 231.0), (-36.5, 222.6), (-18.2, 222.4), (-18.2, 195.6), (-36.5, 195.4), (-36.5, 89.0), (-23.0, 83.0), (-17.5, 77.0), (-16.0, 45.0), (-15.0, 21.0), (-11.0, 6.5), (-8.0, 2.5),
+        ]),
+        Extrude(name: "flight_deck", color: "hull", ends: "flight", axis: Y, from: 18.05, to: 18.5, outline: [
+            (9.5, 0.0), (12.5, 5.0), (16.5, 20.0), (18.0, 44.0), (21.0, 72.0), (25.0, 79.0), (25.0, 83.9), (18.25, 83.9), (18.25, 110.1), (34.0, 110.1), (34.0, 115.9), (18.25, 115.9), (18.25, 142.1), (34.0, 142.1), (34.0, 195.9), (18.25, 195.9), (18.25, 222.1), (34.0, 222.1), (34.0, 232.0), (33.0, 250.0), (24.0, 268.0), (20.5, 283.0), (20.0, 285.0),
+            (-20.0, 285.0), (-20.5, 283.0), (-24.0, 266.0), (-31.0, 246.0), (-38.5, 232.0), (-38.5, 222.1), (-22.65, 222.1), (-22.65, 195.9), (-38.5, 195.9), (-38.5, 87.0), (-24.0, 81.0), (-19.0, 76.0), (-17.5, 44.0), (-16.5, 20.0), (-12.5, 5.0), (-9.5, 0.0),
+        ]),
+        // Sloping undersides of the wide parts of the deck.
+        Hull(name: "sponson_island", color: "hull", points: [(17.5, 8.2, 152.0), (17.5, 8.2, 186.0), (17.5, 15.5, 143.0), (32.0, 15.5, 143.2), (32.0, 15.5, 194.8), (17.5, 15.5, 195.0), (31.5, 13.8, 147.0), (31.5, 13.8, 191.0)]), Hull(name: "sponson_port", color: "hull", points: [(-17.5, 6.8, 108.0), (-17.5, 6.8, 182.0), (-17.5, 15.5, 84.0), (-17.5, 15.5, 195.0), (-36.5, 15.5, 90.0), (-36.5, 15.5, 194.8), (-36.0, 13.0, 98.0), (-36.0, 13.0, 189.0)]),
+        Hull(name: "sponson_mid", color: "hull", points: [(17.5, 10.5, 111.5), (17.5, 10.5, 114.5), (17.5, 15.5, 110.8), (17.5, 15.5, 115.2), (32.0, 15.5, 110.8), (32.0, 15.5, 115.2)]), Hull(name: "sponson_quarter", color: "hull", points: [(17.4, 8.6, 230.0), (17.4, 8.6, 250.0), (17.4, 15.5, 222.8), (17.4, 15.5, 272.0), (32.0, 15.5, 222.8), (31.0, 15.5, 249.0), (22.5, 15.5, 266.0), (31.0, 13.8, 228.0), (30.0, 13.8, 247.0)]),
+        Hull(name: "sponson_port_quarter", color: "hull", points: [(-17.4, 8.6, 228.0), (-17.4, 8.6, 244.0), (-17.4, 15.5, 222.8), (-17.4, 15.5, 272.0), (-36.5, 15.5, 222.8), (-36.5, 15.5, 231.0), (-29.5, 15.5, 245.0), (-22.5, 15.5, 264.0), (-35.5, 13.4, 225.0), (-35.0, 13.4, 230.0)]),
+        Hull(name: "sponson_bow", color: "hull", sym: false, mirror: true, points: [(15.2, 15.5, 48.0), (17.0, 15.5, 70.0), (15.0, 9.5, 54.0), (16.0, 9.5, 66.0), (23.5, 14.4, 50.0), (23.5, 14.4, 66.0), (23.5, 13.6, 51.0), (23.5, 13.6, 65.0), (15.0, 14.4, 48.0), (16.5, 14.4, 68.0)]),
+
+        // Hangar, which can be seen through the openings behind the elevators.
+        Group(name: "hangar", parts: [
+            Block(name: "floor", color: "floor", at: (0.0, 8.45, 158.0), size: (35.4, 0.3, 148.0)), Block(name: "ceiling", color: "inside", at: (0.0, 15.35, 158.0), size: (35.4, 0.2, 148.0)), Block(name: "end_fore", color: "inside", at: (0.0, 11.9, 84.2), size: (35.5, 6.8, 0.4)), Block(name: "end_aft", color: "inside", at: (0.0, 11.9, 231.8), size: (35.0, 6.8, 0.3)),
+            Block(name: "wall_a", color: "inside", at: (17.55, 11.9, 85.1), size: (0.4, 6.8, 2.0)), Block(name: "wall_b", color: "inside", at: (17.6, 11.9, 113.0), size: (0.2, 6.8, 7.6)), Block(name: "wall_c", color: "inside", at: (17.6, 11.9, 169.0), size: (0.2, 6.8, 55.6)), Block(name: "wall_d", color: "inside", at: (17.6, 11.9, 226.4), size: (0.2, 6.8, 11.0)),
+            Block(name: "wall_e", color: "inside", at: (-17.6, 11.9, 140.6), size: (0.2, 6.8, 113.0)), Block(name: "wall_f", color: "inside", at: (-17.6, 11.9, 226.4), size: (0.2, 6.8, 11.0)),
+            Group(name: "beam", repeat: (16, (0.0, 0.0, 9.0)), parts: [Block(name: "web", color: "inside", at: (0.0, 15.0, 90.0), size: (35.0, 0.6, 0.4))]), Group(name: "lamp", repeat: (8, (0.0, 0.0, 18.0)), parts: [Block(name: "tube", color: "lamp", mirror: true, at: (8.0, 15.18, 94.5), size: (0.5, 0.14, 3.4))]), Group(name: "post", repeat: (14, (0.0, 0.0, 9.0)), parts: [Block(name: "frame", color: "trim", at: (-17.35, 11.9, 90.0), size: (0.36, 6.7, 0.5))]),
+            Group(name: "engine", repeat: (3, (3.2, 0.0, 0.0)), offset: (-2.0, 9.7, 88.0), parts: [Tube(name: "core", color: "steel", sides: 12, smooth: 45.0, from: (0.0, 0.0, -2.0), to: (0.0, 0.0, 2.2), r: (0.55, 0.62)), Block(name: "cradle", color: "yellow", at: (0.0, -0.75, 0.0), size: (1.0, 0.7, 3.4))]), Group(name: "drop_tank", repeat: (4, (0.0, 1.0, 0.0)), offset: (-14.6, 9.4, 130.0), parts: [Tube(name: "body", color: "white", sides: 10, smooth: 45.0, from: (0.0, 0.0, -2.8), to: (0.0, 0.0, 2.8), r: (0.42, 0.42))]), Block(name: "tank_rack", color: "trim", at: (-14.6, 10.8, 130.0), size: (0.2, 4.4, 3.4)),
+            Group(name: "tractor", use: "tractor", offset: (12.0, 8.6, 101.0), rot: (0.0, 70.0, 0.0)), Group(name: "tractor_aft", use: "tractor", offset: (11.0, 8.6, 214.0), rot: (0.0, 110.0, 0.0)), Group(name: "rack", repeat: (5, (0.0, 0.0, 26.0)), parts: [Block(name: "box", color: "canvas", at: (-16.4, 9.6, 96.0), size: (1.8, 2.0, 6.0)), Block(name: "box_high", color: "trim", at: (-16.7, 11.3, 98.0), size: (1.2, 1.4, 4.0))]),
+        ]),
+        Group(name: "mouth_1", use: "hangar_mouth", offset: (18.0, 0.0, 84.0)), Group(name: "mouth_2", use: "hangar_mouth", offset: (18.0, 0.0, 116.0)), Group(name: "mouth_3", use: "hangar_mouth", offset: (18.0, 0.0, 196.0)), Group(name: "mouth_4", use: "hangar_mouth", offset: (-18.0, 0.0, 222.0), rot: (0.0, 180.0, 0.0)),
+        // Elevators, which stand at the flight deck and go down by 9.9 m to the hangar.
+        Group(name: "elevator_1", separate: true, use: "platform", offset: (18.3, 18.5, 84.0)), Group(name: "elevator_2", separate: true, use: "platform", offset: (18.3, 18.5, 116.0)), Group(name: "elevator_3", separate: true, use: "platform", offset: (18.3, 18.5, 196.0)), Group(name: "elevator_4", separate: true, use: "platform", offset: (-22.7, 18.5, 222.0), rot: (0.0, 180.0, 0.0)),
+        // Brackets over which the port elevator runs beside the gallery.
+        Group(name: "elevator_bracket", repeat: (2, (0.0, 0.0, 25.0)), parts: [Block(name: "arm", color: "hull", at: (-20.4, 17.4, 196.5), size: (4.6, 1.2, 0.8))]),
+
+        // Catapults with their shuttles and blast deflectors, numbered from starboard to port.
+        Group(name: "shuttle_1", separate: true, use: "shuttle", offset: (9.0, 18.5, 86.0)), Group(name: "shuttle_2", separate: true, use: "shuttle", offset: (-9.0, 18.5, 86.0)), Group(name: "shuttle_3", separate: true, use: "shuttle", offset: (-13.5, 18.5, 170.0), rot: (0.0, 7.83, 0.0)), Group(name: "shuttle_4", separate: true, use: "shuttle", offset: (-26.9, 18.5, 171.0), rot: (0.0, 5.285, 0.0)),
+        Group(name: "blast_1", use: "deflector", offset: (9.0, 18.5, 103.0)), Group(name: "blast_2", use: "deflector", offset: (-9.0, 18.5, 103.0)), Group(name: "blast_3", use: "deflector", offset: (-11.18, 18.5, 186.84), rot: (0.0, 7.83, 0.0)), Group(name: "blast_4", use: "deflector", offset: (-25.33, 18.5, 187.93), rot: (0.0, 5.285, 0.0)),
+        Extrude(name: "catapult_horn", color: "trim", mirror: true, axis: X, from: 8.7, to: 9.3, outline: [(0.3, 17.2), (0.3, 18.44), (-1.6, 18.3), (-1.6, 18.0)]),
+        // Arrestor wires, numbered from the stern.
+        Group(name: "wire_1", separate: true, use: "arrestor_wire", offset: (-5.13, 18.5, 228.6), rot: (0.0, 8.5, 0.0)), Group(name: "wire_2", separate: true, use: "arrestor_wire", offset: (-6.9, 18.5, 216.7), rot: (0.0, 8.5, 0.0)), Group(name: "wire_3", separate: true, use: "arrestor_wire", offset: (-8.68, 18.5, 204.9), rot: (0.0, 8.5, 0.0)), Group(name: "wire_4", separate: true, use: "arrestor_wire", offset: (-10.45, 18.5, 193.0), rot: (0.0, 8.5, 0.0)),
+
+        // Landing aid with its column of lenses between two rows of green lamps, beside the port edge.
+        Block(name: "landing_aid_arm", color: "trim", at: (-38.4, 16.95, 229.0), size: (5.0, 0.4, 2.2)),
+        Group(name: "landing_aid", offset: (-42.2, 17.2, 229.0), rot: (0.0, 188.5, 0.0), parts: [
+            Block(name: "stage", color: "trim", at: (0.0, -0.1, 0.0), size: (5.2, 0.2, 3.0)), Block(name: "mirror_box", color: "dark", at: (0.0, 2.3, 0.0), size: (0.9, 3.2, 0.7)), Group(name: "lens", repeat: (5, (0.0, 0.54, 0.0)), parts: [Block(name: "cell", color: "amber", at: (0.0, 1.2, -0.37), size: (0.6, 0.34, 0.08))]),
+            Block(name: "bar", color: "dark", at: (0.0, 2.28, 0.05), size: (6.4, 0.34, 0.3)), Group(name: "datum", mirror: true, repeat: (4, (0.58, 0.0, 0.0)), parts: [Tube(name: "lamp", color: "green", ends: "green", sides: 6, from: (1.2, 2.28, -0.08), to: (1.2, 2.28, -0.2), r: (0.17, 0.17))]),
+            Group(name: "waveoff", repeat: (4, (0.0, 0.56, 0.0)), parts: [Tube(name: "lamp", color: "warn", ends: "warn", mirror: true, sides: 6, from: (0.72, 1.3, -0.1), to: (0.72, 1.3, -0.3), r: (0.17, 0.17))]), Tube(name: "leg", color: "trim", mirror: true, sides: 5, from: (2.0, -0.1, 1.0), to: (1.2, 2.2, 0.1), r: (0.08, 0.08)),
+        ]),
+        // Platform of the landing officers with its wind screen.
+        Group(name: "landing_officer", parts: [Block(name: "stage", color: "trim", at: (-29.9, 17.9, 256.0), size: (4.6, 0.2, 5.0)), Block(name: "screen", color: "dark", at: (-30.4, 18.9, 253.6), size: (3.0, 1.8, 0.12)), Block(name: "console", color: "trim", at: (-31.2, 18.5, 255.0), size: (0.7, 1.1, 0.9)), Rail(name: "net", color: "steel", path: [(-32.2, 17.9, 253.5), (-32.2, 17.9, 258.5)], up: (-1.4, 0.2, 0.0), rails: [0.5, 1.0], spacing: 1.3, r: (0.035, 0.03))]),
+
+        // Island: tiers of the house, bridge, flight control and funnel.
+        Extrude(name: "island1", color: "house", ends: "deck", axis: Y, from: 18.45, to: 22.2, outline: [(22.6, 152.2), (29.4, 152.2), (30.4, 153.6), (30.4, 182.4), (22.4, 182.4), (21.7, 181.0), (21.7, 153.6)]),
+        Extrude(name: "island2", color: "house", ends: "deck", axis: Y, from: 22.1, to: 25.2, outline: [(22.4, 150.8), (29.8, 150.8), (31.0, 152.6), (31.0, 184.0), (21.2, 184.0), (21.2, 152.6)]), Extrude(name: "island3", color: "house", ends: "deck", axis: Y, from: 25.1, to: 28.3, outline: [(22.6, 151.4), (29.6, 151.4), (30.8, 153.2), (30.8, 183.0), (21.4, 183.0), (21.4, 153.2)]),
+        Extrude(name: "flag_glass", color: "glass", axis: Y, from: 26.5, to: 27.5, outline: [(22.55, 151.3), (29.65, 151.3), (30.9, 153.15), (30.9, 162.0), (21.3, 162.0), (21.3, 153.15)]), Group(name: "flag_bar", repeat: (6, (1.4, 0.0, 0.0)), parts: [Block(name: "bar", color: "house", at: (22.6, 27.0, 151.28), size: (0.2, 1.1, 0.12))]), Group(name: "flag_bar_side", repeat: (4, (0.0, 0.0, 2.2)), parts: [Block(name: "bar", color: "house", at: (21.28, 27.0, 155.2), size: (0.1, 1.1, 0.24)), Block(name: "bar_out", color: "house", at: (30.92, 27.0, 155.2), size: (0.1, 1.1, 0.24))]),
+        Extrude(name: "bridge_low", color: "house", ends: "deck", axis: Y, from: 28.2, to: 29.5, outline: [(22.0, 149.8), (29.6, 149.8), (31.8, 152.2), (31.8, 166.0), (20.6, 166.0), (20.6, 151.4)]), Extrude(name: "bridge_glass", color: "glass", axis: Y, from: 29.5, to: 30.8, outline: [(22.05, 149.88), (29.56, 149.88), (31.72, 152.24), (31.72, 165.9), (20.68, 165.9), (20.68, 151.44)]),
+        Extrude(name: "bridge_top", color: "house", ends: "deck", axis: Y, from: 30.8, to: 31.3, outline: [(21.7, 149.0), (29.9, 149.0), (32.3, 151.7), (32.3, 166.4), (20.1, 166.4), (20.1, 150.9)]), Block(name: "bridge_aft", color: "house", at: (26.2, 30.15, 163.2), size: (11.16, 1.34, 5.6)),
+        Group(name: "bridge_bar", repeat: (7, (1.25, 0.0, 0.0)), parts: [Block(name: "bar", color: "house", at: (22.05, 30.15, 149.86), size: (0.16, 1.4, 0.14))]), Group(name: "bridge_bar_side", repeat: (6, (0.0, 0.0, 1.6)), parts: [Block(name: "bar", color: "house", at: (20.66, 30.15, 151.6), size: (0.14, 1.4, 0.18)), Block(name: "bar_out", color: "house", at: (31.74, 30.15, 152.4), size: (0.14, 1.4, 0.18))]), Block(name: "bridge_corner", color: "house", at: (30.64, 30.15, 151.04), size: (0.2, 1.4, 0.2)),
+        // Glazed station for the control of the flight deck, which looks over the landing area.
+        Group(name: "flight_control", parts: [
+            Extrude(name: "base", color: "house", ends: "deck", axis: Y, from: 28.2, to: 29.2, outline: [(21.6, 168.0), (19.4, 169.0), (19.0, 170.4), (19.0, 175.6), (19.4, 177.0), (21.6, 178.0)]), Extrude(name: "glass", color: "glass", axis: Y, from: 29.2, to: 30.9, taper: 1.05, outline: [(21.6, 168.1), (19.5, 169.05), (19.1, 170.42), (19.1, 175.58), (19.5, 176.95), (21.6, 177.9)]), Extrude(name: "top", color: "house", ends: "deck", axis: Y, from: 30.9, to: 31.3, outline: [(21.8, 167.4), (18.9, 168.7), (18.4, 170.3), (18.4, 175.7), (18.9, 177.3), (21.8, 178.6)]),
+            Block(name: "back", color: "house", at: (23.3, 29.7, 173.0), size: (3.6, 3.2, 10.0)), Group(name: "bar", repeat: (5, (0.0, 0.0, 1.29)), parts: [Block(name: "post", color: "house", at: (19.05, 30.05, 170.42), size: (0.16, 1.8, 0.14))]), Tube(name: "strut", color: "house", sides: 5, from: (21.4, 26.0, 170.6), to: (19.6, 28.3, 170.6), r: (0.12, 0.12)), Tube(name: "strut_aft", color: "house", sides: 5, from: (21.4, 26.0, 175.4), to: (19.6, 28.3, 175.4), r: (0.12, 0.12)),
+        ]),
+        Extrude(name: "funnel_base", color: "house", ends: "deck", axis: Y, from: 28.2, to: 31.0, outline: [(25.4, 168.6), (30.2, 168.6), (30.8, 169.6), (30.8, 182.4), (25.4, 182.4), (24.8, 181.4), (24.8, 169.6)]), Group(name: "funnel", use: "funnel", offset: (28.0, 30.8, 175.6), rot: (0.0, 0.0, -9.0), scale: 1.05),
+
+        // Mast in front of the funnel.
+        Group(name: "mast", offset: (26.2, 31.2, 160.4), rot: (-90.0, 0.0, 0.0), parts: [
+            Loft(name: "shell", color: "house", sections: [
+                (z: 0.0, pts: [(-1.8, -3.2), (1.8, -3.2), (2.6, -2.4), (2.6, 2.4), (1.8, 3.2), (-1.8, 3.2), (-2.6, 2.4), (-2.6, -2.4)]), (z: 9.0, y: -0.2, pts: [(-1.1, -2.0), (1.1, -2.0), (1.6, -1.5), (1.6, 1.5), (1.1, 2.0), (-1.1, 2.0), (-1.6, 1.5), (-1.6, -1.5)]), (z: 16.0, y: -0.3, pts: [(-0.7, -1.3), (0.7, -1.3), (1.0, -0.95), (1.0, 0.95), (0.7, 1.3), (-0.7, 1.3), (-1.0, 0.95), (-1.0, -0.95)]),
+            ]),
+            Extrude(name: "stage_low", color: "trim", axis: Z, from: 8.8, to: 9.0, outline: [(-2.0, -3.0), (2.0, -3.0), (3.2, -1.6), (3.2, 2.2), (1.8, 5.0), (-1.8, 5.0), (-3.2, 2.2), (-3.2, -1.6)]), Extrude(name: "stage_top", color: "trim", axis: Z, from: 15.8, to: 16.0, outline: [(-1.2, -2.4), (1.2, -2.4), (2.2, -1.4), (2.2, 1.2), (1.2, 2.2), (-1.2, 2.2), (-2.2, 1.2), (-2.2, -1.4)]),
+        ]),
+        Group(name: "mast_fit", offset: (26.2, 0.0, 160.4), parts: [
+            Rail(name: "rail_low", color: "trim", path: [(-1.7, 40.2, -4.9), (1.7, 40.2, -4.9), (3.1, 40.2, -2.1), (3.1, 40.2, 1.5), (1.9, 40.2, 2.9), (-1.9, 40.2, 2.9), (-3.1, 40.2, 1.5), (-3.1, 40.2, -2.1), (-1.7, 40.2, -4.9)], spacing: 1.8), Rail(name: "rail_top", color: "trim", path: [(-1.1, 47.2, -2.1), (1.1, 47.2, -2.1), (2.1, 47.2, -1.1), (2.1, 47.2, 1.3), (1.1, 47.2, 2.3), (-1.1, 47.2, 2.3), (-2.1, 47.2, 1.3), (-2.1, 47.2, -1.1), (-1.1, 47.2, -2.1)], up: (0.0, 0.8, 0.0), spacing: 1.6),
+            Truss(name: "topmast", color: "mast", from: (0.0, 41.0, 3.6), to: (0.0, 57.0, 3.6), w: ((0.8, 0.8), (0.35, 0.35)), bays: 8, r: (0.08, 0.045)), Block(name: "topmast_foot", color: "trim", at: (0.0, 40.6, 2.8), size: (2.0, 1.0, 2.8)), Group(name: "tacan", offset: (0.0, 57.0, 3.6), rot: (-90.0, 0.0, 0.0), scale: 1.3, parts: [Loft(name: "drum", color: "radome", sides: 14, smooth: 40.0, sections: [(z: -0.1, r: 0.4), (z: 0.15, r: 0.85), (z: 1.0, r: 0.85), (z: 1.25, r: 0.55), (z: 1.3, r: 0.12)])]), Tube(name: "truck", color: "mast", sides: 4, from: (0.0, 58.6, 3.6), to: (0.0, 62.0, 3.6), r: (0.07, 0.03)),
+            Group(name: "yard", mirror: true, parts: [
+                Tube(name: "low", color: "mast", sides: 6, from: (0.0, 49.5, 4.0), to: (6.6, 50.0, 4.0), r: (0.15, 0.08)), Tube(name: "high", color: "mast", sides: 6, from: (0.0, 53.6, 3.9), to: (4.4, 53.9, 3.9), r: (0.11, 0.06)), Tube(name: "stay", color: "mast", sides: 3, from: (0.4, 52.6, 4.0), to: (4.8, 49.85, 4.0), r: (0.045, 0.045)), Group(name: "dipole", repeat: (4, (1.3, 0.1, 0.0)), parts: [Tube(name: "stick", color: "white", sides: 6, from: (2.4, 49.65, 4.0), to: (2.4, 51.0, 4.0), r: (0.08, 0.055))]), Tube(name: "tip", color: "white", sides: 6, from: (4.2, 53.2, 3.9), to: (4.2, 54.8, 3.9), r: (0.07, 0.055)),
+                Tube(name: "halyard_a", color: "dark", sides: 3, from: (5.8, 49.94, 4.0), to: (4.8, 31.3, 4.6), r: (0.025, 0.025)), Tube(name: "halyard_b", color: "dark", sides: 3, from: (4.2, 49.82, 4.0), to: (4.8, 31.3, 4.0), r: (0.025, 0.025)), Extrude(name: "esm", color: "radome", axis: Y, from: 40.2, to: 41.9, outline: [(2.0, -0.9), (3.1, -0.6), (3.6, 0.2), (3.1, 1.0), (2.0, 1.3)]), Tube(name: "esm_high_arm", color: "mast", sides: 6, from: (0.8, 45.2, 0.3), to: (2.3, 45.2, 0.3), r: (0.13, 0.13)), Tube(name: "esm_high", color: "radome", sides: 10, smooth: 40.0, from: (2.4, 44.6, 0.3), to: (2.4, 46.0, 0.3), r: (0.42, 0.42)),
+            ]),
+        ]),
+        Group(name: "surface_radar", use: "surface_search", offset: (26.2, 40.22, 157.0), scale: 1.35), Group(name: "air_radar", use: "air_search", offset: (26.2, 47.3, 160.4), scale: 1.35),
+        Group(name: "nav_radar", offset: (24.0, 31.2, 152.0), parts: [Truss(name: "stand", color: "mast", from: (0.0, -0.05, 0.0), to: (0.0, 2.4, 0.0), w: ((0.5, 0.5), (0.3, 0.3)), bays: 2, r: (0.05, 0.03)), Group(name: "nav", use: "surface_search", offset: (0.0, 2.36, 0.0), scale: 0.75)]),
+        // Tower of the second search radar behind the island.
+        Truss(name: "radar_tower", color: "mast", from: (27.6, 18.4, 189.0), to: (27.6, 34.0, 189.0), w: ((2.0, 2.0), (1.2, 1.2)), bays: 6, r: (0.16, 0.08), cross: true), Block(name: "radar_tower_stage", color: "trim", at: (27.6, 34.1, 189.0), size: (4.0, 0.3, 4.0)), Rail(name: "radar_tower_rail", color: "trim", path: [(25.7, 34.2, 187.1), (29.5, 34.2, 187.1), (29.5, 34.2, 190.9), (25.7, 34.2, 190.9), (25.7, 34.2, 187.1)], up: (0.0, 0.9, 0.0), spacing: 1.9), Group(name: "height_radar", use: "height_finder", offset: (27.6, 34.3, 189.0)),
+
+        // Fittings of the island.
+        Group(name: "island_fit", parts: [
+            Group(name: "door_a", use: "door", offset: (21.7, 18.6, 158.0), rot: (0.0, 180.0, 0.0), scale: 1.1), Group(name: "door_b", use: "door", offset: (21.7, 18.6, 170.0), rot: (0.0, 180.0, 0.0), scale: 1.1), Group(name: "door_c", use: "door", offset: (21.7, 18.6, 178.6), rot: (0.0, 180.0, 0.0), scale: 1.1), Group(name: "door_d", use: "door", offset: (30.4, 18.6, 164.0), scale: 1.1),
+            Group(name: "port_a", use: "porthole", offset: (21.2, 24.0, 156.0), repeat: (9, (0.0, 0.0, 3.0))), Group(name: "port_b", use: "porthole", offset: (31.0, 24.0, 156.0), repeat: (9, (0.0, 0.0, 3.0))), Group(name: "louver_a", use: "louver", offset: (30.8, 27.0, 166.0), repeat: (4, (0.0, 0.0, 2.6)), scale: 1.4), Group(name: "louver_b", use: "louver", offset: (30.8, 30.0, 171.6), repeat: (4, (0.0, 0.0, 2.6)), scale: 1.4), Group(name: "louver_c", use: "louver", offset: (21.2, 27.0, 166.0), rot: (0.0, 180.0, 0.0), repeat: (2, (0.0, 0.0, 13.0)), scale: 1.4),
+            Group(name: "ladder", use: "ladder", offset: (26.0, 18.6, 182.4), rot: (0.0, -90.0, 0.0), scale: 1.3), Group(name: "reel_a", offset: (21.7, 20.2, 161.0), parts: [Tube(name: "hose", color: "hose", sides: 10, from: (0.05, 0.0, 0.0), to: (-0.25, 0.0, 0.0), r: (0.42, 0.42))]), Group(name: "reel_b", offset: (21.7, 20.2, 175.0), parts: [Tube(name: "hose", color: "hose", sides: 10, from: (0.05, 0.0, 0.0), to: (-0.25, 0.0, 0.0), r: (0.42, 0.42))]),
+            Group(name: "satcom_a", use: "dome", offset: (30.6, 31.3, 164.4), scale: 1.3), Group(name: "satcom_b", use: "dome", offset: (21.8, 31.3, 164.4), scale: 1.3), Group(name: "satcom_c", use: "dome", offset: (22.4, 31.3, 176.0), scale: 1.1), Group(name: "whip_a", use: "whip", offset: (30.9, 31.2, 153.6), rot: (0.0, 0.0, -10.0), scale: 0.9), Group(name: "whip_b", use: "whip", offset: (21.4, 31.2, 158.0), rot: (0.0, 0.0, 8.0), scale: 0.8),
+            Rail(name: "rail_bridge", color: "trim", path: [(20.3, 31.25, 166.2), (20.3, 31.25, 151.0), (21.8, 31.25, 149.2), (29.8, 31.25, 149.2), (32.1, 31.25, 151.8), (32.1, 31.25, 166.2)], up: (0.0, 1.0, 0.0), spacing: 2.4), Rail(name: "rail_two", color: "trim", path: [(21.35, 25.15, 183.8), (30.9, 25.15, 183.8)], up: (0.0, 1.0, 0.0), spacing: 2.4), Rail(name: "rail_three", color: "trim", path: [(24.2, 28.25, 182.8), (30.6, 28.25, 182.8)], up: (0.0, 1.0, 0.0), spacing: 2.2),
+            // Gallery along the inner side, signal lamps, searchlights and flag lockers.
+            Extrude(name: "gallery", color: "trim", axis: Y, from: 25.0, to: 25.2, outline: [(21.3, 152.6), (20.0, 153.4), (20.0, 183.0), (21.3, 184.0)]), Rail(name: "gallery_rail", color: "trim", path: [(21.2, 25.2, 152.8), (20.05, 25.2, 153.5), (20.05, 25.2, 183.0), (21.2, 25.2, 183.9)], up: (0.0, 1.0, 0.0), spacing: 2.2), Group(name: "gallery_knee", repeat: (6, (0.0, 0.0, 5.6)), parts: [Tube(name: "rod", color: "trim", sides: 4, from: (20.2, 25.0, 154.2), to: (21.3, 23.8, 154.2), r: (0.08, 0.08))]),
+            Group(name: "lamp_a", use: "searchlight", offset: (21.0, 31.3, 160.6), rot: (0.0, 90.0, 0.0), scale: 1.2), Group(name: "lamp_b", use: "searchlight", offset: (31.4, 31.3, 160.6), rot: (0.0, -90.0, 0.0), scale: 1.2), Group(name: "lamp_c", use: "searchlight", offset: (20.4, 25.2, 164.6), rot: (0.0, 90.0, 0.0)), Group(name: "lamp_d", use: "searchlight", offset: (20.4, 25.2, 180.0), rot: (0.0, 90.0, 0.0)),
+            Block(name: "flag_locker", color: "trim", at: (28.4, 31.8, 165.0), size: (2.6, 1.1, 1.0)), Block(name: "flag_locker_l", color: "trim", at: (24.0, 31.8, 165.0), size: (2.6, 1.1, 1.0)), Group(name: "vent", use: "vent", offset: (25.8, 28.25, 167.6), repeat: (3, (2.0, 0.0, 0.0)), scale: 1.3), Group(name: "raft", use: "raft", offset: (30.6, 25.2, 154.0), repeat: (4, (0.0, 0.0, 1.7)), scale: 0.6),
+            Rail(name: "mast_rungs", color: "steel", path: [(26.0, 31.3, 163.66), (26.0, 40.2, 162.7)], up: (0.5, 0.0, 0.0), rails: [0.0, 1.0], spacing: 0.6, r: (0.03, 0.04)), Group(name: "mast_dome", offset: (26.2, 40.2, 163.0), scale: 0.7, parts: [Group(name: "a", use: "dome", offset: (3.0, 0.0, -1.0)), Group(name: "b", use: "dome", offset: (-3.0, 0.0, -1.0))]), Rail(name: "pipe", color: "trim", path: [(31.05, 24.6, 154.0), (31.05, 24.6, 182.0)], up: (0.0, -0.3, 0.0), rails: [0.0, 1.0], spacing: 0.0, r: (0.06, 0.07), sides: 4),
+            Group(name: "flood_lamp", repeat: (5, (0.0, 0.0, 6.0)), parts: [Block(name: "lamp", color: "lamp", at: (21.05, 25.4, 155.0), size: (0.4, 0.3, 0.7))]), Group(name: "loudspeaker", repeat: (3, (0.0, 0.0, 9.0)), parts: [Block(name: "horn", color: "trim", at: (21.5, 21.6, 156.0), size: (0.5, 0.4, 0.7))]),
+        ]),
+        // Vehicles of the deck crew in the lee of the island.
+        Group(name: "deck_vehicles", separate: true, parts: [
+            Group(name: "tractor_a", use: "tractor", offset: (24.4, 18.5, 146.4), rot: (0.0, 90.0, 0.0)), Group(name: "tractor_b", use: "tractor", offset: (28.6, 18.5, 146.4), rot: (0.0, 90.0, 0.0)), Group(name: "tractor_c", use: "tractor", offset: (32.4, 18.5, 158.0)),
+            Group(name: "crash_crane", offset: (31.8, 18.5, 174.0), parts: [
+                Block(name: "frame", color: "yellow", at: (0.0, 1.1, 0.0), size: (2.2, 0.8, 8.0)), Block(name: "engine", color: "yellow", at: (0.0, 2.0, 2.8), size: (2.0, 1.3, 2.2), top: (0.9, 0.9)), Block(name: "cab", color: "yellow", at: (0.0, 2.2, -2.6), size: (1.9, 1.6, 1.5), top: (0.9, 0.8)), Block(name: "cab_glass", color: "glass", at: (0.0, 2.4, -3.32), size: (1.6, 0.8, 0.16)), Group(name: "axle", repeat: (2, (0.0, 0.0, 5.4)), offset: (0.0, 0.0, -2.7), parts: [Tube(name: "wheel", color: "black", mirror: true, sides: 12, from: (0.7, 0.8, 0.0), to: (1.3, 0.8, 0.0), r: (0.8, 0.8))]),
+                Tube(name: "boom", color: "yellow", mirror: true, sides: 5, from: (0.7, 1.6, 1.4), to: (0.2, 6.6, -6.0), r: (0.16, 0.12)), Tube(name: "fall", color: "dark", sides: 3, from: (0.0, 6.6, -6.0), to: (0.0, 3.6, -6.0), r: (0.05, 0.05)), Block(name: "hook", color: "black", at: (0.0, 3.4, -6.0), size: (0.3, 0.6, 0.3)),
+            ]),
+        ]),
+
+        // Close-in guns and missile launchers on platforms below the deck edge.
+        Group(name: "gun_stage_fore", mirror: true, parts: [Block(name: "floor", color: "deck", at: (19.9, 14.5, 58.0), size: (7.0, 0.24, 16.0)), Rail(name: "rail", color: "trim", path: [(17.6, 14.6, 50.2), (23.2, 14.6, 50.2), (23.2, 14.6, 65.8), (18.6, 14.6, 65.8)], spacing: 2.4)]),
+        Group(name: "ciws_fore", mirror: true, use: "ciws", offset: (21.3, 14.6, 53.6), scale: 1.05), Group(name: "sam_fore", use: "box_launcher", offset: (21.6, 14.7, 61.4)), Group(name: "decoy_fore", mirror: true, use: "chaff", offset: (22.0, 14.6, 57.0)),
+        Group(name: "gun_stage_aft", mirror: true, parts: [Hull(name: "sponson", color: "hull", points: [(16.6, 9.5, 262.0), (16.6, 9.5, 276.0), (16.6, 14.4, 259.0), (16.6, 14.4, 279.0), (26.0, 14.4, 261.0), (26.0, 14.4, 277.0), (26.0, 13.8, 262.0), (26.0, 13.8, 276.0)]), Block(name: "floor", color: "deck", at: (22.4, 14.5, 269.0), size: (7.4, 0.24, 16.0)), Rail(name: "rail", color: "trim", path: [(22.0, 14.6, 261.1), (26.0, 14.6, 261.1), (26.0, 14.6, 276.9), (19.4, 14.6, 276.9)], spacing: 2.4)]),
+        Group(name: "ciws_aft", mirror: true, use: "ciws", offset: (24.2, 14.6, 273.6), rot: (0.0, 180.0, 0.0), scale: 1.05), Group(name: "sam_aft", mirror: true, use: "box_launcher", offset: (24.2, 14.7, 266.0)),
+
+        // Catwalks, nets, rafts and aerials along the deck edge.
+        Group(name: "walk_bow", mirror: true, parts: [
+            Extrude(name: "floor", color: "trim", axis: Y, from: 16.9, to: 17.05, outline: [(11.0, 5.4), (15.2, 20.5), (16.6, 44.4), (18.4, 62.0), (20.0, 62.0), (19.5, 44.0), (18.0, 19.8), (13.9, 4.6)]), Rail(name: "rail", color: "trim", path: [(13.8, 17.0, 4.8), (17.9, 17.0, 19.9), (19.4, 17.0, 44.1), (19.9, 17.0, 62.0)], up: (0.0, 1.1, 0.0), spacing: 2.6), Group(name: "raft", use: "raft", offset: (18.7, 16.95, 24.0), repeat: (6, (0.09, 0.0, 3.2))),
+            Rail(name: "net", color: "steel", path: [(12.55, 18.3, 5.2), (16.55, 18.3, 20.0), (18.05, 18.3, 44.0), (20.95, 18.3, 71.6)], up: (1.3, 0.12, 0.0), rails: [0.5, 1.0], spacing: 2.6, r: (0.045, 0.04)), Group(name: "whip", use: "whip", offset: (18.2, 17.0, 26.0), rot: (0.0, 0.0, -38.0), repeat: (3, (0.6, 0.0, 8.0))),
+            Group(name: "bracket", repeat: (9, (0.25, 0.0, 4.6)), parts: [Block(name: "arm", color: "trim", at: (16.4, 16.7, 22.5), size: (2.8, 0.3, 0.24))]), Group(name: "hose_reel", repeat: (3, (0.6, 0.0, 9.0)), parts: [Tube(name: "drum", color: "hose", sides: 10, from: (16.1, 17.6, 25.4), to: (16.5, 17.6, 25.4), r: (0.38, 0.38))]),
+        ]),
+        Group(name: "walk_port", parts: [
+            Block(name: "floor", color: "trim", at: (-39.2, 16.98, 141.5), size: (1.7, 0.16, 106.0)), Block(name: "wall", color: "hull", at: (-37.4, 17.0, 141.5), size: (2.0, 2.2, 105.0)), Rail(name: "rail", color: "trim", path: [(-39.95, 17.0, 88.6), (-39.95, 17.0, 194.4)], up: (0.0, 1.1, 0.0), spacing: 2.8), Rail(name: "net", color: "steel", path: [(-38.45, 18.3, 88.0), (-38.45, 18.3, 195.4)], up: (-1.3, 0.12, 0.0), rails: [0.5, 1.0], spacing: 2.8, r: (0.045, 0.04)),
+            Group(name: "raft", use: "raft", offset: (-39.4, 17.0, 100.0), repeat: (10, (0.0, 0.0, 6.4))), Group(name: "whip", use: "whip", offset: (-39.9, 17.0, 168.0), rot: (0.0, 0.0, 40.0), repeat: (3, (0.0, 0.0, 9.0))), Block(name: "floor_front", color: "trim", at: (-30.5, 16.98, 84.4), size: (15.0, 0.16, 1.5)),
+            Rail(name: "rail_front", color: "trim", path: [(-37.8, 17.0, 83.8), (-23.4, 17.0, 83.8)], up: (0.0, 1.1, 0.0), spacing: 2.6), Rail(name: "net_front", color: "steel", path: [(-38.4, 18.3, 86.9), (-24.0, 18.3, 80.95)], up: (-0.5, 0.12, -1.2), rails: [0.5, 1.0], spacing: 2.6, r: (0.045, 0.04)), Group(name: "bracket", repeat: (18, (0.0, 0.0, 6.0)), parts: [Hull(name: "knee", color: "trim", points: [(-38.3, 16.9, 90.4), (-40.0, 16.9, 90.4), (-38.3, 15.6, 90.4), (-38.3, 16.9, 90.7), (-40.0, 16.9, 90.7), (-38.3, 15.6, 90.7)])]),
+            Group(name: "hose_reel", repeat: (6, (0.0, 0.0, 17.0)), parts: [Tube(name: "drum", color: "hose", sides: 10, from: (-38.3, 17.7, 96.0), to: (-38.7, 17.7, 96.0), r: (0.38, 0.38))]), Group(name: "locker", repeat: (6, (0.0, 0.0, 17.0)), parts: [Block(name: "box", color: "trim", at: (-38.8, 17.6, 104.0), size: (0.7, 1.1, 1.6))]), Group(name: "light", repeat: (9, (0.0, 0.0, 12.0)), parts: [Block(name: "lamp", color: "amber", at: (-38.75, 18.3, 92.0), size: (0.3, 0.16, 0.3))]),
+        ]),
+        // Frames under the overhanging parts of the deck, and stations for hoses between ships.
+        Group(name: "port_frame", repeat: (14, (0.0, 0.0, 6.6)), parts: [Hull(name: "web", color: "hull", points: [(-18.0, 6.3, 101.8), (-36.0, 12.6, 101.8), (-36.0, 13.2, 101.8), (-18.0, 7.2, 101.8), (-18.0, 6.3, 102.2), (-36.0, 12.6, 102.2), (-36.0, 13.2, 102.2), (-18.0, 7.2, 102.2)])]), Group(name: "island_frame", repeat: (6, (0.0, 0.0, 6.6)), parts: [Hull(name: "web", color: "hull", points: [(18.0, 7.7, 152.6), (31.4, 13.3, 152.6), (31.4, 13.9, 152.6), (18.0, 8.6, 152.6), (18.0, 7.7, 153.0), (31.4, 13.3, 153.0), (31.4, 13.9, 153.0), (18.0, 8.6, 153.0)])]),
+        Group(name: "walk_island", parts: [Block(name: "floor", color: "trim", at: (33.6, 16.98, 169.0), size: (3.2, 0.16, 52.0)), Rail(name: "rail", color: "trim", path: [(35.1, 17.0, 143.2), (35.1, 17.0, 194.8)], up: (0.0, 1.1, 0.0), spacing: 2.6), Group(name: "raft", use: "raft", offset: (34.4, 17.0, 152.0), repeat: (7, (0.0, 0.0, 6.0))), Group(name: "bracket", repeat: (9, (0.0, 0.0, 6.0)), parts: [Block(name: "arm", color: "trim", at: (33.4, 16.7, 145.0), size: (3.2, 0.4, 0.3))])]),
+        Group(name: "supply_station", repeat: (2, (0.0, 0.0, 36.0)), offset: (31.6, 14.6, 150.0), parts: [Tube(name: "post", color: "yellow", sides: 6, from: (0.0, -0.8, 0.0), to: (1.6, 1.6, 0.0), r: (0.16, 0.12)), Tube(name: "post_aft", color: "yellow", sides: 6, from: (0.0, -0.8, 2.6), to: (1.6, 1.6, 2.6), r: (0.16, 0.12)), Tube(name: "bar", color: "yellow", sides: 6, from: (1.6, 1.6, -0.3), to: (1.6, 1.6, 2.9), r: (0.12, 0.12)), Block(name: "door", color: "dark", at: (0.12, 0.1, 1.3), size: (0.3, 1.8, 3.4))]),
+        Group(name: "walk_quarter", parts: [
+            Extrude(name: "floor", color: "trim", axis: Y, from: 16.9, to: 17.05, outline: [(31.0, 222.6), (31.0, 248.0), (35.4, 249.8), (35.4, 222.6)]), Rail(name: "rail", color: "trim", path: [(35.3, 17.0, 222.8), (35.3, 17.0, 249.6)], up: (0.0, 1.1, 0.0), spacing: 2.6), Rail(name: "net", color: "steel", path: [(33.95, 18.3, 222.6), (33.95, 18.3, 232.0), (32.95, 18.3, 250.0), (23.95, 18.3, 268.0), (20.45, 18.3, 282.8)], up: (1.3, 0.12, 0.0), rails: [0.5, 1.0], spacing: 2.8, r: (0.045, 0.04)), Group(name: "raft", use: "raft", offset: (34.6, 17.0, 226.0), repeat: (6, (0.0, 0.0, 3.4))),
+            Rail(name: "net_port", color: "steel", path: [(-20.45, 18.3, 282.8), (-23.95, 18.3, 266.0), (-30.95, 18.3, 246.0), (-34.6, 18.3, 239.2)], up: (-1.3, 0.12, 0.0), rails: [0.5, 1.0], spacing: 2.8, r: (0.045, 0.04)), Rail(name: "net_island", color: "steel", path: [(33.95, 18.3, 142.6), (33.95, 18.3, 195.4)], up: (1.3, 0.12, 0.0), rails: [0.5, 1.0], spacing: 2.8, r: (0.045, 0.04)), Group(name: "whip", use: "whip", offset: (34.6, 17.8, 148.0), rot: (0.0, 0.0, -36.0), repeat: (4, (0.0, 0.0, 12.0))),
+        ]),
+
+        // Side of the hull: boats in recesses, stowed ladders, openings, strakes and anchors.
+        Group(name: "side", mirror: true, parts: [
+            Rail(name: "cable", color: "trim", path: [(17.9, 9.6, 116.0), (17.98, 9.6, 117.0)], up: (0.0, 5.0, 0.0), rails: [0.0], spacing: 1.0, r: (0.08, 0.08)), Rail(name: "low_strake", color: "trim", path: [(17.92, 1.7, 104.0), (17.92, 1.7, 195.0), (17.6, 1.7, 226.0), (16.6, 1.7, 256.0)], up: (0.0, 0.2, 0.0), rails: [0.0], spacing: 0.0, r: (0.1, 0.13), sides: 4),
+            Group(name: "launch", offset: (19.6, 6.2, 233.0), repeat: (2, (0.0, 0.0, 9.0)), parts: [Group(name: "boat", use: "boat"), Block(name: "cradle", color: "steel", at: (-0.8, 0.1, -1.6), size: (2.6, 0.3, 0.3)), Block(name: "cradle_aft", color: "steel", at: (-0.8, 0.1, 1.6), size: (2.6, 0.3, 0.3)), Tube(name: "fall", color: "dark", sides: 3, from: (0.0, 1.1, -2.2), to: (0.0, 5.4, -2.2), r: (0.05, 0.05)), Tube(name: "fall_aft", color: "dark", sides: 3, from: (0.0, 1.1, 2.4), to: (0.0, 5.4, 2.4), r: (0.05, 0.05))]),
+            Rail(name: "gangway", color: "trim", path: [(18.08, 6.0, 146.0), (18.08, 6.0, 160.0)], up: (0.0, 0.9, 0.0), rails: [0.0, 1.0], spacing: 0.9, r: (0.04, 0.08)), Block(name: "gangway_pad_a", color: "trim", at: (18.05, 6.4, 146.0), size: (0.4, 1.2, 0.7)), Block(name: "gangway_pad_b", color: "trim", at: (18.05, 6.4, 160.0), size: (0.4, 1.2, 0.7)),
+            Rail(name: "strake", color: "trim", path: [(17.65, 4.4, 86.0), (17.98, 4.4, 104.0), (17.98, 4.4, 195.0), (17.86, 4.4, 226.0)], up: (0.0, 0.3, 0.0), rails: [0.0, 1.0], spacing: 0.0, r: (0.1, 0.16), sides: 4), Group(name: "scuttle", repeat: (12, (0.0, 0.0, 9.6)), parts: [Block(name: "port", color: "dark", at: (17.96, 6.9, 108.0), size: (0.2, 0.5, 0.9))]), Group(name: "discharge", repeat: (5, (0.0, 0.0, 22.0)), parts: [Block(name: "port", color: "dark", at: (17.8, 2.0, 114.0), size: (0.24, 0.8, 0.8))]),
+            Group(name: "anchor", use: "anchor", offset: (6.9, 8.4, 20.6), rot: (0.0, 20.0, -26.0), scale: 1.9), Group(name: "fairlead", repeat: (3, (1.0, 0.0, 6.0)), parts: [Block(name: "port", color: "dark", at: (13.6, 13.2, 32.0), size: (0.9, 0.7, 1.4))]),
+        ]),
+
+        // Open fantail below the end of the flight deck.
+        Group(name: "fantail", parts: [
+            Block(name: "floor", color: "deck", at: (0.0, 8.45, 270.8), size: (29.0, 0.3, 18.2)), Block(name: "ceiling", color: "trim", at: (0.0, 15.3, 270.8), size: (29.0, 0.2, 18.2)), Block(name: "back", color: "house", at: (0.0, 11.9, 261.8), size: (29.0, 6.8, 0.3)), Block(name: "wall", color: "house", mirror: true, at: (14.4, 11.9, 270.8), size: (0.3, 6.8, 18.2)), Group(name: "pillar", repeat: (3, (9.0, 0.0, 0.0)), parts: [Tube(name: "post", color: "house", sides: 8, from: (-9.0, 8.5, 279.4), to: (-9.0, 15.3, 279.4), r: (0.35, 0.35))]),
+            Rail(name: "rail", color: "trim", path: [(-14.0, 8.6, 279.8), (14.0, 8.6, 279.8)], up: (0.0, 1.1, 0.0), spacing: 2.3), Group(name: "bitts", mirror: true, use: "bollard", offset: (11.0, 8.6, 276.4), scale: 1.4), Group(name: "door", mirror: true, use: "door", offset: (5.0, 8.6, 262.0), rot: (0.0, -90.0, 0.0), scale: 1.1), Block(name: "locker", color: "trim", at: (0.0, 9.4, 263.4), size: (6.0, 1.7, 1.6)), Tube(name: "reel", color: "canvas", sides: 12, from: (-8.4, 9.8, 268.0), to: (-6.0, 9.8, 268.0), r: (1.0, 1.0)), Block(name: "reel_stand", color: "steel", at: (-7.2, 9.0, 268.0), size: (2.8, 1.0, 1.4)),
+        ]),
+        // Rounded end of the landing area with its lights, and the row of lamps that shows the middle line from below.
+        Loft(name: "round_down", color: "hull", sections: [(z: 281.0, pts: [(-19.6, 16.2), (19.6, 16.2), (19.6, 18.1), (-19.6, 18.1)]), (z: 285.2, pts: [(-19.4, 17.2), (19.4, 17.2), (19.4, 18.1), (-19.4, 18.1)])]), Group(name: "drop_lamp", repeat: (5, (0.0, -1.1, 0.0)), parts: [Block(name: "lamp", color: "warn", at: (3.0, 14.6, 280.15), size: (0.4, 0.4, 0.3))]), Block(name: "drop_line", color: "white", at: (3.0, 12.4, 280.06), size: (0.7, 5.6, 0.14)),
+        Tube(name: "flagstaff", color: "white", sides: 6, from: (-21.4, 17.0, 282.0), to: (-21.4, 23.0, 284.0), r: (0.1, 0.06)), Block(name: "flagstaff_foot", color: "trim", at: (-20.6, 17.4, 282.0), size: (2.0, 0.5, 0.6)), Extrude(name: "ensign", color: "white", axis: X, from: -21.43, to: -21.37, outline: [(283.1, 20.3), (286.6, 19.8), (287.3, 22.0), (283.9, 22.7)]),
+
+        // Running gear with four shafts and two rudders.
+        Group(name: "gear", mirror: true, parts: [
+            Tube(name: "shaft_in", color: "steel", sides: 8, from: (5.6, -8.6, 226.0), to: (5.8, -8.4, 258.0), r: (0.4, 0.4)), Tube(name: "strut_in", color: "red", sides: 6, from: (5.8, -8.4, 256.4), to: (4.6, -5.4, 256.4), r: (0.26, 0.3)), Tube(name: "strut_in_b", color: "red", sides: 6, from: (5.8, -8.4, 256.4), to: (7.6, -5.2, 256.4), r: (0.26, 0.3)),
+            Tube(name: "shaft_out", color: "steel", sides: 8, from: (11.0, -7.6, 220.0), to: (11.6, -7.2, 248.0), r: (0.4, 0.4)), Tube(name: "strut_out", color: "red", sides: 6, from: (11.6, -7.2, 246.4), to: (10.2, -5.8, 246.4), r: (0.26, 0.3)), Tube(name: "strut_out_b", color: "red", sides: 6, from: (11.6, -7.2, 246.4), to: (13.2, -4.6, 246.4), r: (0.26, 0.3)),
+        ]),
+        Group(name: "prop", mirror: true, repeat: (2, (5.8, 1.2, -10.0)), offset: (5.8, -8.4, 258.0), parts: [Group(name: "screw", hinge: (at: (0.0, 0.0, 0.0), axis: (0.0, 0.0, 1.0), range: (-180.0, 180.0)), parts: [
+            Tube(name: "hub", color: "bronze", sides: 8, from: (0.0, 0.0, -0.7), to: (0.0, 0.0, 1.4), r: (0.75, 0.24)), Group(name: "blades", radial: (5, Z), parts: [Group(rot: (0.0, 32.0, 0.0), parts: [Extrude(name: "blade", color: "bronze", axis: Z, from: -0.08, to: 0.08, outline: [(-0.4, 0.4), (0.4, 0.4), (1.1, 1.5), (0.85, 2.45), (0.05, 2.8), (-0.65, 2.3), (-0.85, 1.4)])])]),
+        ])]),
+        Wing(name: "rudder", color: "red", mirror: true, pivot: 0.3, stations: [(at: (5.8, -4.2, 262.6), chord: 5.6, t: 0.8), (at: (5.8, -10.6, 263.4), chord: 4.4, t: 0.55)]),
+        Extrude(name: "bilge_keel", color: "red", mirror: true, axis: Z, from: 110.0, to: 200.0, outline: [(14.6, -9.9), (15.2, -9.3), (16.6, -10.9), (16.4, -11.1)]),
+    ],
+    paints: [
+        // Openings of the hangar and of the fantail, and the pits of the blast deflectors.
+        (cut: true, axis: X, facing: 1.0, on: ["hull"], depth: (17.6, 18.4), outline: [(86.0, 8.6), (108.0, 8.6), (108.0, 15.24), (86.0, 15.24)]), (cut: true, axis: X, facing: 1.0, on: ["hull"], depth: (17.6, 18.4), outline: [(118.0, 8.6), (140.0, 8.6), (140.0, 15.24), (118.0, 15.24)]), (cut: true, axis: X, facing: 1.0, on: ["hull"], depth: (17.6, 18.4), outline: [(198.0, 8.6), (220.0, 8.6), (220.0, 15.24), (198.0, 15.24)]),
+        (cut: true, axis: X, facing: -1.0, on: ["hull"], depth: (-18.4, -17.6), outline: [(198.0, 8.6), (220.0, 8.6), (220.0, 15.24), (198.0, 15.24)]), (cut: true, axis: Z, facing: 1.0, on: ["hull"], depth: (279.9, 280.1), outline: [(-14.2, 8.6), (14.2, 8.6), (14.2, 15.2), (-14.2, 15.2)]),
+        (cut: true, axis: Y, facing: 1.0, on: ["flight_deck"], outline: [(4.0, 103.0), (14.0, 103.0), (14.0, 107.5), (4.0, 107.5)]), (cut: true, axis: Y, facing: 1.0, on: ["flight_deck"], outline: [(-14.0, 103.0), (-4.0, 103.0), (-4.0, 107.5), (-14.0, 107.5)]), (cut: true, axis: Y, facing: 1.0, on: ["flight_deck"], outline: [(-16.13, 187.52), (-6.23, 186.16), (-5.62, 190.62), (-15.52, 191.98)]), (cut: true, axis: Y, facing: 1.0, on: ["flight_deck"], outline: [(-30.31, 188.39), (-20.35, 187.47), (-19.94, 191.95), (-29.9, 192.87)]),
+        // Bottom paint and waterline band.
+        (color: "red", axis: X, on: ["hull"], outline: [(-5.0, -20.0), (290.0, -20.0), (290.0, 0.0), (-5.0, 0.0)]), (color: "boot", axis: X, on: ["hull"], outline: [(-5.0, 0.0), (290.0, 0.0), (290.0, 1.1), (-5.0, 1.1)]),
+        // Worn strip of the landing area and repaired fields of the deck.
+        (color: "worn", axis: Y, facing: 1.0, on: ["flight_deck"], outline: [(-1.6, 280.0), (7.4, 281.4), (-3.4, 209.0), (-12.4, 207.7)]), (color: "patch", axis: Y, facing: 1.0, on: ["flight_deck"], outline: [(2.0, 112.0), (15.0, 112.0), (15.0, 138.0), (2.0, 138.0)]), (color: "patch", axis: Y, facing: 1.0, on: ["flight_deck"], outline: [(9.0, 226.0), (30.0, 226.0), (28.0, 246.0), (12.0, 246.0)]),
+        // Tracks of the catapults in steel plates.
+        (color: "steel", axis: Y, facing: 1.0, mirror: true, on: ["flight_deck"], line: [(9.0, 88.0), (9.0, 1.0)], width: 1.3), (color: "soot", axis: Y, facing: 1.0, mirror: true, on: ["flight_deck"], line: [(9.0, 88.0), (9.0, 3.0)], width: 0.22), (color: "steel", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(-13.23, 172.0), (-24.77, 88.0)], width: 1.3), (color: "soot", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(-13.23, 172.0), (-24.77, 88.0)], width: 0.22), (color: "steel", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(-26.71, 173.0), (-34.49, 89.0)], width: 1.3), (color: "soot", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(-26.71, 173.0), (-34.49, 89.0)], width: 0.22),
+        // Landing area: edges at 12 m from the middle line, the line itself in long dashes, and the threshold.
+        (color: "white", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(14.87, 281.23), (-14.7, 83.4)], width: 0.6), (color: "white", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(-8.87, 284.6), (-38.3, 87.4)], width: 0.6),
+        (color: "white", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(2.7, 281.0), (-0.85, 257.3)], width: 0.7), (color: "white", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(-1.74, 251.3), (-5.28, 227.6)], width: 0.7), (color: "white", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(-6.17, 221.7), (-9.72, 198.0)], width: 0.7), (color: "white", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(-11.2, 184.0), (-14.15, 168.3)], width: 0.7), (color: "white", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(-15.04, 162.4), (-18.58, 138.6)], width: 0.7), (color: "white", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(-19.47, 132.7), (-23.0, 109.0)], width: 0.7),
+        (color: "white", axis: Y, facing: 1.0, on: ["flight_deck"], outline: [(-7.6, 281.0), (-5.6, 280.7), (-5.1, 284.0), (-7.1, 284.3)]), (color: "white", axis: Y, facing: 1.0, on: ["flight_deck"], outline: [(-3.6, 280.4), (-1.6, 280.1), (-1.1, 283.4), (-3.1, 283.7)]), (color: "white", axis: Y, facing: 1.0, on: ["flight_deck"], outline: [(6.4, 278.9), (8.4, 278.6), (8.9, 281.9), (6.9, 282.2)]), (color: "white", axis: Y, facing: 1.0, on: ["flight_deck"], outline: [(10.4, 278.3), (12.4, 278.0), (12.9, 281.3), (10.9, 281.6)]),
+        // Line that parked aircraft must not cross, and the edges of the elevators.
+        (color: "warn", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(15.7, 280.0), (-13.6, 84.0)], width: 0.3), (color: "yellow", axis: Y, facing: 1.0, on: ["elevator_"], depth: (18.4, 18.6), line: [(18.7, 84.4), (33.4, 84.4), (33.4, 109.6), (18.7, 109.6), (18.7, 84.4)], width: 0.3), (color: "yellow", axis: Y, facing: 1.0, on: ["elevator_"], depth: (18.4, 18.6), line: [(18.7, 116.4), (33.4, 116.4), (33.4, 141.6), (18.7, 141.6), (18.7, 116.4)], width: 0.3),
+        (color: "yellow", axis: Y, facing: 1.0, on: ["elevator_"], depth: (18.4, 18.6), line: [(18.7, 196.4), (33.4, 196.4), (33.4, 221.6), (18.7, 221.6), (18.7, 196.4)], width: 0.3), (color: "yellow", axis: Y, facing: 1.0, on: ["elevator_"], depth: (18.4, 18.6), line: [(-23.1, 196.4), (-37.9, 196.4), (-37.9, 221.6), (-23.1, 221.6), (-23.1, 196.4)], width: 0.3),
+        (color: "warn", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(17.6, 83.0), (17.6, 143.0)], width: 0.24), (color: "warn", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(17.6, 195.0), (17.6, 223.0)], width: 0.24), (color: "warn", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(-22.0, 195.0), (-22.0, 223.0)], width: 0.24), (color: "white", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(21.0, 142.8), (21.0, 194.8)], width: 0.24),
+        // Number of the ship on the deck, which reads from the stern, and on the bow and the island.
+        (color: "white", axis: Y, facing: 1.0, on: ["flight_deck"], text: (s: "90", at: (-5.6, 26.0), size: -7.5, flip: true), width: 1.25), (color: "boot", axis: X, facing: 1.0, on: ["hull"], text: (s: "90", at: (47.8, 6.6), size: 5.0, flip: true), width: 0.95), (color: "white", axis: X, facing: 1.0, on: ["hull"], text: (s: "90", at: (48.1, 6.9), size: 5.0, flip: true), width: 0.95),
+        (color: "boot", axis: X, facing: -1.0, on: ["hull"], text: (s: "90", at: (40.6, 6.6), size: 5.0), width: 0.95), (color: "white", axis: X, facing: -1.0, on: ["hull"], text: (s: "90", at: (40.3, 6.9), size: 5.0), width: 0.95),
+        (color: "white", axis: X, facing: 1.0, on: ["island2"], text: (s: "90", at: (163.4, 22.45), size: 2.0, flip: true), width: 0.36), (color: "white", axis: X, facing: -1.0, on: ["island1"], text: (s: "90", at: (163.4, 19.2), size: 2.4), width: 0.42),
+        // Name of the ship across the stern.
+        (color: "white", axis: Z, facing: 1.0, on: ["hull"], depth: (279.0, 281.0), text: (s: "MERIDIAN", at: (-6.9, 5.0), size: 1.9), width: 0.3),
+        // Seams of the deck and the marks at which the nose wheels of parked aircraft stop.
+        (color: "worn", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(-18.0, 60.0), (20.0, 60.0)], width: 0.14), (color: "worn", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(-38.0, 124.0), (18.0, 124.0)], width: 0.14), (color: "worn", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(-38.0, 160.0), (21.0, 160.0)], width: 0.14), (color: "worn", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(-30.0, 247.0), (32.0, 247.0)], width: 0.14),
+        (color: "yellow", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(3.0, 113.0), (3.0, 192.0)], width: 0.16), (color: "yellow", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(2.3, 121.0), (4.4, 121.0)], width: 0.2), (color: "yellow", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(2.3, 134.0), (4.4, 134.0)], width: 0.2), (color: "yellow", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(2.3, 147.0), (4.4, 147.0)], width: 0.2), (color: "yellow", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(2.3, 160.0), (4.4, 160.0)], width: 0.2), (color: "yellow", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(2.3, 173.0), (4.4, 173.0)], width: 0.2), (color: "yellow", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(2.3, 186.0), (4.4, 186.0)], width: 0.2),
+        (color: "yellow", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(12.2, 231.0), (14.4, 231.0)], width: 0.2), (color: "yellow", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(14.2, 244.0), (16.4, 244.0)], width: 0.2), (color: "yellow", axis: Y, facing: 1.0, on: ["flight_deck"], line: [(16.2, 257.0), (18.4, 257.0)], width: 0.2),
+        // Funnel band.
+        (color: "white", axis: X, on: ["funnel.body"], outline: [(160.0, 37.6), (190.0, 37.6), (190.0, 39.3), (160.0, 39.3)]), (color: "navy", axis: X, on: ["funnel.body"], outline: [(160.0, 37.87), (190.0, 37.87), (190.0, 39.03), (160.0, 39.03)]),
+        // National insignia on the island and the ensign.
+        (color: "navy", axis: X, facing: -1.0, on: ["island2"], disc: (181.0, 23.6, 1.3, 20)), (color: "white", axis: X, facing: -1.0, on: ["island2"], disc: (181.0, 23.6, 0.94, 20)), (color: "orange", axis: X, facing: -1.0, on: ["island2"], disc: (181.0, 23.6, 0.47, 16)), (color: "navy", axis: X, facing: 1.0, on: ["island2"], disc: (175.0, 23.6, 1.3, 20)), (color: "white", axis: X, facing: 1.0, on: ["island2"], disc: (175.0, 23.6, 0.94, 20)), (color: "orange", axis: X, facing: 1.0, on: ["island2"], disc: (175.0, 23.6, 0.47, 16)),
+        (color: "navy", axis: X, on: ["ensign"], disc: (285.25, 21.2, 0.88, 16)), (color: "white", axis: X, on: ["ensign"], disc: (285.25, 21.2, 0.63, 16)), (color: "orange", axis: X, on: ["ensign"], disc: (285.25, 21.2, 0.31, 12)),
+    ],
+    views: [
+        (name: "bow", eye: (-60.0, 34.0, -42.0), at: (0.0, 13.0, 50.0), fov: 42.0), (name: "island", eye: (-22.0, 40.0, 128.0), at: (25.0, 30.0, 166.0), fov: 46.0), (name: "island_out", eye: (72.0, 34.0, 130.0), at: (27.0, 28.0, 168.0), fov: 44.0), (name: "hangar", eye: (62.0, 13.0, 74.0), at: (18.0, 13.0, 106.0), fov: 42.0),
+        (name: "catapults", eye: (-2.0, 34.0, 122.0), at: (0.0, 18.5, 74.0), fov: 50.0, pose: {"blast_1.deflector": -50.0, "blast_2.deflector": -50.0}), (name: "landing", eye: (16.0, 50.0, 330.0), at: (-8.0, 18.5, 210.0), fov: 40.0), (name: "aid", eye: (-29.0, 21.5, 243.0), at: (-38.0, 19.0, 229.0), fov: 40.0), (name: "stern", eye: (54.0, 24.0, 332.0), at: (0.0, 13.0, 266.0), fov: 42.0),
+        (name: "port", eye: (-92.0, 26.0, 150.0), at: (-20.0, 12.0, 206.0), fov: 46.0), (name: "sponson", eye: (48.0, 24.0, 30.0), at: (21.0, 15.0, 58.0), fov: 42.0), (name: "pilot", eye: (31.0, 48.0, 470.0), at: (-6.0, 18.5, 216.0), fov: 26.0), (name: "side", eye: (330.0, 34.0, 100.0), at: (0.0, 22.0, 143.0), fov: 30.0), (name: "top", eye: (-0.1, 215.0, 143.0), at: (0.0, 0.0, 143.0), fov: 54.0),
+        (name: "under", eye: (60.0, -26.0, 320.0), at: (0.0, -2.0, 244.0), fov: 36.0), (name: "aerial", eye: (-270.0, 230.0, -80.0), at: (0.0, 10.0, 143.0), fov: 28.0), (name: "helmsman", eye: (25.8, 30.2, 150.3), at: (22.0, 25.6, 120.0), fov: 62.0), (name: "helm", eye: (0.0, -26.0, 292.0), at: (0.0, -5.0, 262.0), fov: 40.0, pose: {"rudder_l": 25.0, "rudder_r": -25.0}),
+    ],
+)

@@ -1,0 +1,38 @@
+file = "landing_ship.glb"
+
+[mounts]
+# Behind the middle window of the bridge.
+eye = { at = [0.0, 19.3, 61.8] }
+surface_radar = { at = [0.0, 35.1, 70.0] }
+gun_fore = { at = [0.0, 12.47, 52.8], part = "ciws_fore.ciws_elevation" }
+gun_aft = { at = [0.0, 13.87, 93.1], direction = [0.0, 0.0, 1.0], part = "ciws_aft.ciws_elevation" }
+# Tubes of the two decoy launchers, which throw up and outward; odd numbers stand to port and even ones to starboard.
+decoy_1 = { at = [-5.38, 16.08, 78.98], direction = [-0.669, 0.743, 0.0] }
+decoy_2 = { at = [5.38, 16.08, 78.98], direction = [0.669, 0.743, 0.0] }
+decoy_3 = { at = [-5.09, 16.33, 79.4], direction = [-0.669, 0.743, 0.0] }
+decoy_4 = { at = [5.09, 16.33, 79.4], direction = [0.669, 0.743, 0.0] }
+decoy_5 = { at = [-5.38, 16.08, 79.82], direction = [-0.669, 0.743, 0.0] }
+decoy_6 = { at = [5.38, 16.08, 79.82], direction = [0.669, 0.743, 0.0] }
+funnel_l = { at = [-3.4, 23.4, 84.5], direction = [0.0, 1.0, 0.0] }
+funnel_r = { at = [3.4, 23.4, 84.5], direction = [0.0, 1.0, 0.0] }
+# Way of the vehicles over the vehicle deck, from the hinge of the bow ramp to the hinge of the stern gate.
+vehicles_bow = { at = [0.0, 2.2, 13.2], direction = [0.0, 0.0, -1.0] }
+vehicles_stern = { at = [0.0, 2.2, 140.6], direction = [0.0, 0.0, 1.0] }
+# Edge of the lowered bow ramp, which moves with its outer section.
+ramp_toe = { at = [0.0, 2.2, 13.1], direction = [0.0, -1.0, 0.0], part = "bow_ramp_tip" }
+gate_toe = { at = [0.0, 7.75, 141.1], direction = [0.0, 1.0, 0.0], part = "stern_gate" }
+helipad_1 = { at = [0.0, 9.55, 106.5] }
+helipad_2 = { at = [0.0, 9.55, 129.0] }
+crane_hook_l = { at = [-7.2, 12.0, 32.7], direction = [0.0, -1.0, 0.0], part = "cargo_crane.crane_elevation_l" }
+crane_hook_r = { at = [7.2, 12.0, 32.7], direction = [0.0, -1.0, 0.0], part = "cargo_crane.crane_elevation_r" }
+wake = { at = [0.0, 0.0, 141.0], direction = [0.0, 0.0, 1.0] }
+flag = { at = [0.0, 13.9, 142.65] }
+
+[animations]
+surface_radar = { parts = ["surface_radar.surface_search_rotor", "nav_radar.surface_search_rotor"], input = "surface_radar.scan", to = ["0deg", "-360deg"] }
+gun_fore_azimuth = { parts = ["ciws_fore.ciws_azimuth"], input = "gun_fore.azimuth", to = ["0rad", "-1rad"] }
+gun_fore_elevation = { parts = ["ciws_fore.ciws_elevation"], input = "gun_fore.elevation", to = ["0rad", "1rad"] }
+gun_aft_azimuth = { parts = ["ciws_aft.ciws_azimuth"], input = "gun_aft.azimuth", to = ["0rad", "-1rad"] }
+gun_aft_elevation = { parts = ["ciws_aft.ciws_elevation"], input = "gun_aft.elevation", to = ["0rad", "1rad"] }
+rudder_l = { parts = ["rudder_l"], input = "helm", from = [-1, 1], to = ["-25deg", "25deg"] }
+rudder_r = { parts = ["rudder_r"], input = "helm", from = [-1, 1], to = ["25deg", "-25deg"] }

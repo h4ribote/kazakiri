@@ -1,0 +1,74 @@
+file = "red_corvette.glb"
+
+[mounts]
+# Behind the middle window of the bridge.
+eye = { at = [0.0, 9.95, 23.65] }
+surface_radar = { at = [0.0, 19.1, 32.4] }
+# Inside the radomes on the bridge and on the after house.
+director = { at = [0.0, 12.2, 26.6] }
+director_aft = { at = [0.0, 7.7, 50.4], direction = [0.0, 0.0, 1.0] }
+sonar = { at = [0.0, -2.95, 5.5] }
+towed_sonar = { at = [0.0, 3.35, 77.4], direction = [0.0, 0.0, 1.0], part = "sonar_fish" }
+gun = { at = [0.0, 5.95, 6.86], part = "main_gun.gun_elevation" }
+gun_aft = { at = [0.0, 7.28, 55.93], direction = [0.0, 0.0, 1.0], part = "gatling_aft.gatling_elevation" }
+# Muzzles of the two rocket launchers, which fire from the top of each ring downward and then the two inner barrels.
+rocket_l1 = { at = [-1.5, 8.16, 19.5], part = "asw.rocket_elevation_l" }
+rocket_l2 = { at = [-1.8, 8.16, 19.5], part = "asw.rocket_elevation_l" }
+rocket_l3 = { at = [-1.24, 8.01, 19.5], part = "asw.rocket_elevation_l" }
+rocket_l4 = { at = [-2.06, 8.01, 19.5], part = "asw.rocket_elevation_l" }
+rocket_l5 = { at = [-1.09, 7.75, 19.5], part = "asw.rocket_elevation_l" }
+rocket_l6 = { at = [-2.21, 7.75, 19.5], part = "asw.rocket_elevation_l" }
+rocket_l7 = { at = [-1.09, 7.45, 19.5], part = "asw.rocket_elevation_l" }
+rocket_l8 = { at = [-2.21, 7.45, 19.5], part = "asw.rocket_elevation_l" }
+rocket_l9 = { at = [-1.24, 7.19, 19.5], part = "asw.rocket_elevation_l" }
+rocket_l10 = { at = [-2.06, 7.19, 19.5], part = "asw.rocket_elevation_l" }
+rocket_l11 = { at = [-1.48, 7.82, 19.5], part = "asw.rocket_elevation_l" }
+rocket_l12 = { at = [-1.82, 7.82, 19.5], part = "asw.rocket_elevation_l" }
+rocket_r1 = { at = [1.5, 8.16, 19.5], part = "asw.rocket_elevation_r" }
+rocket_r2 = { at = [1.8, 8.16, 19.5], part = "asw.rocket_elevation_r" }
+rocket_r3 = { at = [1.24, 8.01, 19.5], part = "asw.rocket_elevation_r" }
+rocket_r4 = { at = [2.06, 8.01, 19.5], part = "asw.rocket_elevation_r" }
+rocket_r5 = { at = [1.09, 7.75, 19.5], part = "asw.rocket_elevation_r" }
+rocket_r6 = { at = [2.21, 7.75, 19.5], part = "asw.rocket_elevation_r" }
+rocket_r7 = { at = [1.09, 7.45, 19.5], part = "asw.rocket_elevation_r" }
+rocket_r8 = { at = [2.21, 7.45, 19.5], part = "asw.rocket_elevation_r" }
+rocket_r9 = { at = [1.24, 7.19, 19.5], part = "asw.rocket_elevation_r" }
+rocket_r10 = { at = [2.06, 7.19, 19.5], part = "asw.rocket_elevation_r" }
+rocket_r11 = { at = [1.48, 7.82, 19.5], part = "asw.rocket_elevation_r" }
+rocket_r12 = { at = [1.82, 7.82, 19.5], part = "asw.rocket_elevation_r" }
+# Mouths of the four torpedo tubes, which turn to either side before they fire; the outer pair comes first.
+# The points lie as far above the axis of each tube as the back of a torpedo lies above its own.
+torpedo_1 = { at = [-1.14, 5.24, 40.2], part = "torpedo.torpedo_azimuth" }
+torpedo_2 = { at = [1.14, 5.24, 40.2], part = "torpedo.torpedo_azimuth" }
+torpedo_3 = { at = [-0.38, 5.24, 40.2], part = "torpedo.torpedo_azimuth" }
+torpedo_4 = { at = [0.38, 5.24, 40.2], part = "torpedo.torpedo_azimuth" }
+# Ends of the two racks, from which depth charges or mines roll over the stern.
+rack_l = { at = [-3.0, 2.75, 78.2], direction = [0.0, 0.0, 1.0] }
+rack_r = { at = [3.0, 2.75, 78.2], direction = [0.0, 0.0, 1.0] }
+# Tubes of the two decoy launchers, which throw up and outward; odd numbers stand to port and even ones to starboard.
+decoy_1 = { at = [-4.03, 3.53, 58.08], direction = [-0.643, 0.766, 0.0] }
+decoy_2 = { at = [4.03, 3.53, 58.08], direction = [0.643, 0.766, 0.0] }
+decoy_3 = { at = [-3.75, 3.76, 58.43], direction = [-0.643, 0.766, 0.0] }
+decoy_4 = { at = [3.75, 3.76, 58.43], direction = [0.643, 0.766, 0.0] }
+decoy_5 = { at = [-4.03, 3.53, 58.78], direction = [-0.643, 0.766, 0.0] }
+decoy_6 = { at = [4.03, 3.53, 58.78], direction = [0.643, 0.766, 0.0] }
+decoy_7 = { at = [-3.75, 3.76, 59.13], direction = [-0.643, 0.766, 0.0] }
+decoy_8 = { at = [3.75, 3.76, 59.13], direction = [0.643, 0.766, 0.0] }
+funnel = { at = [0.0, 9.75, 37.1], direction = [0.0, 1.0, 0.0] }
+wake = { at = [0.0, 0.0, 78.0], direction = [0.0, 0.0, 1.0] }
+flag = { at = [0.0, 7.35, 78.12] }
+
+[animations]
+surface_radar = { parts = ["surface_radar.surface_search_rotor", "mast_fit.nav_radar.nav_rotor"], input = "surface_radar.scan", to = ["0deg", "-360deg"] }
+gun_azimuth = { parts = ["main_gun.gun_azimuth"], input = "gun.azimuth", to = ["0rad", "-1rad"] }
+gun_elevation = { parts = ["main_gun.gun_elevation"], input = "gun.elevation", to = ["0rad", "1rad"] }
+gun_aft_azimuth = { parts = ["gatling_aft.gatling_azimuth"], input = "gun_aft.azimuth", to = ["0rad", "-1rad"] }
+gun_aft_elevation = { parts = ["gatling_aft.gatling_elevation"], input = "gun_aft.elevation", to = ["0rad", "1rad"] }
+# The port launcher is a mirror image, so that its axis points down.
+rocket_l_azimuth = { parts = ["asw.rocket_azimuth_l"], input = "rocket_l.azimuth", to = ["0rad", "1rad"] }
+rocket_l_elevation = { parts = ["asw.rocket_elevation_l"], input = "rocket_l.elevation", to = ["0rad", "1rad"] }
+rocket_r_azimuth = { parts = ["asw.rocket_azimuth_r"], input = "rocket_r.azimuth", to = ["0rad", "-1rad"] }
+rocket_r_elevation = { parts = ["asw.rocket_elevation_r"], input = "rocket_r.elevation", to = ["0rad", "1rad"] }
+torpedo_azimuth = { parts = ["torpedo.torpedo_azimuth"], input = "torpedo.azimuth", to = ["0rad", "-1rad"] }
+rudder_l = { parts = ["rudder_l"], input = "helm", from = [-1, 1], to = ["-25deg", "25deg"] }
+rudder_r = { parts = ["rudder_r"], input = "helm", from = [-1, 1], to = ["25deg", "-25deg"] }

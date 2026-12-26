@@ -1,0 +1,35 @@
+// Fictional moored sea mine: a round case with a belt of bolts and eleven horns, held by a chain above an anchor with wheels.
+// The origin is the middle of the case; the chain and the anchor are parts of their own, so that they can follow the depth of the water.
+(
+    name: "mine",
+    palette: {"case": (58, 60, 58), "belt": (74, 76, 72), "horn": (150, 122, 70), "horn_foot": (46, 48, 46), "rust": (112, 66, 42), "steel": (88, 90, 90), "chain": (52, 52, 50), "dark": (24, 25, 26), "weed": (62, 80, 48), "plate": (120, 112, 88)},
+    prefabs: {
+        "horn": [Tube(name: "foot", color: "horn_foot", sides: 6, from: (0.0, 0.5, 0.0), to: (0.0, 0.57, 0.0), r: (0.08, 0.062)), Tube(name: "tube", color: "horn", sides: 5, smooth: 75.0, from: (0.0, 0.56, 0.0), to: (0.0, 0.725, 0.0), r: (0.036, 0.024))],
+        "link": [Block(name: "flat", color: "chain", at: (0.0, 0.0, 0.0), size: (0.075, 0.4, 0.022)), Block(name: "edge", color: "chain", at: (0.0, -0.36, 0.0), size: (0.022, 0.4, 0.075))],
+        "wheel": [Tube(name: "rim", color: "dark", sides: 12, from: (0.42, -10.42, 0.0), to: (0.5, -10.42, 0.0), r: (0.15, 0.15))],
+    },
+    parts: [
+        Group(rot: (-90.0, 0.0, 0.0), parts: [Loft(name: "case", color: "case", sides: 14, smooth: 60.0, sections: [
+            (z: -0.53, r: 0.1), (z: -0.42, r: 0.335), (z: -0.27, r: 0.46), (z: -0.09, r: 0.527), (z: 0.09, r: 0.527), (z: 0.27, r: 0.46), (z: 0.42, r: 0.335), (z: 0.53, r: 0.1),
+        ])]),
+        Tube(name: "belt", color: "belt", sides: 18, from: (0.0, -0.035, 0.0), to: (0.0, 0.035, 0.0), r: (0.565, 0.565)),
+        Group(name: "bolt", radial: (12, Y), parts: [Tube(name: "head", color: "steel", sides: 4, from: (0.545, -0.055, 0.0), to: (0.545, 0.055, 0.0), r: (0.016, 0.016))]),
+        // One horn on top, five around the upper half and five around the lower one.
+        Group(name: "horn_top", use: "horn"),
+        Group(name: "horn_high", radial: (5, Y), parts: [Group(rot: (0.0, 0.0, -52.0), parts: [Group(name: "one", use: "horn")])]),
+        Group(rot: (0.0, 36.0, 0.0), parts: [Group(name: "horn_low", radial: (5, Y), parts: [Group(rot: (0.0, 0.0, -118.0), parts: [Group(name: "one", use: "horn")])])]),
+        Tube(name: "cover", color: "belt", sides: 10, from: (0.24, 0.42, 0.0), to: (0.27, 0.46, 0.0), r: (0.11, 0.1)),
+        Pipe(name: "lifting_eye", color: "steel", sides: 5, r: 0.018, path: [(-0.24, 0.42, 0.06), (-0.29, 0.54, 0.05), (-0.29, 0.54, -0.05), (-0.24, 0.42, -0.06)]),
+        Tube(name: "shackle", color: "steel", sides: 8, from: (0.0, -0.62, 0.0), to: (0.0, -0.5, 0.0), r: (0.04, 0.1)),
+        // Weed that has grown on the case.
+        Group(name: "weed", radial: (3, Y), parts: [Block(name: "strand", color: "weed", at: (0.2, -0.62, 0.14), size: (0.05, 0.4, 0.02), top: (1.6, 1.0))]),
+        Group(name: "chain", separate: true, offset: (0.0, -0.81, 0.0), parts: [Group(name: "link", use: "link", repeat: (13, (0.0, -0.72, 0.0)))]),
+        Group(name: "anchor", separate: true, parts: [
+            Block(name: "box", color: "rust", at: (0.0, -10.36, 0.0), size: (0.84, 0.42, 1.1), top: (0.9, 0.92)), Tube(name: "drum", color: "steel", sides: 12, from: (0.0, -10.17, 0.0), to: (0.0, -10.08, 0.0), r: (0.3, 0.26)), Tube(name: "eye", color: "steel", sides: 8, from: (0.0, -10.1, 0.0), to: (0.0, -9.98, 0.0), r: (0.07, 0.05)),
+            Group(name: "axle", repeat: (2, (0.0, 0.0, 0.72)), offset: (0.0, 0.0, -0.36), parts: [Group(name: "side", mirror: true, use: "wheel")]),
+            Block(name: "sign", color: "plate", at: (0.0, -10.36, -0.55), size: (0.36, 0.2, 0.02)),
+        ]),
+    ],
+    paints: [(color: "rust", axis: X, on: ["case"], line: [(0.3, 0.1), (0.32, -0.2)], width: 0.05)],
+    views: [(name: "case", eye: (-1.9, 0.9, -1.6), at: (0.0, -0.05, 0.0), fov: 36.0), (name: "below", eye: (1.5, -1.4, 1.6), at: (0.0, -0.1, 0.0), fov: 40.0), (name: "anchor", eye: (-2.2, -9.2, -2.0), at: (0.0, -10.2, 0.0), fov: 36.0), (name: "whole", eye: (-9.0, -3.0, -6.0), at: (0.0, -5.0, 0.0), fov: 56.0)],
+)

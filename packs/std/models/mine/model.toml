@@ -1,0 +1,7 @@
+# The origin is the middle of the round case; the chain ends 10 m below it at the anchor.
+file = "mine.glb"
+
+[mounts]
+fuze = { at = [0.0, 0.725, 0.0], direction = [0.0, 1.0, 0.0] }
+chain = { at = [0.0, -0.62, 0.0], direction = [0.0, -1.0, 0.0] }
+anchor = { at = [0.0, -9.98, 0.0], direction = [0.0, 1.0, 0.0], part = "anchor" }
