@@ -1,6 +1,6 @@
 name = { ja = "試験戦車", en = "Trial tank" }
 class = "vehicle"
-model = "std:tank"
+model = "extra:tracked"
 health = 100
 armor = { front = 300, side = 80, rear = 40, top = 30 }
 signature = { front = "10m2", side = "20m2", rear = "10m2" }

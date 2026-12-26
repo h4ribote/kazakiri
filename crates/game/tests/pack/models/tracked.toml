@@ -1,4 +1,4 @@
-patch = "std:tank"
+extends = "std:tank"
 
 [mounts]
 eye = { at = [0.52, 2.7, 3.65], part = "turret" }
