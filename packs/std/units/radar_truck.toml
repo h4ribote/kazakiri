@@ -1,0 +1,21 @@
+# Radar on a mast that watches the air for everybody on the net.
+extends = "std:truck"
+name = { ja = "レーダー車", en = "Radar truck" }
+description = { ja = "高いマストのレーダーで空を見張り、味方に知らせる。", en = "Watches the air with a radar on a high mast and informs its side." }
+model = "std:radar_truck"
+
+[motion]
+response = "20s"
+
+[components.air_radar]
+type = "radar"
+mount = "air_radar"
+band = "S"
+range = "40km"
+elevation = ["-3deg", "50deg"]
+period = "3s"
+detects = ["aircraft", "missile"]
+minimum_speed = "40m/s"
+
+[components.link]
+range = "60km"

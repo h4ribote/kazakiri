@@ -1,0 +1,10 @@
+# Anti-ship missile with a booster that brings it from the tubes of a ship to its cruising speed.
+extends = "std:gannet"
+name = { ja = "艦載対艦ミサイル", en = "Shipborne anti-ship missile" }
+
+[motion]
+stages = [
+    { acceleration = "11g", time = "2s" },
+    { acceleration = "4g", time = "2s", speed = "0.85mach" },
+    { acceleration = "0.9g", time = "165s", speed = "0.85mach" },
+]

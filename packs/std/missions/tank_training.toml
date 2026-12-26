@@ -1,0 +1,109 @@
+name = { ja = "戦車の訓練", en = "Tank training" }
+order = 17
+map = "std:lowlands"
+player = "anvil"
+
+[briefing]
+ja = """
+飛行場の南の訓練場で、戦車の運転と射撃を覚える。旗の場所まで走り、止まっている標的 3 両と、走っているトラックを撃つ。
+W と S で前進と後退、A と D で旋回、B でブレーキ。砲はマウスの向きを追う。右ボタンで照準を拡大し、左ボタンか Space で撃つ。
+"""
+en = """
+Learn to drive and to shoot on the training ground south of the airfield. Drive to the flag, then hit three standing targets and a truck that drives.
+W and S drive forward and backward, A and D turn, B brakes. The gun follows the mouse. The right button magnifies the sight, and the left button or Space fires.
+"""
+
+[sides.blue]
+name = { ja = "青軍", en = "Blue" }
+color = "#4f9dff"
+enemies = ["red"]
+
+[sides.red]
+name = { ja = "標的", en = "Targets" }
+color = "#ff5a4f"
+
+[units.anvil]
+unit = "std:tank"
+side = "blue"
+name = { ja = "アンビル", en = "Anvil" }
+start = { at = [-6200, -3600], heading = "120deg" }
+orders = { route = "drive", attack = ["target_1", "target_2", "target_3", "runner"] }
+
+[units.target_1]
+unit = "std:red_tank"
+side = "red"
+name = { ja = "標的 1", en = "Target 1" }
+start = { at = [-4300, -5300], heading = "300deg" }
+orders = { hold_fire = true }
+
+[units.target_2]
+unit = "std:red_ifv"
+side = "red"
+name = { ja = "標的 2", en = "Target 2" }
+start = { at = [-4050, -5000], heading = "200deg" }
+orders = { hold_fire = true }
+
+[units.target_3]
+unit = "std:red_tank"
+side = "red"
+name = { ja = "標的 3", en = "Target 3" }
+start = { at = [-3900, -4600], heading = "210deg" }
+orders = { hold_fire = true }
+
+[units.runner]
+unit = "std:truck"
+side = "red"
+name = { ja = "走る標的", en = "Moving target" }
+start = { at = [-3900, -4100], heading = "180deg" }
+orders = {}
+waits = true
+
+[routes.drive]
+points = [[-5400, -4100], [-4900, -4500]]
+speed = "35km/h"
+
+[routes.run]
+points = [[-3900, -5400], [-3900, -4000]]
+repeat = true
+speed = "30km/h"
+
+[zones.flag]
+at = [-5400, -4100]
+radius = "60m"
+
+[objectives.flag]
+text = { ja = "旗の場所まで走る", en = "Drive to the flag" }
+mark = { zone = "flag" }
+
+[objectives.targets]
+text = { ja = "止まっている標的を 3 両とも撃つ", en = "Destroy the three standing targets" }
+
+[objectives.runner]
+text = { ja = "走っているトラックを撃つ", en = "Destroy the driving truck" }
+hidden = true
+
+[triggers.welcome]
+when = "start"
+delay = "2s"
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "アンビル、W で前進だ。旗の場所まで来い。", en = "Anvil, drive forward with W and come to the flag." } } }]
+
+[triggers.at_flag]
+when = { inside = { unit = "anvil", zone = "flag" } }
+do = [
+    { complete = "flag" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "南東に標的が 3 両いる。止まって、右ボタンで拡大し、よく狙って撃て。正面は硬いぞ。", en = "Three targets in the southeast. Stop, magnify the sight with the right button, and aim well. Their front is hard." } } },
+]
+
+[triggers.targets_gone]
+when = { destroyed = ["target_1", "target_2", "target_3"] }
+do = [
+    { complete = "targets" },
+    { reveal = "runner" },
+    { spawn = ["runner"] },
+    { order = { unit = "runner", orders = { route = "run" } } },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "見事だ。最後は走る標的だ。T で選べば、砲が先を読んで狙う。", en = "Well done. The last one drives. Choose it with T, and the gun leads it." } } },
+]
+
+[triggers.runner_gone]
+when = { destroyed = ["runner"] }
+do = [{ complete = "runner" }]

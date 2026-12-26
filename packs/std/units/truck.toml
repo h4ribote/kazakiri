@@ -1,0 +1,27 @@
+# Unarmed truck with six wheels.
+name = { ja = "輸送トラック", en = "Cargo truck" }
+description = { ja = "弾薬や物資を運ぶ。武器も装甲も無い。", en = "Carries ammunition and supplies, without weapons or armor." }
+class = "vehicle"
+model = "std:truck"
+health = 18
+signature = { front = "8m2", side = "16m2", rear = "9m2" }
+
+[motion]
+type = "vehicle"
+length = "7.2m"
+width = "2.5m"
+height = "3m"
+center = [0.0, 1.4, 3.65]
+contacts = [[-1.02, 0.0, 1.25], [1.02, 0.0, 1.25], [-1.02, 0.0, 6.1], [1.02, 0.0, 6.1]]
+max_speed = "85km/h"
+reverse_speed = "15km/h"
+response = "17s"
+steering = { radius = "8m" }
+climb = "25deg"
+ford = "0.8m"
+wreck_stays = "240s"
+
+[components.link]
+type = "datalink"
+net = "tactical"
+range = "25km"

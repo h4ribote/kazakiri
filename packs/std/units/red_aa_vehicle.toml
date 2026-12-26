@@ -1,0 +1,8 @@
+extends = "std:aa_vehicle"
+name = { ja = "赤軍自走対空車両", en = "Red anti-aircraft vehicle" }
+model = "std:red_aa_vehicle"
+
+[motion]
+length = "6.9m"
+height = "3.86m"
+center = [0.0, 1.2, 3.4]

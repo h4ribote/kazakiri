@@ -3,7 +3,7 @@ name = { ja = "貨物船", en = "Freighter" }
 description = { ja = "武器を持たない商船。遅く、大きく、よく目立つ。", en = "Merchant ship without weapons: slow, large and easy to see." }
 class = "ship"
 model = "std:freighter"
-health = 450
+health = 700
 signature = { front = "2000m2", side = "9000m2", rear = "2500m2" }
 
 [motion]

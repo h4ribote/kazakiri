@@ -1,0 +1,85 @@
+# Anti-aircraft vehicle with two automatic guns, short range missiles and its own radars.
+name = { ja = "自走対空車両", en = "Anti-aircraft vehicle" }
+description = { ja = "自前のレーダーで低空の航空機を見つけ、機関砲と短距離ミサイルで撃つ。", en = "Finds low flying aircraft with its own radar and attacks them with guns and short range missiles." }
+class = "vehicle"
+model = "std:aa_vehicle"
+health = 55
+armor = { front = 40, side = 25, rear = 18, top = 12 }
+signature = { front = "10m2", side = "16m2", rear = "10m2" }
+
+[motion]
+type = "vehicle"
+length = "6.7m"
+width = "3.13m"
+height = "3.7m"
+center = [0.0, 1.2, 3.3]
+contacts = [[-1.3, 0.0, 1.25], [1.3, 0.0, 1.25], [-1.3, 0.0, 5.05], [1.3, 0.0, 5.05]]
+max_speed = "62km/h"
+reverse_speed = "22km/h"
+response = "13s"
+steering = { pivot = "40deg/s" }
+climb = "30deg"
+ford = "1.3m"
+
+[components.air_radar]
+type = "radar"
+mount = "air_radar"
+band = "S"
+range = "11km"
+elevation = ["-10deg", "70deg"]
+period = "1s"
+detects = ["aircraft", "missile"]
+minimum_speed = "30m/s"
+
+[components.director]
+type = "radar"
+mount = "director"
+band = "X"
+range = "10km"
+azimuth = "4deg"
+elevation = ["-4deg", "4deg"]
+role = "fire"
+period = "0.2s"
+minimum_speed = "30m/s"
+on = false
+
+[components.lookout]
+type = "optic"
+mount = "eye"
+range = "2.4km"
+detects = ["aircraft", "vehicle", "ship", "structure"]
+
+[components.link]
+type = "datalink"
+net = "tactical"
+range = "40km"
+
+[components.gun]
+type = "gun"
+mount = "gun"
+range = "2800m"
+rate = 18
+rounds = 700
+damage = 6
+penetration = 50
+spread = "0.3deg"
+turret = { rate = "95deg/s", pivot = [0.0, 2.48, 3.4], elevation = ["-5deg", "85deg"] }
+
+[components.shrike_short]
+type = "launcher"
+unit = "std:shrike_short"
+count = 8
+mounts = ["shrike_short_1", "shrike_short_3", "shrike_short_2", "shrike_short_4"]
+against = ["aircraft"]
+interval = "3s"
+range = ["700m", "7km"]
+speed = "30m/s"
+turret = { rate = "60deg/s", base = "gun", azimuth = ["0deg", "0deg"], elevation = ["0deg", "60deg"] }
+
+[components.defence]
+type = "fire_control"
+weapons = ["shrike_short", "gun"]
+engages = ["aircraft", "missile", "vehicle"]
+reaction = "5s"
+directors = ["director"]
+director_turret = { rate = "80deg/s", base = "gun", azimuth = ["-75deg", "75deg"], elevation = ["-10deg", "80deg"] }

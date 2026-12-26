@@ -1,0 +1,63 @@
+# Main battle tank of the blue side.
+name = { ja = "戦車", en = "Main battle tank" }
+description = { ja = "厚い正面装甲と 120 mm 砲を持つ主力戦車。側面と後面は弱い。", en = "Main battle tank with a 120 mm gun and thick armor in front. Its sides and its rear are weak." }
+class = "vehicle"
+model = "std:tank"
+health = 100
+armor = { front = 500, side = 150, rear = 60, top = 50 }
+signature = { front = "8m2", side = "16m2", rear = "10m2" }
+
+[motion]
+type = "vehicle"
+length = "7.2m"
+width = "3.5m"
+height = "2.55m"
+center = [0.0, 1.0, 3.57]
+contacts = [[-1.39, 0.0, 1.35], [1.39, 0.0, 1.35], [-1.39, 0.0, 5.55], [1.39, 0.0, 5.55]]
+max_speed = "65km/h"
+reverse_speed = "28km/h"
+response = "13s"
+steering = { pivot = "38deg/s" }
+climb = "32deg"
+ford = "1.4m"
+
+[components.lookout]
+type = "optic"
+mount = "eye"
+range = "3km"
+detects = ["vehicle", "aircraft", "ship", "structure"]
+
+[components.link]
+type = "datalink"
+net = "tactical"
+range = "25km"
+
+[components.gun]
+type = "launcher"
+unit = "std:shell_120"
+count = 40
+mounts = ["gun"]
+against = ["vehicle", "structure", "ship"]
+interval = "6s"
+range = ["5m", "4km"]
+speed = "1550m/s"
+spread = "0.02deg"
+turret = { rate = "36deg/s", pivot = [0.0, 1.8, 3.45], elevation = ["-8deg", "20deg"] }
+
+[components.roof_gun]
+type = "gun"
+mount = "roof_gun"
+range = "1200m"
+rate = 9
+rounds = 600
+damage = 1.2
+penetration = 16
+spread = "0.25deg"
+burst = "0.7s"
+turret = { rate = "70deg/s", base = "gun", azimuth = ["-60deg", "120deg"], elevation = ["-10deg", "40deg"] }
+
+[components.crew]
+type = "fire_control"
+weapons = ["gun", "roof_gun"]
+engages = ["vehicle", "ship"]
+reaction = "4s"

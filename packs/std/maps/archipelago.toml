@@ -38,6 +38,50 @@ at = [-27000, -9000]
 radius = "5.6km"
 peak = "760m"
 
+# Lets the ground descend gently to the harbor on the north coast.
+[layers.harbor_ground]
+type = "plateau"
+at = [1780, 6190]
+radius = "210m"
+height = "5m"
+blend = "210m"
+
+# A row of level areas gives the harbor a straight edge toward the sea, as high as the deck of a pier.
+[layers.quay_1]
+type = "plateau"
+at = [1660, 6500]
+radius = "120m"
+height = "2.5m"
+blend = "25m"
+
+[layers.quay_2]
+type = "plateau"
+at = [1720, 6500]
+radius = "120m"
+height = "2.5m"
+blend = "25m"
+
+[layers.quay_3]
+type = "plateau"
+at = [1780, 6500]
+radius = "120m"
+height = "2.5m"
+blend = "25m"
+
+[layers.quay_4]
+type = "plateau"
+at = [1840, 6500]
+radius = "120m"
+height = "2.5m"
+blend = "25m"
+
+[layers.quay_5]
+type = "plateau"
+at = [1900, 6500]
+radius = "120m"
+height = "2.5m"
+blend = "25m"
+
 [airfields.home]
 name = { ja = "本島飛行場", en = "Main island airfield" }
 at = [0, 0]
@@ -89,6 +133,58 @@ airfield = "home"
 at = [220, 20]
 heading = "270deg"
 
+[objects.pier_1]
+unit = "std:pier"
+at = [1660, 6622]
+heading = "270deg"
+
+[objects.pier_2]
+unit = "std:pier"
+at = [1720, 6622]
+heading = "270deg"
+
+[objects.pier_3]
+unit = "std:pier"
+at = [1780, 6622]
+heading = "270deg"
+
+[objects.pier_4]
+unit = "std:pier"
+at = [1840, 6622]
+heading = "270deg"
+
+[objects.pier_5]
+unit = "std:pier"
+at = [1900, 6622]
+heading = "270deg"
+
+[objects.crane_west]
+unit = "std:crane"
+at = [1735, 6622]
+heading = "270deg"
+height = "2.5m"
+
+[objects.crane_east]
+unit = "std:crane"
+at = [1865, 6622]
+heading = "270deg"
+height = "2.5m"
+
+[objects.warehouse_west]
+unit = "std:hangar"
+at = [1690, 6470]
+heading = "0deg"
+
+[objects.warehouse_east]
+unit = "std:hangar"
+at = [1770, 6470]
+heading = "0deg"
+
+[objects.harbor_fuel]
+unit = "std:fuel_depot"
+at = [1880, 6460]
+heading = "0deg"
+
 [forests.home_hills]
 at = [3600, 2300]
 radius = "1400m"
@@ -105,5 +201,8 @@ radius = "2200m"
 density = 500
 
 [places]
+harbor = [1780, 6500]
+berth = [1780, 6643]
+roads = [1500, 8500]
 north_channel = [-3000, 17000]
 west_channel = [-18000, 1500]

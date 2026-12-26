@@ -1,0 +1,124 @@
+name = { ja = "島影の待ち伏せ", en = "Ambush" }
+order = 50
+map = "std:archipelago"
+player = "kestrel"
+
+[briefing]
+ja = """
+赤軍のフリゲートが貨物船 2 隻を連れて西の海峡を通る。西島の陰に隠れたミサイル艇 2 隻で待ち伏せ、フリゲートを沈めよ。
+レーダーは切ってある。電波を出せば位置を知られるので、R で入れるのは撃つ直前にするとよい。N で僚艇マーリンに乗り換えられる。
+"""
+en = """
+A red frigate leads two freighters through the western channel. Wait for them with two missile boats behind the western island and sink the frigate.
+The radars are off. They would give your position away, so switch them on with R only shortly before you launch. N changes to the other boat, Merlin.
+"""
+
+[environment]
+sun_heading = "265deg"
+sun_elevation = "14deg"
+sun_color = "#ffdcae"
+haze = "#d0bfae"
+clouds = 0.25
+
+[sides.blue]
+name = { ja = "青軍", en = "Blue" }
+color = "#4f9dff"
+enemies = ["red"]
+
+[sides.red]
+name = { ja = "赤軍", en = "Red" }
+color = "#ff5a4f"
+
+[units.kestrel]
+unit = "std:missile_boat"
+side = "blue"
+name = { ja = "ケストレル", en = "Kestrel" }
+start = { at = [-20300, -14000], heading = "15deg" }
+orders = { attack = ["frigate", "supply_1", "supply_2"], switches = { surface_radar = false } }
+
+[units.merlin]
+unit = "std:missile_boat"
+side = "blue"
+name = { ja = "マーリン", en = "Merlin" }
+start = { at = [-19600, -14800], heading = "15deg" }
+orders = { switches = { surface_radar = false } }
+playable = true
+
+[units.frigate]
+unit = "std:red_frigate"
+side = "red"
+start = { at = [-27000, 4000], heading = "110deg", speed = "15kt" }
+orders = { route = "channel_1", attack = ["kestrel", "merlin"] }
+
+[units.supply_1]
+unit = "std:freighter"
+side = "red"
+name = { ja = "赤軍貨物船", en = "Red freighter" }
+start = { at = [-28400, 4500], heading = "110deg", speed = "14kt" }
+orders = { route = "channel_2" }
+
+[units.supply_2]
+unit = "std:freighter"
+side = "red"
+name = { ja = "赤軍貨物船", en = "Red freighter" }
+start = { at = [-29600, 4900], heading = "110deg", speed = "14kt" }
+orders = { route = "channel_3" }
+
+[routes.channel_1]
+points = [[-24000, 2800], [-13500, -5500], [-3000, -27000]]
+speed = "15kt"
+
+[routes.channel_2]
+points = [[-24300, 3300], [-14000, -5000], [-3000, -26500]]
+speed = "15kt"
+
+[routes.channel_3]
+points = [[-24600, 3800], [-14500, -4500], [-3000, -26000]]
+speed = "15kt"
+
+[zones.channel]
+at = [-21500, 1000]
+radius = "2500m"
+
+[zones.away]
+at = [-3000, -26500]
+radius = "2500m"
+
+[objectives.frigate]
+text = { ja = "フリゲートを沈める", en = "Sink the frigate" }
+mark = { zone = "channel" }
+
+[objectives.supplies]
+text = { ja = "貨物船を 2 隻とも沈める", en = "Sink both freighters" }
+required = false
+
+[triggers.welcome]
+when = "start"
+delay = "2s"
+do = [{ message = { from = { ja = "マーリン", en = "Merlin" }, text = { ja = "こちらマーリン。レーダーを切って待機中。敵は海峡の西口にいるはずだ。", en = "Merlin here, waiting with silent radars. They should be at the western end of the channel by now." } } }]
+
+[triggers.in_channel]
+when = { any = [{ inside = { unit = "frigate", zone = "channel" } }, { detected = { unit = "frigate", by = "blue" } }, { detected = { unit = "kestrel", by = "red" } }, { launched = { by = "kestrel", class = "missile" } }, { time = "9min" }] }
+do = [
+    { message = { from = { ja = "マーリン", en = "Merlin" }, text = { ja = "始めよう。レーダー、入れる。", en = "Here we go. Radar is on." } } },
+    { order = { unit = "merlin", orders = { attack = ["frigate", "supply_1", "supply_2"], switches = { surface_radar = true } } } },
+    { order = { unit = "kestrel", orders = { attack = ["frigate", "supply_1", "supply_2"], switches = { surface_radar = true } } } },
+]
+
+[triggers.sunk]
+when = { destroyed = ["frigate"] }
+do = [
+    { complete = "frigate" },
+    { message = { from = { ja = "マーリン", en = "Merlin" }, text = { ja = "フリゲートが沈む。残りは丸腰だ。", en = "The frigate is going down. The others have no weapons." } } },
+]
+
+[triggers.supplies_sunk]
+when = { destroyed = ["supply_1", "supply_2"] }
+do = [{ complete = "supplies" }]
+
+[triggers.escaped]
+when = { inside = { unit = "frigate", zone = "away" } }
+do = [
+    { fail = "frigate" },
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "フリゲートは南へ抜けた。追うな、引き揚げろ。", en = "The frigate has escaped to the south. Do not follow it, come home." } } },
+]

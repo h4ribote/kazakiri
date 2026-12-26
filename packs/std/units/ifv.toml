@@ -1,0 +1,63 @@
+# Infantry fighting vehicle of the blue side.
+name = { ja = "歩兵戦闘車", en = "Infantry fighting vehicle" }
+description = { ja = "30 mm 機関砲と対戦車ミサイルを持つ。速いが、装甲は薄い。", en = "Fast vehicle with a 30 mm automatic gun and anti-tank missiles, but with thin armor." }
+class = "vehicle"
+model = "std:ifv"
+health = 60
+armor = { front = 70, side = 30, rear = 20, top = 15 }
+signature = { front = "8m2", side = "14m2", rear = "9m2" }
+
+[motion]
+type = "vehicle"
+length = "6.7m"
+width = "3.13m"
+height = "2.85m"
+center = [0.0, 1.1, 3.3]
+contacts = [[-1.3, 0.0, 1.25], [1.3, 0.0, 1.25], [-1.3, 0.0, 5.05], [1.3, 0.0, 5.05]]
+max_speed = "72km/h"
+reverse_speed = "25km/h"
+response = "11s"
+steering = { pivot = "45deg/s" }
+climb = "32deg"
+ford = "1.3m"
+
+[components.lookout]
+type = "optic"
+mount = "eye"
+range = "2.8km"
+detects = ["vehicle", "aircraft", "ship", "structure"]
+
+[components.link]
+type = "datalink"
+net = "tactical"
+range = "25km"
+
+[components.gun]
+type = "gun"
+mount = "gun"
+range = "2km"
+rate = 8
+rounds = 480
+damage = 5
+penetration = 75
+spread = "0.12deg"
+burst = "0.6s"
+turret = { rate = "55deg/s", pivot = [0.0, 2.16, 3.4], elevation = ["-6deg", "50deg"] }
+
+[components.lance]
+type = "launcher"
+unit = "std:lance"
+count = 6
+mounts = ["lance_l", "lance_r"]
+shown = true
+against = ["vehicle", "ship", "structure"]
+interval = "9s"
+range = ["150m", "3500m"]
+speed = "60m/s"
+turret = { rate = "30deg/s", base = "gun", azimuth = ["0deg", "0deg"], elevation = ["-5deg", "25deg"] }
+
+[components.crew]
+type = "fire_control"
+weapons = ["gun", "lance"]
+engages = ["vehicle", "aircraft", "ship"]
+reaction = "4s"

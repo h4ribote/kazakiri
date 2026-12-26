@@ -1,0 +1,317 @@
+name = { ja = "東部低地", en = "Eastern lowlands" }
+description = { ja = "なだらかな丘の続く島。西に飛行場、東に港があり、その間に町がある。", en = "Island of gentle hills with an airfield in the west, a harbor in the east and a town between them." }
+size = "44km"
+
+[layers.lowlands]
+type = "island"
+at = [0, 0]
+radius = "10.5km"
+peak = "170m"
+seed = 5
+roughness = 0.7
+
+[layers.offshore_island]
+type = "island"
+at = [15500, 7500]
+radius = "2.4km"
+peak = "120m"
+seed = 2
+
+[layers.southern_island]
+type = "island"
+at = [13000, -9000]
+radius = "1.8km"
+peak = "60m"
+seed = 8
+
+# Lets the ground descend gently to the harbor.
+[layers.harbor_ground]
+type = "plateau"
+at = [9000, -210]
+radius = "250m"
+height = "6m"
+blend = "260m"
+
+# A row of level areas gives the harbor a straight edge toward the sea in the east, as high as the deck of a pier.
+[layers.quay_1]
+type = "plateau"
+at = [9440, -60]
+radius = "120m"
+height = "2.5m"
+blend = "25m"
+
+[layers.quay_2]
+type = "plateau"
+at = [9440, -120]
+radius = "120m"
+height = "2.5m"
+blend = "25m"
+
+[layers.quay_3]
+type = "plateau"
+at = [9440, -180]
+radius = "120m"
+height = "2.5m"
+blend = "25m"
+
+[layers.quay_4]
+type = "plateau"
+at = [9440, -240]
+radius = "120m"
+height = "2.5m"
+blend = "25m"
+
+[layers.quay_5]
+type = "plateau"
+at = [9440, -300]
+radius = "120m"
+height = "2.5m"
+blend = "25m"
+
+[layers.quay_6]
+type = "plateau"
+at = [9440, -360]
+radius = "120m"
+height = "2.5m"
+blend = "25m"
+
+[airfields.west]
+name = { ja = "西飛行場", en = "West airfield" }
+at = [-6500, 0]
+heading = "350deg"
+length = "2400m"
+elevation = "30m"
+
+[objects.pier_1]
+unit = "std:pier"
+at = [9562, -60]
+
+[objects.pier_2]
+unit = "std:pier"
+at = [9562, -120]
+
+[objects.pier_3]
+unit = "std:pier"
+at = [9562, -180]
+
+[objects.pier_4]
+unit = "std:pier"
+at = [9562, -240]
+
+[objects.pier_5]
+unit = "std:pier"
+at = [9562, -300]
+
+[objects.pier_6]
+unit = "std:pier"
+at = [9562, -360]
+
+[objects.crane_north]
+unit = "std:crane"
+at = [9562, -130]
+height = "2.5m"
+
+[objects.crane_south]
+unit = "std:crane"
+at = [9562, -280]
+height = "2.5m"
+
+[objects.warehouse_north]
+unit = "std:hangar"
+at = [9430, -110]
+heading = "90deg"
+
+[objects.warehouse_middle]
+unit = "std:hangar"
+at = [9430, -190]
+heading = "90deg"
+
+[objects.harbor_fuel]
+unit = "std:fuel_depot"
+at = [9420, -300]
+heading = "90deg"
+
+# Main street of the town, which leads from west to east.
+[objects.town_n1]
+unit = "std:house_3"
+at = [5710, 1322]
+heading = "180deg"
+
+[objects.town_n2]
+unit = "std:house_1"
+at = [5738, 1323]
+heading = "180deg"
+
+[objects.town_n3]
+unit = "std:house_3"
+at = [5764, 1322]
+heading = "180deg"
+
+[objects.town_n4]
+unit = "std:house_3"
+at = [5776, 1322]
+heading = "180deg"
+
+[objects.town_n5]
+unit = "std:house_2"
+at = [5822, 1324]
+heading = "180deg"
+
+[objects.town_n6]
+unit = "std:house_3"
+at = [5848, 1322]
+heading = "180deg"
+
+[objects.town_n7]
+unit = "std:house_1"
+at = [5880, 1325]
+heading = "175deg"
+
+[objects.town_s1]
+unit = "std:house_1"
+at = [5716, 1277]
+heading = "5deg"
+
+[objects.town_s2]
+unit = "std:house_3"
+at = [5748, 1278]
+
+[objects.town_s3]
+unit = "std:house_3"
+at = [5760, 1278]
+
+[objects.town_s4]
+unit = "std:house_2"
+at = [5786, 1276]
+
+[objects.town_s5]
+unit = "std:house_3"
+at = [5828, 1278]
+
+[objects.town_s6]
+unit = "std:house_1"
+at = [5852, 1276]
+heading = "356deg"
+
+[objects.town_s7]
+unit = "std:house_2"
+at = [5890, 1274]
+
+# Side street toward the north.
+[objects.town_w1]
+unit = "std:house_1"
+at = [5780, 1356]
+heading = "90deg"
+
+[objects.town_w2]
+unit = "std:house_3"
+at = [5779, 1384]
+heading = "90deg"
+
+[objects.town_e1]
+unit = "std:house_3"
+at = [5821, 1352]
+heading = "270deg"
+
+[objects.town_e2]
+unit = "std:house_1"
+at = [5820, 1380]
+heading = "270deg"
+
+[objects.farm_hill]
+unit = "std:house_2"
+at = [3600, 2500]
+heading = "140deg"
+
+[objects.farm_hill_barn]
+unit = "std:house_1"
+at = [3632, 2478]
+heading = "230deg"
+
+[objects.farm_south]
+unit = "std:house_2"
+at = [4300, -3600]
+heading = "20deg"
+
+[objects.farm_west]
+unit = "std:house_1"
+at = [-3400, -2900]
+heading = "250deg"
+
+[objects.farm_east]
+unit = "std:house_2"
+at = [7600, 200]
+heading = "300deg"
+
+[objects.hangar_1]
+unit = "std:hangar"
+airfield = "west"
+at = [200, -225]
+heading = "270deg"
+
+[objects.hangar_2]
+unit = "std:hangar"
+airfield = "west"
+at = [200, -305]
+heading = "270deg"
+
+[objects.hangar_3]
+unit = "std:hangar"
+airfield = "west"
+at = [200, -385]
+heading = "270deg"
+
+[objects.tower]
+unit = "std:tower"
+airfield = "west"
+at = [180, -140]
+heading = "270deg"
+
+[objects.fuel_depot]
+unit = "std:fuel_depot"
+airfield = "west"
+at = [150, -590]
+heading = "270deg"
+
+[objects.radio_mast]
+unit = "std:radio_mast"
+airfield = "west"
+at = [220, 20]
+heading = "270deg"
+
+# Two bunkers watch the approach from the east.
+[objects.bunker_north]
+unit = "std:bunker"
+at = [-5150, 500]
+heading = "80deg"
+
+[objects.bunker_south]
+unit = "std:bunker"
+at = [-5200, -600]
+heading = "100deg"
+
+[forests.north_wood]
+at = [-1500, 6200]
+radius = "1500m"
+density = 700
+
+[forests.south_wood]
+at = [1500, -5200]
+radius = "1300m"
+density = 700
+
+[forests.town_wood]
+at = [6500, 2500]
+radius = "700m"
+density = 600
+
+[forests.airfield_wood]
+at = [-3900, 1700]
+radius = "600m"
+density = 600
+
+[places]
+harbor = [9440, -210]
+berth = [9583, -210]
+roads = [11500, -400]
+town = [5800, 1300]

@@ -90,7 +90,7 @@ turret = { rate = "50deg/s", azimuth = ["-145deg", "145deg"], elevation = ["5deg
 
 [components.gannet]
 type = "launcher"
-unit = "std:gannet"
+unit = "std:gannet_ship"
 count = 8
 mounts = ["gannet_1", "gannet_2", "gannet_3", "gannet_4", "gannet_5", "gannet_6", "gannet_7", "gannet_8"]
 against = ["ship"]
@@ -108,7 +108,7 @@ interval = "2s"
 range = ["200m", "15km"]
 speed = "820m/s"
 spread = "0.12deg"
-turret = { rate = "30deg/s", azimuth = ["-145deg", "145deg"], elevation = ["-2deg", "70deg"] }
+turret = { rate = "30deg/s", pivot = [0.0, 8.61, 18.2], azimuth = ["-145deg", "145deg"], elevation = ["-2deg", "70deg"] }
 
 [components.gun_l]
 type = "gun"
@@ -119,7 +119,7 @@ rounds = 1500
 damage = 12
 penetration = 25
 spread = "1deg"
-turret = { rate = "90deg/s", azimuth = ["-170deg", "5deg"], elevation = ["-10deg", "80deg"] }
+turret = { rate = "90deg/s", pivot = [-5.05, 10.32, 60.6], azimuth = ["-170deg", "5deg"], elevation = ["-10deg", "80deg"] }
 
 [components.gun_r]
 type = "gun"
@@ -130,7 +130,7 @@ rounds = 1500
 damage = 12
 penetration = 25
 spread = "1deg"
-turret = { rate = "90deg/s", azimuth = ["-5deg", "170deg"], elevation = ["-10deg", "80deg"] }
+turret = { rate = "90deg/s", pivot = [5.05, 10.32, 60.6], azimuth = ["-5deg", "170deg"], elevation = ["-10deg", "80deg"] }
 
 [components.decoy]
 type = "launcher"
@@ -154,4 +154,3 @@ type = "fire_control"
 weapons = ["gun"]
 engages = ["ship", "vehicle"]
 reaction = "6s"
-salvo = 3

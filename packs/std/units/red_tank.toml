@@ -1,0 +1,36 @@
+# Main battle tank of the red side: lower, a little lighter and quicker to load.
+extends = "std:tank"
+name = { ja = "赤軍戦車", en = "Red main battle tank" }
+description = { ja = "低い車体と 125 mm 砲を持つ主力戦車。数で押してくる。", en = "Low main battle tank with a 125 mm gun that comes in numbers." }
+model = "std:red_tank"
+health = 90
+armor = { front = 430, side = 120, rear = 50, top = 40 }
+signature = { front = "6m2", side = "14m2", rear = "9m2" }
+
+[motion]
+length = "7.4m"
+width = "3.5m"
+height = "2.37m"
+center = [0.0, 0.9, 3.67]
+contacts = [[-1.4, 0.0, 1.1], [1.4, 0.0, 1.1], [-1.4, 0.0, 5.1], [1.4, 0.0, 5.1]]
+max_speed = "60km/h"
+reverse_speed = "10km/h"
+response = "12s"
+
+[components.lookout]
+range = "2.6km"
+
+[components.gun]
+unit = "std:shell_125"
+count = 39
+interval = "7s"
+range = ["5m", "3500m"]
+speed = "1650m/s"
+spread = "0.035deg"
+turret = { rate = "24deg/s", pivot = [0.0, 1.66, 2.85], elevation = ["-5deg", "14deg"] }
+
+[components.roof_gun]
+turret = { rate = "60deg/s", base = "gun", azimuth = ["-120deg", "90deg"], elevation = ["-8deg", "45deg"] }
+
+[components.crew]
+reaction = "5s"

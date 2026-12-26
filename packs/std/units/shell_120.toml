@@ -1,0 +1,20 @@
+# Armor piercing shell of the blue tank.
+name = { ja = "120 mm 徹甲弾", en = "120 mm armor piercing shell" }
+description = { ja = "厚い装甲を速さで貫く戦車砲弾。", en = "Tank shell that goes through thick armor by its speed." }
+class = "missile"
+model = "std:shell"
+signature = { front = "0.002m2", side = "0.01m2", rear = "0.002m2" }
+
+[motion]
+type = "missile"
+drag = 0.00005
+max_load = 0
+lifetime = "12s"
+
+[components.warhead]
+type = "warhead"
+damage = 70
+penetration = 480
+radius = "3m"
+fuse = "0m"
+arming = "0s"

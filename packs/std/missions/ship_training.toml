@@ -1,0 +1,83 @@
+name = { ja = "操艦と射撃の訓練", en = "Ship handling and gunnery" }
+order = 15
+map = "std:archipelago"
+player = "kestrel"
+
+[briefing]
+ja = """
+ミサイル艇で北の港を出て、浮標の海域まで走り、2 隻の標的船を沈める。1 隻目は砲で、2 隻目は遠くから対艦ミサイルで狙うとよい。
+W と S で速力、A と D で舵。マウスで見回し、T で目標を選ぶと砲が自動で向く。時間がかかるときは . で時間を加速できる。
+"""
+en = """
+Leave the northern harbor in a missile boat, run to the buoys and sink two target hulks. Use the gun on the first one, and anti-ship missiles from far away on the second one.
+W and S order the speed, A and D move the rudder. The mouse looks around, and with a target chosen by T the gun aims by itself. The key . speeds up time on long ways.
+"""
+
+[sides.blue]
+name = { ja = "青軍", en = "Blue" }
+color = "#4f9dff"
+enemies = ["red"]
+
+[sides.red]
+name = { ja = "標的", en = "Targets" }
+color = "#ff5a4f"
+
+[units.kestrel]
+unit = "std:missile_boat"
+side = "blue"
+name = { ja = "ケストレル", en = "Kestrel" }
+start = { at = [900, 7900], heading = "310deg", speed = "8kt" }
+orders = { route = "sortie", attack = ["near_hulk", "far_hulk"] }
+
+[units.near_hulk]
+unit = "std:target_hulk"
+side = "red"
+start = { at = [-6500, 15500], heading = "40deg" }
+
+[units.far_hulk]
+unit = "std:target_hulk"
+side = "red"
+start = { at = [-5000, 31000], heading = "80deg" }
+
+[routes.sortie]
+points = [[-3000, 11000], [-4500, 17000]]
+speed = "30kt"
+
+[zones.buoys]
+at = [-3000, 11000]
+radius = "700m"
+
+[objectives.buoys]
+text = { ja = "浮標の海域まで走る", en = "Run to the buoys" }
+mark = { zone = "buoys" }
+
+[objectives.near]
+text = { ja = "近くの標的船を砲で沈める", en = "Sink the nearer hulk with the gun" }
+mark = { at = [-6500, 15500] }
+
+[objectives.far]
+text = { ja = "遠くの標的船を対艦ミサイルで沈める", en = "Sink the distant hulk with anti-ship missiles" }
+mark = { at = [-5000, 31000] }
+
+[triggers.welcome]
+when = "start"
+delay = "2s"
+do = [{ message = { from = { ja = "港湾管制", en = "Harbor control" }, text = { ja = "ケストレル、出港を許可する。W で速力を上げ、北西の浮標へ向かえ。", en = "Kestrel, you are clear to leave. Raise the speed with W and head northwest to the buoys." } } }]
+
+[triggers.at_buoys]
+when = { inside = { unit = "kestrel", zone = "buoys" } }
+do = [
+    { complete = "buoys" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "よし。北西に標的船がいる。T で選び、1 か 2 で砲に切り替えて撃て。", en = "Good. There is a hulk in the northwest. Choose it with T, switch to the gun with 1 or 2, and fire." } } },
+]
+
+[triggers.near_sunk]
+when = { destroyed = ["near_hulk"] }
+do = [
+    { complete = "near" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "命中確認。次は北の標的だ。対艦ミサイルなら、ここからでも届く。", en = "Good hits. The next one lies in the north, already within reach of your missiles." } } },
+]
+
+[triggers.far_sunk]
+when = { destroyed = ["far_hulk"] }
+do = [{ complete = "far" }, { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "標的の沈没を確認した。", en = "The hulk is going down." } } }]

@@ -1,0 +1,10 @@
+extends = "std:truck"
+name = { ja = "燃料トラック", en = "Fuel truck" }
+description = { ja = "燃料を運ぶタンク車。", en = "Tanker that carries fuel." }
+model = "std:fuel_truck"
+health = 12
+
+[motion]
+length = "7.5m"
+center = [0.0, 1.4, 3.7]
+response = "20s"

@@ -1,0 +1,9 @@
+# Old freighter for gunnery practice.
+extends = "std:freighter"
+name = { ja = "標的船", en = "Target hulk" }
+description = { ja = "射撃訓練のために沖へ引き出された廃船。", en = "Old ship that was towed out to sea for gunnery practice." }
+health = 110
+
+[components]
+surface_radar = { remove = true }
+link = { remove = true }

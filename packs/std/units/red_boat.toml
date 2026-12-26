@@ -20,11 +20,11 @@ count = 4
 mounts = ["gannet_1", "gannet_2", "gannet_3", "gannet_4"]
 
 [components.gun]
-turret = { rate = "50deg/s", azimuth = ["-150deg", "150deg"], elevation = ["-2deg", "65deg"] }
+turret = { rate = "50deg/s", pivot = [0.0, 4.77, 8.4], azimuth = ["-150deg", "150deg"], elevation = ["-2deg", "65deg"] }
 
 [components.gun_aft]
 spread = "1deg"
-turret = { rate = "90deg/s", azimuth = ["-140deg", "140deg"], elevation = ["-3deg", "80deg"] }
+turret = { rate = "90deg/s", pivot = [0.0, 4.4, 37.2], azimuth = ["-140deg", "140deg"], elevation = ["-3deg", "80deg"] }
 
 [components.decoy]
 count = 16

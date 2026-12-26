@@ -1,0 +1,6 @@
+name = { ja = "農家", en = "Long farm house" }
+class = "structure"
+model = "std:house_2"
+health = 10
+signature = { front = "80m2", side = "80m2", rear = "80m2" }
+motion = { type = "fixed", body = ["15m", "8m", "10m"] }

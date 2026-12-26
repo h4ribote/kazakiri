@@ -1,0 +1,7 @@
+# Armor piercing shell of the red tank.
+extends = "std:shell_120"
+name = { ja = "125 mm 徹甲弾", en = "125 mm armor piercing shell" }
+
+[components.warhead]
+damage = 75
+penetration = 440
