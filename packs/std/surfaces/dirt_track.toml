@@ -1,0 +1,13 @@
+# A strip of dry grass grows between the ruts.
+name = { ja = "農道", en = "Dirt track" }
+colors = ["#a08a62", "#98825c"]
+resistance = 1.2
+
+[road]
+width = "3m"
+shoulder = "0.4m"
+shoulder_color = "#8c8258"
+steepest = "11deg"
+
+[road.marks]
+grass = { width = "0.7m", color = "#84804e" }

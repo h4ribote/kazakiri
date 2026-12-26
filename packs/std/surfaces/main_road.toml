@@ -7,6 +7,9 @@ width = "8m"
 shoulder = "1.3m"
 shoulder_color = "#8a8060"
 steepest = "5deg"
+rail = "std:guard_rail"
 
 [road.marks]
 middle = { width = "0.18m", color = "#c9c7bb", broken = ["3.4m", "5.6m"] }
+left = { offset = "-3.75m", width = "0.14m", color = "#c9c7bb" }
+right = { offset = "3.75m", width = "0.14m", color = "#c9c7bb" }

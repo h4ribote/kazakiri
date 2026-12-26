@@ -301,6 +301,139 @@
       },
       "type": "object"
     },
+    "Beside": {
+      "additionalProperties": false,
+      "properties": {
+        "offset": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Distance from the outer edge of the shoulder. Must be at least 0m."
+        },
+        "plant": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "prop": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its front faces the road. With a `joint` or `wires`, it looks along the road instead."
+        },
+        "side": {
+          "$ref": "#/definitions/RoadSide"
+        },
+        "spacing": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Distance along the road. A prop with a `joint` needs none, because its pieces are set end to end. Must be at least 0.5m."
+        }
+      },
+      "type": "object"
+    },
+    "BesideChanges": {
+      "additionalProperties": false,
+      "properties": {
+        "offset": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Distance from the outer edge of the shoulder. Must be at least 0m."
+        },
+        "plant": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "prop": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Its front faces the road. With a `joint` or `wires`, it looks along the road instead."
+        },
+        "side": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RoadSide"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "spacing": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Distance along the road. A prop with a `joint` needs none, because its pieces are set end to end. Must be at least 0.5m."
+        }
+      },
+      "type": "object"
+    },
     "Color": {
       "description": "Color as \"#rrggbb\"",
       "format": "color",
@@ -453,6 +586,27 @@
         "size"
       ],
       "type": "object"
+    },
+    "Course": {
+      "description": "How a road goes from one of its points to the next.",
+      "oneOf": [
+        {
+          "enum": [
+            "straight"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "curve",
+          "description": "In a smooth curve through all points.",
+          "type": "string"
+        },
+        {
+          "const": "search",
+          "description": "On a way that the program searches: around steep slopes and water, and in bends up a mountain.",
+          "type": "string"
+        }
+      ]
     },
     "Environment": {
       "additionalProperties": false,
@@ -1395,6 +1549,16 @@
     "Line": {
       "additionalProperties": false,
       "properties": {
+        "plant": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "points": {
           "items": {
             "$ref": "#/definitions/Place"
@@ -1403,7 +1567,14 @@
           "type": "array"
         },
         "prop": {
-          "$ref": "#/definitions/Id"
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "spacing": {
           "anyOf": [
@@ -1414,11 +1585,10 @@
               "type": "null"
             }
           ],
-          "description": "Distance between the props. A prop with a `joint` needs none, because its pieces are set end to end. Must be at least 0.5m."
+          "description": "Distance between the props or plants. A prop with a `joint` needs none, because its pieces are set end to end. Must be at least 0.5m."
         }
       },
       "required": [
-        "prop",
         "points"
       ],
       "type": "object"
@@ -1426,6 +1596,23 @@
     "LineChanges": {
       "additionalProperties": false,
       "properties": {
+        "plant": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
         "points": {
           "anyOf": [
             {
@@ -1443,7 +1630,14 @@
         "prop": {
           "anyOf": [
             {
-              "$ref": "#/definitions/Id"
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             {
               "$ref": "#/definitions/Remove"
@@ -1466,7 +1660,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Distance between the props. A prop with a `joint` needs none, because its pieces are set end to end. Must be at least 0.5m."
+          "description": "Distance between the props or plants. A prop with a `joint` needs none, because its pieces are set end to end. Must be at least 0.5m."
         }
       },
       "type": "object"
@@ -1734,10 +1928,19 @@
     "Road": {
       "additionalProperties": false,
       "properties": {
-        "straight": {
-          "default": false,
-          "description": "Goes straight from point to point instead of in curves.",
-          "type": "boolean"
+        "beside": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Beside"
+          },
+          "description": "Props or plants along the road, such as power lines and avenues.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "course": {
+          "$ref": "#/definitions/Course"
         },
         "surface": {
           "allOf": [
@@ -1765,17 +1968,40 @@
     "RoadChanges": {
       "additionalProperties": false,
       "properties": {
-        "straight": {
+        "beside": {
           "anyOf": [
             {
-              "type": "boolean"
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/BesideChanges"
+                  },
+                  {
+                    "$ref": "#/definitions/Remove"
+                  }
+                ]
+              },
+              "propertyNames": {
+                "description": "lowercase letters, digits, \"_\" and \"-\"",
+                "pattern": "^[a-z0-9_-]+$"
+              },
+              "type": "object"
             },
             {
               "$ref": "#/definitions/Remove"
             }
           ],
-          "default": false,
-          "description": "Goes straight from point to point instead of in curves."
+          "description": "Props or plants along the road, such as power lines and avenues."
+        },
+        "course": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Course"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
         },
         "surface": {
           "anyOf": [
@@ -1809,6 +2035,15 @@
         }
       },
       "type": "object"
+    },
+    "RoadSide": {
+      "description": "Side of a road, seen in the direction of its points.",
+      "enum": [
+        "left",
+        "right",
+        "both"
+      ],
+      "type": "string"
     },
     "Text": {
       "anyOf": [
@@ -1860,7 +2095,7 @@
           "$ref": "#/definitions/Place"
         },
         "houses": {
-          "description": "Number of houses.",
+          "description": "Number of houses, which stand as close to the middle as there is room.",
           "format": "uint32",
           "maximum": 5000,
           "minimum": 0,
@@ -1915,7 +2150,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Number of houses."
+          "description": "Number of houses, which stand as close to the middle as there is room."
         },
         "name": {
           "anyOf": [

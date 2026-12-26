@@ -30,7 +30,7 @@
           "additionalProperties": {
             "$ref": "#/definitions/Row"
           },
-          "description": "Walls, fences and rows of props.",
+          "description": "Walls, fences and rows of props or plants.",
           "propertyNames": {
             "description": "lowercase letters, digits, \"_\" and \"-\"",
             "pattern": "^[a-z0-9_-]+$"
@@ -334,6 +334,16 @@
     "Row": {
       "additionalProperties": false,
       "properties": {
+        "plant": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "points": {
           "items": {
             "$ref": "#/definitions/Point"
@@ -342,7 +352,14 @@
           "type": "array"
         },
         "prop": {
-          "$ref": "#/definitions/Id"
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "spacing": {
           "anyOf": [
@@ -353,11 +370,10 @@
               "type": "null"
             }
           ],
-          "description": "Distance between the props. A prop with a `joint` needs none, because its pieces are set end to end. Must be at least 0.5m."
+          "description": "Distance between the props or plants. A prop with a `joint` needs none, because its pieces are set end to end. Must be at least 0.5m."
         }
       },
       "required": [
-        "prop",
         "points"
       ],
       "type": "object"
@@ -365,6 +381,23 @@
     "RowChanges": {
       "additionalProperties": false,
       "properties": {
+        "plant": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
         "points": {
           "anyOf": [
             {
@@ -382,7 +415,14 @@
         "prop": {
           "anyOf": [
             {
-              "$ref": "#/definitions/Id"
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             {
               "$ref": "#/definitions/Remove"
@@ -405,7 +445,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Distance between the props. A prop with a `joint` needs none, because its pieces are set end to end. Must be at least 0.5m."
+          "description": "Distance between the props or plants. A prop with a `joint` needs none, because its pieces are set end to end. Must be at least 0.5m."
         }
       },
       "type": "object"
@@ -540,7 +580,7 @@
           "$ref": "#/definitions/Remove"
         }
       ],
-      "description": "Walls, fences and rows of props."
+      "description": "Walls, fences and rows of props or plants."
     },
     "name": {
       "anyOf": [

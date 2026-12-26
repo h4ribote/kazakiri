@@ -304,8 +304,9 @@ impl Web {
         for i in 0..3 {
             let (a, b) = (c[i], c[(i + 1) % 3]);
             let border = self.across[facet as usize][i] == NONE;
-            if turn(a, b, p).abs() < NEAR * a.distance(b) && border == on_border {
-                let share = (p - a).dot(b - a) / a.distance_squared(b);
+            // In a flat triangle, a place near the line of an edge may lie beyond the end of the edge.
+            let share = (p - a).dot(b - a) / a.distance_squared(b);
+            if turn(a, b, p).abs() < NEAR * a.distance(b) && border == on_border && share > 0.0 && share < 1.0 {
                 return self.split_edge(facet, i, if border { p } else { a.lerp(b, share) }, share, line);
             }
         }
@@ -503,6 +504,21 @@ mod tests {
             let [a, b, c] = web.corners(f as u32);
             let whole = original.corners(facet.whole);
             assert!((0..3).all(|i| turn(whole[i], whole[(i + 1) % 3], (a + b + c) / 3.0) > -0.01));
+        }
+    }
+
+    #[test]
+    fn flat_triangles_keep_their_side() {
+        // Lines that meet at very small angles leave triangles that are hardly wider than the distance at which points join.
+        for seed in 0..60 {
+            let mut dice = Dice::new(seed);
+            let mut web = plain();
+            for _ in 0..24 {
+                let mut place = |x: f32| DVec2::new(dice.between(x - 1.0, x + 1.0) as f64, dice.between(7.97, 8.03) as f64);
+                let line = Line::on_ground(place(5.0), place(11.0));
+                web.cut(&line);
+            }
+            check(&web);
         }
     }
 

@@ -10,7 +10,7 @@ use kazakiri_data::unit::{Motion, Unit};
 use kazakiri_data::{Id, Library, Map};
 use kazakiri_sim::glam::DVec2;
 use kazakiri_sim::{ship, vehicle};
-use kazakiri_terrain::Terrain;
+use kazakiri_terrain::{GROVE, Terrain};
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -35,6 +35,13 @@ const RUNWAY: Color = [58, 60, 66];
 const OBJECT: Color = [92, 40, 120];
 const ROAD: Color = [96, 84, 74];
 const PROP: Color = [130, 60, 52];
+const FENCE: Color = [104, 96, 86];
+const PLANT: Color = [46, 84, 44];
+/// Share of the color of a surface over that of the height.
+const COVER: f64 = 0.55;
+const PATCH: f64 = 0.8;
+/// Pixels per metre from which on single plants are drawn.
+const PLANTS: f64 = 0.4;
 const STEEP: Color = [200, 40, 30];
 /// Water that is too shallow for every ship, deep enough for some, and for all.
 const SEA: [Color; 3] = [[196, 230, 226], [140, 192, 218], [82, 140, 190]];
@@ -75,10 +82,18 @@ pub fn height(packs: &Path, id: &str, at: Point) -> Result<String> {
     })
 }
 
-/// Draws a map into a PNG file, and names the places that lie outside of the picture.
-pub fn draw(packs: &Path, id: &str, file: &Path) -> Result<Vec<String>> {
+/// Square part of a map.
+#[derive(Clone, Copy, Debug)]
+pub struct View {
+    pub center: Point,
+    /// Half of its side in metres.
+    pub half: f64,
+}
+
+/// Draws a map or a part of it into a PNG file, and names the places that lie outside of the picture of a whole map.
+pub fn draw(packs: &Path, id: &str, file: &Path, view: Option<View>) -> Result<Vec<String>> {
     with_map(packs, id, |site| {
-        let (picture, outside) = site.picture();
+        let (picture, outside) = site.picture(view);
         picture.save(file).with_context(|| file.display().to_string())?;
         Ok(outside)
     })
@@ -178,6 +193,11 @@ fn blend(a: Color, b: Color, share: f64) -> Color {
     [0, 1, 2].map(|i| (a[i] as f64 + (b[i] as f64 - a[i] as f64) * share).round().clamp(0.0, 255.0) as u8)
 }
 
+/// Color of a definition as a pixel.
+fn shown(color: kazakiri_data::Color) -> Color {
+    color.0
+}
+
 /// Color of the land at a share of the height of the highest ground. Low land, of which there is the most, gets more of the colors.
 fn land(share: f64) -> Color {
     let at = share.clamp(0.0, 1.0).sqrt() * (LAND.len() - 1) as f64;
@@ -206,7 +226,51 @@ impl Site<'_> {
         self.library.units.iter().filter(|(id, _)| packs.contains(id.pack())).map(|(_, u)| &*u.value).collect()
     }
 
-    fn picture(&self) -> (Picture, Vec<String>) {
+    /// Colors the ground with the surfaces of woods, towns and fields.
+    fn surfaces(&self, picture: &mut Picture, view: View) {
+        let (layout, step) = (self.terrain.layout(), 2.0 * view.half / SIDE as f64);
+        let corner = DVec2::new(view.center.east - view.half, -view.center.north - view.half);
+        let at = |x: usize, y: usize| corner + (DVec2::new(x as f64, y as f64) + 0.5) * step;
+        let pixels = |low: DVec2, high: DVec2| {
+            let [low, high] = [low, high].map(|p| ((p - corner) / step).clamp(DVec2::ZERO, DVec2::splat(SIDE as f64)).as_uvec2());
+            (low.y as usize..(high.y as usize + 1).min(SIDE)).flat_map(move |y| (low.x as usize..(high.x as usize + 1).min(SIDE)).map(move |x| (x, y)))
+        };
+        for cover in &layout.covers {
+            let color = shown(cover.color);
+            for (x, y) in pixels(cover.low, cover.high) {
+                let p = at(x, y);
+                let share = cover.share(p);
+                if share > 0.0 && self.terrain.ground(p.x, p.y) > 0.0 {
+                    picture.mix(x as i64, y as i64, color, COVER * share);
+                }
+            }
+        }
+        for patch in &layout.patches {
+            for (x, y) in pixels(patch.low, patch.high).filter(|(x, y)| patch.contains(at(*x, *y))) {
+                picture.mix(x as i64, y as i64, shown(patch.color), PATCH);
+            }
+        }
+    }
+
+    /// Draws every plant as a dot of its size.
+    fn plants(&self, picture: &mut Picture, view: View, on_map: impl Fn(DVec2) -> [f64; 2]) {
+        let scale = SIDE as f64 / (2.0 * view.half);
+        let grove = |v: f64| (v / GROVE).floor() as i32;
+        let (east, south) = (view.center.east, -view.center.north);
+        for x in grove(east - view.half)..=grove(east + view.half) {
+            for z in grove(south - view.half)..=grove(south + view.half) {
+                for tree in self.terrain.grove([x, z], 1.0) {
+                    let plant = &self.terrain.layout().plants[tree.plant].value;
+                    let half = (tree.height * plant.width / 2.0 * scale).max(0.7);
+                    let color = shown(plant.leaves[(tree.tone > 0.5) as usize]);
+                    picture.block(on_map(DVec2::new(tree.foot.x, tree.foot.z)), [half, half], tree.heading, blend(PLANT, color, 0.6));
+                }
+            }
+        }
+    }
+
+    /// Draws the whole map, or a part of it.
+    fn picture(&self, view: Option<View>) -> (Picture, Vec<String>) {
         let units = self.units();
         let ships: Vec<&Ship> = units.iter().filter_map(|u| if let Motion::Ship(s) = &u.motion { Some(s) } else { None }).collect();
         let depths = ships.iter().map(|s| ship::depth(s));
@@ -216,12 +280,15 @@ impl Site<'_> {
 
         let own = *self.map.size / 2.0;
         let farthest = self.map.places.values().map(|p| p.at()).map(|p| p.east.abs().max(p.north.abs())).fold(0.0, f64::max) * 1.05;
-        let half = own.max(farthest.min(own * (1.0 + SURROUNDINGS)));
-        let scale = SIDE as f64 / (2.0 * half);
-        let pixel = |p: Point| [(p.east + half) * scale, (half - p.north) * scale];
+        let whole = View { center: Point { east: 0.0, north: 0.0 }, half: own.max(farthest.min(own * (1.0 + SURROUNDINGS))) };
+        let is_part = view.is_some();
+        let view = view.unwrap_or(whole);
+        let scale = SIDE as f64 / (2.0 * view.half);
+        let pixel = |p: Point| [(p.east - view.center.east + view.half) * scale, (view.half - p.north + view.center.north) * scale];
         let mut picture = Picture::new(SIDE, SIDE + LEGEND);
-        let highest = self.ground(&mut picture, half, needs, tracked);
-        self.grid(&mut picture, half);
+        let highest = self.ground(&mut picture, view, needs, tracked);
+        self.surfaces(&mut picture, view);
+        self.grid(&mut picture, view);
 
         // Large things come first, so that small ones stay visible on them.
         for field in self.map.airfields.values() {
@@ -235,8 +302,13 @@ impl Site<'_> {
                 picture.block([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0], [(road.half * scale).max(1.0), dx.hypot(dy) / 2.0 + 0.5], dx.atan2(-dy), ROAD);
             }
         }
-        for solid in self.terrain.layout().things.iter().flat_map(|t| self.terrain.layout().solids(t)) {
-            picture.block(on_map(solid.center), [(solid.half.x * scale).max(0.7), (solid.half.y * scale).max(0.7)], solid.ahead.x.atan2(-solid.ahead.y), PROP);
+        let layout = self.terrain.layout();
+        for (thing, solid) in layout.things.iter().flat_map(|t| layout.solids(t).map(move |s| (t, s))) {
+            let color = if layout.prop(thing).joint.is_some() { FENCE } else { PROP };
+            picture.block(on_map(solid.center), [(solid.half.x * scale).max(0.6), (solid.half.y * scale).max(0.6)], solid.ahead.x.atan2(-solid.ahead.y), color);
+        }
+        if scale >= PLANTS {
+            self.plants(&mut picture, view, on_map);
         }
         let objects: Vec<_> = self
             .map
@@ -253,8 +325,11 @@ impl Site<'_> {
         }
         let mut outside = vec![];
         for (name, at) in self.map.places.iter().map(|(name, place)| (name, place.at())) {
-            if at.east.abs().max(at.north.abs()) > half {
-                outside.push(format!("the place \"{name}\" at [{}, {}] lies outside of the picture", at.east, at.north));
+            if (at.east - view.center.east).abs().max((at.north - view.center.north).abs()) > view.half {
+                // A part of a map leaves out most places.
+                if !is_part {
+                    outside.push(format!("the place \"{name}\" at [{}, {}] lies outside of the picture", at.east, at.north));
+                }
                 continue;
             }
             let [x, y] = pixel(at);
@@ -263,31 +338,38 @@ impl Site<'_> {
             }
             picture.name([x, y], 6.0, name, PLACE);
         }
+        let entries = |p: [f64; 2]| p.iter().all(|x| (0.0..SIDE as f64).contains(x));
+        for (name, town) in &self.map.towns {
+            picture.name(pixel(town.at), 6.0, name, PLACE);
+        }
         for (name, field) in &self.map.airfields {
             picture.name(pixel(field.at), 6.0, name, RUNWAY);
         }
-        for (name, at, _, _) in &objects {
+        for (name, group) in &self.map.groups {
+            picture.name(pixel(self.map.placed(group.at, group.heading, group.airfield.as_ref()).0), 6.0, name, OBJECT);
+        }
+        for (name, at, _, _) in objects.iter().filter(|o| entries(o.1)) {
             picture.name(*at, 3.0, name, OBJECT);
         }
-        self.legend(&mut picture, half, needs, tracked, highest);
+        self.legend(&mut picture, view, needs, tracked, highest);
         (picture, outside)
     }
 
     /// Draws land and sea, and returns the height of the highest ground.
-    fn ground(&self, picture: &mut Picture, half: f64, needs: [f64; 2], tracked: Option<&Vehicle>) -> f64 {
-        let step = 2.0 * half / SIDE as f64;
-        let at = |i: usize| (i as f64 + 0.5) * step - half;
-        let heights: Vec<f64> = (0..SIDE * SIDE).map(|i| self.terrain.ground(at(i % SIDE), at(i / SIDE))).collect();
+    fn ground(&self, picture: &mut Picture, view: View, needs: [f64; 2], tracked: Option<&Vehicle>) -> f64 {
+        let step = 2.0 * view.half / SIDE as f64;
+        let (east, south) = (|i: usize| (i as f64 + 0.5) * step - view.half + view.center.east, |i: usize| (i as f64 + 0.5) * step - view.half - view.center.north);
+        let heights: Vec<f64> = (0..SIDE * SIDE).map(|i| self.terrain.ground(east(i % SIDE), south(i / SIDE))).collect();
         let highest = heights.iter().copied().fold(1.0, f64::max);
         for (i, height) in heights.iter().enumerate() {
             let (column, row) = (i % SIDE, i / SIDE);
             let mut color = match *height {
                 h if h > 0.0 => {
                     // The light comes from the northwest.
-                    let (east, south) = (heights[row * SIDE + (column + 1).min(SIDE - 1)], heights[(row + 1).min(SIDE - 1) * SIDE + column]);
-                    let light = ((east + south - 2.0 * h) / step).atan();
+                    let (right, below) = (heights[row * SIDE + (column + 1).min(SIDE - 1)], heights[(row + 1).min(SIDE - 1) * SIDE + column]);
+                    let light = ((right + below - 2.0 * h) / step).atan();
                     let shade = if light < 0.0 { blend([0; 3], land(h / highest), 1.0 + 0.45 * light) } else { blend(land(h / highest), [255; 3], 0.45 * light) };
-                    if (column + row) % 6 < 2 && tracked.is_some_and(|v| vehicle::steepness(&self.terrain, v, at(column), at(row)) > *v.climb) { blend(shade, STEEP, 0.75) } else { shade }
+                    if (column + row) % 6 < 2 && tracked.is_some_and(|v| vehicle::steepness(&self.terrain, v, east(column), south(row)) > *v.climb) { blend(shade, STEEP, 0.75) } else { shade }
                 }
                 h if needs[1] == 0.0 || h <= -needs[1] => SEA[2],
                 h if h <= -needs[0] => SEA[1],
@@ -304,25 +386,30 @@ impl Site<'_> {
         highest
     }
 
-    fn grid(&self, picture: &mut Picture, half: f64) {
-        let (side, scale, step) = (SIDE as i64, SIDE as f64 / (2.0 * half), spacing(2.0 * half));
-        let lines = (half / 1000.0 / step) as i64;
-        for i in -lines..=lines {
-            let kilometres = i as f64 * step;
-            let (across, down) = (((kilometres * 1000.0 + half) * scale) as i64, ((half - kilometres * 1000.0) * scale) as i64);
-            let share = if i == 0 { 0.75 } else { 0.3 };
-            picture.fill([across, 0, across + 1, side], GRID, share);
-            picture.fill([0, down, side, down + 1], GRID, share);
-            let text = format!("{kilometres}km");
-            let [width, height] = extent(&text);
-            picture.label((across - width / 2).clamp(3, side - width - 1), side - height - 3, &text, INK);
-            picture.label(4, (down - height / 2).clamp(2, side - 3 * height), &text, INK);
+    fn grid(&self, picture: &mut Picture, view: View) {
+        let (side, scale, step) = (SIDE as i64, SIDE as f64 / (2.0 * view.half), spacing(2.0 * view.half));
+        let lines = |middle: f64| ((middle - view.half) / 1000.0 / step).ceil() as i64..=((middle + view.half) / 1000.0 / step).floor() as i64;
+        // Kilometres are rounded to the digits of the smallest step.
+        let text = |i: i64| format!("{}km", (i as f64 * step * 100.0).round() / 100.0);
+        let share = |i: i64| if i == 0 { 0.75 } else { 0.3 };
+        for i in lines(view.center.east) {
+            let across = ((i as f64 * step * 1000.0 - view.center.east + view.half) * scale) as i64;
+            picture.fill([across, 0, across + 1, side], GRID, share(i));
+            let [width, height] = extent(&text(i));
+            picture.label((across - width / 2).clamp(3, side - width - 1), side - height - 3, &text(i), INK);
+        }
+        for i in lines(view.center.north) {
+            let down = ((view.half + view.center.north - i as f64 * step * 1000.0) * scale) as i64;
+            picture.fill([0, down, side, down + 1], GRID, share(i));
+            let [_, height] = extent(&text(i));
+            picture.label(4, (down - height / 2).clamp(2, side - 3 * height), &text(i), INK);
         }
     }
 
     /// Explains the colors and marks below the map.
-    fn legend(&self, picture: &mut Picture, half: f64, needs: [f64; 2], tracked: Option<&Vehicle>, highest: f64) {
+    fn legend(&self, picture: &mut Picture, view: View, needs: [f64; 2], tracked: Option<&Vehicle>, highest: f64) {
         let top = SIDE as i64;
+        picture.fill([0, top, SIDE as i64, top + LEGEND as i64], PAPER, 1.0);
         picture.fill([0, top, SIDE as i64, top + 2], INK, 1.0);
         let row = |i: i64| top + 16 + i * 30;
         let swatch = |picture: &mut Picture, x: i64, y: i64, color: Color, text: &str| {
@@ -330,7 +417,7 @@ impl Site<'_> {
             picture.fill([x + 1, y - 2, x + 33, y + 16], color, 1.0);
             picture.write(x + 46, y, text, INK);
         };
-        picture.write(20, row(0), &format!("{}: {:.1}km from west to east, grid of {}km. positions are [east, north].", self.id, 2.0 * half / 1000.0, spacing(2.0 * half)), INK);
+        picture.write(20, row(0), &format!("{}: {:.1}km from west to east, grid of {}km. positions are [east, north].", self.id, 2.0 * view.half / 1000.0, spacing(2.0 * view.half)), INK);
         if needs[1] > 0.0 {
             let up = |depth: f64| format!("{:.1}m", (depth * 10.0).ceil() / 10.0);
             swatch(picture, 20, row(1), SEA[0], &format!("sea below {}: too shallow for all ships", up(needs[0])));
@@ -356,6 +443,7 @@ impl Site<'_> {
         swatch(picture, right, row(3), RUNWAY, "airfield");
         swatch(picture, right + 200, row(3), ROAD, "road");
         swatch(picture, right + 340, row(3), PROP, "prop");
+        swatch(picture, right + 480, row(3), FENCE, "wall or fence");
         swatch(picture, right, row(4), OBJECT, "object. names without room are left out");
         for heading in [0.0, std::f64::consts::FRAC_PI_2] {
             picture.block([37.0, row(4) as f64 + 7.0], [1.5, 8.0], heading, PLACE);

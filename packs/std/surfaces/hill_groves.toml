@@ -1,0 +1,21 @@
+# Small terraced plots of olives and vines on the slopes around hill villages.
+name = { ja = "段々畑", en = "Terraced groves" }
+colors = ["#9a9058"]
+fade = "20m"
+growth.bushes = { plant = "std:macchia", density = 700 }
+
+[plots]
+size = ["42m", "95m"]
+steepest = "24deg"
+terraces = { prop = "std:stone_wall", from = "8deg", rise = "5m" }
+
+[plots.fields]
+olives = { surface = "std:olive_grove", weight = 4 }
+vines = { surface = "std:vineyard", weight = 2 }
+vegetables = { surface = "std:vegetables", weight = 0.8, slope = ["0deg", "10deg"] }
+pasture = { surface = "std:pasture", weight = 1 }
+
+[plots.borders]
+wall = { prop = "std:stone_wall", share = 0.12 }
+broken = { prop = "std:stone_wall_broken", share = 0.05 }
+cypresses = { plant = "std:cypress", spacing = "4.5m", share = 0.05 }

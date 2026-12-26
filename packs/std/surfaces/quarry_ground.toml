@@ -1,0 +1,8 @@
+name = { ja = "採石場の地面", en = "Quarry ground" }
+colors = ["#c4b9a0"]
+resistance = 1.4
+fade = "12m"
+
+[scatter]
+blocks = { prop = "std:rock_2", density = 900, scale = [0.6, 1.4] }
+stones = { prop = "std:rock_1", density = 2200, scale = [0.6, 1.6] }

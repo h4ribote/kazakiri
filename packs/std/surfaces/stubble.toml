@@ -1,0 +1,6 @@
+# Harvested, with bales that wait for the trailer.
+name = { ja = "刈り入れ後の畑", en = "Stubble field" }
+colors = ["#cdb880", "#c6b078", "#bfab74"]
+resistance = 1.3
+rows = { width = "4m" }
+scatter.bales = { prop = "std:hay_bale", density = 900 }

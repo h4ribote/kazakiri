@@ -1,0 +1,4 @@
+name = { ja = "牧草地", en = "Pasture" }
+colors = ["#8e9150", "#979656", "#848a4c"]
+growth.trees = { plant = "std:broadleaf", density = 60 }
+growth.bushes = { plant = "std:bush", density = 150 }

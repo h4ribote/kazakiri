@@ -96,7 +96,7 @@ name = "Village"
 at = [0, -500]
 radius = "200m"
 houses = 0
-style = "std:village"
+style = "test:market_town"
 
 [wild.open]
 bushes = { plant = "test:bush", density = 300 }

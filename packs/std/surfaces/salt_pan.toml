@@ -1,0 +1,5 @@
+# Shallow basin in different stages of drying.
+name = { ja = "塩田", en = "Salt pan" }
+colors = ["#d9d8d0", "#c4d0d0", "#d8c8c4", "#e6e4dc", "#b2c4c8"]
+resistance = 1.6
+scatter.heaps = { prop = "std:salt_heap", density = 160, scale = [0.5, 1] }

@@ -1,0 +1,5 @@
+# Worn asphalt with a dusty rim.
+name = { ja = "村の通り", en = "Village street" }
+colors = ["#75706a", "#7a746a"]
+resistance = 1.05
+road = { width = "4.6m", shoulder = "1.3m", shoulder_color = "#a39570", steepest = "11deg" }

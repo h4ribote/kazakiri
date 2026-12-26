@@ -125,15 +125,12 @@ struct Strips {
 }
 
 impl Strips {
-    /// Strips along the longest edge of an outline, none of which is narrower than the given width.
-    fn new(rows: &Rows, outline: &[DVec2], least: f64) -> Option<Strips> {
-        let edge = |i: usize| outline[(i + 1) % outline.len()] - outline[i];
-        let longest = (0..outline.len()).max_by(|a, b| edge(*a).length().total_cmp(&edge(*b).length()))?;
-        let origin = outline[longest];
-        let side = edge(longest).normalize_or(DVec2::X).perp();
-        let inward = outline.iter().map(|p| (*p - origin).dot(side)).sum::<f64>();
+    /// Strips in a direction that begin at the side of an outline, none of which is narrower than the given width.
+    fn new(rows: &Rows, outline: &[DVec2], along: DVec2, least: f64) -> Option<Strips> {
+        let across = along.perp();
+        let origin = *outline.iter().min_by(|a, b| a.dot(across).total_cmp(&b.dot(across)))?;
         let joined = (least.min(4.0 * WIDEST) / *rows.width).log2().ceil().max(0.0) as u32;
-        let strips = Strips { origin, across: side * inward.signum(), width: *rows.width, joined, contrast: rows.contrast as f32, seed: (origin.x * 8.0) as i64 ^ ((origin.y * 8.0) as i64) << 20 };
+        let strips = Strips { origin, across, width: *rows.width, joined, contrast: rows.contrast as f32, seed: (origin.x * 8.0) as i64 ^ ((origin.y * 8.0) as i64) << 20 };
         (strips.spacing() <= WIDEST && strips.spacing() < strips.depth(outline)).then_some(strips)
     }
 
@@ -401,13 +398,13 @@ fn areas(layout: &Layout, level: i32) -> impl Iterator<Item = Tile> + '_ {
             Region::Circle { center, radius } => round(*center, *radius),
             Region::Outline(corners) => corners.clone(),
         };
-        (c.surface, Tile { cover: Some(i), ..Tile::closed(outline, linear(c.color), 1.0) })
+        (c.surface, c.along, Tile { cover: Some(i), ..Tile::closed(outline, linear(c.color), 1.0) })
     });
-    let patches = layout.patches.iter().map(|p| (p.surface, Tile::closed(p.outline.clone(), linear(p.color), 1.0)));
+    let patches = layout.patches.iter().map(|p| (p.surface, p.along, Tile::closed(p.outline.clone(), linear(p.color), 1.0)));
     // Fields of the coarse levels are too small in the picture for strips.
     let least = if level > 0 { f64::INFINITY } else { pixel(level) * STRIP_PIXELS };
-    sharp.chain(patches).filter(move |(_, t)| t.narrowest() > pixel(level) * PATCH_PIXELS).map(move |(surface, tile)| {
-        let strips = layout.surfaces[surface].value.rows.as_ref().and_then(|r| Strips::new(r, &tile.outline, least));
+    sharp.chain(patches).filter(move |(.., t)| t.narrowest() > pixel(level) * PATCH_PIXELS).map(move |(surface, along, tile)| {
+        let strips = layout.surfaces[surface].value.rows.as_ref().and_then(|r| Strips::new(r, &tile.outline, along, least));
         Tile { strips, ..tile }
     })
 }
@@ -695,10 +692,10 @@ pub mod tests {
     }
 
     #[test]
-    fn strips_differ_from_their_neighbours_and_follow_the_longest_edge() {
+    fn strips_differ_from_their_neighbours_and_follow_their_direction() {
         let outline = [DVec2::ZERO, DVec2::new(100.0, 0.0), DVec2::new(100.0, 40.0), DVec2::new(0.0, 40.0)];
         let rows: Rows = toml::from_str("width = '4m'\ncontrast = 0.2").unwrap();
-        let strips = Strips::new(&rows, &outline, 0.0).unwrap();
+        let strips = Strips::new(&rows, &outline, DVec2::X, 0.0).unwrap();
         let light = |x: f64, z: f64| strips.brightness(DVec2::new(x, z));
         assert!((0..9).all(|i| light(3.0, i as f64 * 4.0 + 2.0) == light(97.0, i as f64 * 4.0 + 2.0)));
         assert!((0..9).all(|i| (light(3.0, i as f64 * 4.0 + 2.0) - light(3.0, i as f64 * 4.0 + 6.0)).abs() > 0.02));
@@ -706,8 +703,11 @@ pub mod tests {
         assert!(lines.len() == 9 && lines.iter().all(|l| (l.ends[0].x - l.ends[1].x).abs() > 99.9 && (l.ends[0].y - l.ends[1].y).abs() < 1e-9));
         assert!((1..10).all(|i| lines.iter().any(|l| (l.ends[0].y - i as f64 * 4.0).abs() < 1e-9)));
         // Coarse levels join pairs, until a field would be a single strip.
-        assert_eq!(Strips::new(&rows, &outline, 7.0).unwrap().lines(&outline).count(), 4);
-        assert!(Strips::new(&rows, &outline, 50.0).is_none());
+        assert_eq!(Strips::new(&rows, &outline, DVec2::X, 7.0).unwrap().lines(&outline).count(), 4);
+        assert!(Strips::new(&rows, &outline, DVec2::X, 50.0).is_none());
+        // In any other direction, they cover the whole field as well.
+        let across = Strips::new(&rows, &outline, DVec2::NEG_Y, 0.0).unwrap();
+        assert!(across.lines(&outline).count() == 24 && outline.iter().all(|p| (0..=25).contains(&across.number(*p))));
     }
 
     #[test]

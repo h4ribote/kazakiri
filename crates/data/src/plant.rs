@@ -56,6 +56,16 @@ pub enum Form {
     Umbrella,
     /// Leaves that hang from the top of a bare trunk.
     Palm,
+    /// Narrow with a blunt top and leaves almost down to the ground, like a poplar.
+    Column,
+    /// Thin leaves in separate layers around a trunk that shows between them, like a birch.
+    Loose,
+    /// Several low humps without a trunk, like macchia.
+    Thicket,
+    /// Upright blades without a crown, like reed.
+    Blades,
+    /// Low wall of leaves between two posts along its row, like a vine.
+    Trellis,
 }
 
 /// How densely one kind of plant grows.

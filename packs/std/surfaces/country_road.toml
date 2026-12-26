@@ -1,0 +1,14 @@
+name = { ja = "田舎道", en = "Country road" }
+colors = ["#66645f", "#6c6860"]
+resistance = 1
+
+[road]
+width = "5.6m"
+shoulder = "0.9m"
+shoulder_color = "#8f8462"
+steepest = "7deg"
+rail = "std:guard_rail"
+sign = "std:road_sign"
+
+[road.marks]
+middle = { width = "0.14m", color = "#a9a698", broken = ["2.5m", "7.5m"] }

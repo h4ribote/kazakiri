@@ -1,0 +1,5 @@
+name = { ja = "ヨシ原", en = "Reeds" }
+colors = ["#8c8a56"]
+resistance = 2.2
+fade = "12m"
+growth.reeds = { plant = "std:reed", density = 14000 }

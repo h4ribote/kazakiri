@@ -1,0 +1,9 @@
+name = { ja = "オリーブ", en = "Olive tree" }
+form = "ball"
+height = ["3.5m", "6m"]
+width = 1.05
+crown = 0.22
+trunk = "0.4m"
+leaves = ["#6b7a56", "#8f9a76"]
+bark = "#6a6052"
+opacity = 0.6

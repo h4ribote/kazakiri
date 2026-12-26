@@ -262,9 +262,11 @@ mod tests {
     fn area(sheet: &Sheet) -> f64 {
         let areas = sheet.facets.iter().map(|f| {
             let [a, b, c] = f.corners.map(|n| sheet.points[n as usize]);
-            (b - a).cross(c - a).y / 2.0
+            let area = (b - a).cross(c - a).y / 2.0;
+            assert!(area > 0.0, "a triangle at {a} has an area of {area}: {} and {}", b - a, c - a);
+            area
         });
-        areas.inspect(|a| assert!(*a > 0.0)).sum()
+        areas.sum()
     }
 
     /// Places on all roads of a map a few metres apart.

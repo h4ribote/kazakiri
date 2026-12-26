@@ -48,7 +48,10 @@ pub fn load(packs: &Path) -> Content {
     let mut maps = BTreeMap::new();
     for (id, map) in &library.maps {
         match Terrain::new(map, &library) {
-            Ok(terrain) => _ = maps.insert(id, terrain),
+            Ok(terrain) => {
+                problems.extend(terrain.layout().remarks.iter().map(|r| library.problem("map", id, r.item.clone(), r.message.clone())));
+                maps.insert(id, terrain);
+            }
             Err(e) if !is_known("map", id) => problems.push(library.problem("map", id, Item::default(), format!("{e:#}"))),
             Err(_) => {}
         }
@@ -76,8 +79,22 @@ pub fn load(packs: &Path) -> Content {
 /// Describes all packs in a directory with their mistakes.
 pub fn check(packs: &Path) -> Report {
     let Content { library, problems, untried, .. } = load(packs);
-    let counts = [(library.packs.len(), "packs"), (library.units.len(), "units"), (library.models.len(), "models"), (library.maps.len(), "maps"), (library.missions.len(), "missions")];
-    let mut summary = format!("{}: ", counts.map(|(n, what)| format!("{n} {}", plural(n, what))).join(", "));
+    let counts = [
+        (library.packs.len(), "packs"),
+        (library.units.len(), "units"),
+        (library.models.len(), "models"),
+        (library.props.len(), "props"),
+        (library.plants.len(), "plants"),
+        (library.surfaces.len(), "surfaces"),
+        (library.styles.len(), "styles"),
+        (library.compositions.len(), "compositions"),
+        (library.maps.len(), "maps"),
+        (library.missions.len(), "missions"),
+    ];
+    // Packs without a landscape of their own do not mention its parts.
+    let landscape = ["props", "plants", "surfaces", "styles", "compositions"];
+    let counts: Vec<String> = counts.into_iter().filter(|(n, what)| *n > 0 || !landscape.contains(what)).map(|(n, what)| format!("{n} {}", plural(n, what))).collect();
+    let mut summary = format!("{}: ", counts.join(", "));
     summary += &if problems.is_empty() { "no problems".into() } else { format!("{} {}", problems.len(), plural(problems.len(), "problems")) };
     if untried > 0 {
         summary += &format!("; {untried} {} not started because of them", plural(untried, "missions"));

@@ -1,0 +1,10 @@
+name = "Farmland"
+colors = ["#7a7a48"]
+
+[plots]
+size = ["60m", "120m"]
+fields.wheat = { surface = "test:wheat", weight = 2 }
+fields.orchard = { surface = "test:orchard", slope = ["2deg", "20deg"] }
+borders.wall = { prop = "test:wall", share = 0.4 }
+borders.trees = { plant = "test:tree", spacing = "8m", share = 0.2 }
+terraces = { prop = "test:wall", from = "6deg", rise = "3m" }

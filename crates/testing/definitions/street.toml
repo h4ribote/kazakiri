@@ -1,0 +1,3 @@
+name = "Street"
+colors = ["#55565a", "#5c5a56"]
+road = { width = "5m", shoulder = "1.6m", steepest = "7deg", sign = "test:lamp" }

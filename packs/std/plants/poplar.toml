@@ -1,0 +1,8 @@
+name = { ja = "ポプラ", en = "Poplar" }
+form = "column"
+height = ["12m", "22m"]
+width = 0.2
+crown = 0.08
+trunk = "0.4m"
+leaves = ["#567034", "#83984e"]
+bark = "#7d7566"

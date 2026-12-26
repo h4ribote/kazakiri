@@ -1,0 +1,55 @@
+# Hills with two towns, farmland and roads that search their way.
+name = "Country"
+size = "12km"
+
+[layers.land]
+type = "island"
+at = [0, 0]
+radius = "4.5km"
+peak = "300m"
+seed = 9
+roughness = 0.3
+
+[layers.plain]
+type = "plateau"
+at = [-1500, -500]
+radius = "900m"
+height = "50m"
+blend = "900m"
+
+[layers.hill]
+type = "plateau"
+at = [1900, 900]
+radius = "200m"
+height = "230m"
+blend = "900m"
+
+[roads.main]
+surface = "std:main_road"
+through = [[-1500, -500], [-300, -400], [1900, 900]]
+course = "search"
+beside.poles = { prop = "test:pole", spacing = "50m", side = "right", offset = "4m" }
+beside.trees = { plant = "test:tree", spacing = "12m", side = "left" }
+
+[roads.north]
+surface = "test:mountain_road"
+through = [[-1500, -500], [-1300, 700], [-1500, 2200]]
+
+[towns.market]
+name = "Market"
+at = [-1500, -500]
+radius = "450m"
+houses = 160
+style = "test:market_town"
+
+[towns.hill]
+name = "Hill"
+at = [1900, 900]
+radius = "250m"
+houses = 30
+style = "test:market_town"
+
+[areas.farmland]
+cover = "test:farmland"
+at = [-1500, -500]
+radius = "1300m"

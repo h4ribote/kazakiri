@@ -1,0 +1,43 @@
+# Stone houses close together along narrow lanes around the church.
+name = { ja = "丘の村", en = "Hill village" }
+street = "std:village_street"
+lane = "std:cobbled_lane"
+block = ["42m", "64m"]
+gap = ["2m", "7m"]
+setback = ["0.8m", "4m"]
+back = ["6m", "14m"]
+ground = "std:village_ground"
+yard = "std:garden"
+center = "std:church_square"
+
+[houses]
+row_two = { prop = "std:townhouse_1", row = true, within = [0, 0.45], weight = 3 }
+row_narrow = { prop = "std:townhouse_2", row = true, within = [0, 0.35], weight = 1.5 }
+stone = { prop = "std:cottage_2", within = [0, 1], weight = 5 }
+cottage = { prop = "std:cottage_1", within = [0.2, 1], weight = 3 }
+courtyard = { prop = "std:cottage_3", within = [0.5, 1], weight = 1.5 }
+farm = { prop = "std:cottage_4", within = [0.5, 1], weight = 2 }
+ruin = { prop = "std:ruined_house", within = [0.6, 1], weight = 0.5 }
+shop = { prop = "std:shop", row = true, count = 1, within = [0, 0.4] }
+
+[fences]
+stone = { prop = "std:stone_wall", share = 0.55 }
+broken = { prop = "std:stone_wall_broken", share = 0.1 }
+hedge = { prop = "std:hedge", share = 0.08 }
+
+[garden]
+olives = { plant = "std:olive", density = 3500 }
+cypresses = { plant = "std:cypress", density = 1400 }
+bushes = { plant = "std:bush", density = 3500 }
+
+[extras]
+shed = { prop = "std:shed", share = 0.35, place = "back" }
+wood = { prop = "std:wood_pile", share = 0.25, place = "back" }
+hives = { prop = "std:beehives", share = 0.08, place = "back" }
+well = { prop = "std:well", share = 0.12, place = "back" }
+pickup = { prop = "std:pickup", share = 0.15, place = "front" }
+parked = { prop = "std:car_1", share = 0.14, place = "street" }
+
+[furniture]
+lamps = { prop = "std:street_lamp", spacing = "36m", within = [0, 0.6] }
+poles = { prop = "std:power_pole", spacing = "40m", within = [0.5, 1] }

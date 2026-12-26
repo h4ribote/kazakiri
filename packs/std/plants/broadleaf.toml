@@ -1,0 +1,7 @@
+name = { ja = "広葉樹", en = "Broadleaf tree" }
+form = "ball"
+height = ["7m", "14m"]
+width = 0.85
+crown = 0.28
+trunk = "0.4m"
+leaves = ["#47602e", "#738a45"]

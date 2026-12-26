@@ -1,0 +1,9 @@
+# Its width is the length along the row, so that neighbours touch at a distance of 2.4 m.
+name = { ja = "ブドウの木", en = "Vine" }
+form = "trellis"
+height = ["1.6m", "1.9m"]
+width = 1.4
+crown = 0.3
+leaves = ["#566b2c", "#86984a"]
+bark = "#5c4c3c"
+opacity = 0.7

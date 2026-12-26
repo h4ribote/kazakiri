@@ -1,0 +1,4 @@
+name = "Lamp"
+model = "std:radio_mast"
+vehicles = "falls"
+solids.mast = { size = ["0.3m", "7m", "0.3m"] }

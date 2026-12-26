@@ -1,0 +1,30 @@
+name = "Market town"
+street = "test:street"
+lane = "test:track"
+block = ["60m", "85m"]
+gap = ["5m", "14m"]
+setback = ["3m", "7m"]
+back = ["8m", "18m"]
+ground = "test:soil"
+yard = "test:soil"
+center = "test:market"
+
+[houses]
+row = { prop = "test:row_house", row = true, within = [0, 0.4], weight = 4 }
+cottage = { prop = "test:cottage", within = [0.3, 1] }
+school = { prop = "test:school", count = 1, within = [0.2, 0.7] }
+
+[fences]
+hedge = { prop = "test:hedge", share = 0.6 }
+
+[garden]
+trees = { plant = "test:tree", density = 5000 }
+
+[extras]
+shed = { prop = "test:wall", share = 0.5, place = "back" }
+car = { prop = "test:car", share = 0.4, place = "front" }
+parked = { prop = "test:car", share = 0.4, place = "street" }
+
+[furniture]
+lamps = { prop = "test:lamp", spacing = "30m", within = [0, 0.7] }
+poles = { prop = "test:pole", spacing = "45m", within = [0.5, 1] }

@@ -3,15 +3,22 @@
 //! Points are world coordinates as in the rest of the crate: X to the east and Z to the south, which a `DVec2` holds as its `x` and `y`. Of things that lie on each other, later ones cover earlier ones, and roads cover everything else.
 
 mod build;
+mod fields;
 mod grid;
 mod roads;
+mod shape;
+mod streets;
+mod town;
+mod way;
 
 use crate::noise::{noise, smooth};
-use crate::trees::Stand;
+use crate::trees::{Order, Stand};
 use glam::{DQuat, DVec2, DVec3};
 use grid::Grid;
+use kazakiri_data::problem::Item;
 use kazakiri_data::prop::Prop;
 use kazakiri_data::{Color, Id, Plant, Surface, Text};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// Side of the cells in which things are looked up.
@@ -27,7 +34,7 @@ pub struct Used<T> {
 }
 
 /// Everything on the ground of a map. Entries refer to each other by their index.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Layout {
     pub surfaces: Vec<Used<Surface>>,
     pub props: Vec<Used<Prop>>,
@@ -42,21 +49,52 @@ pub struct Layout {
     pub things: Vec<Thing>,
     pub wires: Vec<Wire>,
     pub names: Vec<Name>,
+    /// Mistakes in the map with which it can still be used.
+    pub remarks: Vec<Remark>,
     pub(crate) pads: Vec<Pad>,
-    /// Plants that grow by chance.
+    /// Compositions in the middle of towns, by the names of these.
+    squares: Vec<(String, streets::Square)>,
+    /// Distances from the middle to the edge of towns for which all streets have been tried.
+    pub(crate) reaches: BTreeMap<String, f64>,
+    /// Plants on natural land and on covers.
     pub(crate) stands: Vec<Stand>,
+    /// Plants on the patches of every surface.
+    pub(crate) sown: Vec<Vec<(usize, Order)>>,
+    /// Single plants.
+    pub(crate) planted: Vec<Planted>,
     /// Road and piece of every item in `on_roads`.
     pieces: Vec<(u32, u32)>,
     on_roads: Grid,
     on_pads: Grid,
     on_patches: Grid,
     on_things: Grid,
+    on_planted: Grid,
+}
+
+/// Mistake of the author of a map.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Remark {
+    /// Entry of the map that causes it.
+    pub item: Item,
+    pub message: String,
+}
+
+/// Plant that stands at a given place.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Planted {
+    pub plant: u32,
+    pub at: DVec2,
+    pub heading: f32,
+    /// Height from 0 for the smallest to 1 for the largest of its kind.
+    pub size: f32,
+    pub tone: f32,
+    pub rank: f32,
 }
 
 /// Road with its middle line on the graded ground.
 #[derive(Clone, Debug)]
 pub struct Road {
-    /// Name in the map.
+    /// Name in the map, which several parts of a road may share, or that of the town with the number of the street.
     pub name: String,
     pub surface: usize,
     pub color: Color,
@@ -191,11 +229,24 @@ pub struct Cover {
     /// Lowest and highest corner of the rectangle outside of which it has no share.
     pub low: DVec2,
     pub high: DVec2,
+    /// Direction of the rows of plants, and of anything else that runs through the area: along its longest edge, or by chance in a circle.
+    pub along: DVec2,
     /// How much its plants look like a dense wood, from 0 to 1.
     pub(crate) wooded: f64,
 }
 
 impl Cover {
+    fn new(name: &str, surface: usize, color: Color, region: Region, fade: f64, wooded: f64) -> Cover {
+        // The irregular edge reaches beyond the region.
+        let (low, high) = region.bounds();
+        let rim = fade * RAGGED / 2.0;
+        let along = match &region {
+            Region::Circle { .. } => DVec2::from_angle(build::dice("rows", name).within([0.0, std::f64::consts::PI])),
+            Region::Outline(corners) => longest_edge(corners),
+        };
+        Cover { name: name.into(), surface, color, region, fade, low: low - rim, high: high + rim, along, wooded }
+    }
+
     /// Share of the ground at a place from 0 to 1 that belongs to the cover, with its irregular edge.
     pub fn share(&self, p: DVec2) -> f64 {
         if p.cmplt(self.low).any() || p.cmpgt(self.high).any() {
@@ -215,6 +266,8 @@ pub struct Patch {
     pub outline: Vec<DVec2>,
     pub low: DVec2,
     pub high: DVec2,
+    /// Direction of the rows of plants, and of anything else that runs through a field.
+    pub along: DVec2,
 }
 
 impl Patch {
@@ -224,14 +277,18 @@ impl Patch {
             outline.reverse();
         }
         let (low, high) = bounds(&outline);
-        Patch { surface, color, outline, low, high }
+        let along = longest_edge(&outline);
+        Patch { surface, color, outline, low, high, along }
     }
 
     pub fn contains(&self, p: DVec2) -> bool {
-        (0..self.outline.len()).all(|i| {
-            let (a, b) = (self.outline[i], self.outline[(i + 1) % self.outline.len()]);
-            (b - a).perp_dot(p - a) >= 0.0
-        })
+        self.depth(p) >= 0.0
+    }
+
+    /// Distance from the nearest edge, positive inside.
+    pub(crate) fn depth(&self, p: DVec2) -> f64 {
+        let sides = self.outline.iter().zip(self.outline.iter().cycle().skip(1));
+        sides.filter(|(a, b)| a != b).map(|(a, b)| (*b - *a).normalize().perp_dot(p - *a)).fold(f64::INFINITY, f64::min)
     }
 }
 
@@ -288,6 +345,14 @@ pub struct Solid {
     pub half: DVec2,
     /// Lowest and highest point.
     pub height: [f64; 2],
+}
+
+impl Solid {
+    /// Horizontal distance of a place from the box, which is 0 inside.
+    pub fn distance(&self, p: DVec2) -> f64 {
+        let line = p - self.center;
+        (DVec2::new(line.dot(self.ahead.perp()), line.dot(self.ahead)).abs() - self.half).max(DVec2::ZERO).length()
+    }
 }
 
 impl Thing {
@@ -362,6 +427,12 @@ pub(crate) fn flat(p: DVec3) -> DVec2 {
 
 fn bounds(points: &[DVec2]) -> (DVec2, DVec2) {
     points.iter().fold((DVec2::INFINITY, DVec2::NEG_INFINITY), |(low, high), p| (low.min(*p), high.max(*p)))
+}
+
+/// Direction of the longest edge of an outline.
+fn longest_edge(outline: &[DVec2]) -> DVec2 {
+    let edges = outline.iter().zip(outline.iter().cycle().skip(1)).map(|(a, b)| *b - *a);
+    edges.max_by(|a, b| a.length_squared().total_cmp(&b.length_squared())).unwrap_or(DVec2::X).normalize_or(DVec2::X)
 }
 
 /// Distance of a place from a straight line between two points, and the share of the line at which it is nearest.
@@ -439,14 +510,23 @@ impl Layout {
         if let Some(on) = self.road_at(p, 0.0) {
             return Some(self.roads[on.road].surface);
         }
-        let patch = self.on_patches.at(p).iter().rev().map(|i| &self.patches[*i as usize]).find(|patch| patch.contains(p));
-        patch.map(|p| p.surface).or_else(|| self.covers.iter().rev().find(|c| c.share(p) > 0.5).map(|c| c.surface))
+        self.patch_at(p).map(|i| self.patches[i].surface).or_else(|| self.covers.iter().rev().find(|c| c.share(p) > 0.5).map(|c| c.surface))
     }
 
-    /// Whether plants that grow by chance keep away from a place.
+    /// Whether plants that grow by chance keep away from a road or a thing at a place.
     pub(crate) fn is_taken(&self, p: DVec2) -> bool {
         const VERGE: f64 = 2.0;
-        self.road_at(p, VERGE).is_some() || self.on_patches.at(p).iter().any(|i| self.patches[*i as usize].contains(p)) || self.things_near(p, 1.0).any(|t| t.reach > 0.0)
+        self.road_at(p, VERGE).is_some() || self.things_near(p, 1.0).any(|t| t.reach > 0.0 && self.solids(t).any(|s| s.distance(p) < 1.0))
+    }
+
+    /// Topmost patch at a place.
+    pub(crate) fn patch_at(&self, p: DVec2) -> Option<usize> {
+        self.on_patches.at(p).iter().rev().map(|i| *i as usize).find(|i| self.patches[*i].contains(p))
+    }
+
+    /// Single plants in a square.
+    pub(crate) fn planted_in(&self, corner: DVec2, side: f64) -> impl Iterator<Item = (u32, &Planted)> {
+        self.on_planted.within(corner, corner + side).into_iter().map(|i| (i, &self.planted[i as usize])).filter(move |(_, p)| p.at.cmpge(corner).all() && p.at.cmplt(corner + side).all())
     }
 
     /// Lets roads and pads cut and fill ground of the given height. The second value is the share from 0 to 1 that the natural ground loses.

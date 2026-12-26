@@ -1,0 +1,5 @@
+name = "Cottage"
+model = "std:house_1"
+solids.house = { at = [0, -1, 0], size = ["9m", "6m", "6m"] }
+solids.porch = { at = [2, -1, -4], size = ["2m", "4m", "2m"] }
+tints.walls = { color = "#803a2e", becomes = ["#803a2e", "#c9c2b0", "#b08d4e"] }

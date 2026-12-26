@@ -1,0 +1,8 @@
+name = { ja = "糸杉", en = "Cypress" }
+form = "spindle"
+height = ["7m", "15m"]
+width = 0.16
+crown = 0.04
+trunk = "0.28m"
+leaves = ["#26381f", "#3a5030"]
+opacity = 0.95

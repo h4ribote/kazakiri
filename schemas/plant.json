@@ -114,6 +114,31 @@
           "const": "palm",
           "description": "Leaves that hang from the top of a bare trunk.",
           "type": "string"
+        },
+        {
+          "const": "column",
+          "description": "Narrow with a blunt top and leaves almost down to the ground, like a poplar.",
+          "type": "string"
+        },
+        {
+          "const": "loose",
+          "description": "Thin leaves in separate layers around a trunk that shows between them, like a birch.",
+          "type": "string"
+        },
+        {
+          "const": "thicket",
+          "description": "Several low humps without a trunk, like macchia.",
+          "type": "string"
+        },
+        {
+          "const": "blades",
+          "description": "Upright blades without a crown, like reed.",
+          "type": "string"
+        },
+        {
+          "const": "trellis",
+          "description": "Low wall of leaves between two posts along its row, like a vine.",
+          "type": "string"
         }
       ]
     },

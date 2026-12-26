@@ -1,0 +1,27 @@
+# Fields of the plains, with groves where the ground rises.
+name = { ja = "農地", en = "Farmland" }
+colors = ["#959052"]
+fade = "20m"
+growth.bushes = { plant = "std:bush", density = 200 }
+growth.trees = { plant = "std:broadleaf", density = 40 }
+
+[plots]
+size = ["75m", "150m"]
+steepest = "16deg"
+
+[plots.fields]
+wheat = { surface = "std:wheat", weight = 4, slope = ["0deg", "7deg"] }
+stubble = { surface = "std:stubble", weight = 2, slope = ["0deg", "7deg"] }
+ploughed = { surface = "std:ploughed", weight = 2, slope = ["0deg", "7deg"] }
+vegetables = { surface = "std:vegetables", weight = 1.5, slope = ["0deg", "5deg"] }
+pasture = { surface = "std:pasture", weight = 2 }
+olives = { surface = "std:olive_grove", weight = 1.5 }
+hill_olives = { surface = "std:olive_grove", weight = 4, slope = ["6deg", "20deg"] }
+vines = { surface = "std:vineyard", weight = 2, slope = ["2deg", "14deg"] }
+
+[plots.borders]
+wall = { prop = "std:stone_wall", share = 0.07 }
+broken = { prop = "std:stone_wall_broken", share = 0.02 }
+hedge = { prop = "std:hedge", share = 0.05 }
+cypresses = { plant = "std:cypress", spacing = "5m", share = 0.05 }
+bushes = { plant = "std:bush", spacing = "4.5m", share = 0.12 }

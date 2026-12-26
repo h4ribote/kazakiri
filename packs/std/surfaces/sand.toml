@@ -1,0 +1,5 @@
+name = { ja = "砂地", en = "Sand" }
+colors = ["#d6c798"]
+resistance = 2
+fade = "18m"
+scatter.boats = { prop = "std:rowing_boat", density = 120 }

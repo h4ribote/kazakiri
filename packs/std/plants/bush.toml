@@ -1,0 +1,6 @@
+name = { ja = "低木", en = "Bush" }
+form = "ball"
+height = ["1.2m", "2.6m"]
+width = 1.3
+leaves = ["#4a5c32", "#76874a"]
+opacity = 0.8

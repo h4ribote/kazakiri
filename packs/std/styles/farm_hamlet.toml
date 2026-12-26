@@ -1,0 +1,44 @@
+# Farms with wide yards, loosely along a road.
+name = { ja = "農村", en = "Farm hamlet" }
+street = "std:gravel_road"
+lane = "std:dirt_track"
+block = ["80m", "130m"]
+gap = ["12m", "30m"]
+setback = ["5m", "14m"]
+back = ["14m", "32m"]
+ground = "std:village_ground"
+yard = "std:garden"
+
+[houses]
+farm = { prop = "std:cottage_4", weight = 4 }
+cottage = { prop = "std:cottage_1", weight = 2.5 }
+courtyard = { prop = "std:cottage_3", weight = 2 }
+stone = { prop = "std:cottage_2", weight = 1 }
+barn = { prop = "std:barn", weight = 1.8 }
+chapel = { prop = "std:chapel", count = 1, within = [0, 0.5] }
+
+[fences]
+wood = { prop = "std:wooden_fence", share = 0.4 }
+stone = { prop = "std:stone_wall", share = 0.25 }
+hedge = { prop = "std:hedge", share = 0.1 }
+
+[garden]
+broadleaf = { plant = "std:broadleaf", density = 1100 }
+olives = { plant = "std:olive", density = 900 }
+bushes = { plant = "std:bush", density = 1800 }
+
+[extras]
+barn = { prop = "std:barn", share = 0.25, place = "back" }
+shed = { prop = "std:shed", share = 0.5, place = "back" }
+bales = { prop = "std:hay_bale", share = 0.4, place = "back" }
+more_bales = { prop = "std:hay_bale", share = 0.3, place = "back" }
+greenhouse = { prop = "std:greenhouse", share = 0.12, place = "back" }
+wood = { prop = "std:wood_pile", share = 0.4, place = "back" }
+hives = { prop = "std:beehives", share = 0.15, place = "back" }
+tank = { prop = "std:irrigation_tank", share = 0.1, place = "back" }
+tractor = { prop = "std:tractor", share = 0.35, place = "front" }
+trailer = { prop = "std:trailer", share = 0.3, place = "front" }
+pickup = { prop = "std:pickup", share = 0.25, place = "front" }
+
+[furniture]
+poles = { prop = "std:power_pole", spacing = "45m" }

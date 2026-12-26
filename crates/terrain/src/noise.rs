@@ -79,4 +79,23 @@ impl Dice {
     pub fn between(&mut self, low: f32, high: f32) -> f32 {
         low + (high - low) * self.roll()
     }
+
+    /// The same with the precision of places.
+    pub fn within(&mut self, [low, high]: [f64; 2]) -> f64 {
+        low + (high - low) * self.roll() as f64
+    }
+
+    /// Index of one of several choices in proportion to their weights, or nothing if all of them are 0.
+    pub fn choose(&mut self, weights: impl Iterator<Item = f64> + Clone) -> Option<usize> {
+        let mut left = weights.clone().sum::<f64>() * self.roll() as f64;
+        let mut last = None;
+        for (i, weight) in weights.enumerate().filter(|(_, w)| *w > 0.0) {
+            last = Some(i);
+            if left < weight {
+                break;
+            }
+            left -= weight;
+        }
+        last
+    }
 }

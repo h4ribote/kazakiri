@@ -1,0 +1,9 @@
+name = { ja = "シラカバ", en = "Birch" }
+form = "loose"
+height = ["8m", "15m"]
+width = 0.42
+crown = 0.25
+trunk = "0.22m"
+leaves = ["#6c8a3c", "#9cae58"]
+bark = "#d6d2c6"
+opacity = 0.45

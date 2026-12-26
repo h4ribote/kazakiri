@@ -1,0 +1,3 @@
+name = "Wheat"
+colors = ["#c2a95e", "#b59c52"]
+scatter.bales = { prop = "test:car", density = 800 }

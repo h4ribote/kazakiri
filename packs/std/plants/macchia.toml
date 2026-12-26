@@ -1,0 +1,6 @@
+name = { ja = "マキの茂み", en = "Macchia" }
+form = "thicket"
+height = ["1m", "2.4m"]
+width = 2.4
+leaves = ["#4e5a34", "#7c8250"]
+opacity = 0.85

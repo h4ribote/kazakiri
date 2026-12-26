@@ -1,0 +1,5 @@
+# Square with a school at its rear.
+name = "Market"
+pad = { radius = "26m", blend = "20m" }
+floors.square = { surface = "std:main_road", outline = [[-18, -14], [18, -14], [18, 14], [-18, 14]] }
+props.school = { prop = "test:school", at = [0, -8] }

@@ -166,9 +166,68 @@ pub struct Road {
     /// Points on the way.
     #[schemars(with = "Vec<Place>", length(min = 2))]
     pub through: Vec<Point>,
-    /// Goes straight from point to point instead of in curves.
     #[serde(default)]
-    pub straight: bool,
+    pub course: Course,
+    /// Props or plants along the road, such as power lines and avenues.
+    #[serde(default)]
+    pub beside: IndexMap<String, Beside>,
+}
+
+/// How a road goes from one of its points to the next.
+#[derive(Clone, Copy, Debug, Default, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Course {
+    /// In a smooth curve through all points.
+    #[default]
+    Curve,
+    Straight,
+    /// On a way that the program searches: around steep slopes and water, and in bends up a mountain.
+    Search,
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Beside {
+    /// Its front faces the road. With a `joint` or `wires`, it looks along the road instead.
+    #[serde(default)]
+    pub prop: Option<Id>,
+    #[serde(default)]
+    pub plant: Option<Id>,
+    /// Distance along the road. A prop with a `joint` needs none, because its pieces are set end to end.
+    #[serde(default)]
+    #[schemars(extend("least" = "0.5m"))]
+    pub spacing: Option<Length>,
+    /// Distance from the outer edge of the shoulder.
+    #[serde(default = "verge")]
+    #[schemars(extend("least" = "0m"))]
+    pub offset: Length,
+    #[serde(default)]
+    pub side: RoadSide,
+}
+
+fn verge() -> Length {
+    Length(2.0)
+}
+
+/// Side of a road, seen in the direction of its points.
+#[derive(Clone, Copy, Debug, Default, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RoadSide {
+    Left,
+    Right,
+    #[default]
+    Both,
+}
+
+impl RoadSide {
+    /// Signs of distances from the middle of the road, which are positive to the right.
+    pub fn signs(self) -> &'static [f64] {
+        match self {
+            RoadSide::Left => &[-1.0],
+            RoadSide::Right => &[1.0],
+            RoadSide::Both => &[-1.0, 1.0],
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
@@ -179,7 +238,7 @@ pub struct Town {
     pub at: Point,
     #[schemars(extend("above" = "0m"))]
     pub radius: Length,
-    /// Number of houses.
+    /// Number of houses, which stand as close to the middle as there is room.
     #[schemars(range(max = 5000))]
     pub houses: u32,
     pub style: Id,
@@ -214,10 +273,13 @@ fn one() -> f64 {
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Line {
-    pub prop: Id,
+    #[serde(default)]
+    pub prop: Option<Id>,
+    #[serde(default)]
+    pub plant: Option<Id>,
     #[schemars(with = "Vec<Place>", length(min = 2))]
     pub points: Vec<Point>,
-    /// Distance between the props. A prop with a `joint` needs none, because its pieces are set end to end.
+    /// Distance between the props or plants. A prop with a `joint` needs none, because its pieces are set end to end.
     #[serde(default)]
     #[schemars(extend("least" = "0.5m"))]
     pub spacing: Option<Length>,

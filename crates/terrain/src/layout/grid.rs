@@ -3,7 +3,7 @@
 use glam::DVec2;
 
 /// Square cells over the area that contains all items, each with the items that reach into it.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Grid {
     side: f64,
     low: DVec2,

@@ -1,0 +1,4 @@
+name = "Car"
+model = "std:truck"
+vehicles = "falls"
+solids.body = { size = ["1.7m", "1.4m", "4.2m"] }

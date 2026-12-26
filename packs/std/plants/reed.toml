@@ -1,0 +1,6 @@
+name = { ja = "ヨシ", en = "Reed" }
+form = "blades"
+height = ["1.8m", "3m"]
+width = 0.9
+leaves = ["#7c8448", "#b0a768"]
+opacity = 0.75

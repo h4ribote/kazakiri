@@ -1,0 +1,7 @@
+name = { ja = "村の地面", en = "Village ground" }
+colors = ["#a79a6a", "#a0956a"]
+resistance = 1.2
+fade = "14m"
+growth.olives = { plant = "std:olive", density = 600 }
+growth.cypresses = { plant = "std:cypress", density = 250 }
+growth.bushes = { plant = "std:bush", density = 1800 }

@@ -331,6 +331,38 @@ fn maps_are_drawn_and_measured() {
         assert_eq!(on_map(&args), (code, vec![]), "{args:?}");
     }
     assert_eq!(on_map(&["example:strait", "map.gif"]).0, 2);
+
+    // A part of the map around the place on land, without any sea.
+    let place = file.to_str().unwrap();
+    assert_eq!(on_map(&["example:strait", place, "-9km", "-6km", "300m"]).0, 0);
+    let mut reader = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(&file).unwrap())).read_info().unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+    reader.next_frame(&mut pixels).unwrap();
+    let blue = pixels[..3 * 1600 * 1600].chunks(3).filter(|p| p[2] > p[0].saturating_add(40)).count();
+    assert!(blue < 1600 * 16, "{blue} pixels look like the sea");
+    for wrong in ["0m", "-3km", "wide"] {
+        assert_ne!(on_map(&["example:strait", place, "-9km", "-6km", wrong]).0, 0, "{wrong}");
+    }
+}
+
+#[test]
+fn towns_and_roads_that_do_not_fit_are_reported() {
+    let map = "name = \"Map\"\nsize = \"10km\"\nlayers.flat = { type = \"plateau\", at = [0, 0], radius = \"2km\", height = \"20m\", blend = \"300m\" }\nroads.main = { surface = \"a:street\", through = [[-900, 0], [0, 0], [-880, 12]] }\ntowns.big = { name = \"Big\", at = [\"1km\", 0], radius = \"60m\", houses = 400, style = \"a:town\" }\n";
+    let folder = tempfile::tempdir().unwrap();
+    let file = |path: &str| folder.path().join("a").join(path);
+    write(file("pack.toml"), "name = \"a\"\nversion = \"1\"");
+    write(file("maps/map.toml"), map);
+    write(file("models/box/model.toml"), "file = \"box.glb\"");
+    std::fs::copy(root().join("packs/std/models/cottage_1/cottage_1.glb"), file("models/box/box.glb")).unwrap();
+    write(file("props/hut.toml"), "name = \"Hut\"\nmodel = \"a:box\"\nsolids.walls = { size = [\"8m\", \"5m\", \"8m\"] }");
+    write(file("surfaces/street.toml"), "name = \"Street\"\ncolors = [\"#777777\"]\nroad = { width = \"6m\" }");
+    write(file("styles/town.toml"), "name = \"Town\"\nstreet = \"a:street\"\nground = \"a:street\"\ngap = [\"3m\", \"5m\"]\nsetback = [\"2m\", \"3m\"]\nback = [\"5m\", \"8m\"]\nhouses.hut = { prop = \"a:hut\" }");
+    let (code, lines) = run(&[folder.path()]);
+    let found = |line: &str, start: &str| lines.iter().any(|l| l.replace('\\', "/").contains(line) && l.contains(start));
+    assert!(code == 1 && lines.len() == 3, "{lines:#?}");
+    assert!(found("a/maps/map.toml:4: roads.main.through: the road turns with a radius of ", "; move the points around this place farther apart"), "{lines:#?}");
+    assert!(found("a/maps/map.toml:5: towns.big.houses: only ", " of 400 houses find a place within 60m; raise the radius, "), "{lines:#?}");
+    assert_eq!(lines[2], "1 pack, 0 units, 1 model, 1 prop, 1 surface, 1 style, 1 map, 0 missions: 2 problems");
 }
 
 #[test]

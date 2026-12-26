@@ -1,0 +1,6 @@
+name = { ja = "広葉樹の森", en = "Broadleaf wood" }
+colors = ["#52662f"]
+fade = "45m"
+growth.trees = { plant = "std:broadleaf", density = 1000 }
+growth.birches = { plant = "std:birch", density = 180 }
+growth.bushes = { plant = "std:bush", density = 500 }

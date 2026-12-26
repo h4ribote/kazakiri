@@ -1,0 +1,3 @@
+name = { ja = "オリーブ畑", en = "Olive grove" }
+colors = ["#ab976a", "#a59066", "#b19c70"]
+growth.trees = { plant = "std:olive", spacing = ["9m", "8m"] }

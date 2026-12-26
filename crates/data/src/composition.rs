@@ -19,7 +19,7 @@ pub struct Composition {
     pub floors: IndexMap<String, Floor>,
     #[serde(default)]
     pub props: IndexMap<String, Piece>,
-    /// Walls, fences and rows of props.
+    /// Walls, fences and rows of props or plants.
     #[serde(default)]
     pub lines: IndexMap<String, Row>,
 }
@@ -67,10 +67,13 @@ fn one() -> f64 {
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Row {
-    pub prop: Id,
+    #[serde(default)]
+    pub prop: Option<Id>,
+    #[serde(default)]
+    pub plant: Option<Id>,
     #[schemars(length(min = 2))]
     pub points: Vec<Point>,
-    /// Distance between the props. A prop with a `joint` needs none, because its pieces are set end to end.
+    /// Distance between the props or plants. A prop with a `joint` needs none, because its pieces are set end to end.
     #[serde(default)]
     #[schemars(extend("least" = "0.5m"))]
     pub spacing: Option<Length>,

@@ -1,0 +1,3 @@
+name = "Row house"
+model = "std:house_3"
+solids.house = { at = [0, -1, 0], size = ["7m", "10m", "9m"] }

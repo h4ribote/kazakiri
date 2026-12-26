@@ -1,0 +1,8 @@
+name = { ja = "塩田地帯", en = "Salt flats" }
+colors = ["#b6aa88"]
+fade = "15m"
+
+[plots]
+size = ["45m", "70m"]
+steepest = "4deg"
+fields.pan = { surface = "std:salt_pan" }

@@ -162,8 +162,10 @@ const HAMLET: &str = r#"
 name = "Hamlet"
 street = "a:street"
 houses.hut = { prop = "a:hut" }
-plot = ["15m", "20m"]
+gap = ["6m", "9m"]
 setback = ["3m", "5m"]
+back = ["6m", "9m"]
+ground = "a:street"
 "#;
 
 const YARD: &str = r#"
@@ -223,7 +225,7 @@ impl Packs {
         packs.write("a/models/box/model.toml", "file = \"box.glb\"\nmounts = { nose = { at = [0, 0, -1] } }");
         packs.write_glb("a/models/box/box.glb", &["lid", "wheel_l", "wheel_r"]);
         packs.write("a/props/fence.toml", FENCE);
-        packs.write("a/props/hut.toml", "name = \"Hut\"\nmodel = \"a:box\"");
+        packs.write("a/props/hut.toml", "name = \"Hut\"\nmodel = \"a:box\"\nsolids.walls = { size = [\"6m\", \"3m\", \"6m\"] }");
         packs.write("a/surfaces/street.toml", STREET);
         packs.write("a/plants/birch.toml", BIRCH);
         packs.write("a/styles/hamlet.toml", HAMLET);
@@ -1181,7 +1183,16 @@ fn definitions_of_the_ground_fit_together() {
         (mistake("surfaces/own", "extends = \"a:street\"\nroad.steepest = \"31deg\""), "2: road.steepest: "),
         (mistake("models/own", "extends = \"a:box\"\nlevels = [\"box_1.glb\"]"), "2: levels[0]: the file \"box_1.glb\" does not exist"),
         (mistake("surfaces/own", "extends = \"a:street\"\ngrowth.a = { plant = \"a:birch\" }"), "2: growth.a"),
-        (mistake("surfaces/own", "extends = \"a:street\"\nplots = { size = [\"50m\", \"60m\"], fields.a = { surface = \"a:street\" }, borders.b = { prop = \"a:hut\", share = 1 } }"), "2: plots.borders.b.prop: \"a:hut\" has no \"joint\""),
+        (mistake("surfaces/own", "extends = \"a:street\"\nplots = { size = [\"50m\", \"60m\"], fields.a = { surface = \"a:street\" }, borders.b = { prop = \"a:hut\", share = 1 } }"), "2: plots.borders.b.spacing: \"a:hut\" has no \"joint\" with which it could be set end to end; "),
+        (mistake("surfaces/own", "extends = \"a:street\"\nplots = { size = [\"50m\", \"60m\"], fields.a = { surface = \"a:street\" }, borders.b = { plant = \"a:birch\", share = 1 } }"), "2: plots.borders.b.spacing: the distance between the plants is missing"),
+        (mistake("surfaces/own", "extends = \"a:street\"\nplots = { size = [\"50m\", \"60m\"], fields.a = { surface = \"a:street\" }, terraces = { prop = \"a:hut\", from = \"9deg\", rise = \"3m\" } }"), "2: plots.terraces.prop: \"a:hut\" has no \"joint\""),
+        (mistake("surfaces/own", "extends = \"a:street\"\nplots = { size = [\"50m\", \"60m\"], fields.a = { surface = \"a:street\", slope = [\"9deg\", \"9deg\"] } }"), "2: plots.fields.a.slope: the second value must be above the first"),
+        (mistake("surfaces/own", "extends = \"a:street\"\nscatter.a = { prop = \"a:hut\", density = 9, scale = [2, 1] }"), "2: scatter.a.scale: the second value must not be below the first"),
+        (mistake("surfaces/own", "extends = \"a:street\"\nroad.rail = \"a:hut\""), "2: road.rail: \"a:hut\" has no \"joint\""),
+        (mistake("styles/own", "extends = \"a:hamlet\"\nhouses.hut.count = 1"), "2: houses: at least one house without \"count\" is needed"),
+        (mistake("styles/own", "extends = \"a:hamlet\"\nhouses.b = { prop = \"a:hut\", within = [0.5, 0.5] }"), "2: houses.b.within: the second value must be above the first"),
+        (mistake("styles/own", "extends = \"a:hamlet\"\nfurniture.a = { spacing = \"9m\" }"), "2: furniture.a: either a \"prop\" or a \"plant\" is needed"),
+        (mistake("styles/own", "extends = \"a:hamlet\"\ngarden.a = { plant = \"a:birch\", spacing = [\"3m\", \"3m\"] }"), "2: garden.a.spacing: plants grow by chance in gardens; use \"density\""),
         (mistake("surfaces/own", "extends = \"a:street\"\nplots = { size = [\"50m\", \"60m\"], fields.a = { surface = \"b:own\" } }"), "2: plots.fields.a.surface: \"b:own\" is divided into fields itself"),
         (mistake("styles/own", "extends = \"a:hamlet\"\nstreet = \"b:mud\""), "2: street: there is no surface \"b:mud\"; "),
         (mistake("compositions/own", "extends = \"a:yard\"\nlines.fence.spacing = \"3m\""), "2: lines.fence.spacing: the pieces of \"a:fence\" are set end to end"),
@@ -1195,6 +1206,11 @@ fn definitions_of_the_ground_fit_together() {
     ] {
         assert!(found.starts_with(wanted), "{found}\ninstead of {wanted}");
     }
+    // A house without a size.
+    let packs = Packs::full();
+    packs.write("a/props/tent.toml", "name = \"Tent\"\nmodel = \"a:box\"");
+    packs.write("b/styles/own.toml", "extends = \"a:hamlet\"\nhouses.b = { prop = \"a:tent\" }");
+    assert_eq!(packs.mistake(), "b/styles/own.toml:2: houses.b.prop: \"a:tent\" has no \"solids\", which tell the size of a house");
     // A surface without the shape of a road.
     let packs = Packs::full();
     packs.write("a/surfaces/mud.toml", "name = \"Mud\"\ncolors = [\"#444444\"]");

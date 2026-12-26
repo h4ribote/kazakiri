@@ -272,7 +272,7 @@ fn plants_keep_away_from_roads_yards_and_houses() {
     let plants: Vec<DVec2> = (-60..60).flat_map(|x| (-60..60).map(move |z| [x, z])).flat_map(|g| t.grove(g, 1.0)).map(|p| flat(p.foot)).collect();
     assert!(plants.len() > 3000, "{} plants", plants.len());
     for p in &plants {
-        assert!(l.road_at(*p, 1.5).is_none() && !l.patches[0].contains(*p) && l.things_near(*p, 0.5).next().is_none(), "{p}");
+        assert!(l.road_at(*p, 1.5).is_none() && !l.patches[0].contains(*p) && l.things_near(*p, 0.5).all(|t| l.solids(t).all(|s| s.distance(*p) > 0.5)), "{p}");
     }
 }
 

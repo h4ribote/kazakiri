@@ -1,6 +1,6 @@
 //! Content for tests: the standard pack together with definitions that belong to the tests alone, whose names begin with `test:`.
 //!
-//! `test:archipelago` is terrain with fixed coordinates that no change of the standard maps moves. `test:grounds` is a small map with one of everything that a layout contains.
+//! `test:archipelago` is terrain with fixed coordinates that no change of the standard maps moves. `test:grounds` is a small map with one of everything that a layout contains, and `test:country` has towns, farmland and roads that search their way.
 
 use kazakiri_data::pack::Entry;
 use kazakiri_data::{Id, Library, Mission};
@@ -23,6 +23,13 @@ fn add<T: DeserializeOwned>(all: &mut BTreeMap<Id, Entry<T>>, name: &str, text: 
     all.insert(Id(format!("test:{name}")), entry(text));
 }
 
+/// Adds definitions of one kind from their files.
+macro_rules! add {
+    ($all:expr, $($name:literal),*) => {
+        $(add(&mut $all, $name, include_str!(concat!("../definitions/", $name, ".toml")));)*
+    };
+}
+
 /// All packs of the repository with the definitions for tests.
 pub fn library() -> Library {
     let mut library = Library::load(&packs()).unwrap();
@@ -41,16 +48,10 @@ pub fn on_archipelago(library: &mut Library, mission: &str) -> Id {
 
 /// Adds the definitions for tests.
 pub fn furnish(library: &mut Library) {
-    add(&mut library.props, "wall", include_str!("../definitions/wall.toml"));
-    add(&mut library.props, "pole", include_str!("../definitions/pole.toml"));
-    add(&mut library.props, "hedge", include_str!("../definitions/hedge.toml"));
-    add(&mut library.plants, "bush", include_str!("../definitions/bush.toml"));
-    add(&mut library.plants, "tree", include_str!("../definitions/tree.toml"));
-    add(&mut library.surfaces, "wood", include_str!("../definitions/wood.toml"));
-    add(&mut library.surfaces, "track", include_str!("../definitions/track.toml"));
-    add(&mut library.surfaces, "orchard", include_str!("../definitions/orchard.toml"));
-    add(&mut library.surfaces, "scrub", include_str!("../definitions/scrub.toml"));
-    add(&mut library.compositions, "post", include_str!("../definitions/post.toml"));
-    add(&mut library.maps, "archipelago", include_str!("../definitions/archipelago.toml"));
-    add(&mut library.maps, "grounds", include_str!("../definitions/grounds.toml"));
+    add!(library.props, "wall", "pole", "hedge", "cottage", "row_house", "school", "car", "lamp");
+    add!(library.plants, "bush", "tree");
+    add!(library.surfaces, "wood", "track", "orchard", "scrub", "street", "mountain_road", "soil", "wheat", "farmland");
+    add!(library.styles, "market_town");
+    add!(library.compositions, "post", "market");
+    add!(library.maps, "archipelago", "grounds", "country");
 }

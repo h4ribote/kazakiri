@@ -185,30 +185,59 @@ impl Library {
         }
     }
 
-    fn borders<'a>(&'a self, item: &Item, borders: &'a IndexMap<String, Border>, uses: &mut Uses<'a>) -> Found {
-        let mut found = vec![];
-        for (name, border) in borders {
-            let at = item.key(name).key("prop");
-            if self.props.get(&border.prop).is_some_and(|p| p.value.joint.is_none()) {
-                found.push((at.clone(), format!("\"{}\" has no \"joint\" with which it could be set end to end", border.prop)));
-            }
-            uses.push((at, Prop::KIND, &border.prop));
+    /// Mistakes in props or plants that stand in a row.
+    fn row<'a>(&'a self, at: &Item, prop: Option<&'a Id>, plant: Option<&'a Id>, spacing: Option<Length>, uses: &mut Uses<'a>) -> Found {
+        uses.extend(prop.map(|id| (at.key("prop"), Prop::KIND, id)));
+        uses.extend(plant.map(|id| (at.key("plant"), Plant::KIND, id)));
+        match (prop, plant) {
+            (Some(prop), None) => self.pieces(prop, spacing).map(|message| (at.key("spacing"), message)).into_iter().collect(),
+            (None, Some(_)) if spacing.is_some() => vec![],
+            (None, Some(_)) => vec![(at.key("spacing"), "the distance between the plants is missing".into())],
+            _ => vec![(at.clone(), "either a \"prop\" or a \"plant\" is needed".into())],
         }
-        found
+    }
+
+    fn borders<'a>(&'a self, item: &Item, borders: &'a IndexMap<String, Border>, uses: &mut Uses<'a>) -> Found {
+        borders.iter().flat_map(|(name, b)| self.row(&item.key(name), b.prop.as_ref(), b.plant.as_ref(), b.spacing, uses)).collect()
+    }
+
+    /// Mistake in a prop whose pieces are set end to end.
+    fn joined(&self, at: Item, prop: &Id) -> Found {
+        let lacks = self.props.get(prop).is_some_and(|p| p.value.joint.is_none());
+        lacks.then(|| (at, format!("\"{prop}\" has no \"joint\" with which it could be set end to end"))).into_iter().collect()
     }
 
     fn surface<'a>(&'a self, surface: &'a Surface, uses: &mut Uses<'a>) -> Found {
         let top = Item::default();
         let mut found = self.growth(&top.key("growth"), &surface.growth, uses);
+        for (name, scatter) in &surface.scatter {
+            let at = top.key("scatter").key(name);
+            uses.push((at.key("prop"), Prop::KIND, &scatter.prop));
+            found.extend((scatter.scale[0] > scatter.scale[1]).then(|| (at.key("scale"), "the second value must not be below the first".into())));
+        }
+        if let Some(profile) = &surface.road {
+            let at = top.key("road");
+            uses.extend(profile.sign.iter().map(|id| (at.key("sign"), Prop::KIND, id)));
+            if let Some(rail) = &profile.rail {
+                uses.push((at.key("rail"), Prop::KIND, rail));
+                found.extend(self.joined(at.key("rail"), rail));
+            }
+        }
         if let Some(plots) = &surface.plots {
             let at = top.key("plots");
             found.extend(self.borders(&at.key("borders"), &plots.borders, uses));
+            if let Some(terraces) = &plots.terraces {
+                let item = at.key("terraces").key("prop");
+                found.extend(self.joined(item.clone(), &terraces.prop));
+                uses.push((item, Prop::KIND, &terraces.prop));
+            }
             for (name, field) in &plots.fields {
-                let item = at.key("fields").key(name).key("surface");
+                let item = at.key("fields").key(name);
                 if self.surfaces.get(&field.surface).is_some_and(|s| s.value.plots.is_some()) {
-                    found.push((item.clone(), format!("\"{}\" is divided into fields itself", field.surface)));
+                    found.push((item.key("surface"), format!("\"{}\" is divided into fields itself", field.surface)));
                 }
-                uses.push((item, Surface::KIND, &field.surface));
+                found.extend((field.slope[0] >= field.slope[1]).then(|| (item.key("slope"), "the second value must be above the first".into())));
+                uses.push((item.key("surface"), Surface::KIND, &field.surface));
             }
             found.extend(plots.fields.is_empty().then(|| (at.key("fields"), "at least one field is needed".into())));
         }
@@ -223,20 +252,32 @@ impl Library {
 
     fn style<'a>(&'a self, style: &'a Style, uses: &mut Uses<'a>) -> Found {
         let top = Item::default();
-        uses.push((top.key("street"), Surface::KIND, &style.street));
-        uses.extend(style.yard.iter().map(|yard| (top.key("yard"), Surface::KIND, yard)));
+        let surfaces = [("street", Some(&style.street)), ("lane", style.lane.as_ref()), ("ground", Some(&style.ground)), ("yard", style.yard.as_ref())];
+        uses.extend(surfaces.into_iter().filter_map(|(key, id)| Some((top.key(key), Surface::KIND, id?))));
         uses.extend(style.center.iter().map(|center| (top.key("center"), Composition::KIND, center)));
-        uses.extend(style.furniture.iter().map(|(name, f)| (top.key("furniture").key(name).key("prop"), Prop::KIND, &f.prop)));
+        uses.extend(style.extras.iter().map(|(name, e)| (top.key("extras").key(name).key("prop"), Prop::KIND, &e.prop)));
         let mut found = [self.growth(&top.key("garden"), &style.garden, uses), self.borders(&top.key("fences"), &style.fences, uses)].concat();
-        found.extend(self.paves(&style.street).map(|message| (top.key("street"), message)));
+        for (key, surface) in [("street", Some(&style.street)), ("lane", style.lane.as_ref())] {
+            found.extend(surface.and_then(|s| self.paves(s)).map(|message| (top.key(key), message)));
+        }
+        let rows = style.garden.iter().filter(|(_, g)| g.spacing.is_some() && g.density.is_none());
+        found.extend(rows.map(|(name, _)| (top.key("garden").key(name).key("spacing"), "plants grow by chance in gardens; use \"density\"".into())));
+        for (name, f) in &style.furniture {
+            let at = top.key("furniture").key(name);
+            found.extend(self.row(&at, f.prop.as_ref(), f.plant.as_ref(), Some(f.spacing), uses));
+            found.extend(rises(&at, f.within));
+        }
         for (name, house) in &style.houses {
             let at = top.key("houses").key(name);
             uses.push((at.key("prop"), Prop::KIND, &house.prop));
-            if house.within[0] >= house.within[1] {
-                found.push((at.key("within"), "the second value must be above the first".into()));
+            found.extend(rises(&at, house.within));
+            if self.props.get(&house.prop).is_some_and(|p| p.value.solids.is_empty()) {
+                found.push((at.key("prop"), format!("\"{}\" has no \"solids\", which tell the size of a house", house.prop)));
             }
         }
-        found.extend(style.houses.is_empty().then(|| (top.key("houses"), "at least one house is needed".into())));
+        if style.houses.values().all(|h| h.count.is_some()) {
+            found.push((top.key("houses"), "at least one house without \"count\" is needed".into()));
+        }
         found
     }
 
@@ -253,8 +294,7 @@ impl Library {
         uses.extend(composition.props.iter().map(|(name, p)| (top.key("props").key(name).key("prop"), Prop::KIND, &p.prop)));
         for (name, row) in &composition.lines {
             let at = top.key("lines").key(name);
-            uses.push((at.key("prop"), Prop::KIND, &row.prop));
-            found.extend(self.pieces(&row.prop, row.spacing).map(|message| (at.key("spacing"), message)));
+            found.extend(self.row(&at, row.prop.as_ref(), row.plant.as_ref(), row.spacing, uses));
         }
         found
     }
@@ -278,6 +318,9 @@ impl Library {
             uses.push((at.key("surface"), Surface::KIND, &road.surface));
             found.extend(self.paves(&road.surface).map(|message| (at.key("surface"), message)));
             found.extend(road.through.iter().enumerate().filter_map(|(i, p)| Some((at.key("through").index(i), outside("the point", *p)?))));
+            for (name, b) in &road.beside {
+                found.extend(self.row(&at.key("beside").key(name), b.prop.as_ref(), b.plant.as_ref(), b.spacing, uses));
+            }
         }
         for (name, town) in &map.towns {
             let at = top.key("towns").key(name);
@@ -294,8 +337,7 @@ impl Library {
         }
         for (name, line) in &map.lines {
             let at = top.key("lines").key(name);
-            uses.push((at.key("prop"), Prop::KIND, &line.prop));
-            found.extend(self.pieces(&line.prop, line.spacing).map(|message| (at.key("spacing"), message)));
+            found.extend(self.row(&at, line.prop.as_ref(), line.plant.as_ref(), line.spacing, uses));
             found.extend(line.points.iter().enumerate().filter_map(|(i, p)| Some((at.key("points").index(i), outside("the point", *p)?))));
         }
         let field = |airfield: &Option<String>| airfield.as_ref().and_then(|f| missing("the map has no airfield", f, &map.airfields));
@@ -400,6 +442,11 @@ fn missing<T>(what: &str, name: &str, known: &IndexMap<String, T>) -> Option<Str
 
 fn missing_file(folder: &Path, file: &str) -> Option<String> {
     (!folder.join(file).is_file()).then(|| format!("the file \"{file}\" does not exist in {}", folder.display()))
+}
+
+/// Mistake in the part of a town in which something stands.
+fn rises(at: &Item, within: [f64; 2]) -> Option<(Item, String)> {
+    (within[0] >= within[1]).then(|| (at.key("within"), "the second value must be above the first".into()))
 }
 
 /// Whether the corners of an outline turn to the same side all the way around it.

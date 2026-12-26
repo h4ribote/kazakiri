@@ -9,12 +9,26 @@
     },
     "Border": {
       "additionalProperties": false,
-      "description": "Wall, fence or hedge along some edges.",
+      "description": "Wall, fence, hedge or row of plants along some edges.",
       "properties": {
-        "prop": {
-          "allOf": [
+        "plant": {
+          "anyOf": [
             {
               "$ref": "#/definitions/Id"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Plants in a row, which need `spacing`."
+        },
+        "prop": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "type": "null"
             }
           ],
           "description": "Prop with a `joint`."
@@ -25,24 +39,55 @@
           "maximum": 1.0,
           "minimum": 0.0,
           "type": "number"
+        },
+        "spacing": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Distance between the plants. Must be at least 0.5m."
         }
       },
       "required": [
-        "prop",
         "share"
       ],
       "type": "object"
     },
     "BorderChanges": {
       "additionalProperties": false,
-      "description": "Wall, fence or hedge along some edges.",
+      "description": "Wall, fence, hedge or row of plants along some edges.",
       "properties": {
+        "plant": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Plants in a row, which need `spacing`."
+        },
         "prop": {
           "anyOf": [
             {
-              "allOf": [
+              "anyOf": [
                 {
                   "$ref": "#/definitions/Id"
+                },
+                {
+                  "type": "null"
                 }
               ]
             },
@@ -65,6 +110,24 @@
             }
           ],
           "description": "Share of the edges that have it."
+        },
+        "spacing": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Distance between the plants. Must be at least 0.5m."
         }
       },
       "type": "object"
@@ -152,6 +215,17 @@
             }
           ],
           "description": "Strips of different brightness, which give a field a direction. Only patches of ground with sharp edges show them."
+        },
+        "scatter": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Scatter"
+          },
+          "description": "Props that lie around by chance, such as rocks and hay bales.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
         }
       },
       "required": [
@@ -163,6 +237,15 @@
     "Field": {
       "additionalProperties": false,
       "properties": {
+        "slope": {
+          "description": "Least and greatest slope of the ground on which it is chosen. Must be between 0deg and 90deg.",
+          "items": {
+            "$ref": "#/definitions/Angle"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
         "surface": {
           "$ref": "#/definitions/Id"
         },
@@ -182,6 +265,22 @@
     "FieldChanges": {
       "additionalProperties": false,
       "properties": {
+        "slope": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/definitions/Angle"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Least and greatest slope of the ground on which it is chosen. Must be between 0deg and 90deg."
+        },
         "surface": {
           "anyOf": [
             {
@@ -311,13 +410,13 @@
     },
     "Plots": {
       "additionalProperties": false,
-      "description": "Fields that lie next to each other.",
+      "description": "Fields that lie next to each other. They follow the roads through the area, and on slopes their long sides run level.",
       "properties": {
         "borders": {
           "additionalProperties": {
             "$ref": "#/definitions/Border"
           },
-          "description": "Props along the edges of the fields.",
+          "description": "What stands along the edges of the fields.",
           "propertyNames": {
             "description": "lowercase letters, digits, \"_\" and \"-\"",
             "pattern": "^[a-z0-9_-]+$"
@@ -343,6 +442,25 @@
           "maxItems": 2,
           "minItems": 2,
           "type": "array"
+        },
+        "steepest": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Angle"
+            }
+          ],
+          "description": "Steepest ground that is divided into fields. Steeper places keep the surface of the area. Must be above 0deg and at most 45deg."
+        },
+        "terraces": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Terraces"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Walls across the slope inside of the fields."
         }
       },
       "required": [
@@ -353,7 +471,7 @@
     },
     "PlotsChanges": {
       "additionalProperties": false,
-      "description": "Fields that lie next to each other.",
+      "description": "Fields that lie next to each other. They follow the roads through the area, and on slopes their long sides run level.",
       "properties": {
         "borders": {
           "anyOf": [
@@ -378,7 +496,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Props along the edges of the fields."
+          "description": "What stands along the edges of the fields."
         },
         "fields": {
           "anyOf": [
@@ -420,6 +538,39 @@
             }
           ],
           "description": "Usual width and length of a field. Must be at least 10m."
+        },
+        "steepest": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Steepest ground that is divided into fields. Steeper places keep the surface of the area. Must be above 0deg and at most 45deg."
+        },
+        "terraces": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/TerracesChanges"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Walls across the slope inside of the fields."
         }
       },
       "type": "object"
@@ -439,6 +590,17 @@
           },
           "type": "object"
         },
+        "rail": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Prop with a `joint` that stands along the edge where the ground beside the road falls away steeply."
+        },
         "shoulder": {
           "allOf": [
             {
@@ -457,6 +619,17 @@
             }
           ],
           "description": "Color of the strips; that of the road by default."
+        },
+        "sign": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Prop that stands where the road meets a wider one, and faces those who come along the road."
         },
         "steepest": {
           "allOf": [
@@ -509,6 +682,24 @@
           ],
           "description": "Painted lines."
         },
+        "rail": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Prop with a `joint` that stands along the edge where the ground beside the road falls away steeply."
+        },
         "shoulder": {
           "anyOf": [
             {
@@ -541,6 +732,24 @@
             }
           ],
           "description": "Color of the strips; that of the road by default."
+        },
+        "sign": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Prop that stands where the road meets a wider one, and faces those who come along the road."
         },
         "steepest": {
           "anyOf": [
@@ -590,7 +799,7 @@
     },
     "Rows": {
       "additionalProperties": false,
-      "description": "Traces of the machines that work a field. They run along its longest edge.",
+      "description": "Traces of the machines that work a field. They run in the direction of rows of plants.",
       "properties": {
         "contrast": {
           "default": 0.16,
@@ -616,7 +825,7 @@
     },
     "RowsChanges": {
       "additionalProperties": false,
-      "description": "Traces of the machines that work a field. They run along its longest edge.",
+      "description": "Traces of the machines that work a field. They run in the direction of rows of plants.",
       "properties": {
         "contrast": {
           "anyOf": [
@@ -647,6 +856,97 @@
             }
           ],
           "description": "Width of a strip. Must be between 2m and 50m."
+        }
+      },
+      "type": "object"
+    },
+    "Scatter": {
+      "additionalProperties": false,
+      "description": "Props at places by chance.",
+      "properties": {
+        "density": {
+          "description": "Number per square kilometre.",
+          "format": "double",
+          "maximum": 20000.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "prop": {
+          "$ref": "#/definitions/Id"
+        },
+        "scale": {
+          "default": [
+            1.0,
+            1.0
+          ],
+          "description": "Smallest and largest size relative to the model.",
+          "items": {
+            "format": "double",
+            "maximum": 10.0,
+            "minimum": 0.1,
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "prop",
+        "density"
+      ],
+      "type": "object"
+    },
+    "ScatterChanges": {
+      "additionalProperties": false,
+      "description": "Props at places by chance.",
+      "properties": {
+        "density": {
+          "anyOf": [
+            {
+              "format": "double",
+              "maximum": 20000.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Number per square kilometre."
+        },
+        "prop": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "scale": {
+          "anyOf": [
+            {
+              "items": {
+                "format": "double",
+                "maximum": 10.0,
+                "minimum": 0.1,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": [
+            1.0,
+            1.0
+          ],
+          "description": "Smallest and largest size relative to the model."
         }
       },
       "type": "object"
@@ -755,6 +1055,94 @@
             }
           ],
           "description": "Must be above 0m."
+        }
+      },
+      "type": "object"
+    },
+    "Terraces": {
+      "additionalProperties": false,
+      "description": "Walls that follow the lines of equal height.",
+      "properties": {
+        "from": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Angle"
+            }
+          ],
+          "description": "Slope of a field from which on it has terraces. Must be above 0deg and at most 45deg."
+        },
+        "prop": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Id"
+            }
+          ],
+          "description": "Prop with a `joint`. Its right side faces downhill."
+        },
+        "rise": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Difference in height between two walls. Must be at least 0.5m."
+        }
+      },
+      "required": [
+        "prop",
+        "from",
+        "rise"
+      ],
+      "type": "object"
+    },
+    "TerracesChanges": {
+      "additionalProperties": false,
+      "description": "Walls that follow the lines of equal height.",
+      "properties": {
+        "from": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Slope of a field from which on it has terraces. Must be above 0deg and at most 45deg."
+        },
+        "prop": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Id"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Prop with a `joint`. Its right side faces downhill."
+        },
+        "rise": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Difference in height between two walls. Must be at least 0.5m."
         }
       },
       "type": "object"
@@ -978,6 +1366,31 @@
         }
       ],
       "description": "Strips of different brightness, which give a field a direction. Only patches of ground with sharp edges show them."
+    },
+    "scatter": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/ScatterChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Props that lie around by chance, such as rocks and hay bales."
     }
   },
   "title": "surface",

@@ -5,6 +5,7 @@ use crate::layout::grid::Grid;
 use crate::noise::smooth;
 use glam::{DVec2, DVec3};
 use kazakiri_data::surface::Profile;
+use std::collections::HashMap;
 
 /// Width of the bank beside a road at the height of the ground, and the greatest width.
 pub(super) const BANK: [f64; 2] = [6.0, 30.0];
@@ -22,25 +23,31 @@ const RAMP: f64 = 40.0;
 /// Lowest height of a road, which stands on a dam where the ground is lower.
 const DRY: f64 = 2.0;
 /// Deepest water that a dam crosses.
-const DEEPEST: f64 = 20.0;
+pub(super) const DEEPEST: f64 = 20.0;
 
 /// Road before it has a height.
+#[derive(Clone)]
 pub(super) struct Line {
     pub road: Road,
     pub steepest: f64,
-    pub through: Vec<DVec2>,
-    pub straight: bool,
+    /// Middle line.
+    pub points: Vec<DVec2>,
 }
 
 impl Line {
-    pub fn new(name: &str, surface: usize, color: kazakiri_data::Color, profile: &Profile, through: Vec<DVec2>, straight: bool) -> Line {
-        let road = Road { name: name.into(), surface, color, half: *profile.width / 2.0, shoulder: *profile.shoulder, points: vec![] };
-        Line { road, steepest: profile.steepest.tan(), through, straight }
+    pub fn new(name: String, surface: usize, color: kazakiri_data::Color, profile: &Profile, points: Vec<DVec2>) -> Line {
+        let road = Road { name, surface, color, half: *profile.width / 2.0, shoulder: *profile.shoulder, points: vec![] };
+        Line { road, steepest: profile.steepest.tan(), points }
+    }
+
+    /// Distance of its outer edge from the middle.
+    pub fn edge(&self) -> f64 {
+        self.road.half + self.road.shoulder
     }
 }
 
 /// Points of a smooth curve through the given ones, close enough together that straight pieces between them look like it.
-fn curve(through: &[DVec2]) -> Vec<DVec2> {
+pub(super) fn curve(through: &[DVec2]) -> Vec<DVec2> {
     let n = through.len();
     let mut out = vec![through[0]];
     for i in 0..n - 1 {
@@ -76,8 +83,60 @@ fn refine(at: &impl Fn(f64) -> DVec2, from: (f64, DVec2), to: (f64, DVec2), out:
     }
 }
 
+/// Line with the ways from its beginning, on which places are found quickly.
+pub(super) struct Track {
+    points: Vec<DVec2>,
+    ways: Vec<f64>,
+}
+
+impl Track {
+    /// Takes two or more points.
+    pub fn new(points: Vec<DVec2>) -> Track {
+        Track { ways: ways(&points), points }
+    }
+
+    pub fn of(road: &Road) -> Track {
+        Track::new(road.points.iter().map(|p| flat(p.at)).collect())
+    }
+
+    pub fn length(&self) -> f64 {
+        self.ways[self.ways.len() - 1]
+    }
+
+    /// Place at a way. Beyond its ends the line goes on straight.
+    pub fn at(&self, way: f64) -> DVec2 {
+        let i = self.ways.partition_point(|w| *w < way).clamp(1, self.points.len() - 1);
+        self.points[i - 1].lerp(self.points[i], (way - self.ways[i - 1]) / (self.ways[i] - self.ways[i - 1]).max(1e-9))
+    }
+
+    /// Place at a way and the direction there, measured over a width.
+    pub fn pose(&self, way: f64, width: f64) -> (DVec2, DVec2) {
+        let (a, b) = (self.at(way - width / 2.0), self.at(way + width / 2.0));
+        (a.midpoint(b), (b - a).normalize_or(DVec2::X))
+    }
+
+    /// Least distance of its points from a place.
+    pub fn distance(&self, p: DVec2) -> f64 {
+        self.points.iter().map(|q| q.distance(p)).fold(f64::INFINITY, f64::min)
+    }
+}
+
+/// Place at which a line bends most sharply, with the radius of the bend.
+pub(super) fn sharpest(points: &[DVec2]) -> Option<(DVec2, f64)> {
+    /// Way to both sides over which a bend is measured.
+    const REACH: f64 = 6.0;
+    let track = Track::new(points.to_vec());
+    let bends = track.ways.iter().filter(|way| (REACH..track.length() - REACH).contains(*way)).map(|way| {
+        let (a, b, c) = (track.at(way - REACH), track.at(*way), track.at(way + REACH));
+        // Radius of the circle through three points.
+        let twice = (b - a).perp_dot(c - a).abs();
+        (b, a.distance(b) * b.distance(c) * c.distance(a) / (2.0 * twice).max(1e-9))
+    });
+    bends.min_by(|a, b| a.1.total_cmp(&b.1))
+}
+
 /// Straight pieces between the given points, none of which is too long.
-fn straight(through: &[DVec2]) -> Vec<DVec2> {
+pub(super) fn straight(through: &[DVec2]) -> Vec<DVec2> {
     let mut out = vec![through[0]];
     for w in through.windows(2) {
         let count = (w[0].distance(w[1]) / LONGEST).ceil().max(1.0) as usize;
@@ -101,11 +160,13 @@ impl Net {
 
     /// Joins the ends of roads to other roads close to them.
     fn join_ends(&mut self) {
+        // While ends move, they leave the grid by at most the distance over which they are joined.
+        const NEAR: f64 = 2.0 * JOIN;
+        let (all, grid) = self.segments();
         for l in 0..self.lines.len() {
-            let (all, grid) = self.segments();
             for end in [0, self.lines[l].len() - 1] {
                 let p = self.lines[l][end];
-                let near = grid.within(p - JOIN, p + JOIN).into_iter().map(|i| all[i as usize]).filter(|(other, _)| *other != l).map(|(other, i)| {
+                let near = grid.within(p - NEAR, p + NEAR).into_iter().map(|i| all[i as usize]).filter(|(other, _)| *other != l).map(|(other, i)| {
                     let (a, b) = (self.lines[other][i], self.lines[other][i + 1]);
                     let (distance, share) = distance_to_segment(p, a, b);
                     (distance, a.lerp(b, share), [self.lines[other][0], self.lines[other][self.lines[other].len() - 1]])
@@ -251,12 +312,23 @@ fn rights(points: &[DVec2]) -> Vec<DVec2> {
         .collect()
 }
 
-/// Computes all roads. `ground` gives the height of the natural ground. Returns the roads from the narrowest to the widest with their crossings, or the name of a road and what is wrong with it.
+/// Joins the ends of roads to other roads close to them.
+pub(super) fn join(lines: &mut [Line]) {
+    let mut net = Net { lines: lines.iter_mut().map(|l| std::mem::take(&mut l.points)).collect() };
+    net.join_ends();
+    lines.iter_mut().zip(net.lines).for_each(|(line, points)| line.points = points);
+}
+
+/// Key of a place, which only equal places share.
+fn key(p: DVec2) -> [u64; 2] {
+    p.to_array().map(f64::to_bits)
+}
+
+/// Computes all roads. `ground` gives the height of the ground without roads. Returns the roads from the narrowest to the widest with their crossings, or the name of a road and what is wrong with it.
 pub(super) fn build(mut lines: Vec<Line>, ground: impl Fn(DVec2) -> f64) -> Result<(Vec<Road>, Vec<Crossing>), (String, String)> {
     // Roads of equal width stay in the order of the map.
     lines.sort_by(|a, b| a.road.half.total_cmp(&b.road.half));
-    let mut net = Net { lines: lines.iter().map(|l| if l.straight { straight(&l.through) } else { curve(&l.through) }).collect() };
-    net.join_ends();
+    let mut net = Net { lines: lines.iter_mut().map(|l| std::mem::take(&mut l.points)).collect() };
     let meetings = net.meetings();
     net.pin(&meetings);
 
@@ -273,14 +345,21 @@ pub(super) fn build(mut lines: Vec<Line>, ground: impl Fn(DVec2) -> f64) -> Resu
     }
 
     let mut crossings = vec![];
+    // Every pass of a road through a meeting point: its index and that of its point.
+    let mut passes: HashMap<[u64; 2], Vec<(usize, usize)>> = meetings.iter().map(|p| (key(*p), vec![])).collect();
+    let along: Vec<Vec<f64>> = net.lines.iter().map(|points| ways(points)).collect();
+    for (l, points) in net.lines.iter().enumerate() {
+        for (i, p) in points.iter().enumerate() {
+            passes.entry(key(*p)).and_modify(|passes| passes.push((l, i)));
+        }
+    }
     for place in &meetings {
-        // Every pass of a road: its index and that of its point.
-        let passes: Vec<(usize, usize)> = net.lines.iter().enumerate().flat_map(|(l, points)| points.iter().enumerate().filter(|(_, p)| *p == place).map(move |(i, _)| (l, i))).collect();
+        let passes = &passes[&key(*place)];
         let arms: Vec<Arm> = passes
             .iter()
             .flat_map(|(l, i)| {
                 let points = &net.lines[*l];
-                let way = ways(points)[*i];
+                let way = along[*l][*i];
                 let sides = [i.checked_sub(1), Some(i + 1).filter(|k| *k < points.len())];
                 sides.into_iter().flatten().map(move |k| Arm { road: *l, away: (points[k] - points[*i]).normalize_or(DVec2::X), way })
             })
@@ -288,7 +367,7 @@ pub(super) fn build(mut lines: Vec<Line>, ground: impl Fn(DVec2) -> f64) -> Resu
         if arms.len() < 2 || passes.len() < 2 {
             continue;
         }
-        let edge = |l: usize| lines[l].road.half + lines[l].road.shoulder;
+        let edge = |l: usize| lines[l].edge();
         let weight: f64 = passes.iter().map(|(l, _)| edge(*l)).sum();
         let height = passes.iter().map(|(l, i)| heights[*l][*i] * edge(*l)).sum::<f64>() / weight;
         let radius = passes.iter().map(|(l, _)| edge(*l)).fold(0.0, f64::max) * 1.5;
@@ -296,9 +375,15 @@ pub(super) fn build(mut lines: Vec<Line>, ground: impl Fn(DVec2) -> f64) -> Resu
     }
 
     let mut roads = vec![];
-    for (l, (line, points)) in lines.into_iter().zip(&net.lines).enumerate() {
-        let mut pins: Vec<(f64, &Crossing)> = crossings.iter().flat_map(|c| c.arms.iter().filter(|a| a.road == l).map(move |a| (a.way, c))).collect();
-        pins.dedup_by_key(|(way, _)| *way);
+    let mut pinned: Vec<Vec<(f64, &Crossing)>> = vec![vec![]; lines.len()];
+    for crossing in &crossings {
+        for arm in &crossing.arms {
+            if pinned[arm.road].last().is_none_or(|(way, _)| *way != arm.way) {
+                pinned[arm.road].push((arm.way, crossing));
+            }
+        }
+    }
+    for (l, ((line, points), pins)) in lines.into_iter().zip(&net.lines).zip(pinned).enumerate() {
         let (points, heights) = with_rims(points, &heights[l], &pins);
         let along = ways(&points);
         let level = |i: usize| {

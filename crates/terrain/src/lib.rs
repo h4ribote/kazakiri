@@ -21,6 +21,7 @@ use kazakiri_data::quantity::Point;
 pub use layout::Layout;
 use noise::{layered, shift, smooth, steepest};
 use relief::Relief;
+use std::collections::BTreeSet;
 pub use strip::Strip;
 pub use trees::{Fall, Felled, Foliage, GROVE, Tree, TreeId};
 
@@ -195,14 +196,26 @@ impl Terrain {
         let mut terrain = Terrain { depth, shapes, strips, areas, graded: None, ceilings: Ceilings::new(*map.value.size / 2.0), layout: Layout::default(), tree_line: *map.value.ground.tree_line, half_size: *map.value.size / 2.0, top };
         check::terrain(&terrain)?;
         // Roads and level ground come first, because everything else stands on them.
-        terrain.layout = Layout::grading(&map.value, library, &terrain)?;
-        if let Some(graded) = terrain.layout.graded() {
-            terrain.graded = Some(Area { low: graded.low, high: graded.high, slope: graded.slope.max(STEEP) });
-            terrain.top = terrain.top.max(graded.top);
+        let course = Layout::course(&map.value, library, &terrain)?;
+        terrain.grade(course.grade(&terrain, &BTreeSet::new())?);
+        // Towns get more streets than they need, and those without houses are given up.
+        let (idle, reaches) = Layout::idle_streets(&map.value, library, &terrain)?;
+        if !idle.is_empty() {
+            terrain.grade(course.grade(&terrain, &idle)?);
         }
-        let furnishing = Layout::furnishing(&map.value, library, &terrain)?;
-        terrain.layout.furnish(furnishing);
+        terrain.layout.reaches = reaches;
+        let finished = Layout::furnishing(&map.value, library, &terrain)?;
+        terrain.layout.furnish(finished);
         Ok(terrain)
+    }
+
+    /// Takes a layout whose roads and level places shape the ground.
+    fn grade(&mut self, layout: Layout) {
+        if let Some(graded) = layout.graded() {
+            self.graded = Some(Area { low: graded.low, high: graded.high, slope: graded.slope.max(STEEP) });
+            self.top = self.top.max(graded.top);
+        }
+        self.layout = layout;
     }
 
     /// Open sea without any land.

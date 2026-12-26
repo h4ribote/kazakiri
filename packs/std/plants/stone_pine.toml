@@ -1,0 +1,8 @@
+name = { ja = "カサマツ", en = "Stone pine" }
+form = "umbrella"
+height = ["8m", "16m"]
+width = 0.75
+crown = 0.62
+trunk = "0.45m"
+leaves = ["#3c5a30", "#5f7d42"]
+bark = "#6e5440"

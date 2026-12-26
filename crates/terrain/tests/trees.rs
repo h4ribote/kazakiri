@@ -18,7 +18,7 @@ fn level(height: f64, more: &str) -> Terrain {
 
 /// The same with some wild trees and a wood around the center, which has a number of trees relative to that of its surface.
 fn plain(height: f64, density: f64) -> Terrain {
-    level(height, &format!("[wild.open]\ntrees = {{ plant = \"std:conifer\", density = 40 }}\n[areas.a]\ncover = \"std:conifer_wood\"\nat = [0, 0]\nradius = \"1km\"\ndensity = {density}"))
+    level(height, &format!("[wild.open]\ntrees = {{ plant = \"test:tree\", density = 40 }}\n[areas.a]\ncover = \"test:wood\"\nat = [0, 0]\nradius = \"1km\"\ndensity = {density}"))
 }
 
 /// Trees of all groves within a number of groves around the center.
@@ -95,7 +95,8 @@ fn orchards_stand_in_rows_and_later_areas_displace_earlier_ones() {
     let t = level(100.0, &format!("[areas.a]\ncover = \"test:scrub\"\nat = [0, 0]\nradius = \"900m\"\n{orchard}"));
     let kind = |tree: &Tree| t.layout().plants[tree.plant].id.0.as_str();
     let all = around(&t, 16, 1.0);
-    let inside = |tree: &&Tree| tree.foot.x.abs().max(tree.foot.z.abs()) < 200.0;
+    // The outermost rows stand on the edge.
+    let inside = |tree: &&Tree| tree.foot.x.abs().max(tree.foot.z.abs()) < 200.0 + 1e-6;
     let trees: Vec<&Tree> = all.iter().filter(inside).collect();
     assert!((1900..2100).contains(&trees.len()) && trees.iter().all(|t| kind(t) == "std:conifer"), "{} trees", trees.len());
     assert_eq!(all.iter().filter(|t| kind(t) == "std:conifer").count(), trees.len(), "no tree stands outside");
@@ -109,6 +110,22 @@ fn orchards_stand_in_rows_and_later_areas_displace_earlier_ones() {
     // Bushes have no trunk that could stop a vehicle.
     assert_eq!(t.trees_near(0.0, 0.0, 100.0).count(), trees.iter().filter(|t| t.foot.x.hypot(t.foot.z) <= 100.0).count());
     assert_eq!(t.trees_near(500.0, 0.0, 100.0).count(), 0);
+}
+
+#[test]
+fn rows_follow_the_longest_edge_of_their_area() {
+    // The longest edge leads three to the east and one to the north.
+    let t = level(100.0, "[areas.a]\ncover = \"test:orchard\"\noutline = [[-300, -100], [300, 100], [250, 250], [-250, 80]]");
+    let ahead = DVec2::new(3.0, -1.0).normalize();
+    assert!(t.layout().covers[0].along.dot(ahead).abs() > 1.0 - 1e-9);
+    let trees = around(&t, 8, 1.0);
+    assert!(trees.len() > 500 && trees.iter().all(|tree| DVec2::new(tree.heading.sin(), -tree.heading.cos()).dot(ahead).abs() > 1.0 - 1e-9));
+    // Differences between places in rows are whole numbers of steps along and across.
+    for tree in &trees {
+        let line = tree.foot - trees[0].foot;
+        let steps = [DVec2::new(line.x, line.z).dot(ahead) / 8.0, DVec2::new(line.x, line.z).dot(ahead.perp()) / 10.0];
+        assert!(steps.iter().all(|s| (s - s.round()).abs() < 1e-6), "{steps:?}");
+    }
 }
 
 #[test]

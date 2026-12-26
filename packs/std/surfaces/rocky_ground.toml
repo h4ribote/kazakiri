@@ -1,0 +1,11 @@
+name = { ja = "岩場", en = "Rocky ground" }
+colors = ["#a2977c"]
+resistance = 1.7
+fade = "30m"
+growth.thickets = { plant = "std:macchia", density = 900 }
+
+[scatter]
+stones = { prop = "std:rock_1", density = 1500, scale = [0.6, 1.8] }
+boulders = { prop = "std:rock_2", density = 700, scale = [0.7, 1.6] }
+slabs = { prop = "std:rock_3", density = 260, scale = [0.7, 1.7] }
+crags = { prop = "std:rock_4", density = 90, scale = [0.6, 1.5] }
