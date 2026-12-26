@@ -1,0 +1,10 @@
+# The origin is the point on the back that touches the launcher rail.
+# The missile hangs below it and its long axis runs at y = -0.19.
+file = "lancet.glb"
+
+[mounts]
+rail = { at = [0.0, 0.0, 0.0] }
+nozzle = { at = [0.0, -0.19, 1.2], direction = [0.0, 0.0, 1.0] }
+
+[flames]
+motor = { mount = "nozzle", input = "power", length = "1.6m", radius = "0.08m" }

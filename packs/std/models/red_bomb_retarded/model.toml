@@ -1,0 +1,7 @@
+# The origin is the suspension point on the back, in the middle between the two lugs.
+# The bomb hangs below it and its long axis runs at y = -0.155.
+# The parts brake_0 to brake_3 swing from 0deg to -72deg when the brake opens.
+file = "red_bomb_retarded.glb"
+
+[mounts]
+rail = { at = [0.0, 0.0, 0.0] }

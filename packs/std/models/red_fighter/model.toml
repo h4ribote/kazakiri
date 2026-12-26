@@ -1,0 +1,60 @@
+file = "red_fighter.glb"
+# Rails for missiles, which a unit shows by leaving them out of its own list.
+hidden = ["rail_3_l", "rail_3_r", "rail_4_l", "rail_4_r"]
+hidden_from_cockpit = ["pilot"]
+
+[mounts]
+eye = { at = [0.0, 3.78, 5.0] }
+nose = { at = [0.0, 2.65, 1.2] }
+sight = { at = [0.31, 3.355, 2.64] }
+gun = { at = [0.65, 3.3, 4.56] }
+nozzle_l = { at = [-1.36, 2.46, 17.5], direction = [0.0, 0.0, 1.0] }
+nozzle_r = { at = [1.36, 2.46, 17.5], direction = [0.0, 0.0, 1.0] }
+dispenser_l = { at = [-0.44, 3.27, 15.2], direction = [-0.3, 0.95, 0.0] }
+dispenser_r = { at = [0.44, 3.27, 15.2], direction = [0.3, 0.95, 0.0] }
+# Pylons in the tunnel between the engines.
+pylon_front = { at = [0.0, 2.22, 10.2] }
+pylon_rear = { at = [0.0, 2.32, 13.9] }
+# Pylons in pairs from inside to outside, left before right; the parts station_1_l and station_1_r carry pylon_1 and pylon_2, and so on.
+pylon_1 = { at = [-2.75, 2.49, 10.7] }
+pylon_2 = { at = [2.75, 2.49, 10.7] }
+pylon_3 = { at = [-3.65, 2.49, 11.4] }
+pylon_4 = { at = [3.65, 2.49, 11.4] }
+pylon_5 = { at = [-4.55, 2.49, 12.0] }
+pylon_6 = { at = [4.55, 2.49, 12.0] }
+pylon_7 = { at = [-5.45, 2.49, 12.6] }
+pylon_8 = { at = [5.45, 2.49, 12.6] }
+rail_3_l = { at = [-4.55, 2.365, 11.9] }
+rail_3_r = { at = [4.55, 2.365, 11.9] }
+rail_4_l = { at = [-5.45, 2.365, 12.5] }
+rail_4_r = { at = [5.45, 2.365, 12.5] }
+
+[animations]
+stick_roll = { parts = ["stick_roll"], input = "aileron", from = [-1, 1], to = ["11deg", "-11deg"] }
+stick_pitch = { parts = ["stick"], input = "elevator", from = [-1, 1], to = ["-9deg", "12deg"] }
+throttle = { parts = ["throttle"], input = "power", to = ["13deg", "-10deg"] }
+throttle_reheat = { parts = ["throttle"], input = "reheat", to = ["0deg", "-7deg"] }
+pedal_l = { parts = ["pedal_l"], input = "rudder", from = [-1, 1], to = ["-8deg", "8deg"] }
+pedal_r = { parts = ["pedal_r"], input = "rudder", from = [-1, 1], to = ["8deg", "-8deg"] }
+gear_handle = { parts = ["gear_handle"], input = "gear", to = ["-22deg", "22deg"] }
+flap_handle = { parts = ["flap_handle"], input = "flaps", to = ["-20deg", "20deg"] }
+flaps = { parts = ["flap_l", "flap_r"], input = "flaps", to = ["0deg", "35deg"] }
+aileron_l = { parts = ["aileron_l"], input = "aileron", from = [-1, 1], to = ["-20deg", "20deg"] }
+aileron_r = { parts = ["aileron_r"], input = "aileron", from = [-1, 1], to = ["20deg", "-20deg"] }
+elevator = { parts = ["tailplane_l", "tailplane_r"], input = "elevator", from = [-1, 1], to = ["18deg", "-20deg"] }
+tail_roll_l = { parts = ["tailplane_l"], input = "aileron", from = [-1, 1], to = ["-7deg", "7deg"] }
+tail_roll_r = { parts = ["tailplane_r"], input = "aileron", from = [-1, 1], to = ["7deg", "-7deg"] }
+rudder_l = { parts = ["rudder_l"], input = "rudder", from = [-1, 1], to = ["25deg", "-25deg"] }
+rudder_r = { parts = ["rudder_r"], input = "rudder", from = [-1, 1], to = ["-25deg", "25deg"] }
+airbrake = { parts = ["airbrake"], input = "airbrake", to = ["0deg", "-50deg"] }
+# The model stands on its lowered gear, so that angles belong to the raised position.
+nose_gear = { parts = ["nose_gear"], input = "gear", to = ["-94deg", "0deg"] }
+nose_doors = { parts = ["nose_door_l", "nose_door_r"], input = "gear", to = ["-91deg", "0deg"] }
+main_gear = { parts = ["main_gear_l", "main_gear_r"], input = "gear", to = ["93.6deg", "0deg"] }
+main_braces = { parts = ["main_brace_l", "main_brace_r"], input = "gear", to = ["-46deg", "0deg"] }
+main_doors_outer = { parts = ["main_door_outer_l", "main_door_outer_r"], input = "gear", to = ["-91deg", "0deg"] }
+main_doors_inner = { parts = ["main_door_inner_l", "main_door_inner_r"], input = "gear", to = ["91deg", "0deg"] }
+
+[flames]
+left = { mount = "nozzle_l", input = "reheat", length = "4.2m", radius = "0.38m" }
+right = { mount = "nozzle_r", input = "reheat", length = "4.2m", radius = "0.38m" }

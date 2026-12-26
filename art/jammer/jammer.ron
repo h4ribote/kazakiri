@@ -1,0 +1,162 @@
+// Fictional two seat aircraft for electronic warfare on the airframe of `attacker`, with a long radar nose, a second seat under one long canopy, antenna pods on the fin and the wing tips, and arrays around the whole fuselage.
+// The ground is at y = 0 with the gear down; the front seat is that of `attacker`.
+(
+    name: "jammer",
+    extends: "attacker",
+    without: [
+        "fuselage", "spine", "armor", "gun_fairing", "gun_barrels", "sight", "sight_window", "warner", "canopy", "deck", "deck_box", "fin_cap", "antenna_top", "antenna_belly", "beacon", "beacon_low", "navlight", "wing_pitot",
+        "station_3", "station_5", "rack_2", "rack_3", "rail_6",
+    ],
+    // Gold in the glass keeps the own transmitters out of the cockpit.
+    palette: {
+        "upper": (124, 134, 140), "deep": (86, 98, 108), "belly": (178, 184, 186), "radome": (62, 68, 74), "array": (190, 184, 160), "line": (68, 76, 82), "frame": (62, 70, 78), "glass": (214, 170, 84),
+    },
+    alpha: {"glass": 0.08},
+    parts: [
+        Loft(name: "fuselage", color: "upper", belly: "belly", sides: 16, bands: [(0.0, 0.025, "line")], sections: [
+            (z: -1.75, y: 2.40, r: 0.03, color: "radome"),
+            (z: -1.3, y: 2.41, w: 0.20, t: 0.19, b: 0.20, color: "radome"),
+            (z: -0.7, y: 2.43, w: 0.37, t: 0.35, b: 0.37, color: "radome"),
+            (z: -0.05, y: 2.45, w: 0.485, t: 0.46, b: 0.49, e: 2.1),
+            (z: 1.0, y: 2.49, w: 0.60, t: 0.58, b: 0.60, e: 2.4, eb: 2.8),
+            (z: 1.7, y: 2.53, w: 0.68, t: 0.66, b: 0.72, e: 2.8, eb: 4.0),
+            (z: 2.4, y: 2.55, w: 0.75, t: 0.70, b: 0.78, e: 3.0, eb: 5.0),
+            (z: 4.4, y: 2.55, w: 0.76, t: 0.70, b: 0.78, e: 3.0, eb: 5.0),
+            (z: 6.5, y: 2.55, w: 0.76, t: 0.70, b: 0.78, e: 3.2, eb: 4.5),
+            (z: 9.0, y: 2.55, w: 0.74, t: 0.70, b: 0.74, e: 3.6, eb: 4.0),
+            (z: 11.0, y: 2.62, w: 0.62, t: 0.62, b: 0.58, e: 3.6),
+            (z: 13.2, y: 2.78, w: 0.42, t: 0.44, b: 0.38, e: 3.0),
+            (z: 14.8, y: 2.92, w: 0.22, t: 0.24, b: 0.22, e: 2.4),
+            (z: 15.35, y: 2.96, w: 0.11, t: 0.12, b: 0.10),
+        ]),
+        Loft(name: "spine", color: "upper", front: "pitdark", sides: 12, sections: [
+            (z: 6.52, y: 3.13, w: 0.405, t: 0.36, b: 0.1), (z: 7.6, y: 3.13, w: 0.41, t: 0.40, b: 0.1, e: 2.6), (z: 9.8, y: 3.13, w: 0.36, t: 0.38, b: 0.1, e: 2.8),
+            (z: 11.6, y: 3.13, w: 0.27, t: 0.28, b: 0.1, e: 2.6), (z: 14.4, y: 3.05, w: 0.14, t: 0.13, b: 0.1),
+        ]),
+        // Receiver pod on the fin and transmitter pods on the wing tips
+        Loft(name: "fin_pod", color: "upper", front: "radome", back: "radome", sides: 12, bands: [(13.5, 13.53, "line"), (15.2, 15.23, "line")], sections: [
+            (z: 12.35, y: 5.32, r: 0.05, color: "radome"), (z: 12.65, y: 5.32, w: 0.18, t: 0.18, b: 0.19, color: "radome"), (z: 13.2, y: 5.32, w: 0.27, t: 0.27, b: 0.29), (z: 15.35, y: 5.32, w: 0.27, t: 0.26, b: 0.29, color: "radome"), (z: 15.95, y: 5.32, w: 0.17, t: 0.17, b: 0.18, color: "radome"), (z: 16.15, y: 5.32, r: 0.07),
+        ]),
+        Loft(name: "tip_pod", color: "upper", mirror: true, sides: 10, sections: [
+            (z: 6.05, x: 7.98, y: 2.46, r: 0.03, color: "radome"), (z: 6.3, x: 7.98, y: 2.46, r: 0.10, color: "radome"), (z: 6.65, x: 7.98, y: 2.46, r: 0.14), (z: 8.6, x: 7.98, y: 2.46, r: 0.14, color: "radome"), (z: 8.95, x: 7.98, y: 2.46, r: 0.10, color: "radome"), (z: 9.1, x: 7.98, y: 2.46, r: 0.04),
+        ]),
+        Block(name: "navlight", color: "greenlamp", mirror: true, at: (8.115, 2.46, 7.4), size: (0.05, 0.07, 0.24)),
+        // Arrays on the flanks of the nose and the tail, and a canoe with antennas under the belly
+        Extrude(name: "cheek", color: "upper", ends: "array", axis: X, mirror: true, from: 0.50, to: 0.67, taper: 0.93, outline: [(0.35, 2.26), (1.55, 2.26), (1.68, 2.44), (1.55, 2.68), (0.35, 2.62)]),
+        Group(mirror: true, offset: (0.45, 2.76, 12.0), rot: (0.0, -5.2, 0.0), parts: [Extrude(name: "tail_array", color: "upper", ends: "array", axis: X, from: 0.0, to: 0.125, taper: 0.95, outline: [(-0.75, -0.16), (0.95, -0.12), (0.95, 0.16), (-0.75, 0.22)])]),
+        Loft(name: "canoe", color: "array", sides: 12, sections: [(z: 7.4, y: 1.80, w: 0.04, t: 0.04, b: 0.03), (z: 7.9, y: 1.82, w: 0.26, t: 0.08, b: 0.17, e: 2.6), (z: 9.9, y: 1.88, w: 0.26, t: 0.08, b: 0.18, e: 2.6), (z: 10.6, y: 1.98, w: 0.05, t: 0.04, b: 0.04)]),
+        Group(name: "blade", repeat: (4, (0.0, 0.0, 0.72)), parts: [Extrude(name: "blade_top", color: "array", axis: X, from: -0.012, to: 0.012, outline: [(7.35, 3.50), (7.50, 3.78), (7.62, 3.78), (7.70, 3.50)])]),
+        Group(name: "blade_low", mirror: true, repeat: (2, (0.0, 0.0, 1.5)), parts: [Extrude(name: "blade_low", color: "array", axis: X, from: 0.488, to: 0.512, outline: [(5.1, 1.82), (5.22, 1.52), (5.36, 1.52), (5.42, 1.82)])]),
+        Extrude(name: "blade_nose", color: "array", axis: X, from: -0.012, to: 0.012, outline: [(0.75, 1.93), (0.88, 1.64), (1.0, 1.64), (1.06, 1.90)]),
+        Tube(name: "pitot", color: "chrome", mirror: true, sides: 6, from: (0.40, 2.12, 0.42), to: (0.50, 2.02, 0.12), r: (0.02, 0.012)),
+        Block(name: "beacon", color: "redlamp", at: (0.0, 3.52, 10.5), size: (0.08, 0.10, 0.14), top: (0.6, 0.5)),
+        Block(name: "beacon_low", color: "redlamp", at: (0.0, 1.765, 6.6), size: (0.09, 0.09, 0.14)),
+        Loft(name: "cooler", color: "upper", front: "dark", mirror: true, sections: [(z: 8.55, x: 0.50, y: 3.22, pts: [(-0.10, -0.16), (0.10, -0.16), (0.07, 0.10), (-0.08, 0.10)]), (z: 9.3, x: 0.44, y: 3.18, pts: [(-0.08, -0.16), (0.08, -0.16), (0.04, 0.04), (-0.06, 0.04)])]),
+        // Second seat, a little higher than the first
+        Group(offset: (0.0, 0.45, -0.32), parts: [
+            Extrude(name: "tub_rear", color: "pit", ends: "pitdark", axis: Y, from: 2.735, to: 2.0, hollow: 0.03, outline: [(-0.42, 4.46), (0.42, 4.46), (0.43, 6.15), (-0.43, 6.15)]),
+            Block(name: "sill_rear", color: "frame", mirror: true, at: (0.445, 2.735, 5.32), size: (0.05, 0.045, 1.78)),
+            Extrude(name: "dash_rear", color: "panel", axis: Z, from: 4.38, to: 4.48, outline: [(-0.30, 2.93), (-0.39, 2.80), (-0.39, 2.30), (0.39, 2.30), (0.39, 2.80), (0.30, 2.93)]),
+            Group(name: "display", mirror: true, parts: [Block(name: "frame", color: "bezel", at: (0.15, 2.72, 4.485), size: (0.24, 0.20, 0.02)), Block(name: "face", color: "dial", at: (0.15, 2.72, 4.492), size: (0.20, 0.16, 0.012))]),
+            Block(name: "display_low", color: "bezel", at: (0.0, 2.48, 4.485), size: (0.34, 0.20, 0.02)),
+            Extrude(name: "hood_rear", color: "hood", axis: X, from: -0.32, to: 0.32, outline: [(4.34, 2.88), (4.36, 2.95), (4.56, 2.95), (4.58, 2.925), (4.48, 2.90)]),
+            Block(name: "keyboard", color: "bezel", at: (0.0, 2.33, 4.60), size: (0.40, 0.03, 0.22), top: (0.95, 0.95)),
+            Block(name: "console_rear", color: "console", mirror: true, at: (0.3375, 2.2125, 5.3), size: (0.165, 0.425, 1.4)),
+            Group(name: "rear", offset: (0.0, 0.10, 0.0), use: "seat"),
+            Group(name: "operator", separate: true, offset: (0.0, 0.10, 0.0), use: "crew"),
+            Block(name: "deck_rear", color: "pitdark", at: (0.0, 2.75, 6.50), size: (0.74, 0.10, 0.74), top: (0.94, 1.0)),
+            Block(name: "deck_equipment", color: "bezel", at: (0.0, 2.88, 6.42), size: (0.46, 0.20, 0.40), top: (0.86, 0.8), shift: 0.02),
+        ]),
+        Group(name: "canopy", hinge: (at: (0.0, 3.21, 6.50), axis: (1.0, 0.0, 0.0), range: (0.0, 30.0)), parts: [Group(offset: (0.0, 0.45, -2.05), parts: [
+            Loft(name: "canopy_glass", color: "glass", sides: 12, shell: 0.016, sections: [
+                (z: 4.266, y: 2.68, w: 0.466, t: 0.561, rake: 0.75, e: 2.4), (z: 5.0, y: 2.68, w: 0.50, t: 0.64, rake: 0.35, e: 2.4), (z: 6.1, y: 2.68, w: 0.50, t: 0.69, e: 2.4), (z: 7.5, y: 2.68, w: 0.50, t: 0.74, e: 2.4), (z: 8.0, y: 2.68, w: 0.48, t: 0.65, e: 2.3), (z: 8.6, y: 2.68, w: 0.41, t: 0.365),
+            ]),
+            Loft(name: "canopy_bow", color: "frame", sides: 12, shell: 0.014, sections: [(z: 4.259, y: 2.68, w: 0.4715, t: 0.5665, rake: 0.75, e: 2.4), (z: 4.274, y: 2.68, w: 0.4715, t: 0.5665, rake: 0.75, e: 2.4)]),
+            Loft(name: "canopy_mid", color: "frame", sides: 12, shell: 0.03, sections: [(z: 6.02, y: 2.68, w: 0.506, t: 0.693, e: 2.4), (z: 6.12, y: 2.68, w: 0.506, t: 0.697, e: 2.4)]),
+            Loft(name: "canopy_rear", color: "frame", sides: 12, shell: 0.03, sections: [(z: 7.68, y: 2.68, w: 0.498, t: 0.713, e: 2.36), (z: 7.76, y: 2.68, w: 0.494, t: 0.700, e: 2.35)]),
+            Group(name: "mirror", mirror: true, offset: (0.300, 3.10, 4.620), rot: (8.0, -16.0, 0.0), parts: [
+                Block(name: "mirror", color: "bezel", at: (0.0, 0.0, 0.0), size: (0.080, 0.034, 0.012), top: (0.86, 1.0)),
+                Block(name: "mirror_glass", color: "mirrorglass", at: (0.0, 0.0, 0.0055), size: (0.070, 0.026, 0.003), top: (0.88, 1.0)),
+            ]),
+        ])]),
+    ],
+    paints: [
+        // Two grays with soft contrast
+        (color: "deep", over: ["upper"], axis: Y, slant: (0.0, 0.4), on: ["fuselage", "spine", "root_fillet", "wing", "nacelle", "flap", "pod", "pedestal"], outline: [(-4.6, 3.6), (0.6, 5.2), (0.9, 7.4), (-2.4, 9.4), (-4.4, 8.6)]),
+        (color: "deep", over: ["upper"], axis: Y, on: ["wing", "flap", "aileron", "nacelle", "pedestal"], outline: [(2.3, 4.4), (4.6, 5.2), (6.4, 9.4), (3.4, 9.4), (1.3, 7.4)]),
+        (color: "deep", over: ["upper"], axis: Y, slant: (0.0, 0.4), on: ["fuselage", "spine", "brake_skin"], outline: [(-1.0, 9.6), (1.0, 10.8), (1.0, 13.4), (-1.0, 12.4)]),
+        (color: "deep", over: ["upper"], axis: Y, slant: (0.0, 0.5), on: ["fuselage", "cheek"], outline: [(-1.0, -0.6), (1.0, -1.2), (1.0, 0.8), (-1.0, 1.6)]),
+        (color: "deep", over: ["upper"], axis: Y, facing: 1.0, mirror: true, on: ["tailplane", "elevator"], outline: [(1.2, 12.0), (2.2, 12.6), (3.4, 15.4), (1.8, 15.4)]),
+        (color: "deep", over: ["upper"], axis: X, on: ["fin_", "fin", "rudder"], outline: [(10.0, 2.8), (12.1, 2.8), (13.6, 4.0), (13.2, 4.5), (12.2, 4.6), (10.6, 3.6)]),
+        // Dielectric leading edges of the wing roots
+        (color: "array", axis: Y, on: ["root_fillet"], outline: [(-1.2, 4.4), (1.2, 4.4), (1.2, 5.4), (-1.2, 5.4)]),
+        // Anti-glare panel
+        (color: "black", axis: Y, facing: 1.0, on: ["fuselage"], outline: [(-0.10, 0.02), (0.10, 0.02), (0.46, 2.2), (-0.46, 2.2)]),
+        (color: "line", axis: X, facing: 1.0, mirror: true, on: ["brakewell"], depth: (0.58, 0.72), outline: [(9.4, 2.2), (11.1, 2.2), (11.1, 3.0), (9.4, 3.0)]),
+        (color: "pitdark", axis: Y, facing: 1.0, on: ["fuselage"], depth: (2.9, 4.0), outline: [(-0.42, 5.75), (0.42, 5.75), (0.39, 6.6), (-0.39, 6.6)]),
+        // Fin band and tail code
+        (color: "navy", axis: X, on: ["fin", "rudder"], outline: [(12.0, 4.50), (16.0, 4.50), (16.0, 4.82), (12.0, 4.82)]),
+        (color: "yellow", axis: X, on: ["fin", "rudder"], outline: [(12.0, 4.60), (16.0, 4.60), (16.0, 4.72), (12.0, 4.72)]),
+        (color: "white", axis: X, facing: -1.0, on: ["fin"], text: (s: "QX", at: (12.75, 3.52), size: 0.42), width: 0.065),
+        (color: "white", axis: X, facing: 1.0, on: ["fin"], text: (s: "QX", at: (13.4, 3.52), size: 0.42, flip: true), width: 0.065),
+        // National insignia
+        (color: "navy", axis: X, facing: 1.0, mirror: true, on: ["nacelle"], depth: (2.2, 3.0), disc: (6.8, 2.95, 0.33, 16)),
+        (color: "white", axis: X, facing: 1.0, mirror: true, on: ["nacelle"], depth: (2.2, 3.0), disc: (6.8, 2.95, 0.238, 14)),
+        (color: "orange", axis: X, facing: 1.0, mirror: true, on: ["nacelle"], depth: (2.2, 3.0), disc: (6.8, 2.95, 0.119, 10)),
+        (color: "navy", axis: Y, facing: 1.0, on: ["wing_l", "aileron_l"], disc: (-6.0, 7.1, 0.62, 18)),
+        (color: "white", axis: Y, facing: 1.0, on: ["wing_l", "aileron_l"], disc: (-6.0, 7.1, 0.446, 16)),
+        (color: "orange", axis: Y, facing: 1.0, on: ["wing_l", "aileron_l"], disc: (-6.0, 7.1, 0.223, 12)),
+        (color: "navy", axis: Y, facing: -1.0, on: ["wing_r"], disc: (6.95, 7.2, 0.52, 18)),
+        (color: "white", axis: Y, facing: -1.0, on: ["wing_r"], disc: (6.95, 7.2, 0.374, 16)),
+        (color: "orange", axis: Y, facing: -1.0, on: ["wing_r"], disc: (6.95, 7.2, 0.187, 12)),
+        // Number, warnings, formation lights
+        (color: "white", axis: X, facing: -1.0, on: ["fuselage"], text: (s: "562", at: (3.0, 2.36), size: 0.30), width: 0.045),
+        (color: "white", axis: X, facing: 1.0, on: ["fuselage"], text: (s: "562", at: (3.74, 2.36), size: 0.30, flip: true), width: 0.045),
+        (color: "red", axis: X, facing: 1.0, mirror: true, on: ["nacelle"], depth: (2.2, 3.0), line: [(5.55, 2.3), (5.55, 3.6)], width: 0.05),
+        (color: "red", axis: X, facing: 1.0, mirror: true, on: ["fuselage"], outline: [(4.12, 2.92), (4.30, 2.92), (4.21, 3.07)]),
+        (color: "form", axis: X, facing: 1.0, mirror: true, on: ["fuselage"], outline: [(2.05, 2.72), (2.95, 2.72), (2.95, 2.79), (2.05, 2.79)]),
+        (color: "form", axis: X, facing: 1.0, mirror: true, on: ["fuselage"], outline: [(13.2, 2.86), (14.1, 2.92), (14.1, 2.99), (13.2, 2.93)]),
+        // Panel lines
+        (color: "line", over: ["array"], axis: X, facing: 1.0, mirror: true, on: ["cheek"], line: [(0.75, 2.1), (0.75, 2.8)], width: 0.016),
+        (color: "line", over: ["array"], axis: X, facing: 1.0, mirror: true, on: ["cheek"], line: [(1.15, 2.1), (1.15, 2.8)], width: 0.016),
+        (color: "line", over: ["array"], axis: X, facing: 1.0, mirror: true, on: ["tail_array"], line: [(11.8, 2.5), (11.8, 3.1)], width: 0.016),
+        (color: "line", over: ["array"], axis: X, facing: 1.0, mirror: true, on: ["tail_array"], line: [(12.35, 2.5), (12.35, 3.1)], width: 0.016),
+        (color: "line", over: ["upper", "deep"], axis: X, facing: 1.0, mirror: true, on: ["fuselage"], line: [(1.86, 1.8), (1.86, 3.1)], width: 0.016),
+        (color: "line", over: ["upper", "deep"], axis: Y, facing: 1.0, mirror: true, on: ["wing_l", "wing_r"], line: [(2.75, 5.95), (7.4, 6.85)], width: 0.022),
+        (color: "line", over: ["upper", "deep"], axis: Y, facing: 1.0, mirror: true, on: ["wing_l", "wing_r"], line: [(5.02, 5.5), (5.02, 9.2)], width: 0.022),
+        (color: "line", axis: Y, facing: 1.0, mirror: true, on: ["wing_l", "wing_r"], line: [(0.95, 5.55), (1.32, 5.55), (1.32, 7.7)], width: 0.03),
+        (color: "redlamp", axis: Y, on: ["navlight_l"], outline: [(-9.0, 6.0), (-7.0, 6.0), (-7.0, 9.0), (-9.0, 9.0)]),
+        (color: "dark", axis: Z, facing: 1.0, mirror: true, on: ["flare_box"], line: [(1.94, 1.84), (1.94, 1.96)], width: 0.03),
+        (color: "dark", axis: Z, facing: 1.0, mirror: true, on: ["flare_box"], line: [(2.0, 1.84), (2.0, 1.96)], width: 0.03),
+        (color: "dark", axis: Z, facing: 1.0, mirror: true, on: ["flare_box"], line: [(2.06, 1.84), (2.06, 1.96)], width: 0.03),
+        (color: "yellow", axis: Y, on: ["probe"], outline: [(0.6, -0.6), (0.9, -0.6), (0.9, -0.3), (0.6, -0.3)]),
+        // Doors and edges of the wells
+        (color: "well", axis: X, facing: -1.0, mirror: true, on: ["mdoor_o"], depth: (0.0, 3.0), outline: [(5.0, 1.0), (8.0, 1.0), (8.0, 1.31), (5.0, 1.31)]),
+        (color: "well", axis: X, facing: 1.0, mirror: true, on: ["mdoor_i"], depth: (0.0, 3.0), outline: [(5.0, 1.0), (8.0, 1.0), (8.0, 1.31), (5.0, 1.31)]),
+        (color: "well", axis: X, facing: -1.0, on: ["ndoor"], depth: (0.4, 0.5), outline: [(1.8, 1.5), (4.6, 1.5), (4.6, 1.78), (1.8, 1.78)]),
+        (color: "well", axis: X, facing: 1.0, on: ["ndoor"], depth: (0.0, 0.1), outline: [(1.8, 1.5), (4.6, 1.5), (4.6, 1.78), (1.8, 1.78)]),
+        (color: "belly", axis: Y, facing: -1.0, on: ["nosewell", "mainwell"], depth: (1.2, 1.82), outline: [(-3.0, 1.5), (3.0, 1.5), (3.0, 8.0), (-3.0, 8.0)]),
+        // Canopy frames
+        (color: "frame", over: ["glass"], axis: X, on: ["windscreen", "canopy_glass"], outline: [(1.4, 3.0), (6.6, 3.0), (6.6, 3.205), (1.4, 3.195)]),
+        (color: "frame", over: ["glass"], axis: Y, mirror: true, on: ["windscreen"], line: [(0.16, 1.4), (0.27, 2.9)], width: 0.03),
+        (color: "visor", axis: X, on: ["pilot.helmet"], outline: [(3.15, 3.435), (3.32, 3.435), (3.35, 3.48), (3.32, 3.54), (3.15, 3.54)]),
+        (color: "visor", axis: X, on: ["operator.helmet"], outline: [(4.88, 3.535), (5.05, 3.535), (5.08, 3.58), (5.05, 3.64), (4.88, 3.64)]),
+        (color: "strap", axis: Z, facing: -1.0, mirror: true, on: ["pilot.torso", "pilot.shoulders", "operator.torso", "operator.shoulders"], line: [(0.055, 2.81), (0.10, 3.45)], width: 0.036),
+        // Slots of the throttle and the front of the well in shadow
+        (color: "dial", axis: Y, facing: 1.0, on: ["quadrant"], line: [(-0.361, 2.67), (-0.361, 2.93)], width: 0.016),
+        (color: "dial", axis: Y, facing: 1.0, on: ["quadrant"], line: [(-0.315, 2.67), (-0.315, 2.93)], width: 0.016),
+        (color: "backing", axis: Y, facing: 1.0, on: ["tub"], depth: (3.1, 3.3), outline: [(-0.5, 2.0), (0.5, 2.0), (0.5, 6.0), (-0.5, 6.0)]),
+        // Openings
+        (cut: true, axis: Y, facing: 1.0, on: ["fuselage"], depth: (2.85, 4.0), outline: [(-0.33, 2.10), (0.33, 2.10), (0.42, 2.45), (0.43, 5.83), (-0.43, 5.83), (-0.42, 2.45)]),
+        (cut: true, axis: Y, facing: -1.0, on: ["fuselage"], depth: (1.5, 2.2), outline: [(0.08, 1.95), (0.46, 1.95), (0.46, 4.42), (0.08, 4.42)]),
+        (cut: true, axis: Y, facing: -1.0, mirror: true, on: ["pod", "wing", "pedestal"], depth: (1.0, 2.2), outline: [(1.73, 5.25), (2.27, 5.25), (2.27, 7.5), (1.73, 7.5)]),
+        (cut: true, axis: X, facing: 1.0, mirror: true, on: ["fuselage"], depth: (0.4, 1.0), outline: [(9.55, 2.33), (10.905, 2.33), (10.905, 2.87), (9.55, 2.87)]),
+    ],
+    views: [
+        (name: "nose", eye: (-3.6, 3.6, -4.2), at: (0.0, 2.6, 1.4), fov: 38.0),
+        (name: "high", eye: (-10.5, 11.5, -6.5), at: (0.0, 2.2, 6.8), fov: 40.0),
+        (name: "gun", eye: (3.6, 1.0, -3.4), at: (0.2, 2.2, 2.2), fov: 38.0),
+        (name: "canopy", eye: (-2.1, 5.2, 1.6), at: (0.0, 3.1, 4.1), fov: 42.0, posed: true),
+        (name: "tail", eye: (-5.5, 5.2, 19.5), at: (0.0, 3.8, 12.9), fov: 40.0),
+    ],
+)

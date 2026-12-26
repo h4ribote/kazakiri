@@ -1,0 +1,31 @@
+// Fictional pod for 19 rockets of 70 mm with a blunt front and open tubes.
+// It points toward -Z and hangs below the origin, where its two lugs touch the pylon; its long axis runs at y = -0.235.
+(
+    name: "rocket_pod",
+    palette: {"body": (88, 96, 66), "face": (62, 68, 52), "tube": (16, 17, 17), "steel": (104, 104, 98), "band": (206, 168, 52)},
+    prefabs: {
+        "tube": [Tube(name: "tube", color: "tube", sides: 6, from: (0.0, 0.0, -0.80), to: (0.0, 0.0, -0.827), r: (0.036, 0.036))],
+        "vent": [Tube(name: "vent", color: "tube", sides: 5, from: (0.0, 0.0, 0.80), to: (0.0, 0.0, 0.823), r: (0.030, 0.030))],
+    },
+    parts: [
+        Group(offset: (0.0, -0.235, 0.0), parts: [
+            Loft(name: "body", color: "body", front: "face", back: "face", sides: 14, smooth: 40.0, bands: [(-0.62, -0.57, "band")], sections: [
+                (z: -0.82, r: 0.196), (z: -0.79, r: 0.206), (z: 0.72, r: 0.206), (z: 0.82, r: 0.190),
+            ]),
+            // Tubes in the order in which they fire: the outer ring, the inner ring, the middle
+            Group(name: "outer", radial: (12, Z), parts: [Group(use: "tube", offset: (0.0, 0.158, 0.0))]),
+            Group(name: "inner", radial: (6, Z), parts: [Group(use: "tube", offset: (0.0, 0.081, 0.0))]),
+            Group(name: "middle", use: "tube"),
+            Group(name: "rear", radial: (6, Z), parts: [Group(use: "vent", offset: (0.0, 0.12, 0.0))]),
+            // Lugs, whose tops lie in the plane of the origin
+            Group(name: "lug", repeat: (2, (0.0, 0.0, 0.36)), offset: (0.0, 0.0, -0.18), parts: [
+                Extrude(name: "eye", color: "steel", axis: X, from: -0.012, to: 0.012, outline: [(-0.05, 0.195), (0.05, 0.195), (0.03, 0.235), (-0.03, 0.235)]),
+            ]),
+        ]),
+    ],
+    views: [
+        (name: "side", eye: (-2.6, 0.1, 0.0), at: (0.0, -0.23, 0.0), fov: 42.0),
+        (name: "front", eye: (-0.7, 0.2, -2.0), at: (0.0, -0.23, -0.4), fov: 32.0),
+        (name: "tail", eye: (0.8, 0.2, 2.1), at: (0.0, -0.23, 0.3), fov: 34.0),
+    ],
+)

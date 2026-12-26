@@ -1,0 +1,20 @@
+// Red counterpart of `bomb_heavy`: a gray, thick and blunt case with a drum around the tail fins.
+// It points toward -Z and hangs below the origin, where its two lugs touch the pylon; its long axis runs at y = -0.255.
+(
+    name: "red_bomb_heavy",
+    extends: "bomb_heavy",
+    without: ["body", "tail", "conduit"],
+    palette: {"body": (118, 126, 124), "fin": (104, 112, 112), "band": (178, 34, 28), "stencil": (40, 44, 44)},
+    parts: [
+        Group(offset: (0.0, -0.255, 0.0), parts: [
+            Loft(name: "body", color: "body", front: "fuze", back: "dark", sides: 14, smooth: 40.0, bands: [(-0.72, -0.64, "band")], sections: [
+                (z: -1.55, r: 0.028, color: "fuze"), (z: -1.40, r: 0.055, color: "fuze"), (z: -1.38, r: 0.110), (z: -1.12, r: 0.195), (z: -1.08, r: 0.235), (z: -1.02, r: 0.235), (z: -0.98, r: 0.212),
+                (z: -0.80, r: 0.229), (z: 0.55, r: 0.229), (z: 1.02, r: 0.165, color: "fin"), (z: 1.60, r: 0.07),
+            ]),
+            Group(name: "tail", rot: (0.0, 0.0, 45.0), parts: [
+                Group(radial: (4, Z), parts: [Extrude(name: "fin", color: "fin", axis: X, from: -0.009, to: 0.009, outline: [(0.88, 0.17), (1.12, 0.265), (1.62, 0.265), (1.62, 0.06)])]),
+                Group(radial: (10, Z), parts: [Block(name: "drum", color: "fin", at: (0.0, 0.262, 1.38), size: (0.176, 0.014, 0.44))]),
+            ]),
+        ]),
+    ],
+)

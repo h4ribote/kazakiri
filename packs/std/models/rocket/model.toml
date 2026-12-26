@@ -1,0 +1,8 @@
+# The origin is the middle of the rocket, which points forward.
+file = "rocket.glb"
+
+[mounts]
+nozzle = { at = [0.0, 0.0, 0.62], direction = [0.0, 0.0, 1.0] }
+
+[flames]
+motor = { mount = "nozzle", input = "power", length = "0.9m", radius = "0.025m" }

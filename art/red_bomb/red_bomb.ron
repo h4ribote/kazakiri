@@ -1,0 +1,20 @@
+// Red counterpart of `bomb`: a gray, blunt case with a ballistic ring at the nose and a drum around the tail fins.
+// It points toward -Z and hangs below the origin, where its two lugs touch the rack; its long axis runs at y = -0.155.
+(
+    name: "red_bomb",
+    extends: "bomb",
+    without: ["body", "tail"],
+    palette: {"body": (118, 126, 124), "fin": (104, 112, 112), "band": (178, 34, 28), "stencil": (40, 44, 44)},
+    parts: [
+        Group(offset: (0.0, -0.155, 0.0), parts: [
+            Loft(name: "body", color: "body", front: "fuze", back: "dark", sides: 12, smooth: 40.0, bands: [(-0.42, -0.37, "band")], sections: [
+                (z: -0.98, r: 0.022, color: "fuze"), (z: -0.86, r: 0.045, color: "fuze"), (z: -0.85, r: 0.075), (z: -0.70, r: 0.118), (z: -0.67, r: 0.140), (z: -0.63, r: 0.140), (z: -0.61, r: 0.128),
+                (z: -0.48, r: 0.1365), (z: 0.30, r: 0.1365), (z: 0.62, r: 0.10, color: "fin"), (z: 0.98, r: 0.045),
+            ]),
+            Group(name: "tail", rot: (0.0, 0.0, 45.0), parts: [
+                Group(radial: (4, Z), parts: [Extrude(name: "fin", color: "fin", axis: X, from: -0.006, to: 0.006, outline: [(0.55, 0.10), (0.70, 0.158), (0.98, 0.158), (0.98, 0.04)])]),
+                Group(radial: (8, Z), parts: [Block(name: "drum", color: "fin", at: (0.0, 0.155, 0.85), size: (0.134, 0.010, 0.26))]),
+            ]),
+        ]),
+    ],
+)

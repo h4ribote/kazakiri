@@ -1,0 +1,66 @@
+file = "attacker.glb"
+# Racks for three bombs and rails for missiles, which a unit shows by leaving them out of its own list.
+hidden = ["rack_2_l", "rack_2_r", "rack_3_l", "rack_3_r", "rail_6_l", "rail_6_r"]
+hidden_from_cockpit = ["pilot"]
+
+[mounts]
+eye = { at = [0.0, 3.48, 3.2] }
+sight = { at = [0.0, 2.89, 0.6] }
+gun = { at = [0.0, 2.0, -0.73] }
+nozzle_l = { at = [-2.0, 2.93, 8.9], direction = [0.0, 0.0, 1.0] }
+nozzle_r = { at = [2.0, 2.93, 8.9], direction = [0.0, 0.0, 1.0] }
+probe = { at = [0.74, 2.98, -0.88] }
+dispenser_l = { at = [-2.0, 1.9, 9.27], direction = [0.0, -0.7, 0.7] }
+dispenser_r = { at = [2.0, 1.9, 9.27], direction = [0.0, -0.7, 0.7] }
+# Pylons in pairs from inside to outside, left before right; the parts station_1_l and station_1_r carry pylon_1 and pylon_2, and so on.
+pylon_center = { at = [0.0, 1.55, 6.3] }
+pylon_1 = { at = [-1.15, 1.62, 6.75] }
+pylon_2 = { at = [1.15, 1.62, 6.75] }
+pylon_3 = { at = [-2.95, 1.66, 6.85] }
+pylon_4 = { at = [2.95, 1.66, 6.85] }
+pylon_5 = { at = [-3.75, 1.71, 6.95] }
+pylon_6 = { at = [3.75, 1.71, 6.95] }
+pylon_7 = { at = [-4.55, 1.77, 7.05] }
+pylon_8 = { at = [4.55, 1.77, 7.05] }
+pylon_9 = { at = [-5.35, 1.83, 7.15] }
+pylon_10 = { at = [5.35, 1.83, 7.15] }
+pylon_11 = { at = [-6.15, 1.89, 7.25] }
+pylon_12 = { at = [6.15, 1.89, 7.25] }
+# Places on the racks below pylon_3 to pylon_6: lower, outer, inner.
+rack_2_l_1 = { at = [-2.95, 1.475, 6.85] }
+rack_2_r_1 = { at = [2.95, 1.475, 6.85] }
+rack_2_l_2 = { at = [-3.205, 1.71, 6.85] }
+rack_2_r_2 = { at = [3.205, 1.71, 6.85] }
+rack_2_l_3 = { at = [-2.695, 1.71, 6.85] }
+rack_2_r_3 = { at = [2.695, 1.71, 6.85] }
+rack_3_l_1 = { at = [-3.75, 1.525, 6.95] }
+rack_3_r_1 = { at = [3.75, 1.525, 6.95] }
+rack_3_l_2 = { at = [-4.005, 1.76, 6.95] }
+rack_3_r_2 = { at = [4.005, 1.76, 6.95] }
+rack_3_l_3 = { at = [-3.495, 1.76, 6.95] }
+rack_3_r_3 = { at = [3.495, 1.76, 6.95] }
+rail_6_l = { at = [-6.15, 1.765, 7.15] }
+rail_6_r = { at = [6.15, 1.765, 7.15] }
+
+[animations]
+stick_roll = { parts = ["stick_roll"], input = "aileron", from = [-1, 1], to = ["11deg", "-11deg"] }
+stick_pitch = { parts = ["stick"], input = "elevator", from = [-1, 1], to = ["-9deg", "12deg"] }
+throttle = { parts = ["throttle"], input = "power", to = ["13deg", "-17deg"] }
+pedal_l = { parts = ["pedal_l"], input = "rudder", from = [-1, 1], to = ["-8deg", "8deg"] }
+pedal_r = { parts = ["pedal_r"], input = "rudder", from = [-1, 1], to = ["8deg", "-8deg"] }
+gear_handle = { parts = ["gear_handle"], input = "gear", to = ["-22deg", "22deg"] }
+flap_handle = { parts = ["flap_handle"], input = "flaps", to = ["-20deg", "20deg"] }
+flaps = { parts = ["flap_inner_l", "flap_inner_r", "flap_outer_l", "flap_outer_r"], input = "flaps", to = ["0deg", "40deg"] }
+aileron_l = { parts = ["aileron_l"], input = "aileron", from = [-1, 1], to = ["-20deg", "20deg"] }
+aileron_r = { parts = ["aileron_r"], input = "aileron", from = [-1, 1], to = ["20deg", "-20deg"] }
+elevator = { parts = ["elevator_l", "elevator_r"], input = "elevator", from = [-1, 1], to = ["18deg", "-25deg"] }
+rudder = { parts = ["rudder_lower", "rudder_upper"], input = "rudder", from = [-1, 1], to = ["-25deg", "25deg"] }
+airbrake = { parts = ["airbrake_l", "airbrake_r"], input = "airbrake", to = ["0deg", "58deg"] }
+# The model stands on its lowered gear, so that angles belong to the raised position.
+nose_gear = { parts = ["nose_gear"], input = "gear", to = ["-94deg", "0deg"] }
+nose_door_outer = { parts = ["nose_door_outer"], input = "gear", to = ["-92deg", "0deg"] }
+nose_door_inner = { parts = ["nose_door_inner"], input = "gear", to = ["92deg", "0deg"] }
+main_gear = { parts = ["main_gear_l", "main_gear_r"], input = "gear", to = ["99deg", "0deg"] }
+main_braces = { parts = ["main_brace_l", "main_brace_r"], input = "gear", to = ["-46deg", "0deg"] }
+main_doors_outer = { parts = ["main_door_outer_l", "main_door_outer_r"], input = "gear", to = ["-91deg", "0deg"] }
+main_doors_inner = { parts = ["main_door_inner_l", "main_door_inner_r"], input = "gear", to = ["91deg", "0deg"] }

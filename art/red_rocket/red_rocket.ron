@@ -1,0 +1,14 @@
+// Red counterpart of `rocket`, thicker and with a long steel head and four fins.
+// It points toward -Z and the origin is in its middle.
+(
+    name: "red_rocket",
+    extends: "rocket",
+    without: ["body", "tail"],
+    palette: {"body": (122, 130, 124), "head": (96, 100, 98), "band": (178, 34, 28)},
+    parts: [
+        Loft(name: "body", color: "body", front: "fuze", back: "burn", sides: 8, smooth: 50.0, bands: [(-0.30, -0.27, "band")], sections: [
+            (z: -0.70, r: 0.010, color: "fuze"), (z: -0.60, r: 0.024, color: "head"), (z: -0.40, r: 0.036, color: "head"), (z: -0.24, r: 0.036), (z: 0.54, r: 0.036, color: "steel"), (z: 0.60, r: 0.029, color: "steel"), (z: 0.60, r: 0.020, color: "burn"), (z: 0.56, r: 0.012),
+        ]),
+        Group(name: "tail", radial: (4, Z), parts: [Extrude(name: "fin", color: "steel", axis: X, from: -0.002, to: 0.002, outline: [(0.50, 0.03), (0.60, 0.115), (0.69, 0.115), (0.60, 0.024)])]),
+    ],
+)

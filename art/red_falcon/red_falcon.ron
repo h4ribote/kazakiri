@@ -1,0 +1,27 @@
+// Red counterpart of `falcon`: thicker and longer, with a green radome, small vanes at the front, butterfly wings that are narrow at the root, and small tail fins.
+// It points toward -Z and hangs below the origin, where its shoes touch the rail; its long axis runs at y = -0.15.
+(
+    name: "red_falcon",
+    extends: "falcon",
+    without: ["body", "cross", "shoe", "conduit"],
+    palette: {"missile": (210, 212, 204), "radome": (96, 122, 100), "tip": (96, 122, 100), "fin": (210, 212, 204), "band": (30, 32, 32)},
+    parts: [
+        Group(offset: (0.0, -0.15, 0.0), parts: [
+            Loft(name: "body", color: "missile", front: "tip", back: "dark", sides: 12, smooth: 40.0, bands: [(-0.72, -0.64, "band"), (0.95, 1.03, "band")], sections: [
+                (z: -2.05, r: 0.016, color: "tip"), (z: -1.92, r: 0.046, color: "radome"), (z: -1.62, r: 0.088, color: "radome"), (z: -1.36, r: 0.112), (z: -1.20, r: 0.116), (z: 1.92, r: 0.116, color: "metal"), (z: 2.0, r: 0.10, color: "metal"),
+                (z: 2.0, r: 0.076, color: "burn"), (z: 1.82, r: 0.04),
+            ]),
+            Group(name: "cross", rot: (0.0, 0.0, 45.0), parts: [Group(radial: (4, Z), parts: [
+                Extrude(name: "vane", color: "fin", axis: X, from: -0.006, to: 0.006, outline: [(-1.30, 0.10), (-1.16, 0.19), (-1.06, 0.19), (-1.06, 0.10)]),
+                Extrude(name: "wing", color: "fin", axis: X, from: -0.008, to: 0.008, outline: [(0.10, 0.10), (0.0, 0.36), (0.56, 0.36), (0.46, 0.10)]),
+                Extrude(name: "tail", color: "fin", axis: X, from: -0.008, to: 0.008, outline: [(1.50, 0.10), (1.72, 0.27), (1.90, 0.27), (1.90, 0.10)]),
+            ])]),
+            // Shoes, whose tops lie in the plane of the origin
+            Group(name: "shoe", repeat: (2, (0.0, 0.0, 1.1)), offset: (0.0, 0.0, -0.62), parts: [Block(name: "slide", color: "steel", at: (0.0, 0.131, 0.0), size: (0.06, 0.038, 0.14))]),
+        ]),
+    ],
+    paints: [],
+    views: [
+        (name: "side", eye: (-5.4, 0.0, 0.0), at: (0.0, -0.15, 0.0), fov: 40.0),
+    ],
+)

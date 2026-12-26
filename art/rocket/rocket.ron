@@ -1,0 +1,16 @@
+// Fictional unguided 70 mm rocket with three fins that unfold behind the nozzle.
+// It points toward -Z and the origin is in its middle.
+(
+    name: "rocket",
+    palette: {"body": (196, 198, 190), "head": (88, 96, 66), "fuze": (150, 146, 132), "band": (206, 168, 52), "steel": (112, 112, 106), "burn": (46, 40, 38)},
+    parts: [
+        Loft(name: "body", color: "body", front: "fuze", back: "burn", sides: 8, smooth: 50.0, bands: [(-0.36, -0.33, "band")], sections: [
+            (z: -0.70, r: 0.008, color: "fuze"), (z: -0.62, r: 0.022, color: "head"), (z: -0.48, r: 0.035, color: "head"), (z: -0.30, r: 0.035), (z: 0.56, r: 0.035, color: "steel"), (z: 0.62, r: 0.026, color: "steel"), (z: 0.62, r: 0.018, color: "burn"), (z: 0.58, r: 0.010),
+        ]),
+        Group(name: "tail", radial: (3, Z), parts: [Extrude(name: "fin", color: "steel", axis: X, from: -0.002, to: 0.002, outline: [(0.57, 0.024), (0.64, 0.105), (0.70, 0.105), (0.615, 0.018)])]),
+    ],
+    views: [
+        (name: "side", eye: (-1.9, 0.15, 0.0), at: (0.0, 0.0, 0.0), fov: 42.0),
+        (name: "tail", eye: (0.6, 0.3, 1.5), at: (0.0, 0.0, 0.25), fov: 36.0),
+    ],
+)

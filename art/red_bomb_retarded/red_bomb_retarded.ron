@@ -1,0 +1,17 @@
+// Red counterpart of `bomb_retarded`, with the gray blunt case of `red_bomb` and the same four petals as a brake.
+// It points toward -Z and hangs below the origin, where its two lugs touch the rack; its long axis runs at y = -0.155.
+(
+    name: "red_bomb_retarded",
+    extends: "bomb_retarded",
+    without: ["body"],
+    palette: {"body": (118, 126, 124), "fin": (104, 112, 112), "band": (178, 34, 28), "stencil": (40, 44, 44)},
+    parts: [
+        Group(offset: (0.0, -0.155, 0.0), parts: [
+            Loft(name: "body", color: "body", front: "fuze", back: "dark", sides: 12, smooth: 40.0, bands: [(-0.42, -0.37, "band")], sections: [
+                (z: -0.98, r: 0.022, color: "fuze"), (z: -0.86, r: 0.045, color: "fuze"), (z: -0.85, r: 0.075), (z: -0.70, r: 0.118), (z: -0.67, r: 0.140), (z: -0.63, r: 0.140), (z: -0.61, r: 0.128),
+                (z: -0.48, r: 0.1365), (z: 0.30, r: 0.1365), (z: 0.50, r: 0.118),
+                (z: 0.56, r: 0.118, color: "steel"), (z: 0.62, r: 0.095, color: "steel"), (z: 0.64, r: 0.045, color: "steel"), (z: 1.10, r: 0.045, color: "fin"), (z: 1.12, r: 0.075, color: "fin"), (z: 1.18, r: 0.075),
+            ]),
+        ]),
+    ],
+)

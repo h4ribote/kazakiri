@@ -1,0 +1,21 @@
+// Red counterpart of `kite`: shorter and thicker, with two pairs of canards one behind the other and trapezoid tail fins.
+// It points toward -Z and hangs below the origin, where its shoes touch the rail; its long axis runs at y = -0.095.
+(
+    name: "red_kite",
+    extends: "kite",
+    without: ["body", "cross"],
+    palette: {"missile": (206, 208, 198), "nose": (62, 84, 66), "fin": (206, 208, 198), "canard": (62, 84, 66), "band": (30, 32, 32)},
+    parts: [
+        Group(offset: (0.0, -0.095, 0.0), parts: [
+            Loft(name: "body", color: "missile", front: "glass", back: "dark", sides: 10, smooth: 40.0, bands: [(-0.52, -0.46, "band"), (0.30, 0.36, "band")], sections: [
+                (z: -1.38, r: 0.026, color: "glass"), (z: -1.34, r: 0.046, color: "glass"), (z: -1.28, r: 0.056, color: "nose"), (z: -1.0, r: 0.074, color: "nose"), (z: -0.66, r: 0.074), (z: 1.32, r: 0.074, color: "metal"), (z: 1.38, r: 0.064, color: "metal"),
+                (z: 1.38, r: 0.050, color: "burn"), (z: 1.28, r: 0.024),
+            ]),
+            Group(name: "cross", rot: (0.0, 0.0, 45.0), parts: [Group(radial: (4, Z), parts: [
+                Extrude(name: "vane", color: "canard", axis: X, from: -0.005, to: 0.005, outline: [(-1.14, 0.055), (-1.06, 0.135), (-1.00, 0.135), (-1.00, 0.06)]),
+                Extrude(name: "canard", color: "canard", axis: X, from: -0.005, to: 0.005, outline: [(-0.92, 0.065), (-0.80, 0.20), (-0.70, 0.20), (-0.70, 0.065)]),
+                Extrude(name: "tail", color: "fin", axis: X, from: -0.006, to: 0.006, outline: [(0.80, 0.065), (0.98, 0.25), (1.28, 0.25), (1.34, 0.065)]),
+            ])]),
+        ]),
+    ],
+)

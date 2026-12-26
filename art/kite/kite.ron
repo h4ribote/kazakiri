@@ -1,0 +1,29 @@
+// Fictional short range air-to-air missile with a heat seeker behind a glass dome, small canards and wide tail fins.
+// It points toward -Z and hangs below the origin, where its shoes touch the rail; its long axis runs at y = -0.095.
+(
+    name: "kite",
+    palette: {
+        "missile": (214, 216, 210), "nose": (96, 106, 112), "glass": (34, 38, 46), "fin": (196, 200, 196), "canard": (96, 106, 112), "metal": (104, 102, 98), "dark": (18, 19, 21), "burn": (52, 44, 40),
+        "yellow": (206, 172, 52), "brown": (112, 78, 50), "steel": (112, 116, 118),
+    },
+    parts: [
+        Group(offset: (0.0, -0.095, 0.0), parts: [
+            Loft(name: "body", color: "missile", front: "glass", back: "dark", sides: 10, smooth: 40.0, bands: [(-0.72, -0.68, "yellow"), (0.05, 0.09, "brown")], sections: [
+                (z: -1.45, r: 0.018, color: "glass"), (z: -1.42, r: 0.036, color: "glass"), (z: -1.37, r: 0.047, color: "nose"), (z: -1.18, r: 0.0635, color: "nose"), (z: -0.88, r: 0.0635), (z: 1.40, r: 0.0635, color: "metal"), (z: 1.45, r: 0.055, color: "metal"),
+                (z: 1.45, r: 0.042, color: "burn"), (z: 1.36, r: 0.02),
+            ]),
+            Group(name: "cross", rot: (0.0, 0.0, 45.0), parts: [Group(radial: (4, Z), parts: [
+                Extrude(name: "canard", color: "canard", axis: X, from: -0.005, to: 0.005, outline: [(-1.08, 0.055), (-0.90, 0.215), (-0.83, 0.215), (-0.88, 0.055)]),
+                Extrude(name: "tail", color: "fin", axis: X, from: -0.006, to: 0.006, outline: [(0.86, 0.055), (1.12, 0.29), (1.42, 0.29), (1.42, 0.055)]),
+                Block(name: "roller", color: "metal", at: (0.0, 0.265, 1.43), size: (0.024, 0.05, 0.05)),
+            ])]),
+            // Shoes, whose tops lie in the plane of the origin
+            Group(name: "shoe", repeat: (3, (0.0, 0.0, 0.8)), offset: (0.0, 0.0, -0.68), parts: [Block(name: "slide", color: "steel", at: (0.0, 0.078, 0.0), size: (0.045, 0.034, 0.09))]),
+        ]),
+    ],
+    views: [
+        (name: "side", eye: (-4.0, 0.0, 0.0), at: (0.0, -0.1, 0.0), fov: 40.0),
+        (name: "nose", eye: (-0.8, 0.3, -2.6), at: (0.0, -0.1, -0.9), fov: 34.0),
+        (name: "tail", eye: (0.9, 0.4, 2.7), at: (0.0, -0.1, 0.9), fov: 34.0),
+    ],
+)

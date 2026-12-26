@@ -1,0 +1,28 @@
+// Fictional optically guided missile against vehicles, short and thick, with a camera behind a glass dome and four long delta wings that carry the flaps.
+// It points toward -Z and hangs below the origin, where its shoes touch the rail; its long axis runs at y = -0.19.
+(
+    name: "lancet",
+    palette: {
+        "missile": (92, 100, 70), "ring": (68, 74, 56), "glass": (52, 84, 112), "eye": (22, 26, 30), "fin": (84, 92, 66), "flap": (70, 78, 58), "metal": (100, 98, 94), "dark": (18, 19, 21), "burn": (52, 44, 40),
+        "yellow": (206, 172, 52), "steel": (112, 116, 118),
+    },
+    parts: [
+        Group(offset: (0.0, -0.19, 0.0), parts: [
+            Loft(name: "body", color: "missile", front: "eye", back: "dark", sides: 12, smooth: 40.0, bands: [(-0.62, -0.56, "yellow")], sections: [
+                (z: -1.25, r: 0.055, color: "glass"), (z: -1.20, r: 0.098, color: "glass"), (z: -1.10, r: 0.128, color: "ring"), (z: -1.02, r: 0.136, color: "ring"), (z: -0.86, r: 0.152), (z: 1.05, r: 0.152, color: "metal"), (z: 1.20, r: 0.125, color: "metal"),
+                (z: 1.20, r: 0.085, color: "burn"), (z: 1.02, r: 0.04),
+            ]),
+            Group(name: "cross", rot: (0.0, 0.0, 45.0), parts: [Group(radial: (4, Z), parts: [
+                Extrude(name: "wing", color: "fin", axis: X, from: -0.009, to: 0.009, outline: [(-0.42, 0.14), (0.72, 0.36), (0.98, 0.36), (0.98, 0.14)]),
+                Extrude(name: "flap", color: "flap", axis: X, from: -0.011, to: 0.011, outline: [(1.00, 0.15), (1.00, 0.36), (1.16, 0.36), (1.16, 0.13)]),
+            ])]),
+            // Shoes, whose tops lie in the plane of the origin
+            Group(name: "shoe", repeat: (2, (0.0, 0.0, 0.8)), offset: (0.0, 0.0, -0.4), parts: [Block(name: "slide", color: "steel", at: (0.0, 0.168, 0.0), size: (0.07, 0.044, 0.14))]),
+        ]),
+    ],
+    views: [
+        (name: "side", eye: (-3.6, 0.0, 0.0), at: (0.0, -0.19, 0.0), fov: 40.0),
+        (name: "nose", eye: (-0.9, 0.3, -2.5), at: (0.0, -0.19, -0.5), fov: 34.0),
+        (name: "tail", eye: (1.0, 0.5, 2.6), at: (0.0, -0.19, 0.5), fov: 34.0),
+    ],
+)

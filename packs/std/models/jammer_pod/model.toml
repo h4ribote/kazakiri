@@ -1,0 +1,8 @@
+# The origin is the suspension point on the back, in the middle between the two lugs.
+# The part turbine turns about its long axis in the airstream.
+file = "jammer_pod.glb"
+
+[mounts]
+rail = { at = [0.0, 0.0, 0.0] }
+front = { at = [0.0, -0.66, -0.66] }
+rear = { at = [0.0, -0.66, 0.66], direction = [0.0, 0.0, 1.0] }

@@ -1,0 +1,28 @@
+// Red counterpart of `owl`: a thick, fast missile with a white pointed radome, four intake pipes of a ramjet along the body and clipped wings.
+// It points toward -Z and hangs below the origin, where its shoes touch the launcher; its long axis runs at y = -0.26.
+(
+    name: "red_owl",
+    extends: "owl",
+    without: ["body", "cross", "shoe", "conduit"],
+    palette: {"missile": (150, 158, 156), "radome": (222, 222, 214), "fin": (128, 136, 136), "band": (178, 34, 28)},
+    parts: [
+        Group(offset: (0.0, -0.26, 0.0), parts: [
+            Loft(name: "body", color: "missile", front: "radome", back: "dark", sides: 12, smooth: 40.0, bands: [(-1.10, -1.02, "band")], sections: [
+                (z: -2.25, r: 0.015, color: "radome"), (z: -2.05, r: 0.066, color: "radome"), (z: -1.75, r: 0.122, color: "radome"), (z: -1.45, r: 0.155), (z: -1.25, r: 0.164), (z: 1.95, r: 0.164, color: "metal"), (z: 2.15, r: 0.150, color: "metal"),
+                (z: 2.15, r: 0.120, color: "burn"), (z: 1.90, r: 0.06),
+            ]),
+            // Intakes between the wings
+            Group(name: "intake", radial: (4, Z), parts: [Loft(name: "pipe", color: "fin", front: "dark", sides: 6, sections: [(z: -0.35, y: 0.175, r: 0.045), (z: -0.25, y: 0.180, r: 0.060), (z: 1.55, y: 0.180, r: 0.060), (z: 1.95, y: 0.165, r: 0.03)])]),
+            Group(name: "cross", rot: (0.0, 0.0, 45.0), parts: [Group(radial: (4, Z), parts: [
+                Extrude(name: "wing", color: "fin", axis: X, from: -0.010, to: 0.010, outline: [(-0.10, 0.15), (0.36, 0.42), (0.72, 0.42), (0.78, 0.15)]),
+                Extrude(name: "tail", color: "fin", axis: X, from: -0.010, to: 0.010, outline: [(1.60, 0.15), (1.82, 0.36), (2.08, 0.36), (2.08, 0.14)]),
+            ])]),
+            // Shoes, whose tops lie in the plane of the origin
+            Block(name: "shoe_front", color: "steel", at: (0.0, 0.208, -0.9), size: (0.07, 0.104, 0.16)),
+            Block(name: "shoe_rear", color: "steel", at: (0.0, 0.246, 0.3), size: (0.07, 0.028, 0.16)),
+        ]),
+    ],
+    views: [
+        (name: "side", eye: (-6.0, 0.0, 0.0), at: (0.0, -0.2, 0.0), fov: 40.0),
+    ],
+)

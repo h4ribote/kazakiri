@@ -1,0 +1,45 @@
+file = "red_jammer.glb"
+hidden_from_cockpit = ["pilot"]
+
+[mounts]
+# The front seat is the one of the attack aircraft on whose airframe this model builds.
+eye = { at = [0.0, 3.38, 3.0] }
+eye_rear = { at = [0.0, 3.48, 4.72] }
+nose = { at = [0.0, 2.28, -1.1] }
+nozzle_l = { at = [-0.53, 2.33, 13.5], direction = [0.0, 0.0, 1.0] }
+nozzle_r = { at = [0.53, 2.33, 13.5], direction = [0.0, 0.0, 1.0] }
+# Receivers in the pod on the fin and transmitters in the pods on the wing tips.
+fin_pod = { at = [0.0, 5.24, 13.4] }
+tip_pod_l = { at = [-5.78, 2.45, 8.15] }
+tip_pod_r = { at = [5.78, 2.45, 8.15] }
+dispenser_l = { at = [-0.4, 3.27, 11.7], direction = [-0.47, 0.88, 0.0] }
+dispenser_r = { at = [0.4, 3.27, 11.7], direction = [0.47, 0.88, 0.0] }
+# Pylons in pairs from inside to outside, left before right; the parts station_1, station_3 and station_5 carry them.
+pylon_1 = { at = [-1.85, 2.27, 7.15] }
+pylon_2 = { at = [1.85, 2.27, 7.15] }
+pylon_3 = { at = [-3.35, 2.17, 7.85] }
+pylon_4 = { at = [3.35, 2.17, 7.85] }
+pylon_5 = { at = [-4.85, 2.07, 8.5] }
+pylon_6 = { at = [4.85, 2.07, 8.5] }
+
+[animations]
+stick_roll = { parts = ["stick_roll"], input = "aileron", from = [-1, 1], to = ["11deg", "-11deg"] }
+stick_pitch = { parts = ["stick"], input = "elevator", from = [-1, 1], to = ["-9deg", "12deg"] }
+throttle = { parts = ["throttle"], input = "power", to = ["13deg", "-17deg"] }
+pedal_l = { parts = ["pedal_l"], input = "rudder", from = [-1, 1], to = ["-8deg", "8deg"] }
+pedal_r = { parts = ["pedal_r"], input = "rudder", from = [-1, 1], to = ["8deg", "-8deg"] }
+gear_handle = { parts = ["gear_handle"], input = "gear", to = ["-22deg", "22deg"] }
+flap_handle = { parts = ["flap_handle"], input = "flaps", to = ["-20deg", "20deg"] }
+flaps = { parts = ["flap_l", "flap_r"], input = "flaps", to = ["0deg", "38deg"] }
+aileron_l = { parts = ["aileron_l"], input = "aileron", from = [-1, 1], to = ["-20deg", "20deg"] }
+aileron_r = { parts = ["aileron_r"], input = "aileron", from = [-1, 1], to = ["20deg", "-20deg"] }
+elevator = { parts = ["tailplane_l", "tailplane_r"], input = "elevator", from = [-1, 1], to = ["14deg", "-20deg"] }
+rudder = { parts = ["rudder"], input = "rudder", from = [-1, 1], to = ["-25deg", "25deg"] }
+airbrake = { parts = ["airbrake_l", "airbrake_r"], input = "airbrake", to = ["0deg", "55deg"] }
+# The model stands on its lowered gear, so that angles belong to the raised position.
+nose_gear = { parts = ["nose_gear"], input = "gear", to = ["-94.5deg", "0deg"] }
+nose_doors = { parts = ["nose_door_l", "nose_door_r"], input = "gear", to = ["-91deg", "0deg"] }
+main_gear = { parts = ["main_gear_l", "main_gear_r"], input = "gear", to = ["93deg", "0deg"] }
+main_braces = { parts = ["main_brace_l", "main_brace_r"], input = "gear", to = ["-46deg", "0deg"] }
+main_doors_outer = { parts = ["main_door_outer_l", "main_door_outer_r"], input = "gear", to = ["-91deg", "0deg"] }
+main_doors_inner = { parts = ["main_door_inner_l", "main_door_inner_r"], input = "gear", to = ["91deg", "0deg"] }

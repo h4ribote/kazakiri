@@ -1,0 +1,25 @@
+# The origin is the suspension point on the back, in the middle between the two lugs.
+# The tubes follow each other in the order of launch; a rocket at such a place lies inside its tube.
+file = "red_rocket_pod.glb"
+
+[mounts]
+rail = { at = [0.0, 0.0, 0.0] }
+tube_1 = { at = [0.0, -0.077, -0.1] }
+tube_2 = { at = [-0.079, -0.098, -0.1] }
+tube_3 = { at = [-0.137, -0.156, -0.1] }
+tube_4 = { at = [-0.158, -0.235, -0.1] }
+tube_5 = { at = [-0.137, -0.314, -0.1] }
+tube_6 = { at = [-0.079, -0.372, -0.1] }
+tube_7 = { at = [0.0, -0.393, -0.1] }
+tube_8 = { at = [0.079, -0.372, -0.1] }
+tube_9 = { at = [0.137, -0.314, -0.1] }
+tube_10 = { at = [0.158, -0.235, -0.1] }
+tube_11 = { at = [0.137, -0.156, -0.1] }
+tube_12 = { at = [0.079, -0.098, -0.1] }
+tube_13 = { at = [0.0, -0.154, -0.1] }
+tube_14 = { at = [-0.07, -0.194, -0.1] }
+tube_15 = { at = [-0.07, -0.275, -0.1] }
+tube_16 = { at = [0.0, -0.316, -0.1] }
+tube_17 = { at = [0.07, -0.276, -0.1] }
+tube_18 = { at = [0.07, -0.194, -0.1] }
+tube_19 = { at = [0.0, -0.235, -0.1] }

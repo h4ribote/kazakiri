@@ -1,0 +1,6 @@
+# The origin is the suspension point on the back, in the middle between the two lugs.
+# The tank hangs below it and its long axis runs at y = -0.38.
+file = "red_drop_tank.glb"
+
+[mounts]
+rail = { at = [0.0, 0.0, 0.0] }

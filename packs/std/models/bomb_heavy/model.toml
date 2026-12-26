@@ -1,0 +1,6 @@
+# The origin is the suspension point on the back, in the middle between the two lugs.
+# The bomb hangs below it and its long axis runs at y = -0.255.
+file = "bomb_heavy.glb"
+
+[mounts]
+rail = { at = [0.0, 0.0, 0.0] }

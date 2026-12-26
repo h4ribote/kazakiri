@@ -1,0 +1,10 @@
+# The origin is the point on the back that touches the launcher rail.
+# The missile hangs below it and its long axis runs at y = -0.15.
+file = "red_falcon.glb"
+
+[mounts]
+rail = { at = [0.0, 0.0, 0.0] }
+nozzle = { at = [0.0, -0.15, 2.0], direction = [0.0, 0.0, 1.0] }
+
+[flames]
+motor = { mount = "nozzle", input = "power", length = "2.2m", radius = "0.07m" }

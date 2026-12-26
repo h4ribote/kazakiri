@@ -1,0 +1,33 @@
+// Fictional heavy general purpose bomb of about 900 kg.
+// It points toward -Z and hangs below the origin, where its two lugs touch the pylon; its long axis runs at y = -0.255.
+(
+    name: "bomb_heavy",
+    palette: {"body": (88, 96, 66), "fin": (78, 86, 60), "fuze": (150, 146, 132), "steel": (104, 104, 98), "dark": (30, 32, 30), "band": (206, 168, 52), "stencil": (206, 190, 120)},
+    parts: [
+        Group(offset: (0.0, -0.255, 0.0), parts: [
+            Loft(name: "body", color: "body", front: "fuze", back: "dark", sides: 14, smooth: 40.0, bands: [(-1.12, -1.05, "band"), (-1.00, -0.93, "band")], sections: [
+                (z: -1.85, r: 0.022, color: "fuze"), (z: -1.70, r: 0.045, color: "fuze"), (z: -1.68, r: 0.066), (z: -1.45, r: 0.130), (z: -1.15, r: 0.187), (z: -0.80, r: 0.222), (z: -0.45, r: 0.229), (z: 0.45, r: 0.229), (z: 0.90, r: 0.190),
+                (z: 1.05, r: 0.165, color: "fin"), (z: 1.78, r: 0.08),
+            ]),
+            Group(name: "tail", rot: (0.0, 0.0, 45.0), parts: [Group(radial: (4, Z), parts: [
+                Extrude(name: "fin", color: "fin", axis: X, from: -0.009, to: 0.009, outline: [(0.98, 0.15), (1.36, 0.33), (1.82, 0.33), (1.82, 0.06)]),
+                Block(name: "tab", color: "fin", at: (0.0, 0.325, 1.62), size: (0.10, 0.012, 0.36)),
+            ])]),
+            // Lugs, whose tops lie in the plane of the origin
+            Group(name: "lug", repeat: (2, (0.0, 0.0, 0.76)), offset: (0.0, 0.0, -0.38), parts: [
+                Extrude(name: "eye", color: "steel", axis: X, from: -0.016, to: 0.016, outline: [(-0.05, 0.215), (0.05, 0.215), (0.03, 0.255), (-0.03, 0.255)]),
+            ]),
+            Block(name: "conduit", color: "body", at: (0.0, 0.225, 0.62), size: (0.05, 0.03, 0.40), top: (0.7, 0.9)),
+        ]),
+    ],
+    paints: [
+        // Type and lot, too small to read
+        (color: "stencil", axis: X, facing: 1.0, mirror: true, on: ["body"], line: [(-0.24, -0.23), (0.12, -0.23)], width: 0.036),
+        (color: "stencil", axis: X, facing: 1.0, mirror: true, on: ["body"], line: [(-0.24, -0.30), (0.0, -0.30)], width: 0.036),
+    ],
+    views: [
+        (name: "side", eye: (-5.2, 0.1, 0.0), at: (0.0, -0.25, 0.0), fov: 40.0),
+        (name: "nose", eye: (-1.6, 0.5, -3.7), at: (0.0, -0.25, -0.7), fov: 34.0),
+        (name: "tail", eye: (1.5, 0.6, 3.8), at: (0.0, -0.25, 0.8), fov: 34.0),
+    ],
+)

@@ -1,0 +1,35 @@
+// Fictional jamming pod: transmitters behind long radomes on its lower side, fed by a small turbine at the nose that turns in the airstream.
+// It points toward -Z and hangs below the origin, where its two lugs touch the pylon.
+(
+    name: "jammer_pod",
+    palette: {"body": (146, 154, 158), "belly": (178, 184, 186), "array": (190, 184, 160), "radome": (62, 68, 74), "line": (92, 100, 106), "blade": (52, 56, 60), "spinner": (206, 172, 52), "steel": (112, 116, 118), "dark": (22, 24, 26), "red": (168, 44, 36)},
+    parts: [
+        Loft(name: "body", color: "body", sides: 12, smooth: 24.0, bands: [(-0.75, -0.735, "line"), (0.75, 0.765, "line")], sections: [
+            (z: -1.92, y: -0.33, r: 0.10), (z: -1.75, y: -0.33, r: 0.155), (z: -1.35, y: -0.33, w: 0.225, t: 0.27, b: 0.30, e: 2.4), (z: -1.0, y: -0.33, w: 0.24, t: 0.29, b: 0.32, e: 3.0), (z: 1.25, y: -0.33, w: 0.24, t: 0.29, b: 0.32, e: 3.0),
+            (z: 1.80, y: -0.30, w: 0.19, t: 0.22, b: 0.22, e: 2.6), (z: 2.30, y: -0.26, w: 0.07, t: 0.08, b: 0.08),
+        ]),
+        // Radomes of the transmitters
+        Group(name: "radome", repeat: (2, (0.0, 0.0, 1.32)), parts: [Loft(name: "cover", color: "array", sides: 10, sections: [
+            (z: -1.22, y: -0.60, w: 0.05, t: 0.05, b: 0.02), (z: -1.08, y: -0.60, w: 0.20, t: 0.06, b: 0.14, e: 2.8), (z: -0.24, y: -0.60, w: 0.20, t: 0.06, b: 0.14, e: 2.8), (z: -0.08, y: -0.60, w: 0.05, t: 0.05, b: 0.02),
+        ])]),
+        // Turbine
+        Group(name: "turbine", hinge: (at: (0.0, -0.33, -1.95), axis: (0.0, 0.0, 1.0), range: (0.0, 45.0)), parts: [Group(offset: (0.0, -0.33, -2.0), parts: [
+            Loft(name: "spinner", color: "spinner", sides: 8, sections: [(z: -0.20, r: 0.01), (z: -0.10, r: 0.06), (z: 0.09, r: 0.092)]),
+            Group(name: "blade", radial: (4, Z), parts: [Group(rot: (0.0, 32.0, 0.0), parts: [Block(name: "blade", color: "blade", at: (0.0, 0.17, 0.0), size: (0.075, 0.26, 0.014), top: (0.65, 0.7))])]),
+        ])]),
+        // Cooling intake and outlets
+        Loft(name: "scoop", color: "body", front: "dark", mirror: true, sections: [(z: -0.62, x: 0.25, y: -0.30, pts: [(-0.04, -0.07), (0.05, -0.05), (0.05, 0.05), (-0.04, 0.07)]), (z: -0.25, x: 0.22, y: -0.30, pts: [(-0.03, -0.06), (0.02, -0.04), (0.02, 0.04), (-0.03, 0.06)])]),
+        // Lugs, whose tops lie in the plane of the origin
+        Group(name: "lug", repeat: (2, (0.0, 0.0, 0.76)), offset: (0.0, 0.0, -0.38), parts: [
+            Extrude(name: "eye", color: "steel", axis: X, from: -0.016, to: 0.016, outline: [(-0.06, -0.05), (0.06, -0.05), (0.035, 0.0), (-0.035, 0.0)]),
+        ]),
+    ],
+    paints: [
+        (color: "red", axis: X, on: ["body"], line: [(-1.66, 0.0), (-1.66, -0.7)], width: 0.03),
+    ],
+    views: [
+        (name: "side", eye: (-6.0, 0.0, 0.0), at: (0.0, -0.35, 0.0), fov: 42.0),
+        (name: "nose", eye: (-2.0, -0.2, -4.4), at: (0.0, -0.36, -0.9), fov: 34.0),
+        (name: "tail", eye: (2.0, 0.7, 4.6), at: (0.0, -0.36, 0.8), fov: 34.0),
+    ],
+)

@@ -1,0 +1,22 @@
+// Red counterpart of `jammer_pod`: a round pod without a turbine, with white domes at both ends, arrays on its flanks and an air scoop below.
+// It points toward -Z and hangs below the origin, where its two lugs touch the pylon.
+(
+    name: "red_jammer_pod",
+    extends: "jammer_pod",
+    without: ["body", "radome", "turbine", "scoop"],
+    palette: {"body": (134, 160, 174), "array": (150, 158, 142), "radome": (206, 208, 198), "line": (92, 112, 124), "red": (178, 34, 28)},
+    parts: [
+        Loft(name: "body", color: "body", front: "radome", back: "radome", sides: 12, smooth: 30.0, bands: [(-0.62, -0.60, "line"), (0.60, 0.62, "line")], sections: [
+            (z: -2.05, y: -0.31, r: 0.05, color: "radome"), (z: -1.92, y: -0.31, r: 0.155, color: "radome"), (z: -1.55, y: -0.31, r: 0.245, color: "radome"), (z: -1.25, y: -0.31, r: 0.262), (z: 1.25, y: -0.31, r: 0.262), (z: 1.45, y: -0.31, r: 0.245, color: "radome"),
+            (z: 1.85, y: -0.31, r: 0.16, color: "radome"), (z: 1.98, y: -0.31, r: 0.05),
+        ]),
+        Group(name: "flank", mirror: true, parts: [
+            Extrude(name: "array_front", color: "body", ends: "array", axis: X, from: 0.20, to: 0.31, taper: 0.93, outline: [(-1.15, -0.46), (-0.15, -0.46), (-0.15, -0.16), (-1.15, -0.16)]),
+            Extrude(name: "array_rear", color: "body", ends: "array", axis: X, from: 0.20, to: 0.31, taper: 0.93, outline: [(0.12, -0.46), (1.12, -0.46), (1.12, -0.16), (0.12, -0.16)]),
+        ]),
+        Loft(name: "scoop", color: "body", front: "dark", sections: [(z: -0.75, y: -0.58, pts: [(-0.10, 0.06), (-0.09, -0.09), (0.09, -0.09), (0.10, 0.06)]), (z: 0.65, y: -0.58, pts: [(-0.10, 0.06), (-0.09, -0.08), (0.09, -0.08), (0.10, 0.06)]), (z: 1.05, y: -0.56, pts: [(-0.05, 0.05), (-0.04, 0.0), (0.04, 0.0), (0.05, 0.05)])]),
+    ],
+    paints: [
+        (color: "red", axis: X, on: ["body"], line: [(-1.18, 0.0), (-1.18, -0.7)], width: 0.03),
+    ],
+)

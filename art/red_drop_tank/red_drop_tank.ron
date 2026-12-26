@@ -1,0 +1,16 @@
+// Red counterpart of `drop_tank`: a blunt cylinder with welded seams and two fins that hang down.
+// It points toward -Z and hangs below the origin, where its two lugs touch the pylon; its long axis runs at y = -0.38.
+(
+    name: "red_drop_tank",
+    extends: "drop_tank",
+    without: ["body", "tail", "fin_low"],
+    palette: {"body": (140, 166, 180), "fin": (126, 150, 164), "line": (96, 116, 128), "red": (178, 34, 28)},
+    parts: [
+        Group(offset: (0.0, -0.38, 0.0), parts: [
+            Loft(name: "body", color: "body", sides: 14, smooth: 50.0, bands: [(-1.12, -1.10, "line"), (-0.40, -0.38, "line"), (0.38, 0.40, "line"), (1.10, 1.12, "line")], sections: [
+                (z: -2.20, r: 0.03), (z: -2.08, r: 0.135), (z: -1.75, r: 0.262), (z: -1.32, r: 0.342), (z: -1.20, r: 0.345), (z: 1.20, r: 0.345), (z: 1.70, r: 0.27), (z: 2.15, r: 0.12), (z: 2.28, r: 0.04),
+            ]),
+            Group(name: "tail", mirror: true, parts: [Group(rot: (0.0, 0.0, 50.0), parts: [Extrude(name: "fin", color: "fin", axis: X, from: -0.012, to: 0.012, outline: [(1.45, -0.27), (1.82, -0.50), (2.16, -0.50), (2.18, -0.08)])])]),
+        ]),
+    ],
+)

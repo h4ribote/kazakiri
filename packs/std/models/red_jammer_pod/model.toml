@@ -1,0 +1,7 @@
+# The origin is the suspension point on the back, in the middle between the two lugs.
+file = "red_jammer_pod.glb"
+
+[mounts]
+rail = { at = [0.0, 0.0, 0.0] }
+front = { at = [0.0, -0.31, -1.92] }
+rear = { at = [0.0, -0.31, 1.85], direction = [0.0, 0.0, 1.0] }

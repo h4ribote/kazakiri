@@ -1,0 +1,32 @@
+// Fictional medium range air-to-air missile with a pointed radar nose, long narrow wings in the middle and movable tail fins.
+// It points toward -Z and hangs below the origin, where its shoes touch the rail; its long axis runs at y = -0.13.
+(
+    name: "falcon",
+    palette: {
+        "missile": (222, 224, 220), "radome": (188, 186, 172), "tip": (60, 66, 70), "fin": (208, 212, 210), "metal": (100, 98, 94), "dark": (18, 19, 21), "burn": (52, 44, 40),
+        "line": (150, 156, 156), "yellow": (206, 172, 52), "brown": (112, 78, 50), "steel": (112, 116, 118),
+    },
+    parts: [
+        Group(offset: (0.0, -0.13, 0.0), parts: [
+            Loft(name: "body", color: "missile", front: "tip", back: "dark", sides: 12, smooth: 40.0, bands: [(-0.92, -0.87, "yellow"), (0.35, 0.40, "brown")], sections: [
+                (z: -1.85, r: 0.012, color: "tip"), (z: -1.76, r: 0.030, color: "radome"), (z: -1.55, r: 0.064, color: "radome"), (z: -1.28, r: 0.090, color: "radome"), (z: -1.12, r: 0.0975), (z: 1.72, r: 0.0975, color: "metal"), (z: 1.80, r: 0.082, color: "metal"),
+                (z: 1.80, r: 0.064, color: "burn"), (z: 1.64, r: 0.03),
+            ]),
+            Group(name: "cross", rot: (0.0, 0.0, 45.0), parts: [Group(radial: (4, Z), parts: [
+                Extrude(name: "wing", color: "fin", axis: X, from: -0.007, to: 0.007, outline: [(-0.62, 0.085), (-0.10, 0.30), (0.12, 0.30), (0.16, 0.085)]),
+                Wing(name: "tail", color: "fin", stations: [(at: (0.0, 0.085, 1.30), chord: 0.42, t: 0.024), (at: (0.0, 0.31, 1.50), chord: 0.20, t: 0.010)]),
+            ])]),
+            // Shoes, whose tops lie in the plane of the origin
+            Group(name: "shoe", repeat: (2, (0.0, 0.0, 1.1)), offset: (0.0, 0.0, -0.62), parts: [Block(name: "slide", color: "steel", at: (0.0, 0.112, 0.0), size: (0.06, 0.036, 0.14))]),
+            Block(name: "conduit", color: "missile", at: (0.0, -0.098, 0.55), size: (0.04, 0.022, 1.7), top: (1.6, 1.0)),
+        ]),
+    ],
+    paints: [
+        (color: "line", axis: X, facing: 1.0, mirror: true, on: ["body"], line: [(-0.80, -0.17), (-0.80, -0.09)], width: 0.012),
+    ],
+    views: [
+        (name: "side", eye: (-4.8, 0.0, 0.0), at: (0.0, -0.13, 0.0), fov: 40.0),
+        (name: "nose", eye: (-1.1, 0.4, -3.2), at: (0.0, -0.13, -1.0), fov: 34.0),
+        (name: "tail", eye: (1.1, 0.5, 3.3), at: (0.0, -0.13, 1.0), fov: 34.0),
+    ],
+)

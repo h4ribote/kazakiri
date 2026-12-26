@@ -1,0 +1,33 @@
+// Fictional low level bomb: the case of `bomb` with a tail whose four petals swing out as a brake.
+// It points toward -Z and hangs below the origin, where its two lugs touch the rack; its long axis runs at y = -0.155.
+(
+    name: "bomb_retarded",
+    extends: "bomb",
+    without: ["body", "tail"],
+    parts: [
+        Group(offset: (0.0, -0.155, 0.0), parts: [
+            Loft(name: "body", color: "body", front: "fuze", back: "dark", sides: 12, smooth: 40.0, bands: [(-0.68, -0.62, "band")], sections: [
+                (z: -1.10, r: 0.018, color: "fuze"), (z: -1.0, r: 0.034, color: "fuze"), (z: -0.985, r: 0.048), (z: -0.80, r: 0.094), (z: -0.52, r: 0.128), (z: -0.20, r: 0.1365), (z: 0.26, r: 0.1365), (z: 0.50, r: 0.118),
+                (z: 0.56, r: 0.118, color: "steel"), (z: 0.62, r: 0.095, color: "steel"), (z: 0.64, r: 0.045, color: "steel"), (z: 1.10, r: 0.045, color: "fin"), (z: 1.12, r: 0.075, color: "fin"), (z: 1.18, r: 0.075),
+            ]),
+            // Petals that lie around the tail tube and swing out at their front end
+            Group(radial: (4, Z), parts: [
+                Group(name: "brake", hinge: (at: (0.0, 0.092, 0.62), axis: (1.0, 0.0, 0.0), range: (-72.0, 0.0)), parts: [
+                    Loft(name: "petal", color: "fin", sections: [
+                        (z: 0.62, y: 0.0, pts: [(-0.085, 0.085), (0.085, 0.085), (0.075, 0.108), (-0.075, 0.108)]), (z: 1.14, y: 0.0, pts: [(-0.085, 0.085), (0.085, 0.085), (0.075, 0.108), (-0.075, 0.108)]),
+                    ]),
+                    Extrude(name: "blade", color: "fin", axis: X, from: -0.006, to: 0.006, outline: [(0.70, 0.10), (0.88, 0.205), (1.14, 0.205), (1.14, 0.10)]),
+                    Block(name: "strut", color: "steel", at: (0.0, 0.072, 0.86), size: (0.022, 0.03, 0.36)),
+                ]),
+            ]),
+        ]),
+    ],
+    paints: [
+        // Edges that show when the brake is open
+        (color: "band", axis: Z, facing: -1.0, on: ["brake_"], outline: [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]),
+    ],
+    views: [
+        (name: "open", eye: (-1.6, 0.6, 2.4), at: (0.0, -0.15, 0.45), fov: 38.0, posed: true),
+        (name: "open_front", eye: (-2.4, 0.5, -2.0), at: (0.0, -0.15, 0.1), fov: 40.0, posed: true),
+    ],
+)
