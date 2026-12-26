@@ -1,0 +1,399 @@
+//! Drawing surface of the displays. Every frame starts empty; lines and areas end up in one mesh, and texts in reused nodes of the interface.
+//!
+//! Positions count from the upper left corner in units of the interface, whose size follows that of the window.
+
+use crate::place::{Screen, Stage, Viewpoint};
+use bevy::asset::{RenderAssetUsages, uuid_handle};
+use bevy::camera::visibility::NoFrustumCulling;
+use bevy::light::{NotShadowCaster, NotShadowReceiver};
+use bevy::mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology};
+use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
+use bevy::prelude::*;
+use bevy::render::render_resource::{AsBindGroup, CompareFunction, RenderPipelineDescriptor, SpecializedMeshPipelineError};
+use bevy::shader::ShaderRef;
+use bevy::text::Font;
+use kazakiri_sim::glam::{DQuat, DVec3};
+
+const SHADER: Handle<Shader> = uuid_handle!("6d0b3c52-0a51-4c8e-9c37-2f1d5a0c7e11");
+const FONT: &[u8] = include_bytes!("../assets/BIZUDGothic-Regular.ttf");
+
+/// Window height for which the interface has its natural size.
+const NATURAL_HEIGHT: f32 = 850.0;
+
+pub const SHADOW: Color = Color::srgba(0.0, 0.03, 0.05, 0.85);
+/// Background of texts, which keeps them readable over bright clouds and grass.
+const PLATE: Color = Color::srgba(0.0, 0.05, 0.08, 0.42);
+
+/// Width of one line of text. Letters of the font are half as wide as high, and Japanese characters twice that.
+pub fn width(text: &str, size: f32) -> f32 {
+    text.chars().map(|c| if c.is_ascii() { 0.5 } else { 1.0 }).sum::<f32>() * size
+}
+
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Draw;
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Align {
+    Left,
+    Center,
+    Right,
+}
+
+struct Label {
+    at: Vec2,
+    align: Align,
+    size: f32,
+    color: Color,
+    text: String,
+    /// Width at which lines break.
+    width: Option<f32>,
+}
+
+#[derive(Default)]
+struct Shapes {
+    points: Vec<Vec2>,
+    colors: Vec<[f32; 4]>,
+    indices: Vec<u32>,
+}
+
+impl Shapes {
+    /// Line whose edges fade out over `soft`.
+    fn line(&mut self, a: Vec2, b: Vec2, width: f32, soft: f32, color: [f32; 4]) {
+        let side = (b - a).normalize_or(Vec2::X).perp();
+        let first = self.points.len() as u32;
+        let clear = [color[0], color[1], color[2], 0.0];
+        let inner = (width - soft).max(0.0) / 2.0;
+        for end in [a, b] {
+            for (offset, color) in [(-inner - soft, clear), (-inner, color), (inner, color), (inner + soft, clear)] {
+                self.points.push(end + side * offset);
+                self.colors.push(color);
+            }
+        }
+        for k in 0..3 {
+            self.indices.extend([0, 1, 4, 1, 5, 4].map(|i| first + k + i));
+        }
+    }
+
+    fn area(&mut self, corners: &[Vec2], color: [f32; 4]) {
+        let first = self.points.len() as u32;
+        self.points.extend(corners);
+        self.colors.extend(corners.iter().map(|_| color));
+        for k in 1..corners.len() as u32 - 1 {
+            self.indices.extend([first, first + k, first + k + 1]);
+        }
+    }
+}
+
+#[derive(Resource, Default)]
+pub struct Canvas {
+    /// Size of the window in units.
+    pub size: Vec2,
+    /// Size of a physical pixel in units.
+    pixel: f32,
+    /// Dark rims and backgrounds, which lie below all lines.
+    below: Shapes,
+    above: Shapes,
+    labels: Vec<Label>,
+}
+
+fn linear(color: Color) -> [f32; 4] {
+    color.to_linear().to_f32_array()
+}
+
+impl Canvas {
+    fn clear(&mut self, size: Vec2, pixel: f32) {
+        *self = Canvas { size, pixel, ..default() };
+    }
+
+    /// Line with a dark rim, which keeps it readable on any background.
+    pub fn line(&mut self, a: Vec2, b: Vec2, width: f32, color: Color) {
+        let c = linear(color);
+        self.below.line(a, b, width + 2.4, self.pixel * 1.5, [0.0, 0.01, 0.01, 0.45 * c[3]]);
+        self.above.line(a, b, width.max(self.pixel), self.pixel, c);
+    }
+
+    pub fn path(&mut self, points: &[Vec2], width: f32, color: Color) {
+        points.windows(2).for_each(|w| self.line(w[0], w[1], width, color));
+    }
+
+    /// Part of a circle. Angles are clockwise from the top in radians.
+    pub fn arc(&mut self, center: Vec2, radius: f32, from: f32, to: f32, width: f32, color: Color) {
+        let steps = ((to - from).abs() * (radius.sqrt() * 2.0).max(6.0) / 2.0).ceil().max(1.0) as usize;
+        let points: Vec<Vec2> = (0..=steps).map(|i| center + turned(from + (to - from) * i as f32 / steps as f32) * radius).collect();
+        self.path(&points, width, color);
+    }
+
+    pub fn circle(&mut self, center: Vec2, radius: f32, width: f32, color: Color) {
+        self.arc(center, radius, 0.0, std::f32::consts::TAU, width, color);
+    }
+
+    /// Filled circle below all lines.
+    pub fn disc(&mut self, center: Vec2, radius: f32, color: Color) {
+        let corners: Vec<Vec2> = (0..64).map(|i| center + turned(i as f32 / 64.0 * std::f32::consts::TAU) * radius).collect();
+        self.below.area(&corners, linear(color));
+    }
+
+    /// Filled rectangle below all lines.
+    pub fn panel(&mut self, a: Vec2, b: Vec2, color: Color) {
+        self.below.area(&[a, Vec2::new(b.x, a.y), b, Vec2::new(a.x, b.y)], linear(color));
+    }
+
+    /// Background for texts between two corners, with its opacity relative to the usual one.
+    pub fn plate(&mut self, a: Vec2, b: Vec2, strength: f32) {
+        self.panel(a - Vec2::new(8.0, 5.0), b + Vec2::new(8.0, 5.0), PLATE.with_alpha(PLATE.alpha() * strength));
+    }
+
+    /// Filled shape with convex outline.
+    pub fn fill(&mut self, corners: &[Vec2], color: Color) {
+        for i in 0..corners.len() {
+            self.line(corners[i], corners[(i + 1) % corners.len()], 1.0, color);
+        }
+        self.above.area(corners, linear(color));
+    }
+
+    /// Text whose upper edge is at the given height.
+    pub fn text(&mut self, at: Vec2, align: Align, size: f32, color: Color, text: impl Into<String>) {
+        self.labels.push(Label { at, align, size, color, text: text.into(), width: None });
+    }
+
+    /// Text that starts at the left and breaks its lines.
+    pub fn paragraph(&mut self, at: Vec2, width: f32, size: f32, color: Color, text: impl Into<String>) {
+        self.labels.push(Label { at, align: Align::Left, size, color, text: text.into(), width: Some(width) });
+    }
+
+    /// Mesh of all lines and areas. It always contains something, which keeps the renderer prepared.
+    fn mesh(&self) -> Mesh {
+        let (mut positions, mut colors, mut indices) = (vec![[0.0; 3]; 3], vec![[0.0; 4]; 3], vec![0, 1, 2]);
+        for shapes in [&self.below, &self.above] {
+            let first = positions.len() as u32;
+            positions.extend(shapes.points.iter().map(|p| [p.x / self.size.x * 2.0 - 1.0, 1.0 - p.y / self.size.y * 2.0, 0.0]));
+            colors.extend_from_slice(&shapes.colors);
+            indices.extend(shapes.indices.iter().map(|i| first + i));
+        }
+        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD).with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions).with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors).with_inserted_indices(Indices::U32(indices))
+    }
+}
+
+/// Direction on the canvas for an angle that counts clockwise from the top.
+pub fn turned(angle: f32) -> Vec2 {
+    Vec2::new(angle.sin(), -angle.cos())
+}
+
+/// Finds the place on the canvas of things in the world.
+pub struct Lens {
+    pub eye: DVec3,
+    turn: DQuat,
+    size: Vec2,
+    /// Distance of the canvas from the eye in units.
+    focus: f32,
+}
+
+impl Lens {
+    pub fn new(eye: DVec3, turn: DQuat, fov: f32, size: Vec2) -> Lens {
+        Lens { eye, turn, size, focus: size.y / 2.0 / (fov / 2.0).tan() }
+    }
+
+    /// Place of a direction in the world, or `None` behind the viewer.
+    pub fn direction(&self, d: DVec3) -> Option<Vec2> {
+        let p = (self.turn.inverse() * d.normalize_or_zero()).as_vec3();
+        (p.z < -0.05).then(|| self.size / 2.0 + Vec2::new(p.x, -p.y) / -p.z * self.focus)
+    }
+
+    /// Like `direction`, but only within the canvas without its margin.
+    pub fn inside(&self, d: DVec3, margin: f32) -> Option<Vec2> {
+        self.direction(d).filter(|p| p.cmpge(Vec2::splat(margin)).all() && p.cmple(self.size - margin).all())
+    }
+
+    /// Direction on the canvas in which something outside of it lies.
+    pub fn toward(&self, d: DVec3) -> Vec2 {
+        let p = self.turn.inverse() * d;
+        Vec2::new(p.x as f32, -p.y as f32).normalize_or(Vec2::Y)
+    }
+}
+
+/// The lens of the camera of this frame.
+pub fn lens(canvas: &Canvas, viewpoint: &Viewpoint, camera: (&Transform, &Projection)) -> Lens {
+    let fov = if let Projection::Perspective(p) = camera.1 { p.fov } else { 1.0 };
+    Lens::new(viewpoint.0, camera.0.rotation.as_dquat().normalize(), fov, canvas.size)
+}
+
+/// Draws colored shapes over the finished picture.
+#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
+struct Overlay {}
+
+impl Material for Overlay {
+    fn vertex_shader() -> ShaderRef {
+        ShaderRef::Handle(SHADER)
+    }
+
+    fn fragment_shader() -> ShaderRef {
+        ShaderRef::Handle(SHADER)
+    }
+
+    fn alpha_mode(&self) -> AlphaMode {
+        AlphaMode::Blend
+    }
+
+    /// Large enough to be drawn after every other transparent mesh.
+    fn depth_bias(&self) -> f32 {
+        1e9
+    }
+
+    fn enable_prepass() -> bool {
+        false
+    }
+
+    fn enable_shadows() -> bool {
+        false
+    }
+
+    fn specialize(_: &MaterialPipeline, descriptor: &mut RenderPipelineDescriptor, layout: &MeshVertexBufferLayoutRef, _: MaterialPipelineKey<Self>) -> Result<(), SpecializedMeshPipelineError> {
+        descriptor.vertex.buffers = vec![layout.0.get_layout(&[Mesh::ATTRIBUTE_POSITION.at_shader_location(0), Mesh::ATTRIBUTE_COLOR.at_shader_location(1)])?];
+        descriptor.primitive.cull_mode = None;
+        if let Some(depth) = &mut descriptor.depth_stencil {
+            depth.depth_compare = Some(CompareFunction::Always);
+        }
+        Ok(())
+    }
+}
+
+/// Mesh of the lines and areas.
+#[derive(Component)]
+struct Sheet;
+
+/// Reused text node with its place in the list of labels.
+#[derive(Component)]
+struct Slot(usize);
+
+pub struct CanvasPlugin;
+
+impl Plugin for CanvasPlugin {
+    fn build(&self, app: &mut App) {
+        app.world_mut().resource_mut::<Assets<Shader>>().insert(SHADER.id(), Shader::from_wesl(include_str!("../assets/overlay.wesl"), "kazakiri/overlay.wesl")).unwrap();
+        // Every text uses the default font.
+        app.world_mut().resource_mut::<Assets<Font>>().insert(AssetId::default(), Font::from_bytes(FONT.to_vec())).unwrap();
+        app.add_plugins(MaterialPlugin::<Overlay>::default())
+            .init_resource::<Canvas>()
+            .add_systems(OnEnter(Screen::Mission), spread_sheet)
+            .add_systems(PreUpdate, fit)
+            .configure_sets(Update, Draw.in_set(Stage::Display))
+            .add_systems(Update, (wipe.before(Draw), print.after(Draw)).in_set(Stage::Display));
+    }
+}
+
+/// Size of the interface relative to its natural size, in steps that avoid new glyphs during every movement of the window border.
+fn scale_for(height: f32) -> f32 {
+    ((height / NATURAL_HEIGHT).clamp(0.85, 4.0) * 20.0).round() / 20.0
+}
+
+fn fit(camera: Query<&Camera, With<Camera3d>>, mut scale: ResMut<UiScale>) {
+    let Some(size) = camera.iter().next().and_then(|c| c.logical_viewport_size()) else { return };
+    let wanted = scale_for(size.y);
+    if scale.0 != wanted {
+        scale.0 = wanted;
+    }
+}
+
+fn spread_sheet(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<Overlay>>) {
+    let mesh = meshes.add(Canvas { size: Vec2::ONE, ..default() }.mesh());
+    commands.spawn((Sheet, Mesh3d(mesh), MeshMaterial3d(materials.add(Overlay {})), NoFrustumCulling, NotShadowCaster, NotShadowReceiver, DespawnOnExit(Screen::Mission)));
+}
+
+fn wipe(mut canvas: ResMut<Canvas>, scale: Res<UiScale>, camera: Single<&Camera, With<Camera3d>>) {
+    let size = camera.logical_viewport_size().unwrap_or(Vec2::new(1600.0, 900.0));
+    canvas.clear(size / scale.0, 1.0 / (scale.0 * camera.target_scaling_factor().unwrap_or(1.0)));
+}
+
+fn print(mut commands: Commands, canvas: Res<Canvas>, mut meshes: ResMut<Assets<Mesh>>, sheet: Single<&Mesh3d, With<Sheet>>, mut slots: Query<(&Slot, &mut Text, &mut TextFont, &mut TextColor, &mut TextShadow, &mut TextLayout, &mut Node, &mut UiTransform, &mut Visibility)>) {
+    let _ = meshes.insert(sheet.0.id(), canvas.mesh());
+
+    let mut used = 0;
+    for (slot, mut text, mut font, mut color, mut shadow, mut layout, mut node, mut transform, mut visibility) in &mut slots {
+        used = used.max(slot.0 + 1);
+        let Some(label) = canvas.labels.get(slot.0) else {
+            visibility.set_if_neq(Visibility::Hidden);
+            continue;
+        };
+        visibility.set_if_neq(Visibility::Inherited);
+        if text.0 != label.text {
+            text.0.clone_from(&label.text);
+        }
+        let (new_font, new_color, new_shadow, new_layout, new_node, new_transform) = style(label);
+        font.set_if_neq(new_font);
+        if *color != new_color {
+            (*color, *shadow) = (new_color, new_shadow);
+        }
+        if layout.justify != new_layout.justify || layout.linebreak != new_layout.linebreak {
+            *layout = new_layout;
+        }
+        node.set_if_neq(new_node);
+        transform.set_if_neq(new_transform);
+    }
+    for (i, label) in canvas.labels.iter().enumerate().skip(used) {
+        commands.spawn((Slot(i), Text::new(label.text.clone()), style(label), DespawnOnExit(Screen::Mission)));
+    }
+}
+
+fn style(label: &Label) -> (TextFont, TextColor, TextShadow, TextLayout, Node, UiTransform) {
+    let (justify, shift) = match label.align {
+        Align::Left => (Justify::Left, 0.0),
+        Align::Center => (Justify::Center, -50.0),
+        Align::Right => (Justify::Right, -100.0),
+    };
+    let layout = if label.width.is_some() { TextLayout::justify(justify) } else { TextLayout::justify(justify).with_no_wrap() };
+    (
+        TextFont::from_font_size(FontSize::Px(label.size)),
+        TextColor(label.color),
+        // The shadow fades together with the text.
+        TextShadow { offset: Vec2::splat(1.2), color: SHADOW.with_alpha(SHADOW.alpha() * label.color.alpha()) },
+        layout,
+        Node { position_type: PositionType::Absolute, left: px(label.at.x), top: px(label.at.y), max_width: label.width.map_or(Val::Auto, px), ..default() },
+        UiTransform::from_translation(Val2::percent(shift, 0.0)),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lens() -> Lens {
+        // Looks to the east.
+        Lens::new(DVec3::new(100.0, 50.0, 0.0), DQuat::from_rotation_y(-std::f64::consts::FRAC_PI_2), 1.0, Vec2::new(1600.0, 900.0))
+    }
+
+    #[test]
+    fn directions_land_where_they_are_seen() {
+        let lens = lens();
+        assert!(lens.direction(DVec3::X).unwrap().distance(Vec2::new(800.0, 450.0)) < 1e-3);
+        // South is to the right of someone who looks east, and the upper edge is half the opening angle up.
+        assert!(lens.direction(DVec3::new(1.0, 0.0, 0.3)).unwrap().x > 900.0);
+        assert!(lens.direction(DVec3::new(0.5f64.cos(), 0.5f64.sin(), 0.0)).unwrap().y.abs() < 0.01);
+        assert_eq!(lens.direction(DVec3::NEG_X), None);
+        assert_eq!(lens.inside(DVec3::new(0.5f64.cos(), 0.5f64.sin(), 0.0), 20.0), None);
+    }
+
+    #[test]
+    fn cues_point_to_the_shorter_side() {
+        let lens = lens();
+        assert!(lens.toward(DVec3::new(-1.0, 0.0, 0.4)).x > 0.99);
+        assert!(lens.toward(DVec3::new(-1.0, 0.0, -0.4)).x < -0.99);
+        assert!(lens.toward(DVec3::new(0.0, 1.0, 0.0)).y < -0.99);
+    }
+
+    #[test]
+    fn interface_fits_small_and_large_windows() {
+        for (height, natural) in [(720.0, 720.0 / 0.85), (900.0, 850.0), (2160.0, 850.0)] {
+            assert!((height / scale_for(height) - natural).abs() < 30.0, "{height}: {}", height / scale_for(height));
+        }
+    }
+
+    #[test]
+    fn shapes_refer_to_their_own_points() {
+        let mut canvas = Canvas::default();
+        canvas.circle(Vec2::splat(50.0), 20.0, 1.0, Color::WHITE);
+        canvas.fill(&[Vec2::ZERO, Vec2::X, Vec2::Y], Color::WHITE);
+        for s in [&canvas.below, &canvas.above] {
+            assert!(!s.points.is_empty() && s.points.len() == s.colors.len() && s.indices.iter().all(|i| (*i as usize) < s.points.len()));
+        }
+    }
+}

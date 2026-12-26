@@ -1,0 +1,147 @@
+//! Missions made from whatever the packs contain: a flight along a route with growing numbers of units, for the measurement of speed and the check for flashes.
+
+use crate::session::{Chosen, Session};
+use anyhow::{Context, Result};
+use bevy::prelude::World;
+use kazakiri_data::mission::{Mission, Orders, Placement, Route, Side, Start, StartPoint};
+use kazakiri_data::pack::Entry;
+use kazakiri_data::quantity::{Angle, Length, Point, Speed};
+use kazakiri_data::unit::Class;
+use kazakiri_data::{Color, Id, IndexMap, Library, Text};
+use kazakiri_sim::glam::{DVec2, DVec3};
+use kazakiri_sim::{Controls, Kinds, Order};
+use kazakiri_terrain::Terrain;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+/// Pack name of the built-in missions, which no folder can have.
+const PACK: &str = "<built-in>";
+/// Number of further units with whether they fight each other.
+pub const CROWDS: [(usize, bool); 3] = [(0, false), (24, false), (72, true)];
+const SPEED: f64 = 210.0;
+
+pub fn id(crowd: usize) -> Id {
+    Id(format!("{PACK}:{crowd}"))
+}
+
+pub fn is_built_in(id: &Id) -> bool {
+    id.0.starts_with(PACK)
+}
+
+/// Adds one mission for every crowd. Map and aircraft are those of an existing mission.
+pub fn add(library: &mut Library, kinds: &Kinds, model: &Id) -> Result<()> {
+    let base = library.missions.get(model).with_context(|| format!("mission \"{model}\" does not exist"))?.value.clone();
+    for (i, (count, hostile)) in CROWDS.into_iter().enumerate() {
+        let mission = build(library, kinds, &base, count, hostile)?;
+        library.missions.insert(id(i), Entry { value: Arc::new(mission), folder: PathBuf::new() });
+    }
+    Ok(())
+}
+
+fn point(p: DVec2) -> Point {
+    Point { east: p.x, north: p.y }
+}
+
+fn build(library: &Library, kinds: &Kinds, base: &Mission, count: usize, hostile: bool) -> Result<Mission> {
+    let map = library.maps.get(&base.map).with_context(|| format!("map \"{}\" does not exist", base.map))?;
+    let terrain = Terrain::new(map)?;
+    // The route leads northward past the first airfield.
+    let home = terrain.strips.first().map_or(DVec2::ZERO, |s| DVec2::new(s.center.x, -s.center.z));
+    let start = home + DVec2::new(-1900.0, -7500.0);
+    let highest = (0..=60).map(|i| start + DVec2::Y * i as f64 * 250.0).map(|p| terrain.surface(p.x, -p.y)).fold(0.0, f64::max);
+    let altitude = highest + 330.0;
+
+    let of_class = |class: Class| -> Vec<&Id> { kinds.iter().filter(|k| k.def.class == class && k.model.is_some()).map(|k| &k.id).collect() };
+    let (aircraft, ships) = (of_class(Class::Aircraft), of_class(Class::Ship));
+    let sea = moorings(&terrain, start);
+    let place = |unit: &Id, side: &str, at: DVec2, altitude: f64, speed: f64, route: Option<String>| Placement {
+        unit: unit.clone(),
+        side: side.into(),
+        name: None,
+        start: Start::At(StartPoint { at: point(at), heading: Angle(0.0), altitude: Length(altitude), speed: Speed(speed) }),
+        orders: Orders { route, hold_fire: !hostile, ..Default::default() },
+        loads: IndexMap::new(),
+        waits: false,
+    };
+
+    let player = base.units.get(&base.player).with_context(|| format!("unit \"{}\" does not exist", base.player))?;
+    let mut units = IndexMap::from([("leader".to_string(), place(&player.unit, "blue", start, altitude, SPEED, None))]);
+    let mut routes = IndexMap::new();
+    for i in 0..count {
+        let side = if i % 2 == 0 { "blue" } else { "red" };
+        // Every sixth unit is a ship, as far as there are ships and open water.
+        let ship = (i % 6 == 5).then(|| Some((*ships.get(i / 6 % ships.len().max(1))?, *sea.get(i / 6)?))).flatten();
+        let (unit, at, height, speed) = match ship {
+            Some((unit, at)) => (unit, at, 0.0, 8.0),
+            None => {
+                let Some(unit) = aircraft.get(i % aircraft.len().max(1)) else { continue };
+                let offset = DVec2::new(((i % 8) as f64 - 3.5) * 24.0, 40.0 + (i / 8) as f64 * 30.0);
+                (*unit, start + offset, altitude + ((i / 8) % 3) as f64 * 9.0 - 6.0, SPEED)
+            }
+        };
+        let name = format!("unit{i}");
+        routes.insert(name.clone(), Route { points: vec![point(at + DVec2::Y * speed * 600.0)], repeat: false, speed: Speed(speed), altitude: Some(Length(height)) });
+        units.insert(name.clone(), place(unit, side, at, height, speed, Some(name)));
+    }
+    if hostile {
+        let ships: Vec<String> = units.iter().filter(|(_, p)| library.units[&p.unit].value.class == Class::Ship).map(|(name, _)| name.clone()).collect();
+        units.values_mut().filter(|p| p.side == "blue").for_each(|p| p.orders.attack = ships.clone());
+    }
+    let side = |name: &str, color: u32, enemy: &str| Side { name: Text::Plain(name.into()), color: Color::hex(color), enemies: if hostile { vec![enemy.into()] } else { vec![] } };
+    Ok(Mission {
+        name: Text::Plain(format!("Flight with {count} others")),
+        briefing: Text::default(),
+        order: 0,
+        map: base.map.clone(),
+        environment: base.environment.clone(),
+        player: "leader".into(),
+        player_must_survive: false,
+        sides: IndexMap::from([("blue".to_string(), side("Blue", 0x4f9dff, "red")), ("red".to_string(), side("Red", 0xff5040, "blue"))]),
+        units,
+        routes,
+        zones: IndexMap::new(),
+        objectives: IndexMap::new(),
+        triggers: IndexMap::new(),
+    })
+}
+
+/// Places on open water ahead of the start, at a distance from each other.
+fn moorings(terrain: &Terrain, start: DVec2) -> Vec<DVec2> {
+    let rows = (0..12).flat_map(|k| (-6..=6).map(move |i| DVec2::new(i as f64 * 900.0, 9000.0 + k as f64 * 1200.0)));
+    let deep = |p: DVec2| [DVec2::ZERO, DVec2::X, DVec2::NEG_X, DVec2::Y, DVec2::NEG_Y].iter().all(|d| terrain.ground(p.x + d.x * 400.0, -p.y - d.y * 400.0) < -10.0);
+    rows.map(|offset| start + offset).filter(|p| deep(*p)).collect()
+}
+
+/// Flies the player's unit of a built-in mission along gentle turns to the north.
+pub fn steer(world: &mut World) {
+    if !is_built_in(&world.resource::<Chosen>().0) {
+        return;
+    }
+    let mut session = world.resource_mut::<Session>();
+    let turn = 0.22 * (session.time() / 4.0).sin();
+    let player = session.world.player();
+    session.order(player, Order::Fly(Controls { lever: 0.8, gear: false, aim: Some(DVec3::new(turn.sin(), 0.01, -turn.cos())), ..Default::default() }));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kazakiri_sim::World;
+
+    #[test]
+    fn built_in_missions_can_be_flown() {
+        let mut library = Library::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")).unwrap();
+        let kinds = Kinds::new(&library).unwrap();
+        add(&mut library, &kinds, &"std:training".into()).unwrap();
+        for (i, (count, _)) in CROWDS.into_iter().enumerate() {
+            let world = World::new(&library, &kinds, &id(i), 1).unwrap();
+            let own = world.units().iter().filter(|u| !u.name.is_empty());
+            assert_eq!(own.clone().count(), count + 1);
+            for unit in own {
+                let ground = world.terrain.ground(unit.position.x, unit.position.z);
+                let clear = if unit.class() == Class::Ship { ground < -10.0 } else { unit.position.y - ground > 200.0 };
+                assert!(clear, "{} at {:?} above {ground:.0}", unit.name, unit.position);
+            }
+        }
+    }
+}

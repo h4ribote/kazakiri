@@ -7,10 +7,10 @@ eye = { at = [0.0, 3.03, 5.25] }
 nose = { at = [0.0, 2.1, 1.2] }
 nozzle_l = { at = [-1.12, 2.2, 18.0] }
 nozzle_r = { at = [1.12, 2.2, 18.0] }
-pylon_inner_l = { at = [-2.5, 1.95, 10.6] }
-pylon_inner_r = { at = [2.5, 1.95, 10.6] }
-pylon_outer_l = { at = [-3.45, 1.95, 11.4] }
-pylon_outer_r = { at = [3.45, 1.95, 11.4] }
+pylon_inner_l = { at = [-2.5, 2.14, 11.1] }
+pylon_inner_r = { at = [2.5, 2.14, 11.1] }
+pylon_outer_l = { at = [-3.45, 2.14, 11.85] }
+pylon_outer_r = { at = [3.45, 2.14, 11.85] }
 dispenser = { at = [0.0, 1.6, 16.6], direction = [0.0, -0.8, 0.6] }
 
 [animations]

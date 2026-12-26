@@ -21,10 +21,30 @@
 
 ## 使い方
 
+操作と設定は `docs/manual.txt` を参照。
+
 ```bash
 cargo run -p kazakiri
 cargo test --workspace
 cargo run -p kazakiri-check
 tools/shot.sh /tmp/shot --mission std:training
 tools/check-models.sh
+tools/package.sh
 ```
+
+`tools/package.sh` は、Windows 用の zip を `dist/` に作る。Rust の `x86_64-pc-windows-gnu` ターゲットと、`gcc-mingw-w64-x86-64-win32` および `zip` のパッケージが要る。
+
+`kazakiri` のオプションは次のとおり。`--shots`、`--film`、`--tour` は窓を開かない。
+
+| オプション | 内容 |
+| --- | --- |
+| `--igpu`, `--fullscreen`, `--no-vsync` | 内蔵 GPU を優先する、全画面で表示する、垂直同期を切る |
+| `--mission <ID>` | 一覧を出さずに、このミッションを始める |
+| `--seed <数>` | 乱数の種。同じ種と同じ操作からは同じ展開になる。省くと、人が遊ぶときは毎回変わり、それ以外では一定になる |
+| `--bench` | 組み込みの飛行を、数を増やしながら測り、`bench.txt` に書き出す |
+| `--shots <出力先>` | 画像を 1 枚作る。`--after <秒>`、`--camera <東>,<北>,<高度>,<方位>,<仰角>`、`--follow <ユニット>`、`--screen mission\|cockpit\|help\|menu\|problems\|pause\|result` で内容を選ぶ |
+| `--film <出力先>` | 連続したコマを調べ、1 コマだけ乱れたものを画像で書き出す。乱れがあれば 0 以外で終了する。`--mission` を省くと組み込みの飛行を使う |
+| `--tour <出力先>` | 自動操縦でミッションを飛び、出来事のたびに画像を作る。経過は `tour.txt` に残る |
+| `--size <幅>x<高さ>[@<倍率>]` | `--shots` と `--tour` の画像の大きさと、画面の拡大率 |
+
+`tools/shot.sh` は、画面のない環境でこれらを実行する。

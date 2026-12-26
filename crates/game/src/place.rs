@@ -15,6 +15,19 @@ pub enum Screen {
     Mission,
 }
 
+/// Parts of a mission. Input and simulation run only in `Running`.
+#[derive(SubStates, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[source(Screen = Screen::Mission)]
+pub enum Phase {
+    /// Models and terrain arrive behind a veil.
+    #[default]
+    Loading,
+    Running,
+    Paused,
+    /// The outcome is shown.
+    Result,
+}
+
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Stage {
     Input,
@@ -59,7 +72,9 @@ impl Plugin for PlacePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Origin>()
             .init_resource::<Viewpoint>()
+            .add_sub_state::<Phase>()
             .configure_sets(Update, (Stage::Input, Stage::Simulate, Stage::View, Stage::Place, Stage::Display).chain().run_if(in_state(Screen::Mission)))
+            .configure_sets(Update, (Stage::Input, Stage::Simulate).run_if(in_state(Phase::Running)))
             .add_systems(Update, place_anchors.in_set(Stage::Place));
     }
 }

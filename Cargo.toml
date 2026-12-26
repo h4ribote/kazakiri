@@ -13,6 +13,7 @@ anyhow = "1"
 # Same version as the engine, so that vectors pass between simulation and display without conversion.
 glam = { version = "0.33", features = ["serde"] }
 indexmap = { version = "2", features = ["serde"] }
+kazakiri-check = { path = "crates/check" }
 kazakiri-data = { path = "crates/data" }
 kazakiri-sim = { path = "crates/sim" }
 kazakiri-terrain = { path = "crates/terrain" }
@@ -34,6 +35,11 @@ type_complexity = "allow"
 # Dependencies are optimized even in development builds, because an unoptimized engine cannot keep up.
 [profile.dev.package."*"]
 opt-level = 3
+
+# With debug assertions it prints a line for every Japanese text that is laid out.
+[profile.dev.package.icu_provider]
+opt-level = 3
+debug-assertions = false
 
 # The simulation runs long scenarios in tests.
 [profile.dev.package.kazakiri-sim]

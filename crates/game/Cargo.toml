@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+kazakiri-check.workspace = true
 kazakiri-data.workspace = true
 kazakiri-sim.workspace = true
 kazakiri-terrain.workspace = true
@@ -21,7 +22,6 @@ features = [
     "std",
     "multi_threaded",
     "default_app",
-    "default_font",
     "bevy_state",
     "bevy_winit",
     "x11",
@@ -29,6 +29,9 @@ features = [
     "ui_bevy_render",
     "scene",
 ]
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

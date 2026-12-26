@@ -3080,11 +3080,13 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "bevy",
+ "kazakiri-check",
  "kazakiri-data",
  "kazakiri-sim",
  "kazakiri-terrain",
  "serde",
  "serde_json",
+ "tempfile",
  "toml",
 ]
 

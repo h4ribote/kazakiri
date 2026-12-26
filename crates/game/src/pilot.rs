@@ -1,12 +1,12 @@
 //! Mouse and keyboard for the unit of the player. The mouse is the stick.
 
-use crate::place::{Screen, Stage};
+use crate::place::{Phase, Screen, Stage};
 use crate::session::{Scripted, Session, begin};
 use crate::settings::Settings;
 use crate::view::View;
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit};
 use bevy::prelude::*;
-use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
+use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow, WindowFocused};
 use kazakiri_sim::{Controls, Order};
 
 /// What the hands of the player hold.
@@ -17,22 +17,26 @@ pub struct Hands {
     pub stick: Vec2,
     /// The mouse belongs to the game.
     pub captured: bool,
+    /// The left button was pressed in this frame while the mouse already belonged to the game.
+    pub fires: bool,
 }
 
 pub struct PilotPlugin;
 
 impl Plugin for PilotPlugin {
     fn build(&self, app: &mut App) {
+        let human = not(resource_exists::<Scripted>);
         app.init_resource::<Hands>()
             .add_systems(OnEnter(Screen::Mission), take_seat.after(begin))
-            .add_systems(OnExit(Screen::Mission), release_mouse)
-            .add_systems(Update, (capture_mouse, keys, mouse, send).chain().in_set(Stage::Input).run_if(not(resource_exists::<Scripted>)));
+            .add_systems(OnEnter(Phase::Running), take_mouse.run_if(human.clone()))
+            .add_systems(OnExit(Phase::Running), release_mouse)
+            .add_systems(Update, (capture_mouse, keys, mouse, send).chain().in_set(Stage::Input).run_if(human));
     }
 }
 
 fn take_seat(mut hands: ResMut<Hands>, session: Option<Res<Session>>) {
     let controls = session.as_ref().and_then(|s| s.player()).map(|u| u.controls.clone()).unwrap_or_default();
-    *hands = Hands { controls, stick: Vec2::ZERO, captured: true };
+    *hands = Hands { controls, ..default() };
 }
 
 fn grab(cursor: &mut CursorOptions, captured: bool) {
@@ -43,27 +47,29 @@ fn grab(cursor: &mut CursorOptions, captured: bool) {
     }
 }
 
-fn release_mouse(cursor: Option<Single<&mut CursorOptions, With<PrimaryWindow>>>) {
+fn take_mouse(mut hands: ResMut<Hands>, window: Option<Single<(&Window, &mut CursorOptions), With<PrimaryWindow>>>) {
+    if let Some(window) = window {
+        let (window, mut cursor) = window.into_inner();
+        hands.captured = window.focused;
+        grab(&mut cursor, hands.captured);
+    }
+}
+
+fn release_mouse(mut hands: ResMut<Hands>, cursor: Option<Single<&mut CursorOptions, With<PrimaryWindow>>>) {
+    hands.captured = false;
     if let Some(mut cursor) = cursor {
         grab(&mut cursor, false);
     }
 }
 
-fn capture_mouse(mut hands: ResMut<Hands>, keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>, mut screen: ResMut<NextState<Screen>>, window: Single<(&Window, &mut CursorOptions), With<PrimaryWindow>>) {
-    let (window, mut cursor) = window.into_inner();
-    if keys.just_pressed(KeyCode::Escape) {
-        if hands.captured {
-            hands.captured = false;
-        } else {
-            screen.set(Screen::Menu);
-        }
+pub fn capture_mouse(mut hands: ResMut<Hands>, keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>, mut focus: MessageReader<WindowFocused>, mut phase: ResMut<NextState<Phase>>, mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>) {
+    let left = focus.read().any(|f| !f.focused);
+    if keys.just_pressed(KeyCode::Escape) || left {
+        phase.set(Phase::Paused);
     }
-    if buttons.just_pressed(MouseButton::Left) {
-        hands.captured = true;
-    }
-    if !window.focused {
-        hands.captured = false;
-    }
+    let pressed = buttons.just_pressed(MouseButton::Left);
+    hands.fires = pressed && hands.captured;
+    hands.captured |= pressed;
     grab(&mut cursor, hands.captured);
 }
 
@@ -138,6 +144,9 @@ fn send(hands: Res<Hands>, mut session: ResMut<Session>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kazakiri_data::Library;
+    use kazakiri_sim::glam::DVec3;
+    use kazakiri_sim::{Kinds, State, trial};
 
     #[test]
     fn lever_stops_at_dry_power() {
@@ -161,5 +170,22 @@ mod tests {
         assert_eq!(push_stick(half, Vec2::ZERO, 330.0), half);
         assert_eq!(push_stick(half, Vec2::new(0.0, 9000.0), 330.0), Vec2::Y);
         assert!(stick_commands(half).0 < 0.4 && stick_commands(Vec2::Y).0 == 1.0);
+    }
+
+    #[test]
+    fn mouse_moves_the_aircraft_like_a_stick() {
+        let library = Library::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")).unwrap();
+        let kinds = Kinds::new(&library).unwrap();
+        let craft = kinds.get(&"std:interceptor".into()).unwrap().aircraft.as_ref().unwrap();
+        let fly = |delta: Vec2| {
+            let mut s = State::airborne(craft, DVec3::new(0.0, 3000.0, 0.0), DVec3::NEG_Z * 200.0);
+            let (pitch, roll) = stick_commands(push_stick(Vec2::ZERO, delta, 330.0));
+            trial::fly(craft, &mut s, &mut Controls { pitch: Some(pitch), roll: Some(roll), lever: 0.8, gear: false, ..default() }, 1.0, |_, _| {});
+            (s.forward().y, (s.attitude * DVec3::X).y)
+        };
+        let (level, _) = fly(Vec2::ZERO);
+        // The screen counts downward, so a mouse pulled toward the pilot moves by a positive amount.
+        assert!(fly(Vec2::new(0.0, 200.0)).0 > level + 0.1 && fly(Vec2::new(0.0, -200.0)).0 < level - 0.1);
+        assert!(fly(Vec2::new(200.0, 0.0)).1 < -0.3 && fly(Vec2::new(-200.0, 0.0)).1 > 0.3);
     }
 }

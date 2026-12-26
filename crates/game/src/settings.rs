@@ -1,14 +1,14 @@
 //! Preferences of the player from `settings.toml` next to the packs. Missing values keep their defaults.
 
-use anyhow::{Context, Result};
+use anyhow::{Result, ensure};
 use bevy::prelude::Resource;
 use serde::Deserialize;
 use std::path::Path;
 
-#[derive(Resource, Clone, Debug, Deserialize)]
+#[derive(Resource, Clone, Debug, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
-    /// Language code of texts from packs.
+    /// Language code of the interface and of texts from packs.
     pub language: String,
     /// Mouse movement from the middle to the end of the stick travel. Larger values make the stick less sensitive.
     pub stick_travel: f32,
@@ -23,11 +23,55 @@ impl Default for Settings {
 }
 
 impl Settings {
-    pub fn load(path: &Path) -> Result<Settings> {
-        match std::fs::read_to_string(path) {
-            Ok(text) => toml::from_str(&text).with_context(|| path.display().to_string()),
+    /// The settings in a file, or the defaults with the reason why the file cannot be used. A missing file is no mistake.
+    pub fn load(path: &Path) -> (Settings, Option<String>) {
+        let read = match std::fs::read_to_string(path) {
+            Ok(text) => Settings::read(&text),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),
-            Err(e) => Err(e).with_context(|| path.display().to_string()),
+            Err(e) => Err(e.into()),
+        };
+        match read {
+            Ok(settings) => (settings, None),
+            Err(e) => (Settings::default(), Some(format!("{}: {:#}", path.display(), e))),
         }
+    }
+
+    fn read(text: &str) -> Result<Settings> {
+        // Editors on Windows may put a byte order mark at the beginning.
+        let settings: Settings = toml::from_str(text.trim_start_matches('\u{feff}'))?;
+        ensure!(settings.stick_travel > 0.0, "stick_travel must be larger than 0");
+        Ok(settings)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn example_file_contains_the_defaults() {
+        let text = include_str!("../../../docs/settings.toml");
+        assert_eq!(Settings::read(text).unwrap(), Settings::default());
+        for name in ["language", "stick_travel", "look_speed"] {
+            assert!(text.lines().any(|l| l.starts_with(name)), "{name}");
+        }
+    }
+
+    #[test]
+    fn mistakes_are_reported() {
+        assert!(Settings::read("stick_travl = 3.0").unwrap_err().to_string().contains("stick_travl"));
+        assert!(Settings::read("stick_travel = 0.0").is_err());
+        assert_eq!(Settings::read("\u{feff}language = 'en'").unwrap().language, "en");
+    }
+
+    #[test]
+    fn a_broken_file_leaves_the_defaults() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("settings.toml");
+        assert_eq!(Settings::load(&path), (Settings::default(), None));
+        std::fs::write(&path, "language = 'en'\nlook_speed = 'fast'").unwrap();
+        let (settings, mistake) = Settings::load(&path);
+        assert_eq!(settings, Settings::default());
+        assert!(mistake.unwrap().contains("settings.toml"));
     }
 }

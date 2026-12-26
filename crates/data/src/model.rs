@@ -11,6 +11,8 @@ pub struct Model {
     /// GLB file next to this definition.
     pub file: String,
     /// Named points for the pilot, equipment, stores and effects.
+    ///
+    /// Some names have a meaning of their own: the camera in the cockpit is at `eye`, the smoke of an engine leaves at `nozzle`, and thin exhaust rises from every mount whose name begins with `funnel`.
     #[serde(default)]
     pub mounts: IndexMap<String, Mount>,
     #[serde(default)]
@@ -28,6 +30,7 @@ pub struct Model {
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Mount {
+    /// Position of the mount. A loaded unit hangs here with the origin of its model.
     #[schemars(with = "[f64; 3]")]
     pub at: Vec3,
     /// Direction in which a launcher releases or a gun fires at rest; forward by default.

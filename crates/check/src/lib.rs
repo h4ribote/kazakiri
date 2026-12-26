@@ -1,4 +1,4 @@
-//! Checks everything about content packs that can be known without playing: files, references, units, maps and the start of every mission.
+//! Checks everything about content packs that can be known without playing: files, references, units, maps and the start of every mission. The game starts with what this leaves over.
 
 use anyhow::{Context, Result};
 use kazakiri_data::mission::{Start, StartPoint};
@@ -17,8 +17,19 @@ pub struct Report {
     pub summary: String,
 }
 
+/// The usable part of the packs in a directory with everything that is wrong in the rest.
+pub struct Content {
+    pub library: Library,
+    pub kinds: Kinds,
+    /// Missions that can be started.
+    pub playable: BTreeSet<Id>,
+    pub problems: Vec<Problem>,
+    /// Number of missions that have not been tried out because of other problems.
+    untried: usize,
+}
+
 /// Loads all packs and tries out all of their definitions.
-pub fn check(packs: &Path) -> Report {
+pub fn load(packs: &Path) -> Content {
     let (library, mut problems) = Library::read(packs);
     problems.extend(library.check());
     let known: BTreeSet<(&str, Id)> = problems.iter().filter_map(|p| p.definition.clone()).collect();
@@ -38,7 +49,7 @@ pub fn check(packs: &Path) -> Report {
             Err(_) => {}
         }
     }
-    let mut untried = 0;
+    let (mut untried, mut playable) = (0, BTreeSet::new());
     for (id, entry) in &library.missions {
         let terrain = maps.get(&entry.value.map);
         let places = terrain.map_or(vec![], |t| check_places(&library, &entry.value, t));
@@ -46,12 +57,20 @@ pub fn check(packs: &Path) -> Report {
         problems.extend(places.into_iter().map(|(item, message)| library.problem("mission", id, item, message)));
         if !sound || terrain.is_none() || !has_units(&library, &kinds, &entry.value) {
             untried += 1;
-        } else if let Err(e) = World::new(&library, &kinds, id, 0) {
-            problems.push(library.problem("mission", id, Item::default(), format!("{e:#}")));
+            continue;
+        }
+        match World::new(&library, &kinds, id, 0) {
+            Ok(_) => _ = playable.insert(id.clone()),
+            Err(e) => problems.push(library.problem("mission", id, Item::default(), format!("{e:#}"))),
         }
     }
-
     Problem::tidy(&mut problems);
+    Content { library, kinds, playable, problems, untried }
+}
+
+/// Describes all packs in a directory with their mistakes.
+pub fn check(packs: &Path) -> Report {
+    let Content { library, problems, untried, .. } = load(packs);
     let counts = [(library.packs.len(), "packs"), (library.units.len(), "units"), (library.models.len(), "models"), (library.maps.len(), "maps"), (library.missions.len(), "missions")];
     let mut summary = format!("{}: ", counts.map(|(n, what)| format!("{n} {}", plural(n, what))).join(", "));
     summary += &if problems.is_empty() { "no problems".into() } else { format!("{} {}", problems.len(), plural(problems.len(), "problems")) };

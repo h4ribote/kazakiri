@@ -168,7 +168,7 @@
           "additionalProperties": {
             "$ref": "#/definitions/Mount"
           },
-          "description": "Named points for the pilot, equipment, stores and effects.",
+          "description": "Named points for the pilot, equipment, stores and effects.\n\nSome names have a meaning of their own: the camera in the cockpit is at `eye`, the smoke of an engine leaves at `nozzle`, and thin exhaust rises from every mount whose name begins with `funnel`.",
           "propertyNames": {
             "description": "lowercase letters, digits, \"_\" and \"-\"",
             "pattern": "^[a-z0-9_-]+$"
@@ -262,6 +262,7 @@
       "additionalProperties": false,
       "properties": {
         "at": {
+          "description": "Position of the mount. A loaded unit hangs here with the origin of its model.",
           "items": {
             "format": "double",
             "type": "number"
@@ -316,7 +317,8 @@
             {
               "$ref": "#/definitions/Remove"
             }
-          ]
+          ],
+          "description": "Position of the mount. A loaded unit hangs here with the origin of its model."
         },
         "direction": {
           "anyOf": [
@@ -522,7 +524,7 @@
           "$ref": "#/definitions/Remove"
         }
       ],
-      "description": "Named points for the pilot, equipment, stores and effects."
+      "description": "Named points for the pilot, equipment, stores and effects.\n\nSome names have a meaning of their own: the camera in the cockpit is at `eye`, the smoke of an engine leaves at `nozzle`, and thin exhaust rises from every mount whose name begins with `funnel`."
     },
     "patch": {
       "description": "The entries of this file change another definition itself, named as `pack:name`.",

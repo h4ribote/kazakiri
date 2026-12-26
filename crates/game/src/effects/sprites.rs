@@ -1,0 +1,338 @@
+//! Soft sprites in world coordinates that move and fade by themselves, and the one mesh that draws all of them.
+
+use crate::place::Origin;
+use bevy::asset::{RenderAssetUsages, uuid_handle};
+use bevy::mesh::{Indices, MeshVertexAttribute, MeshVertexBufferLayoutRef, PrimitiveTopology, VertexFormat};
+use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
+use bevy::prelude::*;
+use bevy::render::render_resource::{AsBindGroup, RenderPipelineDescriptor, SpecializedMeshPipelineError};
+use bevy::shader::ShaderRef;
+use kazakiri_sim::glam::DVec3;
+use std::collections::VecDeque;
+
+pub const SHADER: Handle<Shader> = uuid_handle!("1f7a4b08-7c1e-4a53-8d8e-5b7f0e6a9d42");
+
+/// Coordinates within a sprite, as described in the shader.
+const SHAPE: MeshVertexAttribute = MeshVertexAttribute::new("SpriteShape", 731_604_118, VertexFormat::Float32x4);
+
+/// Color in linear light with its opacity. Glowing colors add light instead of covering what lies behind.
+#[derive(Clone, Copy, Debug)]
+pub struct Tint {
+    pub color: Vec3,
+    pub alpha: f32,
+    pub glow: f32,
+}
+
+impl Tint {
+    pub const fn new(r: f32, g: f32, b: f32, alpha: f32) -> Tint {
+        Tint { color: Vec3::new(r, g, b), alpha, glow: 0.0 }
+    }
+
+    pub const fn glowing(r: f32, g: f32, b: f32, alpha: f32) -> Tint {
+        Tint { color: Vec3::new(r, g, b), alpha, glow: 1.0 }
+    }
+
+    pub fn faded(self, k: f32) -> Tint {
+        Tint { alpha: self.alpha * k, ..self }
+    }
+
+    fn mix(self, other: Tint, k: f32) -> Tint {
+        Tint { color: self.color.lerp(other.color, k), alpha: self.alpha + (other.alpha - self.alpha) * k, glow: self.glow + (other.glow - self.glow) * k }
+    }
+
+    fn premultiplied(self, light: f32) -> [f32; 4] {
+        let c = self.color * self.alpha * light;
+        [c.x, c.y, c.z, self.alpha * (1.0 - self.glow)]
+    }
+}
+
+/// Freely moving sprite.
+#[derive(Clone, Debug)]
+pub struct Puff {
+    pub at: DVec3,
+    pub velocity: DVec3,
+    /// Share of the speed that is lost per second.
+    pub drag: f64,
+    /// Upward acceleration.
+    pub lift: f64,
+    pub age: f32,
+    pub life: f32,
+    /// Radius at the beginning and at the end.
+    pub radius: [f32; 2],
+    pub tint: [Tint; 2],
+    /// Time of movement over which the sprite is drawn out.
+    pub streak: f32,
+    /// Lies on the water instead of facing the viewer.
+    pub flat: bool,
+}
+
+impl Default for Puff {
+    fn default() -> Self {
+        Puff { at: DVec3::ZERO, velocity: DVec3::ZERO, drag: 0.0, lift: 0.0, age: 0.0, life: 1.0, radius: [1.0; 2], tint: [Tint::new(1.0, 1.0, 1.0, 1.0); 2], streak: 0.0, flat: false }
+    }
+}
+
+impl Puff {
+    /// Moves on and tells whether the puff still exists.
+    pub fn step(&mut self, dt: f64) -> bool {
+        self.age += dt as f32;
+        self.velocity.y += self.lift * dt;
+        self.velocity *= (-self.drag * dt).exp();
+        self.at += self.velocity * dt;
+        self.age < self.life
+    }
+}
+
+/// Look of a trail over the age of its points.
+#[derive(Clone, Copy, Debug)]
+pub struct TrailStyle {
+    /// Time between two points.
+    pub interval: f64,
+    pub life: f32,
+    /// Radius of a new point and its growth per second, which slows down with age.
+    pub radius: f32,
+    pub growth: f32,
+    pub tint: [Tint; 2],
+    pub flat: bool,
+}
+
+/// Connected line of points behind something that moves.
+#[derive(Clone, Debug)]
+pub struct Trail {
+    pub style: TrailStyle,
+    /// Points with their time, the oldest first.
+    points: VecDeque<(DVec3, f64)>,
+    /// The source still feeds the trail; its end follows the source between two points.
+    pub fed: bool,
+}
+
+impl Trail {
+    pub fn new(style: TrailStyle) -> Trail {
+        Trail { style, points: VecDeque::new(), fed: true }
+    }
+
+    /// Extends the trail to a place.
+    pub fn feed(&mut self, at: DVec3, now: f64) {
+        self.fed = true;
+        // The newest point travels with the source until its interval is over.
+        let settled = self.points.len() < 2 || self.points[self.points.len() - 1].1 - self.points[self.points.len() - 2].1 >= self.style.interval;
+        if !settled {
+            self.points.pop_back();
+        }
+        self.points.push_back((at, now));
+    }
+
+    /// Forgets old points and tells whether anything is left.
+    pub fn trim(&mut self, now: f64) -> bool {
+        while self.points.front().is_some_and(|p| now - p.1 > self.style.life as f64) {
+            self.points.pop_front();
+        }
+        self.fed || self.points.len() > 1
+    }
+
+    fn radius(&self, age: f32) -> f32 {
+        self.style.radius + self.style.growth * age / (1.0 + age * 0.12)
+    }
+
+    #[cfg(test)]
+    pub fn ends(&self) -> Option<(DVec3, DVec3)> {
+        Some((self.points.front()?.0, self.points.back()?.0))
+    }
+}
+
+struct Quad {
+    depth: f32,
+    corners: [Vec3; 4],
+    colors: [[f32; 4]; 4],
+    shapes: [[f32; 4]; 4],
+}
+
+/// Collects the sprites of a frame, relative to the render origin.
+pub struct Batch<'a> {
+    origin: &'a Origin,
+    eye: DVec3,
+    /// Direction toward the sun, from which sprites are lit.
+    sun: Vec3,
+    quads: Vec<Quad>,
+}
+
+/// Sprites are drawn this much nearer to the eye, so that flat ones stay above the water at any distance.
+const NEARER: f64 = 0.996;
+/// Smallest radius of a sprite relative to its distance.
+const THINNEST: f32 = 0.0008;
+
+impl<'a> Batch<'a> {
+    pub fn new(origin: &'a Origin, eye: DVec3, sun: Vec3) -> Batch<'a> {
+        Batch { origin, eye, sun, quads: vec![] }
+    }
+
+    /// Stretched sprite from `a` to `b` with radii and colors at both ends. Without `joined` the ends are round.
+    fn capsule(&mut self, [a, b]: [DVec3; 2], radius: [f32; 2], tint: [Tint; 2], flat: bool, joined: bool) {
+        let near = |p: DVec3| self.eye + (p - self.eye) * NEARER;
+        let (a, b) = (self.origin.local(near(a)), self.origin.local(near(b)));
+        let eye = self.origin.local(self.eye);
+        let middle = (a + b) / 2.0;
+        let normal = if flat { Vec3::Y } else { (eye - middle).normalize_or(Vec3::Y) };
+        // Direction of the line as the viewer sees it. A line that points at the viewer becomes a disc.
+        let seen = (b - a) - normal * (b - a).dot(normal);
+        let along = seen.try_normalize().unwrap_or_else(|| normal.any_orthonormal_vector());
+        let side = normal.cross(along);
+        let length = a.distance(b);
+        let mut quad = Quad { depth: middle.distance(eye), corners: [Vec3::ZERO; 4], colors: [[0.0; 4]; 4], shapes: [[0.0; 4]; 4] };
+        for (i, (end, across)) in [(0, -1.0), (0, 1.0), (1, 1.0), (1, -1.0)].into_iter().enumerate() {
+            let (sign, place) = [(-1.0, a), (1.0, b)][end];
+            // Sprites thinner than a pixel become fainter instead, so that they do not flicker.
+            let r = radius[end].max(place.distance(eye) * THINNEST).max(0.001);
+            // The quad extends by one radius beyond both ends.
+            let offset = side * across * r + along * sign * r;
+            quad.corners[i] = place + offset;
+            // Smoke is brighter on the side of the sun; glowing parts are not lit.
+            let light = 1.0 + (1.0 - tint[end].glow) * 0.22 * (offset / r).dot(self.sun);
+            quad.colors[i] = tint[end].faded(radius[end] / r).premultiplied(light);
+            let far = length / r + 1.0;
+            quad.shapes[i] = match (joined, end) {
+                (true, 0) => [across, 0.0, -1.0, far],
+                (true, _) => [across, 0.0, far, -1.0],
+                (false, _) => [across, sign, 1.0, 1.0],
+            };
+        }
+        self.quads.push(quad);
+    }
+
+    pub fn puff(&mut self, p: &Puff) {
+        let k = p.age / p.life;
+        // Smoke swells quickly at first.
+        let radius = p.radius[0] + (p.radius[1] - p.radius[0]) * k.sqrt();
+        let tint = p.tint[0].mix(p.tint[1], k);
+        let tail = p.at - p.velocity * p.streak as f64;
+        self.capsule([tail, p.at], [radius; 2], [tint; 2], p.flat, false);
+    }
+
+    pub fn dot(&mut self, at: DVec3, radius: f32, tint: Tint) {
+        self.capsule([at, at], [radius; 2], [tint; 2], false, false);
+    }
+
+    pub fn trail(&mut self, t: &Trail, now: f64) {
+        let look = |time: f64| {
+            let age = (now - time) as f32;
+            let k = (age / t.style.life).clamp(0.0, 1.0);
+            (t.radius(age), t.style.tint[0].mix(t.style.tint[1], k).faded(1.0 - k))
+        };
+        for (a, b) in t.points.iter().zip(t.points.iter().skip(1)) {
+            let ((ra, ta), (rb, tb)) = (look(a.1), look(b.1));
+            self.capsule([a.0, b.0], [ra, rb], [ta, tb], t.style.flat, true);
+        }
+    }
+
+    /// Mesh with the farthest sprites first. It always contains something, which keeps the renderer prepared.
+    pub fn mesh(mut self) -> Mesh {
+        if self.quads.is_empty() {
+            self.dot(self.eye + DVec3::Y, 0.01, Tint::new(0.0, 0.0, 0.0, 0.0));
+        }
+        self.quads.sort_by(|a, b| b.depth.total_cmp(&a.depth));
+        let positions: Vec<Vec3> = self.quads.iter().flat_map(|q| q.corners).collect();
+        let colors: Vec<[f32; 4]> = self.quads.iter().flat_map(|q| q.colors).collect();
+        let shapes: Vec<[f32; 4]> = self.quads.iter().flat_map(|q| q.shapes).collect();
+        let indices = (0..self.quads.len() as u32).flat_map(|i| [0, 1, 2, 0, 2, 3].map(|k| i * 4 + k)).collect();
+        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
+            .with_inserted_attribute(SHAPE, shapes)
+            .with_inserted_indices(Indices::U32(indices))
+    }
+}
+
+#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
+pub struct SpriteMaterial {}
+
+impl Material for SpriteMaterial {
+    fn vertex_shader() -> ShaderRef {
+        ShaderRef::Handle(SHADER)
+    }
+
+    fn fragment_shader() -> ShaderRef {
+        ShaderRef::Handle(SHADER)
+    }
+
+    fn alpha_mode(&self) -> AlphaMode {
+        AlphaMode::Premultiplied
+    }
+
+    /// Smoke is drawn before the glass of cockpits, through which it is seen.
+    fn depth_bias(&self) -> f32 {
+        -1e6
+    }
+
+    fn enable_prepass() -> bool {
+        false
+    }
+
+    fn enable_shadows() -> bool {
+        false
+    }
+
+    fn specialize(_: &MaterialPipeline, descriptor: &mut RenderPipelineDescriptor, layout: &MeshVertexBufferLayoutRef, _: MaterialPipelineKey<Self>) -> Result<(), SpecializedMeshPipelineError> {
+        descriptor.vertex.buffers = vec![layout.0.get_layout(&[Mesh::ATTRIBUTE_POSITION.at_shader_location(0), Mesh::ATTRIBUTE_COLOR.at_shader_location(1), SHAPE.at_shader_location(2)])?];
+        descriptor.primitive.cull_mode = None;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const STYLE: TrailStyle = TrailStyle { interval: 0.1, life: 2.0, radius: 1.0, growth: 1.0, tint: [Tint::new(1.0, 1.0, 1.0, 1.0); 2], flat: false };
+
+    fn flown(dt: f64) -> Trail {
+        let mut trail = Trail::new(STYLE);
+        for i in 0..=(1.5 / dt).round() as usize {
+            trail.feed(DVec3::X * 300.0 * i as f64 * dt, i as f64 * dt);
+        }
+        trail
+    }
+
+    #[test]
+    fn trails_reach_from_the_start_to_the_source() {
+        for dt in [1.0 / 120.0, 1.0 / 60.0, 1.0 / 20.0] {
+            let trail = flown(dt);
+            let (first, last) = trail.ends().unwrap();
+            assert!(first.x == 0.0 && (last.x - 450.0).abs() < 1e-6);
+            assert!((10..=17).contains(&trail.points.len()), "{} points at {dt}", trail.points.len());
+        }
+    }
+
+    #[test]
+    fn trails_disappear_with_age() {
+        let mut trail = flown(0.05);
+        assert!(trail.trim(3.0) && trail.ends().unwrap().0.x > 250.0);
+        trail.fed = false;
+        assert!(!trail.trim(4.0));
+    }
+
+    #[test]
+    fn sprites_hold_still_when_the_origin_moves() {
+        let eye = DVec3::new(5000.0, 300.0, -9000.0);
+        let trail = flown(0.05);
+        let seen = |origin: DVec3| {
+            let origin = Origin(origin);
+            let mut batch = Batch::new(&origin, eye, Vec3::Y);
+            batch.trail(&trail, 1.5);
+            batch.quads.iter().flat_map(|q| q.corners).map(|c| c.as_dvec3() + origin.0).collect::<Vec<_>>()
+        };
+        let (a, b) = (seen(DVec3::ZERO), seen(DVec3::new(5120.0, 0.0, -9216.0)));
+        assert!(!a.is_empty() && a.iter().zip(&b).all(|(a, b)| a.distance(*b) < 0.02));
+    }
+
+    #[test]
+    fn far_sprites_are_drawn_first() {
+        let origin = Origin::default();
+        let mut batch = Batch::new(&origin, DVec3::ZERO, Vec3::Y);
+        for distance in [30.0, 500.0, 90.0] {
+            batch.dot(DVec3::NEG_Z * distance, 1.0, STYLE.tint[0]);
+        }
+        let mesh = batch.mesh();
+        let depths: Vec<f32> = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap().iter().step_by(4).map(|p| -p[2]).collect();
+        assert!(depths.windows(2).all(|w| w[0] > w[1]), "{depths:?}");
+    }
+}

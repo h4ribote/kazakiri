@@ -1,42 +1,119 @@
-//! Models of units. Which parts move, and by what, comes from the model definitions.
+//! Models of units with their moving parts, flames and visible stores. Which parts move, and by what, comes from the model definitions.
 
-use crate::place::{Origin, Screen, Stage};
-use crate::session::{Content, Session};
+use crate::place::{Origin, Phase, Screen, Stage, Viewpoint};
+use crate::session::{Content, Session, begin};
 use crate::view::View;
+use bevy::asset::LoadState;
+use bevy::camera::visibility::VisibilitySystems;
 use bevy::gltf::GltfExtras;
+use bevy::light::NotShadowCaster;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
-use bevy::world_serialization::WorldInstanceReady;
+use bevy::world_serialization::{WorldAsset, WorldInstanceReady};
+use kazakiri_data::unit::Component as Spec;
 use kazakiri_data::{Id, Model};
-use kazakiri_sim::UnitId;
+use kazakiri_sim::glam::DVec3;
+use kazakiri_sim::world::TICK;
+use kazakiri_sim::{Kind, UnitId, World as Sim};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// Root entity of a shown unit; its transform is the position and attitude of the center.
 #[derive(Component)]
-pub struct Shown {
-    pub unit: UnitId,
-    model: Arc<Model>,
-    parts: HashMap<String, Part>,
+struct Shown {
+    unit: UnitId,
+    kind: Arc<Kind>,
+    joints: Vec<Joint>,
+    /// Values of the animations in the order of the model.
+    values: Vec<Smooth>,
+    hidden_inside: Vec<Entity>,
+    flames: Vec<Flame>,
+    stores: Vec<Store>,
 }
 
-struct Part {
+/// Part that turns about a hinge.
+struct Joint {
     entity: Entity,
     rest: Quat,
     axis: Vec3,
+    /// Animations that add up, as indices into those of the model.
+    animations: Vec<usize>,
 }
+
+struct Flame {
+    entity: Entity,
+    mount: Transform,
+    input: String,
+    /// Length and width relative to the cone of unit size.
+    size: Vec2,
+}
+
+/// Loaded unit on a mount of a launcher.
+struct Store {
+    entity: Entity,
+    component: usize,
+    mount: usize,
+}
+
+/// Bridges the time between two ticks for values that change only then.
+#[derive(Clone, Copy, Default)]
+struct Smooth {
+    from: f64,
+    to: f64,
+    since: f64,
+}
+
+impl Smooth {
+    fn follow(&mut self, value: f64, now: f64) -> f64 {
+        let at = |s: &Smooth| s.from + (s.to - s.from) * ((now - s.since) / TICK).clamp(0.0, 1.0);
+        if value != self.to {
+            *self = Smooth { from: at(self), to: value, since: now };
+        }
+        at(self)
+    }
+}
+
+/// Scene of the model that carries the parts of a unit.
+#[derive(Component)]
+struct Body;
+
+/// Scene whose definition only hides parts.
+#[derive(Component)]
+struct Plain(Arc<Model>);
 
 /// Entities of the shown units.
 #[derive(Resource, Default)]
-pub struct Cast(pub HashMap<UnitId, Entity>);
+struct Cast(HashMap<UnitId, Entity>);
+
+/// Scenes of every model that can appear in the mission, loaded before it starts.
+#[derive(Resource, Default)]
+pub struct Wardrobe {
+    scenes: HashMap<Id, Handle<WorldAsset>>,
+    cone: Handle<Mesh>,
+    fire: Handle<StandardMaterial>,
+    core: Handle<StandardMaterial>,
+}
+
+impl Wardrobe {
+    /// Whether every model has arrived. A file that cannot be read counts as arrived, and its units stay invisible.
+    pub fn complete(&self, assets: &AssetServer) -> bool {
+        self.scenes.values().all(|s| assets.is_loaded_with_dependencies(s) || matches!(assets.load_state(s), LoadState::Failed(_)))
+    }
+}
 
 pub struct ModelPlugin;
 
 impl Plugin for ModelPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Cast>()
+            .init_resource::<Wardrobe>()
             .add_observer(find_parts)
+            .add_systems(OnEnter(Screen::Mission), fill_wardrobe.after(begin).run_if(resource_exists::<Session>))
             .add_systems(OnExit(Screen::Mission), |mut cast: ResMut<Cast>| cast.0.clear())
-            .add_systems(Update, (match_units, place_units, move_parts).chain().in_set(Stage::Place));
+            .add_systems(Update, (match_units, place_units).chain().in_set(Stage::Place))
+            .add_systems(Update, rehearse.in_set(Stage::Place).run_if(in_state(Phase::Loading)))
+            // After new scenes have been spawned, so that their first frame already shows the right pose.
+            .add_systems(PostUpdate, (move_parts, show_flames, show_stores).before(TransformSystems::Propagate).before(VisibilitySystems::VisibilityPropagate).run_if(in_state(Screen::Mission).and_then(resource_exists::<Session>)));
     }
 }
 
@@ -48,8 +125,47 @@ fn asset_path(content: &Content, id: &Id) -> Option<String> {
     Some(format!("{}/{}", folder.join("/"), entry.value.file))
 }
 
+/// Ids of all units that a mission can show, including those that launchers release.
+fn everyone(session: &Session, content: &Content) -> BTreeSet<Id> {
+    let placed = session.world.mission().mission.units.values().map(|p| p.unit.clone());
+    let mut open: Vec<Id> = session.world.units().iter().map(|u| u.kind.id.clone()).chain(placed).collect();
+    let mut all = BTreeSet::new();
+    while let Some(id) = open.pop() {
+        if let Some(unit) = content.library.units.get(&id).filter(|_| !all.contains(&id)) {
+            open.extend(unit.value.components.values().filter_map(|c| if let Spec::Launcher(l) = c { Some(l.unit.clone()) } else { None }));
+            all.insert(id);
+        }
+    }
+    all
+}
+
+fn fill_wardrobe(mut wardrobe: ResMut<Wardrobe>, content: Res<Content>, session: Res<Session>, assets: Res<AssetServer>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
+    let models = everyone(&session, &content).iter().filter_map(|id| content.library.units[id].value.model.clone()).collect::<BTreeSet<_>>();
+    let scenes = models.into_iter().filter_map(|id| Some((id.clone(), assets.load(GltfAssetLabel::Scene(0).from_asset(asset_path(&content, &id)?))))).collect();
+    let mut glow = |color| materials.add(StandardMaterial { base_color: color, unlit: true, alpha_mode: AlphaMode::Add, fog_enabled: false, ..default() });
+    let (fire, core) = (glow(Color::srgba(1.0, 0.42, 0.14, 0.42)), glow(Color::srgba(0.75, 0.70, 1.0, 0.75)));
+    *wardrobe = Wardrobe { scenes, cone: meshes.add(Cone { radius: 1.0, height: 1.0 }.mesh().resolution(10)), fire, core };
+}
+
+/// Shows every model once behind the veil, so that the renderer has prepared all of them before the first one appears.
+fn rehearse(mut commands: Commands, wardrobe: Res<Wardrobe>, view: Res<Viewpoint>, origin: Res<Origin>, camera: Single<&Transform, With<Camera3d>>, actors: Query<(), With<Rehearsal>>) {
+    if !actors.is_empty() || view.0 == DVec3::ZERO {
+        return;
+    }
+    let place = origin.local(view.0) + camera.forward() * 150.0;
+    for scene in wardrobe.scenes.values() {
+        commands.spawn((Rehearsal, WorldAssetRoot(scene.clone()), Transform::from_translation(place), DespawnOnExit(Phase::Loading), DespawnOnExit(Screen::Mission)));
+    }
+    for material in [&wardrobe.fire, &wardrobe.core] {
+        commands.spawn((Rehearsal, Mesh3d(wardrobe.cone.clone()), MeshMaterial3d(material.clone()), NotShadowCaster, Transform::from_translation(place), DespawnOnExit(Phase::Loading), DespawnOnExit(Screen::Mission)));
+    }
+}
+
+#[derive(Component)]
+struct Rehearsal;
+
 /// Adds models of units that have appeared and removes those of units that are gone.
-fn match_units(mut commands: Commands, assets: Res<AssetServer>, content: Res<Content>, session: Res<Session>, mut cast: ResMut<Cast>) {
+fn match_units(mut commands: Commands, wardrobe: Res<Wardrobe>, content: Res<Content>, session: Res<Session>, mut cast: ResMut<Cast>) {
     cast.0.retain(|unit, entity| {
         let exists = session.world.get(*unit).is_some();
         if !exists {
@@ -61,12 +177,45 @@ fn match_units(mut commands: Commands, assets: Res<AssetServer>, content: Res<Co
         if cast.0.contains_key(&unit.id) {
             continue;
         }
-        let (Some(id), Some(model)) = (&unit.kind.def.model, &unit.kind.model) else { continue };
-        let Some(path) = asset_path(&content, id) else { continue };
-        let root = commands.spawn((Shown { unit: unit.id, model: model.clone(), parts: HashMap::default() }, Transform::default(), Visibility::default(), DespawnOnExit(Screen::Mission))).id();
-        commands.entity(root).with_child((WorldAssetRoot(assets.load(GltfAssetLabel::Scene(0).from_asset(path))), Transform::from_translation(-unit.kind.center.as_vec3())));
+        let kind = &unit.kind;
+        let (Some(id), Some(model)) = (&kind.def.model, &kind.model) else { continue };
+        let Some(scene) = wardrobe.scenes.get(id) else { continue };
+        let root = commands.spawn((Transform::default(), Visibility::default(), DespawnOnExit(Screen::Mission))).id();
+        commands.entity(root).with_child((Body, WorldAssetRoot(scene.clone()), Transform::from_translation(-kind.center.as_vec3())));
+
+        let mut flames = vec![];
+        for f in model.flames.values() {
+            let Some(mount) = model.mounts.get(&f.mount) else { continue };
+            let mount = Transform::from_translation((mount.at - kind.center).as_vec3());
+            // A long outer flame and a short bright core.
+            for (width, length, material) in [(1.0, 1.0, &wardrobe.fire), (0.62, 0.5, &wardrobe.core)] {
+                let entity = commands.spawn((Mesh3d(wardrobe.cone.clone()), MeshMaterial3d(material.clone()), NotShadowCaster, Visibility::Hidden, Transform::default(), ChildOf(root))).id();
+                flames.push(Flame { entity, mount, input: f.input.clone(), size: Vec2::new((f.radius * width) as f32, (f.length * length) as f32) });
+            }
+        }
+
+        let mut stores = vec![];
+        for (component, e) in kind.equipment.iter().enumerate() {
+            let Spec::Launcher(launcher) = &e.spec else { continue };
+            let Some(loaded) = content.kinds.get(&launcher.unit).ok().filter(|_| launcher.shown) else { continue };
+            let (Some(scene), Some(model)) = (loaded.def.model.as_ref().and_then(|id| wardrobe.scenes.get(id)), &loaded.model) else { continue };
+            for (mount, place) in e.mounts.iter().enumerate().take(launcher.mounts.len()) {
+                // The model hangs with its origin on the mount.
+                let transform = Transform::from_translation(place.at.as_vec3()).with_rotation(Sim::facing(place.direction).as_quat());
+                let entity = commands.spawn((Plain(model.clone()), WorldAssetRoot(scene.clone()), transform, ChildOf(root))).id();
+                stores.push(Store { entity, component, mount });
+            }
+        }
+        commands.entity(root).insert(Shown { unit: unit.id, kind: kind.clone(), joints: vec![], values: vec![], hidden_inside: vec![], flames, stores });
         cast.0.insert(unit.id, root);
     }
+}
+
+/// Names of parts that a definition mentions but its file does not contain.
+fn missing(model: &Model, exists: impl Fn(&str) -> bool) -> BTreeSet<&str> {
+    let moved = model.animations.values().flat_map(|a| &a.parts);
+    let carriers = model.mounts.values().filter_map(|m| m.part.as_ref());
+    moved.chain(carriers).chain(&model.hidden).chain(&model.hidden_from_cockpit).map(|p| p.as_str()).filter(|p| !exists(p)).collect()
 }
 
 fn hinge_axis(extras: &str) -> Option<Vec3> {
@@ -75,16 +224,68 @@ fn hinge_axis(extras: &str) -> Option<Vec3> {
     <[f32; 3]>::try_from(list).ok().map(|a| Vec3::from(a).normalize())
 }
 
-fn find_parts(ready: On<WorldInstanceReady>, mut commands: Commands, parents: Query<&ChildOf>, children: Query<&Children>, mut shown: Query<&mut Shown>, nodes: Query<(&Name, &Transform, Option<&GltfExtras>)>) {
-    let Ok(owner) = parents.get(ready.entity) else { return };
-    let Ok(mut shown) = shown.get_mut(owner.parent()) else { return };
+fn find_parts(
+    ready: On<WorldInstanceReady>, mut commands: Commands, bodies: Query<&ChildOf, With<Body>>, plain: Query<&Plain>, parents: Query<&ChildOf>, children: Query<&Children>, mut shown: Query<&mut Shown>,
+    nodes: Query<(&Name, &Transform, Option<&GltfExtras>)>, transforms: Query<&Transform>, mut checked: Local<BTreeSet<Id>>,
+) {
+    let mut hide = |model: &Model| {
+        for entity in children.iter_descendants(ready.entity) {
+            if nodes.get(entity).is_ok_and(|(name, ..)| model.hidden.iter().any(|h| h == name.as_str())) {
+                commands.entity(entity).insert(Visibility::Hidden);
+            }
+        }
+    };
+    if let Ok(Plain(model)) = plain.get(ready.entity) {
+        return hide(model);
+    }
+    let Ok(root) = bodies.get(ready.entity).map(|b| b.parent()) else { return };
+    let Ok(mut shown) = shown.get_mut(root) else { return };
+    let kind = shown.kind.clone();
+    let Some(model) = &kind.model else { return };
+    hide(model);
+    shown.values = vec![Smooth::default(); model.animations.len()];
+    let mut parts: HashMap<&str, Entity> = HashMap::default();
     for entity in children.iter_descendants(ready.entity) {
         let Ok((name, transform, extras)) = nodes.get(entity) else { continue };
-        if shown.model.hidden.iter().any(|h| h == name.as_str()) {
-            commands.entity(entity).insert(Visibility::Hidden);
+        parts.insert(name.as_str(), entity);
+        let animations: Vec<usize> = model.animations.values().enumerate().filter(|(_, a)| a.parts.iter().any(|p| p == name.as_str())).map(|(i, _)| i).collect();
+        if !animations.is_empty() {
+            let axis = extras.and_then(|e| hinge_axis(&e.value)).unwrap_or(Vec3::X);
+            shown.joints.push(Joint { entity, rest: transform.rotation, axis, animations });
         }
-        let axis = extras.and_then(|e| hinge_axis(&e.value)).unwrap_or(Vec3::X);
-        shown.parts.insert(name.to_string(), Part { entity, rest: transform.rotation, axis });
+        if model.hidden_from_cockpit.iter().any(|h| h == name.as_str()) {
+            shown.hidden_inside.push(entity);
+        }
+    }
+
+    if let Some(id) = kind.def.model.as_ref().filter(|id| checked.insert((*id).clone())) {
+        missing(model, |p| parts.contains_key(p)).iter().for_each(|p| warn!("model \"{id}\" has no part \"{p}\""));
+    }
+
+    // Stores and flames on moving parts become children of these parts. Definitions give their places at rest and relative to the model.
+    let resting = |part: Entity| {
+        let mut chain = transforms.get(part).copied().unwrap_or_default();
+        for above in parents.iter_ancestors(part).take_while(|e| *e != root) {
+            chain = transforms.get(above).copied().unwrap_or_default() * chain;
+        }
+        chain
+    };
+    let carrier = |mount: &str| model.mounts.get(mount).and_then(|m| m.part.as_deref()).and_then(|p| parts.get(p)).copied();
+    let on_part = |part: Entity, pose: Transform| Transform::from_matrix(resting(part).to_matrix().inverse() * pose.to_matrix());
+    let shown = &mut *shown;
+    for s in &shown.stores {
+        let Spec::Launcher(launcher) = &kind.equipment[s.component].spec else { continue };
+        if let Some(part) = carrier(&launcher.mounts[s.mount]) {
+            let pose = transforms.get(s.entity).copied().unwrap_or_default();
+            commands.entity(s.entity).insert((on_part(part, pose), ChildOf(part)));
+        }
+    }
+    let mounts = model.flames.values().filter(|f| model.mounts.contains_key(&f.mount)).flat_map(|f| [&f.mount; 2]);
+    for (f, mount) in shown.flames.iter_mut().zip(mounts) {
+        if let Some(part) = carrier(mount) {
+            f.mount = on_part(part, f.mount);
+            commands.entity(f.entity).insert(ChildOf(part));
+        }
     }
 }
 
@@ -98,26 +299,101 @@ fn place_units(session: Res<Session>, origin: Res<Origin>, mut shown: Query<(&Sh
     }
 }
 
-fn move_parts(session: Res<Session>, view: Res<View>, shown: Query<&Shown>, mut parts: Query<(&mut Transform, &mut Visibility), Without<Shown>>) {
+fn move_parts(session: Res<Session>, view: Res<View>, mut shown: Query<&mut Shown>, mut parts: Query<&mut Transform, Without<Shown>>, mut visible: Query<&mut Visibility>) {
+    let inside = view.seat(&session).is_some();
+    let now = session.time();
+    for mut s in &mut shown {
+        let Shown { unit, kind, joints, values, hidden_inside, .. } = &mut *s;
+        let (Some(unit), Some(model)) = (session.world.get(*unit), &kind.model) else { continue };
+        let mut angles = vec![0.0; values.len()];
+        for ((a, smooth), angle) in model.animations.values().zip(values.iter_mut()).zip(&mut angles) {
+            let Some(mut value) = unit.input(&a.input) else { continue };
+            // Components move once per tick, everything else in every step.
+            if a.input.contains('.') {
+                value = smooth.follow(value, now);
+            }
+            *angle = a.to[0] + (a.to[1] - *a.to[0]) * (value - a.from[0]) / (a.from[1] - a.from[0]);
+        }
+        for joint in joints {
+            if let Ok(mut t) = parts.get_mut(joint.entity) {
+                let angle: f64 = joint.animations.iter().map(|i| angles[*i]).sum();
+                t.rotation = joint.rest * Quat::from_axis_angle(joint.axis, (angle % std::f64::consts::TAU) as f32);
+            }
+        }
+        for part in hidden_inside {
+            if let Ok(mut v) = visible.get_mut(*part) {
+                v.set_if_neq(if inside && unit.id == session.world.player() { Visibility::Hidden } else { Visibility::Inherited });
+            }
+        }
+    }
+}
+
+fn show_flames(session: Res<Session>, shown: Query<&Shown>, mut flames: Query<(&mut Transform, &mut Visibility)>) {
     for s in &shown {
         let Some(unit) = session.world.get(s.unit) else { continue };
-        let mut angles: HashMap<&str, f64> = HashMap::default();
-        for a in s.model.animations.values() {
-            let Some(value) = unit.input(&a.input) else { continue };
-            let k = (value - a.from[0]) / (a.from[1] - a.from[0]);
-            let angle = a.to[0] + (a.to[1] - *a.to[0]) * k;
-            a.parts.iter().for_each(|p| *angles.entry(p).or_default() += angle);
+        for (i, f) in s.flames.iter().enumerate() {
+            let Ok((mut t, mut v)) = flames.get_mut(f.entity) else { continue };
+            let strength = if unit.alive() { unit.input(&f.input).unwrap_or(0.0) as f32 } else { 0.0 };
+            if strength < 0.02 {
+                v.set_if_neq(Visibility::Hidden);
+                continue;
+            }
+            v.set_if_neq(Visibility::Inherited);
+            let wave = 1.0 + 0.07 * (session.time() * 61.0 + i as f64 * 2.0).sin() as f32;
+            let length = f.size.y * strength * wave;
+            // The cone points along +Y in its own space and stands with its base in the nozzle.
+            *t = f.mount * Transform { translation: Vec3::Z * length / 2.0, rotation: Quat::from_rotation_x(std::f32::consts::FRAC_PI_2), scale: Vec3::new(f.size.x, length, f.size.x) };
         }
-        for (name, angle) in angles {
-            if let Some((part, Ok((mut t, _)))) = s.parts.get(name).map(|p| (p, parts.get_mut(p.entity))) {
-                t.rotation = part.rest * Quat::from_axis_angle(part.axis, angle as f32);
+    }
+}
+
+/// Whether a mount still carries something. Mounts are emptied in turn, beginning with the first.
+fn is_loaded(mount: usize, mounts: usize, full: u32, left: u32) -> bool {
+    let used = full.saturating_sub(left) as usize;
+    (used..full.max(left) as usize).take(mounts).any(|n| n % mounts == mount)
+}
+
+fn show_stores(session: Res<Session>, shown: Query<&Shown>, mut visible: Query<&mut Visibility>) {
+    for s in &shown {
+        let Some(unit) = session.world.get(s.unit) else { continue };
+        for store in &s.stores {
+            let Spec::Launcher(launcher) = &s.kind.equipment[store.component].spec else { continue };
+            let loaded = is_loaded(store.mount, launcher.mounts.len(), launcher.count, unit.equipment[store.component].count);
+            if let Ok(mut v) = visible.get_mut(store.entity) {
+                v.set_if_neq(if loaded { Visibility::Inherited } else { Visibility::Hidden });
             }
         }
-        let inside = view.cockpit && s.unit == session.world.player();
-        for name in &s.model.hidden_from_cockpit {
-            if let Some(Ok((_, mut v))) = s.parts.get(name).map(|p| parts.get_mut(p.entity)) {
-                v.set_if_neq(if inside { Visibility::Hidden } else { Visibility::Inherited });
-            }
-        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn loaded(mounts: usize, full: u32, left: u32) -> Vec<usize> {
+        (0..mounts).filter(|m| is_loaded(*m, mounts, full, left)).collect()
+    }
+
+    #[test]
+    fn mounts_empty_in_turn() {
+        assert_eq!([4, 3, 1, 0].map(|left| loaded(4, 4, left)), [vec![0, 1, 2, 3], vec![1, 2, 3], vec![3], vec![]]);
+        assert_eq!([6, 4, 3, 1].map(|left| loaded(2, 6, left)), [vec![0, 1], vec![0, 1], vec![0, 1], vec![1]], "a magazine refills its mounts");
+        assert_eq!(loaded(4, 2, 2), [0, 1]);
+        assert_eq!(loaded(4, 4, 8), [0, 1, 2, 3], "a mission may load more than the definition");
+    }
+
+    #[test]
+    fn unknown_parts_are_found() {
+        let text = "file = 'a.glb'\nhidden = ['tank', 'cover']\n[mounts]\ngun = { at = [0, 0, 0], part = 'turret' }\n[animations]\nturn = { parts = ['turret', 'drum'], input = 'gun.azimuth', to = ['0rad', '1rad'] }";
+        let model: Model = toml::from_str(text).unwrap();
+        assert_eq!(missing(&model, |p| p == "turret" || p == "tank"), BTreeSet::from(["cover", "drum"]));
+        assert!(missing(&model, |_| true).is_empty());
+    }
+
+    #[test]
+    fn values_of_components_move_evenly_between_ticks() {
+        let mut s = Smooth::default();
+        let shown: Vec<f64> = (0..60).map(|i| s.follow((i / 6) as f64, i as f64 * TICK / 6.0)).collect();
+        assert!(shown[12..].windows(2).all(|w| (w[1] - w[0] - 1.0 / 6.0).abs() < 1e-9), "{shown:?}");
     }
 }
