@@ -62,7 +62,7 @@ playable = true
 unit = "std:destroyer"
 side = "blue"
 name = { ja = "ウォーデン", en = "Warden" }
-start = { at = [23000, -16500], heading = "320deg", speed = "18kt" }
+start = { at = [25500, -33000], heading = "340deg", speed = "24kt" }
 orders = { route = "approach", attack = ["frigate", "boat_1", "boat_2"] }
 playable = true
 
@@ -70,7 +70,7 @@ playable = true
 unit = "std:missile_boat"
 side = "blue"
 name = { ja = "ケストレル", en = "Kestrel" }
-start = { at = [21500, -18000], heading = "320deg", speed = "18kt" }
+start = { at = [24000, -34500], heading = "340deg", speed = "24kt" }
 orders = { route = "approach", attack = ["boat_1", "boat_2", "frigate"] }
 playable = true
 
@@ -144,8 +144,8 @@ points = [[6300, 1140], [7700, 380], [8500, -300], [9330, -330]]
 speed = "30km/h"
 
 [routes.approach]
-points = [[18500, -3500], [14000, -2000]]
-speed = "22kt"
+points = [[20000, -14000], [15000, -3000]]
+speed = "28kt"
 
 [routes.guard_sea]
 points = [[12500, -2500], [12500, 2500]]

@@ -2,6 +2,7 @@
 
 use crate::air::{self, GRAVITY};
 use crate::aircraft::Aircraft;
+use crate::evasion::Alarm;
 use crate::flight::{Controls, State};
 use crate::picture::{Contact, ContactId, Threat};
 use crate::ship::{heading, wrap};
@@ -75,6 +76,8 @@ pub struct Orders {
     chaff: f64,
     /// The unit that a ship hunts, with the place where it was last seen.
     sought: Option<(UnitId, DVec3)>,
+    /// Attack on a ship by missiles.
+    alarm: Alarm,
     /// Progress of the driver of a vehicle.
     pub(crate) driver: Driver,
 }
@@ -430,13 +433,20 @@ impl World {
         let ready = pairs.iter().copied().find(|(launcher, target)| self.can_release(unit, *launcher, Some(*target)).is_ok() && open(*launcher, *target));
         // Launchers that have to turn follow the first target that one of them can hit.
         let target = pairs.first().map(|p| p.1).or_else(|| self.attackable(unit).find(|c| self.weapon_against(unit, Some(c)).is_some()).map(|c| c.id));
+        let on_route = course.is_some();
         let course = course.or_else(|| self.hunt(unit, &mut orders, spec).map(|(course, speed)| (Some(course), speed)));
+        let MotionState::Ship(state) = &unit.motion else { return };
+        let ordered = course.map_or((state.course, state.order), |(course, speed)| (course.unwrap_or(state.heading), speed));
+        let answer = self.answer_attack(unit, spec, ordered, on_route, &mut orders.alarm);
 
         let unit = self.get_mut(id).unwrap();
         (unit.orders, unit.target) = (orders, target);
-        if let (MotionState::Ship(state), Some((course, speed))) = (&mut unit.motion, course) {
-            state.course = course.unwrap_or(state.heading);
-            state.order = speed;
+        if let MotionState::Ship(state) = &mut unit.motion {
+            (state.course, state.order) = ordered;
+            state.defensive = answer.course;
+        }
+        if let Some(launcher) = answer.decoy {
+            self.release_from(id, launcher, None).expect("the release was found possible");
         }
         if let Some((launcher, target)) = ready {
             self.release_from(id, launcher, Some(target)).expect("the launch was found possible");

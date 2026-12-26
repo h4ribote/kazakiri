@@ -257,8 +257,8 @@ impl World {
             let mut served = vec![];
             for (i, e) in kind.equipment.iter().enumerate() {
                 if let Component::FireControl(control) = &e.spec {
-                    let candidates = self.candidates(id, control);
-                    let candidates = if self.get(id).unwrap().equipment[i].active() { candidates } else { vec![] };
+                    let works = self.get(id).unwrap().equipment[i].active() && !(manned && control.rests_when_manned);
+                    let candidates = if works { self.candidates(id, control) } else { vec![] };
                     self.assign(id, i, control, &candidates);
                     self.shoot(id, i, control, &candidates);
                     self.fire_barrels(id, control, &candidates, &mut served);

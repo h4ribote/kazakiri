@@ -6,11 +6,11 @@ player = "kestrel"
 [briefing]
 ja = """
 ミサイル艇で北の港を出て、浮標の海域まで走り、2 隻の標的船を沈める。1 隻目は砲で、2 隻目は遠くから対艦ミサイルで狙うとよい。
-W と S で速力、A と D で舵。マウスで見回し、T で目標を選ぶと砲が自動で向く。時間がかかるときは . で時間を加速できる。
+W と S で速力、A と D で舵。マウスで見回し、T で目標を選ぶと砲が自動で向く。兵装は 1 が砲、2 が対艦ミサイル。時間がかかるときは . で時間を加速できる。
 """
 en = """
 Leave the northern harbor in a missile boat, run to the buoys and sink two target hulks. Use the gun on the first one, and anti-ship missiles from far away on the second one.
-W and S order the speed, A and D move the rudder. The mouse looks around, and with a target chosen by T the gun aims by itself. The key . speeds up time on long ways.
+W and S order the speed, A and D move the rudder. The mouse looks around, and with a target chosen by T the gun aims by itself. 1 takes the gun and 2 the anti-ship missiles. The key . speeds up time on long ways.
 """
 
 [sides.blue]
@@ -68,14 +68,14 @@ do = [{ message = { from = { ja = "港湾管制", en = "Harbor control" }, text 
 when = { inside = { unit = "kestrel", zone = "buoys" } }
 do = [
     { complete = "buoys" },
-    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "よし。北西に標的船がいる。T で選び、1 か 2 で砲に切り替えて撃て。", en = "Good. There is a hulk in the northwest. Choose it with T, switch to the gun with 1 or 2, and fire." } } },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "よし。北西に標的船がいる。T で選び、1 の砲で撃て。", en = "Good. There is a hulk in the northwest. Choose it with T, take the gun with 1, and fire." } } },
 ]
 
 [triggers.near_sunk]
 when = { destroyed = ["near_hulk"] }
 do = [
     { complete = "near" },
-    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "命中確認。次は北の標的だ。対艦ミサイルなら、ここからでも届く。", en = "Good hits. The next one lies in the north, already within reach of your missiles." } } },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "命中確認。次は北の標的だ。2 の対艦ミサイルなら、ここからでも届く。", en = "Good hits. The next one lies in the north, already within reach of your missiles. Take them with 2." } } },
 ]
 
 [triggers.far_sunk]

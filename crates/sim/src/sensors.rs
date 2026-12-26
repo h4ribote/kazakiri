@@ -434,7 +434,7 @@ fn reflecting(unit: &Unit, now: f64) -> f64 {
 }
 
 /// Radar cross section in the direction from which a radar looks, blending smoothly between front, side and rear.
-fn cross_section([front, side, rear]: &[f64; 3], forward: DVec3, direction: DVec3) -> f64 {
+pub(crate) fn cross_section([front, side, rear]: &[f64; 3], forward: DVec3, direction: DVec3) -> f64 {
     let along = -forward.dot(direction);
     let end = if along > 0.0 { front } else { rear };
     side + (end - side) * along * along

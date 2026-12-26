@@ -24,6 +24,14 @@ radius = "1.8km"
 peak = "60m"
 seed = 8
 
+# Level ground for the town.
+[layers.town]
+type = "plateau"
+at = [5800, 1310]
+radius = "150m"
+height = "75m"
+blend = "220m"
+
 # Lets the ground descend gently to the harbor.
 [layers.harbor_ground]
 type = "plateau"

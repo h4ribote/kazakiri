@@ -33,35 +33,36 @@ color = "#ff5a4f"
 unit = "std:missile_boat"
 side = "blue"
 name = { ja = "ケストレル", en = "Kestrel" }
-start = { at = [-20300, -14000], heading = "15deg" }
-orders = { attack = ["frigate", "supply_1", "supply_2"], switches = { surface_radar = false } }
+start = { at = [-21000, -11500], heading = "15deg" }
+orders = { attack = ["frigate"], switches = { surface_radar = false } }
 
 [units.merlin]
 unit = "std:missile_boat"
 side = "blue"
 name = { ja = "マーリン", en = "Merlin" }
-start = { at = [-19600, -14800], heading = "15deg" }
+start = { at = [-20300, -12200], heading = "15deg" }
 orders = { switches = { surface_radar = false } }
 playable = true
 
 [units.frigate]
 unit = "std:red_frigate"
 side = "red"
-start = { at = [-27000, 4000], heading = "110deg", speed = "15kt" }
+start = { at = [-25200, 3300], heading = "110deg", speed = "15kt" }
 orders = { route = "channel_1", attack = ["kestrel", "merlin"] }
+loads = { gannet = 4, shrike = 12, decoy = 6 }
 
 [units.supply_1]
 unit = "std:freighter"
 side = "red"
 name = { ja = "赤軍貨物船", en = "Red freighter" }
-start = { at = [-28400, 4500], heading = "110deg", speed = "14kt" }
+start = { at = [-26600, 3900], heading = "110deg", speed = "14kt" }
 orders = { route = "channel_2" }
 
 [units.supply_2]
 unit = "std:freighter"
 side = "red"
 name = { ja = "赤軍貨物船", en = "Red freighter" }
-start = { at = [-29600, 4900], heading = "110deg", speed = "14kt" }
+start = { at = [-27800, 4400], heading = "110deg", speed = "14kt" }
 orders = { route = "channel_3" }
 
 [routes.channel_1]
@@ -101,8 +102,8 @@ do = [{ message = { from = { ja = "マーリン", en = "Merlin" }, text = { ja =
 when = { any = [{ inside = { unit = "frigate", zone = "channel" } }, { detected = { unit = "frigate", by = "blue" } }, { detected = { unit = "kestrel", by = "red" } }, { launched = { by = "kestrel", class = "missile" } }, { time = "9min" }] }
 do = [
     { message = { from = { ja = "マーリン", en = "Merlin" }, text = { ja = "始めよう。レーダー、入れる。", en = "Here we go. Radar is on." } } },
-    { order = { unit = "merlin", orders = { attack = ["frigate", "supply_1", "supply_2"], switches = { surface_radar = true } } } },
-    { order = { unit = "kestrel", orders = { attack = ["frigate", "supply_1", "supply_2"], switches = { surface_radar = true } } } },
+    { order = { unit = "merlin", orders = { attack = ["frigate"], switches = { surface_radar = true } } } },
+    { order = { unit = "kestrel", orders = { attack = ["frigate"], switches = { surface_radar = true } } } },
 ]
 
 [triggers.sunk]
@@ -110,6 +111,8 @@ when = { destroyed = ["frigate"] }
 do = [
     { complete = "frigate" },
     { message = { from = { ja = "マーリン", en = "Merlin" }, text = { ja = "フリゲートが沈む。残りは丸腰だ。", en = "The frigate is going down. The others have no weapons." } } },
+    { order = { unit = "merlin", orders = { attack = ["supply_1", "supply_2"] } } },
+    { order = { unit = "kestrel", orders = { attack = ["supply_1", "supply_2"] } } },
 ]
 
 [triggers.supplies_sunk]

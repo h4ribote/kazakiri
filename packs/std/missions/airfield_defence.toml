@@ -83,7 +83,7 @@ waits = true
 [units.flank_2]
 unit = "std:red_tank"
 side = "red"
-start = { at = [-860, -1560], heading = "275deg", speed = "20km/h" }
+start = { at = [50, -1560], heading = "275deg", speed = "20km/h" }
 orders = { route = "south_2", attack = ["anvil_3", "hammer", "anvil_1", "anvil_2"] }
 waits = true
 

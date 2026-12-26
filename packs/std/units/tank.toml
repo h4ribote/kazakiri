@@ -61,3 +61,4 @@ type = "fire_control"
 weapons = ["gun", "roof_gun"]
 engages = ["vehicle", "ship"]
 reaction = "4s"
+rests_when_manned = true

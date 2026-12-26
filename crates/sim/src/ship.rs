@@ -57,6 +57,8 @@ pub struct ShipState {
     /// Ordered heading, clockwise from north, and ordered speed of the automatic pilot.
     pub course: f64,
     pub order: f64,
+    /// Course and speed that replace them under attack.
+    pub(crate) defensive: Option<(f64, f64)>,
     pub heading: f64,
     /// Speed along the heading, negative astern.
     pub speed: f64,
@@ -141,7 +143,7 @@ impl ShipState {
 
     /// Orders the automatic pilot to stay on the present course and speed.
     pub(crate) fn keep_course(&mut self) {
-        (self.course, self.order) = (self.heading, self.speed.max(0.0));
+        (self.course, self.order, self.defensive) = (self.heading, self.speed.max(0.0), None);
         self.clear = (self.course, self.order);
     }
 
@@ -173,12 +175,13 @@ impl ShipState {
 
     /// Course and speed that keep clear of other ships. The ship that follows another one, or that has a crossing one to its right, gives way.
     fn give_way(&self, spec: &Ship, me: UnitId, from: DVec3, others: &[Neighbor]) -> (f64, f64) {
-        let (mut course, mut order) = (self.course, self.order);
-        let ahead = along(self.course);
+        let (ordered, speed_ordered) = self.defensive.unwrap_or((self.course, self.order));
+        let (mut course, mut order) = (ordered, speed_ordered);
+        let ahead = along(ordered);
         let right = DVec3::new(-ahead.z, 0.0, ahead.x);
-        for o in others.iter().filter(|_| self.order > 0.0) {
+        for o in others.iter().filter(|_| speed_ordered > 0.0) {
             let line = (o.at - from).with_y(0.0);
-            let closing = ahead * self.order - o.velocity;
+            let closing = ahead * speed_ordered - o.velocity;
             let safe = 0.75 * (spec.length + o.length);
             let when = (line.dot(closing) / closing.length_squared().max(1e-6)).clamp(0.0, FORESIGHT);
             if (line - closing * when).length() > safe || line.dot(closing) <= 0.0 {
@@ -195,10 +198,10 @@ impl ShipState {
             } else if speed < 1.0 || way < -0.5 * speed {
                 // Ships that meet pass on the side on which there is more room, which is the same one for both.
                 let side = if line.dot(right) > 0.1 * line.length() { -1.0 } else { 1.0 };
-                course = self.course + side * DODGE;
+                course = ordered + side * DODGE;
             } else if line.dot(right) > 0.0 {
-                course = self.course + DODGE;
-                order = order.min(0.6 * self.order);
+                course = ordered + DODGE;
+                order = order.min(0.6 * speed_ordered);
             }
         }
         (course, order)

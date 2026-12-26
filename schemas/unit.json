@@ -1446,6 +1446,11 @@
               ],
               "description": "Time from the first detection to the first shot."
             },
+            "rests_when_manned": {
+              "default": false,
+              "description": "The fire control does nothing while a human commands the unit, and leaves its weapons to them.",
+              "type": "boolean"
+            },
             "salvo": {
               "default": 1,
               "description": "Launches of missiles at one target before the result is known. Cannons go on firing.",
@@ -2418,6 +2423,18 @@
                 }
               ],
               "description": "Time from the first detection to the first shot."
+            },
+            "rests_when_manned": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": false,
+              "description": "The fire control does nothing while a human commands the unit, and leaves its weapons to them."
             },
             "salvo": {
               "anyOf": [

@@ -2,6 +2,6 @@ name = { ja = "埠頭", en = "Pier" }
 description = { ja = "60 m ごとに並べてつなげられる岸壁。", en = "Quay whose segments join when they are set 60 m apart." }
 class = "structure"
 model = "std:pier"
-health = 60
+health = 5000
 signature = { front = "500m2", side = "1500m2", rear = "500m2" }
 motion = { type = "fixed", body = ["16m", "2.6m", "60m"] }

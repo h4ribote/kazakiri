@@ -4,6 +4,7 @@ pub mod air;
 pub mod aircraft;
 pub mod assist;
 pub mod damage;
+pub mod evasion;
 pub mod event;
 pub mod flight;
 pub mod gunnery;

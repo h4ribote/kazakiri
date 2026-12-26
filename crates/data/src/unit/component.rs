@@ -291,6 +291,9 @@ pub struct FireControl {
     /// How the directors turn.
     #[serde(default)]
     pub director_turret: Turret,
+    /// The fire control does nothing while a human commands the unit, and leaves its weapons to them.
+    #[serde(default)]
+    pub rests_when_manned: bool,
 }
 
 /// Explodes near the target or on impact. Switch: `detonate`.

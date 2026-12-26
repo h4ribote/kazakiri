@@ -62,26 +62,30 @@ orders = { route = "home_2" }
 [units.raider_1]
 unit = "std:red_boat"
 side = "red"
-start = { at = [-34000, 45500], heading = "135deg", speed = "34kt" }
+start = { at = [-31000, 41500], heading = "135deg", speed = "34kt" }
 orders = { attack = ["halcyon", "petrel", "warden"] }
+loads = { gannet = 2 }
 
 [units.raider_2]
 unit = "std:red_boat"
 side = "red"
-start = { at = [-36500, 44500], heading = "135deg", speed = "34kt" }
+start = { at = [-32500, 40500], heading = "135deg", speed = "34kt" }
 orders = { attack = ["petrel", "halcyon", "warden"] }
+loads = { gannet = 2 }
 
 [units.raider_3]
 unit = "std:red_boat"
 side = "red"
-start = { at = [24000, 38000], heading = "250deg", speed = "34kt" }
+start = { at = [10000, 35000], heading = "250deg", speed = "34kt" }
+loads = { gannet = 2 }
 orders = { route = "around_north", attack = ["halcyon", "petrel"] }
 waits = true
 
 [units.raider_4]
 unit = "std:red_boat"
 side = "red"
-start = { at = [25000, 39000], heading = "250deg", speed = "34kt" }
+start = { at = [11000, 36000], heading = "250deg", speed = "34kt" }
+loads = { gannet = 3 }
 orders = { route = "around_north", attack = ["petrel", "halcyon"] }
 waits = true
 
@@ -144,15 +148,22 @@ do = [
 ]
 
 [triggers.home]
-when = { any = [{ inside = { unit = "halcyon", zone = "roads" } }, { inside = { unit = "petrel", zone = "roads" } }] }
+when = { any = [
+    { all = [{ inside = { unit = "halcyon", zone = "roads" } }, { destroyed = ["petrel"] }] },
+    { all = [{ inside = { unit = "petrel", zone = "roads" } }, { destroyed = ["halcyon"] }] },
+] }
 do = [
     { complete = "arrive" },
-    { message = { from = { ja = "港湾管制", en = "Harbor control" }, text = { ja = "貨物船の入港を確認。よくやった。", en = "A freighter has reached the harbor. Well done." } } },
+    { message = { from = { ja = "港湾管制", en = "Harbor control" }, text = { ja = "貨物船の入港を確認。残念だが、1 隻は守れた。", en = "A freighter has reached the harbor. At least one of them is safe." } } },
 ]
 
 [triggers.both_home]
 when = { all = [{ inside = { unit = "halcyon", zone = "roads" } }, { inside = { unit = "petrel", zone = "roads" } }] }
-do = [{ complete = "both" }]
+do = [
+    { complete = "both" },
+    { complete = "arrive" },
+    { message = { from = { ja = "港湾管制", en = "Harbor control" }, text = { ja = "貨物船は 2 隻とも入港した。よくやった。", en = "Both freighters have reached the harbor. Well done." } } },
+]
 
 [triggers.one_lost]
 when = { any = [{ destroyed = ["halcyon"] }, { destroyed = ["petrel"] }] }

@@ -366,6 +366,59 @@ fn the_defence_leaves_a_weapon_to_the_human_who_uses_it() {
     assert!(azimuth(&w).abs() < 1.0 && shots(&events, boat) > 0 && hits(&events, a) > 0, "it returns to its task");
 }
 
+#[test]
+fn a_fire_control_may_rest_while_a_human_commands() {
+    let boat = format!("{BOAT}{CONTROL}rests_when_manned = true\n");
+    let (mut w, boat) = range(&boat, &enemy("a", "test:box", "[0, 1000]"));
+    let (cannon, a) = (part(&w, boat, "cannon"), id(&w, "a"));
+    board(&mut w, boat);
+    order(&mut w, boat, &[Order::Defend(Defence::Free)]);
+    let aside = toward(&w, boat, DVec3::new(2000.0, 0.0, 0.0));
+    order(&mut w, boat, &[Order::Aim(Some(aside))]);
+    let events = run(&mut w, 10.0, |w| show_all(w, "red"));
+    assert_eq!(shots(&events, boat) + bursts(&events, boat), 0);
+    assert!((w.get(boat).unwrap().equipment[cannon].azimuth.to_degrees() - 90.0).abs() < 1.0, "the weapons follow the line of sight at once");
+    let red = w.side("red").unwrap();
+    let contact = w.observe(red, a);
+    order(&mut w, boat, &[Order::Target(contact)]);
+    let events = run(&mut w, 5.0, |w| show_all(w, "red"));
+    assert!(shots(&events, boat) == 0 && w.lay(boat, cannon).unwrap().settled, "they follow the chosen target, but wait for the human");
+    order(&mut w, boat, &[Order::Release]);
+    let events = run(&mut w, 10.0, |w| show_all(w, "red"));
+    assert!(shots(&events, boat) > 0 && hits(&events, a) > 0, "the automatic captain uses it again");
+}
+
+#[test]
+fn the_order_of_the_components_does_not_matter_to_automatic_captains() {
+    let fight = |reversed: bool| {
+        let rail = "[components.rail]\ntype = 'launcher'\nunit = 'test:dart'\ncount = 6\nagainst = ['ship']\nrange = ['1km', '20km']\ninterval = '4s'\nspeed = '40m/s'\nturret = { rate = '60deg/s' }\n[components.small]\ntype = 'launcher'\nunit = 'test:shell'\ncount = 100\nagainst = ['ship']\nrange = ['100m', '9km']\ninterval = '3s'\nspeed = '700m/s'\nturret = { rate = '30deg/s' }\n";
+        let mut library = arsenal(&format!("{BOAT}{rail}{CONTROL}"));
+        let entry = library.units.get_mut(&"test:boat".into()).unwrap();
+        let mut unit = (*entry.value).clone();
+        if reversed {
+            unit.components.reverse();
+        }
+        entry.value = unit.into();
+        let text = format!("[units.boat]\nunit = 'test:boat'\nside = 'red'\nstart = {{ at = [0, 0], speed = '20kt' }}\norders = {{ attack = ['ship'] }}\n{}", enemy("ship", "std:destroyer", "[3000, 7000]"));
+        let mut w = try_world(library, "test:sea", &text, 1).unwrap();
+        let (boat, ship) = (id(&w, "boat"), id(&w, "ship"));
+        w.get_mut(ship).unwrap().health = 1e6;
+        let events = run(&mut w, 60.0, |w| show_all(w, "red"));
+        let name = |i: usize| w.get(boat).unwrap().kind.equipment[i].name.clone();
+        let mut list: Vec<(u64, String)> = events.iter().filter_map(|(t, e)| if let Event::Launched { by, component, .. } = e { (*by == boat).then(|| ((t * 120.0).round() as u64, name(*component))) } else { None }).collect();
+        list.sort();
+        (list, w.get(boat).unwrap().position)
+    };
+    let (straight, reversed) = (fight(false), fight(true));
+    let count = |fight: &[(u64, String)], name: &str| fight.iter().filter(|(_, n)| n == name).count();
+    for weapon in ["cannon", "rail", "small"] {
+        assert!(count(&straight.0, weapon) > 1 && count(&straight.0, weapon) == count(&reversed.0, weapon), "{weapon}: {} and {}", count(&straight.0, weapon), count(&reversed.0, weapon));
+    }
+    assert!(straight.1.distance(reversed.1) < 1.0);
+    // Two launchers that are ready at the same moment fire one after the other within a few ticks.
+    assert!(straight.0.iter().zip(&reversed.0).all(|(a, b)| a.0.abs_diff(b.0) < 30), "{:?}\n{:?}", straight.0, reversed.0);
+}
+
 /// Damage of one shell or burst that comes from a direction, relative to a box with armor.
 fn pierce(penetration: f64, from: DVec3) -> f64 {
     let mut library = arsenal(BOAT);
