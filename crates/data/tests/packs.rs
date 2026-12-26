@@ -54,6 +54,10 @@ engine = { dry = "128kN", reheat = "216kN", dry_flow = "3kg/s", reheat_flow = "1
 performance = { dry_speed = "0.9mach", sea_speed = "1.1mach", high_speed = "2mach", altitude = "11km", landing_speed = "138kt", roll_rate = "210deg/s", max_load = 8, min_load = -3 }
 legs = [{ at = [0, 0, 6] }, { at = [-1, 0, 12] }, { at = [1, 0, 12] }]
 hull = [[0, 2, 0]]
+[components.radar]
+type = "radar"
+band = "x"
+range = "9km"
 [components.rack]
 type = "launcher"
 unit = "a:missile"
@@ -827,6 +831,31 @@ fn missions_refer_to_existing_things() {
         let mistake = mistake_in_mission(change);
         assert!(mistake.starts_with(&format!("b/missions/own.toml:2: {expected}")), "{change}: {mistake}");
     }
+}
+
+#[test]
+fn targets_can_be_detected_by_somebody() {
+    let packs = Packs::full();
+    let radar = |detects: &str, role: &str| format!("components.eye = {{ type = \"radar\", band = \"x\", range = \"9km\", detects = {detects}, role = \"{role}\" }}\n");
+    let link = |net: &str| format!("components.link = {{ type = \"datalink\", net = \"{net}\", range = \"9km\" }}\n");
+    let check = |hunter: &str, helper: &str, side: &str| {
+        packs.write("b/units/hunter.toml", &format!("extends = \"a:house\"\n{hunter}"));
+        packs.write("b/units/helper.toml", &format!("extends = \"a:house\"\n{helper}"));
+        let unit = |kind: &str, side: &str| format!("{{ unit = \"{kind}\", side = \"{side}\", start = {{ at = [0, 0] }} }}");
+        let order = "triggers.x = { when = \"start\", do = [{ order = { unit = \"hunter\", orders = { attack = [\"house\"] } } }] }";
+        packs.write("b/missions/own.toml", &format!("extends = \"a:mission\"\nunits.hunter = {}\nunits.helper = {}\nunits.house = {}\n{order}", unit("b:hunter", "blue"), unit("b:helper", side), unit("a:house", "red")));
+        packs.mistakes()
+    };
+    let blind = ["b/missions/own.toml:5: triggers.x.do[0].order.orders.attack[0]: no radar of \"hunter\", or of a unit of its side on the same net, detects the class \"structure\", so that the order has no effect"];
+    let none: [&str; 0] = [];
+    let ships = radar("[\"ship\"]", "search") + &link("one");
+    assert_eq!(check(&ships, "", "blue"), blind);
+    assert_eq!(check(&radar("[\"structure\"]", "seeker"), "", "blue"), blind, "seekers tell nothing");
+    assert_eq!(check(&radar("[]", "search"), "", "blue"), none, "no classes mean all of them");
+    let helper = |net: &str| radar("[\"ship\", \"structure\"]", "search") + &link(net);
+    assert_eq!(check(&ships, &helper("one"), "blue"), none);
+    assert_eq!(check(&ships, &helper("two"), "blue"), blind, "another net");
+    assert_eq!(check(&ships, &helper("one"), "red"), blind, "another side");
 }
 
 #[test]

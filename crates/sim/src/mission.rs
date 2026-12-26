@@ -27,9 +27,16 @@ pub struct Progress {
     pub(crate) orders: BTreeMap<String, Orders>,
     /// Classes that each unit has released.
     pub(crate) launched: BTreeSet<(UnitId, Class)>,
+    /// Sides of which a unit that counts for `side_destroyed` has been in the world.
+    pub(crate) fielded: BTreeSet<SideId>,
     detected: BTreeSet<(SideId, UnitId)>,
     grounded: BTreeSet<UnitId>,
     flown: BTreeSet<UnitId>,
+}
+
+/// Whether a side lives as long as it has units of a class.
+pub(crate) fn fights(class: Class) -> bool {
+    !matches!(class, Class::Missile | Class::Decoy)
 }
 
 #[derive(Clone, Debug, Default)]
@@ -53,6 +60,7 @@ impl Progress {
             appeared: BTreeMap::new(),
             orders: BTreeMap::new(),
             launched: BTreeSet::new(),
+            fielded: BTreeSet::new(),
             detected: BTreeSet::new(),
             grounded: BTreeSet::new(),
             flown: BTreeSet::new(),
@@ -116,9 +124,8 @@ impl World {
             Condition::Time(t) => self.time() >= **t,
             Condition::Destroyed(units) => units.iter().all(|u| self.lost(u)),
             Condition::SideDestroyed(side) => {
-                let counts = |unit| self.kinds.get(unit).is_ok_and(|k| !matches!(k.def.class, Class::Missile | Class::Decoy));
-                let mut members = progress.appeared.keys().filter(|n| mission.units[n.as_str()].side == *side && counts(&mission.units[n.as_str()].unit)).peekable();
-                members.peek().is_some() && members.all(|n| self.lost(n))
+                let side = self.side(side);
+                side.is_some_and(|s| progress.fielded.contains(&s)) && !self.units.iter().any(|u| u.alive() && u.side == side && fights(u.class()))
             }
             Condition::Inside { unit, zone } => alive(unit).is_some_and(|u| {
                 let zone = &mission.zones[zone];
@@ -129,8 +136,8 @@ impl World {
             Condition::Launched { by, class } => id(by).is_some_and(|u| progress.launched.contains(&(u, *class))),
             Condition::Spent { unit, launcher } => id(unit).is_some_and(|by| {
                 let Some(Component::Launcher(l)) = self.kinds.get(&mission.units[unit].unit).ok().and_then(|k| k.def.components.get(launcher)) else { return false };
-                let empty = self.get(by).is_none_or(|u| !u.alive() || u.kind.component(launcher).is_none_or(|i| u.equipment[i].count == 0));
-                empty && !self.units.iter().any(|u| u.kind.id == l.unit && u.launch.is_some_and(|launch| launch.by == by))
+                let silent = self.get(by).is_none_or(|u| !u.alive() || u.kind.component(launcher).is_none_or(|i| u.equipment[i].count == 0 || !u.equipment[i].working));
+                silent &&!self.units.iter().any(|u| u.kind.id == l.unit && u.launch.is_some_and(|launch| launch.by == by))
             }),
             Condition::Airborne(unit) => alive(unit).is_some_and(|u| progress.grounded.contains(&u.id) && progress.flown.contains(&u.id) && u.flight().is_some_and(|s| !s.on_wheels)),
             Condition::Landed { unit, airfield } => alive(unit).is_some_and(|u| {
@@ -147,8 +154,10 @@ impl World {
             Action::Message { text, from } => self.events.push(Event::Message { from: from.clone(), text: text.clone() }),
             Action::Spawn(units) => {
                 let mission = self.progress.mission.clone();
-                for name in units.iter().filter(|n| !self.progress.appeared.contains_key(*n)).collect::<Vec<_>>() {
-                    self.place(name, &mission.units[name]).expect("placements are checked when the mission is loaded");
+                for name in units {
+                    if !self.progress.appeared.contains_key(name) {
+                        self.place(name, &mission.units[name]).expect("placements are checked when the mission is loaded");
+                    }
                 }
             }
             Action::Reveal(o) => self.decide(o, Status::Open),

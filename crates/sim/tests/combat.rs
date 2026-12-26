@@ -378,6 +378,105 @@ fn hold_fire_silences_everything_but_ordered_attacks() {
 }
 
 #[test]
+fn an_ordered_attack_counts_whoever_the_target_belongs_to() {
+    for (orders, shot) in [("", false), ("orders = { attack = ['ferry'] }", true)] {
+        // The seeker of the missile and its fuse have to accept the target as well.
+        let mut library = library();
+        let homing = "name = 'Homing'\nclass = 'missile'\nsignature = { front = '1m2', side = '1m2', rear = '1m2' }\nmotion = { type = 'missile', stages = [{ acceleration = '15g', time = '30s', speed = '600m/s' }], drag = 0.0001, max_load = 30, lifetime = '60s' }\n[components.eye]\ntype = 'radar'\nrole = 'seeker'\nband = 'X'\nrange = '20km'\nperiod = '0.1s'\n[components.head]\ntype = 'warhead'\ndamage = 100\nradius = '50m'\nfuse = '10m'\n[logic]\nsteer = { block = 'guide', input = 'eye.track', law = { pro_nav = 4 } }";
+        add_unit(&mut library, "test:dart", homing);
+        let mission = format!("[sides.green]\nname = 'Green'\ncolor = '#00ff00'\n{BATTERY}{orders}\n[units.ferry]\nunit = 'test:target'\nside = 'green'\nstart = {{ at = [0, 90000] }}\n");
+        let mut w = try_world(library, "test:sea", &mission, 1).unwrap();
+        let (battery, ferry, red) = (id(&w, "battery"), id(&w, "ferry"), w.side("red").unwrap());
+        put(&mut w, battery, DVec3::Y * 5.0, DVec3::ZERO);
+        put(&mut w, ferry, DVec3::new(0.0, 3000.0, -9000.0), DVec3::X * 60.0);
+        let events = run(&mut w, 25.0, |w| {
+            let p = w.get(ferry).unwrap().position;
+            put(w, ferry, p + DVec3::X * 60.0 * kazakiri_sim::STEP, DVec3::X * 60.0);
+            w.observe(red, ferry);
+        });
+        assert_eq!(!launches(&events, battery).is_empty(), shot, "with {orders:?}");
+        let hits = events.iter().filter(|(_, e)| matches!(e, Event::Damaged { unit, .. } if *unit == ferry)).count();
+        assert_eq!(hits > 0, shot, "with {orders:?}");
+    }
+}
+
+#[test]
+fn far_more_dangerous_targets_replace_engaged_ones() {
+    // Two distant targets hold both channels until others arrive that are close and fast.
+    let engaged_after = |place: DVec3, speed: f64| {
+        let places = [DVec3::new(0.0, 3000.0, -17000.0), DVec3::new(3000.0, 3000.0, -17000.0), DVec3::new(0.0, 90_000.0, 0.0)];
+        let (mut w, b, ids) = battery(&places, "");
+        run(&mut w, 8.0, |w| {
+            show_all(w, "red");
+            hold_missiles(w, b);
+        });
+        assert_eq!(targets_of(&w, b).len(), 2);
+        let late = w.time();
+        run(&mut w, 8.0, |w| {
+            put(w, ids[2], place, -place.normalize() * speed);
+            show_all(w, "red");
+            hold_missiles(w, b);
+        });
+        let shots = w.units().iter().filter(|u| u.launch.is_some_and(|l| l.by == b && l.time > late && l.target.unwrap().1.distance(place) < 100.0)).count();
+        shots > 0
+    };
+    assert!(engaged_after(DVec3::new(-2000.0, 1500.0, -5000.0), 300.0), "the near target is left alone");
+    assert!(!engaged_after(DVec3::new(-3000.0, 3000.0, -14000.0), 50.0), "a target that is hardly more dangerous takes a channel");
+}
+
+#[test]
+fn a_loss_is_known_only_to_those_who_see_it() {
+    let link = |net: &str| format!("[components.link]\ntype = 'datalink'\nnet = '{net}'\nrange = '99km'\n");
+    let radar = "[components.eye]\ntype = 'radar'\nband = 'X'\nrange = '40km'\n";
+    // Launches of a battery at a target that is destroyed out of its sight, or in sight of a radar on its net.
+    let shots = |own: &str, dies: bool| {
+        let mut library = library();
+        add_unit(&mut library, "test:battery", &format!("{}\n{own}", text_of("test:battery")));
+        add_unit(&mut library, "test:post", &format!("name = 'Post'\nclass = 'structure'\nsignature = {{ front = '1m2', side = '1m2', rear = '1m2' }}\nmotion = {{ type = 'fixed' }}\n{radar}{}", link("one")));
+        let mut w = try_world(library, "test:sea", &format!("{BATTERY}[units.post]\nunit = 'test:post'\nside = 'red'\nstart = {{ at = [900, 0] }}\n{}", drone("a")), 1).unwrap();
+        let (b, a, red) = (id(&w, "battery"), id(&w, "a"), w.side("red").unwrap());
+        put(&mut w, a, DVec3::new(0.0, 3000.0, -9000.0), DVec3::ZERO);
+        w.observe(red, a);
+        run(&mut w, 3.8, |_| {});
+        if dies {
+            w.get_mut(a).unwrap().health = 1.0;
+            let dart = w.insert(&"test:dart".into(), Some(red), DVec3::new(0.0, 3000.0, -9000.0), DVec3::ZERO).unwrap();
+            // Its fuse is armed at once.
+            w.get_mut(dart).unwrap().born -= 2.0;
+        }
+        let events = run(&mut w, 5.0, |_| {});
+        assert_eq!(w.get(a).is_none(), dies);
+        launches(&events, b).len()
+    };
+    let linked = link("one");
+    assert!(shots("", false) > 0 && shots("", true) == shots("", false), "nobody tells the battery");
+    assert!(shots(&linked, false) > 0 && shots(&linked, true) == 0, "the post reports the loss");
+    assert!(shots(radar, false) > 0 && shots(radar, true) == 0, "the battery sees the loss itself");
+}
+
+#[test]
+fn guns_leave_unreachable_targets_for_those_in_range() {
+    let mut library = library();
+    let guard = "name = 'Guard'\nclass = 'structure'\nhealth = 1000\nsignature = { front = '1m2', side = '1m2', rear = '1m2' }\nmotion = { type = 'fixed' }\n[components.gun]\ntype = 'gun'\nrange = '2km'\nrate = 50\nrounds = 5000\ndamage = 1\nspread = '1deg'\n[components.brain]\ntype = 'fire_control'\nweapons = ['gun']\nengages = ['aircraft']\nreaction = '0s'";
+    add_unit(&mut library, "test:guard", guard);
+    let mut w = try_world(library, "test:sea", &format!("[units.guard]\nunit = 'test:guard'\nside = 'red'\nstart = {{ at = [0, 0] }}\n{}{}", drone("far"), drone("near")), 1).unwrap();
+    let (guard, far, near) = (id(&w, "guard"), id(&w, "far"), id(&w, "near"));
+    let out = DVec3::new(0.0, 500.0, -2400.0);
+    let hold = |w: &mut World, place: DVec3| {
+        put(w, far, out, DVec3::ZERO);
+        put(w, near, place, DVec3::ZERO);
+        show_all(w, "red");
+    };
+    let fired = |events: &[(f64, Event)]| events.iter().filter_map(|(_, e)| if let Event::Fired { toward, .. } = e { Some(*toward) } else { None }).collect::<Vec<_>>();
+    let events = run(&mut w, 3.0, |w| hold(w, DVec3::Z * 90_000.0));
+    let azimuth = w.get(guard).unwrap().equipment[0].azimuth;
+    assert!(fired(&events).is_empty() && azimuth.abs() < 0.05 && w.get(guard).unwrap().equipment[0].elevation > 0.1, "the gun follows a target that is about to come into range");
+    let place = DVec3::new(0.0, 100.0, 1000.0);
+    let shots = fired(&run(&mut w, 6.0, |w| hold(w, place)));
+    assert!(!shots.is_empty() && shots.iter().all(|s| s.distance(place) < 1.0), "{shots:?}");
+}
+
+#[test]
 fn two_batteries_share_the_targets() {
     let second = "[units.other]\nunit = 'test:battery'\nside = 'red'\nstart = { at = [500, 0] }\n";
     let places = [DVec3::new(0.0, 3000.0, -9000.0)];
@@ -519,6 +618,31 @@ fn damage_fades_in_proportion_to_the_distance() {
 }
 
 #[test]
+fn components_break_in_proportion_to_the_damage_at_their_place() {
+    // The damage of the bomb is 100 at the explosion and 0 at 50 m.
+    let share = |distance: f64| {
+        let mut library = library();
+        let post = "name = 'Post'\nclass = 'structure'\nmodel = 'std:destroyer'\nhealth = 100000\nsize = '60m'\nsignature = { front = '1m2', side = '1m2', rear = '1m2' }\nmotion = { type = 'fixed' }\n[components.eye]\ntype = 'radar'\nmount = 'director_fore'\nband = 'X'\nrange = '1m'";
+        add_unit(&mut library, "test:post", post);
+        let mut w = try_world(library, "test:sea", "", 1).unwrap();
+        let (blue, red) = (w.side("blue"), w.side("red"));
+        for i in 0..400 {
+            let post = w.insert(&"test:post".into(), blue, DVec3::new(i as f64 * 500.0, 1000.0, 0.0), DVec3::ZERO).unwrap();
+            let u = w.get(post).unwrap();
+            let at = u.place(u.kind.equipment[0].mounts[0].at) + DVec3::X * distance;
+            let bomb = w.insert(&"test:bomb".into(), red, at, DVec3::ZERO).unwrap();
+            w.get_mut(bomb).unwrap().born -= 2.0;
+        }
+        w.step(&[]);
+        let lost = w.events().iter().filter(|e| matches!(e, Event::ComponentLost { .. })).count();
+        lost as f64 / 400.0
+    };
+    // Damage of 60 and more is enough for certain, and half of it breaks every second one.
+    let (near, middle, far) = (share(18.0), share(35.0), share(45.0));
+    assert!(near == 1.0 && (middle - 0.5).abs() < 0.08 && (far - 1.0 / 6.0).abs() < 0.06, "{near:.2}, {middle:.2} and {far:.2} are lost");
+}
+
+#[test]
 fn explosion_destroys_the_radar_next_to_it_only() {
     let mut w = world(&format!("{DESTROYER}start = {{ at = [0, 0] }}"));
     let ship = id(&w, "ship");
@@ -613,6 +737,21 @@ fn warheads_go_off_at_the_surface() {
 }
 
 #[test]
+fn a_warhead_that_is_switched_off_does_not_go_off() {
+    // One dart falls into the sea, and the other one hits a target.
+    let run_with = |on: bool| {
+        let dart = |name: &str, at: &str| format!("[units.{name}]\nunit = 'test:dart'\nside = 'red'\nstart = {{ at = {at}, altitude = '400m' }}\norders = {{ switches = {{ head = {on} }} }}\n");
+        let mut w = world(&format!("{}{}{}", drone("a"), dart("wet", "[5000, 0]"), dart("hit", "[0, 0]")));
+        let (a, darts) = (id(&w, "a"), [id(&w, "wet"), id(&w, "hit")]);
+        put(&mut w, a, DVec3::Y * 100.0, DVec3::ZERO);
+        let events = run(&mut w, 12.0, |_| {});
+        assert!(darts.iter().all(|d| w.get(*d).is_none()), "they break when they hit something");
+        (exploded(&events).len(), events.iter().filter(|(_, e)| matches!(e, Event::Damaged { .. })).count())
+    };
+    assert_eq!((run_with(true), run_with(false)), ((2, 1), (0, 0)));
+}
+
+#[test]
 fn logic_can_set_off_a_warhead() {
     let mut library = library();
     let text = "name = 'Timed'\nclass = 'missile'\nsignature = { front = '1m2', side = '1m2', rear = '1m2' }\nmotion = { type = 'missile', drag = 0.0, max_load = 30, lifetime = '60s' }\ncomponents.head = { type = 'warhead', damage = 100, radius = '50m', fuse = '10m' }\n[logic.'head.detonate']\nblock = 'compare'\ninput = 'self.time'\nabove = '2s'";
@@ -634,6 +773,20 @@ fn chaff_fades_after_its_lifetime() {
     let gone = events.iter().find(|(_, e)| matches!(e, Event::Gone { unit, .. } if *unit == puff)).unwrap().0;
     assert!((gone - 5.0).abs() < 0.05);
     assert!(!events.iter().any(|(_, e)| matches!(e, Event::Destroyed { .. })));
+}
+
+#[test]
+fn the_destroyer_spends_no_missiles_on_drifting_clouds() {
+    let mut w = world(&format!("{DESTROYER}start = {{ at = [0, 0] }}"));
+    let (ship, blue) = (id(&w, "ship"), w.side("blue"));
+    let mut events = vec![];
+    for i in 0..30 {
+        let place = DVec3::new(i as f64 * 200.0 - 3000.0, 1500.0, -9000.0);
+        w.insert(&"std:chaff".into(), blue, place, DVec3::new(240.0, 0.0, 60.0)).unwrap();
+        events.extend(run(&mut w, 1.5, |_| {}));
+    }
+    assert!(events.iter().any(|(_, e)| matches!(e, Event::Detected { .. })), "the ship sees the clouds while they still move");
+    assert_eq!(launches(&events, ship).len(), 0);
 }
 
 #[test]
@@ -681,6 +834,44 @@ fn crash_destroys_the_player_and_the_world_goes_on() {
     });
     assert!(w.get(ship).unwrap().position.distance(before) > 50.0);
     assert!(!events.iter().any(|(_, e)| matches!(e, Event::Launched { .. } | Event::Ended { .. })));
+}
+
+#[test]
+fn units_without_motion_are_set_down_on_the_ground() {
+    let mut library = library();
+    add_map(&mut library, "test:land", "name = 'Land'\nsize = '40km'\n[layers.land]\ntype = 'plateau'\nat = [0, 0]\nradius = '5km'\nheight = '100m'\nblend = '1km'");
+    let jet = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/std/units/interceptor.toml")).unwrap();
+    add_unit(&mut library, "test:jet", &format!("{jet}\n[components.box]\ntype = 'launcher'\nunit = 'test:target'\ncount = 1\nneeds_target = false"));
+    let mut w = try_world(library, "test:land", "[units.player]\nunit = 'test:jet'\nside = 'blue'\nstart = { at = [0, 0], altitude = '1000m', speed = '240m/s', heading = '90deg' }", 1).unwrap();
+    let player = w.player();
+    w.step(&[Command { unit: player, order: Order::Launch("box".into()) }]);
+    let set_down = w.events().iter().find_map(|e| if let Event::Launched { unit, .. } = e { Some(*unit) } else { None }).unwrap();
+    run(&mut w, 5.0, |_| {});
+    let u = w.get(set_down).unwrap();
+    assert!((u.position.y - 100.0).abs() < 1e-6 && u.position.with_y(0.0).length() < 30.0, "at {}", u.position);
+    assert!(u.velocity == DVec3::ZERO && u.forward().distance(DVec3::X) < 0.01, "{} along {}", u.velocity, u.forward());
+}
+
+#[test]
+fn ship_attacks_the_target_within_reach_whatever_the_order() {
+    let mut library = library();
+    let mut text = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/std/units/destroyer.toml")).unwrap();
+    // The first launcher suits the target but cannot reach it, and the second one has to turn.
+    text.push_str("\n[components.mortar]\ntype = 'launcher'\nunit = 'std:gannet'\ncount = 8\nagainst = ['ship']\nrange = ['0km', '4km']\n[components.canisters]\ntype = 'launcher'\nunit = 'std:gannet'\ncount = 8\nagainst = ['ship']\nrange = ['4km', '40km']\ninterval = '2s'\nturret = { rate = '30deg/s' }\n");
+    add_unit(&mut library, "test:raider", &text);
+    let dark = "switches = { air_radar = false, surface_radar = false }";
+    for attack in ["['near', 'far']", "['far', 'near']"] {
+        let text = format!("[units.raider]\nunit = 'test:raider'\nside = 'blue'\nstart = {{ at = [0, 0] }}\norders = {{ attack = {attack}, {dark} }}\n[units.far]\nunit = 'std:destroyer'\nside = 'red'\nstart = {{ at = [0, 90000] }}\norders = {{ {dark} }}\n[units.near]\nunit = 'std:destroyer'\nside = 'red'\nstart = {{ at = [20000, 0] }}\norders = {{ {dark} }}");
+        let mut w = try_world(library.clone(), "test:sea", &text, 1).unwrap();
+        let raider = id(&w, "raider");
+        let events = run(&mut w, 10.0, |w| {
+            show_all(w, "blue");
+            hold_missiles(w, raider);
+        });
+        let sent = launches(&events, raider);
+        assert_eq!(sent.len(), 2, "attack = {attack}");
+        assert!(sent.iter().all(|(_, m)| w.get(*m).unwrap().launch.unwrap().target.unwrap().1.distance(DVec3::new(20_000.0, 4.0, 0.0)) < 100.0));
+    }
 }
 
 #[test]

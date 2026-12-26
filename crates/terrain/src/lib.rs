@@ -41,15 +41,22 @@ fn lowest(f: impl Fn(f64) -> f64, mut low: f64, mut high: f64) -> f64 {
     fa.min(fb)
 }
 
-/// Rectangle on the map.
+/// Slope of ordinary mountains between a line of sight and the next obstacle on it.
+const STEEP: f64 = 4.0;
+/// Height of obstacles that lines of sight may overlook between two samples, unless they search for the top.
+const OVERLOOKED: f64 = 48.0;
+
+/// Rectangle on the map in which a shape or a strip changes the ground.
 struct Area {
     low: DVec2,
     high: DVec2,
+    /// Highest slope of the ground in it.
+    slope: f64,
 }
 
 impl Area {
     fn new(center: DVec2, half: DVec2) -> Area {
-        Area { low: center - half, high: center + half }
+        Area { low: center - half, high: center + half, slope: STEEP }
     }
 
     fn contains(&self, p: DVec2) -> bool {
@@ -99,6 +106,16 @@ impl Shape {
         }
     }
 
+    /// About the highest slope of the layer on a map whose ground lies within the given range of heights.
+    fn slope(&self, range: f64) -> f64 {
+        match self {
+            // The noise makes mountains steep in proportion to their height, and small islands rise quickly from the coast.
+            Shape::Island { radius, peak, .. } => peak / 400.0 + 1.8 * peak / radius,
+            Shape::Relief { half, low, high, blend, relief, .. } => (high - low).abs() * relief.slope(*half * 2.0) + 2.2 * range / blend,
+            Shape::Plateau { blend, .. } => 1.5 * range / blend,
+        }
+    }
+
     /// Lays the layer on top of ground of the given height, at a place in its area.
     fn apply(&self, p: DVec2, height: f64) -> f64 {
         match self {
@@ -136,7 +153,7 @@ pub struct Terrain {
     /// Half of the side of the square that contains all land.
     pub half_size: f64,
     /// Height that no ground exceeds.
-    top: f64,
+    pub top: f64,
 }
 
 impl Terrain {
@@ -146,7 +163,7 @@ impl Terrain {
         let strips: Vec<Strip> = map.value.airfields.iter().map(|(name, a)| Strip::new(name, a)).collect();
         let depth = *map.value.depth;
         let top = shapes.iter().map(|s| s.top()).chain(strips.iter().map(|s| s.center.y)).fold(-depth, f64::max);
-        let areas = shapes.iter().map(|s| s.area()).chain(strips.iter().map(|s| Area::new(DVec2::new(s.center.x, s.center.z), DVec2::splat(s.level().length() + strip::BLEND)))).collect();
+        let areas = shapes.iter().map(|s| Area { slope: s.slope(top + depth).max(STEEP), ..s.area() }).chain(strips.iter().map(|s| Area::new(DVec2::new(s.center.x, s.center.z), DVec2::splat(s.level().length() + strip::BLEND)))).collect();
         let terrain = Terrain { depth, shapes, strips, areas, half_size: *map.value.size / 2.0, top };
         check::terrain(&terrain)?;
         Ok(terrain)
@@ -193,16 +210,13 @@ impl Terrain {
         DVec3::new(-dx, 2.0 * STEP, -dz).normalize()
     }
 
-    /// Lower limit of the distance to anything that rises from the bed of the sea.
-    fn open_water(&self, p: DVec2) -> f64 {
-        self.areas.iter().map(|a| a.distance_squared(p)).fold(f64::INFINITY, f64::min).sqrt()
+    /// Way in any direction from a place on which nothing higher than `OVERLOOKED` reaches up to a line with the given clearance.
+    fn stride(&self, p: DVec2, free: f64) -> f64 {
+        self.areas.iter().map(|a| a.distance_squared(p).sqrt().max(free.max(OVERLOOKED) / a.slope)).fold(f64::INFINITY, f64::min)
     }
 
     /// Whether land blocks the straight line between two points.
     pub fn blocks(&self, a: DVec3, b: DVec3) -> bool {
-        /// Slope between the line and the next obstacle that is still found.
-        const STEEPEST: f64 = 4.0;
-        const SHORTEST: f64 = 12.0;
         let length = a.distance(b);
         // Only the part of the line below the highest ground can meet an obstacle.
         let crossing = ((self.top - a.y) / (b.y - a.y)).clamp(0.0, 1.0);
@@ -224,14 +238,14 @@ impl Terrain {
         let mut free = clearance(at);
         while at < end {
             let p = point(at);
-            let next = (at + (free / STEEPEST).max(SHORTEST).max(self.open_water(DVec2::new(p.x, p.z)))).min(end);
+            let next = (at + self.stride(DVec2::new(p.x, p.z), free)).min(end);
             let after = clearance(next);
             // The end of the line may touch the ground.
             if after < 0.0 && next < end {
                 return true;
             }
             // The top of a ridge between the samples is searched where they come close to the ground.
-            if free < STEEPEST * SHORTEST && free <= before.1 && free <= after && lowest(clearance, before.0, next) < 0.0 {
+            if free < OVERLOOKED && free <= before.1 && free <= after && lowest(clearance, before.0, next) < 0.0 {
                 return true;
             }
             before = (at, free);

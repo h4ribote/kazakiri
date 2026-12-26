@@ -12,9 +12,10 @@ use bevy::prelude::*;
 use bevy::world_serialization::{WorldAsset, WorldInstanceReady};
 use kazakiri_data::unit::Component as Spec;
 use kazakiri_data::{Id, Model};
+use kazakiri_sim::flight::facing;
 use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::world::TICK;
-use kazakiri_sim::{Kind, UnitId, World as Sim};
+use kazakiri_sim::{Kind, UnitId};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -201,7 +202,7 @@ fn match_units(mut commands: Commands, wardrobe: Res<Wardrobe>, content: Res<Con
             let (Some(scene), Some(model)) = (loaded.def.model.as_ref().and_then(|id| wardrobe.scenes.get(id)), &loaded.model) else { continue };
             for (mount, place) in e.mounts.iter().enumerate().take(launcher.mounts.len()) {
                 // The model hangs with its origin on the mount.
-                let transform = Transform::from_translation(place.at.as_vec3()).with_rotation(Sim::facing(place.direction).as_quat());
+                let transform = Transform::from_translation(place.at.as_vec3()).with_rotation(facing(place.direction).as_quat());
                 let entity = commands.spawn((Plain(model.clone()), WorldAssetRoot(scene.clone()), transform, ChildOf(root))).id();
                 stores.push(Store { entity, component, mount });
             }

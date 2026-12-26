@@ -112,7 +112,8 @@ struct Decision {
 
 /// Slope that leads over the terrain along a direction, or a very steep descent when nothing is in the way.
 fn slope_over(terrain: &Terrain, from: DVec3, direction: DVec3, speed: f64, clearance: f64) -> f64 {
-    const STRIDE: f64 = 120.0;
+    /// Short enough to notice the tops of narrow ridges.
+    const STRIDE: f64 = 40.0;
     let steps = (speed * 32.0 / STRIDE) as usize;
     (1..=steps).fold(-1.0f64, |slope, i| {
         let way = i as f64 * STRIDE;
@@ -177,10 +178,14 @@ impl World {
         }
     }
 
-    /// Targets of the orders to attack that the unit knows and that are not destroyed.
+    /// Targets of the orders to attack that have appeared and that the unit has not seen perish.
+    fn assigned<'a>(&'a self, unit: &'a Unit) -> impl Iterator<Item = UnitId> + 'a {
+        unit.orders.given.attack.iter().filter_map(|name| self.progress.appeared.get(name).copied()).filter(|id| !unit.senses.lost.contains(id))
+    }
+
+    /// Those of them that the unit knows a place of.
     fn attackable<'a>(&'a self, unit: &'a Unit) -> impl Iterator<Item = &'a Contact> {
-        let contacts = self.known(unit.id);
-        unit.orders.given.attack.iter().filter_map(move |name| contacts.iter().find(|c| self.get(c.unit).is_some_and(|u| u.name == *name && u.alive())))
+        self.assigned(unit).filter_map(|id| self.known(unit.id).iter().find(|c| c.unit == id))
     }
 
     /// Moves the index of the route on at its points. Returns the point to go to, or `None` behind the last one.
@@ -204,9 +209,12 @@ impl World {
         let decision = self.decide_flight(self.get(id).unwrap(), threats);
         let unit = self.get_mut(id).unwrap();
         let kind = unit.kind.clone();
-        for (state, e) in unit.equipment.iter_mut().zip(&kind.equipment) {
-            if matches!(e.spec, Component::Jammer(_)) {
-                state.on = decision.jam || decision.orders.given.switches.get(&e.name) == Some(&true);
+        for (i, (state, e)) in unit.equipment.iter_mut().zip(&kind.equipment).enumerate() {
+            // Without a threat a jammer returns to its state in the orders or in the definition. Those that the logic switches are left alone.
+            if let Component::Jammer(j) = &e.spec
+                && !kind.program.switches(i)
+            {
+                state.on = decision.jam || decision.orders.given.switches.get(&e.name).copied().unwrap_or(j.on);
             }
         }
         (unit.controls, unit.orders, unit.target) = (decision.controls, decision.orders, decision.target);
@@ -318,9 +326,9 @@ impl World {
             let free: Vec<&Contact> = self.attackable(unit).filter(|c| self.in_flight(unit.id, c.id) == 0 && !self.taken_by_others(unit, c.id)).collect();
             let nearest = free.iter().filter(|c| self.weapon_against(unit, Some(c)).is_some()).min_by(|a, b| unit.position.distance(a.at(now)).total_cmp(&unit.position.distance(b.at(now))));
             if let Some(c) = nearest {
-                // The missiles are shared out among all targets of the orders that are not destroyed.
-                let left = orders.given.attack.iter().filter(|n| self.find(n).is_some_and(|u| u.alive())).count().max(1) as u32;
-                let loaded: u32 = launchers(unit).filter(|(_, l)| suits(l, c.class)).map(|(i, _)| unit.equipment[i].count).sum();
+                // The missiles are shared out among all targets that are left.
+                let left = self.assigned(unit).count().max(1) as u32;
+                let loaded = launchers(unit).filter(|(_, l)| suits(l, c.class)).fold(0u32, |sum, (i, _)| sum.saturating_add(unit.equipment[i].count));
                 orders.phase = Phase::Attack { target: c.id, launches: loaded.div_ceil(left) };
             }
         }
@@ -397,21 +405,23 @@ impl World {
         let point = self.next_point(unit, &mut orders, (spec.turning_radius * 0.7).max(*spec.length));
         let course = route.map(|r| point.map_or((None, 0.0), |p| (Some(heading(p - unit.position)), *r.speed)));
 
-        let target = self.attackable(unit).find(|c| self.weapon_against(unit, Some(c)).is_some()).map(|c| (c.id, c.class, now - c.seen < STALE && self.in_flight(id, c.id) < SHIP_SALVO));
         let controlled = |name: &str| unit.kind.equipment.iter().any(|e| matches!(&e.spec, Component::FireControl(f) if f.weapons.iter().any(|w| w == name)));
         // Fire control handles its own launchers, also for ordered targets.
-        let ready = target.filter(|t| t.2).and_then(|(_, class, _)| launchers(unit).find(|(i, l)| suits(l, class) && !controlled(&unit.kind.equipment[*i].name))).map(|(i, _)| i);
+        let free: Vec<usize> = launchers(unit).filter(|(i, _)| !controlled(&unit.kind.equipment[*i].name)).map(|(i, _)| i).collect();
+        let due: Vec<&Contact> = self.attackable(unit).filter(|c| now - c.seen < STALE && self.in_flight(id, c.id) < SHIP_SALVO).collect();
+        let pairs: Vec<(usize, ContactId)> = due.iter().flat_map(|c| free.iter().filter(|i| self.reaches(unit, **i, c)).map(|i| (*i, c.id))).collect();
+        let ready = pairs.iter().copied().find(|(launcher, target)| self.can_release(unit, *launcher, Some(*target)).is_ok());
+        // Launchers that have to turn follow the first target that one of them can hit.
+        let target = pairs.first().map(|p| p.1).or_else(|| self.attackable(unit).find(|c| self.weapon_against(unit, Some(c)).is_some()).map(|c| c.id));
 
         let unit = self.get_mut(id).unwrap();
-        (unit.orders, unit.target) = (orders, target.map(|t| t.0));
+        (unit.orders, unit.target) = (orders, target);
         if let (MotionState::Ship(state), Some((course, speed))) = (&mut unit.motion, course) {
             state.course = course.unwrap_or(state.heading);
             state.order = speed;
         }
-        if let Some(launcher) = ready
-            && self.can_launch(id, launcher).is_ok()
-        {
-            self.launch(id, launcher).expect("the launch was found possible");
+        if let Some((launcher, target)) = ready {
+            self.release_from(id, launcher, Some(target)).expect("the launch was found possible");
         }
     }
 }
@@ -487,6 +497,42 @@ mod tests {
         assert!(!unit.equipment[jammer].on && loaded - unit.equipment[dispenser].count == used);
         assert_eq!(unit.orders.phase, Phase::Follow);
         assert!(unit.position.y > 100.0, "still at {:.0} m", unit.position.y);
+    }
+
+    /// Whether the jammer is on without a threat, during one and after it.
+    fn jammer_states(change: impl Fn(&mut kazakiri_data::Unit), orders: Option<bool>) -> [bool; 3] {
+        let mut library = Library::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")).unwrap();
+        let entry = library.units.get_mut(&"std:interceptor".into()).unwrap();
+        let mut unit = (*entry.value).clone();
+        change(&mut unit);
+        entry.value = unit.into();
+        let mut world = World::new(&library, &Kinds::new(&library).unwrap(), &"std:strike".into(), 3).unwrap();
+        let id = world.player();
+        cruise(&mut world, id, 1500.0);
+        world.get_mut(id).unwrap().orders.given.switches.extend(orders.map(|on| ("jammer".to_string(), on)));
+        let jammer = world.get(id).unwrap().kind.component("jammer").unwrap();
+        let north = threat(RadarRole::Seeker, DVec3::NEG_Z);
+        [(1.0, None), (1.0, Some(&north)), (10.0, None)].map(|(seconds, threat)| {
+            run(&mut world, id, seconds, threat.map_or(&[], std::slice::from_ref), |_| {});
+            world.get(id).unwrap().equipment[jammer].on
+        })
+    }
+
+    #[test]
+    fn jammers_return_to_their_state_after_a_threat() {
+        let set = |on: bool| move |u: &mut kazakiri_data::Unit| if let Component::Jammer(j) = &mut u.components["jammer"] { j.on = on };
+        assert_eq!(jammer_states(set(false), None), [false, true, false]);
+        assert_eq!(jammer_states(set(true), None), [true, true, true]);
+        assert_eq!(jammer_states(set(true), Some(false)), [false, true, false]);
+        assert_eq!(jammer_states(set(false), Some(true)), [true, true, true]);
+    }
+
+    #[test]
+    fn jammers_with_logic_are_left_to_it() {
+        use kazakiri_data::unit::Block;
+        let logic = |u: &mut kazakiri_data::Unit| _ = u.logic.insert("jammer.on".into(), Block::Present { input: "launch.track".into() });
+        // Nothing but the logic switches this jammer, which does not run here and leaves it off.
+        assert_eq!(jammer_states(logic, Some(true)), [false; 3]);
     }
 
     #[test]

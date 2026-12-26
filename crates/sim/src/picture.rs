@@ -25,6 +25,8 @@ pub struct Contact {
     pub(crate) estimate: Estimate,
     /// Time at which the contact is given up without another measurement.
     pub(crate) fades: f64,
+    /// Time up to which a radar of the unit itself keeps an eye on the contact, so that it notices the end of the unit behind it.
+    pub(crate) watched: f64,
 }
 
 impl Contact {
@@ -156,6 +158,7 @@ pub(crate) fn merge(contacts: &mut Vec<Contact>, report: &Contact, now: f64) {
     match contacts.binary_search_by_key(&report.id, |c| c.id) {
         Ok(i) => {
             let own = &mut contacts[i];
+            own.watched = own.watched.max(report.watched);
             if report.estimate.error(now) <= own.estimate.error(now) {
                 own.update(report.estimate, report.fades);
             } else {

@@ -241,6 +241,14 @@ fn slowing() -> Duration {
     Duration(0.4)
 }
 
-#[derive(Clone, Debug, Default, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Fixed {}
+pub struct Fixed {
+    /// Height of components without a mount above the ground.
+    #[serde(default = "raised")]
+    pub height: Length,
+}
+
+fn raised() -> Length {
+    Length(5.0)
+}

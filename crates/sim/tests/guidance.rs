@@ -5,31 +5,30 @@ mod range;
 use kazakiri_data::quantity::{Duration, Length, Number};
 use kazakiri_data::unit::Motion;
 use kazakiri_data::unit::logic::{Block, Law, SignalType};
+use kazakiri_sim::damage::closest_approach;
 use kazakiri_sim::glam::{DQuat, DVec3};
 use kazakiri_sim::logic::{Program, Signal, signals, switches};
-use kazakiri_sim::missile::{End, closest_approach};
 use kazakiri_sim::random::Random;
-use kazakiri_sim::unit::MotionState;
-use kazakiri_sim::{Command, Controls, Order, STEP, UnitId, World};
+use kazakiri_sim::{Command, Controls, Event, Order, STEP, UnitId, World};
 use range::*;
 
 /// Distance at which the fuse of the surface-to-air missile sets off the warhead.
 const FUSE: f64 = 12.0;
 
-/// Follows a missile to its end and returns its closest approach to the target. The callback runs before every step.
+/// Follows a missile to its end and returns its closest approach to the hull of the target. The callback runs before every step.
 fn pursue(w: &mut World, missile: UnitId, target: UnitId, longest: f64, mut each: impl FnMut(&mut World) -> Vec<Command>) -> f64 {
     let mut closest = f64::MAX;
     for _ in 0..(longest / STEP) as usize {
         let orders = each(w);
         let (Some(m), Some(t)) = (w.get(missile), w.get(target)) else { break };
-        if m.spent(w.time()).is_some() || !t.alive() {
+        if !t.alive() {
             break;
         }
         // A missile that has reached the target and flies on is of no interest any more.
-        if closest < 50.0 && t.position.distance(m.position) > 60.0 {
+        if closest < 50.0 && t.distance(m.position) > 60.0 {
             break;
         }
-        closest = closest.min(closest_approach(t.position - m.position, t.velocity - m.velocity, STEP).0);
+        closest = closest.min(closest_approach(t, m.position, (m.velocity - t.velocity) * STEP).0);
         w.step(&orders);
     }
     closest
@@ -237,6 +236,44 @@ fn the_ship_can_shoot_down_a_skimming_missile() {
     assert!(hits >= 60, "{hits}");
 }
 
+/// Chases a target that crosses 5 m above the sea with a surface-to-air missile, which starts at a height and speed on a course that leads into the water in front of the target. Returns the lowest height of the missile until it has passed the target.
+fn chase_low(height: f64, speed: f64, slope: f64) -> f64 {
+    let mut w = sea();
+    let ship = add(&mut w, "test:warship", RED, DVec3::Y * 3.0, DVec3::ZERO);
+    let distance = height / slope + speed;
+    let plane = add(&mut w, "test:plane", BLUE, DVec3::new(distance, 5.0, 0.0), DVec3::new(-150.0, 0.0, -150.0));
+    run_turning(&mut w, plane, 0.0, 2.0);
+    let contact = w.known(ship)[0].id;
+    let velocity = DVec3::new(1.0, -slope, 0.0).normalize() * speed;
+    let missile = w.release(&"std:shrike".into(), ship, DVec3::Y * height, velocity, Some(contact)).unwrap();
+    let mut lowest = f64::MAX;
+    pursue(&mut w, missile, plane, 20.0, |w| {
+        let end = w.events().iter().find_map(|e| if let Event::Gone { unit, at } = e { (*unit == missile).then_some(at.y) } else { None });
+        lowest = lowest.min(w.get(missile).map(|m| m.position.y).or(end).unwrap_or(f64::MAX));
+        if let Some((place, going)) = w.get(plane).map(|p| (p.position, p.velocity)) {
+            w.put(plane, place + going * STEP, going);
+        }
+        vec![]
+    });
+    lowest
+}
+
+#[test]
+fn a_missile_that_chases_a_low_target_stays_above_the_sea() {
+    for height in [15.0, 30.0, 60.0, 120.0, 250.0, 500.0, 1000.0, 2000.0] {
+        for speed in [300.0, 450.0, 600.0, 800.0] {
+            for slope in [0.03, 0.06, 0.12, 0.25, 0.5] {
+                // The first course leads into the water within some seconds, and steep dives begin high enough to be ended.
+                if !(1.0..10.0).contains(&(height / (slope * speed))) || (slope == 0.5 && height < 1000.0) {
+                    continue;
+                }
+                let lowest = chase_low(height, speed, slope);
+                assert!(lowest > 0.5, "from {height} m with {speed} m/s and a slope of {slope}: down to {lowest:.1} m");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_seeker_searches_around_the_expected_place() {
     // The ship has left the place that the missile was told by several kilometres, across the line of flight.
@@ -306,39 +343,73 @@ fn engines_hold_the_speed_and_turns_cost_it() {
     assert!(turning < straight - 10.0, "{turning:.0} m/s after turning, {straight:.0} m/s straight on");
 }
 
-#[test]
-fn missiles_end_at_the_surface_or_after_their_lifetime() {
-    let mut w = sea();
-    let bomb = add(&mut w, "test:bomb", BLUE, DVec3::Y * 1000.0, DVec3::X * 200.0);
-    run(&mut w, 20.0);
-    let u = w.get(bomb);
-    // A fall without drag takes the square root of 2 h / g.
-    if let Some(u) = u {
-        let fall = (2.0f64 * 1000.0 / 9.80665).sqrt();
-        assert_eq!(u.spent(w.time()), Some(End::Water));
-        assert!(u.position.y == 0.0 && (u.position.x - 200.0 * fall).abs() < 3.0, "{:?}", u.position);
-    }
-
-    let mut w = world("test:island", 1);
-    let bomb = add(&mut w, "test:bomb", BLUE, DVec3::Y * 650.0, DVec3::X * 10.0);
-    for _ in 0..(10.0 / STEP) as usize {
+/// Drops a bomb and returns the time of its fall and the place where it ends.
+fn fall(w: &mut World, from: DVec3, velocity: DVec3) -> (f64, DVec3) {
+    let bomb = add(w, "test:bomb", BLUE, from, velocity);
+    let start = w.time();
+    for _ in 0..(30.0 / STEP) as usize {
         w.step(&[]);
-        if let Some(MotionState::Missile(s)) = w.get(bomb).map(|u| &u.motion) {
-            assert!(s.spent.is_none() || s.spent == Some(End::Land));
+        let end = w.events().iter().find_map(|e| if let Event::Gone { unit, at } = e { (*unit == bomb).then_some(*at) } else { None });
+        if let Some(at) = end {
+            return (w.time() - start, at);
         }
     }
-    assert!(w.get(bomb).is_none_or(|u| u.spent(w.time()) == Some(End::Land) && (u.position.y - 600.0).abs() < 1.0));
+    panic!("the bomb is still at {:?}", w.get(bomb).map(|u| u.position));
+}
+
+#[test]
+fn missiles_end_at_the_surface_or_after_their_lifetime() {
+    // A fall without drag takes the square root of 2 h / g.
+    let expected = |height: f64| (2.0 * height / 9.80665).sqrt();
+    let (time, at) = fall(&mut sea(), DVec3::Y * 1000.0, DVec3::X * 200.0);
+    assert!((time - expected(1000.0)).abs() < 0.05 && at.y.abs() < 0.1 && (at.x - 200.0 * expected(1000.0)).abs() < 3.0, "after {time:.2} s at {at}");
+    let (time, at) = fall(&mut world("test:island", 1), DVec3::Y * 650.0, DVec3::X * 10.0);
+    assert!((time - expected(50.0)).abs() < 0.05 && (at.y - 600.0).abs() < 0.1, "after {time:.2} s at {at}");
 
     let mut w = sea();
     let missile = add(&mut w, "std:shrike", BLUE, DVec3::Y * 9000.0, DVec3::Y * 300.0);
     let cloud = add(&mut w, "std:chaff", BLUE, DVec3::Y * 9000.0, DVec3::X * 250.0);
     run(&mut w, 5.0);
     let c = w.get(cloud).unwrap();
-    assert!(c.spent(w.time()).is_none() && c.velocity.length() < 2.0 && c.position.x < 120.0 && c.position.y < 9000.0);
-    run(&mut w, 60.0);
-    for unit in [missile, cloud] {
-        assert!(w.get(unit).is_none_or(|u| u.spent(w.time()).is_some()));
+    assert!(c.velocity.length() < 2.0 && c.position.x < 120.0 && c.position.y < 9000.0);
+    run(&mut w, 44.0);
+    assert!(w.get(missile).is_some() && w.get(cloud).is_none());
+    run(&mut w, 1.5);
+    assert!(w.get(missile).is_none(), "outlives its lifetime of 50 s");
+}
+
+#[test]
+fn missiles_end_where_they_meet_a_slope() {
+    // The slope of the hill lies between 1 and 3 km from its center.
+    for (from, velocity) in [(at(-3.4, 0.0, 130.0), DVec3::new(289.0, -20.0, 0.0)), (at(-2.3, 0.0, 140.0), DVec3::new(700.0, 5.0, 40.0)), (at(1.2, 0.3, 260.0), DVec3::new(300.0, -150.0, 0.0)), (at(0.0, 1.5, 230.0), DVec3::new(0.0, -60.0, -90.0))] {
+        let mut w = world("test:hill", 1);
+        let (time, at) = fall(&mut w, from, velocity);
+        let ground = w.terrain.surface(at.x, at.z);
+        assert!(time < 10.0 && ground > 5.0 && (at.y - ground).abs() < 0.5, "from {from}: after {time:.2} s at {at} above ground of {ground:.1} m");
     }
+}
+
+#[test]
+fn drag_stops_a_missile_but_never_turns_it_around() {
+    let mut library = range().library.clone();
+    let mut entry = library.units[&"test:bomb".into()].clone();
+    let mut unit = (*entry.value).clone();
+    let Motion::Missile(motion) = &mut unit.motion else { panic!("not a missile") };
+    motion.drag = 2.0;
+    entry.value = unit.into();
+    library.units.insert("test:parachute".into(), entry);
+    let kinds = kazakiri_sim::Kinds::new(&library).unwrap();
+    let mut w = World::new(&library, &kinds, &"test:sea".into(), 1).unwrap();
+    let missile = add(&mut w, "test:parachute", BLUE, DVec3::Y * 1000.0, DVec3::X * 300.0);
+    for _ in 0..(10.0 / STEP) as usize {
+        let before = w.get(missile).unwrap().velocity;
+        w.step(&[]);
+        let v = w.get(missile).unwrap().velocity;
+        assert!(v.x >= 0.0 && v.length() < before.length() + 0.1, "{v} after {before}");
+    }
+    // Weight and drag are equal at the square root of 2 g / (density * drag).
+    let v = w.get(missile).unwrap().velocity;
+    assert!((v.y + (2.0 * 9.80665 / (1.12 * 2.0f64)).sqrt()).abs() < 0.1 && v.x < 0.1, "sinks with {v}");
 }
 
 #[test]
@@ -363,15 +434,15 @@ fn mistakes_in_logic_are_explained() {
     let e = mistake(|l| {
         l.insert("attack".into(), guide("seeker.trak"));
     });
-    assert!(e.contains("attack: there is no signal \"seeker.trak\"; did you mean \"seeker.track\"? known are self.time, "), "{e}");
+    assert!(e.contains("attack: there is no signal \"seeker.trak\"; did you mean \"seeker.track\""), "{e}");
     let e = mistake(|l| {
         l.insert("attack".into(), guide("distance"));
     });
-    assert!(e.contains("attack: \"distance\" is a number, but a target is needed; known are launch.track, seeker.track"), "{e}");
+    assert!(e.contains("attack: \"distance\" is a number, but a target is needed; known: launch.track, seeker.track"), "{e}");
     let e = mistake(|l| {
         l.insert("seeker.onn".into(), Block::Present { input: "expected".into() });
     });
-    assert!(e.contains("seeker.onn: there is no switch with this name; did you mean \"seeker.on\"?"), "{e}");
+    assert!(e.contains("seeker.onn: there is no switch with this name; did you mean \"seeker.on\""), "{e}");
     let e = mistake(|l| {
         l.insert("spare".into(), guide("expected"));
     });
@@ -479,8 +550,7 @@ fn a_skimming_missile_climbs_over_land() {
     let mut lowest = f64::MAX;
     for _ in 0..(60.0 / STEP) as usize {
         w.step(&[]);
-        let m = w.get(missile).unwrap();
-        assert!(m.spent(w.time()).is_none(), "hit the ground at {:?}", m.position);
+        let m = w.get(missile).expect("the missile hit the ground");
         lowest = lowest.min(m.position.y - w.terrain.surface(m.position.x, m.position.z));
     }
     assert!(lowest > 3.0, "{lowest:.1} m above the ground");

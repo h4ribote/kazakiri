@@ -10,7 +10,7 @@ use glam::{DQuat, DVec3};
 const ANGLE_RESERVE: f64 = 0.90;
 /// How quickly the flight path turns toward the aim, per second and radian.
 const PATH_GAIN: f64 = 1.25;
-/// Below this angle to the aim the aircraft pushes instead of rolling upside down.
+/// Below this angle to an aim under the flight path an upright aircraft pushes instead of rolling upside down.
 const PUSH_ANGLE: f64 = 0.45;
 
 /// Wanted deflections from -1 to 1: nose up, roll right, nose right.
@@ -66,7 +66,7 @@ fn course(state: &State, flow: &Flow, aim: DVec3, craft: &Aircraft) -> Course {
     let (lift, side) = (wanted.dot(up), wanted.dot(right));
     let size = lift.hypot(side);
     let certainty = (size / (0.35 * GRAVITY)).min(1.0);
-    if lift < 0.0 && angle < PUSH_ANGLE {
+    if lift < 0.0 && wanted.y < 0.0 && up.y > 0.0 && angle < PUSH_ANGLE {
         return Course { load: lift / GRAVITY, roll: (-side).atan2(-lift), certainty };
     }
     let roll = side.atan2(lift);

@@ -4,7 +4,7 @@ map = "std:archipelago"
 player = "viper"
 
 [briefing]
-ja = "本島飛行場から北へ離陸し、北水道と西水道の上空を順に通過する。その後、南側から進入して滑走路に着陸し、停止する。進入速度は 270 km/h 前後。脚とフラップを忘れないこと。"
+ja = "本島飛行場から北へ離陸し、北水道と西水道の上空を順に通過する。その後、南側から進入して滑走路に着陸し、停止する。進入速度は 145 kt 前後。脚とフラップを忘れないこと。"
 en = "Take off to the north from the main island, pass over the north channel and then the west channel. Afterwards approach the runway from the south, land and stop. Approach at about 145 knots, and remember gear and flaps."
 
 [sides.blue]

@@ -1,11 +1,11 @@
 //! The world and the order of events within a step.
 
 use crate::event::{Command, Event, Order};
-use crate::flight::{Controls, STEP, State, facing};
+use crate::flight::{Controls, STEP, State};
 use crate::kind::{Kind, Kinds};
 use crate::logic::Signal;
 use crate::missile::MissileState;
-use crate::mission::Progress;
+use crate::mission::{Progress, fights};
 use crate::picture::{Contact, ContactId, Estimate, Measurement, Picture, merge};
 use crate::pilot::Orders;
 use crate::random::Random;
@@ -147,6 +147,9 @@ impl World {
     pub(crate) fn add(&mut self, kind: Arc<Kind>, name: &str, side: Option<SideId>, position: DVec3, velocity: DVec3, attitude: DQuat) -> UnitId {
         let id = UnitId(self.next);
         self.next += 1;
+        if let Some(side) = side.filter(|_| fights(kind.def.class)) {
+            self.progress.fielded.insert(side);
+        }
         let motion = match &kind.def.motion {
             Motion::Aircraft(_) => MotionState::Aircraft(Box::new(State { attitude, ..State::airborne(kind.aircraft.as_ref().unwrap(), position, velocity) })),
             Motion::Ship(spec) => MotionState::Ship(ShipState::new(crate::ship::heading(attitude * DVec3::NEG_Z), velocity.length(), spec)),
@@ -264,7 +267,7 @@ impl World {
         let (id, new) = self.pictures[side.0].number(unit);
         let sight = velocity.normalize_or(DVec3::NEG_Z);
         let estimate = Estimate::new(&Measurement { time: now, position, sight, receding: velocity.length(), error: 0.0 }, class);
-        let contact = Contact { id, position, velocity, seen: now, error: 0.0, class, hostile, unit, estimate, fades: now + 6.0 };
+        let contact = Contact { id, position, velocity, seen: now, error: 0.0, class, hostile, unit, estimate, fades: now + 6.0, watched: now + TICK };
         merge(&mut self.pictures[side.0].contacts, &contact, now);
         for member in self.units.iter_mut().filter(|u| u.side == Some(side)) {
             merge(&mut member.senses.known, &contact, now);
@@ -313,10 +316,5 @@ impl World {
     /// What happened during the last step.
     pub fn events(&self) -> &[Event] {
         &self.events
-    }
-
-    /// Attitude with the nose along a direction and level wings.
-    pub fn facing(direction: DVec3) -> DQuat {
-        facing(direction)
     }
 }

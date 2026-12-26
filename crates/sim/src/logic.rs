@@ -4,14 +4,17 @@ use crate::kind::Mistakes;
 use crate::unit::Unit;
 use crate::world::TICK;
 use glam::DVec3;
+use kazakiri_data::problem::{hint, list, similar};
 use kazakiri_data::unit::logic::{Block, Law, SignalType};
 use kazakiri_data::unit::{Component, Motion};
 use kazakiri_terrain::Terrain;
 
 /// Time over which the turning rate of a mere direction is averaged.
 const BEARING_MEMORY: f64 = 0.3;
-/// Upward acceleration with which `Clear` ends a dive.
-const PULL_UP: f64 = 60.0;
+/// Share of the possible load with which `Clear` ends a dive, time until a pull-up takes effect, and time in which the last metres are given up.
+const PULL_UP: f64 = 0.5;
+const REACTION: f64 = 0.5;
+const SETTLING: f64 = 0.5;
 
 /// Value of a signal at one moment.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -173,38 +176,6 @@ fn reads(block: &Block) -> Vec<&String> {
     }
 }
 
-/// Number of letters to insert, remove or replace between two words.
-fn difference(a: &str, b: &str) -> usize {
-    let b: Vec<char> = b.chars().collect();
-    let mut row: Vec<usize> = (0..=b.len()).collect();
-    for (i, x) in a.chars().enumerate() {
-        let mut corner = row[0];
-        row[0] = i + 1;
-        for (j, y) in b.iter().enumerate() {
-            let best = (corner + (x != *y) as usize).min(row[j] + 1).min(row[j + 1] + 1);
-            corner = row[j + 1];
-            row[j + 1] = best;
-        }
-    }
-    row[b.len()]
-}
-
-/// Whether a wrong name probably stands for a known one.
-fn alike(wrong: &str, known: &str) -> bool {
-    difference(wrong, known) <= wrong.chars().count().div_ceil(3)
-}
-
-/// Known names as a hint, with the most similar one in front if there is any.
-fn hint<'a>(wrong: &str, known: impl Iterator<Item = &'a str>) -> String {
-    let known: Vec<&str> = known.collect();
-    if known.is_empty() {
-        return "there are none".into();
-    }
-    let similar = known.iter().map(|k| (difference(wrong, k), k)).min().filter(|(_, k)| alike(wrong, k));
-    let guess = similar.map_or(String::new(), |(_, k)| format!("did you mean \"{k}\"? "));
-    format!("{guess}known are {}", known.join(", "))
-}
-
 /// Order of the blocks by their inputs, and one loop among the blocks that cannot be ordered.
 fn sort(blocks: &[(&String, &Block)]) -> (Vec<usize>, Option<String>) {
     let find = |name: &String| blocks.iter().position(|(n, _)| *n == name);
@@ -270,7 +241,7 @@ impl Program {
         // Without the last block, everything that leads to it seems useless.
         let guided = accepted.iter().find(|(_, _, e)| matches!(e, Effect::Steer)).map(|(n, ..)| n).filter(|n| !def.logic.contains_key(*n));
         match guided {
-            Some(steer) if !unread.is_empty() && unread.iter().all(|n| !alike(n, steer)) => {
+            Some(steer) if !unread.is_empty() && unread.iter().all(|n| similar(n, [steer.as_str()]).is_empty()) => {
                 mistakes.add(&["logic"], format!("a missile needs a block named \"{steer}\"; without it, nothing reads {}", unread.join(", ")));
             }
             _ => {
@@ -307,6 +278,11 @@ impl Program {
         if mistakes.0.is_empty() { Ok(program) } else { Err(mistakes) }
     }
 
+    /// Whether a block switches a component on and off, given by its index.
+    pub(crate) fn switches(&self, component: usize) -> bool {
+        self.effects.iter().any(|(e, _)| matches!(e, Effect::On(c) if *c == component))
+    }
+
     /// Evaluates the blocks. The offered signals must be in their slots.
     pub(crate) fn run(&self, signals: &mut [Signal], memory: &mut [Signal], here: &Here) {
         for (op, slot, first) in &self.ops {
@@ -332,8 +308,7 @@ fn translate(name: &str, block: &Block, known: &[(&str, SignalType)], mistakes: 
         let i = slot(input)?;
         if known[i].1 != wanted {
             let fitting: Vec<&str> = known.iter().filter(|(_, t)| *t == wanted).map(|(n, _)| *n).collect();
-            let list = if fitting.is_empty() { "there are none".to_string() } else { format!("known are {}", fitting.join(", ")) };
-            mistakes.add(&["logic", name], format!("\"{input}\" is a {}, but a {} is needed; {list}", word(known[i].1), word(wanted)));
+            mistakes.add(&["logic", name], format!("\"{input}\" is a {}, but a {} is needed; {}", word(known[i].1), word(wanted), list(&fitting)));
             return None;
         }
         Some(i)
@@ -376,6 +351,8 @@ pub(crate) struct Here<'a> {
     pub time: f64,
     pub position: DVec3,
     pub velocity: DVec3,
+    /// Highest sideways acceleration that the unit reaches now.
+    pub load: f64,
     pub terrain: &'a Terrain,
 }
 
@@ -449,9 +426,18 @@ fn evaluate(op: &Op, signals: &[Signal], memory: &mut [Signal], here: &Here) -> 
         }
         Op::Clear(i, height) => match signals[*i] {
             Signal::Vector(wanted) => {
-                let room = here.position.y - height - here.surface(0.0).max(here.surface(1.0));
-                let lowest = if room > 0.0 { -(2.0 * PULL_UP * room).sqrt() } else { -room };
-                Signal::Vector(wanted.with_y(wanted.y.max(3.0 * (lowest - here.velocity.y))))
+                // Counts from the height at which a pull-up that begins now takes effect.
+                let room = here.position.y + here.velocity.y.min(0.0) * REACTION - height - here.surface(0.0).max(here.surface(1.0));
+                // In a steep dive only a part of the load across the path points upward.
+                let upward = here.velocity.with_y(0.0).length_squared() / here.velocity.length_squared().max(1.0);
+                let steepest = if room > 0.0 { (2.0 * PULL_UP * here.load * upward * room).sqrt().min(room / SETTLING) } else { room };
+                let up = 3.0 * (-steepest - here.velocity.y);
+                if up <= wanted.y {
+                    return Signal::Vector(wanted);
+                }
+                // Turning gets what the pull-up leaves of the load.
+                let rest = (here.load * here.load - up * up).max(0.0).sqrt();
+                Signal::Vector(wanted.with_y(0.0).clamp_length_max(rest).with_y(up))
             }
             other => other,
         },

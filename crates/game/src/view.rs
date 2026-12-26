@@ -5,8 +5,9 @@ use crate::session::{Session, Tick};
 use bevy::core_pipeline::tonemapping::{DebandDither, Tonemapping};
 use bevy::prelude::*;
 use kazakiri_data::unit::Motion;
+use kazakiri_sim::flight::facing;
 use kazakiri_sim::glam::{DQuat, DVec3};
-use kazakiri_sim::{Kind, Unit, UnitId, World as Sim};
+use kazakiri_sim::{Kind, Unit, UnitId};
 
 /// What the camera shows.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
@@ -88,7 +89,7 @@ impl View {
 
 /// Attitude with the same heading and without pitch and roll.
 fn level(attitude: DQuat) -> DQuat {
-    Sim::facing((attitude * DVec3::NEG_Z).with_y(0.0).normalize_or(DVec3::NEG_Z))
+    facing((attitude * DVec3::NEG_Z).with_y(0.0).normalize_or(DVec3::NEG_Z))
 }
 
 /// Rough length of a unit in metres.
@@ -195,7 +196,7 @@ mod tests {
 
     #[test]
     fn level_keeps_only_the_heading() {
-        let banked = Sim::facing(DVec3::new(1.0, 0.8, 0.0)) * DQuat::from_rotation_z(1.2);
+        let banked = facing(DVec3::new(1.0, 0.8, 0.0)) * DQuat::from_rotation_z(1.2);
         assert!((level(banked) * DVec3::NEG_Z).distance(DVec3::X) < 1e-9);
         assert!((level(banked) * DVec3::Y).distance(DVec3::Y) < 1e-9);
     }

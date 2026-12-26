@@ -2,10 +2,12 @@
 
 mod range;
 
-use kazakiri_data::unit::Class;
+use kazakiri_data::map::Layer;
+use kazakiri_data::quantity::{Duration, Length, Speed};
 use kazakiri_data::unit::component::RadarRole;
+use kazakiri_data::unit::{Class, Component, Motion};
 use kazakiri_sim::glam::DVec3;
-use kazakiri_sim::{Contact, Event, SideId, UnitId, World};
+use kazakiri_sim::{Contact, Event, Kinds, SideId, UnitId, World};
 use range::*;
 
 fn knows(w: &World, who: UnitId) -> bool {
@@ -135,6 +137,55 @@ fn slow_echoes_are_suppressed() {
 }
 
 #[test]
+fn a_minimum_speed_of_zero_suppresses_nothing() {
+    let contacts = |limit: Option<f64>| {
+        let mut library = range().library.clone();
+        let mut entry = library.units[&"test:station".into()].clone();
+        let mut unit = (*entry.value).clone();
+        let Component::Radar(radar) = &mut unit.components["radar"] else { panic!("not a radar") };
+        radar.minimum_speed = limit.map(Speed);
+        entry.value = unit.into();
+        library.units.insert("test:limited".into(), entry);
+        let mut w = World::new(&library, &Kinds::new(&library).unwrap(), &"test:sea".into(), 1).unwrap();
+        let radar = add(&mut w, "test:limited", BLUE, at(0.0, 0.0, 1000.0), DVec3::ZERO);
+        add(&mut w, "test:echo", RED, at(0.0, 25.0, 1000.0), DVec3::ZERO);
+        run(&mut w, 0.2);
+        w.known(radar).len()
+    };
+    assert_eq!((contacts(None), contacts(Some(0.0)), contacts(Some(50.0))), (1, 1, 0));
+}
+
+#[test]
+fn a_decoy_looks_like_what_the_radar_searches() {
+    for (station, class) in [("test:station", Class::Aircraft), ("std:interceptor", Class::Ship)] {
+        let mut w = sea();
+        let radar = add(&mut w, station, BLUE, at(0.0, 0.0, 100.0), DVec3::NEG_Z * 100.0);
+        add(&mut w, "std:chaff", RED, at(0.0, 9.0, 1500.0), DVec3::Z * 200.0);
+        run(&mut w, 1.0);
+        let classes: Vec<Class> = w.known(radar).iter().map(|c| c.class).collect();
+        assert_eq!(classes, [class], "{station}");
+    }
+}
+
+#[test]
+fn mountains_of_any_height_hide() {
+    for (peak, height) in [(2400.0, 1500.0), (4000.0, 1500.0), (4000.0, 3000.0), (4000.0, 4500.0)] {
+        let mut library = range().library.clone();
+        let mut map = library.maps[&"test:island".into()].clone();
+        let mut value = (*map.value).clone();
+        let Layer::Plateau { height: top, .. } = &mut value.layers["hill"] else { panic!("not a plateau") };
+        *top = Length(peak);
+        map.value = value.into();
+        library.maps.insert("test:island".into(), map);
+        let mut w = World::new(&library, &Kinds::new(&library).unwrap(), &"test:island".into(), 1).unwrap();
+        let radar = add(&mut w, "test:station", BLUE, at(0.0, -8.0, height), DVec3::ZERO);
+        add(&mut w, "test:plane", RED, at(0.0, 8.0, height), DVec3::Z * 250.0);
+        run(&mut w, 0.2);
+        assert_eq!(knows(&w, radar), height > peak, "a mountain of {peak} m between two units at {height} m");
+    }
+}
+
+#[test]
 fn a_sector_limits_the_view() {
     let seen = |east: f64, north: f64, height: f64| {
         let mut w = sea();
@@ -258,6 +309,60 @@ fn reports_arrive_after_the_delay() {
     let (own, told) = (only(&w, radar), only(&w, member));
     assert!((own.seen - told.seen - 2.0).abs() < 0.6, "{} and {}", own.seen, told.seen);
     assert!(told.at(w.time()).distance(w.get(plane).unwrap().position) < 200.0);
+}
+
+#[test]
+fn late_reports_stay_useful() {
+    let mut library = range().library.clone();
+    let mut entry = library.units[&"test:slow_station".into()].clone();
+    let mut unit = (*entry.value).clone();
+    let Component::Datalink(link) = &mut unit.components["link"] else { panic!("not a datalink") };
+    link.delay = Duration(8.0);
+    entry.value = unit.into();
+    library.units.insert("test:late_station".into(), entry);
+    let mut w = World::new(&library, &Kinds::new(&library).unwrap(), &"test:sea".into(), 1).unwrap();
+    add(&mut w, "test:late_station", BLUE, at(0.0, 0.0, 100.0), DVec3::ZERO);
+    let member = add(&mut w, "test:listener", BLUE, at(10.0, 0.0, 100.0), DVec3::ZERO);
+    add(&mut w, "test:plane", RED, at(0.0, 30.0, 3000.0), DVec3::ZERO);
+    run(&mut w, 7.8);
+    assert!(!knows(&w, member));
+    run(&mut w, 0.4);
+    let missing = (0..100).filter(|_| {
+        run(&mut w, 0.1);
+        !knows(&w, member)
+    });
+    assert_eq!(missing.count(), 0, "tenths of a second without the contact");
+}
+
+#[test]
+fn ground_units_without_mounts_hear_each_other_over_gentle_land() {
+    let mut library = range().library.clone();
+    let hill = library.maps[&"test:hill".into()].clone();
+    library.maps.insert("test:island".into(), hill);
+    for (name, height) in [("test:tall", 5.0), ("test:flat", 0.0)] {
+        for kind in ["station", "listener"] {
+            let mut entry = library.units[&format!("test:{kind}").as_str().into()].clone();
+            let mut unit = (*entry.value).clone();
+            let Motion::Fixed(motion) = &mut unit.motion else { panic!("moves") };
+            motion.height = Length(height);
+            entry.value = unit.into();
+            library.units.insert(format!("{name}_{kind}").as_str().into(), entry);
+        }
+    }
+    let hears = |name: &str| {
+        let mut w = World::new(&library, &Kinds::new(&library).unwrap(), &"test:island".into(), 1).unwrap();
+        // On both sides of the rounded edge of a hill.
+        let ground = |east: f64| at(east, 0.0, w.terrain.surface(east * 1000.0, 0.0));
+        let (a, b) = (ground(0.8), ground(1.2));
+        add(&mut w, &format!("{name}_station"), BLUE, a, DVec3::ZERO);
+        let member = add(&mut w, &format!("{name}_listener"), BLUE, b, DVec3::ZERO);
+        add(&mut w, "test:plane", RED, at(0.0, 9.0, 3000.0), DVec3::Z * 100.0);
+        run(&mut w, 1.0);
+        knows(&w, member)
+    };
+    assert_eq!((hears("test:tall"), hears("test:flat")), (true, false));
+    let default: Motion = toml::from_str("type = 'fixed'").unwrap();
+    assert!(matches!(default, Motion::Fixed(f) if *f.height == 5.0));
 }
 
 #[test]

@@ -54,7 +54,7 @@ class = "aircraft"
 health = 1000
 size = "0.1m"
 signature = { front = "4m2", side = "16m2", rear = "9m2" }
-motion = { type = "fixed" }
+motion = { type = "fixed", height = "0m" }
 [components.warning]
 type = "warning"
 bands = ["X"]
@@ -83,7 +83,7 @@ motion = { type = "fixed" }"#),
     ("units/station.toml", r#"name = "Radar station"
 class = "structure"
 signature = { front = "10m2", side = "10m2", rear = "10m2" }
-motion = { type = "fixed" }
+motion = { type = "fixed", height = "0m" }
 [components.radar]
 type = "radar"
 band = "X"
@@ -103,7 +103,7 @@ components.radar.elevation = ["0deg", "20deg"]"#),
     ("units/listener.toml", r#"name = "Command post"
 class = "structure"
 signature = { front = "10m2", side = "10m2", rear = "10m2" }
-motion = { type = "fixed" }
+motion = { type = "fixed", height = "0m" }
 [components.link]
 type = "datalink"
 net = "alpha"

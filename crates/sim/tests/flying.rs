@@ -235,6 +235,32 @@ fn turning_around_stays_level() {
 }
 
 #[test]
+fn autopilot_rolls_upright_instead_of_pushing() {
+    let craft = craft();
+    for (bank, climb) in [(180.0, 0.0), (180.0, 8.0), (180.0, -8.0), (150.0, 3.0), (-120.0, 0.0), (100.0, -3.0), (-170.0, -15.0)] {
+        let (mut s, mut c) = cruising(&craft, 3000.0, 260.0);
+        s.attitude = DQuat::from_rotation_z(f64::to_radians(bank));
+        let aim = facing_vector(2.0, climb);
+        c.aim = Some(aim);
+        // The load of the wing at the start is not the choice of the autopilot.
+        fly(&craft, &mut s, &mut c, 0.5, |_, _| {});
+        let mut lowest = f64::MAX;
+        fly(&craft, &mut s, &mut c, 9.5, |s, _| {
+            if (s.attitude * DVec3::Y).y < 0.0 {
+                lowest = lowest.min(s.load.y);
+            }
+        });
+        assert!(lowest > -0.3, "bank {bank} climb {climb}: {lowest:.1} g upside down");
+        assert!((s.attitude * DVec3::Y).y > 0.9 && off_course(&s, aim) < 0.5, "bank {bank} climb {climb}: {:.1} degrees off", off_course(&s, aim));
+    }
+    // Upright aircraft still push into a gentle descent.
+    let (mut s, mut c) = cruising(&craft, 3000.0, 260.0);
+    c.aim = Some(facing_vector(0.0, -12.0));
+    fly(&craft, &mut s, &mut c, 6.0, |s, _| assert!((s.attitude * DVec3::Y).y > 0.9));
+    assert!(off_course(&s, facing_vector(0.0, -12.0)) < 0.5);
+}
+
+#[test]
 fn belly_landing_is_survivable() {
     let (craft, land) = (craft(), islands());
     let place = land.strips[0].place(0.0, 900.0) + DVec3::Y * (craft.spec.center.y + 6.0);

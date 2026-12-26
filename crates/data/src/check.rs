@@ -4,8 +4,8 @@ use crate::map::Layer;
 use crate::mission::{Action, Condition, Mark, Mission, Orders, Start};
 use crate::pack::{Definition, Entry, Usability};
 use crate::problem::{Item, Problem, hint};
-use crate::unit::component::Launcher;
-use crate::unit::{Component, Motion, Unit};
+use crate::unit::component::{Launcher, RadarRole};
+use crate::unit::{Class, Component, Motion, Unit};
 use crate::{Id, IndexMap, Library, Map, Model, glb, sense};
 use std::path::Path;
 
@@ -20,7 +20,7 @@ impl Library {
         let units = self.check_all(&self.units, |entry, uses| self.unit(&entry.value, uses));
         let models = self.check_all(&self.models, |entry, _| model(&entry.value, &entry.folder));
         let maps = self.check_all(&self.maps, |entry, uses| self.map(&entry.value, &entry.folder, uses));
-        let missions = self.check_all(&self.missions, |entry, uses| [self.mission(&entry.value, uses), sense::check(self, &entry.value)].concat());
+        let missions = self.check_all(&self.missions, |entry, uses| [self.mission(&entry.value, uses), sense::check(self, &entry.value), self.unseen_targets(&entry.value)].concat());
         [units, models, maps, missions].concat()
     }
 
@@ -95,6 +95,35 @@ impl Library {
                     None => found.push((item, format!("the unit has no model, and therefore no mount \"{mount}\""))),
                     Some(Some(model)) => found.extend(missing("the model has no mount", mount, &model.mounts).map(|message| (item, message))),
                     Some(None) => {}
+                }
+            }
+        }
+        found
+    }
+
+    /// Finds orders to attack a class that neither the unit itself nor anybody on its nets can detect.
+    fn unseen_targets(&self, mission: &Mission) -> Found {
+        let kind = |name: &str| mission.units.get(name).and_then(|p| Some((&p.side, &self.units.get(&p.unit)?.value)));
+        let nets = |unit: &Unit| unit.components.values().filter_map(|c| if let Component::Datalink(l) = c { Some(l.net.clone()) } else { None }).collect::<Vec<_>>();
+        let detects = |unit: &Unit, class: Class| unit.components.values().any(|c| matches!(c, Component::Radar(r) if r.role != RadarRole::Seeker && (r.detects.is_empty() || r.detects.contains(&class))));
+        let top = Item::default();
+        let given = mission.units.iter().map(|(name, p)| (top.key("units").key(name).key("orders"), name, &p.orders));
+        let later = mission.triggers.iter().flat_map(|(name, t)| {
+            let at = top.key("triggers").key(name).key("do");
+            t.actions.iter().enumerate().filter_map(move |(i, a)| if let Action::Order { unit, orders } = a { Some((at.index(i).key("order").key("orders"), unit, orders)) } else { None })
+        });
+        let mut found = vec![];
+        for (item, name, orders) in given.chain(later) {
+            let Some((side, unit)) = kind(name) else { continue };
+            let own = nets(unit);
+            let linked = |n: &String| kind(n).is_some_and(|(s, u)| n == name || (s == side && nets(u).iter().any(|net| own.contains(net))));
+            let helpers: Vec<&Unit> = mission.units.keys().filter(|n| linked(n)).filter_map(|n| Some(&**kind(n)?.1)).collect();
+            for (i, target) in orders.attack.iter().enumerate() {
+                // Radars never show the own side, which is a mistake of another kind.
+                let Some((_, target)) = kind(target).filter(|(s, _)| *s != side) else { continue };
+                if !helpers.iter().any(|u| detects(u, target.class)) {
+                    let class = format!("{:?}", target.class).to_lowercase();
+                    found.push((item.key("attack").index(i), format!("no radar of \"{name}\", or of a unit of its side on the same net, detects the class \"{class}\", so that the order has no effect")));
                 }
             }
         }

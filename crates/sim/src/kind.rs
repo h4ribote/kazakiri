@@ -105,7 +105,7 @@ impl Hull {
 pub struct Equipment {
     pub name: String,
     pub spec: Component,
-    /// Places relative to the center, one for every mount, or the center itself.
+    /// Places relative to the center, one for every mount. Without a mount it is the center itself, or a place above it on units that stand on the ground.
     pub mounts: Vec<Place>,
 }
 
@@ -177,7 +177,8 @@ impl Kind {
                     vec![]
                 });
                 if mounts.is_empty() {
-                    mounts.push(Place { at: DVec3::ZERO, direction: DVec3::NEG_Z });
+                    let height = if let Motion::Fixed(m) = &def.motion { *m.height } else { 0.0 };
+                    mounts.push(Place { at: DVec3::Y * height, direction: DVec3::NEG_Z });
                 }
                 Equipment { name: name.clone(), spec: spec.clone(), mounts }
             })

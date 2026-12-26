@@ -89,6 +89,8 @@ pub struct Launch {
     pub time: f64,
     /// The assigned target with its position and velocity as known at the launch.
     pub target: Option<(ContactId, DVec3, DVec3)>,
+    /// The unit behind that contact, which only seekers and fuses use.
+    pub(crate) prey: Option<UnitId>,
 }
 
 #[derive(Clone, Debug)]
@@ -151,6 +153,11 @@ impl Unit {
     /// Distance of a point in the world from the hull.
     pub fn distance(&self, point: DVec3) -> f64 {
         self.kind.hull.distance(self.local(point))
+    }
+
+    /// Unit that this one was launched at. It is attacked whoever it belongs to.
+    pub(crate) fn prey(&self) -> Option<UnitId> {
+        self.launch.and_then(|l| l.prey)
     }
 
     pub fn flight(&self) -> Option<&State> {

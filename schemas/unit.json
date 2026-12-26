@@ -2828,6 +2828,14 @@
           "additionalProperties": false,
           "description": "Stands on the ground.",
           "properties": {
+            "height": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Height of components without a mount above the ground."
+            },
             "type": {
               "const": "fixed",
               "type": "string"
@@ -3311,6 +3319,21 @@
           "additionalProperties": false,
           "description": "Stands on the ground.",
           "properties": {
+            "height": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Height of components without a mount above the ground."
+            },
             "type": {
               "const": "fixed",
               "type": "string"

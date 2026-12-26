@@ -78,6 +78,11 @@ const UNITS: &[(&str, &str)] = &[
     ),
 ];
 
+/// Definition of one of the simple units, for variants of it.
+pub fn text_of(unit: &str) -> &'static str {
+    UNITS.iter().find(|(id, _)| *id == unit).unwrap().1
+}
+
 pub fn library() -> Library {
     let mut library = Library::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")).unwrap();
     for (id, text) in UNITS {

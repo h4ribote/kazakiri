@@ -12,6 +12,7 @@ use bevy::render::view::screenshot::Screenshot;
 use kazakiri_data::unit::Class;
 use kazakiri_data::unit::component::RadarRole;
 use kazakiri_sim::event::Status;
+use kazakiri_sim::flight::facing;
 use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::{Event, Kind, Order, Unit, UnitId, World as Sim};
 use std::collections::BTreeMap;
@@ -99,7 +100,7 @@ fn beside(world: &Sim, at: DVec3, size: f64) -> Subject {
     let offset = DVec3::new(0.8, 0.28, 0.6).normalize() * (size * 1.5 + 60.0);
     let mut eye = at + offset;
     eye.y = eye.y.max(world.terrain.surface(eye.x, eye.z) + 6.0);
-    Subject::Place { eye, turn: Sim::facing(at - eye) }
+    Subject::Place { eye, turn: facing(at - eye) }
 }
 
 impl Tour {

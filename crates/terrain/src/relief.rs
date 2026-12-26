@@ -38,6 +38,13 @@ impl Relief {
         Ok(Relief { columns, rows, values })
     }
 
+    /// Highest slope between neighbouring pixels of an image that is stretched to a size, with a margin for the curve between them.
+    pub fn slope(&self, size: DVec2) -> f64 {
+        let across = self.values.chunks_exact(self.columns).flat_map(|row| row.windows(2)).map(|w| (w[1] - w[0]).abs()).fold(0.0, f32::max);
+        let down = self.values.iter().zip(&self.values[self.columns..]).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+        1.5 * (DVec2::new(across as f64, down as f64) * DVec2::new(self.columns as f64, self.rows as f64) / size).length()
+    }
+
     /// Value at a place in the image, where `[0, 0]` is its northwest and `[1, 1]` its southeast corner.
     pub fn sample(&self, at: DVec2) -> f64 {
         let p = at * DVec2::new(self.columns as f64, self.rows as f64) - 0.5;

@@ -263,6 +263,32 @@ fn slanted_lines_of_sight_miss_nothing() {
 }
 
 #[test]
+fn steep_and_narrow_land_blocks_as_well() {
+    let folder = folder("steep_and_narrow_land_blocks_as_well");
+    // A wall of a single row of pixels, which are 15.6 m wide.
+    image(&folder.join("a.png"), 512, png::BitDepth::Sixteen, |p| if (p.x * 512.0) as u32 == 300 { 1.0 } else { 0.0 });
+    let wall = build(&IMAGE.replace("16km", "8km"), &folder).unwrap();
+    let plateau = |radius: f64, height: f64, blend: f64| terrain(&format!("size = \"20km\"\n[layers.a]\ntype = \"plateau\"\nat = [0, 0]\nradius = \"{radius}m\"\nheight = \"{height}m\"\nblend = \"{blend}m\""));
+    let island = terrain("size = \"20km\"\n[layers.a]\ntype = \"island\"\nat = [0, 0]\nradius = \"600m\"\npeak = \"2500m\"");
+    for (name, t) in [("rock", plateau(12.0, 200.0, 4.0)), ("mesa", plateau(90.0, 1000.0, 15.0)), ("island", island), ("wall", wall)] {
+        let mut blocked = 0;
+        for i in 0..400 {
+            // Lines in all directions past the middle of the map at different heights.
+            let (angle, height) = (i as f64 * 0.7, 40.0 + (i * 37 % 400) as f64 * 2.4);
+            let along = DVec3::new(angle.cos(), 0.0, angle.sin());
+            let center = DVec3::new(-along.z, 0.0, along.x) * ((i % 9) as f64 - 4.0) * 8.0 + DVec3::Y * height;
+            let (a, b) = (center - along * (4000.0 + i as f64), center + along * 4000.0 + DVec3::Y * (i % 5) as f64 * 30.0);
+            let (truth, lowest) = blocks_slowly(&t, a, b);
+            if lowest.abs() > 3.0 || !truth {
+                assert_eq!(t.blocks(a, b), truth, "{name}: from {a:?} to {b:?}, at least {lowest:.1} m above the ground");
+            }
+            blocked += truth as usize;
+        }
+        assert!(blocked > 15,"{name}: only {blocked} lines are blocked");
+    }
+}
+
+#[test]
 fn nonsense_is_refused() {
     let island = |change: &str| format!("size = \"40km\"\n[layers.a]\ntype = \"island\"\nat = [0, 0]\nradius = \"5km\"\npeak = \"300m\"\n{change}");
     let field = |name: &str, at: &str, more: &str| format!("[airfields.{name}]\nname = \"A\"\nat = {at}\nheading = \"30deg\"\nelevation = \"20m\"\n{more}\n");

@@ -25,6 +25,8 @@ struct Impact {
     at: DVec3,
     /// The missile hit the surface of the sea.
     on_water: bool,
+    /// Warhead that goes off.
+    warhead: Option<Warhead>,
 }
 
 /// Finds the smallest value of a function that falls and then rises between 0 and 1.
@@ -47,28 +49,37 @@ fn first(end: f64, met: impl Fn(f64) -> bool) -> f64 {
     high
 }
 
+/// First warhead of a unit, with its index among the components, unless it is switched off.
 fn warhead(unit: &Unit) -> Option<(usize, &Warhead)> {
-    unit.kind.equipment.iter().enumerate().find_map(|(i, e)| if let Component::Warhead(w) = &e.spec { Some((i, w)) } else { None })
+    let (i, head) = unit.kind.equipment.iter().enumerate().find_map(|(i, e)| if let Component::Warhead(w) = &e.spec { Some((i, w)) } else { None })?;
+    unit.equipment[i].active().then_some((i, head))
+}
+
+/// Smallest distance from the hull of a unit to a point that moves along a line relative to it, and the share of the way at which it occurs.
+pub fn closest_approach(target: &Unit, from: DVec3, way: DVec3) -> (f64, f64) {
+    let gap = |t: f64| target.distance(from + way * t);
+    let closest = lowest(gap);
+    (gap(closest), closest)
 }
 
 /// Share of the last step after which a missile goes off near a unit, if it does.
 ///
 /// Outside of the hull it goes off at the closest point of the pass, and a missile that is still coming closer waits.
 fn fuse(missile: &Unit, target: &Unit, distance: f64) -> Option<f64> {
-    let relative = (missile.velocity - target.velocity) * STEP;
-    let end = missile.position;
-    if end.distance(target.position) > target.kind.hull.reach() + distance + relative.length() {
+    let way = (missile.velocity - target.velocity) * STEP;
+    let from = missile.position - way;
+    if from.distance(target.position) > target.kind.hull.reach() + distance + way.length() {
         return None;
     }
-    let gap = |t: f64| target.distance(end - relative * (1.0 - t));
-    if gap(0.0) <= 0.0 {
+    let touches = |t: f64| target.distance(from + way * t) <= 1e-6;
+    if touches(0.0) {
         return Some(0.0);
     }
-    let closest = lowest(gap);
-    if gap(closest) <= 1e-6 {
-        return Some(first(closest, |t| gap(t) <= 1e-6));
+    let (gap, closest) = closest_approach(target, from, way);
+    if touches(closest) {
+        return Some(first(closest, touches));
     }
-    (gap(closest) <= distance && closest < 1.0 - 1e-6).then_some(closest)
+    (gap <= distance && closest < 1.0 - 1e-6).then_some(closest)
 }
 
 /// Lets a destroyed aircraft fall. Returns true when it hits the surface.
@@ -101,10 +112,8 @@ impl World {
             self.end(impact.missile);
         }
         for impact in impacts {
-            let missile = self.get(impact.missile).unwrap();
-            let by = missile.launch.map(|l| l.by);
-            let armed = warhead(missile).filter(|(_, w)| self.time() - missile.born >= *w.arming).map(|(_, w)| w.clone());
-            if let Some(w) = armed {
+            let by = self.get(impact.missile).unwrap().launch.map(|l| l.by);
+            if let Some(w) = impact.warhead {
                 self.explode(&w, impact.at, by, impact.on_water);
             }
         }
@@ -118,8 +127,7 @@ impl World {
         let end = missile.position;
         let at = |t: f64| end - missile.velocity * STEP * (1.0 - t);
         let age = self.time() - missile.born;
-        let head = warhead(missile);
-        let armed = head.is_some_and(|(_, w)| age >= *w.arming);
+        let armed = warhead(missile).filter(|(_, w)| age >= *w.arming);
         let below = |p: DVec3| p.y <= self.terrain.surface(p.x, p.z);
 
         let mut when: Option<(f64, bool)> = None;
@@ -132,16 +140,17 @@ impl World {
             let t = if below(at(0.0)) { 0.0 } else { first(1.0, |t| below(at(t))) };
             consider(t, self.terrain.ground(at(t).x, at(t).z) < 0.0);
         }
-        let reach = |target: &Unit| head.filter(|(_, w)| armed && (w.against.is_empty() || w.against.contains(&target.class()))).map_or(0.0, |(_, w)| *w.fuse);
-        for target in self.units.iter().filter(|u| u.alive() && !matches!(u.motion, MotionState::Cloud) && self.hostile(missile.side, u.side)) {
+        let reach = |target: &Unit| armed.filter(|(_, w)| w.against.is_empty() || w.against.contains(&target.class())).map_or(0.0, |(_, w)| *w.fuse);
+        let sought = |u: &Unit| self.hostile(missile.side, u.side) || missile.prey() == Some(u.id);
+        for target in self.units.iter().filter(|u| u.alive() && !matches!(u.motion, MotionState::Cloud) && sought(u)) {
             if let Some(t) = fuse(missile, target, reach(target)) {
                 consider(t, false);
             }
         }
-        if age >= *motion.lifetime || (armed && head.is_some_and(|(i, _)| missile.detonates(i))) {
+        if age >= *motion.lifetime || armed.is_some_and(|(i, _)| missile.detonates(i)) {
             consider(1.0, false);
         }
-        when.map(|(t, on_water)| Impact { missile: missile.id, at: at(t), on_water })
+        when.map(|(t, on_water)| Impact { missile: missile.id, at: at(t), on_water, warhead: armed.map(|(_, w)| w.clone()) })
     }
 
     /// Damages everything around a point.
@@ -209,6 +218,7 @@ impl World {
 
     /// Stops everything that a unit does.
     fn end(&mut self, id: UnitId) {
+        self.witness(id);
         let now = self.time();
         let unit = self.get_mut(id).unwrap();
         unit.destroyed = Some(now);
@@ -262,10 +272,12 @@ impl World {
     /// Removes units whose time is over.
     fn leave(&mut self) {
         let now = self.time();
+        let faded = |u: &Unit| matches!(&u.kind.def.motion, Motion::Cloud(c) if now - u.born >= *c.lifetime);
+        let clouds: Vec<UnitId> = self.units.iter().filter(|u| faded(u)).map(|u| u.id).collect();
+        clouds.into_iter().for_each(|c| self.witness(c));
         let events = &mut self.events;
         self.units.retain(|u| {
-            let faded = matches!(&u.kind.def.motion, Motion::Cloud(c) if now - u.born >= *c.lifetime);
-            let gone = faded || u.leaves.is_some_and(|t| now >= t);
+            let gone = faded(u) || u.leaves.is_some_and(|t| now >= t);
             if gone {
                 events.push(Event::Gone { unit: u.id, at: u.position });
             }

@@ -3,11 +3,12 @@
 use crate::event::{Event, Refusal};
 use crate::kind::Kind;
 use crate::picture::{Contact, ContactId};
+use crate::ship::heading;
 use crate::unit::{Engagement, Launch, Unit, UnitId};
 use crate::world::{TICK, World};
 use glam::{DQuat, DVec3};
 use kazakiri_data::unit::component::{FireControl, Gun, Launcher, Turret};
-use kazakiri_data::unit::{Class, Component};
+use kazakiri_data::unit::{Class, Component, Motion};
 use std::f64::consts::{PI, TAU};
 
 /// Age of a measurement beyond which automatic fire control does not shoot at a contact.
@@ -26,7 +27,7 @@ const REPLACE_BUSY: f64 = 4.0;
 /// Average speed that is assumed for launched missiles.
 const MISSILE_SPEED: f64 = 600.0;
 
-/// Hostile contact as seen by a fire control.
+/// Hostile or ordered contact as seen by a fire control.
 struct Candidate {
     contact: ContactId,
     class: Class,
@@ -100,7 +101,15 @@ impl World {
         self.known(unit.id).iter().find(|c| c.id == id)
     }
 
-    fn can_release(&self, unit: &Unit, component: usize, target: Option<ContactId>) -> Result<(), Refusal> {
+    /// Whether a launcher is made for a contact and could be pointed at it, which lies within its range.
+    pub(crate) fn reaches(&self, unit: &Unit, component: usize, contact: &Contact) -> bool {
+        let Some(Component::Launcher(launcher)) = unit.kind.equipment.get(component).map(|e| &e.spec) else { return false };
+        let at = contact.at(self.time());
+        let distance = unit.position.distance(at);
+        suits(launcher, contact.class) && distance >= *launcher.range[0] && distance <= *launcher.range[1] && can_point(unit, component, at)
+    }
+
+    pub(crate) fn can_release(&self, unit: &Unit, component: usize, target: Option<ContactId>) -> Result<(), Refusal> {
         let Some(Component::Launcher(launcher)) = unit.kind.equipment.get(component).map(|e| &e.spec) else { return Err(Refusal::Unknown) };
         let state = &unit.equipment[component];
         if !unit.alive() || !state.active() {
@@ -144,15 +153,22 @@ impl World {
         // The mounts of a turret turn about their middle. The model of the released unit has its origin on the mount.
         let middle = if launcher.turret.is_some() { equipment.mounts.iter().map(|m| m.at).sum::<DVec3>() / equipment.mounts.len() as f64 } else { mount.at };
         let place = middle + turn * mount.turned(0.0, 0.0).inverse() * (mount.at - middle);
-        let attitude: DQuat = unit.attitude * turn;
-        let position = unit.place(place) + attitude * kind.center;
-        let velocity = unit.velocity + attitude * DVec3::NEG_Z * *launcher.speed;
-        let known = target.and_then(|t| self.contact(unit, t)).map(|c| (c.id, c.at(now), c.velocity));
+        let mut attitude: DQuat = unit.attitude * turn;
+        let mut position = unit.place(place) + attitude * kind.center;
+        let mut velocity = unit.velocity + attitude * DVec3::NEG_Z * *launcher.speed;
+        // What stands on the ground is set down below the launcher.
+        if matches!(kind.def.motion, Motion::Fixed(_)) {
+            attitude = DQuat::from_rotation_y(-heading(unit.forward()));
+            position.y = self.terrain.surface(position.x, position.z);
+            velocity = DVec3::ZERO;
+        }
+        let contact = target.and_then(|t| self.contact(unit, t));
+        let (known, prey) = (contact.map(|c| (c.id, c.at(now), c.velocity)), contact.map(|c| c.unit));
         let (side, ready, class) = (unit.side, now + *launcher.interval, kind.def.class);
         let id = self.add(kind, "", side, position, velocity, attitude);
         let released = self.get_mut(id).unwrap();
         released.target = known.map(|k| k.0);
-        released.launch = Some(Launch { by, time: now, target: known });
+        released.launch = Some(Launch { by, time: now, target: known, prey });
         let state = &mut self.get_mut(by).unwrap().equipment[component];
         state.count -= 1;
         state.ready = ready;
@@ -186,15 +202,9 @@ impl World {
         others.any(|o| o.engagements.iter().any(|e| e.contact == contact) || (o.launch.is_some_and(|l| l.by != unit.id) && self.approached_by(o, unit) == Some(contact)))
     }
 
-    /// Whether the unit behind a contact is worth a shot. A side sees when a target breaks up or sinks.
-    pub(crate) fn intact(&self, contact: &Contact) -> bool {
-        self.get(contact.unit).is_some_and(|u| u.alive())
-    }
-
     /// Whether a unit has orders to attack the unit behind a contact.
     fn ordered(&self, unit: &Unit, contact: &Contact) -> bool {
-        let name = self.get(contact.unit).map_or("", |u| &u.name);
-        !name.is_empty() && unit.orders.given.attack.iter().any(|a| a == name)
+        unit.orders.given.attack.iter().any(|a| self.progress.appeared.get(a) == Some(&contact.unit))
     }
 
     /// Engages contacts with automatic fire control and fires guns.
@@ -228,15 +238,15 @@ impl World {
         }
     }
 
-    /// Remembers since when hostile contacts are known, which starts the reaction time.
+    /// Remembers since when hostile and ordered contacts are known, which starts the reaction time.
     fn notice(&mut self, id: UnitId) {
         let now = self.time();
         let unit = self.get(id).unwrap();
-        let noticed = self.known(id).iter().filter(|c| c.hostile).map(|c| (c.id, unit.noticed.iter().find(|n| n.0 == c.id).map_or(now, |n| n.1))).collect();
+        let noticed = self.known(id).iter().filter(|c| c.hostile || self.ordered(unit, c)).map(|c| (c.id, unit.noticed.iter().find(|n| n.0 == c.id).map_or(now, |n| n.1))).collect();
         self.get_mut(id).unwrap().noticed = noticed;
     }
 
-    /// Hostile contacts that a fire control may shoot at, the most dangerous first.
+    /// Hostile and ordered contacts that a fire control may shoot at, the most dangerous first.
     fn candidates(&self, id: UnitId, control: &FireControl) -> Vec<Candidate> {
         let now = self.time();
         let unit = self.get(id).unwrap();
@@ -247,7 +257,7 @@ impl World {
                 let c = self.contact(unit, *contact)?;
                 let ordered = self.ordered(unit, c);
                 let rank = if ordered { 0 } else { control.engages.iter().position(|e| *e == c.class).filter(|_| !unit.orders.given.hold_fire)? };
-                if !self.intact(c) {
+                if unit.senses.lost.contains(&c.unit) {
                     return None;
                 }
                 let at = c.at(now);
@@ -350,9 +360,9 @@ impl World {
             let kind = unit.kind.clone();
             let Component::Gun(gun) = &kind.equipment[i].spec else { continue };
             let state = &unit.equipment[i];
-            // Guns turn toward targets a little before they come into range.
-            let reachable = |c: &&Candidate| state.active() && state.count > 0 && c.distance < gun.range * 1.3 && can_point(unit, i, c.at);
-            let target = candidates.iter().filter(reachable).find(|c| Some(c.contact) == state.aim).or_else(|| candidates.iter().find(reachable));
+            let within = |reach: f64| candidates.iter().filter(move |c| state.active() && state.count > 0 && c.distance <= reach && can_point(unit, i, c.at));
+            // Without anything to shoot at, guns turn toward targets a little before they come into range.
+            let target = within(*gun.range).find(|c| Some(c.contact) == state.aim).or_else(|| within(*gun.range).next()).or_else(|| within(gun.range * 1.3).next());
             let fires = target.filter(|c| c.ready && c.distance <= *gun.range && now >= state.ready && points_at(unit, i, c.at, GUN_ERROR));
             let muzzle = unit.place(kind.equipment[i].mounts[0].at);
             self.get_mut(id).unwrap().equipment[i].aim = target.map(|c| c.contact);

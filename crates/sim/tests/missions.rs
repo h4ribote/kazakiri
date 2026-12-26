@@ -65,8 +65,10 @@ fn conditions_about_destruction() {
         w.get_mut(unit).unwrap().health = 1.0;
         let at = w.get(unit).unwrap().position + DVec3::Y * 8.0;
         let bomb = w.insert(&"test:bomb".into(), w.side("blue"), at, DVec3::ZERO).unwrap();
-        // A hostile missile in the air does not keep its side alive.
-        w.insert(&"test:puff".into(), w.side("red"), DVec3::Y * 5000.0, DVec3::ZERO).unwrap();
+        // Missiles and clouds in the air do not keep their side alive.
+        for kind in ["test:puff", "test:dart"] {
+            w.insert(&kind.into(), w.side("red"), DVec3::Y * 5000.0, DVec3::ZERO).unwrap();
+        }
         let events = run(&mut w, 1.5, |w| {
             if w.get(bomb).is_some() {
                 put(w, bomb, at, DVec3::ZERO);
@@ -75,6 +77,41 @@ fn conditions_about_destruction() {
         heard.push(messages(&events).into_iter().map(|m| m.1).collect::<Vec<_>>());
     }
     assert_eq!(heard, [vec!["a_gone"], vec!["both_gone", "side_gone"]]);
+    assert!(w.units().iter().any(|u| u.side == w.side("red") && u.class() == Class::Missile && u.alive()));
+}
+
+#[test]
+fn a_side_that_only_has_missiles_is_not_destroyed() {
+    let dart = "[units.dart]\nunit = 'test:dart'\nside = 'red'\nstart = { at = [0, 0], altitude = '5km' }\n";
+    let mut w = world(&format!("{dart}{}", announce(&[("gone", "{ side_destroyed = 'red' }")])));
+    assert_eq!(messages(&run(&mut w, 40.0, |_| {})).len(), 0);
+    assert!(w.find("dart").is_none());
+}
+
+#[test]
+fn a_launched_aircraft_keeps_its_side_alive() {
+    let mut library = library();
+    let carrier = "name = 'Carrier'\nclass = 'structure'\nhealth = 1\nsignature = { front = '1m2', side = '1m2', rear = '1m2' }\nmotion = { type = 'fixed', height = '900m' }\n[components.deck]\ntype = 'launcher'\nunit = 'std:interceptor'\ncount = 1\nneeds_target = false\nspeed = '200m/s'";
+    add_unit(&mut library, "test:carrier", carrier);
+    let text = format!("[units.carrier]\nunit = 'test:carrier'\nside = 'red'\nstart = {{ at = [0, 0] }}\n{}", announce(&[("gone", "{ side_destroyed = 'red' }")]));
+    let mut w = try_world(library, "test:sea", &text, 1).unwrap();
+    let carrier = id(&w, "carrier");
+    w.step(&[Command { unit: carrier, order: Order::Launch("deck".into()) }]);
+    let jet = w.units().iter().find(|u| u.class() == Class::Aircraft && u.side == w.side("red")).unwrap().id;
+    kill(&mut w, "carrier");
+    assert_eq!(messages(&run(&mut w, 1.0, |_| {})).len(), 0);
+    w.get_mut(jet).unwrap().health = 1.0;
+    let at = w.get(jet).unwrap().position + DVec3::Y * 25.0;
+    w.insert(&"test:bomb".into(), w.side("blue"), at, w.get(jet).unwrap().velocity).unwrap();
+    let said = messages(&run(&mut w, 2.0, |_| {}));
+    assert!(w.get(jet).is_none_or(|u| !u.alive()) && said.len() == 1, "{said:?}");
+}
+
+#[test]
+fn a_unit_that_is_named_twice_appears_once() {
+    let mut w = world("[units.late]\nunit = 'std:destroyer'\nside = 'red'\nstart = { at = [0, 0] }\nwaits = true\n[triggers.go]\nwhen = 'start'\ndo = [{ spawn = ['late', 'late'] }]");
+    run(&mut w, 1.0, |_| {});
+    assert_eq!(w.units().iter().filter(|u| u.name == "late").count(), 1);
 }
 
 #[test]
@@ -105,6 +142,22 @@ fn launcher_is_spent_when_its_last_release_is_gone() {
     let gone = events.iter().find(|(_, e)| matches!(e, Event::Gone { .. })).expect("the chaff fades").0;
     let said = messages(&events);
     assert!(said.len() == 1 && (said[0].0 - gone).abs() < 0.1 && gone > released + 5.0, "{said:?} after {gone:.1} s");
+}
+
+#[test]
+fn a_broken_launcher_counts_as_spent() {
+    let jet = "[units.jet]\nunit = 'std:interceptor'\nside = 'blue'\nstart = { at = [0, 0], altitude = '2km', speed = '200m/s' }\n";
+    let mut w = world(&format!("{jet}{}", announce(&[("spent", "{ spent = { unit = 'jet', launcher = 'chaff' } }")])));
+    let jet = id(&w, "jet");
+    let chaff = part(&w, jet, "chaff");
+    // A launcher that is only switched off may release again.
+    w.get_mut(jet).unwrap().equipment[chaff].on = false;
+    assert_eq!(messages(&run(&mut w, 1.0, |_| {})).len(), 0);
+    w.get_mut(jet).unwrap().equipment[chaff].on = true;
+    w.step(&[Command { unit: jet, order: Order::Launch("chaff".into()) }]);
+    w.get_mut(jet).unwrap().equipment[chaff].working = false;
+    assert_eq!(messages(&run(&mut w, 5.0, |_| {})).len(), 0, "the last cloud is still in the air");
+    assert_eq!(messages(&run(&mut w, 20.0, |_| {})).len(), 1);
 }
 
 #[test]
@@ -284,6 +337,24 @@ fn automatic_pilot_completes_the_strike() {
 }
 
 #[test]
+fn automatic_pilots_hardly_push() {
+    for seed in [1, 2] {
+        let mut w = standard("std:reinforcement", seed);
+        w.step(&[Command { unit: w.player(), order: Order::Release }]);
+        let mut pushed = std::collections::BTreeMap::new();
+        while w.time() < 600.0 && w.mission().outcome.is_none() {
+            w.step(&[]);
+            for u in w.units().iter().filter(|u| u.alive()) {
+                if u.flight().is_some_and(|s| s.load.y < -1.0) {
+                    *pushed.entry(u.name.clone()).or_insert(0.0) += STEP;
+                }
+            }
+        }
+        assert!(pushed.values().all(|t| *t < 12.0), "seconds below -1 g: {pushed:.1?}");
+    }
+}
+
+#[test]
 fn second_ship_arrives_after_the_first_is_sunk() {
     let mut w = standard("std:reinforcement", 2);
     let first = id(&w, "first");
@@ -390,6 +461,24 @@ fn automatic_pilot_takes_off_and_keeps_clear_of_mountains() {
     let last = DVec3::new(-15500.0, u.position.y, -13000.0);
     assert!(u.position.distance(last) < 7000.0, "waits {:.0} m from the last point", u.position.distance(last));
     assert!(u.flight().unwrap().gear == 0.0);
+}
+
+#[test]
+fn automatic_pilot_flies_over_narrow_ridges() {
+    let mut library = library();
+    // A row of rocks right on the route, each about as wide as it is high.
+    let rocks: String = (0..6).map(|i| format!("[layers.rock{i}]\ntype = 'plateau'\nat = [0, {}]\nradius = '15m'\nheight = '300m'\nblend = '120m'\n", 9000 + i * 2550)).collect();
+    add_map(&mut library, "test:rocks", &format!("name = 'Rocks'\nsize = '60km'\n{rocks}"));
+    let text = "[units.jet]\nunit = 'std:interceptor'\nside = 'blue'\nstart = { at = [0, 0], altitude = '60m', speed = '280m/s' }\norders = { route = 'over' }\n[routes.over]\npoints = [[0, 29000]]\nspeed = '320m/s'\naltitude = '60m'";
+    let mut w = try_world(library, "test:rocks", text, 1).unwrap();
+    let jet = id(&w, "jet");
+    let mut lowest = f64::MAX;
+    run(&mut w, 85.0, |w| {
+        let u = w.get(jet).expect("the aircraft is gone");
+        assert!(u.alive(), "hit a rock at {}", u.position);
+        lowest = lowest.min(u.position.y - w.terrain.surface(u.position.x, u.position.z));
+    });
+    assert!(lowest > 25.0, "down to {lowest:.0} m above the ground");
 }
 
 /// Everything about the units of a world that a difference would show up in.

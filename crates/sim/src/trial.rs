@@ -21,11 +21,12 @@ impl World {
     /// Adds a unit that another one has just launched at a contact, without a launcher.
     pub fn release(&mut self, kind: &Id, by: UnitId, position: DVec3, velocity: DVec3, target: Option<ContactId>) -> anyhow::Result<UnitId> {
         let time = self.time();
-        let known = target.and_then(|t| find(self.known(by), t)).map(|c| (c.id, c.at(time), c.velocity));
+        let contact = target.and_then(|t| find(self.known(by), t));
+        let (known, prey) = (contact.map(|c| (c.id, c.at(time), c.velocity)), contact.map(|c| c.unit));
         let side = self.get(by).and_then(|u| u.side);
         let id = self.insert(kind, side, position, velocity)?;
         let unit = self.get_mut(id).unwrap();
-        (unit.target, unit.launch) = (target, Some(Launch { by, time, target: known }));
+        (unit.target, unit.launch) = (target, Some(Launch { by, time, target: known, prey }));
         Ok(id)
     }
 

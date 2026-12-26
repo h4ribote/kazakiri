@@ -16,6 +16,8 @@ response = "110s"
 turning_radius = "450m"
 sinks_in = "100s"
 
+# All radars suppress slow echoes, so that no missiles are spent on drifting chaff.
+
 # Finds everything that flies above a low angle, far beyond the reach of the missiles.
 [components.air_radar]
 type = "radar"
@@ -25,6 +27,7 @@ range = "75km"
 elevation = ["0.2deg", "60deg"]
 period = "3s"
 detects = ["aircraft", "missile"]
+minimum_speed = "60m/s"
 
 # Sees ships and low flying targets, but small ones only when they are close.
 [components.surface_radar]
@@ -34,6 +37,7 @@ band = "X"
 range = "14km"
 elevation = ["-5deg", "4deg"]
 period = "1.5s"
+minimum_speed = "60m/s"
 
 # The two dishes that light up targets for the missiles are on only during an engagement.
 [components.director_fore]
@@ -45,6 +49,7 @@ azimuth = "4deg"
 elevation = ["-4deg", "4deg"]
 role = "fire"
 period = "0.2s"
+minimum_speed = "60m/s"
 on = false
 
 [components.director_aft]
@@ -56,6 +61,7 @@ azimuth = "4deg"
 elevation = ["-4deg", "4deg"]
 role = "fire"
 period = "0.2s"
+minimum_speed = "60m/s"
 on = false
 
 [components.link]
@@ -82,7 +88,7 @@ range = "1800m"
 rate = 50
 rounds = 1500
 damage = 12
-spread = "0.8deg"
+spread = "0.85deg"
 turret = { rate = "115deg/s", azimuth = ["-150deg", "30deg"], elevation = ["-20deg", "80deg"] }
 
 [components.gun_r]
@@ -92,7 +98,7 @@ range = "1800m"
 rate = 50
 rounds = 1500
 damage = 12
-spread = "0.8deg"
+spread = "0.85deg"
 turret = { rate = "115deg/s", azimuth = ["-30deg", "150deg"], elevation = ["-20deg", "80deg"] }
 
 [components.gun_aft]
@@ -102,7 +108,7 @@ range = "1800m"
 rate = 50
 rounds = 1500
 damage = 12
-spread = "0.8deg"
+spread = "0.85deg"
 turret = { rate = "115deg/s", azimuth = ["-140deg", "140deg"], elevation = ["-20deg", "80deg"] }
 
 [components.defence]
