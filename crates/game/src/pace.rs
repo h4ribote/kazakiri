@@ -23,11 +23,13 @@ pub struct Pace {
     pub budget: f64,
     /// A missile lights up the player's unit.
     alarmed: bool,
+    /// Shallow water lies ahead of the player's ship.
+    shallow: bool,
 }
 
 impl Default for Pace {
     fn default() -> Self {
-        Pace { rate: 1, load: 0.0, budget: 0.6, alarmed: false }
+        Pace { rate: 1, load: 0.0, budget: 0.6, alarmed: false, shallow: false }
     }
 }
 
@@ -84,7 +86,8 @@ fn simulate(world: &mut World) {
 fn matters(session: &Session, event: &Event) -> bool {
     let own = session.world.player();
     match event {
-        Event::Damaged { unit, .. } | Event::ComponentLost { unit, .. } | Event::Destroyed { unit, .. } => *unit == own,
+        Event::Damaged { unit, .. } | Event::ComponentLost { unit, .. } => *unit == own,
+        Event::Destroyed { unit, .. } => *unit == own || session.comrade(*unit).is_some(),
         Event::Detected { side, contact } => session.player().is_some_and(|u| u.side == Some(*side)) && session.world.picture(*side).get(*contact).is_some_and(|c| c.hostile && c.class != Class::Decoy),
         Event::Boarded(_) | Event::Message { .. } | Event::Ended { .. } => true,
         _ => false,
@@ -93,11 +96,13 @@ fn matters(session: &Session, event: &Event) -> bool {
 
 /// Returns to real time when something demands the attention of the player.
 fn attend(session: Res<Session>, mut pace: ResMut<Pace>) {
-    let alarmed = session.world.threats(session.world.player()).iter().any(|t| t.role == RadarRole::Seeker);
-    if (alarmed && !pace.alarmed) || session.events.iter().any(|e| matters(&session, e)) {
+    let own = session.world.player();
+    let alarmed = session.world.threats(own).iter().any(|t| t.role == RadarRole::Seeker);
+    let shallow = session.world.shoal(own).is_some();
+    if (alarmed && !pace.alarmed) || (shallow && !pace.shallow) || session.events.iter().any(|e| matters(&session, e)) {
         pace.rate = 1;
     }
-    pace.alarmed = alarmed;
+    (pace.alarmed, pace.shallow) = (alarmed, shallow);
 }
 
 #[cfg(test)]
@@ -119,6 +124,8 @@ mod tests {
             (hit(own), true),
             (hit(other), false),
             (Event::Destroyed { unit: own, by: None }, true),
+            (Event::Destroyed { unit: other, by: None }, true),
+            (Event::Destroyed { unit: kazakiri_sim::UnitId(9999), by: None }, false),
             (Event::Message { from: None, text: Text::default() }, true),
             (Event::Detected { side, contact: friend }, false),
             (Event::Detected { side: red, contact: hostile }, false),

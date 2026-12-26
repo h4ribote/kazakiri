@@ -4,13 +4,13 @@ use crate::models::{Posts, resting};
 use crate::pilot::{Handling, Hands, PilotSet};
 use crate::place::{Phase, Screen, Stage};
 use crate::session::{Content, Scripted, Session, Tick, begin, boarded};
-use crate::view::View;
+use crate::view::{Gaze, View};
 use bevy::prelude::*;
 use kazakiri_data::Id;
 use kazakiri_data::unit::component::{Launcher, RadarRole};
 use kazakiri_data::unit::{Class, Component, Motion};
 use kazakiri_sim::glam::DVec3;
-use kazakiri_sim::{Contact, ContactId, Kind, Kinds, Order, Unit};
+use kazakiri_sim::{Contact, ContactId, Event, Kind, Kinds, Order, Unit};
 
 /// Components of a unit by their use, as indices into its equipment.
 #[derive(Default, PartialEq, Debug)]
@@ -27,6 +27,11 @@ pub struct Roles {
 impl Roles {
     pub fn of(kind: &Kind, kinds: &Kinds) -> Roles {
         Roles::sort(kind.equipment.iter().map(|e| &e.spec), Handling::of(kind) == Handling::Aircraft, |id| kinds.get(id).is_ok_and(|k| k.def.class == Class::Decoy))
+    }
+
+    /// Whether there is something for the keys of decoys, of the jammer and of the radar.
+    pub fn keys(&self) -> [bool; 3] {
+        [!self.countermeasures.is_empty(), self.jammer.is_some(), !self.radars.is_empty()]
     }
 
     fn sort<'a>(components: impl Iterator<Item = &'a Component>, flies: bool, is_decoy: impl Fn(&Id) -> bool) -> Roles {
@@ -56,6 +61,8 @@ pub struct Selection {
     pub weapon: usize,
     /// The launch key has been held since it was pressed for this weapon.
     firing: bool,
+    /// Target at which this fire began. It ends with the target.
+    victim: Option<ContactId>,
     /// Gun whose trigger is pulled.
     pulled: Option<String>,
 }
@@ -119,7 +126,7 @@ impl Plugin for CombatPlugin {
         let fresh = |mut s: ResMut<Selection>| *s = Selection::default();
         app.init_resource::<Selection>()
             .add_systems(OnEnter(Screen::Mission), fresh.after(begin))
-            .add_systems(Tick, fresh.run_if(boarded))
+            .add_systems(Tick, (fresh.run_if(boarded), spare_wrecks))
             .add_systems(OnExit(Phase::Running), cease_fire.run_if(resource_exists::<Session>))
             .add_systems(Update, (aim, keys).chain().after(PilotSet).in_set(Stage::Input).run_if(not(resource_exists::<Scripted>)));
     }
@@ -131,11 +138,13 @@ fn lookout(unit: &Unit) -> DVec3 {
     unit.place(sight.or(eye).unwrap_or(DVec3::Y * unit.kind.hull.high.y))
 }
 
-/// Points the turrets of ships and vehicles at the place in the middle of the picture.
-pub fn aim(view: Res<View>, posts: Res<Posts>, mut session: ResMut<Session>) {
+/// Points the turrets of ships and vehicles at the place in the middle of the picture. Its distance is that of the last picture.
+pub fn aim(view: Res<View>, posts: Res<Posts>, gaze: Res<Gaze>, mut session: ResMut<Session>) {
     let Some(unit) = session.player().filter(|u| u.alive() && view.free) else { return };
     let id = unit.id;
-    let direction = (view.gaze(&session, &posts) - lookout(unit)).normalize_or(unit.forward());
+    let pose = view.pose(&session, &posts);
+    let place = pose.eye + pose.forward() * gaze.0.distance(pose.eye);
+    let direction = (place - lookout(unit)).normalize_or(unit.forward());
     session.order(id, Order::Aim(Some(direction)));
 }
 
@@ -145,6 +154,19 @@ fn cease_fire(mut selection: ResMut<Selection>, mut session: ResMut<Session>) {
     if let Some(gun) = selection.pulled.take() {
         let player = session.world.player();
         session.order(player, Order::Fire(gun, false));
+    }
+}
+
+/// Distance in metres from a chosen contact within which a wreck counts as that target.
+const WRECK: f64 = 60.0;
+
+/// Ends the fire at a target that the player has seen perish by the own shot, although its contact is still known for a while.
+fn spare_wrecks(mut selection: ResMut<Selection>, session: Res<Session>) {
+    let own = session.world.player();
+    let Some(aimed) = session.player().and_then(|u| target(&session, u)).filter(|c| Some(c.id) == selection.victim) else { return };
+    let kills = session.events.iter().filter_map(|e| if let Event::Destroyed { unit, by } = e { session.world.get(*unit).filter(|_| *by == Some(own)) } else { None });
+    if kills.into_iter().any(|u| u.position.distance(aimed.at(session.time())) < WRECK) {
+        selection.firing = false;
     }
 }
 
@@ -189,7 +211,15 @@ fn keys(keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>,
 
     let name = |i: usize| kind.equipment[i].name.clone();
     let pressed = keys.just_pressed(KeyCode::Space) || hands.fires;
-    selection.firing = pressed || (selection.firing && selection.weapon == before && (keys.pressed(KeyCode::Space) || hands.holds));
+    // A target that was chosen since the last step counts already.
+    let waiting = session.commands.iter().filter(|c| c.unit == id).map(|c| &c.order);
+    let chosen = waiting.chain(&orders).rev().find_map(|o| if let Order::Target(t) = o { Some(*t) } else { None }).unwrap_or(unit.target);
+    let victim = chosen.filter(|t| known(&session, unit).any(|c| c.id == *t));
+    if pressed {
+        selection.victim = victim;
+    }
+    let goes_on = selection.weapon == before && (keys.pressed(KeyCode::Space) || hands.holds) && (selection.victim.is_none() || selection.victim == victim);
+    selection.firing = pressed || (selection.firing && goes_on);
     let mut pulled = None;
     if let Some(weapon) = selection.component(&roles).filter(|_| selection.firing) {
         match &kind.equipment[weapon].spec {

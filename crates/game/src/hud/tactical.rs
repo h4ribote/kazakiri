@@ -1,13 +1,13 @@
 //! Round map around the player's unit with its heading at the top, and the ring that shows where radars look from.
 
-use super::combat::paint;
+use super::combat::{comrades, paint};
 use super::{AMBER, BLUE, DIM, Frame, GREEN, RED, WHITE};
-use crate::canvas::{Align, Canvas, LINE, turned};
+use crate::canvas::{Align, Canvas, LINE, area, turned};
 use crate::combat::{known, target};
 use crate::pilot::Handling;
 use crate::session::Session;
 use crate::words::degrees;
-use bevy::prelude::{Alpha, Color, Res, ResMut, Resource, Vec2};
+use bevy::prelude::{Alpha, Color, Rect, Res, ResMut, Resource, Vec2};
 use kazakiri_data::unit::component::RadarRole;
 use kazakiri_data::unit::{Class, Motion};
 use kazakiri_sim::Unit;
@@ -54,6 +54,14 @@ pub struct Coast {
     /// Those near the place of the last search, which is kept with its radius.
     near: Vec<[DVec2; 2]>,
     around: (DVec2, f64),
+    /// Range in metres that was drawn last.
+    pub range: f64,
+}
+
+/// Selectable range that lies a number of steps above another one, as far as there are any.
+pub fn step(range: f64, steps: isize) -> f64 {
+    let place = RANGES.iter().position(|r| *r >= range).unwrap_or(RANGES.len() - 1);
+    RANGES[place.saturating_add_signed(steps).min(RANGES.len() - 1)]
 }
 
 impl Coast {
@@ -137,7 +145,8 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
     let flat = |p: DVec3| (p - own).with_y(0.0);
 
     let chosen = target(frame.session, frame.unit).map(|c| (c.id, c.at(now)));
-    let range = Reach::of(frame.handling).range(chosen.map(|c| flat(c.1).length()), frame.goal.as_ref().map(|g| flat(g.at).length()));
+    let range = frame.show.range.unwrap_or_else(|| Reach::of(frame.handling).range(chosen.map(|c| flat(c.1).length()), frame.goal.as_ref().map(|g| flat(g.at).length())));
+    coast.range = range;
     let at = |p: DVec3| plot(flat(p), heading, range);
 
     canvas.disc(middle, radius, Color::srgba(0.01, 0.06, 0.07, 0.62));
@@ -157,10 +166,16 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
     let place = if north.y > 0.75 { 7.0 - radius } else { radius - 23.0 };
     canvas.text(middle + Vec2::Y * place, Align::Center, 13.0, DIM, format!("{:.0} km", range / 1000.0));
 
+    for goal in &frame.others {
+        diamond(canvas, middle + at(goal.at).clamp_length_max(1.0) * radius, 4.0, AMBER.with_alpha(0.7));
+    }
     if let Some(goal) = &frame.goal {
         diamond(canvas, middle + at(goal.at).clamp_length_max(1.0) * radius, 6.0, AMBER);
     }
-    for c in known(frame.session, frame.unit) {
+    // Hostile contacts lie on top of the others.
+    let mut contacts: Vec<_> = known(frame.session, frame.unit).collect();
+    contacts.sort_by_key(|c| c.hostile);
+    for c in contacts {
         let place = at(c.at(now));
         let selected = chosen.is_some_and(|t| t.0 == c.id);
         if place.length() > 1.0 && !selected {
@@ -182,7 +197,7 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
             symbol(canvas, middle + place * radius, plot(m.velocity.with_y(0.0), heading, 1.0), Class::Missile, BLUE);
         }
     }
-    seats(canvas, frame, middle, radius, &at, heading);
+    friends(canvas, frame, middle, radius, &at, heading);
     if frame.handling == Handling::Aircraft {
         canvas.path(&[Vec2::new(-5.0, 6.0), Vec2::new(0.0, -7.0), Vec2::new(5.0, 6.0)].map(|d| middle + d), 1.8, GREEN);
     } else {
@@ -197,26 +212,42 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
     ring(canvas, frame, middle, radius, heading);
 }
 
-/// Marks the units that the player may take over. The next one has a ring and on the large display its name.
-fn seats(canvas: &mut Canvas, frame: &Frame, middle: Vec2, radius: f32, at: &dyn Fn(DVec3) -> Vec2, heading: f64) {
-    let world = &frame.session.world;
+/// Marks the units of the own side. Those that the player may take over or on which the mission depends stay at the rim, and have their names on the large display. The next seat has a ring.
+fn friends(canvas: &mut Canvas, frame: &Frame, middle: Vec2, radius: f32, at: &dyn Fn(DVec3) -> Vec2, heading: f64) {
     let next = frame.session.seat(1);
-    for unit in world.seats().into_iter().filter(|s| *s != frame.unit.id).filter_map(|s| world.get(s)) {
+    let mut names = vec![];
+    // The important ones are drawn last and lie on top.
+    for (unit, matters) in comrades(frame).into_iter().rev() {
         let place = at(unit.position);
-        let color = if place.length() > 1.0 { BLUE.with_alpha(0.6) } else { BLUE };
+        let outside = place.length() > 1.0;
+        if outside && !matters {
+            continue;
+        }
+        let color = if outside || !matters { BLUE.with_alpha(0.55) } else { BLUE };
         let p = middle + place.clamp_length_max(1.0) * radius;
         symbol(canvas, p, plot(unit.forward().with_y(0.0) * unit.velocity.length().max(0.01), heading, 1.0), unit.class(), color);
         if next == Some(unit.id) {
             canvas.circle(p, 10.0, 1.4, color);
-            if frame.show.large_map {
-                let side = if place.x > 0.0 { (-14.0, Align::Right) } else { (14.0, Align::Left) };
-                canvas.text(p + Vec2::new(side.0, -8.0), side.1, 13.0, BLUE, unit.label.get(frame.language));
-            }
+        }
+        if frame.show.large_map && matters {
+            let side = if place.x > 0.0 { (-14.0, Align::Right) } else { (14.0, Align::Left) };
+            names.push((next != Some(unit.id), p + Vec2::new(side.0, -8.0), side.1, color, unit.label.get(frame.language)));
+        }
+    }
+    // Where units crowd together, the next seat and then the nearest ones have their names.
+    names.reverse();
+    names.sort_by_key(|n| n.0);
+    let mut taken: Vec<Rect> = vec![];
+    for (_, at, align, color, name) in names {
+        let room = area(at, align, 13.0, name);
+        if taken.iter().all(|t| t.intersect(room).is_empty()) {
+            taken.push(room);
+            canvas.text(at, align, 13.0, color, name);
         }
     }
 }
 
-fn diamond(canvas: &mut Canvas, at: Vec2, r: f32, color: Color) {
+pub fn diamond(canvas: &mut Canvas, at: Vec2, r: f32, color: Color) {
     canvas.path(&[at - Vec2::Y * r, at + Vec2::X * r, at + Vec2::Y * r, at - Vec2::X * r, at - Vec2::Y * r], 1.8, color);
 }
 
@@ -332,6 +363,11 @@ mod tests {
         assert_eq!([Handling::Aircraft, Handling::Ship, Handling::Vehicle].map(|h| range(h, None, None)), [40_000.0, 20_000.0, 5_000.0]);
         // A tank keeps its surroundings in view, unless its target lies farther away.
         assert_eq!([(None, Some(30_000.0)), (Some(700.0), None), (Some(700.0), Some(3_000.0)), (Some(8_000.0), Some(30_000.0))].map(|(t, g)| range(Handling::Vehicle, t, g)), [5_000.0, 2_000.0, 5_000.0, 10_000.0]);
+    }
+
+    #[test]
+    fn steps_stay_within_the_selectable_ranges() {
+        assert_eq!([(20_000.0, 1), (20_000.0, -2), (2_000.0, -1), (160_000.0, 3), (40_000.0, -9)].map(|(r, s)| step(r, s)), [40_000.0, 5_000.0, 2_000.0, 160_000.0, 2_000.0]);
     }
 
     #[test]

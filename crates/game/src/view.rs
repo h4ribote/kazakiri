@@ -164,9 +164,14 @@ impl View {
         let place = self.gaze(session, posts);
         change(self);
         if self.free && place.distance(self.last.0) > self.distance as f64 * 2.0 {
-            for _ in 0..4 {
-                self.look = angles(place - self.pose(session, posts).eye);
-            }
+            self.face(place, session, posts);
+        }
+    }
+
+    /// Turns a free view so that a place lies in the middle. The outside camera moves with the turn, which takes some rounds.
+    pub fn face(&mut self, place: DVec3, session: &Session, posts: &Posts) {
+        for _ in 0..4 {
+            self.look = angles(place - self.pose(session, posts).eye);
         }
     }
 
@@ -302,6 +307,7 @@ pub struct ViewPlugin;
 impl Plugin for ViewPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<View>()
+            .init_resource::<Gaze>()
             .add_systems(PostStartup, smooth)
             .add_systems(OnEnter(Screen::Mission), reset.after(begin))
             .add_systems(Tick, (change_unit.run_if(boarded), |session: Res<Session>, mut view: ResMut<View>| view.trail(&session)).chain())
@@ -333,10 +339,17 @@ pub fn camera() -> impl Bundle {
     )
 }
 
+/// Place that the last picture has shown in its middle, for guns and displays. Only a free view looks for one.
+#[derive(Resource, Default)]
+pub struct Gaze(pub DVec3);
+
 /// Places the camera and settles the origin of this frame. A sight also tells the scenery at what it looks, unless that is the sky.
-fn show(session: Res<Session>, view: Res<View>, posts: Res<Posts>, mut viewpoint: ResMut<Viewpoint>, mut aimed: ResMut<Aimed>, mut origin: ResMut<Origin>, camera: Single<(&mut Transform, &mut Projection), With<Camera3d>>) {
+fn show(session: Res<Session>, view: Res<View>, posts: Res<Posts>, mut viewpoint: ResMut<Viewpoint>, (mut gaze, mut aimed): (ResMut<Gaze>, ResMut<Aimed>), mut origin: ResMut<Origin>, camera: Single<(&mut Transform, &mut Projection), With<Camera3d>>) {
     let Pose { eye, turn, fov } = view.pose(&session, &posts);
-    aimed.0 = view.magnified.then(|| view.gaze(&session, &posts)).filter(|place| place.distance(eye) < FARTHEST - 1.0);
+    if view.free {
+        gaze.0 = view.gaze(&session, &posts);
+    }
+    aimed.0 = Some(gaze.0).filter(|place| view.free && view.magnified && place.distance(eye) < FARTHEST - 1.0);
     viewpoint.0 = eye;
     if origin.is_far_from(eye) {
         origin.move_to(eye);
@@ -363,7 +376,7 @@ mod tests {
         let landmark = DVec3::new(300.0, 20.0, -4000.0);
         let mark = app.world_mut().spawn((Anchor(landmark), Transform::default())).id();
         let camera = app.world_mut().spawn((Camera3d::default(), Transform::default(), Projection::default())).id();
-        app.init_resource::<Origin>().init_resource::<Viewpoint>().init_resource::<View>().init_resource::<Posts>().init_resource::<Aimed>().insert_resource(flight());
+        app.init_resource::<Origin>().init_resource::<Viewpoint>().init_resource::<View>().init_resource::<Posts>().init_resource::<Aimed>().init_resource::<Gaze>().insert_resource(flight());
         app.add_systems(Update, (|mut session: ResMut<Session>| session.advance(0.1), show, place_anchors).chain());
         let (mut moves, mut last) = (0, DVec3::ZERO);
         for i in 0..250 {

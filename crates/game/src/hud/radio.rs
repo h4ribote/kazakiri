@@ -1,11 +1,11 @@
 //! Radio messages and short notes, which fade out after enough time to read them.
 
+use super::combat::loaded_name;
 use super::{AMBER, GREEN, RED, WHITE};
 use crate::canvas::{Align, Canvas, LINE, rows, width, wrap};
 use crate::session::{Content, Session};
 use crate::words::Words;
 use bevy::prelude::{Alpha, Color, Resource, Vec2};
-use kazakiri_data::unit::Component;
 use kazakiri_sim::Event;
 use kazakiri_sim::event::Status;
 
@@ -46,6 +46,12 @@ impl Radio {
         self.lines.drain(..excess);
     }
 
+    /// Shows a short answer to a key. The same one does not pile up.
+    pub fn note(&mut self, text: &str, now: f64) {
+        self.lines.retain(|l| l.text != text);
+        self.add("", text, AMBER, now - 3.0);
+    }
+
     pub fn listen(&mut self, session: &Session, content: &Content, language: &str, words: &Words) {
         let now = session.time();
         self.lines.retain(|l| l.until > now);
@@ -64,26 +70,29 @@ impl Radio {
                     self.add(heading, objective.text.get(language), color, now);
                 }
                 Event::Refused { unit, component, reason } if *unit == session.world.player() => {
-                    let kind = session.player().map(|u| &u.kind);
-                    let launcher = kind.and_then(|k| Some(&k.equipment[k.component(component)?].spec));
-                    let name = match launcher {
-                        Some(Component::Launcher(l)) => content.kinds.get(&l.unit).map_or(component.as_str(), |k| k.def.name.get(language)),
-                        _ => component,
-                    };
+                    let name = session.player().and_then(|u| Some(loaded_name(&u.kind, u.kind.component(component)?, &content.kinds, words, language))).unwrap_or_default();
                     // A key that is pressed again replaces its earlier answer.
                     self.lines.retain(|l| l.from != name);
-                    self.add(name, words.refusal(*reason), AMBER, now - 3.0);
+                    self.add(&name, words.refusal(*reason), AMBER, now - 3.0);
+                }
+                Event::Destroyed { unit, .. } => {
+                    if let Some(member) = session.comrade(*unit).filter(|m| m.matters) {
+                        self.add(member.label.get(language), words.fallen, RED, now);
+                    }
                 }
                 _ => {}
             }
         }
     }
 
-    pub fn draw(&self, canvas: &mut Canvas, now: f64) {
+    /// Lists the messages at the left, up to an edge that belongs to other displays.
+    pub fn draw(&self, canvas: &mut Canvas, now: f64, edge: f32) {
         let mut y = 40.0;
+        // The plate reaches beyond the text.
+        let widest = WIDEST.min(edge - 20.0 - 14.0);
         for line in &self.lines {
             let k = opacity(line.until, now);
-            let (from, text) = (wrap(&line.from, SMALL, WIDEST), wrap(&line.text, SIZE, WIDEST));
+            let (from, text) = (wrap(&line.from, SMALL, widest), wrap(&line.text, SIZE, widest));
             let heading = if from.is_empty() { 0.0 } else { rows(&from) * SMALL * LINE + 1.4 };
             let height = heading + rows(&text) * SIZE * LINE;
             let across = text.lines().map(|l| width(l, SIZE)).chain(from.lines().map(|l| width(l, SMALL))).fold(0.0, f32::max);
@@ -104,6 +113,18 @@ mod tests {
         assert_eq!((opacity(10.0, 2.0), opacity(10.0, 11.0)), (1.0, 0.0));
         assert!((opacity(10.0, 9.25) - 0.5).abs() < 1e-6);
         assert!(reading_time("敵の駆逐艦が北の水道に向かっている") > reading_time("Go north") + 1.0);
+    }
+
+    #[test]
+    fn messages_leave_the_compass_free() {
+        let mut radio = Radio::default();
+        radio.add("戦闘指揮所の当直士官", "ウォーデン、護衛に感謝する。港まであと 7 海里だ。北西に高速の小型艦 2、ミサイル艇とみられる。注意せよ。", WHITE, 0.0);
+        let mut canvas = Canvas::default();
+        canvas.size = Vec2::new(1138.0, 853.0);
+        let edge = super::super::sight::compass_edge(&canvas);
+        radio.draw(&mut canvas, 0.0, edge);
+        assert!(canvas.is_taken(bevy::math::Rect::new(20.0, 40.0, 60.0, 60.0)));
+        assert!(!canvas.is_taken(bevy::math::Rect::new(edge, 0.0, canvas.size.x, canvas.size.y)));
     }
 
     #[test]

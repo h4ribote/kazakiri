@@ -38,6 +38,12 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
 
     status(canvas, frame, state, state.fuel < LITTLE_FUEL * *craft.spec.mass.fuel);
     stick(canvas, frame.hands.stick);
+    if frame.hands.held.is_some() {
+        // The own aircraft lies behind the text in the view from outside.
+        let (at, half) = (Vec2::new(canvas.size.x / 2.0, canvas.size.y * 0.63), width(frame.words.held, 18.0) / 2.0);
+        canvas.plate(at - Vec2::X * half, at + Vec2::new(half, 18.0), 1.0);
+        canvas.text(at, Align::Center, 18.0, AMBER, frame.words.held);
+    }
     if let Some(text) = warning(frame.words, state, craft, height, unit.controls.gear) {
         canvas.notice(warning_place(canvas), Align::Center, 32.0, AMBER, text);
     }

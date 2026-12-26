@@ -1,5 +1,7 @@
 //! Mouse and keyboard for the unit of the player. In an aircraft the mouse is the stick; on a ship and in a vehicle it turns the view, which guns follow.
 
+use crate::combat::target;
+use crate::hud::{Show, landing_speed};
 use crate::models::Posts;
 use crate::place::{Phase, Screen, Stage};
 use crate::session::{Scripted, Session, Tick, begin, boarded};
@@ -9,7 +11,9 @@ use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseSc
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow, WindowFocused};
 use kazakiri_data::unit::Motion;
+use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::{Controls, Defence, Drive, Kind, Order};
+use kazakiri_terrain::Terrain;
 
 /// Kind of controls and displays that a unit has.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -41,6 +45,8 @@ pub struct Hands {
     pub drive: Drive,
     /// A vehicle keeps the speed that it had before the player came, until a key moves it.
     rolls_on: bool,
+    /// Horizontal course on which the automatic pilot holds an aircraft that the player has just taken over, until the stick is moved.
+    pub held: Option<DVec3>,
     /// The mouse belongs to the game.
     pub captured: bool,
     /// The left button was pressed in this frame while the mouse already belonged to the game.
@@ -77,7 +83,10 @@ fn take_seat(mut hands: ResMut<Hands>, mut session: Option<ResMut<Session>>) {
     let id = unit.id;
     // The direction in which an automatic pilot was flying ends with it.
     let controls = Controls { aim: None, ..unit.controls.clone() };
-    *hands = Hands { handling: Handling::of(&unit.kind), controls, drive: unit.drive, rolls_on: true, captured, ..default() };
+    // At the start of a mission an aircraft flies straight anyway.
+    let flies = session.as_ref().is_some_and(|s| s.time() > 0.0) && unit.flight().is_some_and(|s| !s.on_wheels);
+    let held = flies.then(|| unit.forward().with_y(0.0).normalize_or(DVec3::NEG_Z));
+    *hands = Hands { handling: Handling::of(&unit.kind), controls, drive: unit.drive, rolls_on: true, held, captured, ..default() };
     if hands.handling == Handling::Vehicle
         && let Some(session) = &mut session
     {
@@ -114,8 +123,10 @@ fn take_mouse(mut hands: ResMut<Hands>, mut phase: ResMut<NextState<Phase>>, win
     }
 }
 
-fn release_mouse(mut hands: ResMut<Hands>, cursor: Option<Single<&mut CursorOptions, With<PrimaryWindow>>>) {
+/// Lets go of the mouse. A button that comes up in another window is never reported, so that all of them count as released.
+fn release_mouse(mut hands: ResMut<Hands>, mut buttons: ResMut<ButtonInput<MouseButton>>, cursor: Option<Single<&mut CursorOptions, With<PrimaryWindow>>>) {
     (hands.captured, hands.fires, hands.holds) = (false, false, false);
+    buttons.release_all();
     if let Some(mut cursor) = cursor {
         grab(&mut cursor, false);
     }
@@ -217,11 +228,35 @@ fn drive(keys: Res<ButtonInput<KeyCode>>, mut hands: ResMut<Hands>, mut session:
     session.order(id, Order::Drive(hands.drive));
 }
 
+/// Part of the travel of the stick that ends the automatic flight after a change of the seat.
+const NUDGE: f32 = 0.06;
+/// Height in metres above the ground that the automatic flight keeps, and time in seconds that it looks ahead.
+const CLEARANCE: f64 = 250.0;
+const FORESIGHT: usize = 30;
+/// Indicated speed, relative to that of the approach, below which it gives full dry power.
+const SAFE: f64 = 1.5;
+
+/// Direction of a level flight along a course, or upward as far as the land ahead demands it.
+fn level_flight(terrain: &Terrain, from: DVec3, course: DVec3, speed: f64) -> DVec3 {
+    let slope = |seconds: usize| {
+        let way = seconds as f64 * speed.max(50.0);
+        let p = from + course * way;
+        (terrain.surface(p.x, p.z) + CLEARANCE - from.y) / way
+    };
+    let steepest = (1..=FORESIGHT).map(slope).fold(0.0, f64::max);
+    (course + DVec3::Y * steepest.min(0.5)).normalize()
+}
+
 fn fly(keys: Res<ButtonInput<KeyCode>>, time: Res<Time>, mut session: ResMut<Session>, mut hands: ResMut<Hands>) {
     if hands.handling != Handling::Aircraft {
         return;
     }
-    let on_wheels = session.player().and_then(|u| u.flight()).is_some_and(|s| s.on_wheels);
+    let Some(unit) = session.player() else { return };
+    let on_wheels = unit.flight().is_some_and(|s| s.on_wheels);
+    let steers = hands.stick.length() > NUDGE || keys.any_pressed([KeyCode::KeyW, KeyCode::KeyS, KeyCode::KeyA, KeyCode::KeyD, KeyCode::KeyQ, KeyCode::KeyE]);
+    hands.held = hands.held.filter(|_| !steers && !on_wheels);
+    let aim = hands.held.map(|course| level_flight(&session.world.terrain, unit.position, course, unit.velocity.length()));
+    let slow = unit.flight().zip(unit.kind.aircraft.as_ref()).is_some_and(|(s, craft)| s.indicated_speed() < SAFE * landing_speed(craft));
     let (pitch, roll) = stick_commands(hands.stick);
     let c = &mut hands.controls;
     if keys.just_pressed(KeyCode::KeyG) {
@@ -238,24 +273,44 @@ fn fly(keys: Res<ButtonInput<KeyCode>>, time: Res<Time>, mut session: ResMut<Ses
     c.pitch = axis(&keys, KeyCode::KeyS, KeyCode::KeyW).or(Some(pitch));
     c.roll = axis(&keys, KeyCode::KeyD, KeyCode::KeyA).or(Some(roll));
     c.yaw = axis(&keys, KeyCode::KeyE, KeyCode::KeyQ).unwrap_or(0.0);
+    c.aim = aim;
+    if aim.is_some() {
+        (c.pitch, c.roll) = (None, None);
+        if slow {
+            c.lever = c.lever.max(1.0);
+        }
+    }
     let player = session.world.player();
     session.order(player, Order::Fly(hands.controls.clone()));
 }
 
+/// Movement of the wheel in lines.
+pub fn wheel(scroll: &AccumulatedMouseScroll) -> f32 {
+    if scroll.unit == MouseScrollUnit::Line { scroll.delta.y } else { scroll.delta.y / 40.0 }
+}
+
 /// Turns the view and moves the stick.
 fn look(
-    keys: Res<ButtonInput<KeyCode>>, (motion, scroll, buttons): (Res<AccumulatedMouseMotion>, Res<AccumulatedMouseScroll>, Res<ButtonInput<MouseButton>>), time: Res<Time>, settings: Res<Settings>, session: Res<Session>, posts: Res<Posts>, mut view: ResMut<View>,
+    keys: Res<ButtonInput<KeyCode>>, (motion, scroll, buttons): (Res<AccumulatedMouseMotion>, Res<AccumulatedMouseScroll>, Res<ButtonInput<MouseButton>>), time: Res<Time>, settings: Res<Settings>, session: Res<Session>, posts: Res<Posts>, show: Res<Show>, mut view: ResMut<View>,
     mut hands: ResMut<Hands>,
 ) {
-    let lines = if scroll.unit == MouseScrollUnit::Line { scroll.delta.y } else { scroll.delta.y / 40.0 };
+    let lines = wheel(&scroll);
     let delta = if hands.captured { motion.delta } else { Vec2::ZERO };
     let right = buttons.pressed(MouseButton::Right);
     let cockpit = view.cockpit ^ keys.just_pressed(KeyCode::KeyV);
     let magnified = view.free && right && hands.captured;
     if (cockpit, magnified) != (view.cockpit, view.magnified) {
+        let opened = magnified && !view.magnified;
         view.move_eye(&session, &posts, |v| (v.cockpit, v.magnified) = (cockpit, magnified));
+        // The sight opens on the chosen target.
+        if opened && let Some(contact) = session.player().and_then(|u| target(&session, u)) {
+            view.face(contact.at(session.time()), &session, &posts);
+        }
     }
-    view.zoom(lines);
+    // The wheel belongs to the large tactical display while it is open, except in the sight.
+    if view.magnified || !show.large_map {
+        view.zoom(lines);
+    }
     if view.free {
         let slower = if view.magnified { view.power } else { 1.0 };
         view.turn(delta * settings.aim_speed / slower);
@@ -271,7 +326,6 @@ fn look(
 mod tests {
     use super::*;
     use kazakiri_data::Library;
-    use kazakiri_sim::glam::DVec3;
     use kazakiri_sim::{Kinds, State, trial};
 
     #[test]
@@ -305,6 +359,22 @@ mod tests {
         assert_eq!(push_stick(half, Vec2::ZERO, 330.0), half);
         assert_eq!(push_stick(half, Vec2::new(0.0, 9000.0), 330.0), Vec2::Y);
         assert!(stick_commands(half).0 < 0.4 && stick_commands(Vec2::Y).0 == 1.0);
+    }
+
+    #[test]
+    fn automatic_flight_climbs_only_over_land() {
+        let session = crate::session::tests::flight();
+        let terrain = &session.world.terrain;
+        let sea = level_flight(terrain, DVec3::new(-30_000.0, 600.0, 30_000.0), DVec3::NEG_X, 200.0);
+        assert_eq!(sea, DVec3::NEG_X);
+        // The main island rises in the east.
+        let from = DVec3::new(-3000.0, 100.0, 0.0);
+        let mut at = from;
+        for _ in 0..60 {
+            at += level_flight(terrain, at, DVec3::X, 200.0) * 200.0;
+            assert!(at.y > terrain.surface(at.x, at.z) + 60.0, "{at}");
+        }
+        assert!(at.y > from.y + 100.0, "{at}");
     }
 
     #[test]

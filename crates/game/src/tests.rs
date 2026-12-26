@@ -28,6 +28,7 @@ use bevy::window::{ExitCondition, PrimaryWindow, WindowResolution};
 use bevy::winit::WinitPlugin;
 use kazakiri_data::Id;
 use kazakiri_data::unit::component::RadarRole;
+use kazakiri_sim::glam::{DQuat, DVec3};
 use kazakiri_sim::unit::{EquipmentState, MotionState};
 use kazakiri_sim::{Defence, Unit};
 use std::path::Path;
@@ -574,6 +575,245 @@ fn time_runs_faster_until_something_happens() {
     game.press(KeyCode::KeyN);
     game.run(2);
     assert!(game.get::<Pace>().rate == 1 && !game.shows("TIME"), "a new seat needs attention");
+}
+
+#[test]
+fn shallow_water_and_wrecks_end_the_acceleration() {
+    let folder = trial_packs();
+    let mut game = Game::new(folder.path());
+    game.0.world_mut().resource_mut::<Pace>().budget = f64::INFINITY;
+    game.fly("extra:convoy");
+    let shoal = |game: &Game| {
+        let world = &game.get::<Session>().world;
+        world.shoal(world.player())
+    };
+    // The ship stands off the coast that lies ahead of it.
+    let (from, along) = (game.unit().position, game.unit().forward().with_y(0.0).normalize());
+    let coast = (0..400).map(|i| i as f64 * 50.0).find(|way| game.get::<Session>().world.terrain.ground((from + along * *way).x, (from + along * *way).z) > -8.0).expect("land lies ahead");
+    let id = game.unit().id;
+    let place = from + along * (coast - 3500.0);
+    let mut session = game.0.world_mut().resource_mut::<Session>();
+    session.world.get_mut(id).unwrap().position = place;
+    session.order(id, kazakiri_sim::Order::Drive(kazakiri_sim::Drive { throttle: 1.0, ..default() }));
+    game.run(3);
+    assert_eq!(shoal(&game), None);
+    (0..5).for_each(|_| game.press(KeyCode::KeyW));
+    game.0.world_mut().resource_mut::<Pace>().rate = 8;
+    for _ in 0..60 * 60 {
+        if shoal(&game).is_some() {
+            break;
+        }
+        assert_eq!(game.get::<Pace>().rate, 8);
+        game.run(1);
+    }
+    assert!(shoal(&game).is_some_and(|way| way > 100.0) && game.get::<Pace>().rate == 1 && game.shows("SHALLOWS IN"));
+    // The player may go on faster from there.
+    game.0.world_mut().resource_mut::<Pace>().rate = 4;
+    game.run(5);
+    assert_eq!(game.get::<Pace>().rate, 4);
+}
+
+#[test]
+fn an_aircraft_flies_level_until_the_new_pilot_moves_the_stick() {
+    let folder = trial_packs();
+    let mut game = Game::new(folder.path());
+    game.fly("extra:patrol");
+    game.run(30);
+    // The automatic pilot is in the middle of a steep turn downward.
+    let id = game.named("wing").id;
+    let mut session = game.0.world_mut().resource_mut::<Session>();
+    let MotionState::Aircraft(state) = &mut session.world.get_mut(id).unwrap().motion else { panic!("the wing does not fly") };
+    let dive = DVec3::new(1.0, -0.35, -0.2).normalize();
+    state.attitude = kazakiri_sim::flight::facing(dive) * DQuat::from_rotation_z(1.9);
+    state.velocity = dive * 230.0;
+    game.press(KeyCode::KeyN);
+    game.run(2);
+    assert!(game.unit().name == "wing" && game.shows("AUTOPILOT HOLDS LEVEL"));
+    // A hand that comes to rest on the mouse does not count.
+    game.shove(Vec2::new(6.0, -4.0));
+    game.run(60 * 8);
+    let level = |game: &Game| {
+        let state = game.unit().flight().unwrap();
+        (state.forward().y.abs() < 0.12, (state.attitude * DVec3::X).y.abs() < 0.1)
+    };
+    let height = game.unit().position.y;
+    assert!(game.unit().alive() && height > 700.0 && level(&game) == (true, true), "{height} m, {:?}", level(&game));
+    assert!(game.shows("AUTOPILOT HOLDS LEVEL"));
+    game.run(60 * 20);
+    assert!((game.unit().position.y - height).abs() < 300.0, "{} m after {height} m", game.unit().position.y);
+
+    game.shove(Vec2::new(90.0, 0.0));
+    game.run(60);
+    let controls = &game.unit().controls;
+    assert!(controls.aim.is_none() && controls.roll.is_some_and(|r| r > 0.05) && !game.shows("AUTOPILOT HOLDS LEVEL"));
+    assert!((game.unit().flight().unwrap().attitude * DVec3::X).y < -0.1, "the stick rolls the aircraft");
+}
+
+/// Hostile unit whose contact the player has chosen.
+fn victim(game: &Game) -> String {
+    let session = game.get::<Session>();
+    let own = game.unit();
+    let contact = crate::combat::target(session, own).expect("a target is chosen");
+    let hostile = session.world.units().iter().filter(|u| u.alive() && u.side.is_some() && u.side != own.side);
+    hostile.min_by(|a, b| a.position.distance(contact.position).total_cmp(&b.position.distance(contact.position))).unwrap().name.clone()
+}
+
+#[test]
+fn fire_ends_with_its_target_and_the_sight_opens_on_it() {
+    let mut game = Game::standard();
+    game.fly("std:tank_training");
+    // At the marker the targets come into view.
+    let id = game.unit().id;
+    let mut session = game.0.world_mut().resource_mut::<Session>();
+    let ground = session.world.terrain.ground(-6300.0, 3800.0);
+    session.world.get_mut(id).unwrap().position = DVec3::new(-6300.0, ground + 1.5, 3800.0);
+    game.run(300);
+    let choose = |game: &mut Game| {
+        game.press(KeyCode::KeyT);
+        game.run(5);
+    };
+    choose(&mut game);
+
+    // The sight opens on the target, wherever the player has looked, and follows the mouse from there.
+    let error = |game: &Game| {
+        let (view, session) = (game.get::<View>(), game.get::<Session>());
+        let pose = view.pose(session, game.get::<Posts>());
+        let contact = crate::combat::target(session, game.unit()).expect("a target is chosen");
+        pose.forward().angle_between(contact.at(session.time()) - pose.eye)
+    };
+    game.shove(Vec2::X * 700.0);
+    assert!(error(&game) > 0.5);
+    game.button(MouseButton::Right, ButtonState::Pressed);
+    assert!(error(&game) < 0.01, "{}", error(&game));
+    game.shove(Vec2::X * 300.0);
+    game.run(20);
+    assert!((0.02..0.3).contains(&error(&game)), "{}", error(&game));
+    game.button(MouseButton::Right, ButtonState::Released);
+
+    game.arm("roof_gun");
+    game.run(200);
+    game.hold(KeyCode::Space, ButtonState::Pressed);
+    game.run(60);
+    assert!(game.equipment("roof_gun").trigger);
+    let name = victim(&game);
+    game.sink(&name);
+    game.run(60 * 6);
+    assert!(!game.equipment("roof_gun").trigger, "the fire goes on without a target");
+    // Another target needs another press.
+    choose(&mut game);
+    assert!(!game.equipment("roof_gun").trigger);
+    game.hold(KeyCode::Space, ButtonState::Released);
+    game.hold(KeyCode::Space, ButtonState::Pressed);
+    game.run(3);
+    assert!(game.equipment("roof_gun").trigger);
+    // A kill by the own shot ends the fire at once, although the contact stays for a while.
+    let name = victim(&game);
+    let (own, id) = (game.unit().id, game.named(&name).id);
+    game.sink(&name);
+    game.0.world_mut().resource_mut::<Session>().events = vec![kazakiri_sim::Event::Destroyed { unit: id, by: Some(own) }];
+    game.0.world_mut().run_schedule(crate::session::Tick);
+    game.run(2);
+    assert!(game.unit().target.is_some() && !game.equipment("roof_gun").trigger);
+    game.hold(KeyCode::Space, ButtonState::Released);
+    // Fire at a place goes on for as long as the key is held.
+    game.0.world_mut().resource_mut::<Session>().order(own, kazakiri_sim::Order::Target(None));
+    game.run(5);
+    game.hold(KeyCode::Space, ButtonState::Pressed);
+    game.run(60);
+    assert!(game.unit().target.is_none() && game.equipment("roof_gun").trigger);
+}
+
+#[test]
+fn a_mouse_button_does_not_stay_down_in_another_window() {
+    let folder = trial_packs();
+    let mut game = Game::new(folder.path());
+    game.fly("extra:patrol");
+    game.arm("roof_gun");
+    game.run(60);
+    game.button(MouseButton::Left, ButtonState::Pressed);
+    game.button(MouseButton::Right, ButtonState::Pressed);
+    game.run(10);
+    assert!(game.equipment("roof_gun").trigger && game.get::<View>().magnified);
+    // The buttons come up while another window has the focus, which nobody reports.
+    game.0.world_mut().write_message(bevy::window::WindowFocused { window: Entity::PLACEHOLDER, focused: false });
+    game.run(3);
+    assert_eq!(game.phase(), Some(Phase::Paused));
+    game.press(KeyCode::Escape);
+    game.run(5);
+    assert_eq!(game.phase(), Some(Phase::Running));
+    assert!(!game.get::<ButtonInput<MouseButton>>().any_pressed([MouseButton::Left, MouseButton::Right]));
+    assert!(!game.equipment("roof_gun").trigger && !game.get::<View>().magnified);
+}
+
+#[test]
+fn comrades_are_marked_and_their_loss_is_reported() {
+    let mut game = Game::standard();
+    game.fly("std:convoy");
+    game.press(KeyCode::KeyH);
+    // The freighters sail on the right side. The mark does not have to share its place with the reticle.
+    let way = game.named("petrel").position - game.unit().position;
+    let turn = game.unit().forward().angle_between(way) as f32;
+    game.shove(Vec2::X * turn * 0.75 / game.get::<Settings>().aim_speed);
+    game.run(3);
+    assert!(game.shows("Petrel 1."), "a freighter that nobody can board has its name and distance");
+    for (name, label) in [("petrel", "Petrel"), ("viper", "Viper")] {
+        game.0.world_mut().resource_mut::<Pace>().rate = 4;
+        // The event as the simulation reports it, which the screen has to notice.
+        let id = game.named(name).id;
+        game.0.world_mut().resource_mut::<Session>().events = vec![kazakiri_sim::Event::Destroyed { unit: id, by: None }];
+        game.0.world_mut().run_schedule(crate::session::Tick);
+        game.run(1);
+        assert!(game.shows("has been lost") && game.shows(label), "{name}");
+        assert_eq!(game.get::<Pace>().rate, 1);
+    }
+}
+
+#[test]
+fn refused_guns_and_seats_are_explained() {
+    let folder = trial_packs();
+    let mut game = Game::new(folder.path());
+    game.fly("extra:patrol");
+    game.arm("roof_gun");
+    game.run(60);
+    let gun = game.unit().kind.component("roof_gun").unwrap();
+    let id = game.unit().id;
+    game.0.world_mut().resource_mut::<Session>().world.get_mut(id).unwrap().equipment[gun].count = 0;
+    game.press(KeyCode::Space);
+    game.run(2);
+    assert!(game.shows("EMPTY") && game.shows("GUN") && !game.shows("roof_gun"));
+    assert!(!game.shows("no other unit"));
+    game.sink("wing");
+    game.sink("ship");
+    game.run(2);
+    game.press(KeyCode::KeyN);
+    game.run(1);
+    assert!(game.shows("no other unit"));
+    // A tank without a jammer and decoys has no keys for them.
+    assert!(game.shows("drive forward") && !game.shows("jammer"));
+}
+
+#[test]
+fn the_wheel_changes_the_range_of_the_large_map() {
+    let folder = trial_packs();
+    let mut game = Game::new(folder.path());
+    game.fly("extra:patrol");
+    let turn = |game: &mut Game, lines: f32| {
+        game.0.world_mut().write_message(MouseWheel { unit: MouseScrollUnit::Line, x: 0.0, y: lines, window: Entity::PLACEHOLDER, phase: bevy::input::touch::TouchPhase::Moved });
+        game.run(2);
+    };
+    let distance = game.get::<View>().distance;
+    game.press(KeyCode::Tab);
+    game.run(1);
+    assert!(game.shows("5 km"));
+    turn(&mut game, -2.0);
+    assert!(game.shows("20 km") && game.get::<View>().distance == distance);
+    turn(&mut game, 9.0);
+    assert!(game.shows("2 km"));
+    game.press(KeyCode::Tab);
+    game.run(1);
+    assert!(game.shows("5 km"), "the small display chooses its range by itself");
+    turn(&mut game, -2.0);
+    assert!(game.get::<View>().distance > distance);
 }
 
 /// Runs a mission at a rate up to a time in the simulation, and tells the exact time with the place of the ship.

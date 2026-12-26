@@ -7,6 +7,7 @@ use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
 use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, RenderPipelineDescriptor, SpecializedMeshPipelineError};
 use bevy::shader::ShaderRef;
+use kazakiri_sim::UnitId;
 use kazakiri_sim::glam::DVec3;
 use std::collections::VecDeque;
 
@@ -65,11 +66,13 @@ pub struct Puff {
     pub streak: f32,
     /// Lies on the water instead of facing the viewer.
     pub flat: bool,
+    /// Unit whose weapon has made it.
+    pub source: Option<UnitId>,
 }
 
 impl Default for Puff {
     fn default() -> Self {
-        Puff { at: DVec3::ZERO, velocity: DVec3::ZERO, drag: 0.0, lift: 0.0, age: 0.0, life: 1.0, radius: [1.0; 2], tint: [Tint::new(1.0, 1.0, 1.0, 1.0); 2], streak: 0.0, flat: false }
+        Puff { at: DVec3::ZERO, velocity: DVec3::ZERO, drag: 0.0, lift: 0.0, age: 0.0, life: 1.0, radius: [1.0; 2], tint: [Tint::new(1.0, 1.0, 1.0, 1.0); 2], streak: 0.0, flat: false, source: None }
     }
 }
 
@@ -157,6 +160,8 @@ pub struct Batch<'a> {
     eye: DVec3,
     /// Direction toward the sun, from which sprites are lit.
     sun: Vec3,
+    /// Unit from whose inside the viewer looks. The smoke of its own weapons is thin, so that it does not hide what they hit.
+    pub inside: Option<UnitId>,
     quads: Vec<Quad>,
 }
 
@@ -164,10 +169,14 @@ pub struct Batch<'a> {
 const NEARER: f64 = 0.996;
 /// Smallest radius of a sprite relative to its distance.
 const THINNEST: f32 = 0.0008;
+/// Distances from the eye in radii of a sprite at which it is invisible, and from which it is fully visible.
+const NEAREST: [f32; 2] = [0.7, 2.5];
+/// Share of the opacity that is left of the own smoke for a viewer inside of the unit.
+const OWN: f32 = 0.04;
 
 impl<'a> Batch<'a> {
     pub fn new(origin: &'a Origin, eye: DVec3, sun: Vec3) -> Batch<'a> {
-        Batch { origin, eye, sun, quads: vec![] }
+        Batch { origin, eye, sun, inside: None, quads: vec![] }
     }
 
     /// Stretched sprite from `a` to `b` with radii and colors at both ends. Without `joined` the ends are round.
@@ -192,7 +201,9 @@ impl<'a> Batch<'a> {
             quad.corners[i] = place + offset;
             // Smoke is brighter on the side of the sun; glowing parts are not lit.
             let light = 1.0 + (1.0 - tint[end].glow) * 0.22 * (offset / r).dot(self.sun);
-            quad.colors[i] = tint[end].faded(radius[end] / r).premultiplied(light);
+            // What faces the viewer fades before it could fill the picture.
+            let clear = if flat { 1.0 } else { ((place.distance(eye) / r - NEAREST[0]) / (NEAREST[1] - NEAREST[0])).clamp(0.0, 1.0) };
+            quad.colors[i] = tint[end].faded(radius[end] / r * clear).premultiplied(light);
             let far = length / r + 1.0;
             quad.shapes[i] = match (joined, end) {
                 (true, 0) => [across, 0.0, -1.0, far],
@@ -210,7 +221,9 @@ impl<'a> Batch<'a> {
         let k = p.age / p.life;
         // Smoke swells quickly at first.
         let radius = p.radius[0] + (p.radius[1] - p.radius[0]) * k.sqrt();
-        let tint = p.tint[0].mix(p.tint[1], k);
+        let own = p.source.is_some() && p.source == self.inside;
+        // Tracers show the way of the rounds and stay bright.
+        let tint = p.tint[0].mix(p.tint[1], k).faded(if own && p.streak == 0.0 { OWN } else { 1.0 });
         let tail = p.at - p.velocity * p.streak as f64;
         self.capsule([tail, p.at], [radius; 2], [tint; 2], p.flat, false);
     }
@@ -329,6 +342,38 @@ mod tests {
         };
         let (a, b) = (seen(DVec3::ZERO), seen(DVec3::new(5120.0, 0.0, -9216.0)));
         assert!(!a.is_empty() && a.iter().zip(&b).all(|(a, b)| a.distance(*b) < 0.02));
+    }
+
+    /// Highest opacity of what a batch has drawn.
+    fn opacity(batch: &Batch) -> f32 {
+        batch.quads.iter().flat_map(|q| q.colors).map(|c| c[3]).fold(0.0, f32::max)
+    }
+
+    #[test]
+    fn sprites_fade_before_they_fill_the_picture() {
+        let origin = Origin::default();
+        let seen = |distance: f64| {
+            let mut batch = Batch::new(&origin, DVec3::ZERO, Vec3::Y);
+            batch.dot(DVec3::NEG_Z * distance, 2.0, STYLE.tint[0]);
+            opacity(&batch)
+        };
+        assert_eq!([seen(1.0), seen(6.0), seen(500.0)], [0.0, 1.0, 1.0]);
+        assert!((0.2..0.8).contains(&seen(3.2)), "{}", seen(3.2));
+    }
+
+    #[test]
+    fn own_smoke_is_thin_from_inside() {
+        let origin = Origin::default();
+        let seen = |inside: Option<UnitId>, puff: Puff| {
+            let mut batch = Batch { inside, ..Batch::new(&origin, DVec3::ZERO, Vec3::Y) };
+            batch.puff(&Puff { at: DVec3::NEG_Z * 20.0, ..puff });
+            opacity(&batch)
+        };
+        let (own, other) = (Some(UnitId(3)), Some(UnitId(4)));
+        let smoke = |source| Puff { source, ..Puff::default() };
+        assert!(seen(own, smoke(own)) < 0.2);
+        assert_eq!([seen(own, smoke(other)), seen(own, smoke(None)), seen(None, smoke(None)), seen(None, smoke(own))], [1.0; 4]);
+        assert_eq!(seen(own, Puff { streak: 0.02, ..smoke(own) }), 1.0, "tracers stay visible");
     }
 
     #[test]

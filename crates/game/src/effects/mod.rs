@@ -3,10 +3,11 @@
 mod sprites;
 
 use crate::combat::is_cannon;
+use crate::models::Posts;
 use crate::place::{Origin, Screen, Stage, Viewpoint};
 use crate::scenery::FallenTrees;
 use crate::session::{Session, Tick, begin};
-use crate::view::extent;
+use crate::view::{View, extent};
 use bevy::camera::visibility::NoFrustumCulling;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
@@ -92,6 +93,7 @@ impl Effects {
         match event {
             Event::Launched { by, component, unit } => {
                 let (Some(shooter), Some(launched)) = (world.get(*by), world.get(*unit)) else { return };
+                let first = self.puffs.len();
                 if matches!(&shooter.kind.equipment[*component].spec, Spec::Launcher(l) if is_cannon(l, &world.kinds)) {
                     self.shells.insert(*unit);
                     let (muzzle, along) = shooter.muzzle(*component);
@@ -99,6 +101,7 @@ impl Effects {
                 } else {
                     self.launch(shooter, launched);
                 }
+                self.puffs[first..].iter_mut().for_each(|p| p.source = Some(*by));
             }
             Event::Fired { by, component, toward } => {
                 let Some(shooter) = world.get(*by) else { return };
@@ -198,8 +201,9 @@ impl Effects {
             let tint = Tint::glowing(1.0, 0.62, 0.25, 1.0);
             self.puffs.push(Puff { at: muzzle + line * i as f64 * 25.0, velocity, lift: -9.8, life: (reach / SPEED) as f32, radius: [0.35; 2], tint: [tint, tint.faded(0.6)], streak: 0.022, ..default() });
         }
-        self.puffs.push(Puff { at: muzzle, velocity: shooter.velocity, life: 0.06, radius: [0.7, 1.1], tint: [Tint::glowing(1.0, 0.75, 0.4, 0.9), FIRE.faded(0.0)], ..default() });
-        self.puffs.push(Puff { at: muzzle, velocity: shooter.velocity * 0.8 + line * 8.0 + WIND, drag: 2.0, life: 0.9, radius: [0.4, 2.2], tint: [Tint::new(0.6, 0.6, 0.6, 0.25), Tint::new(0.7, 0.7, 0.7, 0.0)], ..default() });
+        let source = Some(shooter.id);
+        self.puffs.push(Puff { source, at: muzzle, velocity: shooter.velocity, life: 0.06, radius: [0.7, 1.1], tint: [Tint::glowing(1.0, 0.75, 0.4, 0.9), FIRE.faded(0.0)], ..default() });
+        self.puffs.push(Puff { source, at: muzzle, velocity: shooter.velocity * 0.8 + line * 8.0 + WIND, drag: 2.0, life: 0.9, radius: [0.4, 2.2], tint: [Tint::new(0.6, 0.6, 0.6, 0.25), Tint::new(0.7, 0.7, 0.7, 0.0)], ..default() });
         if toward.y - ground.max(0.0) < 2.5 {
             let flight = (toward.distance(mount) / SPEED) as f32;
             for _ in 0..4 {
@@ -489,9 +493,10 @@ fn prepare(mut commands: Commands, mut effects: ResMut<Effects>, mut meshes: Res
     commands.spawn((Smoke, Mesh3d(meshes.add(empty)), MeshMaterial3d(materials.add(SpriteMaterial {})), NoFrustumCulling, NotShadowCaster, NotShadowReceiver, DespawnOnExit(Screen::Mission)));
 }
 
-fn draw(session: Res<Session>, effects: Res<Effects>, origin: Res<Origin>, viewpoint: Res<Viewpoint>, sun: Query<&Transform, With<DirectionalLight>>, smoke: Single<&Mesh3d, With<Smoke>>, mut meshes: ResMut<Assets<Mesh>>) {
+fn draw(session: Res<Session>, effects: Res<Effects>, origin: Res<Origin>, (viewpoint, view, posts): (Res<Viewpoint>, Res<View>, Res<Posts>), sun: Query<&Transform, With<DirectionalLight>>, smoke: Single<&Mesh3d, With<Smoke>>, mut meshes: ResMut<Assets<Mesh>>) {
     let sun = sun.iter().next().map_or(Vec3::Y, |t| t.back().as_vec3());
     let mut batch = Batch::new(&origin, viewpoint.0, sun);
+    batch.inside = view.inside(&session, &posts).then(|| session.world.player());
     effects.draw(&mut batch, &session);
     let _ = meshes.insert(smoke.0.id(), batch.mesh());
 }
@@ -575,6 +580,7 @@ mod tests {
         }
         let shell = session.world.get(launched.expect("the cannon has fired")).unwrap();
         assert!(effects.shells.contains(&shell.id) && !effects.puffs.is_empty());
+        assert!(effects.puffs.iter().filter(|p| p.source == Some(tank)).count() > 10, "the smoke belongs to the tank");
         assert!((caliber(&shell.kind) - 1.0).abs() < 1e-6, "the size of the shell decides about the flash");
         assert!(caliber(&session.player().unwrap().kind) < 0.3, "without a size and a warhead little is left");
     }

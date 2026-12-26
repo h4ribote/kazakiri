@@ -1,17 +1,19 @@
 //! What ships and vehicles share: the compass of the view, and the reticle with the place that the chosen weapon would hit.
 
-use super::{AMBER, DIM, Frame, GREEN, RED, WHITE};
+use super::{AMBER, DIM, Frame, GREEN, RED, WHITE, hits};
 use crate::canvas::{Align, Canvas};
-use crate::combat::target;
+use crate::combat::{is_cannon, target};
 use crate::words::{bearing, degrees, distance};
 use bevy::prelude::{Alpha, Color, Vec2};
 use kazakiri_data::unit::Component;
+use kazakiri_sim::Kinds;
 use kazakiri_sim::glam::DVec3;
 use std::f32::consts::TAU;
 
 pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     compass(canvas, frame);
     reticle(canvas, frame);
+    hits::draw(canvas, frame);
 }
 
 /// Units of the canvas per degree of the compass.
@@ -22,11 +24,20 @@ fn right_of(bearing: f64, other: f64) -> f64 {
     (bearing - other + 180.0).rem_euclid(360.0) - 180.0
 }
 
-/// Band of bearings with that of the view in the middle, and marks for the bow or the nose, the target and the objective.
+/// Half of the width of the compass, which leaves room for messages on the left and objectives on the right.
+fn half_compass(canvas: &Canvas) -> f32 {
+    ((canvas.size.x - 930.0) / 2.0).clamp(95.0, 230.0)
+}
+
+/// Left edge of the compass with its background.
+pub fn compass_edge(canvas: &Canvas) -> f32 {
+    canvas.size.x / 2.0 - half_compass(canvas) - 8.0
+}
+
+/// Band of bearings with that of the view in the middle, and marks for the bow or the nose, the target and the objectives.
 fn compass(canvas: &mut Canvas, frame: &Frame) {
     let view = degrees(frame.forward());
-    // Messages on the left and objectives on the right take their room first.
-    let half = ((canvas.size.x - 930.0) / 2.0).clamp(95.0, 230.0);
+    let half = half_compass(canvas);
     let middle = Vec2::new(canvas.size.x / 2.0, 44.0);
     canvas.plate(middle - Vec2::new(half, 30.0), middle + Vec2::new(half, 27.0), 1.0);
     canvas.text(middle - Vec2::Y * 33.0, Align::Center, 22.0, WHITE, bearing(frame.forward()));
@@ -49,6 +60,9 @@ fn compass(canvas: &mut Canvas, frame: &Frame) {
         let at = middle + Vec2::X * x.clamp(-half, half);
         canvas.fill(&[at - Vec2::Y, at + Vec2::new(-size, -size * 1.6), at + Vec2::new(size, -size * 1.6)], color);
     };
+    for goal in &frame.others {
+        mark(goal.at - frame.position, AMBER.with_alpha(0.7), 3.0);
+    }
     if let Some(goal) = &frame.goal {
         mark(goal.at - frame.position, AMBER, 5.0);
     }
@@ -68,9 +82,8 @@ fn reticle(canvas: &mut Canvas, frame: &Frame) {
     canvas.reserve(middle - gap - 12.0, middle + gap + 12.0);
 
     let weapon = frame.selection.component(&frame.roles);
-    let lay = weapon.and_then(|w| frame.session.world.lay(frame.unit.id, w));
-    let goal = lay.and_then(|l| l.at).unwrap_or_else(|| frame.view.gaze(frame.session, frame.posts));
-    if let Some(lay) = lay {
+    let goal = frame.lay.and_then(|l| l.at).unwrap_or(frame.gaze);
+    if let Some(lay) = &frame.lay {
         let color = if lay.settled { GREEN } else { AMBER };
         let place = lay.impact.unwrap_or(lay.from + lay.direction * goal.distance(lay.from));
         match frame.lens.inside(place - frame.lens.eye, 12.0) {
@@ -104,12 +117,21 @@ const MEASURED: f64 = 29_000.0;
 /// Remaining and whole time of loading a weapon, while it takes long enough to be noticed.
 pub fn loading(frame: &Frame, component: usize) -> Option<(f64, f64)> {
     let state = &frame.unit.equipment[component];
-    let whole = match &frame.unit.kind.equipment[component].spec {
+    let spec = &frame.unit.kind.equipment[component].spec;
+    let whole = match spec {
         Component::Launcher(l) => *l.interval,
         _ => return None,
     };
     let left = state.ready - frame.session.time();
-    (state.working && state.count > 0 && whole > 0.8 && left > 0.0).then_some((left, whole))
+    (state.working && state.count > 0 && !is_rapid(spec, &frame.content.kinds) && left > 0.0).then_some((left, whole))
+}
+
+/// Longest interval in seconds between two shots of a cannon that seems to fire without a pause.
+const RAPID: f64 = 2.0;
+
+/// Whether a cannon fires so quickly that its loading would only flicker.
+pub fn is_rapid(weapon: &Component, kinds: &Kinds) -> bool {
+    matches!(weapon, Component::Launcher(l) if *l.interval < RAPID && is_cannon(l, kinds))
 }
 
 #[cfg(test)]

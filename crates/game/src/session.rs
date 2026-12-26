@@ -3,9 +3,11 @@
 use crate::place::Screen;
 use bevy::ecs::schedule::ScheduleLabel;
 use bevy::prelude::*;
-use kazakiri_data::{Id, Library};
+use kazakiri_data::mission::Condition;
+use kazakiri_data::{Id, Library, Text};
 use kazakiri_sim::glam::{DQuat, DVec3};
-use kazakiri_sim::{Command, Event, Kinds, Order, STEP, Unit, UnitId, World as Sim};
+use kazakiri_sim::{Command, Event, Kinds, Order, STEP, SideId, Unit, UnitId, World as Sim};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -61,6 +63,29 @@ pub struct Session {
     rest: f64,
     /// The player changes to another unit with the next step. Up to it, no further orders are accepted.
     boarding: bool,
+    /// Units of the mission that have appeared so far. It outlasts them, because events can name units that are already gone.
+    roster: BTreeMap<UnitId, Member>,
+    /// Names of the units on which triggers of the mission depend.
+    vital: BTreeSet<String>,
+}
+
+/// Unit that belongs to the mission itself, unlike objects of the map and whatever launchers release.
+pub struct Member {
+    pub label: Text,
+    side: Option<SideId>,
+    /// The player may take over the unit, or the course of the mission depends on it.
+    pub matters: bool,
+}
+
+/// Units that a condition names.
+fn named(condition: &Condition, names: &mut BTreeSet<String>) {
+    match condition {
+        Condition::All(list) | Condition::Any(list) => list.iter().for_each(|c| named(c, names)),
+        Condition::Not(c) => named(c, names),
+        Condition::Destroyed(units) => names.extend(units.iter().cloned()),
+        Condition::Inside { unit, .. } | Condition::Detected { unit, .. } | Condition::Spent { unit, .. } | Condition::Landed { unit, .. } | Condition::Airborne(unit) | Condition::Launched { by: unit, .. } => _ = names.insert(unit.clone()),
+        Condition::Start | Condition::Time(_) | Condition::SideDestroyed(_) | Condition::Done(_) | Condition::Complete(_) => {}
+    }
 }
 
 /// Present while a script controls the mission; keyboard and mouse are then ignored.
@@ -107,7 +132,26 @@ pub const LONGEST: f64 = 0.1;
 
 impl Session {
     pub fn new(world: Sim) -> Session {
-        Session { world, commands: vec![], events: vec![], elapsed: 0.0, before: vec![], rest: 0.0, boarding: false }
+        let mut vital = BTreeSet::new();
+        world.mission().mission.triggers.values().for_each(|t| named(&t.when, &mut vital));
+        let mut session = Session { world, commands: vec![], events: vec![], elapsed: 0.0, before: vec![], rest: 0.0, boarding: false, roster: BTreeMap::new(), vital };
+        session.enroll();
+        session
+    }
+
+    /// Adds units of the mission that have appeared to the roster.
+    fn enroll(&mut self) {
+        let mission = &self.world.mission().mission;
+        for unit in self.world.units().iter().filter(|u| !u.name.is_empty()) {
+            self.roster.entry(unit.id).or_insert_with(|| Member { label: unit.label.clone(), side: unit.side, matters: self.vital.contains(&unit.name) || unit.name == mission.player || mission.units.get(&unit.name).is_some_and(|p| p.playable) });
+        }
+    }
+
+    /// Entry of another unit on the side of the player, which may be gone.
+    pub fn comrade(&self, unit: UnitId) -> Option<&Member> {
+        let own = self.world.player();
+        let side = self.roster.get(&own)?.side;
+        self.roster.get(&unit).filter(|m| unit != own && m.side == side)
     }
 
     pub fn order(&mut self, unit: UnitId, order: Order) {
@@ -150,6 +194,7 @@ impl Session {
             self.world.step(&std::mem::take(&mut self.commands));
             self.boarding = false;
             self.events.extend_from_slice(self.world.events());
+            self.enroll();
         }
     }
 
@@ -189,6 +234,11 @@ pub mod tests {
         Session::new(Sim::new(&content.library, &content.kinds, &mission.into(), 1).unwrap())
     }
 
+    /// The escort of two freighters from the standard pack.
+    pub fn convoy() -> Session {
+        trial("std:convoy")
+    }
+
     /// A ship at sea under the command of the player, with a tank and an aircraft to change to.
     pub fn afloat() -> Session {
         trial("extra:convoy")
@@ -212,6 +262,20 @@ pub mod tests {
         let own = session.world.get_mut(tank).unwrap();
         (own.health, own.destroyed) = (0.0, Some(0.0));
         assert_eq!([1, -1].map(|steps| name(&session, steps)), ["wing", "ship"]);
+    }
+
+    #[test]
+    fn the_roster_remembers_who_belongs_to_the_player() {
+        let session = convoy();
+        let member = |name: &str| session.world.find(name).and_then(|u| session.comrade(u.id));
+        assert!(["kestrel", "viper", "halcyon", "petrel"].iter().all(|name| member(name).is_some_and(|m| m.matters)), "seats and freighters matter");
+        assert!(member("warden").is_none(), "the own unit is no comrade");
+        assert!(member("raider_1").is_none(), "nor is the enemy");
+        let mut session = afloat();
+        let tank = session.world.find("tank").unwrap().id;
+        session.world.get_mut(tank).unwrap().name.clear();
+        session.advance(0.1);
+        assert_eq!(session.comrade(tank).unwrap().label.get("en"), "Saber One", "an entry stays");
     }
 
     #[test]

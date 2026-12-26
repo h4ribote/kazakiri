@@ -1,5 +1,6 @@
 //! Every text of the interface in both languages. Texts of missions and units come from the packs.
 
+use crate::hud::hits::Hit;
 use crate::pilot::{Handling, TELEGRAPH, notch};
 use bevy::prelude::Resource;
 use kazakiri_data::unit::component::RadarRole;
@@ -59,7 +60,15 @@ pub struct Words {
     /// Stands before the distance.
     pub shoal: &'static str,
     pub aground: &'static str,
+    /// A missile comes from where no launcher against it reaches; `{angle}` stands for the turn in degrees.
+    pub turn_left: &'static str,
+    pub turn_right: &'static str,
+    /// The automatic pilot flies until the stick is moved.
+    pub held: &'static str,
     pub next_unit: &'static str,
+    pub no_seat: &'static str,
+    /// Another unit of the own side is lost, whose name stands before.
+    pub fallen: &'static str,
 
     pub radar: &'static str,
     pub jammer: &'static str,
@@ -67,6 +76,8 @@ pub struct Words {
     pub off: &'static str,
     pub broken: &'static str,
     pub ready: &'static str,
+    /// The same for guns and cannons.
+    pub ready_to_fire: &'static str,
     pub unsuitable: &'static str,
     pub reloading: &'static str,
     pub turning: &'static str,
@@ -76,8 +87,12 @@ pub struct Words {
     pub closure: &'static str,
     pub north: &'static str,
 
-    /// Meaning of the keys, the own body and its loss, in an aircraft, on a ship and in a vehicle.
+    /// Meaning of the keys, the own body and its loss, in an aircraft, on a ship and in a vehicle. The line `{systems}` stands for the keys of decoys, jammer and radar.
     keys: [&'static str; 3],
+    systems: [&'static str; 3],
+    between: &'static str,
+    /// Effects of the own shots.
+    hits: [&'static str; 3],
     hulls: [&'static str; 3],
     losses: [&'static str; 3],
     /// How to take off, with `{speed}` in place of the speed in knots.
@@ -130,12 +145,23 @@ impl Words {
         }]
     }
 
-    /// Meaning of the keys, and the way to take off with an aircraft that lifts off at a speed in knots.
-    pub fn help(&self, handling: Handling, takeoff: Option<f64>) -> String {
+    pub fn hit(&self, hit: Hit) -> &'static str {
+        self.hits[match hit {
+            Hit::Little => 0,
+            Hit::Full => 1,
+            Hit::Kill => 2,
+        }]
+    }
+
+    /// Meaning of the keys, as far as the unit has decoys, a jammer and a radar, and the way to take off with an aircraft that lifts off at a speed in knots.
+    pub fn help(&self, handling: Handling, systems: [bool; 3], takeoff: Option<f64>) -> String {
+        let present = |all: [&'static str; 3], between: &str| all.into_iter().zip(systems).filter(|(_, p)| *p).map(|(t, _)| t).collect::<Vec<_>>().join(between);
+        let line = if systems.contains(&true) { format!("{:<14}{}\n", present(["C", "J", "R"], " "), present(self.systems, self.between)) } else { String::new() };
+        let keys = self.keys[handling as usize].replace("{systems}\n", &line);
         // The pilot only needs the speed to the nearest 5 knots.
         let speed = takeoff.map(|knots| (knots / 5.0).round() * 5.0);
         let way = speed.map(|s| format!("\n\n{}", self.takeoff.replace("{speed}", &format!("{s:.0}"))));
-        format!("{}{}", self.keys[handling as usize], way.unwrap_or_default())
+        format!("{keys}{}", way.unwrap_or_default())
     }
 
     pub fn hull(&self, handling: Handling) -> &'static str {
@@ -233,7 +259,12 @@ const JAPANESE: Words = Words {
     missile_warning: "ミサイル接近",
     shoal: "浅瀬まで",
     aground: "座礁",
+    turn_left: "対空ミサイルの死角: 左へ {angle} 度回頭",
+    turn_right: "対空ミサイルの死角: 右へ {angle} 度回頭",
+    held: "自動操縦で水平飛行中   操縦桿を動かすと交代",
     next_unit: "N: 次のユニットに移る",
+    no_seat: "ほかに移れるユニットはない",
+    fallen: "失われた",
 
     radar: "レーダー",
     jammer: "電波妨害",
@@ -241,6 +272,7 @@ const JAPANESE: Words = Words {
     off: "切",
     broken: "故障",
     ready: "発射可能",
+    ready_to_fire: "射撃可能",
     unsuitable: "この目標には向かない",
     reloading: "装填中",
     turning: "旋回中",
@@ -261,7 +293,7 @@ T             次の探知目標を選ぶ
 Y 中ボタン    機首に最も近い目標を選ぶ
 1 2 ... X     兵装を選ぶ
 Space 左      発射
-C J R         チャフ、電波妨害、レーダー
+{systems}
 V 右 ホイール コックピット、見回す、距離
 N , .         次のユニットに移る、時間の加速
 Tab F3 F12    戦術表示、性能表示、画像を保存
@@ -276,7 +308,7 @@ B             自動防御: 自由、指示目標、停止
 T             次の探知目標を選ぶ
 Y 中ボタン    中央の目標を選ぶ、もう一度で解除
 1 2 ... X     兵装を選ぶ
-C J R         デコイ、電波妨害、レーダー
+{systems}
 V ホイール    艦橋からの視点、艦との距離
 N , .         次のユニットに移る、時間の加速
 Tab F3 F12    戦術表示、性能表示、画像を保存
@@ -291,12 +323,15 @@ Space 左      発射 (砲は押している間続く)
 T             次の探知目標を選ぶ
 Y 中ボタン    中央の目標を選ぶ、もう一度で解除
 1 2 ... X     兵装を選ぶ
-C J R         デコイ、電波妨害、レーダー
+{systems}
 V ホイール    車長の視点、車両との距離
 N , .         次のユニットに移る、時間の加速
 Tab F3 F12    戦術表示、性能表示、画像を保存
 H Esc         この説明、一時停止",
     ],
+    systems: ["チャフなどの囮", "電波妨害", "レーダー"],
+    between: "、",
+    hits: ["効果は小さい", "命中", "撃破"],
     hulls: ["機体", "船体", "車体"],
     losses: ["機体を失った", "艦を失った", "車両を失った"],
     takeoff: "離陸: F、Shift を押し続ける、{speed} kt で軽く引く",
@@ -358,7 +393,12 @@ const ENGLISH: Words = Words {
     missile_warning: "MISSILE",
     shoal: "SHALLOWS IN",
     aground: "AGROUND",
+    turn_left: "SAM BLIND SECTOR: TURN LEFT {angle} DEG",
+    turn_right: "SAM BLIND SECTOR: TURN RIGHT {angle} DEG",
+    held: "AUTOPILOT HOLDS LEVEL   move the stick to take over",
     next_unit: "N: take over the next unit",
+    no_seat: "There is no other unit to take over",
+    fallen: "has been lost",
 
     radar: "RADAR",
     jammer: "JAMMER",
@@ -366,6 +406,7 @@ const ENGLISH: Words = Words {
     off: "OFF",
     broken: "BROKEN",
     ready: "READY TO LAUNCH",
+    ready_to_fire: "READY TO FIRE",
     unsuitable: "WRONG KIND OF TARGET",
     reloading: "LOADING",
     turning: "TURNING",
@@ -386,7 +427,7 @@ T             next contact
 Y, middle     contact nearest to the nose
 1 2 ... X     select weapon
 Space, left   launch
-C J R         chaff, jammer, radar
+{systems}
 V right wheel cockpit, look around, distance
 N , .         next unit, speed of time
 Tab F3 F12    tactical display, speed, screenshot
@@ -401,7 +442,7 @@ B             defence: free, target only, hold
 T             next contact
 Y, middle     contact in the middle, again: none
 1 2 ... X     select weapon
-C J R         decoys, jammer, radar
+{systems}
 V, wheel      bridge, distance to the ship
 N , .         next unit, speed of time
 Tab F3 F12    tactical display, speed, screenshot
@@ -416,12 +457,15 @@ Right button  magnify (wheel: strength)
 T             next contact
 Y, middle     contact in the middle, again: none
 1 2 ... X     select weapon
-C J R         decoys, jammer, radar
+{systems}
 V, wheel      commander's view, distance
 N , .         next unit, speed of time
 Tab F3 F12    tactical display, speed, screenshot
 H Esc         this help, pause",
     ],
+    systems: ["decoys", "jammer", "radar"],
+    between: ", ",
+    hits: ["LITTLE EFFECT", "HIT", "DESTROYED"],
     hulls: ["HULL", "HULL", "HULL"],
     losses: ["AIRCRAFT LOST", "SHIP LOST", "VEHICLE LOST"],
     takeoff: "Takeoff: F, hold Shift, pull gently at {speed} kt",
@@ -487,7 +531,7 @@ mod tests {
     fn help_names_the_speed_of_the_aircraft() {
         for language in ["ja", "en"] {
             let words = Words::of(language);
-            let help = |takeoff| words.help(Handling::Aircraft, takeoff);
+            let help = |takeoff| words.help(Handling::Aircraft, [true; 3], takeoff);
             assert!(help(Some(97.8)).lines().last().unwrap().contains("100 kt"));
             assert!(!help(None).contains("kt") && !help(Some(138.0)).contains('{'));
         }
@@ -496,11 +540,20 @@ mod tests {
     #[test]
     fn both_languages_explain_the_same_keys() {
         for handling in [Handling::Aircraft, Handling::Ship, Handling::Vehicle] {
-            let keys = |language: &str| Words::of(language).help(handling, None).lines().map(|l| l.split_whitespace().next().unwrap().trim_end_matches(',').to_string()).collect::<Vec<_>>();
+            let keys = |language: &str| Words::of(language).help(handling, [true; 3], None).lines().map(|l| l.split_whitespace().next().unwrap().trim_end_matches(',').to_string()).collect::<Vec<_>>();
             let same = |(ja, en): (&String, &String)| ja == en || !ja.is_ascii();
             let (ja, en) = (keys("ja"), keys("en"));
             assert!(ja.len() == en.len() && ja.iter().zip(&en).all(same), "{ja:?} {en:?}");
         }
+    }
+
+    #[test]
+    fn help_lists_only_what_a_unit_has() {
+        let line = |systems| Words::of("en").help(Handling::Vehicle, systems, None).lines().find(|l| l.contains("decoys") || l.contains("radar")).map(|l| l.to_string());
+        assert_eq!(line([true, true, true]).unwrap(), "C J R         decoys, jammer, radar");
+        assert_eq!(line([false, false, true]).unwrap(), "R             radar");
+        assert_eq!(line([false; 3]), None);
+        assert!(!Words::of("ja").help(Handling::Vehicle, [false; 3], None).contains('{'));
     }
 
     #[test]

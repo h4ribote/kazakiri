@@ -1,17 +1,18 @@
 //! Boxes around contacts, the selected target, weapons and switches.
 
 use super::flight::grade;
-use super::sight::loading;
-use super::{AMBER, Caption, DIM, Frame, GRAY, GREEN, RED, WHITE, cue, right_column};
+use super::sight::{is_rapid, loading};
+use super::tactical::diamond;
+use super::{AMBER, BLUE, Caption, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, cue, right_column};
 use crate::canvas::{Align, Canvas, LINE, rows, width, wrap};
-use crate::combat::{known, suits, target};
+use crate::combat::{is_cannon, known, suits, target};
 use crate::pilot::Handling;
-use crate::words::{bearing, distance};
-use kazakiri_sim::event::Refusal;
+use crate::words::{Words, bearing, distance};
 use bevy::prelude::{Alpha, Color, Vec2};
 use kazakiri_data::unit::{Class, Component};
+use kazakiri_sim::event::Refusal;
 use kazakiri_sim::glam::DVec3;
-use kazakiri_sim::Contact;
+use kazakiri_sim::{Contact, Kind, Kinds, Unit};
 
 /// Age from which a contact counts as stale and is drawn fainter.
 pub const STALE: f64 = 3.0;
@@ -34,8 +35,10 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
         captions.extend(designate(canvas, frame, contact, is_chosen).map(|c| (rank, c)));
     }
     if let Some(goal) = &frame.goal {
-        captions.push((GOAL, objective(canvas, frame, goal.at, &goal.text)));
+        captions.push((GOAL, objective(canvas, frame, goal)));
     }
+    captions.extend(frame.others.iter().filter_map(|g| further(canvas, frame, g)).map(|c| (FURTHER, c)));
+    captions.extend(friends(canvas, frame));
     // Equal ranks keep their order, in which the nearest contact comes first.
     captions.sort_by_key(|c| c.0);
     for (_, c) in captions {
@@ -43,17 +46,52 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     }
 }
 
-/// Place of the objective among the captions.
+/// Places of the main objective, of comrades that matter, of other objectives and of all other comrades among the captions.
 const GOAL: u8 = 2;
+const PARTNER: u8 = 4;
+const FURTHER: u8 = 5;
+const COMRADE: u8 = 7;
 
-/// Order in which captions get their room: the target, attacking missiles, the objective, and other contacts.
+/// Order in which captions get their room: the target, attacking missiles, the objective, hostile contacts, and all others.
 fn rank(contact: &Contact, chosen: bool) -> u8 {
     match (chosen, contact.hostile, contact.class) {
         (true, ..) => 0,
         (_, true, Class::Missile) => 1,
         (_, true, _) => 3,
-        _ => 4,
+        _ => 6,
     }
+}
+
+/// Living units of the own side beside that of the player, with whether they matter: those that do first, and then the nearest.
+pub fn comrades<'a>(frame: &Frame<'a>) -> Vec<(&'a Unit, bool)> {
+    let session = frame.session;
+    let class = |u: &Unit| matches!(u.class(), Class::Aircraft | Class::Ship | Class::Vehicle | Class::Structure);
+    let near = |u: &Unit| u.position.distance(frame.position);
+    let others = session.world.units().iter().filter(|u| u.alive() && u.side == frame.unit.side && u.id != frame.unit.id && class(u));
+    let mut all: Vec<(&Unit, bool)> = others.map(|u| (u, session.comrade(u.id).is_some_and(|m| m.matters))).collect();
+    all.sort_by(|a, b| b.1.cmp(&a.1).then(near(a.0).total_cmp(&near(b.0))));
+    all
+}
+
+/// Small marks above the units of the own side in the picture.
+fn friends(canvas: &mut Canvas, frame: &Frame) -> Vec<(u8, Caption)> {
+    let mut captions = vec![];
+    for (unit, matters) in comrades(frame) {
+        let place = frame.session.shown(unit).0;
+        let Some(at) = frame.lens.inside(place - frame.lens.eye, 6.0) else { continue };
+        let color = if matters { BLUE } else { BLUE.with_alpha(0.6) };
+        let r = if matters { 6.0 } else { 4.5 };
+        let tip = at - Vec2::Y * 9.0;
+        canvas.path(&[tip - Vec2::new(r, r), tip, tip + Vec2::new(r, -r)], 1.8, color);
+        canvas.reserve(tip - Vec2::new(r, r), tip + Vec2::X * r);
+        let name = match unit.label.get(frame.language) {
+            "" => unit.kind.def.name.get(frame.language),
+            name => name,
+        };
+        let text = format!("{name} {}", distance(place.distance(frame.position)));
+        captions.push((if matters { PARTNER } else { COMRADE }, Caption { places: around(tip - Vec2::Y * r / 2.0, r, 13.0, 1.0, [3, 1, 2, 0]), size: 13.0, color, text }));
+    }
+    captions
 }
 
 /// Color of a contact, which fades when it has not been seen for a while.
@@ -67,8 +105,16 @@ fn closure(from: DVec3, velocity: DVec3, target: DVec3, target_velocity: DVec3) 
     (velocity - target_velocity).dot((target - from).normalize_or_zero())
 }
 
+/// Whether a contact has a mark in the picture. Buildings that belong to nobody would only hide what lies between them.
+fn is_marked(contact: &Contact, chosen: bool) -> bool {
+    chosen || contact.hostile || contact.class != Class::Structure
+}
+
 /// Marks a contact in the picture. Outside of the picture only the target has a mark.
 fn designate(canvas: &mut Canvas, frame: &Frame, contact: &Contact, chosen: bool) -> Option<Caption> {
+    if !is_marked(contact, chosen) {
+        return None;
+    }
     let now = frame.session.time();
     let place = contact.at(now);
     let metres = place.distance(frame.position);
@@ -78,7 +124,7 @@ fn designate(canvas: &mut Canvas, frame: &Frame, contact: &Contact, chosen: bool
     };
     if contact.class == Class::Missile {
         let r = 9.0;
-        canvas.path(&[at - Vec2::Y * r, at + Vec2::X * r, at + Vec2::Y * r, at - Vec2::X * r, at - Vec2::Y * r], 1.8, color);
+        diamond(canvas, at, r, color);
         canvas.reserve(at - r, at + r);
         return Some(Caption { places: around(at, r, 13.0, 1.0, [1, 2, 0, 3]), size: 13.0, color, text: distance(metres) });
     }
@@ -100,9 +146,25 @@ fn around(at: Vec2, radius: f32, size: f32, lines: f32, order: [usize; 4]) -> Ve
     order.map(|i| (at + all[i].0, all[i].1)).to_vec()
 }
 
-fn objective(canvas: &mut Canvas, frame: &Frame, place: DVec3, text: &str) -> Caption {
-    let direction = place - frame.lens.eye;
-    let metres = place.distance(frame.position);
+/// First line of the text of an objective, whose rest is in the list of objectives.
+fn summary(text: &str, size: f32) -> String {
+    let lines = wrap(text, size, 280.0);
+    lines.split_once('\n').map(|(first, _)| format!("{first} ...")).unwrap_or(lines)
+}
+
+/// Small mark for one of the other objectives, only where it is seen.
+fn further(canvas: &mut Canvas, frame: &Frame, goal: &Goal) -> Option<Caption> {
+    let at = frame.lens.inside(goal.at - frame.lens.eye, 40.0)?;
+    let (r, color) = (4.5, AMBER.with_alpha(0.7));
+    diamond(canvas, at, r, color);
+    canvas.reserve(at - r, at + r);
+    let text = format!("{} {}", summary(&goal.text, 12.0), distance(goal.at.distance(frame.position)));
+    Some(Caption { places: around(at, r, 12.0, 1.0, [3, 1, 2, 0]), size: 12.0, color, text })
+}
+
+fn objective(canvas: &mut Canvas, frame: &Frame, goal: &Goal) -> Caption {
+    let direction = goal.at - frame.lens.eye;
+    let metres = goal.at.distance(frame.position);
     // The edge of the picture belongs to other displays.
     let Some(at) = frame.lens.inside(direction, 40.0) else {
         // On a circle of its own, so that the arrow to a target in the same direction stays visible.
@@ -111,14 +173,9 @@ fn objective(canvas: &mut Canvas, frame: &Frame, place: DVec3, text: &str) -> Ca
     let top = at - Vec2::Y * 34.0;
     canvas.line(at, top, 1.2, AMBER.with_alpha(0.7));
     let r = 7.0;
-    canvas.path(&[top - Vec2::Y * r, top + Vec2::X * r, top + Vec2::Y * r, top - Vec2::X * r, top - Vec2::Y * r], 1.8, AMBER);
+    diamond(canvas, top, r, AMBER);
     canvas.reserve(top - r, top + r);
-    // The whole text is in the list of objectives.
-    let lines = wrap(text, 14.0, 280.0);
-    let text = match lines.split_once('\n') {
-        Some((first, _)) => format!("{first} ...\n{}", distance(metres)),
-        None => format!("{lines}\n{}", distance(metres)),
-    };
+    let text = format!("{}\n{}", summary(&goal.text, 14.0), distance(metres));
     Caption { places: around(top, r, 14.0, rows(&text), [3, 1, 2, 0]), size: 14.0, color: AMBER, text }
 }
 
@@ -146,23 +203,23 @@ fn describe(canvas: &mut Canvas, frame: &Frame, contact: &Contact) {
 }
 
 /// Name of what a launcher releases, or a number for each of several guns.
-fn loaded_name(frame: &Frame, component: usize) -> String {
-    let equipment = &frame.unit.kind.equipment;
+pub fn loaded_name(kind: &Kind, component: usize, kinds: &Kinds, words: &Words, language: &str) -> String {
+    let equipment = &kind.equipment;
     if let Component::Launcher(l) = &equipment[component].spec {
-        return frame.content.kinds.get(&l.unit).map_or(equipment[component].name.clone(), |k| k.def.name.get(frame.language).to_string());
+        return kinds.get(&l.unit).map_or(equipment[component].name.clone(), |k| k.def.name.get(language).to_string());
     }
     let guns: Vec<usize> = (0..equipment.len()).filter(|i| matches!(equipment[*i].spec, Component::Gun(_))).collect();
-    let name = frame.words.component(&equipment[component].spec);
+    let name = words.component(&equipment[component].spec);
     match guns.iter().position(|g| *g == component) {
         Some(i) if guns.len() > 1 => format!("{name} {}", i + 1),
         _ => name.into(),
     }
 }
 
-/// Whether a gun could fire a burst at the present mark. Short pauses between bursts do not count.
+/// Whether the selected gun could fire a burst at the present mark. Short pauses between bursts do not count.
 fn can_fire(frame: &Frame, component: usize) -> Result<(), Refusal> {
     let Component::Gun(gun) = &frame.unit.kind.equipment[component].spec else { return Err(Refusal::Unknown) };
-    let lay = frame.session.world.lay(frame.unit.id, component);
+    let lay = frame.lay;
     let far = |at: DVec3| at.distance(frame.unit.position) > *gun.range;
     match &frame.unit.equipment[component] {
         e if !e.active() => Err(Refusal::Broken),
@@ -173,23 +230,31 @@ fn can_fire(frame: &Frame, component: usize) -> Result<(), Refusal> {
     }
 }
 
+fn name(frame: &Frame, component: usize) -> String {
+    loaded_name(&frame.unit.kind, component, &frame.content.kinds, frame.words, frame.language)
+}
+
 /// Selected weapon with its count and whether it could be launched now.
 fn release(canvas: &mut Canvas, frame: &Frame) {
     let Some(weapon) = frame.selection.component(&frame.roles) else { return };
     let count = frame.unit.equipment[weapon].count;
     let at = Vec2::new(canvas.size.x / 2.0, canvas.size.y * 0.69);
-    let name = format!("{}  {count}", loaded_name(frame, weapon));
+    let name = format!("{}  {count}", name(frame, weapon));
     let spec = &frame.unit.kind.equipment[weapon].spec;
     let fits = target(frame.session, frame.unit).is_none_or(|c| suits(spec, c.class));
-    let world = &frame.session.world;
-    let turns = || world.lay(frame.unit.id, weapon).is_some_and(|l| !l.settled);
-    let (ready, text) = match if matches!(spec, Component::Gun(_)) { can_fire(frame, weapon) } else { world.can_launch(frame.unit.id, weapon) } {
+    let turns = frame.lay.is_some_and(|l| !l.settled);
+    let kinds = &frame.content.kinds;
+    let fires = matches!(spec, Component::Gun(_)) || matches!(spec, Component::Launcher(l) if is_cannon(l, kinds));
+    let ready = if fires { frame.words.ready_to_fire } else { frame.words.ready };
+    let (ready, text) = match if matches!(spec, Component::Gun(_)) { can_fire(frame, weapon) } else { frame.session.world.can_launch(frame.unit.id, weapon) } {
         // The simulation leaves the choice to the player, who should know that it makes no sense.
         Ok(()) | Err(Refusal::NotReady) if !fits => (false, frame.words.unsuitable),
-        Ok(()) => (true, frame.words.ready),
+        Ok(()) => (true, ready),
         // The unit is busy with one of two things that take time.
         Err(Refusal::NotReady) if loading(frame, weapon).is_some() => (false, frame.words.reloading),
-        Err(Refusal::NotReady) if turns() => (false, frame.words.turning),
+        Err(Refusal::NotReady) if turns => (false, frame.words.turning),
+        // The pause between two shots of a rapid cannon does not count.
+        Err(Refusal::NotReady) if is_rapid(spec, kinds) => (true, ready),
         Err(reason) => (false, frame.words.refusal(reason)),
     };
     let size = if ready { 20.0 } else { 16.0 };
@@ -217,11 +282,11 @@ fn systems(canvas: &mut Canvas, frame: &Frame) {
     for (n, weapon) in frame.roles.weapons.iter().enumerate() {
         let e = state(*weapon);
         let color = if n == frame.selection.weapon { GREEN } else { DIM };
-        rows.push(((n + 1).to_string(), loaded_name(frame, *weapon), if e.working { e.count.to_string() } else { words.broken.into() }, if e.count > 0 && e.working { color } else { AMBER }));
+        rows.push(((n + 1).to_string(), name(frame, *weapon), if e.working { e.count.to_string() } else { words.broken.into() }, if e.count > 0 && e.working { color } else { AMBER }));
     }
     for i in &frame.roles.countermeasures {
         let e = state(*i);
-        rows.push(("C".into(), loaded_name(frame, *i), if e.working { e.count.to_string() } else { words.broken.into() }, grade(e.count > 0 && e.working)));
+        rows.push(("C".into(), name(frame, *i), if e.working { e.count.to_string() } else { words.broken.into() }, grade(e.count > 0 && e.working)));
     }
     for (key, name, components) in [("J", words.jammer, roles.jammer.as_slice()), ("R", words.radar, &roles.radars)] {
         if components.is_empty() {
@@ -269,6 +334,31 @@ mod tests {
             let area = crate::canvas::area(place, align, 14.0, "SHIP\n12.0 km");
             assert!(area.intersect(bevy::math::Rect::from_center_half_size(at, Vec2::splat(14.0))).is_empty() && area.inflate(6.0).contains(at + (area.center() - at).clamp_length_max(14.0)));
         }
+    }
+
+    #[test]
+    fn neutral_buildings_are_marked_only_as_targets() {
+        let mut session = crate::session::tests::afloat();
+        let (side, tank) = (session.player().unwrap().side.unwrap(), session.world.find("tank").unwrap().id);
+        let id = session.world.observe(side, tank).unwrap();
+        let contact = session.world.picture(side).get(id).unwrap().clone();
+        let marked = |class, hostile, chosen| {
+            let mut contact = contact.clone();
+            (contact.class, contact.hostile) = (class, hostile);
+            is_marked(&contact, chosen)
+        };
+        assert!(!marked(Class::Structure, false, false));
+        assert!(marked(Class::Structure, false, true) && marked(Class::Structure, true, false) && marked(Class::Vehicle, false, false));
+    }
+
+    #[test]
+    fn rapid_cannons_do_not_seem_to_load() {
+        let content = kazakiri_check::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs"));
+        let rapid = |unit: &str, component: &str| {
+            let kind = content.kinds.get(&unit.into()).unwrap();
+            is_rapid(&kind.equipment[kind.component(component).unwrap()].spec, &content.kinds)
+        };
+        assert!(rapid("std:missile_boat", "gun") && !rapid("std:tank", "gun") && !rapid("std:interceptor", "gannet"));
     }
 
     #[test]

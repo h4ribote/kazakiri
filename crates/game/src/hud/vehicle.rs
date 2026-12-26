@@ -1,6 +1,6 @@
 //! State of a vehicle: speed and heading, the brake, and a figure that shows how hull, turret and view lie to each other.
 
-use super::{AMBER, DIM, Frame, GREEN, WHITE, condition, right_column, sight, speed, status_corner};
+use super::{AMBER, DENSE, DIM, Frame, GREEN, WHITE, condition, right_column, sight, speed, status_corner};
 use crate::canvas::{Align, Canvas, turned};
 use crate::words::degrees;
 use bevy::prelude::{Alpha, Vec2};
@@ -16,7 +16,7 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
 
     let corner = status_corner(canvas) + Vec2::Y * 79.0;
     let brake = if unit.drive.brake { 23.0 } else { 0.0 };
-    canvas.plate(corner - Vec2::Y * (4.0 + brake), corner + Vec2::new(176.0, 19.0), 1.0);
+    canvas.plate(corner - Vec2::Y * (4.0 + brake), corner + Vec2::new(176.0, 19.0), DENSE);
     if unit.drive.brake {
         canvas.text(corner - Vec2::Y * brake, Align::Left, 16.0, WHITE, frame.words.brake);
     }
@@ -45,7 +45,7 @@ fn figure(canvas: &mut Canvas, frame: &Frame, slenderness: f32) {
     // The nose of the hull is marked.
     canvas.path(&[front - side - ahead * 9.0, front, front + side - ahead * 9.0], 1.4, GREEN);
 
-    if let Some(lay) = frame.selection.component(&frame.roles).and_then(|w| frame.session.world.lay(frame.unit.id, w)) {
+    if let Some(lay) = &frame.lay {
         let barrel = turned(relative(lay.direction));
         canvas.circle(middle, length * slenderness * 0.75, 1.8, AMBER);
         canvas.line(middle + barrel * length * slenderness * 0.75, middle + barrel * (radius - 5.0), 2.6, AMBER);

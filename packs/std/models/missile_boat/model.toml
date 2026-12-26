@@ -3,6 +3,8 @@ file = "missile_boat.glb"
 [mounts]
 # Behind the middle window of the bridge.
 eye = { at = [0.0, 8.0, 18.95] }
+# Above the bridge, higher than the radome on its roof, from where the view passes over the gun and the jackstaff.
+sight = { at = [0.0, 12.5, 21.0] }
 surface_radar = { at = [0.0, 15.55, 28.1] }
 gun = { at = [0.0, 5.7, 5.75], part = "main_gun.gun_elevation" }
 gun_aft = { at = [0.0, 5.98, 48.85], direction = [0.0, 0.0, 1.0], part = "ciws_aft.ciws_elevation" }

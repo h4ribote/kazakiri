@@ -3,6 +3,8 @@ file = "red_boat.glb"
 [mounts]
 # Behind the middle window of the bridge.
 eye = { at = [0.0, 6.65, 15.8] }
+# Above the bridge, higher than the radome on its roof, from where the view passes over the gun and the jackstaff.
+sight = { at = [0.0, 10.0, 17.8] }
 surface_radar = { at = [0.0, 12.1, 23.7] }
 gun = { at = [0.0, 4.77, 3.0], part = "main_gun.gun_elevation" }
 gun_aft = { at = [0.0, 4.4, 39.55], direction = [0.0, 0.0, 1.0], part = "gatling_aft.gatling_elevation" }
