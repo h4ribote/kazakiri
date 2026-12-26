@@ -1,12 +1,10 @@
 //! Small worlds for tests, made of the standard pack and definitions written in the tests.
 #![allow(dead_code)]
 
-use kazakiri_data::pack::Entry;
 use kazakiri_data::{Id, Library, Map, Mission, Model, Unit};
 use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::{Event, Kinds, STEP, UnitId, World};
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use kazakiri_testing::entry;
 
 /// Units that behave simply and have round numbers.
 const UNITS: &[(&str, &str)] = &[
@@ -85,16 +83,12 @@ pub fn text_of(unit: &str) -> &'static str {
 }
 
 pub fn library() -> Library {
-    let mut library = Library::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")).unwrap();
+    let mut library = kazakiri_testing::library();
     for (id, text) in UNITS {
         add_unit(&mut library, id, text);
     }
     add_map(&mut library, "test:sea", "name = 'Sea'\nsize = '1km'");
     library
-}
-
-fn entry<T: serde::de::DeserializeOwned>(text: &str) -> Entry<T> {
-    Entry { value: Arc::new(toml::from_str(text).unwrap_or_else(|e| panic!("{e}\n{text}"))), folder: PathBuf::new() }
 }
 
 pub fn add_unit(library: &mut Library, id: &str, text: &str) {

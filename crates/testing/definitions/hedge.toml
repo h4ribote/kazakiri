@@ -1,0 +1,8 @@
+name = "Hedge"
+model = "std:bunker"
+health = 3
+solids.leaves = { size = ["1m", "1.6m", "4m"] }
+vehicles = "falls"
+stops_shots = false
+leans = true
+joint = "4m"

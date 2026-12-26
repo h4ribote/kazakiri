@@ -8,6 +8,7 @@ use kazakiri_data::quantity::Point;
 use kazakiri_data::unit::motion::{Ship, Steering, Vehicle};
 use kazakiri_data::unit::{Motion, Unit};
 use kazakiri_data::{Id, Library, Map};
+use kazakiri_sim::glam::DVec2;
 use kazakiri_sim::{ship, vehicle};
 use kazakiri_terrain::Terrain;
 use std::collections::BTreeSet;
@@ -32,6 +33,8 @@ const GRID: Color = [40, 52, 66];
 const PLACE: Color = [176, 24, 72];
 const RUNWAY: Color = [58, 60, 66];
 const OBJECT: Color = [92, 40, 120];
+const ROAD: Color = [96, 84, 74];
+const PROP: Color = [130, 60, 52];
 const STEEP: Color = [200, 40, 30];
 /// Water that is too shallow for every ship, deep enough for some, and for all.
 const SEA: [Color; 3] = [[196, 230, 226], [140, 192, 218], [82, 140, 190]];
@@ -57,7 +60,7 @@ fn with_map<T>(packs: &Path, id: &str, use_it: impl Fn(&Site) -> Result<T>) -> R
         }
         bail!("the map \"{id}\" has mistakes\n{}", own.join("\n"));
     };
-    let terrain = Terrain::new(entry).with_context(|| format!("map \"{id}\""))?;
+    let terrain = Terrain::new(entry, &library).with_context(|| format!("map \"{id}\""))?;
     use_it(&Site { library: &library, id: id.clone(), map: &entry.value, terrain })
 }
 
@@ -212,7 +215,7 @@ impl Site<'_> {
         let tracked: Option<&Vehicle> = tracked.min_by(|a, b| a.climb.total_cmp(&b.climb));
 
         let own = *self.map.size / 2.0;
-        let farthest = self.map.places.values().map(|p| p.east.abs().max(p.north.abs())).fold(0.0, f64::max) * 1.05;
+        let farthest = self.map.places.values().map(|p| p.at()).map(|p| p.east.abs().max(p.north.abs())).fold(0.0, f64::max) * 1.05;
         let half = own.max(farthest.min(own * (1.0 + SURROUNDINGS)));
         let scale = SIDE as f64 / (2.0 * half);
         let pixel = |p: Point| [(p.east + half) * scale, (half - p.north) * scale];
@@ -224,18 +227,37 @@ impl Site<'_> {
         for field in self.map.airfields.values() {
             picture.block(pixel(field.at), [(*field.width / 2.0 * scale).max(3.0), *field.length / 2.0 * scale], *field.heading, RUNWAY);
         }
-        let objects: Vec<_> = self.map.objects.iter().map(|(name, o)| (name, pixel(self.map.place(o)), self.map.heading(o), self.library.units.get(&o.unit).map(|u| u.value.body()))).collect();
+        let on_map = |p: DVec2| pixel(Point { east: p.x, north: -p.y });
+        for road in &self.terrain.layout().roads {
+            for piece in 0..road.points.len() - 1 {
+                let [a, b] = [piece, piece + 1].map(|i| on_map(DVec2::new(road.points[i].at.x, road.points[i].at.z)));
+                let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+                picture.block([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0], [(road.half * scale).max(1.0), dx.hypot(dy) / 2.0 + 0.5], dx.atan2(-dy), ROAD);
+            }
+        }
+        for solid in self.terrain.layout().things.iter().flat_map(|t| self.terrain.layout().solids(t)) {
+            picture.block(on_map(solid.center), [(solid.half.x * scale).max(0.7), (solid.half.y * scale).max(0.7)], solid.ahead.x.atan2(-solid.ahead.y), PROP);
+        }
+        let objects: Vec<_> = self
+            .map
+            .objects
+            .iter()
+            .map(|(name, o)| {
+                let (at, heading) = self.map.placed(o.at, o.heading, o.airfield.as_ref());
+                (name, pixel(at), heading, o.unit.as_ref().and_then(|u| self.library.units.get(u)).map(|u| u.value.body()))
+            })
+            .collect();
         for (_, at, heading, body) in &objects {
             let half = body.map_or([0.0; 2], |[low, high]| [(high.x - low.x) / 2.0 * scale, (high.z - low.z) / 2.0 * scale]);
             picture.block(*at, half.map(|h| h.max(2.0)), *heading, OBJECT);
         }
         let mut outside = vec![];
-        for (name, at) in &self.map.places {
+        for (name, at) in self.map.places.iter().map(|(name, place)| (name, place.at())) {
             if at.east.abs().max(at.north.abs()) > half {
                 outside.push(format!("the place \"{name}\" at [{}, {}] lies outside of the picture", at.east, at.north));
                 continue;
             }
-            let [x, y] = pixel(*at);
+            let [x, y] = pixel(at);
             for heading in [0.0, std::f64::consts::FRAC_PI_2] {
                 picture.block([x, y], [1.5, 8.0], heading, PLACE);
             }
@@ -332,6 +354,8 @@ impl Site<'_> {
             }
         }
         swatch(picture, right, row(3), RUNWAY, "airfield");
+        swatch(picture, right + 200, row(3), ROAD, "road");
+        swatch(picture, right + 340, row(3), PROP, "prop");
         swatch(picture, right, row(4), OBJECT, "object. names without room are left out");
         for heading in [0.0, std::f64::consts::FRAC_PI_2] {
             picture.block([37.0, row(4) as f64 + 7.0], [1.5, 8.0], heading, PLACE);

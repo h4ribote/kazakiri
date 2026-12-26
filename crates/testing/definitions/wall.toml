@@ -1,0 +1,8 @@
+# Piece of a wall that is 9 m long.
+name = "Wall"
+model = "std:bunker"
+health = 40
+armor = 10
+solids.wall = { size = ["0.4m", "2m", "9m"] }
+joint = "9m"
+ruin = "test:hedge"

@@ -227,6 +227,12 @@ impl Point {
     pub fn xz(self) -> (f64, f64) {
         (self.east, -self.north)
     }
+
+    /// Position on the map of a point that is given as `[right, ahead]` from an origin with a heading in radians.
+    pub fn from(self, origin: Point, heading: f64) -> Point {
+        let (sin, cos) = heading.sin_cos();
+        Point { east: origin.east + self.east * cos + self.north * sin, north: origin.north - self.east * sin + self.north * cos }
+    }
 }
 
 impl<'de> Deserialize<'de> for Point {

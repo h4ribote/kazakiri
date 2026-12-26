@@ -4,7 +4,7 @@ use crate::map::Layer;
 use crate::problem::{Item, NAME_RULE, Problem, hint, similar, valid_name};
 use crate::shape::{Finding, Merging, Shape};
 use crate::tree::{Node, Origin, Source};
-use crate::{Map, Mission, Model, Text, Unit};
+use crate::{Composition, Map, Mission, Model, Plant, Prop, Style, Surface, Text, Unit};
 use anyhow::{Result, bail};
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::Deserialize;
@@ -76,6 +76,11 @@ pub struct Library {
     pub packs: BTreeMap<String, PackInfo>,
     pub units: BTreeMap<Id, Entry<Unit>>,
     pub models: BTreeMap<Id, Entry<Model>>,
+    pub props: BTreeMap<Id, Entry<Prop>>,
+    pub plants: BTreeMap<Id, Entry<Plant>>,
+    pub surfaces: BTreeMap<Id, Entry<Surface>>,
+    pub styles: BTreeMap<Id, Entry<Style>>,
+    pub compositions: BTreeMap<Id, Entry<Composition>>,
     pub maps: BTreeMap<Id, Entry<Map>>,
     pub missions: BTreeMap<Id, Entry<Mission>>,
     /// Where everything was written, for messages.
@@ -168,12 +173,37 @@ impl Definition for Model {
     const KIND: &'static str = "model";
 
     fn files(&mut self) -> Vec<(Item, &mut String)> {
-        vec![(Item::default().key("file"), &mut self.file)]
+        let levels = self.levels.iter_mut().enumerate().map(|(i, file)| (Item::default().key("levels").index(i), file));
+        std::iter::once((Item::default().key("file"), &mut self.file)).chain(levels).collect()
     }
+}
+
+impl Definition for Prop {
+    const KIND: &'static str = "prop";
+}
+
+impl Definition for Plant {
+    const KIND: &'static str = "plant";
+}
+
+impl Definition for Surface {
+    const KIND: &'static str = "surface";
+}
+
+impl Definition for Style {
+    const KIND: &'static str = "style";
+}
+
+impl Definition for Composition {
+    const KIND: &'static str = "composition";
 }
 
 impl Definition for Map {
     const KIND: &'static str = "map";
+
+    fn resolve(content: &mut Node, _library: &Library) -> Vec<Finding> {
+        crate::place::resolve_map(content)
+    }
 
     fn files(&mut self) -> Vec<(Item, &mut String)> {
         let layers = Item::default().key("layers");
@@ -190,12 +220,12 @@ impl Definition for Mission {
     const LENIENT: bool = true;
 
     fn resolve(content: &mut Node, library: &Library) -> Vec<Finding> {
-        crate::place::resolve(content, &library.maps)
+        crate::place::resolve_mission(content, &library.maps)
     }
 }
 
 /// Names of the folders for definitions in a pack.
-const FOLDERS: [&str; 4] = ["units", "models", "maps", "missions"];
+const FOLDERS: [&str; 9] = ["units", "models", "props", "plants", "surfaces", "styles", "compositions", "maps", "missions"];
 
 /// Found mistakes in the order of their discovery.
 #[derive(Default)]
@@ -282,6 +312,11 @@ impl Library {
         }
         library.units = loader.load(&library);
         library.models = loader.load(&library);
+        library.props = loader.load(&library);
+        library.plants = loader.load(&library);
+        library.surfaces = loader.load(&library);
+        library.styles = loader.load(&library);
+        library.compositions = loader.load(&library);
         library.maps = loader.load(&library);
         library.missions = loader.load(&library);
         library.sources = loader.sources;
@@ -459,7 +494,18 @@ fn is_definition(path: &Path) -> bool {
 /// Folder for the kind of definition that knows the most entries of a file, if there is only one such kind.
 fn likely_folder(path: &Path) -> Option<&'static str> {
     let content = try_parse(path)?;
-    let known = [Shape::new::<Unit>(), Shape::new::<Model>(), Shape::new::<Map>(), Shape::new::<Mission>()].map(|s| s.familiar(&content));
+    let shapes = [
+        Shape::new::<Unit>(),
+        Shape::new::<Model>(),
+        Shape::new::<Prop>(),
+        Shape::new::<Plant>(),
+        Shape::new::<Surface>(),
+        Shape::new::<Style>(),
+        Shape::new::<Composition>(),
+        Shape::new::<Map>(),
+        Shape::new::<Mission>(),
+    ];
+    let known = shapes.map(|s| s.familiar(&content));
     let most = known.into_iter().max().filter(|m| *m > 0)?;
     let mut best = FOLDERS.into_iter().zip(known).filter(|(_, n)| *n == most);
     best.next().filter(|_| best.next().is_none()).map(|(folder, _)| folder)

@@ -1,12 +1,15 @@
 //! Checks of names with which definitions refer to each other and to their own entries.
 
-use crate::map::Layer;
+use crate::map::{Layer, Object};
 use crate::mission::{Action, Condition, Mark, Mission, Orders, Start};
 use crate::pack::{Definition, Entry, Usability};
+use crate::plant::Growths;
 use crate::problem::{Item, Problem, hint};
+use crate::quantity::{Length, Point};
+use crate::surface::Border;
 use crate::unit::component::{Launcher, RadarRole};
 use crate::unit::{Class, Component, Motion, Unit};
-use crate::{Id, IndexMap, Library, Map, Model, fit, glb, model, sense};
+use crate::{Composition, Id, IndexMap, Library, Map, Model, Plant, Prop, Style, Surface, fit, glb, model, sense};
 use std::path::Path;
 
 /// Mistakes with the entries that contain them.
@@ -19,9 +22,13 @@ impl Library {
     pub fn check(&self) -> Vec<Problem> {
         let units = self.check_all(&self.units, |id, entry, uses| [self.unit(&entry.value, uses), fit::check(self, id, &entry.value)].concat());
         let models = self.check_all(&self.models, |_, entry, _| model(&entry.value, &entry.folder));
+        let props = self.check_all(&self.props, |id, entry, uses| self.prop(id, &entry.value, uses));
+        let surfaces = self.check_all(&self.surfaces, |_, entry, uses| self.surface(&entry.value, uses));
+        let styles = self.check_all(&self.styles, |_, entry, uses| self.style(&entry.value, uses));
+        let compositions = self.check_all(&self.compositions, |_, entry, uses| self.composition(&entry.value, uses));
         let maps = self.check_all(&self.maps, |_, entry, uses| self.map(&entry.value, &entry.folder, uses));
         let missions = self.check_all(&self.missions, |_, entry, uses| [self.mission(&entry.value, uses), sense::check(self, &entry.value), self.unseen_targets(&entry.value)].concat());
-        [units, models, maps, missions].concat()
+        [units, models, props, surfaces, styles, compositions, maps, missions].concat()
     }
 
     /// Finds names in a mission that refer to nothing.
@@ -56,6 +63,11 @@ impl Library {
         let known = match kind {
             Unit::KIND => names(&self.units),
             Model::KIND => names(&self.models),
+            Prop::KIND => names(&self.props),
+            Plant::KIND => names(&self.plants),
+            Surface::KIND => names(&self.surfaces),
+            Style::KIND => names(&self.styles),
+            Composition::KIND => names(&self.compositions),
             Map::KIND => names(&self.maps),
             _ => names(&self.missions),
         };
@@ -135,25 +147,187 @@ impl Library {
         found
     }
 
-    fn map<'a>(&'a self, map: &'a Map, folder: &Path, uses: &mut Uses<'a>) -> Found {
+    fn prop<'a>(&'a self, id: &Id, prop: &'a Prop, uses: &mut Uses<'a>) -> Found {
+        let top = Item::default();
+        uses.push((top.key("model"), Model::KIND, &prop.model));
+        uses.extend(prop.ruin.iter().map(|ruin| (top.key("ruin"), Prop::KIND, ruin)));
+        // The ruin of a ruin may be the first prop again, which would never come to an end.
+        let mut chain = vec![id];
+        while let Some(next) = self.props.get(chain[chain.len() - 1]).and_then(|p| p.value.ruin.as_ref()) {
+            if chain.contains(&next) {
+                return if next == id { vec![(top.key("ruin"), format!("\"{id}\" would become itself again after its destruction"))] } else { vec![] };
+            }
+            chain.push(next);
+        }
+        vec![]
+    }
+
+    /// Mistakes in plants that grow together.
+    fn growth<'a>(&'a self, item: &Item, growth: &'a Growths, uses: &mut Uses<'a>) -> Found {
         let mut found = vec![];
-        found.extend(map.environment.check().err().map(|e| (Item::default().key("environment"), e.to_string())));
-        for (name, layer) in &map.layers {
-            if let Layer::Heightmap { file, .. } = layer {
-                found.extend(missing_file(folder, file).map(|message| (Item::default().key("layers").key(name).key("file"), message)));
+        for (name, g) in growth {
+            let at = item.key(name);
+            uses.push((at.key("plant"), Plant::KIND, &g.plant));
+            if g.density.is_some() == g.spacing.is_some() {
+                found.push((at, "either \"density\" for plants by chance or \"spacing\" for rows is needed, and not both".into()));
             }
         }
-        for (name, object) in &map.objects {
-            let at = Item::default().key("objects").key(name);
-            uses.push((at.key("unit"), Unit::KIND, &object.unit));
-            let field = object.airfield.as_ref().and_then(|f| missing("the map has no airfield", f, &map.airfields));
-            found.extend(field.map(|message| (at.key("airfield"), message)));
-            if self.units.get(&object.unit).is_some_and(|u| !matches!(u.value.motion, Motion::Fixed(_))) {
-                found.push((at.key("unit"), format!("\"{}\" is not a building; objects of a map have the motion \"fixed\", and everything else belongs to the units of a mission", object.unit)));
+        found
+    }
+
+    /// Mistake in the use of a prop as a piece of a wall or a row of props.
+    fn pieces(&self, prop: &Id, spacing: Option<Length>) -> Option<String> {
+        let joint = self.props.get(prop)?.value.joint;
+        match (joint, spacing) {
+            (None, None) => Some(format!("\"{prop}\" has no \"joint\" with which it could be set end to end; add the distance between the props")),
+            (Some(_), Some(_)) => Some(format!("the pieces of \"{prop}\" are set end to end by their \"joint\" and cannot have another distance")),
+            _ => None,
+        }
+    }
+
+    fn borders<'a>(&'a self, item: &Item, borders: &'a IndexMap<String, Border>, uses: &mut Uses<'a>) -> Found {
+        let mut found = vec![];
+        for (name, border) in borders {
+            let at = item.key(name).key("prop");
+            if self.props.get(&border.prop).is_some_and(|p| p.value.joint.is_none()) {
+                found.push((at.clone(), format!("\"{}\" has no \"joint\" with which it could be set end to end", border.prop)));
             }
-            let (place, half) = (map.place(object), *map.size / 2.0);
-            if place.east.abs().max(place.north.abs()) > half {
-                found.push((at.key("at"), format!("the object lies outside of the map at [{:.0}, {:.0}]; both values must be between -{half} and {half}", place.east, place.north)));
+            uses.push((at, Prop::KIND, &border.prop));
+        }
+        found
+    }
+
+    fn surface<'a>(&'a self, surface: &'a Surface, uses: &mut Uses<'a>) -> Found {
+        let top = Item::default();
+        let mut found = self.growth(&top.key("growth"), &surface.growth, uses);
+        if let Some(plots) = &surface.plots {
+            let at = top.key("plots");
+            found.extend(self.borders(&at.key("borders"), &plots.borders, uses));
+            for (name, field) in &plots.fields {
+                let item = at.key("fields").key(name).key("surface");
+                if self.surfaces.get(&field.surface).is_some_and(|s| s.value.plots.is_some()) {
+                    found.push((item.clone(), format!("\"{}\" is divided into fields itself", field.surface)));
+                }
+                uses.push((item, Surface::KIND, &field.surface));
+            }
+            found.extend(plots.fields.is_empty().then(|| (at.key("fields"), "at least one field is needed".into())));
+        }
+        found
+    }
+
+    /// Mistake in the use of a surface for a road.
+    fn paves(&self, surface: &Id) -> Option<String> {
+        let known = || self.surfaces.iter().filter(|(_, s)| s.value.road.is_some()).map(|(id, _)| id.0.as_str());
+        self.surfaces.get(surface).filter(|s| s.value.road.is_none()).map(|_| format!("the surface \"{surface}\" has no \"road\" entry; {}", hint(&surface.0, known())))
+    }
+
+    fn style<'a>(&'a self, style: &'a Style, uses: &mut Uses<'a>) -> Found {
+        let top = Item::default();
+        uses.push((top.key("street"), Surface::KIND, &style.street));
+        uses.extend(style.yard.iter().map(|yard| (top.key("yard"), Surface::KIND, yard)));
+        uses.extend(style.center.iter().map(|center| (top.key("center"), Composition::KIND, center)));
+        uses.extend(style.furniture.iter().map(|(name, f)| (top.key("furniture").key(name).key("prop"), Prop::KIND, &f.prop)));
+        let mut found = [self.growth(&top.key("garden"), &style.garden, uses), self.borders(&top.key("fences"), &style.fences, uses)].concat();
+        found.extend(self.paves(&style.street).map(|message| (top.key("street"), message)));
+        for (name, house) in &style.houses {
+            let at = top.key("houses").key(name);
+            uses.push((at.key("prop"), Prop::KIND, &house.prop));
+            if house.within[0] >= house.within[1] {
+                found.push((at.key("within"), "the second value must be above the first".into()));
+            }
+        }
+        found.extend(style.houses.is_empty().then(|| (top.key("houses"), "at least one house is needed".into())));
+        found
+    }
+
+    fn composition<'a>(&'a self, composition: &'a Composition, uses: &mut Uses<'a>) -> Found {
+        let top = Item::default();
+        let mut found = vec![];
+        for (name, floor) in &composition.floors {
+            let at = top.key("floors").key(name);
+            uses.push((at.key("surface"), Surface::KIND, &floor.surface));
+            if !is_convex(&floor.outline) {
+                found.push((at.key("outline"), "the corners must follow each other around a convex area; divide it into several floors".into()));
+            }
+        }
+        uses.extend(composition.props.iter().map(|(name, p)| (top.key("props").key(name).key("prop"), Prop::KIND, &p.prop)));
+        for (name, row) in &composition.lines {
+            let at = top.key("lines").key(name);
+            uses.push((at.key("prop"), Prop::KIND, &row.prop));
+            found.extend(self.pieces(&row.prop, row.spacing).map(|message| (at.key("spacing"), message)));
+        }
+        found
+    }
+
+    fn map<'a>(&'a self, map: &'a Map, folder: &Path, uses: &mut Uses<'a>) -> Found {
+        let top = Item::default();
+        let mut found = vec![];
+        found.extend(map.environment.check().err().map(|e| (top.key("environment"), e.to_string())));
+        for (name, layer) in &map.layers {
+            if let Layer::Heightmap { file, .. } = layer {
+                found.extend(missing_file(folder, file).map(|message| (top.key("layers").key(name).key("file"), message)));
+            }
+        }
+        for (part, growth) in [("open", &map.wild.open), ("woods", &map.wild.woods)] {
+            found.extend(self.growth(&top.key("wild").key(part), growth, uses));
+        }
+        let half = *map.size / 2.0;
+        let outside = |what: &str, p: Point| (p.east.abs().max(p.north.abs()) > half).then(|| format!("{what} lies outside of the map at [{:.0}, {:.0}]; both values must be between -{half} and {half}", p.east, p.north));
+        for (name, road) in &map.roads {
+            let at = top.key("roads").key(name);
+            uses.push((at.key("surface"), Surface::KIND, &road.surface));
+            found.extend(self.paves(&road.surface).map(|message| (at.key("surface"), message)));
+            found.extend(road.through.iter().enumerate().filter_map(|(i, p)| Some((at.key("through").index(i), outside("the point", *p)?))));
+        }
+        for (name, town) in &map.towns {
+            let at = top.key("towns").key(name);
+            uses.push((at.key("style"), Style::KIND, &town.style));
+            found.extend(outside("the town", town.at).map(|message| (at.key("at"), message)));
+        }
+        for (name, area) in &map.areas {
+            let at = top.key("areas").key(name);
+            uses.push((at.key("cover"), Surface::KIND, &area.cover));
+            let circle = area.at.is_some() && area.radius.is_some();
+            if circle == area.outline.is_some() || area.at.is_some() != area.radius.is_some() {
+                found.push((at, "an area needs either \"at\" and \"radius\" or an \"outline\"".into()));
+            }
+        }
+        for (name, line) in &map.lines {
+            let at = top.key("lines").key(name);
+            uses.push((at.key("prop"), Prop::KIND, &line.prop));
+            found.extend(self.pieces(&line.prop, line.spacing).map(|message| (at.key("spacing"), message)));
+            found.extend(line.points.iter().enumerate().filter_map(|(i, p)| Some((at.key("points").index(i), outside("the point", *p)?))));
+        }
+        let field = |airfield: &Option<String>| airfield.as_ref().and_then(|f| missing("the map has no airfield", f, &map.airfields));
+        for (name, group) in &map.groups {
+            let at = top.key("groups").key(name);
+            uses.push((at.key("composition"), Composition::KIND, &group.composition));
+            found.extend(field(&group.airfield).map(|message| (at.key("airfield"), message)));
+            found.extend(outside("the group", map.placed(group.at, group.heading, group.airfield.as_ref()).0).map(|message| (at.key("at"), message)));
+        }
+        for (name, object) in &map.objects {
+            let at = top.key("objects").key(name);
+            found.extend(self.object(object, &at, uses));
+            found.extend(field(&object.airfield).map(|message| (at.key("airfield"), message)));
+            found.extend(outside("the object", map.placed(object.at, object.heading, object.airfield.as_ref()).0).map(|message| (at.key("at"), message)));
+        }
+        found
+    }
+
+    /// Mistakes in what an object is.
+    fn object<'a>(&'a self, object: &'a Object, at: &Item, uses: &mut Uses<'a>) -> Found {
+        let mut found = vec![];
+        uses.extend(object.prop.iter().map(|prop| (at.key("prop"), Prop::KIND, prop)));
+        uses.extend(object.unit.iter().map(|unit| (at.key("unit"), Unit::KIND, unit)));
+        if object.prop.is_some() == object.unit.is_some() {
+            found.push((at.clone(), "an object needs either a \"prop\" or a \"unit\"".into()));
+        }
+        if let Some(unit) = &object.unit {
+            if self.units.get(unit).is_some_and(|u| !matches!(u.value.motion, Motion::Fixed(_))) {
+                found.push((at.key("unit"), format!("\"{unit}\" is not a building; objects of a map have the motion \"fixed\", and everything else belongs to the units of a mission")));
+            }
+            if object.scale != 1.0 {
+                found.push((at.key("scale"), "only props can have another size than their model".into()));
             }
         }
         found
@@ -228,6 +402,21 @@ fn missing_file(folder: &Path, file: &str) -> Option<String> {
     (!folder.join(file).is_file()).then(|| format!("the file \"{file}\" does not exist in {}", folder.display()))
 }
 
+/// Whether the corners of an outline turn to the same side all the way around it.
+fn is_convex(outline: &[Point]) -> bool {
+    let side = |i: usize| {
+        let (a, b) = (outline[i % outline.len()], outline[(i + 1) % outline.len()]);
+        (b.east - a.east, b.north - a.north)
+    };
+    let turn = |i: usize| {
+        let (a, b) = (side(i), side(i + 1));
+        (a.0 * b.1 - a.1 * b.0).atan2(a.0 * b.0 + a.1 * b.1)
+    };
+    let turns: Vec<f64> = (0..outline.len()).map(turn).collect();
+    // An outline that goes around more than once turns by more than a full circle.
+    (turns.iter().all(|t| *t > 0.0) || turns.iter().all(|t| *t < 0.0)) && turns.iter().sum::<f64>().abs() < 1.5 * std::f64::consts::TAU
+}
+
 /// Component of a unit by its name, seen as a certain type by `view`, or the mistake in the name.
 fn component<'a, T>(unit: &'a Unit, what: &str, name: &str, view: impl Fn(&'a Component) -> Option<T>) -> Result<T, String> {
     let found = unit.components.get(name);
@@ -276,6 +465,10 @@ fn model(model: &Model, folder: &Path) -> Found {
     }
     for (name, _) in model.mounts.iter().filter(|(_, m)| m.direction.length() < 1e-6) {
         found.push((top.key("mounts").key(name).key("direction"), "a direction needs a length above 0".into()));
+    }
+    for (i, file) in model.levels.iter().enumerate() {
+        let mistake = missing_file(folder, file).or_else(|| glb::outline(&folder.join(file)).err().map(|e| format!("the file \"{file}\" cannot be used: {e}")));
+        found.extend(mistake.map(|message| (top.key("levels").index(i), message)));
     }
     if let Some(message) = missing_file(folder, &model.file) {
         found.push((top.key("file"), message));

@@ -1,0 +1,120 @@
+# Terrain with fixed coordinates: islands with mountains, woods, the ground of a harbor, and an airfield with its buildings.
+name = "Archipelago"
+size = "74km"
+
+[layers.main_island]
+type = "island"
+at = [7000, 600]
+radius = "8.2km"
+peak = "1150m"
+
+[layers.northwest_island]
+type = "island"
+at = [-15500, 13000]
+radius = "5.2km"
+peak = "620m"
+
+[layers.north_island]
+type = "island"
+at = [9000, 24000]
+radius = "6.8km"
+peak = "900m"
+
+[layers.east_island]
+type = "island"
+at = [24000, -6000]
+radius = "4.3km"
+peak = "480m"
+
+[layers.south_island]
+type = "island"
+at = [-9000, -16500]
+radius = "3.6km"
+peak = "260m"
+
+[layers.west_island]
+type = "island"
+at = [-27000, -9000]
+radius = "5.6km"
+peak = "760m"
+
+[layers.harbor_ground]
+type = "plateau"
+at = [1780, 6190]
+radius = "210m"
+height = "5m"
+blend = "210m"
+
+[layers.quay_1]
+type = "plateau"
+at = [1660, 6500]
+radius = "120m"
+height = "2.5m"
+blend = "25m"
+
+[layers.quay_2]
+type = "plateau"
+at = [1720, 6500]
+radius = "120m"
+height = "2.5m"
+blend = "25m"
+
+[layers.quay_3]
+type = "plateau"
+at = [1780, 6500]
+radius = "120m"
+height = "2.5m"
+blend = "25m"
+
+[layers.quay_4]
+type = "plateau"
+at = [1840, 6500]
+radius = "120m"
+height = "2.5m"
+blend = "25m"
+
+[layers.quay_5]
+type = "plateau"
+at = [1900, 6500]
+radius = "120m"
+height = "2.5m"
+blend = "25m"
+
+[airfields.home]
+name = "Home"
+at = [0, 0]
+heading = "0deg"
+length = "2600m"
+width = "48m"
+elevation = "14m"
+
+[objects]
+hangar_1 = { unit = "std:hangar", airfield = "home", at = [200, -225], heading = "270deg" }
+hangar_2 = { unit = "std:hangar", airfield = "home", at = [200, -305], heading = "270deg" }
+hangar_3 = { unit = "std:hangar", airfield = "home", at = [200, -385], heading = "270deg" }
+hangar_4 = { unit = "std:hangar", airfield = "home", at = [200, -465], heading = "270deg" }
+tower = { unit = "std:tower", airfield = "home", at = [180, -140], heading = "270deg" }
+fuel_depot = { unit = "std:fuel_depot", airfield = "home", at = [150, -590], heading = "270deg" }
+radio_mast = { unit = "std:radio_mast", airfield = "home", at = [220, 20], heading = "270deg" }
+
+[wild.open]
+trees = { plant = "test:tree", density = 40 }
+
+[wild.woods]
+trees = { plant = "test:tree", density = 380 }
+
+[areas.home_hills]
+cover = "test:wood"
+at = [3600, 2300]
+radius = "1400m"
+
+[areas.south_coast]
+cover = "test:wood"
+at = [4200, -4300]
+radius = "1500m"
+
+[areas.north_island_valley]
+cover = "test:wood"
+at = [8500, 21000]
+radius = "2200m"
+density = 0.7

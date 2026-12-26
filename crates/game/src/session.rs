@@ -219,11 +219,12 @@ pub mod tests {
     use super::*;
     use crate::script::scenario;
 
-    /// The built-in flight with the player's unit alone in the air.
+    /// The built-in flight over the archipelago for tests with the player's unit alone in the air.
     pub fn flight() -> Session {
-        let mut library = Library::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")).unwrap();
+        let mut library = kazakiri_testing::library();
         let kinds = Kinds::new(&library).unwrap();
-        scenario::add(&mut library, &kinds, &"std:training".into()).unwrap();
+        let model = kazakiri_testing::on_archipelago(&mut library, "std:training");
+        scenario::add(&mut library, &kinds, &model).unwrap();
         Session::new(Sim::new(&library, &kinds, &scenario::id(0), 1).unwrap())
     }
 

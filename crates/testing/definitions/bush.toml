@@ -1,0 +1,5 @@
+name = "Bush"
+form = "ball"
+height = ["1m", "2m"]
+width = 1.2
+leaves = ["#4a5a30", "#6b7a44"]

@@ -298,25 +298,33 @@ unit = "std:bunker"
 at = [-5200, -600]
 heading = "100deg"
 
-[forests.north_wood]
+[wild.open]
+trees = { plant = "std:conifer", density = 40 }
+
+[wild.woods]
+trees = { plant = "std:conifer", density = 380 }
+
+[areas.north_wood]
+cover = "std:conifer_wood"
 at = [-1500, 6200]
 radius = "1500m"
-density = 700
 
-[forests.south_wood]
+[areas.south_wood]
+cover = "std:conifer_wood"
 at = [1500, -5200]
 radius = "1300m"
-density = 700
 
-[forests.town_wood]
+[areas.town_wood]
+cover = "std:conifer_wood"
 at = [6500, 2500]
 radius = "700m"
-density = 600
+density = 0.9
 
-[forests.airfield_wood]
+[areas.airfield_wood]
+cover = "std:conifer_wood"
 at = [-3900, 1700]
 radius = "600m"
-density = 600
+density = 0.9
 
 [places]
 harbor = [9440, -210]

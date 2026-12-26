@@ -336,14 +336,14 @@ mod tests {
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
     use kazakiri_data::pack::Entry;
-    use kazakiri_data::{Id, IndexMap, Library};
+    use kazakiri_data::{Id, IndexMap};
     use kazakiri_sim::Kinds;
-    use std::path::Path;
 
-    /// The game without a window, with the mission of the standard pack and the same mission on a map without land.
+    /// The game without a window, with a mission on the archipelago for tests and the same mission on a map without land.
     fn game() -> App {
-        let mut library = Library::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")).unwrap();
-        let entry = library.missions[&"std:training".into()].clone();
+        let mut library = kazakiri_testing::library();
+        let training = kazakiri_testing::on_archipelago(&mut library, "std:training");
+        let entry = library.missions[&training].clone();
         let map = library.maps[&entry.value.map].clone();
         let bare = kazakiri_data::Map { layers: IndexMap::new(), ..(*map.value).clone() };
         library.maps.insert("test:bare".into(), Entry { value: Arc::new(bare), ..map });
@@ -352,7 +352,7 @@ mod tests {
         let kinds = Kinds::new(&library).unwrap();
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, AssetPlugin::default(), StatesPlugin)).init_asset::<Mesh>().init_asset::<StandardMaterial>();
-        app.insert_resource(Content { library: Arc::new(library), kinds, packs: "packs".into() }).insert_resource(Chosen("std:training".into())).init_state::<Screen>();
+        app.insert_resource(Content { library: Arc::new(library), kinds, packs: "packs".into() }).insert_resource(Chosen("test:training".into())).init_state::<Screen>();
         app.init_resource::<ClearColor>().init_resource::<GlobalAmbientLight>();
         app.add_plugins((PlacePlugin, SessionPlugin, SceneryPlugin));
         app.add_systems(Update, (|view: Res<Viewpoint>, mut origin: ResMut<Origin>| if origin.is_far_from(view.0) { origin.move_to(view.0) }).in_set(Stage::View));
@@ -389,9 +389,9 @@ mod tests {
         app.update();
         // Resources count as entities as well, and some of them appear with the first mission.
         let mut entities = None;
-        let islands = enter(&mut app, "std:training");
+        let islands = enter(&mut app, "test:training");
         let mut last = islands;
-        for (mission, wanted) in [("test:bare", None), ("std:training", Some(islands)), ("test:bare", None), ("std:training", Some(islands))] {
+        for (mission, wanted) in [("test:bare", None), ("test:training", Some(islands)), ("test:bare", None), ("test:training", Some(islands))] {
             change(&mut app, Screen::Menu);
             app.update();
             assert_eq!(app.world_mut().query::<&Transform>().iter(app.world()).count(), 0);
@@ -405,7 +405,7 @@ mod tests {
         }
         // The first mission ends while its squares are still being built.
         change(&mut app, Screen::Menu);
-        app.insert_resource(Chosen("std:training".into()));
+        app.insert_resource(Chosen("test:training".into()));
         change(&mut app, Screen::Mission);
         change(&mut app, Screen::Menu);
         let bare = enter(&mut app, "test:bare");
@@ -417,7 +417,7 @@ mod tests {
     fn flying_shows_no_gaps() {
         let mut app = game();
         app.update();
-        enter(&mut app, "std:training");
+        enter(&mut app, "test:training");
         let mut replaced = 0;
         for frame in 0..400 {
             let far = frame as f64 * 45.0;
@@ -480,13 +480,13 @@ mod tests {
     }
 
     /// Dense part of a planned forest.
-    const WOOD: [f64; 2] = [3246.0, 5013.0];
+    const WOOD: [f64; 2] = [3246.0, 5038.0];
 
     #[test]
     fn driving_through_a_wood_shows_no_gaps() {
         let mut app = game();
         app.update();
-        enter(&mut app, "std:training");
+        enter(&mut app, "test:training");
         let (mut replaced, mut fallen) = (0, 0);
         for frame in 0..300 {
             let view = look_from(&mut app, WOOD[0] - 450.0 + frame as f64 * 3.0, 2.5, WOOD[1]);
@@ -503,7 +503,7 @@ mod tests {
     fn a_falling_tree_changes_only_its_square() {
         let mut app = game();
         app.update();
-        enter(&mut app, "std:training");
+        enter(&mut app, "test:training");
         let view = look_from(&mut app, WOOD[0], 2.5, WOOD[1]);
         settle(&mut app);
         let far = SimVec::new(2679.0, 0.0, -2941.0);
@@ -542,7 +542,7 @@ mod tests {
         let mut app = game();
         app.insert_resource(TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs(1) / 60));
         app.update();
-        enter(&mut app, "std:training");
+        enter(&mut app, "test:training");
         let view = look_from(&mut app, WOOD[0], 2.5, WOOD[1]);
         settle(&mut app);
         (app, view)
@@ -616,7 +616,7 @@ mod tests {
     fn only_cameras_near_the_ground_need_finer_squares() {
         let mut app = game();
         app.update();
-        enter(&mut app, "std:training");
+        enter(&mut app, "test:training");
         for [x, z] in [WOOD, [0.0, 0.0], [7350.0, -730.0], [11_800.0, 6300.0]] {
             for (height, finer) in [(2.5, true), (30.0, true), (60.0, true), (105.0, false), (300.0, false), (2000.0, false)] {
                 let view = look_from(&mut app, x, height, z);

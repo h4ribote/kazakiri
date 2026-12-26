@@ -1,9 +1,10 @@
-//! Heights and trees of a map. Rendering, ground contact and radar horizons read the same functions; the sea surface is at zero.
+//! Heights of a map and everything that lies and stands on them. Rendering, ground contact and radar horizons read the same functions; the sea surface is at zero.
 //!
 //! World axes: +X east, +Y up, -Z north. `x` and `z` below are world coordinates, which a `DVec2` holds as its `x` and `y`.
 
 mod ceiling;
 mod check;
+pub mod layout;
 pub mod noise;
 mod relief;
 mod strip;
@@ -13,14 +14,15 @@ use anyhow::{Context, Result};
 use ceiling::Ceilings;
 pub use check::check;
 use glam::{DVec2, DVec3};
+use kazakiri_data::Library;
 use kazakiri_data::map::{Layer, Map};
 use kazakiri_data::pack::Entry;
 use kazakiri_data::quantity::Point;
+pub use layout::Layout;
 use noise::{layered, shift, smooth, steepest};
 use relief::Relief;
 pub use strip::Strip;
-use trees::Plants;
-pub use trees::{Fall, Felled, GROVE, Tree, TreeId};
+pub use trees::{Fall, Felled, Foliage, GROVE, Tree, TreeId};
 
 /// Highest hills of an island without its mountains.
 const HILLS: f64 = 64.0;
@@ -169,8 +171,12 @@ pub struct Terrain {
     pub strips: Vec<Strip>,
     /// Where the shapes and after them the strips rise from the bed of the sea.
     areas: Vec<Area>,
+    /// Where roads and level ground may change the natural ground.
+    graded: Option<Area>,
     ceilings: Ceilings,
-    plants: Plants,
+    layout: Layout,
+    /// Height at which vegetation gives way to bare ground.
+    tree_line: f64,
     /// Half of the side of the square that contains all land.
     pub half_size: f64,
     /// Height that no ground exceeds.
@@ -178,21 +184,35 @@ pub struct Terrain {
 }
 
 impl Terrain {
-    pub fn new(map: &Entry<Map>) -> Result<Terrain> {
+    /// Computes the ground of a map with everything on it, whose definitions come from the library.
+    pub fn new(map: &Entry<Map>, library: &Library) -> Result<Terrain> {
         check::values(&map.value)?;
         let shapes = map.value.layers.iter().map(|(name, layer)| Shape::new(layer, &map.folder).with_context(|| format!("layers.{name}"))).collect::<Result<Vec<_>>>()?;
         let strips: Vec<Strip> = map.value.airfields.iter().map(|(name, a)| Strip::new(name, a)).collect();
         let depth = *map.value.depth;
         let top = shapes.iter().map(|s| s.top()).chain(strips.iter().map(|s| s.center.y)).fold(-depth, f64::max);
         let areas = shapes.iter().map(|s| Area { slope: s.slope(top + depth).max(STEEP), ..s.area() }).chain(strips.iter().map(|s| Area::new(DVec2::new(s.center.x, s.center.z), DVec2::splat(s.level().length() + strip::BLEND)))).collect();
-        let terrain = Terrain { depth, shapes, strips, areas, ceilings: Ceilings::new(*map.value.size / 2.0), plants: Plants::new(&map.value), half_size: *map.value.size / 2.0, top };
+        let mut terrain = Terrain { depth, shapes, strips, areas, graded: None, ceilings: Ceilings::new(*map.value.size / 2.0), layout: Layout::default(), tree_line: *map.value.ground.tree_line, half_size: *map.value.size / 2.0, top };
         check::terrain(&terrain)?;
+        // Roads and level ground come first, because everything else stands on them.
+        terrain.layout = Layout::grading(&map.value, library, &terrain)?;
+        if let Some(graded) = terrain.layout.graded() {
+            terrain.graded = Some(Area { low: graded.low, high: graded.high, slope: graded.slope.max(STEEP) });
+            terrain.top = terrain.top.max(graded.top);
+        }
+        let furnishing = Layout::furnishing(&map.value, library, &terrain)?;
+        terrain.layout.furnish(furnishing);
         Ok(terrain)
     }
 
     /// Open sea without any land.
     pub fn sea() -> Terrain {
-        Terrain { depth: 45.0, shapes: vec![], strips: vec![], areas: vec![], ceilings: Ceilings::new(0.0), plants: Plants::wild(), half_size: 0.0, top: -45.0 }
+        Terrain { depth: 45.0, shapes: vec![], strips: vec![], areas: vec![], graded: None, ceilings: Ceilings::new(0.0), layout: Layout::default(), tree_line: f64::INFINITY, half_size: 0.0, top: -45.0 }
+    }
+
+    /// Everything that lies and stands on the ground.
+    pub fn layout(&self) -> &Layout {
+        &self.layout
     }
 
     pub fn strip(&self, name: &str) -> Option<&Strip> {
@@ -201,6 +221,22 @@ impl Terrain {
 
     /// Ground height, which is negative on the sea bed.
     pub fn ground(&self, x: f64, z: f64) -> f64 {
+        const RIM: f64 = 40.0;
+        let (p, height) = (DVec2::new(x, z), self.natural(x, z));
+        if !self.graded.as_ref().is_some_and(|area| area.contains(p)) {
+            return height;
+        }
+        let (level, share) = self.layout.grade(p, height);
+        if share == 0.0 {
+            return height;
+        }
+        // Airfields stay level.
+        let free = self.strips.iter().map(|s| smooth(s.outside(x, z) / RIM)).fold(1.0, f64::min);
+        height + (level - height) * share * free
+    }
+
+    /// Height of the ground without roads and level places.
+    pub(crate) fn natural(&self, x: f64, z: f64) -> f64 {
         let p = DVec2::new(x, z);
         let (land, fields) = self.areas.split_at(self.shapes.len());
         let near = || self.strips.iter().zip(fields).filter(|(_, area)| area.contains(p)).map(|(strip, _)| strip);
@@ -233,7 +269,7 @@ impl Terrain {
 
     /// Way in any direction from a place on which nothing higher than `OVERLOOKED` reaches up to a line with the given clearance.
     fn stride(&self, p: DVec2, free: f64) -> f64 {
-        self.areas.iter().map(|a| a.distance_squared(p).sqrt().max(free.max(OVERLOOKED) / a.slope)).fold(f64::INFINITY, f64::min)
+        self.areas.iter().chain(&self.graded).map(|a| a.distance_squared(p).sqrt().max(free.max(OVERLOOKED) / a.slope)).fold(f64::INFINITY, f64::min)
     }
 
     /// Height that the ground does not exceed within a square.
@@ -249,10 +285,11 @@ impl Terrain {
         let around = |count: usize| side / count as f64 * std::f64::consts::FRAC_1_SQRT_2;
         let nearby: Vec<(usize, &Area)> = self.areas.iter().enumerate().filter(|(_, a)| a.distance_squared(middle).sqrt() < around(1)).collect();
         let untouched = |p: DVec2, (i, area): &(usize, &Area)| area.distance_squared(p).sqrt().max(self.shapes.get(*i).map_or(0.0, |s| s.leaves_alone(p))) >= around(SEA);
-        if samples(SEA).all(|p| nearby.iter().all(|a| untouched(p, a))) {
+        let graded = self.graded.as_ref().filter(|_| self.layout.reaches(middle - side / 2.0, middle + side / 2.0));
+        if graded.is_none() && samples(SEA).all(|p| nearby.iter().all(|a| untouched(p, a))) {
             return -self.depth;
         }
-        let slope = nearby.iter().map(|(_, a)| a.slope).fold(0.0, f64::max);
+        let slope = nearby.iter().map(|(_, a)| a.slope).fold(graded.map_or(0.0, |g| g.slope), f64::max);
         let highest = samples(LAND).map(|p| self.ground(p.x, p.y)).fold(f64::MIN, f64::max);
         (highest + slope * around(LAND)).min(self.top)
     }

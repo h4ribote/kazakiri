@@ -1,0 +1,7 @@
+name = "Tree"
+form = "cone"
+height = ["5m", "12m"]
+width = 0.72
+crown = 0.15
+trunk = "0.3m"
+leaves = ["#2f4428", "#567a48"]

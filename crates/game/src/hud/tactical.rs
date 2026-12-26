@@ -347,7 +347,6 @@ fn ring(canvas: &mut Canvas, frame: &Frame, middle: Vec2, radius: f32, heading: 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kazakiri_data::Library;
 
     #[test]
     fn heading_points_up() {
@@ -381,8 +380,8 @@ mod tests {
 
     #[test]
     fn coast_follows_the_sea_level() {
-        let library = Library::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")).unwrap();
-        let terrain = Terrain::new(&library.maps[&"std:archipelago".into()]).unwrap();
+        let library = kazakiri_testing::library();
+        let terrain = Terrain::new(&library.maps[&"test:archipelago".into()], &library).unwrap();
         let coast = coastline(&terrain, 180);
         assert!(coast.len() > 200);
         // Interpolation between grid points stays near the shore.

@@ -104,13 +104,11 @@ impl Relief {
 mod tests {
     use super::*;
     use crate::random::Random;
-    use kazakiri_data::Library;
-    use std::path::Path;
 
     #[test]
     fn lines_near_the_ground_are_exact() {
-        let library = Library::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")).unwrap();
-        let terrain = Terrain::new(&library.maps[&"std:archipelago".into()]).unwrap();
+        let library = kazakiri_testing::library();
+        let terrain = Terrain::new(&library.maps[&"test:archipelago".into()], &library).unwrap();
         let (mut relief, mut random) = (Relief::default(), Random::new(1));
         let (mut open, mut wrong, mut count) = (0, 0, 0);
         while count < 3000 {

@@ -1,0 +1,12 @@
+name = { ja = "幹線道路", en = "Main road" }
+colors = ["#55565a"]
+resistance = 1
+
+[road]
+width = "8m"
+shoulder = "1.3m"
+shoulder_color = "#8a8060"
+steepest = "5deg"
+
+[road.marks]
+middle = { width = "0.18m", color = "#c9c7bb", broken = ["3.4m", "5.6m"] }

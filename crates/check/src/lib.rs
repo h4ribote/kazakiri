@@ -47,7 +47,7 @@ pub fn load(packs: &Path) -> Content {
     }
     let mut maps = BTreeMap::new();
     for (id, map) in &library.maps {
-        match Terrain::new(map) {
+        match Terrain::new(map, &library) {
             Ok(terrain) => _ = maps.insert(id, terrain),
             Err(e) if !is_known("map", id) => problems.push(library.problem("map", id, Item::default(), format!("{e:#}"))),
             Err(_) => {}
@@ -97,7 +97,7 @@ fn refers(item: &Item) -> bool {
 
 /// Whether all units of a mission and its map can take part.
 fn has_units(library: &Library, kinds: &Kinds, mission: &Mission) -> bool {
-    let objects = library.maps[&mission.map].value.objects.values().map(|o| &o.unit);
+    let objects = library.maps[&mission.map].value.objects.values().filter_map(|o| o.unit.as_ref());
     mission.units.values().map(|p| &p.unit).chain(objects).all(|unit| kinds.get(unit).is_ok())
 }
 

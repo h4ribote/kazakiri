@@ -1,0 +1,716 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "Border": {
+      "additionalProperties": false,
+      "description": "Wall, fence or hedge along some edges.",
+      "properties": {
+        "prop": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Id"
+            }
+          ],
+          "description": "Prop with a `joint`."
+        },
+        "share": {
+          "description": "Share of the edges that have it.",
+          "format": "double",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "prop",
+        "share"
+      ],
+      "type": "object"
+    },
+    "BorderChanges": {
+      "additionalProperties": false,
+      "description": "Wall, fence or hedge along some edges.",
+      "properties": {
+        "prop": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Id"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Prop with a `joint`."
+        },
+        "share": {
+          "anyOf": [
+            {
+              "format": "double",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Share of the edges that have it."
+        }
+      },
+      "type": "object"
+    },
+    "Complete": {
+      "additionalProperties": false,
+      "properties": {
+        "abstract": {
+          "default": false,
+          "description": "The definition exists only to be extended.",
+          "type": "boolean"
+        },
+        "center": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Composition in the middle of the town, such as a square with a church."
+        },
+        "fences": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Border"
+          },
+          "description": "Walls and fences around the plots.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "furniture": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Furniture"
+          },
+          "description": "Things that stand along the streets, such as lamps.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "garden": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Growth"
+          },
+          "description": "Plants on the plots.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "houses": {
+          "additionalProperties": {
+            "$ref": "#/definitions/House"
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "name": {
+          "$ref": "#/definitions/Text"
+        },
+        "plot": {
+          "description": "Width of the narrowest and of the widest plot along a street. Must be at least 5m. The second value must not be below the first.",
+          "items": {
+            "$ref": "#/definitions/Length"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "setback": {
+          "description": "Smallest and largest distance of the houses from the edge of the street. Must be at least 0m. The second value must not be below the first.",
+          "items": {
+            "$ref": "#/definitions/Length"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "street": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Id"
+            }
+          ],
+          "description": "Surface of the streets that a town adds to the roads through it."
+        },
+        "yard": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Surface of the ground around the houses."
+        }
+      },
+      "required": [
+        "name",
+        "street",
+        "houses",
+        "plot",
+        "setback"
+      ],
+      "type": "object"
+    },
+    "Furniture": {
+      "additionalProperties": false,
+      "properties": {
+        "prop": {
+          "$ref": "#/definitions/Id"
+        },
+        "spacing": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Must be at least 5m."
+        }
+      },
+      "required": [
+        "prop",
+        "spacing"
+      ],
+      "type": "object"
+    },
+    "FurnitureChanges": {
+      "additionalProperties": false,
+      "properties": {
+        "prop": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "spacing": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Must be at least 5m."
+        }
+      },
+      "type": "object"
+    },
+    "Growth": {
+      "additionalProperties": false,
+      "description": "How densely one kind of plant grows.",
+      "properties": {
+        "density": {
+          "default": null,
+          "description": "Plants per square kilometre at places by chance. Either this or `spacing` is needed.",
+          "format": "double",
+          "maximum": 20000.0,
+          "minimum": 0.0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "plant": {
+          "$ref": "#/definitions/Id"
+        },
+        "spacing": {
+          "description": "Distances between the rows and between the plants of a row, for orchards and vineyards. Must be at least 1m.",
+          "items": {
+            "$ref": "#/definitions/Length"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "plant"
+      ],
+      "type": "object"
+    },
+    "GrowthChanges": {
+      "additionalProperties": false,
+      "description": "How densely one kind of plant grows.",
+      "properties": {
+        "density": {
+          "anyOf": [
+            {
+              "format": "double",
+              "maximum": 20000.0,
+              "minimum": 0.0,
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": null,
+          "description": "Plants per square kilometre at places by chance. Either this or `spacing` is needed."
+        },
+        "plant": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "spacing": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/definitions/Length"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Distances between the rows and between the plants of a row, for orchards and vineyards. Must be at least 1m."
+        }
+      },
+      "type": "object"
+    },
+    "House": {
+      "additionalProperties": false,
+      "description": "Kind of house.",
+      "properties": {
+        "prop": {
+          "$ref": "#/definitions/Id"
+        },
+        "weight": {
+          "default": 1.0,
+          "description": "How often it is chosen in proportion to the others.",
+          "exclusiveMinimum": 0,
+          "format": "double",
+          "type": "number"
+        },
+        "within": {
+          "default": [
+            0.0,
+            1.0
+          ],
+          "description": "Nearest and farthest place at which it stands, from 0 in the middle of the town to 1 at its edge.",
+          "items": {
+            "format": "double",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "prop"
+      ],
+      "type": "object"
+    },
+    "HouseChanges": {
+      "additionalProperties": false,
+      "description": "Kind of house.",
+      "properties": {
+        "prop": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "format": "double",
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": 1.0,
+          "description": "How often it is chosen in proportion to the others."
+        },
+        "within": {
+          "anyOf": [
+            {
+              "items": {
+                "format": "double",
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": [
+            0.0,
+            1.0
+          ],
+          "description": "Nearest and farthest place at which it stands, from 0 in the middle of the town to 1 at its edge."
+        }
+      },
+      "type": "object"
+    },
+    "Id": {
+      "description": "Name of a definition as \"pack:name\"",
+      "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
+      "type": "string"
+    },
+    "Length": {
+      "description": "A number with one of the units m, km, ft, nm, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m|km|ft|nm)\\s*$",
+      "type": "string"
+    },
+    "Remove": {
+      "additionalProperties": false,
+      "description": "Deletes the entry.",
+      "properties": {
+        "remove": {
+          "const": true
+        }
+      },
+      "required": [
+        "remove"
+      ],
+      "type": "object"
+    },
+    "Text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "propertyNames": {
+            "description": "a language code such as \"ja\" or \"en\"",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)*$"
+          },
+          "type": "object"
+        }
+      ],
+      "description": "Either plain text or one text per language code, such as `{ ja = \"...\", en = \"...\" }`."
+    },
+    "TextChanges": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "a language code such as \"ja\" or \"en\"",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)*$"
+          },
+          "type": "object"
+        }
+      ],
+      "description": "Either plain text or one text per language code, such as `{ ja = \"...\", en = \"...\" }`."
+    }
+  },
+  "else": {
+    "$ref": "#/definitions/Complete"
+  },
+  "if": {
+    "anyOf": [
+      {
+        "required": [
+          "extends"
+        ]
+      },
+      {
+        "required": [
+          "patch"
+        ]
+      },
+      {
+        "properties": {
+          "abstract": {
+            "const": true
+          }
+        },
+        "required": [
+          "abstract"
+        ]
+      }
+    ]
+  },
+  "properties": {
+    "abstract": {
+      "default": false,
+      "description": "The definition exists only to be extended.",
+      "type": "boolean"
+    },
+    "center": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Composition in the middle of the town, such as a square with a church."
+    },
+    "extends": {
+      "description": "This definition changes a copy of another one, named as `pack:name`.",
+      "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
+      "type": "string"
+    },
+    "fences": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/BorderChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Walls and fences around the plots."
+    },
+    "furniture": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/FurnitureChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Things that stand along the streets, such as lamps."
+    },
+    "garden": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/GrowthChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Plants on the plots."
+    },
+    "houses": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/HouseChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "name": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/TextChanges"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "patch": {
+      "description": "The entries of this file change another definition itself, named as `pack:name`.",
+      "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
+      "type": "string"
+    },
+    "plot": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/definitions/Length"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Width of the narrowest and of the widest plot along a street. Must be at least 5m. The second value must not be below the first."
+    },
+    "setback": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/definitions/Length"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Smallest and largest distance of the houses from the edge of the street. Must be at least 0m. The second value must not be below the first."
+    },
+    "street": {
+      "anyOf": [
+        {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Id"
+            }
+          ]
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Surface of the streets that a town adds to the roads through it."
+    },
+    "yard": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Surface of the ground around the houses."
+    }
+  },
+  "title": "style",
+  "type": "object"
+}

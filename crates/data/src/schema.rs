@@ -2,7 +2,7 @@
 
 use crate::pack::{Definition, PackInfo};
 use crate::problem::{NAME_PATTERN, NAME_RULE};
-use crate::{Map, Mission, Model, Unit, shape};
+use crate::{Composition, Map, Mission, Model, Plant, Prop, Style, Surface, Unit, shape};
 use schemars::generate::SchemaSettings;
 use schemars::JsonSchema;
 use serde_json::{Map as Object, Value, json};
@@ -81,7 +81,7 @@ pub fn files() -> Vec<(&'static str, Value)> {
     }
     let mut pack = complete::<PackInfo>();
     pack["title"] = "pack".into();
-    vec![("pack", pack), file::<Unit>(), file::<Model>(), file::<Map>(), file::<Mission>()]
+    vec![("pack", pack), file::<Unit>(), file::<Model>(), file::<Prop>(), file::<Plant>(), file::<Surface>(), file::<Style>(), file::<Composition>(), file::<Map>(), file::<Mission>()]
 }
 
 /// Adds the keys of the loader. Definitions that build on others may leave out everything that they do not change.

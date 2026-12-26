@@ -1,0 +1,659 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "Angle": {
+      "description": "A number with one of the units deg, rad, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(deg|rad)\\s*$",
+      "type": "string"
+    },
+    "Color": {
+      "description": "Color as \"#rrggbb\"",
+      "format": "color",
+      "pattern": "^#[0-9a-fA-F]{6}$",
+      "type": "string"
+    },
+    "Complete": {
+      "additionalProperties": false,
+      "properties": {
+        "abstract": {
+          "default": false,
+          "description": "The definition exists only to be extended.",
+          "type": "boolean"
+        },
+        "armor": {
+          "default": 0.0,
+          "description": "Thickness of steel in millimetres that protects as well as its walls.",
+          "format": "double",
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "blocks_sight": {
+          "default": true,
+          "description": "Its body hides what is behind it.",
+          "type": "boolean"
+        },
+        "health": {
+          "default": 10.0,
+          "description": "Damage that destroys it.",
+          "exclusiveMinimum": 0,
+          "format": "double",
+          "type": "number"
+        },
+        "joint": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Length from front to rear of a piece of a wall or a fence, which a line sets end to end. Must be above 0m."
+        },
+        "leans": {
+          "default": false,
+          "description": "Leans with the slope of the ground instead of standing upright.",
+          "type": "boolean"
+        },
+        "model": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Id"
+            }
+          ],
+          "description": "Shown model, whose origin stands on the ground."
+        },
+        "name": {
+          "$ref": "#/definitions/Text"
+        },
+        "ruin": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Prop that takes its place after its destruction. Without one, nothing is left."
+        },
+        "solids": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Solid"
+          },
+          "description": "Boxes that make up its body. Without any, nothing touches it.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "stops_shots": {
+          "default": true,
+          "description": "Its body stops shots.",
+          "type": "boolean"
+        },
+        "tints": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Tint"
+          },
+          "description": "Colors of the model that differ from one prop to another.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "vehicles": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Obstacle"
+            }
+          ],
+          "description": "What happens to a vehicle that drives into it."
+        },
+        "wires": {
+          "additionalProperties": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "default": {},
+          "description": "Points from which wires lead to the same points of the next prop in a line.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "name",
+        "model"
+      ],
+      "type": "object"
+    },
+    "Id": {
+      "description": "Name of a definition as \"pack:name\"",
+      "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
+      "type": "string"
+    },
+    "Length": {
+      "description": "A number with one of the units m, km, ft, nm, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m|km|ft|nm)\\s*$",
+      "type": "string"
+    },
+    "Obstacle": {
+      "oneOf": [
+        {
+          "const": "stops",
+          "description": "The vehicle stops at it.",
+          "type": "string"
+        },
+        {
+          "const": "falls",
+          "description": "It is run over, as far as the vehicle is fast enough.",
+          "type": "string"
+        },
+        {
+          "const": "yields",
+          "description": "The vehicle passes through it.",
+          "type": "string"
+        }
+      ]
+    },
+    "Remove": {
+      "additionalProperties": false,
+      "description": "Deletes the entry.",
+      "properties": {
+        "remove": {
+          "const": true
+        }
+      },
+      "required": [
+        "remove"
+      ],
+      "type": "object"
+    },
+    "Solid": {
+      "additionalProperties": false,
+      "description": "Upright box in the coordinates of the model.",
+      "properties": {
+        "at": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "description": "Middle of its lower face.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "heading": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Angle"
+            }
+          ],
+          "description": "Turned clockwise as seen from above."
+        },
+        "size": {
+          "description": "Width, height and length. Must be above 0m.",
+          "items": {
+            "$ref": "#/definitions/Length"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "size"
+      ],
+      "type": "object"
+    },
+    "SolidChanges": {
+      "additionalProperties": false,
+      "description": "Upright box in the coordinates of the model.",
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "description": "Middle of its lower face."
+        },
+        "heading": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Turned clockwise as seen from above."
+        },
+        "size": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/definitions/Length"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Width, height and length. Must be above 0m."
+        }
+      },
+      "type": "object"
+    },
+    "Text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "propertyNames": {
+            "description": "a language code such as \"ja\" or \"en\"",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)*$"
+          },
+          "type": "object"
+        }
+      ],
+      "description": "Either plain text or one text per language code, such as `{ ja = \"...\", en = \"...\" }`."
+    },
+    "TextChanges": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "a language code such as \"ja\" or \"en\"",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)*$"
+          },
+          "type": "object"
+        }
+      ],
+      "description": "Either plain text or one text per language code, such as `{ ja = \"...\", en = \"...\" }`."
+    },
+    "Tint": {
+      "additionalProperties": false,
+      "description": "Replaces one color of the model by one of several others, which is chosen for every prop. Lists of the same length go together: their first colors appear on the same props, and so on.",
+      "properties": {
+        "becomes": {
+          "items": {
+            "$ref": "#/definitions/Color"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "color": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Color"
+            }
+          ],
+          "description": "Color in the model."
+        }
+      },
+      "required": [
+        "color",
+        "becomes"
+      ],
+      "type": "object"
+    },
+    "TintChanges": {
+      "additionalProperties": false,
+      "description": "Replaces one color of the model by one of several others, which is chosen for every prop. Lists of the same length go together: their first colors appear on the same props, and so on.",
+      "properties": {
+        "becomes": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/definitions/Color"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "color": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Color"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Color in the model."
+        }
+      },
+      "type": "object"
+    }
+  },
+  "else": {
+    "$ref": "#/definitions/Complete"
+  },
+  "if": {
+    "anyOf": [
+      {
+        "required": [
+          "extends"
+        ]
+      },
+      {
+        "required": [
+          "patch"
+        ]
+      },
+      {
+        "properties": {
+          "abstract": {
+            "const": true
+          }
+        },
+        "required": [
+          "abstract"
+        ]
+      }
+    ]
+  },
+  "properties": {
+    "abstract": {
+      "default": false,
+      "description": "The definition exists only to be extended.",
+      "type": "boolean"
+    },
+    "armor": {
+      "anyOf": [
+        {
+          "format": "double",
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "default": 0.0,
+      "description": "Thickness of steel in millimetres that protects as well as its walls."
+    },
+    "blocks_sight": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "default": true,
+      "description": "Its body hides what is behind it."
+    },
+    "extends": {
+      "description": "This definition changes a copy of another one, named as `pack:name`.",
+      "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
+      "type": "string"
+    },
+    "health": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "format": "double",
+          "type": "number"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "default": 10.0,
+      "description": "Damage that destroys it."
+    },
+    "joint": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Length from front to rear of a piece of a wall or a fence, which a line sets end to end. Must be above 0m."
+    },
+    "leans": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "default": false,
+      "description": "Leans with the slope of the ground instead of standing upright."
+    },
+    "model": {
+      "anyOf": [
+        {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Id"
+            }
+          ]
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Shown model, whose origin stands on the ground."
+    },
+    "name": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/TextChanges"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "patch": {
+      "description": "The entries of this file change another definition itself, named as `pack:name`.",
+      "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
+      "type": "string"
+    },
+    "ruin": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Prop that takes its place after its destruction. Without one, nothing is left."
+    },
+    "solids": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/SolidChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Boxes that make up its body. Without any, nothing touches it."
+    },
+    "stops_shots": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "default": true,
+      "description": "Its body stops shots."
+    },
+    "tints": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/TintChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Colors of the model that differ from one prop to another."
+    },
+    "vehicles": {
+      "anyOf": [
+        {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Obstacle"
+            }
+          ]
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "What happens to a vehicle that drives into it."
+    },
+    "wires": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "type": "array"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "default": {},
+      "description": "Points from which wires lead to the same points of the next prop in a line."
+    }
+  },
+  "title": "prop",
+  "type": "object"
+}

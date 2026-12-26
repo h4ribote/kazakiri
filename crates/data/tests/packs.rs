@@ -134,6 +134,42 @@ heading = "0deg"
 elevation = "5m"
 "#;
 
+const FENCE: &str = r#"
+name = "Fence"
+model = "a:box"
+joint = "3m"
+solids.boards = { size = ["0.2m", "1m", "3m"] }
+"#;
+
+const STREET: &str = r##"
+name = "Street"
+colors = ["#555555"]
+road = { width = "6m" }
+"##;
+
+const BIRCH: &str = r##"
+name = "Birch"
+form = "ball"
+height = ["8m", "14m"]
+width = 0.5
+leaves = ["#456030", "#789050"]
+"##;
+
+const HAMLET: &str = r#"
+name = "Hamlet"
+street = "a:street"
+houses.hut = { prop = "a:hut" }
+plot = ["15m", "20m"]
+setback = ["3m", "5m"]
+"#;
+
+const YARD: &str = r#"
+name = "Yard"
+floors.ground = { surface = "a:street", outline = [[-9, -9], [9, -9], [9, 9], [-9, 9]] }
+props.hut = { prop = "a:hut", at = [0, 0] }
+lines.fence = { prop = "a:fence", points = [[-9, 9], [9, 9]] }
+"#;
+
 const MISSION: &str = r##"
 name = "Mission"
 map = "a:map"
@@ -183,6 +219,12 @@ impl Packs {
         packs.write("a/missions/mission.toml", MISSION);
         packs.write("a/models/box/model.toml", "file = \"box.glb\"\nmounts = { nose = { at = [0, 0, -1] } }");
         packs.write_glb("a/models/box/box.glb", &["lid", "wheel_l", "wheel_r"]);
+        packs.write("a/props/fence.toml", FENCE);
+        packs.write("a/props/hut.toml", "name = \"Hut\"\nmodel = \"a:box\"");
+        packs.write("a/surfaces/street.toml", STREET);
+        packs.write("a/plants/birch.toml", BIRCH);
+        packs.write("a/styles/hamlet.toml", HAMLET);
+        packs.write("a/compositions/yard.toml", YARD);
         packs
     }
 
@@ -712,8 +754,10 @@ fn definitions_outside_of_their_folders_are_noticed() {
         ("sortie.toml", MISSION, "move it to the folder \"missions\""),
         ("box.toml", "file = \"box.glb\"\nmounts = {}", "move it to the folder \"models\""),
         ("own.txt", HOUSE, "move it to the folder \"units\""),
-        ("empty.toml", "", "definitions belong into one of the folders units, models, maps, missions"),
-        ("broken.toml", "name = ", "definitions belong into one of the folders units, models, maps, missions"),
+        ("fence.toml", FENCE, "move it to the folder \"props\""),
+        ("street.toml", STREET, "move it to the folder \"surfaces\""),
+        ("empty.toml", "", "definitions belong into one of the folders units, models, props, plants, surfaces, styles, compositions, maps, missions"),
+        ("broken.toml", "name = ", "definitions belong into one of the folders units, models, props, plants, surfaces, styles, compositions, maps, missions"),
     ] {
         let packs = Packs::full();
         packs.write(&format!("b/{name}"), text);
@@ -1070,9 +1114,66 @@ fn missions_name_places_of_their_map() {
     packs.write("b/missions/moved.toml", "extends = \"b:own\"\nmap = \"b:own\"");
     packs.write("b/maps/own.toml", "extends = \"a:map\"\nsize = 3");
     assert_parts(&packs.mistake(), &["b/maps/own.toml:2: size: "]);
-    // Maps themselves are made of coordinates.
+    // The terrain itself is made of coordinates.
     packs.write("b/maps/own.toml", "extends = \"a:map\"\nlayers.first.at = \"channel\"");
     assert_parts(&packs.mistake(), &["b/maps/own.toml:2: layers.first.at: expected a list, found the text \"channel\""]);
+}
+
+#[test]
+fn maps_name_their_own_places() {
+    let packs = Packs::full();
+    let entries = "places.farm = { at = [\"1km\", 200], name = \"Farm\" }\nroads.r = { surface = \"a:street\", through = [[0, 0], \"farm\"] }\ntowns.t = { name = \"T\", at = \"farm\", radius = \"99m\", houses = 3, style = \"a:hamlet\" }\nareas.a = { cover = \"a:street\", at = \"farm\", radius = \"9m\" }\nlines.l = { prop = \"a:fence\", points = [\"farm\", [0, 0]] }\ngroups.g = { composition = \"a:yard\", at = \"farm\" }\nobjects.o = { prop = \"a:hut\", at = \"farm\" }";
+    packs.write("b/maps/own.toml", &format!("extends = \"a:map\"\n{entries}"));
+    packs.write("b/missions/own.toml", "extends = \"a:mission\"\nmap = \"b:own\"\nzones.goal.at = \"farm\"");
+    assert_eq!(packs.mistakes(), Vec::<String>::new());
+    let library = packs.load();
+    let map = &library.maps[&"b:own".into()].value;
+    let found = [map.roads["r"].through[1], map.towns["t"].at, map.areas["a"].at.unwrap(), map.lines["l"].points[0], map.groups["g"].at, map.objects["o"].at, library.missions[&"b:own".into()].value.zones["goal"].at];
+    assert!(found.iter().all(|p| (p.east, p.north) == (1000.0, 200.0)));
+
+    packs.write("b/maps/own.toml", &format!("extends = \"a:map\"\n{entries}\nobjects.p = {{ prop = \"a:hut\", at = \"fram\" }}\nobjects.q = {{ prop = \"a:hut\", airfield = \"home\", at = \"farm\" }}"));
+    let found = packs.mistakes();
+    assert_eq!(found.len(), 2, "{found:#?}");
+    assert_eq!(found[0], "b/maps/own.toml:9: objects.p.at: the map has no place \"fram\"; did you mean \"farm\"?");
+    assert_parts(&found[1], &["b/maps/own.toml:10: objects.q.at: the place \"farm\" cannot be used together with \"airfield\""]);
+}
+
+#[test]
+fn definitions_of_the_ground_fit_together() {
+    // A definition of the pack "b", and the only mistake in it.
+    let mistake = |file: &str, text: &str| {
+        let packs = Packs::full();
+        packs.write(&format!("b/{file}.toml"), text);
+        let mistake = packs.mistake();
+        mistake.strip_prefix(&format!("b/{file}.toml:")).unwrap_or_else(|| panic!("{mistake}")).to_string()
+    };
+    let map = |entry: &str| mistake("maps/own", &format!("extends = \"a:map\"\n{entry}"));
+    for (found, wanted) in [
+        (mistake("props/own", "extends = \"a:hut\"\nruin = \"b:own\""), "2: ruin: \"b:own\" would become itself again after its destruction"),
+        (mistake("props/own", "extends = \"a:hut\"\nmodel = \"a:bax\""), "2: model: there is no model \"a:bax\"; did you mean \"a:box\"?"),
+        (mistake("props/own", "extends = \"a:fence\"\nsolids.boards.size = [\"0m\", \"1m\", \"1m\"]"), "2: solids.boards.size[0]: "),
+        (mistake("surfaces/own", "extends = \"a:street\"\nroad.steepest = \"31deg\""), "2: road.steepest: "),
+        (mistake("models/own", "extends = \"a:box\"\nlevels = [\"box_1.glb\"]"), "2: levels[0]: the file \"box_1.glb\" does not exist"),
+        (mistake("surfaces/own", "extends = \"a:street\"\ngrowth.a = { plant = \"a:birch\" }"), "2: growth.a"),
+        (mistake("surfaces/own", "extends = \"a:street\"\nplots = { size = [\"50m\", \"60m\"], fields.a = { surface = \"a:street\" }, borders.b = { prop = \"a:hut\", share = 1 } }"), "2: plots.borders.b.prop: \"a:hut\" has no \"joint\""),
+        (mistake("surfaces/own", "extends = \"a:street\"\nplots = { size = [\"50m\", \"60m\"], fields.a = { surface = \"b:own\" } }"), "2: plots.fields.a.surface: \"b:own\" is divided into fields itself"),
+        (mistake("styles/own", "extends = \"a:hamlet\"\nstreet = \"b:mud\""), "2: street: there is no surface \"b:mud\"; "),
+        (mistake("compositions/own", "extends = \"a:yard\"\nlines.fence.spacing = \"3m\""), "2: lines.fence.spacing: the pieces of \"a:fence\" are set end to end"),
+        (mistake("compositions/own", "extends = \"a:yard\"\nfloors.ground.outline = [[0, 0], [9, 0], [2, 2], [0, 9]]"), "2: floors.ground.outline: "),
+        (map("lines.l = { prop = \"a:hut\", points = [[0, 0], [9, 9]] }"), "2: lines.l.spacing: \"a:hut\" has no \"joint\" with which it could be set end to end; add the distance between the props"),
+        (map("areas.a = { cover = \"a:street\", at = [0, 0] }"), "2: areas.a"),
+        (map("areas.a = { cover = \"a:street\", at = [0, 0], radius = \"9m\", outline = [[0, 0], [9, 0], [0, 9]] }"), "2: areas.a"),
+        (map("objects.o = { at = [0, 0] }"), "2: objects.o"),
+        (map("objects.o = { prop = \"a:hut\", unit = \"a:house\", at = [0, 0] }"), "2: objects.o"),
+        (map("groups.g = { composition = \"a:yrad\", at = [0, 0] }"), "2: groups.g.composition: there is no composition \"a:yrad\"; did you mean \"a:yard\"?"),
+    ] {
+        assert!(found.starts_with(wanted), "{found}\ninstead of {wanted}");
+    }
+    // A surface without the shape of a road.
+    let packs = Packs::full();
+    packs.write("a/surfaces/mud.toml", "name = \"Mud\"\ncolors = [\"#444444\"]");
+    packs.write("b/maps/own.toml", "extends = \"a:map\"\nroads.r = { surface = \"a:mud\", through = [[0, 0], [99, 99]] }");
+    assert_eq!(packs.mistake(), "b/maps/own.toml:2: roads.r.surface: the surface \"a:mud\" has no \"road\" entry; known: a:street");
 }
 
 #[test]

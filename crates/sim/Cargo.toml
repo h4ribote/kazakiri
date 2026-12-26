@@ -13,6 +13,7 @@ kazakiri-data.workspace = true
 kazakiri-terrain.workspace = true
 
 [dev-dependencies]
+kazakiri-testing.workspace = true
 serde.workspace = true
 toml.workspace = true
 

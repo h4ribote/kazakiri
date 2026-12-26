@@ -39,12 +39,13 @@ pub(crate) fn start(terrain: &Terrain, kind: &Kind, start: &Start) -> Result<(DV
 
 /// Position and heading of an object of a map.
 pub(crate) fn object(terrain: &Terrain, map: &Map, object: &Object) -> Result<(DVec3, f64)> {
-    let (x, z) = map.place(object).xz();
+    let (at, heading) = map.placed(object.at, object.heading, object.airfield.as_ref());
+    let (x, z) = at.xz();
     let ground = match &object.airfield {
         Some(field) => terrain.strip(field).with_context(|| format!("airfield \"{field}\" does not exist"))?.center.y,
         None => terrain.surface(x, z),
     };
-    Ok((DVec3::new(x, ground + *object.height, z), map.heading(object)))
+    Ok((DVec3::new(x, ground + *object.height, z), heading))
 }
 
 struct Places<'a> {
@@ -131,7 +132,7 @@ impl Places<'_> {
     fn overlaps(&mut self) {
         let Some(map) = self.library.maps.get(&self.mission.map).map(|m| m.value.clone()) else { return };
         let objects = map.objects.iter().filter_map(|(name, o)| {
-            let kind = self.kinds.get(&o.unit).ok()?;
+            let kind = self.kinds.get(o.unit.as_ref()?).ok()?;
             let (position, heading) = object(self.terrain, &map, o).ok()?;
             Some((name, Block::new(&kind.hull, position, heading)))
         });

@@ -48,7 +48,7 @@ fn placed(name: &str, kind: &str, side: &str, at: [f64; 2], heading: f64, more: 
 fn stated_speeds_are_reached_on_firm_ground() {
     for (kind, top, back, time) in [("test:tank", 18.0, 6.0, 14.0), ("test:car", 25.0, 5.0, 14.0)] {
         // The runway of the airfield, which leads to the north.
-        let (mut world, unit) = alone("std:archipelago", kind, [0.0, -1200.0], 0.0);
+        let (mut world, unit) = alone("test:archipelago", kind, [0.0, -1200.0], 0.0);
         let mut reached = None;
         drive(&mut world, unit, AHEAD, 60.0, |w| {
             if state(w, unit).speed > 0.9 * top {
@@ -152,7 +152,7 @@ fn deep_water_is_a_wall() {
 
 #[test]
 fn vehicles_stand_on_the_ground_and_ride_smoothly() {
-    let (mut world, unit) = alone("std:archipelago", "test:tank", [2600.0, 1500.0], 30.0);
+    let (mut world, unit) = alone("test:archipelago", "test:tank", [2600.0, 1500.0], 30.0);
     // Height of the contacts above the ground.
     let gaps = |w: &World| {
         let u = w.get(unit).unwrap();
@@ -301,7 +301,7 @@ fn trees_fall_before_vehicles_that_are_fast_enough() {
 #[test]
 fn equal_drives_fell_equal_trees() {
     let trace = || {
-        let (mut world, unit) = alone("test:wood", "test:tank", [0.0, -450.0], 0.0);
+        let (mut world, unit) = alone("test:wood", "test:tank", [40.0, -450.0], 0.0);
         drive(&mut world, unit, Drive { turn: 0.02, ..AHEAD }, 80.0, |_| {});
         let falls: Vec<_> = world.felled().falls().iter().map(|f| (f.tree.id, f.heading.to_bits())).collect();
         (falls, world.get(unit).unwrap().position.to_array().map(f64::to_bits))

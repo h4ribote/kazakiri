@@ -1,0 +1,11 @@
+name = { ja = "町の建物", en = "Town house" }
+model = "std:house_3"
+health = 14
+
+[solids]
+house = { size = ["10m", "10m", "9m"] }
+
+# Lists of the same length go together, so that the gables match the walls.
+[tints]
+walls = { color = "#aaac9e", becomes = ["#aaac9e", "#c9b48c", "#b98f72", "#d2cbbd"] }
+gables = { color = "#a0a094", becomes = ["#a0a094", "#beaa84", "#ae866a", "#c6bfb2"] }

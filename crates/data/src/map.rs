@@ -1,5 +1,7 @@
-//! Maps: terrain built from layers, airfields, objects and weather.
+//! Maps: terrain built from layers, airfields, roads, towns, vegetation, objects and weather.
 
+use crate::place::Place;
+use crate::plant::Growths;
 use crate::quantity::{Angle, Length, Point};
 use crate::{Color, Id, IndexMap, Text};
 use anyhow::{Result, ensure};
@@ -24,33 +26,39 @@ pub struct Map {
     pub layers: IndexMap<String, Layer>,
     #[serde(default)]
     pub ground: Ground,
+    /// Plants that grow without being planned by an area.
     #[serde(default)]
-    pub forests: IndexMap<String, Forest>,
+    pub wild: Wild,
     /// Airfields flatten the ground around them and keep their approaches clear.
     #[serde(default)]
     pub airfields: IndexMap<String, Airfield>,
+    /// Roads cut and fill the ground below them. Where two of them meet, there is a crossing.
+    #[serde(default)]
+    pub roads: IndexMap<String, Road>,
+    #[serde(default)]
+    pub towns: IndexMap<String, Town>,
+    /// Woods, farmland and other areas with a surface of their own. A later one covers the earlier ones.
+    #[serde(default)]
+    pub areas: IndexMap<String, Area>,
+    /// Walls, fences, power lines and other rows of props.
+    #[serde(default)]
+    pub lines: IndexMap<String, Line>,
+    #[serde(default)]
+    pub groups: IndexMap<String, Group>,
     #[serde(default)]
     pub objects: IndexMap<String, Object>,
-    /// Named points. Missions on the map can write the name wherever they need a position.
+    /// Named points. Missions on the map can write the name wherever they need a position, and so can the map itself.
     #[serde(default)]
-    pub places: IndexMap<String, Point>,
+    pub places: IndexMap<String, Landmark>,
     #[serde(default)]
     pub environment: Environment,
 }
 
 impl Map {
-    /// Position of an object in the coordinates of the map. An unknown airfield is passed over.
-    pub fn place(&self, object: &Object) -> Point {
-        let Some(field) = object.airfield.as_ref().and_then(|f| self.airfields.get(f)) else { return object.at };
-        let (sin, cos) = field.heading.sin_cos();
-        let (right, along) = (object.at.east, object.at.north);
-        Point { east: field.at.east + right * cos + along * sin, north: field.at.north - right * sin + along * cos }
-    }
-
-    /// Direction of an object, clockwise from north.
-    pub fn heading(&self, object: &Object) -> f64 {
-        let field = object.airfield.as_ref().and_then(|f| self.airfields.get(f));
-        field.map_or(0.0, |f| *f.heading) + *object.heading
+    /// Position on the map and direction, clockwise from north, of something that may be measured from an airfield. An unknown airfield is passed over.
+    pub fn placed(&self, at: Point, heading: Angle, airfield: Option<&String>) -> (Point, f64) {
+        let Some(field) = airfield.and_then(|f| self.airfields.get(f)) else { return (at, *heading) };
+        (at.from(field.at, *field.heading), *field.heading + *heading)
     }
 }
 
@@ -140,15 +148,117 @@ impl Default for Ground {
     }
 }
 
+/// Natural vegetation below the tree line.
+#[derive(Clone, Debug, Default, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Wild {
+    /// Plants on open land.
+    pub open: Growths,
+    /// Plants in the irregular woods between the open land.
+    pub woods: Growths,
+}
+
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Forest {
+pub struct Road {
+    /// Surface with a `road` entry.
+    pub surface: Id,
+    /// Points on the way.
+    #[schemars(with = "Vec<Place>", length(min = 2))]
+    pub through: Vec<Point>,
+    /// Goes straight from point to point instead of in curves.
+    #[serde(default)]
+    pub straight: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Town {
+    pub name: Text,
+    #[schemars(with = "Place")]
     pub at: Point,
     #[schemars(extend("above" = "0m"))]
     pub radius: Length,
-    /// Trees per square kilometre, at most 3000.
-    #[schemars(range(min = 0.0, max = 3000.0))]
+    /// Number of houses.
+    #[schemars(range(max = 5000))]
+    pub houses: u32,
+    pub style: Id,
+}
+
+/// Area with a surface. It is either a circle with `at` and `radius`, or it has an `outline`.
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Area {
+    /// Surface that covers it.
+    pub cover: Id,
+    #[serde(default)]
+    #[schemars(with = "Option<Place>")]
+    pub at: Option<Point>,
+    #[serde(default)]
+    #[schemars(extend("above" = "0m"))]
+    pub radius: Option<Length>,
+    /// Corners in order around the area.
+    #[serde(default)]
+    #[schemars(with = "Option<Vec<Place>>", length(min = 3))]
+    pub outline: Option<Vec<Point>>,
+    /// Number of plants relative to that of the surface.
+    #[serde(default = "one")]
+    #[schemars(range(min = 0.0, max = 10.0))]
     pub density: f64,
+}
+
+fn one() -> f64 {
+    1.0
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Line {
+    pub prop: Id,
+    #[schemars(with = "Vec<Place>", length(min = 2))]
+    pub points: Vec<Point>,
+    /// Distance between the props. A prop with a `joint` needs none, because its pieces are set end to end.
+    #[serde(default)]
+    #[schemars(extend("least" = "0.5m"))]
+    pub spacing: Option<Length>,
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Group {
+    pub composition: Id,
+    #[schemars(with = "Place")]
+    pub at: Point,
+    #[serde(default)]
+    pub heading: Angle,
+    /// Airfield whose runway defines the position: `at` is then measured to its right and along it.
+    #[serde(default)]
+    pub airfield: Option<String>,
+}
+
+/// Named point, written as `[east, north]` or with a name for the player.
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum Landmark {
+    Point(Point),
+    Named(NamedPoint),
+}
+
+impl Landmark {
+    pub fn at(&self) -> Point {
+        match self {
+            Landmark::Point(at) => *at,
+            Landmark::Named(place) => place.at,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NamedPoint {
+    pub at: Point,
+    /// Shown on the map of the player.
+    pub name: Text,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
@@ -177,11 +287,15 @@ fn runway_width() -> Length {
     Length(48.0)
 }
 
-/// Unit that belongs to the map, such as a building.
+/// Single thing on the map: either a prop, or a unit without a side, such as a building with a radar.
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Object {
-    pub unit: Id,
+    #[serde(default)]
+    pub prop: Option<Id>,
+    #[serde(default)]
+    pub unit: Option<Id>,
+    #[schemars(with = "Place")]
     pub at: Point,
     #[serde(default)]
     pub heading: Angle,
@@ -191,6 +305,10 @@ pub struct Object {
     /// Height above the ground or the sea, for what stands on something else.
     #[serde(default)]
     pub height: Length,
+    /// Size of a prop relative to its model.
+    #[serde(default = "one")]
+    #[schemars(range(min = 0.1, max = 10.0))]
+    pub scale: f64,
 }
 
 macro_rules! environment {

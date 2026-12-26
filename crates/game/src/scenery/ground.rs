@@ -223,14 +223,12 @@ impl Builder for Land {
 mod tests {
     use super::*;
     use bevy::mesh::VertexAttributeValues;
-    use kazakiri_data::Library;
     use kazakiri_data::map::{Environment, Ground};
-    use std::path::Path;
 
     #[test]
     fn fallen_trees_lie_in_the_direction_of_their_fall() {
-        let library = Library::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")).unwrap();
-        let terrain = Arc::new(Terrain::new(&library.maps[&"std:archipelago".into()]).unwrap());
+        let library = kazakiri_testing::library();
+        let terrain = Arc::new(Terrain::new(&library.maps[&"test:archipelago".into()], &library).unwrap());
         let land = Land::new(terrain.clone(), &Look { environment: Environment::default(), ground: Ground::default() });
         // Trees that stand alone, so that nothing else rises above the ground around them.
         let alone = |t: &Tree| terrain.trees_near(t.foot.x, t.foot.z, t.height * 2.5).count() == 1;

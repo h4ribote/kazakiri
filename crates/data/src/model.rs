@@ -15,6 +15,9 @@ pub const COMPONENT_INPUTS: [&str; 3] = ["azimuth", "elevation", "scan"];
 pub struct Model {
     /// GLB file next to this definition.
     pub file: String,
+    /// GLB files with coarser versions of the same model, from near to far. Only props use them.
+    #[serde(default)]
+    pub levels: Vec<String>,
     /// Named points for the pilot, equipment, stores and effects.
     ///
     /// Some names have a meaning of their own: the camera in the cockpit, on the bridge or at the hatch is at `eye`, that of the magnifying sight of a ship or a vehicle at `sight`, the smoke of an engine leaves at `nozzle`, and thin exhaust leaves every mount of a ship whose name begins with `funnel` and every one of a vehicle whose name begins with `exhaust`.

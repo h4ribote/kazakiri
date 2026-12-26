@@ -1,0 +1,12 @@
+name = { ja = "木造の民家", en = "Farm house" }
+model = "std:house_1"
+health = 8
+
+[solids]
+house = { size = ["8.6m", "5m", "6.4m"] }
+porch = { at = [-0.4, 0, -4], size = ["2.5m", "3m", "1.7m"] }
+
+# The boards are painted red, white or ochre.
+[tints]
+boards = { color = "#803a2e", becomes = ["#803a2e", "#c9c2b0", "#b08d4e"] }
+roof = { color = "#46484a", becomes = ["#46484a", "#7a4030"] }

@@ -17,6 +17,7 @@ kazakiri-check = { path = "crates/check" }
 kazakiri-data = { path = "crates/data" }
 kazakiri-sim = { path = "crates/sim" }
 kazakiri-terrain = { path = "crates/terrain" }
+kazakiri-testing = { path = "crates/testing" }
 regex-lite = "0.1"
 schemars = { version = "1", features = ["indexmap2"] }
 serde = { version = "1", features = ["derive"] }

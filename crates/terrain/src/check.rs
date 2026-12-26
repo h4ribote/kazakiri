@@ -8,13 +8,10 @@ use kazakiri_data::Library;
 use kazakiri_data::map::{Layer, Map};
 use kazakiri_data::quantity::Length;
 
-/// Most trees per square kilometre that a forest may ask for.
-const DENSEST: f64 = 3000.0;
-
 /// Builds the terrain of every map, which finds all mistakes in their definitions.
 pub fn check(library: &Library) -> Result<()> {
     for (id, map) in &library.maps {
-        Terrain::new(map).with_context(|| format!("map \"{id}\""))?;
+        Terrain::new(map, library).with_context(|| format!("map \"{id}\""))?;
     }
     Ok(())
 }
@@ -31,9 +28,8 @@ pub(crate) fn values(map: &Map) -> Result<()> {
     for (name, layer) in &map.layers {
         layer_values(layer).with_context(|| format!("layers.{name}"))?;
     }
-    for (name, forest) in &map.forests {
-        positive("radius", forest.radius).with_context(|| format!("forests.{name}"))?;
-        ensure!((0.0..=DENSEST).contains(&forest.density), "forests.{name}: density must lie between 0 and {DENSEST} trees per square kilometre, but is {}", forest.density);
+    for (name, area) in &map.areas {
+        area.radius.map_or(Ok(()), |r| positive("radius", r)).with_context(|| format!("areas.{name}"))?;
     }
     for (name, a) in &map.airfields {
         ensure!(*a.length >= 400.0, "airfields.{name}: length must be at least 400m, but is {:.0}m", *a.length);

@@ -44,7 +44,7 @@ fn point(p: DVec2) -> Point {
 
 fn build(library: &Library, kinds: &Kinds, base: &Mission, count: usize, hostile: bool) -> Result<Mission> {
     let map = library.maps.get(&base.map).with_context(|| format!("map \"{}\" does not exist", base.map))?;
-    let terrain = Terrain::new(map)?;
+    let terrain = Terrain::new(map, library)?;
     // The route leads northward past the first airfield.
     let home = terrain.strips.first().map_or(DVec2::ZERO, |s| DVec2::new(s.center.x, -s.center.z));
     let start = home + DVec2::new(-1900.0, -7500.0);

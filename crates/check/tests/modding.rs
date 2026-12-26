@@ -7,7 +7,7 @@ use kazakiri_data::model::{COMPONENT_INPUTS, INPUTS};
 use kazakiri_data::pack::PackInfo;
 use kazakiri_data::unit::logic::SignalType;
 use kazakiri_data::unit::{Component, Motion};
-use kazakiri_data::{Library, Map, Mission, Model, Unit, schema};
+use kazakiri_data::{Composition, Library, Map, Mission, Model, Plant, Prop, Style, Surface, Unit, schema};
 use kazakiri_sim::logic;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -280,7 +280,18 @@ fn tables_describe_all_types() {
     let document = document();
     let mut mistakes = vec![];
     let mut types: BTreeMap<String, (Value, Value)> = BTreeMap::new();
-    let kinds = [("PackInfo", schema::complete::<PackInfo>()), ("Unit", schema::complete::<Unit>()), ("Model", schema::complete::<Model>()), ("Map", schema::complete::<Map>()), ("Mission", schema::complete::<Mission>())];
+    let kinds = [
+        ("PackInfo", schema::complete::<PackInfo>()),
+        ("Unit", schema::complete::<Unit>()),
+        ("Model", schema::complete::<Model>()),
+        ("Prop", schema::complete::<Prop>()),
+        ("Plant", schema::complete::<Plant>()),
+        ("Surface", schema::complete::<Surface>()),
+        ("Style", schema::complete::<Style>()),
+        ("Composition", schema::complete::<Composition>()),
+        ("Map", schema::complete::<Map>()),
+        ("Mission", schema::complete::<Mission>()),
+    ];
     for (name, root) in &kinds {
         types.insert(name.to_string(), (root.clone(), root.clone()));
         for (name, schema) in root["definitions"].as_object().into_iter().flatten() {
@@ -391,6 +402,18 @@ const HOSTS: &[(&str, &str, &str)] = &[
     ("Model", "model", "file = 'x.glb'\n@"),
     ("Mount", "model", "file = 'x.glb'\nmounts.a = { at = [0, 0, 0], @ }"),
     ("Animation", "model", "file = 'x.glb'\nanimations.a = { parts = [], input = 'gear', to = ['0deg', '1deg'], @ }"),
+    ("Prop", "prop", "@"),
+    ("Solid", "prop", "solids.a = { size = ['1m', '1m', '1m'], @ }"),
+    ("Plant", "plant", "@"),
+    ("Surface", "surface", "@"),
+    ("Profile", "surface", "road = { width = '9m', @ }"),
+    ("Stripe", "surface", "road = { width = '9m', marks.a = { width = '1m', color = '#000000', @ } }"),
+    ("Field", "surface", "plots = { size = ['99m', '99m'], fields.a = { surface = 'a:b', @ } }"),
+    ("House", "style", "houses.a = { prop = 'a:b', @ }"),
+    ("Piece", "composition", "props.a = { prop = 'a:b', at = [0, 0], @ }"),
+    ("Road", "map", "roads.a = { surface = 'a:b', through = [[0, 0], [9, 9]], @ }"),
+    ("Area", "map", "areas.a = { cover = 'a:b', at = [0, 0], radius = '9m', @ }"),
+    ("Group", "map", "groups.a = { composition = 'a:b', at = [0, 0], @ }"),
     ("Map", "map", "@"),
     ("Layer.island", "map", "layers.a = { type = 'island', at = [0, 0], radius = '1km', peak = '1m', @ }"),
     ("Ground", "map", "ground = { @ }"),
@@ -423,6 +446,11 @@ fn loaded(kind: &str, text: &str) -> String {
         }
         "component" => read::<Unit>(&format!("{unit}\nmotion = {{ type = 'fixed' }}\ncomponents.a = {{ {text} }}")),
         "model" => read::<Model>(&text),
+        "prop" => read::<Prop>(&format!("name = 'x'\nmodel = 'a:b'\n{text}")),
+        "plant" => read::<Plant>(&format!("name = 'x'\nform = 'ball'\nheight = ['1m', '2m']\nwidth = 1\nleaves = ['#000000', '#000000']\n{text}")),
+        "surface" => read::<Surface>(&format!("name = 'x'\ncolors = ['#000000']\n{text}")),
+        "style" => read::<Style>(&format!("name = 'x'\nstreet = 'a:b'\nplot = ['9m', '9m']\nsetback = ['1m', '2m']\n{text}")),
+        "composition" => read::<Composition>(&format!("name = 'x'\n{text}")),
         "map" => read::<Map>(&format!("name = 'x'\nsize = '1km'\n{text}")),
         "mission" => {
             let sides = if text.contains("sides.") { "" } else { "sides = {}" };

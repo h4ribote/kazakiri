@@ -1,0 +1,4 @@
+name = "Scrub"
+colors = ["#7a7a48"]
+fade = "20m"
+growth.bushes = { plant = "test:bush", density = 9000 }

@@ -57,7 +57,7 @@ impl World {
         let mistakes = library.check_mission(&mission);
         ensure!(mistakes.is_empty(), "mission \"{id}\": {}", mistakes.join("\n"));
         let map = library.maps.get(&mission.map).with_context(|| format!("map \"{}\" does not exist", mission.map))?;
-        let terrain = Arc::new(Terrain::new(map).with_context(|| format!("map \"{}\"", mission.map))?);
+        let terrain = Arc::new(Terrain::new(map, library).with_context(|| format!("map \"{}\"", mission.map))?);
         let mut world = World {
             kinds: kinds.clone(),
             terrain,
@@ -75,8 +75,9 @@ impl World {
             player: UnitId(0),
         };
         for (name, object) in &map.value.objects {
+            let Some(unit) = &object.unit else { continue };
             let context = || format!("map \"{}\": objects.{name}", mission.map);
-            let kind = kinds.get(&object.unit).with_context(context)?.clone();
+            let kind = kinds.get(unit).with_context(context)?.clone();
             let (position, heading) = places::object(&world.terrain, &map.value, object).with_context(context)?;
             world.add(kind, "", None, position, DVec3::ZERO, DQuat::from_rotation_y(-heading));
         }

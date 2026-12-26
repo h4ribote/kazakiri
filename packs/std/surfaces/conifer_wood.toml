@@ -1,0 +1,4 @@
+name = { ja = "針葉樹の森", en = "Conifer wood" }
+colors = ["#3e5834"]
+fade = "60m"
+growth.trees = { plant = "std:conifer", density = 700 }

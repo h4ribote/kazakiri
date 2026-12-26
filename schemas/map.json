@@ -153,6 +153,154 @@
       "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(deg|rad)\\s*$",
       "type": "string"
     },
+    "Area": {
+      "additionalProperties": false,
+      "description": "Area with a surface. It is either a circle with `at` and `radius`, or it has an `outline`.",
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Place"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cover": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Id"
+            }
+          ],
+          "description": "Surface that covers it."
+        },
+        "density": {
+          "default": 1.0,
+          "description": "Number of plants relative to that of the surface.",
+          "format": "double",
+          "maximum": 10.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "outline": {
+          "description": "Corners in order around the area.",
+          "items": {
+            "$ref": "#/definitions/Place"
+          },
+          "minItems": 3,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "radius": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Must be above 0m."
+        }
+      },
+      "required": [
+        "cover"
+      ],
+      "type": "object"
+    },
+    "AreaChanges": {
+      "additionalProperties": false,
+      "description": "Area with a surface. It is either a circle with `at` and `radius`, or it has an `outline`.",
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Place"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "cover": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Id"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Surface that covers it."
+        },
+        "density": {
+          "anyOf": [
+            {
+              "format": "double",
+              "maximum": 10.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": 1.0,
+          "description": "Number of plants relative to that of the surface."
+        },
+        "outline": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/definitions/Place"
+              },
+              "minItems": 3,
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Corners in order around the area."
+        },
+        "radius": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Must be above 0m."
+        }
+      },
+      "type": "object"
+    },
     "Color": {
       "description": "Color as \"#rrggbb\"",
       "format": "color",
@@ -178,6 +326,17 @@
           },
           "type": "object"
         },
+        "areas": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Area"
+          },
+          "description": "Woods, farmland and other areas with a surface of their own. A later one covers the earlier ones.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
         "depth": {
           "allOf": [
             {
@@ -192,9 +351,12 @@
         "environment": {
           "$ref": "#/definitions/Environment"
         },
-        "forests": {
+        "ground": {
+          "$ref": "#/definitions/Ground"
+        },
+        "groups": {
           "additionalProperties": {
-            "$ref": "#/definitions/Forest"
+            "$ref": "#/definitions/Group"
           },
           "propertyNames": {
             "description": "lowercase letters, digits, \"_\" and \"-\"",
@@ -202,14 +364,22 @@
           },
           "type": "object"
         },
-        "ground": {
-          "$ref": "#/definitions/Ground"
-        },
         "layers": {
           "additionalProperties": {
             "$ref": "#/definitions/Layer"
           },
           "description": "Terrain, applied in the order of the file. Later layers build on the earlier ones.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "lines": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Line"
+          },
+          "description": "Walls, fences, power lines and other rows of props.",
           "propertyNames": {
             "description": "lowercase letters, digits, \"_\" and \"-\"",
             "pattern": "^[a-z0-9_-]+$"
@@ -231,9 +401,20 @@
         },
         "places": {
           "additionalProperties": {
-            "$ref": "#/definitions/Point"
+            "$ref": "#/definitions/Landmark"
           },
-          "description": "Named points. Missions on the map can write the name wherever they need a position.",
+          "description": "Named points. Missions on the map can write the name wherever they need a position, and so can the map itself.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "roads": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Road"
+          },
+          "description": "Roads cut and fill the ground below them. Where two of them meet, there is a crossing.",
           "propertyNames": {
             "description": "lowercase letters, digits, \"_\" and \"-\"",
             "pattern": "^[a-z0-9_-]+$"
@@ -247,6 +428,24 @@
             }
           ],
           "description": "Side of the square that contains all land, centered on `[0, 0]`. The sea continues beyond it. Must be above 0m."
+        },
+        "towns": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Town"
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "wild": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Wild"
+            }
+          ],
+          "description": "Plants that grow without being planned by an area."
         }
       },
       "required": [
@@ -456,80 +655,6 @@
       },
       "type": "object"
     },
-    "Forest": {
-      "additionalProperties": false,
-      "properties": {
-        "at": {
-          "$ref": "#/definitions/Point"
-        },
-        "density": {
-          "description": "Trees per square kilometre, at most 3000.",
-          "format": "double",
-          "maximum": 3000.0,
-          "minimum": 0.0,
-          "type": "number"
-        },
-        "radius": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/Length"
-            }
-          ],
-          "description": "Must be above 0m."
-        }
-      },
-      "required": [
-        "at",
-        "radius",
-        "density"
-      ],
-      "type": "object"
-    },
-    "ForestChanges": {
-      "additionalProperties": false,
-      "properties": {
-        "at": {
-          "anyOf": [
-            {
-              "$ref": "#/definitions/Point"
-            },
-            {
-              "$ref": "#/definitions/Remove"
-            }
-          ]
-        },
-        "density": {
-          "anyOf": [
-            {
-              "format": "double",
-              "maximum": 3000.0,
-              "minimum": 0.0,
-              "type": "number"
-            },
-            {
-              "$ref": "#/definitions/Remove"
-            }
-          ],
-          "description": "Trees per square kilometre, at most 3000."
-        },
-        "radius": {
-          "anyOf": [
-            {
-              "allOf": [
-                {
-                  "$ref": "#/definitions/Length"
-                }
-              ]
-            },
-            {
-              "$ref": "#/definitions/Remove"
-            }
-          ],
-          "description": "Must be above 0m."
-        }
-      },
-      "type": "object"
-    },
     "Ground": {
       "additionalProperties": false,
       "description": "Colors of land and sea.",
@@ -681,10 +806,200 @@
       },
       "type": "object"
     },
+    "Group": {
+      "additionalProperties": false,
+      "properties": {
+        "airfield": {
+          "default": null,
+          "description": "Airfield whose runway defines the position: `at` is then measured to its right and along it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "at": {
+          "$ref": "#/definitions/Place"
+        },
+        "composition": {
+          "$ref": "#/definitions/Id"
+        },
+        "heading": {
+          "$ref": "#/definitions/Angle"
+        }
+      },
+      "required": [
+        "composition",
+        "at"
+      ],
+      "type": "object"
+    },
+    "GroupChanges": {
+      "additionalProperties": false,
+      "properties": {
+        "airfield": {
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": null,
+          "description": "Airfield whose runway defines the position: `at` is then measured to its right and along it."
+        },
+        "at": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Place"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "composition": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "heading": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Angle"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Growth": {
+      "additionalProperties": false,
+      "description": "How densely one kind of plant grows.",
+      "properties": {
+        "density": {
+          "default": null,
+          "description": "Plants per square kilometre at places by chance. Either this or `spacing` is needed.",
+          "format": "double",
+          "maximum": 20000.0,
+          "minimum": 0.0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "plant": {
+          "$ref": "#/definitions/Id"
+        },
+        "spacing": {
+          "description": "Distances between the rows and between the plants of a row, for orchards and vineyards. Must be at least 1m.",
+          "items": {
+            "$ref": "#/definitions/Length"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "plant"
+      ],
+      "type": "object"
+    },
+    "GrowthChanges": {
+      "additionalProperties": false,
+      "description": "How densely one kind of plant grows.",
+      "properties": {
+        "density": {
+          "anyOf": [
+            {
+              "format": "double",
+              "maximum": 20000.0,
+              "minimum": 0.0,
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": null,
+          "description": "Plants per square kilometre at places by chance. Either this or `spacing` is needed."
+        },
+        "plant": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "spacing": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/definitions/Length"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Distances between the rows and between the plants of a row, for orchards and vineyards. Must be at least 1m."
+        }
+      },
+      "type": "object"
+    },
     "Id": {
       "description": "Name of a definition as \"pack:name\"",
       "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
       "type": "string"
+    },
+    "Landmark": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Point"
+        },
+        {
+          "$ref": "#/definitions/NamedPoint"
+        }
+      ],
+      "description": "Named point, written as `[east, north]` or with a name for the player."
+    },
+    "LandmarkChanges": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Point"
+        },
+        {
+          "$ref": "#/definitions/NamedPointChanges"
+        }
+      ],
+      "description": "Named point, written as `[east, north]` or with a name for the player."
     },
     "Layer": {
       "oneOf": [
@@ -1077,9 +1392,140 @@
       "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m|km|ft|nm)\\s*$",
       "type": "string"
     },
+    "Line": {
+      "additionalProperties": false,
+      "properties": {
+        "points": {
+          "items": {
+            "$ref": "#/definitions/Place"
+          },
+          "minItems": 2,
+          "type": "array"
+        },
+        "prop": {
+          "$ref": "#/definitions/Id"
+        },
+        "spacing": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Distance between the props. A prop with a `joint` needs none, because its pieces are set end to end. Must be at least 0.5m."
+        }
+      },
+      "required": [
+        "prop",
+        "points"
+      ],
+      "type": "object"
+    },
+    "LineChanges": {
+      "additionalProperties": false,
+      "properties": {
+        "points": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/definitions/Place"
+              },
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "prop": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "spacing": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Distance between the props. A prop with a `joint` needs none, because its pieces are set end to end. Must be at least 0.5m."
+        }
+      },
+      "type": "object"
+    },
+    "NamedPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "$ref": "#/definitions/Point"
+        },
+        "name": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Text"
+            }
+          ],
+          "description": "Shown on the map of the player."
+        }
+      },
+      "required": [
+        "at",
+        "name"
+      ],
+      "type": "object"
+    },
+    "NamedPointChanges": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Point"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "name": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/TextChanges"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Shown on the map of the player."
+        }
+      },
+      "type": "object"
+    },
     "Object": {
       "additionalProperties": false,
-      "description": "Unit that belongs to the map, such as a building.",
+      "description": "Single thing on the map: either a prop, or a unit without a side, such as a building with a radar.",
       "properties": {
         "airfield": {
           "default": null,
@@ -1090,7 +1536,7 @@
           ]
         },
         "at": {
-          "$ref": "#/definitions/Point"
+          "$ref": "#/definitions/Place"
         },
         "heading": {
           "$ref": "#/definitions/Angle"
@@ -1103,19 +1549,43 @@
           ],
           "description": "Height above the ground or the sea, for what stands on something else."
         },
+        "prop": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "scale": {
+          "default": 1.0,
+          "description": "Size of a prop relative to its model.",
+          "format": "double",
+          "maximum": 10.0,
+          "minimum": 0.1,
+          "type": "number"
+        },
         "unit": {
-          "$ref": "#/definitions/Id"
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
-        "unit",
         "at"
       ],
       "type": "object"
     },
     "ObjectChanges": {
       "additionalProperties": false,
-      "description": "Unit that belongs to the map, such as a building.",
+      "description": "Single thing on the map: either a prop, or a unit without a side, such as a building with a radar.",
       "properties": {
         "airfield": {
           "anyOf": [
@@ -1135,7 +1605,7 @@
         "at": {
           "anyOf": [
             {
-              "$ref": "#/definitions/Point"
+              "$ref": "#/definitions/Place"
             },
             {
               "$ref": "#/definitions/Remove"
@@ -1167,10 +1637,49 @@
           ],
           "description": "Height above the ground or the sea, for what stands on something else."
         },
+        "prop": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "scale": {
+          "anyOf": [
+            {
+              "format": "double",
+              "maximum": 10.0,
+              "minimum": 0.1,
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": 1.0,
+          "description": "Size of a prop relative to its model."
+        },
         "unit": {
           "anyOf": [
             {
-              "$ref": "#/definitions/Id"
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             {
               "$ref": "#/definitions/Remove"
@@ -1179,6 +1688,19 @@
         }
       },
       "type": "object"
+    },
+    "Place": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Point"
+        },
+        {
+          "description": "The name of a place on the map",
+          "pattern": "^[a-z0-9_-]+$",
+          "type": "string"
+        }
+      ],
+      "description": "[east, north], or the name of a place on the map"
     },
     "Point": {
       "description": "[east, north] in metres or as lengths with units",
@@ -1207,6 +1729,85 @@
       "required": [
         "remove"
       ],
+      "type": "object"
+    },
+    "Road": {
+      "additionalProperties": false,
+      "properties": {
+        "straight": {
+          "default": false,
+          "description": "Goes straight from point to point instead of in curves.",
+          "type": "boolean"
+        },
+        "surface": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Id"
+            }
+          ],
+          "description": "Surface with a `road` entry."
+        },
+        "through": {
+          "description": "Points on the way.",
+          "items": {
+            "$ref": "#/definitions/Place"
+          },
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "surface",
+        "through"
+      ],
+      "type": "object"
+    },
+    "RoadChanges": {
+      "additionalProperties": false,
+      "properties": {
+        "straight": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": false,
+          "description": "Goes straight from point to point instead of in curves."
+        },
+        "surface": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Id"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Surface with a `road` entry."
+        },
+        "through": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/definitions/Place"
+              },
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Points on the way."
+        }
+      },
       "type": "object"
     },
     "Text": {
@@ -1251,6 +1852,194 @@
         }
       ],
       "description": "Either plain text or one text per language code, such as `{ ja = \"...\", en = \"...\" }`."
+    },
+    "Town": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "$ref": "#/definitions/Place"
+        },
+        "houses": {
+          "description": "Number of houses.",
+          "format": "uint32",
+          "maximum": 5000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "$ref": "#/definitions/Text"
+        },
+        "radius": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Must be above 0m."
+        },
+        "style": {
+          "$ref": "#/definitions/Id"
+        }
+      },
+      "required": [
+        "name",
+        "at",
+        "radius",
+        "houses",
+        "style"
+      ],
+      "type": "object"
+    },
+    "TownChanges": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Place"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "houses": {
+          "anyOf": [
+            {
+              "format": "uint32",
+              "maximum": 5000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Number of houses."
+        },
+        "name": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/TextChanges"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "radius": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Must be above 0m."
+        },
+        "style": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Wild": {
+      "additionalProperties": false,
+      "description": "Natural vegetation below the tree line.",
+      "properties": {
+        "open": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Growth"
+          },
+          "description": "Plants on open land.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "woods": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Growth"
+          },
+          "description": "Plants in the irregular woods between the open land.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "WildChanges": {
+      "additionalProperties": false,
+      "description": "Natural vegetation below the tree line.",
+      "properties": {
+        "open": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/GrowthChanges"
+                  },
+                  {
+                    "$ref": "#/definitions/Remove"
+                  }
+                ]
+              },
+              "propertyNames": {
+                "description": "lowercase letters, digits, \"_\" and \"-\"",
+                "pattern": "^[a-z0-9_-]+$"
+              },
+              "type": "object"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Plants on open land."
+        },
+        "woods": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/GrowthChanges"
+                  },
+                  {
+                    "$ref": "#/definitions/Remove"
+                  }
+                ]
+              },
+              "propertyNames": {
+                "description": "lowercase letters, digits, \"_\" and \"-\"",
+                "pattern": "^[a-z0-9_-]+$"
+              },
+              "type": "object"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Plants in the irregular woods between the open land."
+        }
+      },
+      "type": "object"
     }
   },
   "else": {
@@ -1311,6 +2100,31 @@
       ],
       "description": "Airfields flatten the ground around them and keep their approaches clear."
     },
+    "areas": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/AreaChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Woods, farmland and other areas with a surface of their own. A later one covers the earlier ones."
+    },
     "depth": {
       "anyOf": [
         {
@@ -1351,13 +2165,23 @@
       "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
       "type": "string"
     },
-    "forests": {
+    "ground": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/GroundChanges"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "groups": {
       "anyOf": [
         {
           "additionalProperties": {
             "anyOf": [
               {
-                "$ref": "#/definitions/ForestChanges"
+                "$ref": "#/definitions/GroupChanges"
               },
               {
                 "$ref": "#/definitions/Remove"
@@ -1369,16 +2193,6 @@
             "pattern": "^[a-z0-9_-]+$"
           },
           "type": "object"
-        },
-        {
-          "$ref": "#/definitions/Remove"
-        }
-      ]
-    },
-    "ground": {
-      "anyOf": [
-        {
-          "$ref": "#/definitions/GroundChanges"
         },
         {
           "$ref": "#/definitions/Remove"
@@ -1409,6 +2223,31 @@
         }
       ],
       "description": "Terrain, applied in the order of the file. Later layers build on the earlier ones."
+    },
+    "lines": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/LineChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Walls, fences, power lines and other rows of props."
     },
     "name": {
       "anyOf": [
@@ -1455,7 +2294,7 @@
           "additionalProperties": {
             "anyOf": [
               {
-                "$ref": "#/definitions/Point"
+                "$ref": "#/definitions/LandmarkChanges"
               },
               {
                 "$ref": "#/definitions/Remove"
@@ -1472,7 +2311,32 @@
           "$ref": "#/definitions/Remove"
         }
       ],
-      "description": "Named points. Missions on the map can write the name wherever they need a position."
+      "description": "Named points. Missions on the map can write the name wherever they need a position, and so can the map itself."
+    },
+    "roads": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/RoadChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Roads cut and fill the ground below them. Where two of them meet, there is a crossing."
     },
     "size": {
       "anyOf": [
@@ -1488,6 +2352,45 @@
         }
       ],
       "description": "Side of the square that contains all land, centered on `[0, 0]`. The sea continues beyond it. Must be above 0m."
+    },
+    "towns": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/TownChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "wild": {
+      "anyOf": [
+        {
+          "allOf": [
+            {
+              "$ref": "#/definitions/WildChanges"
+            }
+          ]
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Plants that grow without being planned by an area."
     }
   },
   "title": "map",

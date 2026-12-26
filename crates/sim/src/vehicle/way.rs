@@ -562,12 +562,10 @@ pub(crate) fn detour(terrain: &Terrain, gait: Gait, space: f64, around: &Surroun
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kazakiri_data::Library;
-    use std::path::Path;
 
     fn archipelago() -> Terrain {
-        let library = Library::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")).unwrap();
-        Terrain::new(&library.maps[&"std:archipelago".into()]).unwrap()
+        let library = kazakiri_testing::library();
+        Terrain::new(&library.maps[&"test:archipelago".into()], &library).unwrap()
     }
 
     const TANK: Gait = Gait { slope: 0.51, ford: 1.2, half: 3.5, width: 2.5, room: 4.3, woods: 0.6 };

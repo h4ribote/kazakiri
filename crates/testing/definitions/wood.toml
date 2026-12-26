@@ -1,0 +1,4 @@
+name = "Wood"
+colors = ["#3e5834"]
+fade = "168m"
+growth.trees = { plant = "test:tree", density = 700 }

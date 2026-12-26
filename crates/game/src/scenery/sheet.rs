@@ -177,12 +177,10 @@ fn climbable(terrain: &Terrain, p: DVec3) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kazakiri_data::Library;
-    use std::path::Path;
 
     fn archipelago() -> Terrain {
-        let library = Library::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")).unwrap();
-        Terrain::new(&library.maps[&"std:archipelago".into()]).unwrap()
+        let library = kazakiri_testing::library();
+        Terrain::new(&library.maps[&"test:archipelago".into()], &library).unwrap()
     }
 
     /// Whether a vehicle can stand at a place: nowhere around it does the ground rise or fall by more than 35 degrees.

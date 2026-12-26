@@ -1,0 +1,105 @@
+# Gentle land with hills in the east and one of everything that lies or stands on the ground.
+name = "Grounds"
+size = "12km"
+depth = "40m"
+
+[layers.land]
+type = "island"
+at = [0, 0]
+radius = "4km"
+peak = "160m"
+seed = 6
+roughness = 0.3
+
+[layers.plain]
+type = "plateau"
+at = [-400, 0]
+radius = "900m"
+height = "40m"
+blend = "900m"
+
+[airfields.field]
+name = "Field"
+at = [-1800, 2300]
+heading = "60deg"
+length = "900m"
+elevation = "30m"
+
+# The wide road crosses the plain and climbs into the hills. A narrow one crosses it, and a track begins beside it.
+[roads.main]
+surface = "std:main_road"
+through = [[-1500, -300], [-700, 100], [0, 0], [900, 300], [1500, 1100], [2400, 1300]]
+
+[roads.across]
+surface = "test:track"
+through = [[-400, -1200], [-300, 0], [-500, 900]]
+
+[roads.branch]
+surface = "test:track"
+through = [[905, 310], [1100, -400], [900, -1500]]
+
+[areas.wood]
+cover = "std:conifer_wood"
+at = [500, 1500]
+radius = "500m"
+
+[areas.scrub]
+cover = "test:scrub"
+at = [700, 1500]
+radius = "200m"
+
+[areas.orchard]
+cover = "test:orchard"
+outline = [[-1300, -900], [-900, -900], [-900, -700], [-1100, -600], [-1300, -700]]
+
+# The wall leaves a gap for the main road, and the wires pass above it.
+[lines.wall]
+prop = "test:wall"
+points = [[-900, -300], [-900, 300], [-800, 300]]
+
+[lines.hedge]
+prop = "test:hedge"
+points = [[1200, 200], [1500, 500]]
+
+[lines.wires]
+prop = "test:pole"
+points = [[-200, -600], [-150, 500], [300, 900]]
+spacing = "50m"
+
+[groups.post]
+composition = "test:post"
+at = [1900, 600]
+heading = "30deg"
+
+[objects.house]
+prop = "std:house_2"
+at = [100, -200]
+heading = "45deg"
+
+[objects.shed]
+prop = "std:house_1"
+airfield = "field"
+at = [150, 40]
+heading = "90deg"
+scale = 1.5
+
+[objects.tower]
+unit = "std:tower"
+at = [-100, 300]
+
+[places]
+corner = [900, 300]
+hill = { at = [2400, 1300], name = "Hill" }
+
+[towns.village]
+name = "Village"
+at = [0, -500]
+radius = "200m"
+houses = 0
+style = "std:village"
+
+[wild.open]
+bushes = { plant = "test:bush", density = 300 }
+
+[wild.woods]
+trees = { plant = "std:conifer", density = 400 }

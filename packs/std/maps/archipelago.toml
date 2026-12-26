@@ -185,20 +185,27 @@ unit = "std:fuel_depot"
 at = [1880, 6460]
 heading = "0deg"
 
-[forests.home_hills]
+[wild.open]
+trees = { plant = "std:conifer", density = 40 }
+
+[wild.woods]
+trees = { plant = "std:conifer", density = 380 }
+
+[areas.home_hills]
+cover = "std:conifer_wood"
 at = [3600, 2300]
 radius = "1400m"
-density = 700
 
-[forests.south_coast]
+[areas.south_coast]
+cover = "std:conifer_wood"
 at = [4200, -4300]
 radius = "1500m"
-density = 700
 
-[forests.north_island_valley]
+[areas.north_island_valley]
+cover = "std:conifer_wood"
 at = [8500, 21000]
 radius = "2200m"
-density = 500
+density = 0.7
 
 [places]
 harbor = [1780, 6500]

@@ -1,0 +1,3 @@
+name = "Orchard"
+colors = ["#9a8a5c", "#8a7a50"]
+growth.trees = { plant = "std:conifer", spacing = ["10m", "8m"] }

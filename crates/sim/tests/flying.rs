@@ -1,16 +1,12 @@
 //! Flights that check how the aircraft behaves in the hands of a pilot.
 
-use kazakiri_data::{Library, unit::Motion};
+use kazakiri_data::unit::Motion;
 use kazakiri_sim::flight::{Crash, facing};
 use kazakiri_sim::glam::{DQuat, DVec3};
 use kazakiri_sim::trial::{self, fly, fly_over};
 use kazakiri_sim::{Aircraft, Controls, State};
 use kazakiri_terrain::Terrain;
-use std::path::Path;
-
-fn library() -> Library {
-    Library::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")).unwrap()
-}
+use kazakiri_testing::library;
 
 fn craft() -> Aircraft {
     let Motion::Aircraft(spec) = &library().units[&"std:interceptor".into()].value.motion else { panic!("not an aircraft") };
@@ -18,7 +14,8 @@ fn craft() -> Aircraft {
 }
 
 fn islands() -> Terrain {
-    Terrain::new(&library().maps[&"std:archipelago".into()]).unwrap()
+    let library = library();
+    Terrain::new(&library.maps[&"test:archipelago".into()], &library).unwrap()
 }
 
 fn cruising(craft: &Aircraft, altitude: f64, speed: f64) -> (State, Controls) {

@@ -1,4 +1,4 @@
-//! Terrain of the standard map and of small maps that are written here.
+//! Terrain of the archipelago for tests and of small maps that are written here.
 
 use glam::{DVec2, DVec3};
 use kazakiri_data::pack::Entry;
@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 fn archipelago() -> Terrain {
-    let library = Library::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")).unwrap();
-    Terrain::new(&library.maps[&"std:archipelago".into()]).unwrap()
+    let library = kazakiri_testing::library();
+    Terrain::new(&library.maps[&"test:archipelago".into()], &library).unwrap()
 }
 
 /// Folder for the images of a test, which is empty at first.
@@ -23,7 +23,7 @@ fn folder(test: &str) -> PathBuf {
 
 fn build(text: &str, folder: &Path) -> anyhow::Result<Terrain> {
     let map: Map = toml::from_str(&format!("name = \"Test\"\n{text}"))?;
-    Terrain::new(&Entry { value: Arc::new(map), folder: folder.to_path_buf() })
+    Terrain::new(&Entry { value: Arc::new(map), folder: folder.to_path_buf() }, &Library::default())
 }
 
 fn terrain(text: &str) -> Terrain {
@@ -315,7 +315,10 @@ fn nonsense_is_refused() {
         (island("roughness = 1.5"), vec!["layers.a", "roughness", "1.5"]),
         (island("").replace("5km", "0m"), vec!["layers.a", "radius"]),
         (island("").replace("[0, 0]", "[17000, 0]"), vec!["land at [2", "size of the map of 40000m"]),
-        (island("[forests.b]\nat = [0, 0]\nradius = \"1km\"\ndensity = 90000"), vec!["forests.b", "density", "3000"]),
+        (island("[areas.b]\ncover = \"std:wood\"\nat = [0, 0]\nradius = \"0m\""), vec!["areas.b", "radius"]),
+        (island("[areas.b]\ncover = \"std:wood\"\nat = [0, 0]\nradius = \"1km\""), vec!["areas.b", "no surface \"std:wood\""]),
+        (island("[roads.b]\nsurface = \"std:road\"\nthrough = [[0, 0], [9, 9]]"), vec!["roads.b", "no surface \"std:road\""]),
+        (island("[objects.b]\nprop = \"std:shed\"\nat = [0, 0]"), vec!["objects.b", "no prop \"std:shed\""]),
         (island("[objects.b]\nunit = \"std:tower\"\nat = [0, 0]\nairfield = \"hom\"\n") +&field("home", "[0, 0]", ""), vec!["objects.b", "\"hom\"", "home"]),
         (two(field("a", "[0, 0]", "width = \"4m\""), String::new()), vec!["airfields.a", "width"]),
         (two(field("a", "[0, 0]", "length = \"0m\""), String::new()), vec!["airfields.a", "length"]),

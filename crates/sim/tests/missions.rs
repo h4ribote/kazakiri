@@ -166,7 +166,7 @@ fn conditions_about_flying() {
         "[units.player]\nunit = 'std:interceptor'\nside = 'blue'\nstart = {{ runway = 'home' }}\n{}",
         announce(&[("up", "{ airborne = 'player' }"), ("down", "{ landed = { unit = 'player', airfield = 'home' } }")])
     );
-    let mut w = try_world(library(), "std:archipelago", &text, 1).unwrap();
+    let mut w = try_world(library(), "test:archipelago", &text, 1).unwrap();
     let player = w.player();
     // Standing on the runway before the flight is not a landing.
     assert_eq!(messages(&run(&mut w, 2.0, |_| {})).len(), 0);
@@ -479,7 +479,7 @@ fn training_can_be_flown_from_takeoff_to_landing() {
 #[test]
 fn automatic_pilot_takes_off_and_keeps_clear_of_mountains() {
     let route = "[units.player]\nunit = 'std:interceptor'\nside = 'blue'\nstart = { runway = 'home' }\norders = { route = 'over' }\n[routes.over]\npoints = [[0, 9000], [7000, 600], [24000, -6000], [9000, 24000], [-15500, 13000]]\nspeed = '230m/s'\naltitude = '150m'\n";
-    let mut w = try_world(library(), "std:archipelago", route, 1).unwrap();
+    let mut w = try_world(library(), "test:archipelago", route, 1).unwrap();
     let player = w.player();
     w.step(&[Command { unit: player, order: Order::Release }]);
     let (mut lowest, mut highest, mut near) = (f64::MAX, 0.0f64, vec![f64::MAX; 5]);

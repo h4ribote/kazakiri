@@ -1,0 +1,7 @@
+# Paved yard with two houses and a wall in front.
+name = "Post"
+pad = { radius = "35m", blend = "25m" }
+floors.yard = { surface = "std:main_road", outline = [[-20, -20], [20, -20], [20, 20], [-20, 20]] }
+props.left = { prop = "std:house_1", at = [-12, 0], heading = "90deg" }
+props.right = { prop = "std:house_3", at = [12, 0], heading = "-90deg" }
+lines.front = { prop = "test:wall", points = [[-27, 28], [27, 28]] }

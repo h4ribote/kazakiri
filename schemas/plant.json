@@ -1,0 +1,352 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "Color": {
+      "description": "Color as \"#rrggbb\"",
+      "format": "color",
+      "pattern": "^#[0-9a-fA-F]{6}$",
+      "type": "string"
+    },
+    "Complete": {
+      "additionalProperties": false,
+      "properties": {
+        "abstract": {
+          "default": false,
+          "description": "The definition exists only to be extended.",
+          "type": "boolean"
+        },
+        "bark": {
+          "$ref": "#/definitions/Color"
+        },
+        "crown": {
+          "default": 0.0,
+          "description": "Height at which the crown begins as a share of the height.",
+          "format": "double",
+          "maximum": 0.9,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "form": {
+          "$ref": "#/definitions/Form"
+        },
+        "height": {
+          "description": "Heights of the smallest and the largest one. Must be above 0m. The second value must not be below the first.",
+          "items": {
+            "$ref": "#/definitions/Length"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "leaves": {
+          "description": "Colors of the darkest and the brightest one.",
+          "items": {
+            "$ref": "#/definitions/Color"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "name": {
+          "$ref": "#/definitions/Text"
+        },
+        "opacity": {
+          "default": 0.7,
+          "description": "Share of a line of sight that the crown stops.",
+          "format": "double",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "trunk": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Thickness of the trunk, which stops slow vehicles. Without one, every vehicle passes through the plant. Must be above 0m."
+        },
+        "width": {
+          "description": "Width of the crown as a share of the height.",
+          "exclusiveMinimum": 0,
+          "format": "double",
+          "maximum": 3.0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "form",
+        "height",
+        "width",
+        "leaves"
+      ],
+      "type": "object"
+    },
+    "Form": {
+      "description": "Outline of the crown.",
+      "oneOf": [
+        {
+          "const": "cone",
+          "description": "Widest at the bottom and pointed at the top, like a spruce.",
+          "type": "string"
+        },
+        {
+          "const": "ball",
+          "description": "Round, like an olive tree or a bush.",
+          "type": "string"
+        },
+        {
+          "const": "spindle",
+          "description": "Widest in the lower half and pointed at both ends, like a cypress.",
+          "type": "string"
+        },
+        {
+          "const": "umbrella",
+          "description": "Flat above a high trunk, like a stone pine.",
+          "type": "string"
+        },
+        {
+          "const": "palm",
+          "description": "Leaves that hang from the top of a bare trunk.",
+          "type": "string"
+        }
+      ]
+    },
+    "Length": {
+      "description": "A number with one of the units m, km, ft, nm, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m|km|ft|nm)\\s*$",
+      "type": "string"
+    },
+    "Remove": {
+      "additionalProperties": false,
+      "description": "Deletes the entry.",
+      "properties": {
+        "remove": {
+          "const": true
+        }
+      },
+      "required": [
+        "remove"
+      ],
+      "type": "object"
+    },
+    "Text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "propertyNames": {
+            "description": "a language code such as \"ja\" or \"en\"",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)*$"
+          },
+          "type": "object"
+        }
+      ],
+      "description": "Either plain text or one text per language code, such as `{ ja = \"...\", en = \"...\" }`."
+    },
+    "TextChanges": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "a language code such as \"ja\" or \"en\"",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)*$"
+          },
+          "type": "object"
+        }
+      ],
+      "description": "Either plain text or one text per language code, such as `{ ja = \"...\", en = \"...\" }`."
+    }
+  },
+  "else": {
+    "$ref": "#/definitions/Complete"
+  },
+  "if": {
+    "anyOf": [
+      {
+        "required": [
+          "extends"
+        ]
+      },
+      {
+        "required": [
+          "patch"
+        ]
+      },
+      {
+        "properties": {
+          "abstract": {
+            "const": true
+          }
+        },
+        "required": [
+          "abstract"
+        ]
+      }
+    ]
+  },
+  "properties": {
+    "abstract": {
+      "default": false,
+      "description": "The definition exists only to be extended.",
+      "type": "boolean"
+    },
+    "bark": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Color"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "crown": {
+      "anyOf": [
+        {
+          "format": "double",
+          "maximum": 0.9,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "default": 0.0,
+      "description": "Height at which the crown begins as a share of the height."
+    },
+    "extends": {
+      "description": "This definition changes a copy of another one, named as `pack:name`.",
+      "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
+      "type": "string"
+    },
+    "form": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Form"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "height": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/definitions/Length"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Heights of the smallest and the largest one. Must be above 0m. The second value must not be below the first."
+    },
+    "leaves": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/definitions/Color"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Colors of the darkest and the brightest one."
+    },
+    "name": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/TextChanges"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "opacity": {
+      "anyOf": [
+        {
+          "format": "double",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "default": 0.7,
+      "description": "Share of a line of sight that the crown stops."
+    },
+    "patch": {
+      "description": "The entries of this file change another definition itself, named as `pack:name`.",
+      "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
+      "type": "string"
+    },
+    "trunk": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Thickness of the trunk, which stops slow vehicles. Without one, every vehicle passes through the plant. Must be above 0m."
+    },
+    "width": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "format": "double",
+          "maximum": 3.0,
+          "type": "number"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Width of the crown as a share of the height."
+    }
+  },
+  "title": "plant",
+  "type": "object"
+}

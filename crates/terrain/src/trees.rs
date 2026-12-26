@@ -1,48 +1,46 @@
-//! Trees: where they grow, and which of them have fallen.
+//! Plants: where they grow, how far one sees through them, and which trees have fallen. They are not stored, but computed for every place again.
 
 use crate::Terrain;
-use crate::noise::{Dice, layered, noise, smooth};
+use crate::noise::{Dice, layered, smooth};
 use glam::{DVec2, DVec3};
-use kazakiri_data::map::Map;
 use std::collections::BTreeMap;
 
-/// Side of the square areas in which trees are planted, in metres.
-pub const GROVE: f64 = 256.0;
-/// Trees per square kilometre on open land and in natural woods.
-const OPEN: f64 = 40.0;
-const WOODS: f64 = 380.0;
+/// Side of the square areas in which plants are placed, in metres.
+pub const GROVE: f64 = 64.0;
+/// Trees per square kilometre in a wood that hinders vehicles as much as woods do.
+pub(crate) const WOODS: f64 = 380.0;
+/// Distance between two looks at the plants along a line of sight.
+const LOOK: f64 = 16.0;
+/// Share of a line of sight below which nothing is seen any more.
+const DARK: f64 = 0.01;
 
-/// What the map says about its vegetation.
-pub(crate) struct Plants {
-    /// Height at which vegetation gives way to bare ground.
-    tree_line: f64,
-    forests: Vec<Forest>,
+/// Plants of one kind that grow together.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Stand {
+    /// Index in `Layout::plants`.
+    pub plant: usize,
+    pub habitat: Habitat,
+    pub order: Order,
+    /// Beginning of its dice, which does not depend on any other stand.
+    pub seed: u64,
 }
 
-struct Forest {
-    center: DVec2,
-    radius: f64,
-    density: f64,
+/// Where the plants of a stand grow.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Habitat {
+    /// Natural land outside of the natural woods.
+    Open,
+    Woods,
+    /// The cover with this index.
+    Cover(usize),
 }
 
-impl Plants {
-    pub fn new(map: &Map) -> Plants {
-        let forests = map.forests.values().map(|f| Forest { center: DVec2::from(f.at.xz()), radius: *f.radius, density: f.density }).collect();
-        Plants { tree_line: *map.ground.tree_line, forests }
-    }
-
-    /// Land on which only the natural vegetation grows.
-    pub fn wild() -> Plants {
-        Plants { tree_line: f64::INFINITY, forests: vec![] }
-    }
-}
-
-impl Forest {
-    /// Density at a place from 0 to 1, with an irregular edge.
-    fn share(&self, p: DVec2) -> f64 {
-        let edge = p.distance(self.center) / self.radius + (noise(p / 260.0) - 0.5) * 0.4;
-        smooth((1.0 - edge) / 0.12)
-    }
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Order {
+    /// At places by chance, with this number per square kilometre.
+    Chance(f64),
+    /// In rows with these distances between the rows and between the plants of a row.
+    Rows { spacing: [f64; 2], origin: DVec2, along: DVec2 },
 }
 
 /// Share of woods from 0 to 1 that grow without being planned by the map.
@@ -50,35 +48,47 @@ fn natural_woods(p: DVec2) -> f64 {
     smooth((layered(p / 640.0, 3) - 0.50) / 0.12)
 }
 
-/// Names a tree on its map. The same definition of the map always gives the same names.
+/// Names a plant on its map. The same definition of the map always gives the same names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TreeId {
     /// Area of the side `GROVE`, counted eastward and southward from the center of the map.
     pub grove: [i32; 2],
-    /// Zero for natural growth, followed by the forests of the map.
     stand: u32,
     number: u32,
 }
 
+/// Tree or bush.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tree {
     pub id: TreeId,
+    /// Index in `Layout::plants`.
+    pub plant: usize,
     /// Where the trunk leaves the ground.
     pub foot: DVec3,
     /// From the roots, which reach half a metre into the ground, to the top.
     pub height: f64,
     /// Individual look from 0 to 1.
     pub tone: f32,
-    /// Position from 0 to 1 among the trees that were planted together, of which distant views show only the first ones.
+    /// Number from 0 to 1 by chance. Distant views show only the plants with the lowest ones.
     pub rank: f64,
 }
 
-/// Place that was chosen for a tree, whether or not it can grow there.
+/// Plants around a place, as far as they hide what is behind them.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Foliage {
+    /// Usual height of the highest kind above the ground.
+    pub top: f64,
+    /// Share of a line of sight below the top that is lost per metre.
+    pub loss: f64,
+}
+
+/// Place that was chosen for a plant, whether or not it can grow there.
 struct Seed {
     id: TreeId,
     place: DVec2,
     luck: f64,
-    height: f64,
+    /// Height from 0 for the smallest to 1 for the largest of its kind.
+    size: f64,
     tone: f32,
     rank: f64,
 }
@@ -90,66 +100,138 @@ impl Terrain {
         DVec2::new(self.ground(p.x + REACH, p.y) - self.ground(p.x - REACH, p.y), self.ground(p.x, p.y + REACH) - self.ground(p.x, p.y - REACH)) / (2.0 * REACH)
     }
 
-    /// Share of forest from 0 to 1, natural and planted.
+    /// Share of woods from 0 to 1, natural and planned.
     pub fn woods(&self, p: DVec2) -> f64 {
-        self.plants.forests.iter().map(|f| f.share(p)).fold(natural_woods(p), f64::max)
+        self.layout.covers.iter().filter(|c| c.wooded > 0.0).map(|c| c.wooded * c.share(p)).fold(natural_woods(p), f64::max)
     }
 
     /// Passes from 0 to 1 around the tree line, which is irregular.
     pub fn bareness(&self, p: DVec2, height: f64) -> f64 {
-        let line = self.plants.tree_line + (layered(p / 1500.0 + 70.0, 2) - 0.5) * 220.0 + (layered(p / 130.0 + 70.0, 2) - 0.5) * 120.0;
+        let line = self.tree_line + (layered(p / 1500.0 + 70.0, 2) - 0.5) * 220.0 + (layered(p / 130.0 + 70.0, 2) - 0.5) * 120.0;
         ((height - line) / 160.0 + 0.5).clamp(0.0, 1.0)
     }
 
-    /// Whether a tree can grow on ground of the given height.
+    /// Whether a plant can grow on ground of the given height.
     fn fertile(&self, p: DVec2, height: f64) -> bool {
         height > 5.5 && self.bareness(p, height) < 0.25 && self.strips.iter().all(|s| s.outside(p.x, p.y) > 20.0) && self.slope(p).length() < 0.6
     }
 
-    /// The first seeds of every stand in a grove, up to the given share.
-    fn seeds(&self, grove: [i32; 2], share: f64) -> impl Iterator<Item = Seed> {
+    /// Share from 0 to 1 of the plants of a habitat that grow at a place. Covers displace wild plants and the covers before them.
+    fn chance(&self, habitat: Habitat, p: DVec2) -> f64 {
+        let covers = &self.layout.covers;
+        let (own, first) = match habitat {
+            Habitat::Open => (1.0 - natural_woods(p), 0),
+            Habitat::Woods => (natural_woods(p), 0),
+            Habitat::Cover(i) => (covers[i].share(p), i + 1),
+        };
+        if own == 0.0 { 0.0 } else { covers[first..].iter().fold(own, |share, c| share * (1.0 - c.share(p))) }
+    }
+
+    /// Hands the seeds in a grove to a function, either of every stand or only of those with trunks.
+    fn seeds(&self, grove: [i32; 2], trunks: bool, mut each: impl FnMut(Seed)) {
         let from = DVec2::new(grove[0] as f64, grove[1] as f64) * GROVE;
-        let near = move |f: &Forest| (from + GROVE / 2.0).distance(f.center) < f.radius * 1.2 + GROVE;
-        let forests = self.plants.forests.iter().enumerate().filter(move |(_, f)| near(f)).map(|(i, f)| (1 + i as u32, f.density));
-        std::iter::once((0, WOODS)).chain(forests).flat_map(move |(stand, density)| {
-            let mut dice = Dice::at(grove[0] as i64, grove[1] as i64, 100 + stand as u64);
-            // The fraction of a tree decides by chance.
-            let count = (density * (GROVE / 1000.0).powi(2) + dice.roll() as f64) as u32;
-            (0..count).take_while(move |n| (*n as f64) < count as f64 * share).map(move |number| Seed {
-                id: TreeId { grove, stand, number },
-                place: from + DVec2::new(dice.roll() as f64, dice.roll() as f64) * GROVE,
-                luck: dice.roll() as f64,
-                height: dice.between(5.0, 12.0) as f64,
-                tone: dice.roll(),
-                rank: number as f64 / count as f64,
-            })
-        })
+        let wanted = |s: &Stand| !trunks || self.layout.plants[s.plant].value.trunk.is_some();
+        for (stand, s) in self.layout.stands.iter().enumerate().filter(|(_, s)| wanted(s)) {
+            if let Habitat::Cover(i) = s.habitat
+                && let cover = &self.layout.covers[i]
+                && (cover.high.cmplt(from).any() || cover.low.cmpgt(from + GROVE).any())
+            {
+                continue;
+            }
+            let id = |number: u32| TreeId { grove, stand: stand as u32, number };
+            match s.order {
+                Order::Chance(density) => {
+                    let mut dice = Dice::at(grove[0] as i64, grove[1] as i64, s.seed);
+                    // The fraction of a plant decides by chance.
+                    let count = (density * (GROVE / 1000.0).powi(2) + dice.roll() as f64) as u32;
+                    for number in 0..count {
+                        let place = from + DVec2::new(dice.roll() as f64, dice.roll() as f64) * GROVE;
+                        each(Seed { id: id(number), place, luck: dice.roll() as f64, size: dice.roll() as f64, tone: dice.roll(), rank: dice.roll() as f64 });
+                    }
+                }
+                Order::Rows { spacing, origin, along } => {
+                    let steps = |p: DVec2| DVec2::new((p - origin).dot(along.perp()) / spacing[0], (p - origin).dot(along) / spacing[1]);
+                    let corners = [DVec2::ZERO, DVec2::X, DVec2::Y, DVec2::ONE].map(|c| steps(from + c * GROVE));
+                    let low = corners.iter().fold(DVec2::INFINITY, |a, b| a.min(*b)).ceil().as_ivec2();
+                    let high = corners.iter().fold(DVec2::NEG_INFINITY, |a, b| a.max(*b)).floor().as_ivec2();
+                    for (row, k) in (low.x..=high.x).flat_map(|row| (low.y..=high.y).map(move |k| (row, k))) {
+                        let place = origin + along.perp() * (row as f64 * spacing[0]) + along * (k as f64 * spacing[1]);
+                        if (place / GROVE).floor().as_ivec2().to_array() == grove {
+                            let mut dice = Dice::at(row as i64, k as i64, s.seed);
+                            // Every plant of a row grows where most of the ground belongs to its cover.
+                            each(Seed { id: id((row as u16 as u32) << 16 | k as u16 as u32), place, luck: 0.5, size: dice.roll() as f64, tone: dice.roll(), rank: dice.roll() as f64 });
+                        }
+                    }
+                }
+            }
+        }
     }
 
     fn grow(&self, seed: Seed) -> Option<Tree> {
-        let p = seed.place;
-        let chance = match seed.id.stand {
-            0 => (OPEN + (WOODS - OPEN) * natural_woods(p)) / WOODS,
-            n => self.plants.forests[n as usize - 1].share(p),
-        };
-        if seed.luck >= chance {
+        let (p, stand) = (seed.place, &self.layout.stands[seed.id.stand as usize]);
+        if seed.luck >= self.chance(stand.habitat, p) || self.layout.is_taken(p) {
             return None;
         }
+        let [least, most] = self.layout.plants[stand.plant].value.height;
         let height = self.ground(p.x, p.y);
-        self.fertile(p, height).then(|| Tree { id: seed.id, foot: DVec3::new(p.x, height, p.y), height: seed.height, tone: seed.tone, rank: seed.rank })
+        self.fertile(p, height).then(|| Tree { id: seed.id, plant: stand.plant, foot: DVec3::new(p.x, height, p.y), height: *least + (most - *least) * seed.size, tone: seed.tone, rank: seed.rank })
     }
 
-    /// Trees of a grove whose rank lies below the given share, always in the same order.
+    /// Plants of a grove whose rank lies below the given share, always in the same order.
     pub fn grove(&self, grove: [i32; 2], share: f64) -> impl Iterator<Item = Tree> {
-        self.seeds(grove, share).filter_map(|s| self.grow(s))
+        let mut found = vec![];
+        self.seeds(grove, false, |s| if s.rank < share { found.extend(self.grow(s)) });
+        found.into_iter()
     }
 
-    /// Trees whose foot lies within a horizontal distance of a place, always in the same order. Only the conditions around these few are computed, so that every vehicle can ask at each step.
+    /// Plants with a trunk whose foot lies within a horizontal distance of a place, always in the same order. Only the conditions around these few are computed, so that every vehicle can ask at each step.
     pub fn trees_near(&self, x: f64, z: f64, reach: f64) -> impl Iterator<Item = Tree> {
         let at = DVec2::new(x, z);
         let (low, high) = (((at - reach) / GROVE).floor().as_ivec2(), ((at + reach) / GROVE).floor().as_ivec2());
-        let groves = (low.x..=high.x).flat_map(move |i| (low.y..=high.y).map(move |k| [i, k]));
-        groves.flat_map(|g| self.seeds(g, 1.0)).filter(move |s| s.place.distance_squared(at) <= reach * reach).filter_map(|s| self.grow(s))
+        let mut found = vec![];
+        for grove in (low.x..=high.x).flat_map(|i| (low.y..=high.y).map(move |k| [i, k])) {
+            self.seeds(grove, true, |s| if s.place.distance_squared(at) <= reach * reach { found.extend(self.grow(s)) });
+        }
+        found.into_iter()
+    }
+
+    /// How the plants around a place hide what is behind them.
+    pub fn foliage(&self, p: DVec2) -> Foliage {
+        let mut foliage = Foliage::default();
+        for stand in &self.layout.stands {
+            let chance = self.chance(stand.habitat, p);
+            if chance > 0.0 {
+                let plant = &self.layout.plants[stand.plant].value;
+                let height = (plant.height[0] + *plant.height[1]) / 2.0;
+                let density = match stand.order {
+                    Order::Chance(density) => density / 1e6,
+                    Order::Rows { spacing, .. } => 1.0 / (spacing[0] * spacing[1]),
+                };
+                foliage.loss += chance * density * height * plant.width * plant.opacity;
+                foliage.top = foliage.top.max(height);
+            }
+        }
+        if foliage.top > 0.0 && (!self.fertile(p, self.ground(p.x, p.y)) || self.layout.is_taken(p)) { Foliage::default() } else { foliage }
+    }
+
+    /// Share from 0 to 1 of a line of sight that plants leave over. It takes many looks at the ground, so that the answer should be kept for a while.
+    pub fn sight_through_plants(&self, a: DVec3, b: DVec3) -> f64 {
+        let highest = self.layout.plants.iter().map(|p| *p.value.height[1]).fold(0.0, f64::max);
+        let length = a.distance(b);
+        if highest == 0.0 || self.overlooks(a - DVec3::Y * highest, b - DVec3::Y * highest) {
+            return 1.0;
+        }
+        let (mut way, mut loss) = (LOOK / 2.0, 0.0);
+        while way < length && loss < -DARK.ln() {
+            let p = a.lerp(b, way / length);
+            let above = p.y - self.ground(p.x, p.z);
+            if above < highest {
+                let foliage = self.foliage(DVec2::new(p.x, p.z));
+                loss += if above < foliage.top { foliage.loss * LOOK.min(length) } else { 0.0 };
+            }
+            way += LOOK.max((above - highest) / 2.0);
+        }
+        if loss < -DARK.ln() { (-loss).exp() } else { 0.0 }
     }
 }
 

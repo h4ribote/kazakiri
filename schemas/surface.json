@@ -1,0 +1,893 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "Angle": {
+      "description": "A number with one of the units deg, rad, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(deg|rad)\\s*$",
+      "type": "string"
+    },
+    "Border": {
+      "additionalProperties": false,
+      "description": "Wall, fence or hedge along some edges.",
+      "properties": {
+        "prop": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Id"
+            }
+          ],
+          "description": "Prop with a `joint`."
+        },
+        "share": {
+          "description": "Share of the edges that have it.",
+          "format": "double",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "prop",
+        "share"
+      ],
+      "type": "object"
+    },
+    "BorderChanges": {
+      "additionalProperties": false,
+      "description": "Wall, fence or hedge along some edges.",
+      "properties": {
+        "prop": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Id"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Prop with a `joint`."
+        },
+        "share": {
+          "anyOf": [
+            {
+              "format": "double",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Share of the edges that have it."
+        }
+      },
+      "type": "object"
+    },
+    "Color": {
+      "description": "Color as \"#rrggbb\"",
+      "format": "color",
+      "pattern": "^#[0-9a-fA-F]{6}$",
+      "type": "string"
+    },
+    "Complete": {
+      "additionalProperties": false,
+      "properties": {
+        "abstract": {
+          "default": false,
+          "description": "The definition exists only to be extended.",
+          "type": "boolean"
+        },
+        "colors": {
+          "description": "One of them is chosen for every road, field or area.",
+          "items": {
+            "$ref": "#/definitions/Color"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "fade": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Width of the irregular edge over which it passes into the natural ground. Without it, the edge is sharp. Must be at least 0m."
+        },
+        "growth": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Growth"
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "name": {
+          "$ref": "#/definitions/Text"
+        },
+        "plots": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Plots"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Divides an area into fields with surfaces of their own."
+        },
+        "resistance": {
+          "default": 1.3,
+          "description": "Rolling resistance at high speed relative to asphalt, for wheels. Tracks suffer half of the difference.",
+          "format": "double",
+          "maximum": 5.0,
+          "minimum": 1.0,
+          "type": "number"
+        },
+        "road": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Profile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Shape of a road with this surface. Only surfaces with this entry can be used for roads."
+        }
+      },
+      "required": [
+        "name",
+        "colors"
+      ],
+      "type": "object"
+    },
+    "Field": {
+      "additionalProperties": false,
+      "properties": {
+        "surface": {
+          "$ref": "#/definitions/Id"
+        },
+        "weight": {
+          "default": 1.0,
+          "description": "How often it is chosen in proportion to the others.",
+          "exclusiveMinimum": 0,
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "surface"
+      ],
+      "type": "object"
+    },
+    "FieldChanges": {
+      "additionalProperties": false,
+      "properties": {
+        "surface": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "format": "double",
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": 1.0,
+          "description": "How often it is chosen in proportion to the others."
+        }
+      },
+      "type": "object"
+    },
+    "Growth": {
+      "additionalProperties": false,
+      "description": "How densely one kind of plant grows.",
+      "properties": {
+        "density": {
+          "default": null,
+          "description": "Plants per square kilometre at places by chance. Either this or `spacing` is needed.",
+          "format": "double",
+          "maximum": 20000.0,
+          "minimum": 0.0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "plant": {
+          "$ref": "#/definitions/Id"
+        },
+        "spacing": {
+          "description": "Distances between the rows and between the plants of a row, for orchards and vineyards. Must be at least 1m.",
+          "items": {
+            "$ref": "#/definitions/Length"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "plant"
+      ],
+      "type": "object"
+    },
+    "GrowthChanges": {
+      "additionalProperties": false,
+      "description": "How densely one kind of plant grows.",
+      "properties": {
+        "density": {
+          "anyOf": [
+            {
+              "format": "double",
+              "maximum": 20000.0,
+              "minimum": 0.0,
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": null,
+          "description": "Plants per square kilometre at places by chance. Either this or `spacing` is needed."
+        },
+        "plant": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "spacing": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/definitions/Length"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Distances between the rows and between the plants of a row, for orchards and vineyards. Must be at least 1m."
+        }
+      },
+      "type": "object"
+    },
+    "Id": {
+      "description": "Name of a definition as \"pack:name\"",
+      "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
+      "type": "string"
+    },
+    "Length": {
+      "description": "A number with one of the units m, km, ft, nm, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m|km|ft|nm)\\s*$",
+      "type": "string"
+    },
+    "Plots": {
+      "additionalProperties": false,
+      "description": "Fields that lie next to each other.",
+      "properties": {
+        "borders": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Border"
+          },
+          "description": "Props along the edges of the fields.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "fields": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Field"
+          },
+          "description": "Surfaces of the fields.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "size": {
+          "description": "Usual width and length of a field. Must be at least 10m.",
+          "items": {
+            "$ref": "#/definitions/Length"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "size",
+        "fields"
+      ],
+      "type": "object"
+    },
+    "PlotsChanges": {
+      "additionalProperties": false,
+      "description": "Fields that lie next to each other.",
+      "properties": {
+        "borders": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/BorderChanges"
+                  },
+                  {
+                    "$ref": "#/definitions/Remove"
+                  }
+                ]
+              },
+              "propertyNames": {
+                "description": "lowercase letters, digits, \"_\" and \"-\"",
+                "pattern": "^[a-z0-9_-]+$"
+              },
+              "type": "object"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Props along the edges of the fields."
+        },
+        "fields": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/FieldChanges"
+                  },
+                  {
+                    "$ref": "#/definitions/Remove"
+                  }
+                ]
+              },
+              "propertyNames": {
+                "description": "lowercase letters, digits, \"_\" and \"-\"",
+                "pattern": "^[a-z0-9_-]+$"
+              },
+              "type": "object"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Surfaces of the fields."
+        },
+        "size": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/definitions/Length"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Usual width and length of a field. Must be at least 10m."
+        }
+      },
+      "type": "object"
+    },
+    "Profile": {
+      "additionalProperties": false,
+      "description": "Cross section of a road.",
+      "properties": {
+        "marks": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Stripe"
+          },
+          "description": "Painted lines.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "shoulder": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Width of the strip on each side. Must be between 0m and 20m."
+        },
+        "shoulder_color": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Color"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Color of the strips; that of the road by default."
+        },
+        "steepest": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Angle"
+            }
+          ],
+          "description": "Steepest slope along the road. The ground is cut and filled where it is steeper. Must be above 0deg and at most 30deg."
+        },
+        "width": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Must be between 1m and 60m."
+        }
+      },
+      "required": [
+        "width"
+      ],
+      "type": "object"
+    },
+    "ProfileChanges": {
+      "additionalProperties": false,
+      "description": "Cross section of a road.",
+      "properties": {
+        "marks": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/StripeChanges"
+                  },
+                  {
+                    "$ref": "#/definitions/Remove"
+                  }
+                ]
+              },
+              "propertyNames": {
+                "description": "lowercase letters, digits, \"_\" and \"-\"",
+                "pattern": "^[a-z0-9_-]+$"
+              },
+              "type": "object"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Painted lines."
+        },
+        "shoulder": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Width of the strip on each side. Must be between 0m and 20m."
+        },
+        "shoulder_color": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Color"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Color of the strips; that of the road by default."
+        },
+        "steepest": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Steepest slope along the road. The ground is cut and filled where it is steeper. Must be above 0deg and at most 30deg."
+        },
+        "width": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Must be between 1m and 60m."
+        }
+      },
+      "type": "object"
+    },
+    "Remove": {
+      "additionalProperties": false,
+      "description": "Deletes the entry.",
+      "properties": {
+        "remove": {
+          "const": true
+        }
+      },
+      "required": [
+        "remove"
+      ],
+      "type": "object"
+    },
+    "Stripe": {
+      "additionalProperties": false,
+      "description": "Line that is painted along a road.",
+      "properties": {
+        "broken": {
+          "description": "Lengths of the painted parts and of the gaps between them. Without it, the line is unbroken. Must be above 0m.",
+          "items": {
+            "$ref": "#/definitions/Length"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "color": {
+          "$ref": "#/definitions/Color"
+        },
+        "offset": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Distance from the middle of the road to the right."
+        },
+        "width": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Must be above 0m."
+        }
+      },
+      "required": [
+        "width",
+        "color"
+      ],
+      "type": "object"
+    },
+    "StripeChanges": {
+      "additionalProperties": false,
+      "description": "Line that is painted along a road.",
+      "properties": {
+        "broken": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/definitions/Length"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Lengths of the painted parts and of the gaps between them. Without it, the line is unbroken. Must be above 0m."
+        },
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Color"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "offset": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Distance from the middle of the road to the right."
+        },
+        "width": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Must be above 0m."
+        }
+      },
+      "type": "object"
+    },
+    "Text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "propertyNames": {
+            "description": "a language code such as \"ja\" or \"en\"",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)*$"
+          },
+          "type": "object"
+        }
+      ],
+      "description": "Either plain text or one text per language code, such as `{ ja = \"...\", en = \"...\" }`."
+    },
+    "TextChanges": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "a language code such as \"ja\" or \"en\"",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)*$"
+          },
+          "type": "object"
+        }
+      ],
+      "description": "Either plain text or one text per language code, such as `{ ja = \"...\", en = \"...\" }`."
+    }
+  },
+  "else": {
+    "$ref": "#/definitions/Complete"
+  },
+  "if": {
+    "anyOf": [
+      {
+        "required": [
+          "extends"
+        ]
+      },
+      {
+        "required": [
+          "patch"
+        ]
+      },
+      {
+        "properties": {
+          "abstract": {
+            "const": true
+          }
+        },
+        "required": [
+          "abstract"
+        ]
+      }
+    ]
+  },
+  "properties": {
+    "abstract": {
+      "default": false,
+      "description": "The definition exists only to be extended.",
+      "type": "boolean"
+    },
+    "colors": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/definitions/Color"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "One of them is chosen for every road, field or area."
+    },
+    "extends": {
+      "description": "This definition changes a copy of another one, named as `pack:name`.",
+      "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
+      "type": "string"
+    },
+    "fade": {
+      "anyOf": [
+        {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ]
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Width of the irregular edge over which it passes into the natural ground. Without it, the edge is sharp. Must be at least 0m."
+    },
+    "growth": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/GrowthChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "name": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/TextChanges"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "patch": {
+      "description": "The entries of this file change another definition itself, named as `pack:name`.",
+      "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
+      "type": "string"
+    },
+    "plots": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/PlotsChanges"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Divides an area into fields with surfaces of their own."
+    },
+    "resistance": {
+      "anyOf": [
+        {
+          "format": "double",
+          "maximum": 5.0,
+          "minimum": 1.0,
+          "type": "number"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "default": 1.3,
+      "description": "Rolling resistance at high speed relative to asphalt, for wheels. Tracks suffer half of the difference."
+    },
+    "road": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ProfileChanges"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Shape of a road with this surface. Only surfaces with this entry can be used for roads."
+    }
+  },
+  "title": "surface",
+  "type": "object"
+}

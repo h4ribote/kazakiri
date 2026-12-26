@@ -191,12 +191,12 @@ pub fn land_library() -> Library {
     let mut library = library();
     // Trees do not grow above the tree line, which lies below the land of these maps.
     MAPS.iter().for_each(|(id, text)| add_map(&mut library, id, &format!("{text}\nground = {{ tree_line = '-1km' }}")));
-    add_map(&mut library, "test:wood", &format!("{}\nforests.wood = {{ at = [0, 0], radius = '500m', density = 2000 }}", MAPS[0].1));
+    add_map(&mut library, "test:wood", &format!("{}\nareas.wood = {{ cover = 'std:conifer_wood', at = [0, 0], radius = '500m', density = 2.9 }}", MAPS[0].1));
     UNITS.iter().for_each(|(id, text)| add_unit(&mut library, id, text));
     library
 }
 
-/// World on one of the maps above or on the standard one.
+/// World on one of the maps above or on another one for tests.
 pub fn land_world(map: &str, text: &str) -> World {
     try_world(land_library(), map, text, 1).unwrap_or_else(|e| panic!("{e}"))
 }

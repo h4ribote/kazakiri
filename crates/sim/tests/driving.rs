@@ -56,7 +56,7 @@ fn a_route_leads_around_a_mountain() {
     let end = [14_800.0, -400.0];
     for (kind, speed) in [("test:tank", 15.0), ("test:car", 20.0)] {
         let text = route("trip", &[[600.0, -900.0], end], speed, false) + &unit("traveller", kind, "blue", [400.0, 500.0], 0.0, "route = 'trip'");
-        let mut world = land_world("std:archipelago", &text);
+        let mut world = land_world("test:archipelago", &text);
         let traveller = id(&world, "traveller");
         let (mut way, mut steepest, mut lowest) = (0.0, 0.0f64, f64::MAX);
         let time = until(
@@ -451,14 +451,14 @@ fn level_places(terrain: &kazakiri_terrain::Terrain, from: [f64; 2], step: f64, 
 
 #[test]
 fn many_vehicles_with_goals_of_their_own_set_out_soon() {
-    let terrain = land_world("std:archipelago", "").terrain.clone();
+    let terrain = land_world("test:archipelago", "").terrain.clone();
     let (starts, goals) = (level_places(&terrain, [-1500.0, -1500.0], 60.0, 50), level_places(&terrain, [0.0, -6000.0], 450.0, 30));
     let mut text = String::new();
     for i in 0..100 {
         let kind = if i % 2 == 0 { "test:tank" } else { "test:car" };
         write!(text, "{}{}", route(&format!("r{i}"), &[goals[i]], 15.0, false), unit(&format!("v{i}"), kind, "blue", starts[i], 0.0, &format!("route = 'r{i}'"))).unwrap();
     }
-    let mut world = land_world("std:archipelago", &text);
+    let mut world = land_world("test:archipelago", &text);
     let ids: Vec<UnitId> = (0..100).map(|i| id(&world, &format!("v{i}"))).collect();
     let (mut standing, mut longest, mut slowest) = (vec![0.0f64; 100], vec![0.0f64; 100], 0.0f64);
     let begin = std::time::Instant::now();

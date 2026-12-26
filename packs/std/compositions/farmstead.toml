@@ -1,0 +1,7 @@
+# Two houses at a right angle around a yard, which opens forward.
+name = { ja = "農場", en = "Farmstead" }
+pad = { radius = "22m", blend = "18m" }
+
+[props]
+house = { prop = "std:house_2", at = [0, -12] }
+barn = { prop = "std:house_1", at = [14, 2], heading = "-90deg" }

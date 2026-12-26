@@ -3084,6 +3084,7 @@ dependencies = [
  "kazakiri-data",
  "kazakiri-sim",
  "kazakiri-terrain",
+ "kazakiri-testing",
  "serde",
  "serde_json",
  "tempfile",
@@ -3132,6 +3133,7 @@ dependencies = [
  "indexmap",
  "kazakiri-data",
  "kazakiri-terrain",
+ "kazakiri-testing",
  "serde",
  "toml",
 ]
@@ -3143,7 +3145,17 @@ dependencies = [
  "anyhow",
  "glam",
  "kazakiri-data",
+ "kazakiri-testing",
  "png",
+ "toml",
+]
+
+[[package]]
+name = "kazakiri-testing"
+version = "0.1.0"
+dependencies = [
+ "kazakiri-data",
+ "serde",
  "toml",
 ]
 

@@ -1,6 +1,6 @@
 [package]
 name = "kazakiri-terrain"
-description = "Heights of the land and the sea bed from map definitions"
+description = "Heights of the land and the sea bed from map definitions, and everything that lies and stands on them"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -12,6 +12,7 @@ kazakiri-data.workspace = true
 png = "0.18"
 
 [dev-dependencies]
+kazakiri-testing.workspace = true
 toml.workspace = true
 
 [lints]

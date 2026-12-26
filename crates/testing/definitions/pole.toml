@@ -1,0 +1,10 @@
+name = "Pole"
+model = "std:radio_mast"
+health = 6
+solids.post = { size = ["0.4m", "9m", "0.4m"] }
+vehicles = "falls"
+blocks_sight = false
+
+[wires]
+left = [-1.5, 8.5, 0]
+right = [1.5, 8.5, 0]

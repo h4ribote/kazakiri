@@ -1,0 +1,10 @@
+name = { ja = "農家", en = "Long farm house" }
+model = "std:house_2"
+health = 10
+
+[solids]
+house = { at = [-1.6, 0, 0.4], size = ["11m", "7m", "7.2m"] }
+
+[tints]
+walls = { color = "#c4bca4", becomes = ["#c4bca4", "#d2cbbd", "#b7a27e"] }
+roof = { color = "#54585e", becomes = ["#54585e", "#8d4b38"] }
