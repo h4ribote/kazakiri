@@ -1,0 +1,31 @@
+// Piece of a wooden pier, 6 m long along Z and 2.4 m wide, that leads from the shore at +Z toward -Z; the deck lies 1.1 m above the water at y = 0 and the piles reach 5 m down.
+(
+    name: "jetty",
+    palette: {"plank": (150, 128, 98), "plank2": (136, 114, 86), "beam": (112, 92, 68), "pile": (98, 82, 62), "wet": (62, 62, 50)},
+    parts: [
+        Group(name: "deck", offset: (0.0, 1.06, -2.5), repeat: (3, (0.0, 0.0, 2.0)), parts: [
+            Block(name: "plank", color: "plank", at: (0.02, 0.0, 0.0), size: (2.44, 0.08, 0.96)),
+            Block(name: "plank", color: "plank2", at: (-0.03, 0.0, 1.0), size: (2.38, 0.08, 0.96)),
+        ]),
+        Block(name: "beam", color: "beam", mirror: true, at: (0.9, 0.92, 0.0), size: (0.16, 0.22, 6.0)),
+        Group(name: "frame", offset: (0.0, 0.0, -1.5), repeat: (2, (0.0, 0.0, 3.0)), parts: [
+            Tube(name: "pile", color: "pile", sides: 6, from: (-1.06, -5.0, 0.0), to: (-1.06, 1.5, 0.0), r: (0.15, 0.14)),
+            Tube(name: "pile", color: "pile", sides: 6, from: (1.06, -5.0, 0.0), to: (1.06, 1.42, 0.0), r: (0.15, 0.14)),
+            Block(name: "cross", color: "beam", at: (0.0, 0.74, 0.0), size: (2.5, 0.18, 0.16)),
+        ]),
+    ],
+    paints: [(color: "wet", axis: Y, on: ["frame"], over: ["pile"], depth: (-9.0, 0.35), outline: [(-9.0, -9.0), (9.0, -9.0), (9.0, 9.0), (-9.0, 9.0)])],
+    grounded: true,
+    open: [Z],
+    far: [
+        [
+            Block(name: "deck", color: "near", at: (0.0, 0.98, 0.0), size: (2.42, 0.24, 6.0)),
+            Hull(name: "piles", color: "pile", mirror: true, points: [(1.1, -5.0, -1.6), (1.1, -5.0, -1.4), (0.95, -5.0, -1.5), (1.05, 1.5, -1.5)]),
+            Hull(name: "piles", color: "pile", mirror: true, points: [(1.1, -5.0, 1.6), (1.1, -5.0, 1.4), (0.95, -5.0, 1.5), (1.05, 1.5, 1.5)]),
+        ],
+        [
+            Extrude(name: "deck", color: "plank", axis: Z, from: -3.0, to: 3.0, outline: [(-1.2, 1.12), (1.2, 1.12), (0.0, 0.8)]),
+            Hull(name: "piles", color: "pile", points: [(-1.1, -5.0, 0.0), (1.1, -5.0, 0.2), (1.1, -5.0, -0.2), (0.0, 1.1, 0.0)]),
+        ],
+    ],
+)

@@ -1,0 +1,3 @@
+# The origin is the middle of the passage, which leads from front to rear; walls join 7 m to the left and to the right. The walls reach 1 m into the ground.
+file = "castle_gate.glb"
+levels = ["castle_gate_1.glb", "castle_gate_2.glb"]

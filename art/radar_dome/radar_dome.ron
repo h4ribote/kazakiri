@@ -1,0 +1,41 @@
+// Radar under a faceted dome on a low concrete building, 13.5 m high; the entrance faces -Z.
+(
+    name: "radar_dome",
+    palette: {
+        "dome": (218, 219, 212), "dome2": (206, 208, 201), "ring": (118, 124, 122), "concrete": (166, 163, 152), "plinth": (128, 125, 116), "roof": (92, 94, 92), "coping": (184, 181, 170), "window": (46, 60, 68), "door": (84, 100, 94), "steel": (112, 116, 114), "red": (188, 52, 38), "dark": (40, 42, 42),
+    },
+    parts: [
+        Block(name: "house", color: "concrete", at: (0.0, 1.2, 0.0), size: (12.0, 5.6, 11.0)),
+        Block(name: "plinth", color: "plinth", at: (0.0, -0.6, 0.0), size: (12.3, 2.0, 11.3)),
+        Block(name: "coping", color: "coping", at: (0.0, 4.1, 0.0), size: (12.5, 0.34, 11.5)),
+        Block(name: "deck", color: "roof", at: (0.0, 4.25, 0.0), size: (11.9, 0.1, 10.9)),
+        Tube(name: "ring", color: "ring", sides: 12, from: (0.0, 4.2, 0.0), to: (0.0, 5.3, 0.0), r: (3.9, 3.9)),
+        // Rings of facets, each turned against the next one by half a side.
+        Group(name: "dome", offset: (0.0, 5.2, 0.0), rot: (-90.0, 0.0, 0.0), parts: [
+            Loft(name: "dome", color: "dome", sides: 12, sections: [(z: 0.0, r: 3.75), (z: 2.1, r: 4.75, color: "dome2"), (z: 4.6, r: 4.6), (z: 6.8, r: 3.1, color: "dome2"), (z: 7.9, r: 1.2)]),
+        ]),
+        Tube(name: "beacon", color: "red", sides: 5, from: (0.0, 13.0, 0.0), to: (0.0, 13.6, 0.0), r: (0.16, 0.12)),
+        // Entrance and fittings of the building.
+        Block(name: "door", color: "door", at: (-3.2, 1.45, -5.5), size: (1.4, 2.3, 0.14)),
+        Block(name: "canopy", color: "coping", at: (-3.2, 2.85, -6.1), size: (2.4, 0.18, 1.4)),
+        Block(name: "step", color: "plinth", at: (-3.2, -0.1, -6.2), size: (2.0, 0.8, 1.4)),
+        Group(name: "window", offset: (0.4, 2.2, -5.5), repeat: (3, (2.1, 0.0, 0.0)), parts: [Block(name: "window", color: "window", at: (0.0, 0.0, 0.0), size: (1.3, 0.8, 0.1))]),
+        Block(name: "cooler", color: "steel", at: (6.4, 1.6, 1.5), size: (1.0, 1.6, 2.6)),
+        Block(name: "fan", color: "dark", at: (6.9, 1.6, 1.5), size: (0.08, 1.1, 2.0)),
+        Block(name: "stack", color: "steel", at: (4.9, 4.7, 4.0), size: (1.2, 1.2, 1.4)),
+        Rail(name: "ladder", color: "steel", path: [(-6.2, 0.2, 2.0), (-6.2, 5.2, 2.0)], up: (0.0, 0.0, 0.5), rails: [0.0, 1.0], spacing: 1.7, r: (0.03, 0.04)),
+    ],
+    grounded: true,
+    far: [
+        [
+            Block(name: "house", color: "near", at: (0.0, 1.35, 0.0), size: (12.1, 5.9, 11.1)),
+            Block(name: "canopy", color: "coping", at: (-3.2, 2.7, -6.1), size: (2.4, 0.5, 1.4)),
+            Group(name: "dome", offset: (0.0, 4.3, 0.0), rot: (-90.0, 0.0, 0.0), parts: [Loft(name: "dome", color: "dome", sides: 7, sections: [(z: 0.0, r: 3.9), (z: 3.4, r: 4.8), (z: 7.0, r: 3.6), (z: 9.0, r: 0.8)])]),
+        ],
+        [
+            Block(name: "house", color: "near", at: (0.0, 1.35, 0.0), size: (12.1, 5.9, 11.1)),
+            Group(name: "dome", offset: (0.0, 4.3, 0.0), rot: (-90.0, 0.0, 0.0), parts: [Loft(name: "dome", color: "dome", sides: 5, sections: [(z: 0.0, r: 3.9), (z: 3.8, r: 5.2), (z: 8.6, r: 2.0)])]),
+        ],
+    ],
+    views: [(name: "front", eye: (-9.0, 2.0, -20.0), at: (0.0, 5.4, 0.0), fov: 46.0)],
+)

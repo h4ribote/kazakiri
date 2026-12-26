@@ -1,0 +1,6 @@
+# The lamps look forward and down.
+file = "floodlight.glb"
+levels = ["floodlight_1.glb", "floodlight_2.glb"]
+
+[mounts]
+lamps = { at = [0.0, 15.4, -0.6], direction = [0.0, -0.4, -1.0] }

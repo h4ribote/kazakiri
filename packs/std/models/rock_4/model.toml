@@ -1,0 +1,3 @@
+# The rock reaches deep into the ground, so that it also fits steep slopes.
+file = "rock_4.glb"
+levels = ["rock_4_1.glb", "rock_4_2.glb"]

@@ -1,0 +1,3 @@
+# Piece of a line, 4 m long from front to rear; the road is on the right.
+file = "guard_rail.glb"
+levels = ["guard_rail_1.glb", "guard_rail_2.glb"]

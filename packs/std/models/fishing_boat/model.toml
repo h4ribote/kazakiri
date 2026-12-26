@@ -1,0 +1,3 @@
+# The origin lies on the surface of the water.
+file = "fishing_boat.glb"
+levels = ["fishing_boat_1.glb", "fishing_boat_2.glb"]

@@ -14,8 +14,19 @@ fn v3(t: P3) -> Vec3 {
 
 const MIRROR: Mat4 = Mat4::from_cols_array(&[-1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]);
 
+/// What a builder makes of a list of parts.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Detail {
+    Near,
+    /// All parts for a level of detail, in which the color `near` is known.
+    Far(usize),
+    /// Only what buildings among the parts show at a level of detail.
+    Derived(usize),
+}
+
 pub struct Builder<'a> {
     pub model: &'a Model,
+    pub detail: Detail,
 }
 
 fn mirrored(nodes: Vec<Node>, mirror: bool) -> Vec<Node> {
@@ -58,7 +69,7 @@ fn shell_ring(s: &Section, sides: usize, wall: f32) -> Vec<Vec3> {
 }
 
 /// Moves every edge of a simple outline outward by `d`.
-fn inflate(outline: &[Vec2], d: f32) -> Vec<Vec2> {
+pub fn inflate(outline: &[Vec2], d: f32) -> Vec<Vec2> {
     let n = outline.len();
     let turn = (0..n).map(|i| outline[i].perp_dot(outline[(i + 1) % n])).sum::<f32>().signum();
     let normal = |i: usize| {
@@ -263,13 +274,16 @@ fn station_at(stations: &[Station], cum: &[f32], f: f32) -> Station {
 }
 
 impl Builder<'_> {
-    fn color(&self, name: &str) -> Result<Color> {
+    pub fn color(&self, name: &str) -> Result<Color> {
+        if self.detail != Detail::Near && name == "near" {
+            return Ok(Color::NEAR);
+        }
         let c = self.model.palette.get(name).with_context(|| format!("unknown color {name}"))?;
         let a = self.model.alpha.get(name).copied().unwrap_or(1.0);
         Ok(Color { rgb: [c.0, c.1, c.2].map(|v| (v as f32 / 255.0).powf(2.2)), a })
     }
 
-    fn color_or(&self, name: &Option<String>, base: Color) -> Result<Color> {
+    pub fn color_or(&self, name: &Option<String>, base: Color) -> Result<Color> {
         name.as_ref().map_or(Ok(base), |n| self.color(n))
     }
 
@@ -282,6 +296,9 @@ impl Builder<'_> {
     }
 
     fn part(&mut self, part: &Part) -> Result<Vec<Node>> {
+        if matches!(self.detail, Detail::Derived(_)) && !matches!(part, Part::Group { .. } | Part::Building(_)) {
+            return Ok(vec![]);
+        }
         match part {
             Part::Group { name, parts, prefab, hinge, separate, offset, rot, scale, repeat, radial, mirror } => {
                 let mut nodes = self.parts(parts)?;
@@ -523,7 +540,32 @@ impl Builder<'_> {
                 Ok(mirrored(nodes, *mirror))
             }
             Part::Wing { .. } => self.wing(part),
+            Part::Building(spec) => self.building(spec),
+            Part::Model { model, at, heading, level, palette } => {
+                let placed = &self.model.models[&crate::spec::placed(model, palette)];
+                let mut near = Node::merged(model, &Builder { model: placed, detail: Detail::Near }.whole()?);
+                if *level > 0 {
+                    let mut tris = vec![];
+                    near.posed(&|_, _| 0.0, Mat4::IDENTITY, &mut tris);
+                    near = crate::levels::build(placed, &tris)?.into_iter().nth(level - 1).with_context(|| format!("{model} has no level {level}"))?;
+                }
+                // Its own checks have passed or failed before, and its skin is open where hidden faces were left out.
+                near.walk_mut(&mut |n| n.sheet = true);
+                near.transform(&Mat4::from_rotation_translation(Quat::from_rotation_y(-heading.to_radians()), v3(*at)));
+                Ok(vec![near])
+            }
         }
+    }
+
+    /// Painted nodes of the whole model without hidden faces.
+    fn whole(&mut self) -> Result<Vec<Node>> {
+        let mut nodes = self.parts(&self.model.parts)?;
+        self.paint(&mut nodes)?;
+        crate::hidden::remove(&mut nodes);
+        if self.model.grounded {
+            nodes.iter_mut().for_each(Node::open_ground);
+        }
+        Ok(nodes)
     }
 
     fn wing(&mut self, part: &Part) -> Result<Vec<Node>> {
@@ -672,7 +714,7 @@ mod tests {
             "(name: \"t\", palette: {{\"a\": (99, 99, 99), \"b\": (200, 0, 0)}}, prefabs: {{\"link\": [Block(name: \"pad\", color: \"a\", at: (0.0, 0.02, 0.0), size: (0.3, 0.04, 0.09))]}}, parts: [{parts}], paints: [{paints}])"
         );
         let model = crate::load::parse(&text)?;
-        let mut builder = Builder { model: &model };
+        let mut builder = Builder { model: &model, detail: Detail::Near };
         let mut nodes = builder.parts(&model.parts)?;
         let problems = builder.paint(&mut nodes)?;
         assert!(problems.is_empty(), "{problems:?}");
@@ -774,6 +816,17 @@ mod tests {
         ] {
             assert!(build(block, paint).is_err(), "{paint}");
         }
+    }
+
+    #[test]
+    fn placed_models_stand_and_turn_like_things_on_a_map() {
+        let mut model: Model = crate::load::parse("(name: \"t\", parts: [Model(model: \"m\", at: (100.0, 5.0, 0.0), heading: 90.0)])").unwrap();
+        let placed = "(name: \"m\", palette: {\"a\": (99, 99, 99)}, parts: [Block(name: \"b\", color: \"a\", at: (0.0, 0.0, -10.0), size: (1.0, 1.0, 1.0))])";
+        model.models.insert(crate::spec::placed("m", &Default::default()), crate::load::parse(placed).unwrap());
+        let nodes = Builder { model: &model, detail: Detail::Near }.parts(&model.parts).unwrap();
+        let (lo, hi) = crate::mesh::bounds(nodes[0].tris.iter());
+        // Its front, which pointed to -Z, points to +X.
+        assert!(((lo + hi) / 2.0).distance(Vec3::new(110.0, 5.0, 0.0)) < 1e-3, "{lo} {hi}");
     }
 
     #[test]

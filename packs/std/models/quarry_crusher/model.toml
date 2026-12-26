@@ -1,0 +1,3 @@
+# Trucks tip from the ramp at the left and the conveyor rises to the right.
+file = "quarry_crusher.glb"
+levels = ["quarry_crusher_1.glb", "quarry_crusher_2.glb"]

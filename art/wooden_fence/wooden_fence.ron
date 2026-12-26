@@ -1,0 +1,26 @@
+// Piece of a pasture fence of rough posts and three rails on their right side at +X, 4 m long along Z with a post every 2 m; the rails run through and end flush.
+(
+    name: "wooden_fence",
+    palette: {"post": (112, 96, 76), "rail": (140, 122, 98), "grey": (128, 118, 102)},
+    parts: [
+        Hull(name: "post", color: "post", points: [(0.07, -0.8, -1.09), (0.07, -0.8, -0.92), (-0.09, -0.8, -1.0), (0.07, 1.16, -1.09), (0.07, 1.2, -0.92), (-0.09, 1.28, -1.0)]),
+        Hull(name: "post", color: "post", points: [(0.07, -0.8, 0.92), (0.07, -0.8, 1.08), (-0.09, -0.8, 1.0), (0.07, 1.26, 0.92), (0.07, 1.18, 1.08), (-0.09, 1.14, 1.0)]),
+        Extrude(name: "rail", color: "rail", axis: Z, from: -2.0, to: 2.0, outline: [(0.12, 1.08), (0.04, 1.08), (0.08, 0.95)]),
+        Extrude(name: "rail", color: "grey", axis: Z, from: -2.0, to: 2.0, outline: [(0.12, 0.72), (0.04, 0.72), (0.08, 0.59)]),
+        Extrude(name: "rail", color: "rail", axis: Z, from: -2.0, to: 2.0, outline: [(0.12, 0.38), (0.04, 0.38), (0.08, 0.25)]),
+    ],
+    grounded: true,
+    open: [Z],
+    far: [
+        [
+            Extrude(name: "rail", color: "rail", axis: Z, from: -2.0, to: 2.0, outline: [(0.14, 1.08), (0.02, 1.08), (0.08, 0.93)]),
+            Extrude(name: "rail", color: "grey", axis: Z, from: -2.0, to: 2.0, outline: [(0.14, 0.58), (0.02, 0.58), (0.08, 0.38)]),
+            Hull(name: "post", color: "post", points: [(0.05, -0.8, -1.1), (0.05, -0.8, -0.9), (-0.09, -0.8, -1.0), (0.0, 1.25, -1.0)]),
+            Hull(name: "post", color: "post", points: [(0.05, -0.8, 1.1), (0.05, -0.8, 0.9), (-0.09, -0.8, 1.0), (0.0, 1.25, 1.0)]),
+        ],
+        [
+            Extrude(name: "rail", color: "rail", axis: Z, from: -2.0, to: 2.0, outline: [(0.14, 1.06), (0.02, 1.06), (0.08, 0.86)]),
+            Hull(name: "post", color: "post", points: [(0.05, -0.8, -1.1), (0.05, -0.8, -0.9), (-0.09, -0.8, -1.0), (0.0, 1.25, -1.0)]),
+        ],
+    ],
+)

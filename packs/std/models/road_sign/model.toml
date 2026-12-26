@@ -1,0 +1,3 @@
+# The face of the sign looks forward.
+file = "road_sign.glb"
+levels = ["road_sign_1.glb", "road_sign_2.glb"]

@@ -1,0 +1,3 @@
+# Piece of a line, 4 m long from front to rear, with half a post at both ends; the outside is on the right.
+file = "wire_fence.glb"
+levels = ["wire_fence_1.glb", "wire_fence_2.glb"]

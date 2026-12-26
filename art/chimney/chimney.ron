@@ -1,0 +1,51 @@
+// Tall factory chimney with red and white bands in its upper half, two platforms and a ladder on its rear.
+// The origin is the middle of the foot on the ground.
+(
+    name: "chimney",
+    include: ["fittings"],
+    grounded: true,
+    palette: {"shaft": (178, 158, 134)},
+    prefabs: {
+        "platform": [
+            Tube(name: "deck", color: "metal", sides: 10, from: (0.0, 0.0, 0.0), to: (0.0, 0.14, 0.0), r: (2.9, 2.9)),
+            Rail(name: "guard", color: "iron", path: [(2.8, 0.1, 0.0), (1.4, 0.1, 2.42), (-1.4, 0.1, 2.42), (-2.8, 0.1, 0.0), (-1.4, 0.1, -2.42), (1.4, 0.1, -2.42), (2.8, 0.1, 0.0)], rails: [1.0], spacing: 3.0, r: (0.05, 0.05)),
+        ],
+    },
+    parts: [
+        Block(name: "foot", color: "concrete", at: (0.0, 0.2, 0.0), size: (6.6, 2.4, 6.6), top: (0.94, 0.94)),
+        Tube(name: "shaft", color: "shaft", sides: 12, smooth: 40.0, from: (0.0, 1.0, 0.0), to: (0.0, 25.0, 0.0), r: (2.7, 2.18)),
+        Tube(name: "red", color: "red", sides: 12, smooth: 40.0, from: (0.0, 25.0, 0.0), to: (0.0, 29.0, 0.0), r: (2.18, 2.1)),
+        Tube(name: "white", color: "white", sides: 12, smooth: 40.0, from: (0.0, 29.0, 0.0), to: (0.0, 33.0, 0.0), r: (2.1, 2.01)),
+        Tube(name: "red", color: "red", sides: 12, smooth: 40.0, from: (0.0, 33.0, 0.0), to: (0.0, 37.0, 0.0), r: (2.01, 1.92)),
+        Tube(name: "white", color: "white", sides: 12, smooth: 40.0, from: (0.0, 37.0, 0.0), to: (0.0, 41.0, 0.0), r: (1.92, 1.84)),
+        Tube(name: "red", color: "red", sides: 12, smooth: 40.0, from: (0.0, 41.0, 0.0), to: (0.0, 45.0, 0.0), r: (1.84, 1.75)),
+        Tube(name: "rim", color: "concrete", ends: "dark", sides: 12, smooth: 40.0, from: (0.0, 44.6, 0.0), to: (0.0, 45.4, 0.0), r: (1.95, 1.95)),
+        Group(name: "platform_low", use: "platform", offset: (0.0, 25.0, 0.0)),
+        Group(name: "platform_high", use: "platform", offset: (0.0, 41.0, 0.0), scale: 0.86),
+        Block(name: "door", color: "sheet_edge", at: (0.0, 2.2, -2.6), size: (1.2, 2.0, 0.5)),
+        Rail(name: "ladder", color: "iron", path: [(-0.25, 1.0, 2.75), (-0.25, 44.9, 1.9)], up: (0.5, 0.0, 0.0), rails: [0.0, 1.0], spacing: 4.0, r: (0.03, 0.04)),
+    ],
+    far: [
+        [
+            Block(name: "foot", color: "near", at: (0.0, 0.2, 0.0), size: (6.4, 2.4, 6.4)),
+            Tube(name: "shaft", color: "shaft", sides: 7, from: (0.0, 1.0, 0.0), to: (0.0, 25.0, 0.0), r: (2.75, 2.25)),
+            Tube(name: "red", color: "red", sides: 7, from: (0.0, 25.0, 0.0), to: (0.0, 29.0, 0.0), r: (2.25, 2.17)),
+            Tube(name: "white", color: "white", sides: 7, from: (0.0, 29.0, 0.0), to: (0.0, 33.0, 0.0), r: (2.17, 2.08)),
+            Tube(name: "red", color: "red", sides: 7, from: (0.0, 33.0, 0.0), to: (0.0, 37.0, 0.0), r: (2.08, 1.99)),
+            Tube(name: "white", color: "white", sides: 7, from: (0.0, 37.0, 0.0), to: (0.0, 41.0, 0.0), r: (1.99, 1.91)),
+            Tube(name: "red", color: "red", ends: "dark", sides: 7, from: (0.0, 41.0, 0.0), to: (0.0, 45.4, 0.0), r: (1.91, 1.85)),
+        ],
+        [
+            Tube(name: "shaft", color: "shaft", sides: 4, from: (0.0, -1.0, 0.0), to: (0.0, 25.0, 0.0), r: (3.1, 2.4)),
+            Tube(name: "red", color: "red", sides: 4, from: (0.0, 25.0, 0.0), to: (0.0, 29.0, 0.0), r: (2.4, 2.3)),
+            Tube(name: "white", color: "white", sides: 4, from: (0.0, 29.0, 0.0), to: (0.0, 33.0, 0.0), r: (2.3, 2.2)),
+            Tube(name: "red", color: "red", sides: 4, from: (0.0, 33.0, 0.0), to: (0.0, 37.0, 0.0), r: (2.2, 2.1)),
+            Tube(name: "white", color: "white", sides: 4, from: (0.0, 37.0, 0.0), to: (0.0, 41.0, 0.0), r: (2.1, 2.0)),
+            Tube(name: "red", color: "red", ends: "dark", sides: 4, from: (0.0, 41.0, 0.0), to: (0.0, 45.4, 0.0), r: (2.0, 1.95)),
+        ],
+    ],
+    views: [
+        (name: "street", eye: (-18.0, 2.0, -40.0), at: (0.0, 21.0, 0.0), fov: 56.0),
+        (name: "platform", eye: (-12.0, 47.0, -14.0), at: (0.0, 41.0, 0.0), fov: 40.0),
+    ],
+)

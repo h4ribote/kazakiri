@@ -1,0 +1,8 @@
+# The origin is the center of the fenced area on the ground and the gate is in front; the line arrives along X at the gantry on the left.
+file = "substation.glb"
+levels = ["substation_1.glb", "substation_2.glb"]
+
+[mounts]
+wire_l = { at = [-5.8, 5.65, -2.4] }
+wire_m = { at = [-5.8, 5.65, 0.0] }
+wire_r = { at = [-5.8, 5.65, 2.4] }

@@ -1,0 +1,23 @@
+// Group of seven fuel drums on a plank floor, one of them lying.
+(
+    name: "fuel_drums",
+    palette: {"olive": (92, 98, 66), "rust": (124, 82, 58), "blue": (62, 92, 118), "lid": (78, 83, 58), "lid2": (106, 72, 52), "wood": (130, 108, 76), "band": (196, 158, 48)},
+    parts: [
+        Block(name: "floor", color: "wood", at: (0.0, -0.04, 0.0), size: (2.3, 0.24, 1.7)),
+        Tube(name: "drum", color: "olive", ends: "lid", sides: 8, from: (-0.72, 0.05, -0.42), to: (-0.72, 0.98, -0.42), r: (0.31, 0.31)),
+        Tube(name: "drum", color: "olive", ends: "lid", sides: 8, from: (-0.06, 0.05, -0.46), to: (-0.06, 0.98, -0.46), r: (0.31, 0.31)),
+        Tube(name: "drum", color: "rust", ends: "lid2", sides: 8, from: (0.62, 0.05, -0.4), to: (0.62, 0.98, -0.4), r: (0.31, 0.31)),
+        Tube(name: "drum", color: "blue", ends: "lid", sides: 8, from: (-0.68, 0.05, 0.28), to: (-0.68, 0.98, 0.28), r: (0.31, 0.31)),
+        Tube(name: "drum", color: "olive", ends: "lid", sides: 8, from: (0.02, 0.05, 0.24), to: (0.02, 0.98, 0.24), r: (0.31, 0.31)),
+        Tube(name: "drum", color: "olive", ends: "lid", sides: 8, from: (0.72, 0.05, 0.3), to: (0.72, 0.98, 0.3), r: (0.31, 0.31)),
+        Tube(name: "drum", color: "olive", ends: "lid", sides: 8, from: (1.2, 0.27, -1.1), to: (0.3, 0.27, -1.36), r: (0.31, 0.31)),
+    ],
+    paints: [(color: "band", axis: Y, on: ["drum"], over: ["blue"], depth: (0.6, 0.72), outline: [(-1.0, 0.0), (-0.3, 0.0), (-0.3, 0.7), (-1.0, 0.7)])],
+    grounded: true,
+    far: [
+        [
+            Block(name: "drums", color: "near", at: (0.0, 0.42, -0.02), size: (2.06, 1.12, 1.44)),
+            Tube(name: "drum", color: "olive", sides: 4, from: (1.2, 0.27, -1.1), to: (0.3, 0.27, -1.36), r: (0.33, 0.33)),
+        ],
+    ],
+)

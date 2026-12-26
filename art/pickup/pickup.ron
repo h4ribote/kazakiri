@@ -1,0 +1,53 @@
+// Small pickup of the 1970s with an open bed and a load of crates, parked; its wheels stand on y = 0 and it faces -Z.
+(
+    name: "pickup",
+    palette: {
+        "paint": (86, 116, 104), "dust": (126, 116, 92), "bed": (70, 84, 78), "glass": (48, 62, 70), "arch": (30, 30, 30), "tire": (44, 43, 41), "hub": (176, 176, 168), "bumper": (188, 188, 180), "black": (44, 45, 46), "lamp": (226, 224, 206), "red": (152, 32, 26), "plate": (206, 204, 192), "crate": (156, 126, 84), "crate2": (134, 108, 74),
+    },
+    prefabs: {
+        // Wheel around the X axis with its outer side toward +X.
+        "wheel": [Group(rot: (0.0, 90.0, 0.0), parts: [Loft(name: "wheel", color: "tire", back: "hub", sides: 8, sections: [(z: -0.22, r: 0.34), (z: 0.0, r: 0.34), (z: 0.02, r: 0.2)])])],
+    },
+    parts: [
+        Hull(name: "body", color: "paint", sym: true, points: [(0.76, 0.34, -2.16), (0.76, 0.34, 0.5), (0.8, 0.6, -2.26), (0.83, 0.7, -1.2), (0.83, 0.7, 0.5), (0.74, 0.9, -2.24), (0.8, 1.02, -1.04), (0.8, 1.02, 0.5)]),
+        Hull(name: "cabin", color: "paint", sym: true, points: [(0.8, 0.96, -1.06), (0.79, 0.96, 0.48), (0.64, 1.54, -0.5), (0.66, 1.56, 0.4), (0.56, 1.6, -0.38), (0.56, 1.6, 0.34)]),
+        // Bed that is open at the top.
+        Extrude(name: "bed", color: "paint", ends: "bed", axis: Y, from: 1.02, to: 0.6, hollow: 0.05, outline: [(-0.77, 0.6), (0.77, 0.6), (0.77, 2.2), (-0.77, 2.2)]),
+        Block(name: "chassis", color: "black", at: (0.0, 0.5, 1.4), size: (1.0, 0.2, 1.8)),
+        Group(name: "front", use: "wheel", offset: (0.835, 0.34, -1.44), mirror: true),
+        Group(name: "rear", use: "wheel", offset: (0.835, 0.34, 1.42), mirror: true),
+        Block(name: "bumper", color: "bumper", at: (0.0, 0.5, -2.3), size: (1.64, 0.14, 0.12)),
+        Block(name: "bumper", color: "black", at: (0.0, 0.5, 2.3), size: (1.5, 0.12, 0.1)),
+        Block(name: "grille", color: "black", at: (0.0, 0.76, -2.25), size: (0.86, 0.18, 0.05)),
+        Tube(name: "headlight", color: "bumper", ends: "lamp", mirror: true, sides: 8, from: (0.58, 0.76, -2.16), to: (0.58, 0.76, -2.29), r: (0.12, 0.11)),
+        Block(name: "tail_light", color: "red", mirror: true, at: (0.72, 0.82, 2.25), size: (0.12, 0.22, 0.05)),
+        Block(name: "plate", color: "plate", at: (0.0, 0.8, 2.255), size: (0.46, 0.13, 0.03)),
+        Block(name: "mirror", color: "black", mirror: true, at: (0.9, 1.12, -0.74), size: (0.2, 0.15, 0.05)),
+        Block(name: "crate", color: "crate", at: (-0.32, 0.84, 1.02), size: (0.72, 0.52, 0.56)),
+        Block(name: "crate", color: "crate2", at: (0.36, 0.78, 1.0), size: (0.5, 0.4, 0.62)),
+        Block(name: "crate", color: "crate2", at: (-0.28, 0.77, 1.72), size: (0.64, 0.38, 0.5)),
+    ],
+    far: [
+        [
+            Hull(name: "body", color: "paint", sym: true, points: [(0.8, 0.4, -2.26), (0.8, 0.4, 2.24), (0.76, 0.88, -2.26), (0.8, 1.0, -1.06), (0.8, 1.0, 2.24)]),
+            Hull(name: "cabin", color: "glass", sym: true, points: [(0.79, 0.94, -1.04), (0.78, 0.94, 0.48), (0.64, 1.52, -0.5), (0.66, 1.52, 0.4)]),
+            Block(name: "roof", color: "paint", at: (0.0, 1.55, -0.04), size: (1.32, 0.1, 0.94), top: (0.9, 0.9)),
+            Block(name: "load", color: "crate", at: (0.0, 0.92, 1.24), size: (1.1, 0.34, 1.2)),
+            Block(name: "wheels", color: "tire", at: (0.0, 0.3, -1.44), size: (1.72, 0.6, 0.5)),
+            Block(name: "wheels", color: "tire", at: (0.0, 0.3, 1.42), size: (1.72, 0.6, 0.5)),
+        ],
+        [
+            Block(name: "body", color: "paint", at: (0.0, 0.56, 0.0), size: (1.62, 0.84, 4.5)),
+            Hull(name: "cabin", color: "glass", sym: true, points: [(0.76, 0.9, -1.0), (0.76, 0.9, 0.5), (0.56, 1.58, 0.1)]),
+        ],
+    ],
+    paints: [
+        // Dust, wheel arches and windows.
+        (color: "dust", axis: X, on: ["body"], outline: [(-2.4, 0.3), (0.6, 0.3), (0.6, 0.5), (-2.4, 0.5)]),
+        (color: "arch", axis: X, on: ["body"], disc: (-1.44, 0.34, 0.42, 8)),
+        (color: "arch", axis: X, on: ["bed"], disc: (1.42, 0.34, 0.42, 8)),
+        (color: "glass", axis: Z, facing: -1.0, on: ["cabin"], outline: [(-0.69, 1.08), (0.69, 1.08), (0.59, 1.5), (-0.59, 1.5)]),
+        (color: "glass", axis: Z, facing: 1.0, on: ["cabin"], outline: [(-0.52, 1.14), (0.52, 1.14), (0.5, 1.46), (-0.5, 1.46)]),
+        (color: "glass", axis: X, on: ["cabin"], outline: [(-0.82, 1.08), (0.24, 1.08), (0.24, 1.5), (-0.43, 1.5)]),
+    ],
+)

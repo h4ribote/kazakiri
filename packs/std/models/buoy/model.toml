@@ -1,0 +1,6 @@
+# The origin lies on the surface of the water.
+file = "buoy.glb"
+levels = ["buoy_1.glb", "buoy_2.glb"]
+
+[mounts]
+lantern = { at = [0.0, 3.4, 0.0] }

@@ -1,0 +1,58 @@
+// Village church with a tall bell tower on its right side, a round window over the portal and an apse at the rear.
+// The origin is the middle of the nave on the ground and the portal faces -Z.
+(
+    name: "church",
+    include: ["fittings"],
+    grounded: true,
+    palette: {"wall": (222, 210, 182), "tower": (214, 200, 170), "roof": (150, 98, 74), "roof_edge": (122, 80, 62), "roof_old": (130, 86, 68), "roof_line": (136, 88, 68), "ridge": (164, 112, 86)},
+    openings: {
+        "portal": (size: (2.2, 3.6), arch: 1.0, depth: 0.5, fill: "door", panes: (color: "door_dark", count: (2, 3), border: 0.12), surround: ("stone_light", 0.4), steps: "stone_light"),
+        "nave_window": (size: (1.1, 2.8), at: 3.2, arch: 0.5, depth: 0.4, fill: "glass", surround: ("stone_light", 0.18)),
+        "belfry": (size: (1.5, 2.6), at: 0.5, arch: 0.7, depth: 0.7, fill: "dark", surround: ("stone_light", 0.2)),
+        "slit": (size: (0.35, 1.1), at: 1.0, depth: 0.3, fill: "dark"),
+        "nave_slit": (size: (0.6, 2.0), at: 2.2, arch: 0.3, depth: 0.35, fill: "glass"),
+        "rose": (size: (0.4, 0.4), at: -0.7, fill: "dark", fit: "rose"),
+    },
+    prefabs: {
+        "rose": [
+            Tube(name: "ring", color: "stone_light", sides: 12, from: (0.0, 0.2, 0.05), to: (0.0, 0.2, -0.1), r: (1.15, 1.15)),
+            Tube(name: "glass", color: "glass", sides: 12, from: (0.0, 0.2, 0.0), to: (0.0, 0.2, -0.13), r: (0.85, 0.85)),
+            Block(name: "bar", color: "stone_light", at: (0.0, 0.2, -0.13), size: (0.12, 1.7, 0.06)),
+            Block(name: "bar", color: "stone_light", at: (0.0, 0.2, -0.13), size: (1.7, 0.12, 0.06)),
+        ],
+        "cross": [
+            Block(name: "cross", color: "iron", at: (0.0, 0.65, 0.0), size: (0.1, 1.7, 0.1)),
+            Block(name: "cross", color: "iron", at: (0.0, 1.0, 0.0), size: (0.8, 0.1, 0.1)),
+        ],
+    },
+    parts: [
+        Building(
+            name: "nave", like: "cottage", seed: 3, budget: 74, base: 0.4, floors: [7.4], roof: Gable(pitch: 24.0, along: Z, eaves: 0.5, verge: 0.3),
+            tiles: (ridge: "ridge", lines: ("roof_line", 1.9), patches: ("roof_old", 2)),
+            plinth: (color: "stone", height: 0.4, out: 0.1), cornice: (color: "trim", height: 0.3, out: 0.25), patches: [],
+            corners: (color: "stone_light", length: (0.9, 0.55), height: 0.5, step: 0.9, front: true),
+            wings: [
+                (x: (-4.8, 4.8), z: (-9.0, 8.0), front: [["portal"], ["rose"]], right: [["nave_window", "nave_window", "nave_window", "nave_window"]], left: [["nave_window", "nave_window", "nave_window"]], back: []),
+                (outline: [(-3.0, 7.5), (3.0, 7.5), (3.0, 9.6), (1.5, 11.2), (-1.5, 11.2), (-3.0, 9.6)], floors: [5.4], roof: Hip(pitch: 24.0, eaves: 0.35), edges: [[], [], [["nave_slit"]], [], [["nave_slit"]], []]),
+            ],
+        ),
+        Building(
+            name: "tower", like: "cottage", seed: 5, base: 0.4, wall: "tower", floors: [5.0, 4.4, 4.4, 3.8], roof: Hip(pitch: 32.0, eaves: 0.45),
+            tiles: (ridge: "ridge"), plinth: (color: "stone", height: 0.4, out: 0.1), belt: (color: "stone_light", height: 0.25, out: 0.12), cornice: (color: "stone_light", height: 0.35, out: 0.3), patches: [],
+            wings: [(x: (4.7, 8.9), z: (-8.2, -4.0), front: [[], ["slit"], ["slit"], ["belfry"]], right: [["slit"], [], ["slit"], ["belfry"]], back: [[], [], [], ["belfry"]], left: [[], [], [], ["belfry"]])],
+        ),
+        Group(use: "cross", offset: (6.8, 19.6, -6.1)),
+        Group(use: "cross", offset: (0.0, 10.4, -9.1)),
+    ],
+    far: [
+        [
+            Block(name: "cross", color: "iron", at: (6.8, 20.2, -6.1), size: (0.14, 1.9, 0.14)),
+            Tube(name: "rose", color: "glass", sides: 6, from: (0.0, 7.3, -8.9), to: (0.0, 7.3, -9.06), r: (0.95, 0.95)),
+        ],
+        [],
+    ],
+    views: [
+        (name: "street", eye: (-13.0, 2.0, -28.0), at: (2.0, 8.0, 0.0), fov: 50.0),
+        (name: "rear", eye: (17.0, 9.0, 26.0), at: (1.0, 7.0, 0.0), fov: 48.0),
+    ],
+)

@@ -1,0 +1,39 @@
+// Concrete water tower: a slender ribbed stem that widens into a round tank with a flat cone as its roof.
+// The origin is the middle of the foot on the ground and the door faces -Z.
+(
+    name: "water_tower",
+    include: ["fittings"],
+    grounded: true,
+    palette: {"body": (206, 200, 184), "band": (170, 162, 146), "stripe": (92, 124, 146)},
+    prefabs: {"rib": [Hull(name: "rib", color: "band", points: [(-0.2, -1.0, -2.9), (0.2, -1.0, -2.9), (-0.2, 15.0, -2.0), (0.2, 15.0, -2.0), (-0.2, -1.0, -1.0), (0.2, -1.0, -1.0), (-0.2, 15.0, -1.0), (0.2, 15.0, -1.0), (-0.2, 19.2, -4.6), (0.2, 19.2, -4.6)])]},
+    parts: [
+        Tube(name: "stem", color: "body", sides: 10, smooth: 45.0, from: (0.0, -1.0, 0.0), to: (0.0, 16.0, 0.0), r: (2.2, 1.7)),
+        Group(name: "rib", radial: (6, Y), parts: [Group(use: "rib", rot: (0.0, 30.0, 0.0))]),
+        Tube(name: "cup", color: "body", sides: 16, smooth: 30.0, from: (0.0, 15.4, 0.0), to: (0.0, 20.0, 0.0), r: (1.8, 5.6)),
+        Tube(name: "tank", color: "body", sides: 16, smooth: 30.0, from: (0.0, 20.0, 0.0), to: (0.0, 25.0, 0.0), r: (5.6, 5.6)),
+        Tube(name: "band", color: "stripe", sides: 16, smooth: 30.0, from: (0.0, 23.2, 0.0), to: (0.0, 24.2, 0.0), r: (5.66, 5.66)),
+        Tube(name: "rim", color: "band", sides: 16, smooth: 30.0, from: (0.0, 24.9, 0.0), to: (0.0, 25.3, 0.0), r: (5.9, 5.9)),
+        Tube(name: "roof", color: "band", sides: 16, from: (0.0, 25.3, 0.0), to: (0.0, 27.0, 0.0), r: (5.7, 0.9)),
+        Tube(name: "lantern", color: "body", ends: "band", sides: 8, from: (0.0, 26.8, 0.0), to: (0.0, 28.0, 0.0), r: (0.9, 0.9)),
+        Block(name: "door", color: "stripe", at: (0.0, 1.0, -2.1), size: (1.0, 2.2, 0.5)),
+        Block(name: "step", color: "concrete", at: (0.0, -0.4, -2.6), size: (1.8, 0.6, 1.2)),
+        Rail(name: "ladder", color: "iron", path: [(-0.22, 20.0, 5.75), (-0.22, 26.2, 5.75)], up: (0.44, 0.0, 0.0), rails: [0.0, 1.0], spacing: 1.2, r: (0.03, 0.04)),
+    ],
+    far: [
+        [
+            Tube(name: "stem", color: "near", sides: 5, from: (0.0, -1.0, 0.0), to: (0.0, 16.0, 0.0), r: (2.5, 1.95)),
+            Tube(name: "cup", color: "near", sides: 8, from: (0.0, 15.4, 0.0), to: (0.0, 20.0, 0.0), r: (2.0, 5.8)),
+            Tube(name: "tank", color: "near", sides: 8, from: (0.0, 20.0, 0.0), to: (0.0, 25.3, 0.0), r: (5.8, 5.8)),
+            Tube(name: "roof", color: "band", sides: 8, from: (0.0, 25.3, 0.0), to: (0.0, 27.9, 0.0), r: (5.8, 0.5)),
+        ],
+        [
+            Tube(name: "stem", color: "body", sides: 3, from: (0.0, -1.0, 0.0), to: (0.0, 17.0, 0.0), r: (2.7, 2.2)),
+            Tube(name: "cup", color: "body", sides: 5, from: (0.0, 15.4, 0.0), to: (0.0, 20.0, 0.0), r: (2.0, 6.0)),
+            Tube(name: "tank", color: "body", ends: "band", sides: 5, from: (0.0, 20.0, 0.0), to: (0.0, 26.0, 0.0), r: (6.0, 6.0)),
+        ],
+    ],
+    views: [
+        (name: "street", eye: (-14.0, 2.0, -32.0), at: (0.0, 13.0, 0.0), fov: 50.0),
+        (name: "above", eye: (16.0, 34.0, 26.0), at: (0.0, 16.0, 0.0), fov: 48.0),
+    ],
+)

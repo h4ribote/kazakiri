@@ -1,0 +1,37 @@
+// Earth wall around the position of a launcher or a radar, 26 m across and 3 m high; its inside is 15 m wide and the entrance lies at +Z.
+(
+    name: "sam_site_berm",
+    palette: {"grass": (128, 124, 78), "earth": (140, 120, 86), "bag": (158, 144, 108), "pad": (150, 146, 134)},
+    prefabs: {
+        // One eighth of the wall, centred on -Z; it reaches a little into its neighbors.
+        "eighth": [Hull(name: "wall", color: "grass", sym: true, points: [(5.4, -1.0, -13.0), (3.08, -1.0, -7.4), (4.45, 2.7, -10.7), (3.91, 2.7, -9.4), (0.0, 3.05, -9.9), (0.0, 1.0, -12.3)])],
+        "eighth_low": [Hull(name: "wall", color: "grass", sym: true, points: [(5.4, -1.0, -13.0), (3.08, -1.0, -7.4), (4.45, 2.7, -10.7), (3.91, 2.7, -9.4), (0.0, 2.8, -10.3), (0.0, 0.4, -12.6)])],
+    },
+    parts: [
+        Group(name: "front", use: "eighth"),
+        Group(name: "front_side", mirror: true, rot: (0.0, 45.0, 0.0), use: "eighth_low"),
+        Group(name: "side", mirror: true, rot: (0.0, 90.0, 0.0), use: "eighth"),
+        Group(name: "rear_side", mirror: true, rot: (0.0, 135.0, 0.0), use: "eighth_low"),
+        Extrude(name: "pad", color: "pad", axis: Y, from: -0.6, to: 0.06, outline: [(-1.9, -4.6), (1.9, -4.6), (4.6, -1.9), (4.6, 1.9), (1.9, 4.6), (-1.9, 4.6), (-4.6, 1.9), (-4.6, -1.9)]),
+        Block(name: "road", color: "pad", at: (0.0, -0.28, 8.4), size: (4.2, 0.64, 8.0)),
+        // Sandbags at the ends of the wall beside the entrance.
+        Block(name: "bags", color: "bag", mirror: true, at: (3.7, 0.3, 8.9), size: (0.8, 1.7, 2.6), top: (0.7, 0.85)),
+    ],
+    paints: [
+        // Bare earth on the inner side and at the foot.
+        (color: "earth", axis: Y, on: ["front", "front_side", "side", "rear_side"], outline: [(-3.93, -9.45), (3.93, -9.45), (9.45, -3.93), (9.45, 3.93), (3.93, 9.45), (-3.93, 9.45), (-9.45, 3.93), (-9.45, -3.93)]),
+    ],
+    grounded: true,
+    far: [
+        [
+            Hull(name: "front", color: "near", sym: true, points: [(5.4, -1.0, -13.0), (3.1, -1.0, -7.5), (4.2, 2.75, -10.2)]),
+            Group(mirror: true, rot: (0.0, 45.0, 0.0), parts: [Hull(name: "front_side", color: "near", sym: true, points: [(5.4, -1.0, -13.0), (3.1, -1.0, -7.5), (4.2, 2.6, -10.2)])]),
+            Group(mirror: true, rot: (0.0, 90.0, 0.0), parts: [Hull(name: "side", color: "near", sym: true, points: [(5.4, -1.0, -13.0), (3.1, -1.0, -7.5), (4.2, 2.75, -10.2)])]),
+            Group(mirror: true, rot: (0.0, 135.0, 0.0), parts: [Hull(name: "rear_side", color: "near", sym: true, points: [(5.4, -1.0, -13.0), (3.1, -1.0, -7.5), (4.2, 2.6, -10.2)])]),
+        ],
+        [
+            Hull(name: "front", color: "near", sym: true, points: [(12.0, -1.0, -5.4), (0.0, -1.0, -13.0), (0.0, -1.0, -7.4), (8.6, 2.7, -4.2), (0.0, 2.9, -10.0)]),
+            Hull(name: "side", color: "near", mirror: true, points: [(12.6, -1.0, -6.0), (7.4, -1.0, -3.0), (3.4, -1.0, 7.6), (5.6, -1.0, 12.6), (10.0, 2.7, -3.0), (5.4, 2.6, 9.2)]),
+        ],
+    ],
+)

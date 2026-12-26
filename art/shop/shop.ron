@@ -1,0 +1,38 @@
+// Village shop with a cafe: large windows under a striped awning, a sign board, and a dwelling above; the side walls are blind, so that it also fits into a row.
+// The origin is the middle of the footprint on the ground and the street front faces -Z.
+(
+    name: "shop",
+    include: ["fittings"],
+    grounded: true,
+    palette: {"wall": (222, 206, 168), "shutter": (84, 112, 96), "shutter_dark": (66, 90, 78), "awning_stripe": (170, 72, 56)},
+    openings: {
+        "front": (like: "shop_window", awning: (color: "awning", out: 1.5, drop: 0.55, over: 0.75, stripes: ("awning_stripe", 4))),
+    },
+    prefabs: {
+        // Table with two chairs, reduced to what can be seen of them.
+        "table": [
+            Tube(name: "top", color: "white", sides: 6, from: (0.0, 0.7, 0.0), to: (0.0, 0.76, 0.0), r: (0.42, 0.42)),
+            Tube(name: "leg", color: "iron", sides: 3, from: (0.0, -0.3, 0.0), to: (0.0, 0.72, 0.0), r: (0.06, 0.05)),
+        ],
+    },
+    parts: [
+        Building(
+            name: "house", like: "townhouse", seed: 12,
+            wings: [(x: (-4.6, 4.6), z: (-4.5, 4.5), front: [["front", "shop_door", "front"], ["window", "window", "window"]], back: [["door_plain", "", "window_back"], ["window_back", "", "window_small"]], left: [], right: [])],
+            chimneys: [(at: (3.0, 1.4), over: 1.0, color: "brick", cap: "roof")],
+        ),
+        Block(name: "sign", color: "shutter", at: (0.0, 3.55, -4.56), size: (3.6, 0.6, 0.16)),
+        Block(name: "sign_plate", color: "white", at: (0.0, 3.55, -4.64), size: (3.0, 0.3, 0.04)),
+        Block(name: "terrace", color: "trim", at: (0.0, -0.45, -5.45), size: (8.6, 1.1, 2.1)),
+        Group(name: "seat", use: "table", offset: (-3.0, 0.1, -5.8)),
+        Group(name: "seat", use: "table", offset: (3.0, 0.1, -5.7)),
+    ],
+    far: [
+        [Block(name: "sign", color: "near", at: (0.0, 3.55, -4.56), size: (3.6, 0.6, 0.16)), Block(name: "terrace", color: "near", at: (0.0, -0.45, -5.45), size: (8.6, 1.1, 2.1))],
+        [],
+    ],
+    views: [
+        (name: "street", eye: (-6.0, 2.0, -17.0), at: (0.0, 3.2, 0.0), fov: 46.0),
+        (name: "rear", eye: (9.0, 6.0, 15.0), at: (0.0, 3.2, 0.0), fov: 42.0),
+    ],
+)

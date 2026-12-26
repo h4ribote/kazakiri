@@ -1,0 +1,21 @@
+// Plastered cottage with one floor, a tiled roof and a low store of stone against its left side.
+// The origin is the middle of the footprint on the ground and the entrance faces -Z.
+(
+    name: "cottage_1",
+    include: ["fittings"],
+    grounded: true,
+    parts: [
+        Building(
+            name: "house", like: "cottage", seed: 3,
+            wings: [
+                (x: (-3.6, 5.2), z: (-2.9, 2.9), front: [["window", "door", "window"]], back: [["window", "window_small", "window"]], right: [["window"]]),
+                (x: (-5.2, -3.5), z: (-1.6, 2.6), base: 0.0, floors: [2.1], wall: "stone", roof: Shed(high: right, eaves: 0.25), front: [["door_plain"]]),
+            ],
+            chimneys: [(at: (3.4, 0.9), over: 1.1, color: "wall", cap: "roof")],
+        ),
+    ],
+    views: [
+        (name: "street", eye: (-6.0, 2.0, -13.0), at: (0.0, 1.9, 0.0), fov: 44.0),
+        (name: "rear", eye: (9.0, 3.0, 12.0), at: (0.0, 1.8, 0.0), fov: 40.0),
+    ],
+)

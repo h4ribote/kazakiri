@@ -1,0 +1,62 @@
+// Hardened shelter for one aircraft: an arched concrete shell, open toward -Z between two parked door leaves, with an exhaust duct at the rear.
+// The clear space is 17 m wide, 7.3 m high and 22 m deep; the floor lies at y = 0.05.
+(
+    name: "aircraft_shelter",
+    palette: {
+        "concrete": (152, 148, 134), "green": (104, 108, 80), "brown": (128, 114, 88), "face": (166, 162, 148), "inside": (142, 140, 130), "floor": (118, 117, 110), "door": (98, 104, 88), "rib": (82, 88, 74), "dark": (38, 40, 40), "mouth": (86, 85, 79), "yellow": (206, 168, 52), "lamp": (244, 238, 212), "steel": (112, 116, 112), "red": (168, 44, 36),
+    },
+    parts: [
+        // The skin runs from the rear wall over the shell and through the opening to the inner rear wall.
+        Loft(name: "shell", color: "concrete", back: "inside", sections: [
+            (z: 12.0, pts: [(-10.6, -1.5), (10.6, -1.5), (10.2, 3.0), (8.4, 6.1), (5.0, 8.2), (0.0, 9.0), (-5.0, 8.2), (-8.4, 6.1), (-10.2, 3.0)]),
+            (z: -12.0, color: "face", pts: [(-10.6, -1.5), (10.6, -1.5), (10.2, 3.0), (8.4, 6.1), (5.0, 8.2), (0.0, 9.0), (-5.0, 8.2), (-8.4, 6.1), (-10.2, 3.0)]),
+            (z: -12.0, color: "inside", pts: [(-8.6, 0.05), (8.6, 0.05), (8.4, 2.9), (7.0, 5.2), (4.2, 6.8), (0.0, 7.4), (-4.2, 6.8), (-7.0, 5.2), (-8.4, 2.9)]),
+            (z: 10.4, color: "inside", pts: [(-8.6, 0.05), (8.6, 0.05), (8.4, 2.9), (7.0, 5.2), (4.2, 6.8), (0.0, 7.4), (-4.2, 6.8), (-7.0, 5.2), (-8.4, 2.9)]),
+        ]),
+        // Door leaves on their rail, pushed to both sides, and the walls that carry the rail.
+        Block(name: "leaf", color: "door", mirror: true, at: (12.6, 3.6, -12.9), size: (7.6, 7.1, 0.5)),
+        Block(name: "leaf_rib", color: "rib", mirror: true, at: (12.6, 3.5, -13.2), size: (7.6, 0.5, 0.3)),
+        Hull(name: "wing_wall", color: "concrete", mirror: true, points: [(10.0, -1.5, -12.0), (16.4, -1.5, -12.0), (10.0, -1.5, -10.8), (16.4, -1.5, -10.8), (10.0, 5.6, -12.0), (16.4, 2.4, -12.0), (10.0, 5.6, -11.2), (16.4, 2.4, -11.2)]),
+        Block(name: "apron", color: "floor", at: (0.0, -0.4, -13.4), size: (33.0, 0.84, 3.0)),
+        // Exhaust duct with its baffle, and the side entrance behind a blast wall.
+        Block(name: "duct", color: "face", at: (0.0, 2.6, 12.9), size: (6.4, 5.0, 2.4), top: (0.9, 0.7), shift: -0.3),
+        Block(name: "duct_mouth", color: "dark", at: (0.0, 2.2, 13.95), size: (4.8, 2.8, 0.5)),
+        Hull(name: "baffle", color: "concrete", points: [(-4.0, -1.5, 16.4), (4.0, -1.5, 16.4), (-4.0, -1.5, 18.4), (4.0, -1.5, 18.4), (-3.6, 3.2, 17.4), (3.6, 3.2, 17.4), (-3.6, 3.2, 17.9), (3.6, 3.2, 17.9)]),
+        Extrude(name: "trough", color: "concrete", mirror: true, axis: X, from: 3.55, to: 3.95, outline: [(11.8, -1.5), (17.6, -1.5), (17.6, 2.6), (14.0, 1.4), (11.8, 1.4)]),
+        Block(name: "side_porch", color: "face", at: (-10.6, 1.2, 6.0), size: (1.8, 3.4, 2.2)),
+        Block(name: "side_door", color: "dark", at: (-10.9, 1.1, 4.88), size: (1.0, 2.1, 0.08)),
+        Block(name: "vent", color: "steel", at: (0.0, 9.1, 5.0), size: (1.6, 1.0, 1.6), top: (0.7, 0.7)),
+        // Lamps under the arch and a few things along the walls.
+        Block(name: "lamp", color: "lamp", mirror: true, at: (4.6, 6.52, -1.0), size: (0.36, 0.24, 17.0)),
+        Block(name: "bench", color: "steel", at: (7.6, 0.5, 6.0), size: (1.1, 0.95, 3.6)),
+        Block(name: "fire_point", color: "red", at: (-7.9, 0.6, -9.6), size: (0.5, 1.2, 0.9)),
+        Block(name: "power_cart", color: "yellow", at: (-7.4, 0.62, 7.4), size: (1.3, 1.16, 2.2)),
+    ],
+    paints: [
+        // Camouflage on the shell and the guide line for the nose wheel.
+        (color: "green", axis: Y, facing: 1.0, on: ["shell"], over: ["concrete"], depth: (-2.0, 10.0), outline: [(-12.0, -13.0), (2.0, -13.0), (4.5, -7.0), (-3.0, -2.5), (-12.0, -4.0)]),
+        (color: "green", axis: Y, facing: 1.0, on: ["shell"], over: ["concrete"], depth: (-2.0, 10.0), outline: [(12.0, 2.0), (12.0, 13.0), (-1.0, 13.0), (1.5, 5.0)]),
+        (color: "brown", axis: Y, facing: 1.0, on: ["shell"], over: ["concrete"], depth: (-2.0, 10.0), outline: [(-12.0, 4.0), (-6.0, 3.0), (-3.0, 8.0), (-5.0, 13.0), (-12.0, 13.0)]),
+        (color: "yellow", axis: Y, facing: 1.0, on: ["shell"], over: ["inside"], depth: (0.0, 0.2), outline: [(-0.12, -11.9), (0.12, -11.9), (0.12, 7.0), (-0.12, 7.0)]),
+        (color: "floor", axis: Y, facing: 1.0, on: ["shell"], over: ["inside"], depth: (0.0, 0.2), outline: [(-9.0, -13.0), (9.0, -13.0), (9.0, 11.0), (-9.0, 11.0)]),
+    ],
+    grounded: true,
+    far: [
+        [
+            Extrude(name: "shell", color: "near", axis: Z, from: 12.0, to: -12.0, outline: [(-10.4, -1.5), (10.4, -1.5), (10.0, 3.2), (6.0, 7.8), (0.0, 9.0), (-6.0, 7.8), (-10.0, 3.2)]),
+            Extrude(name: "mouth", color: "mouth", axis: Z, from: -11.0, to: -12.1, outline: [(-8.6, 0.0), (8.6, 0.0), (8.2, 3.2), (4.6, 6.6), (-4.6, 6.6), (-8.2, 3.2)]),
+            Block(name: "leaf", color: "door", mirror: true, at: (12.6, 3.0, -12.7), size: (7.6, 8.4, 0.9)),
+            Hull(name: "duct", color: "concrete", points: [(-3.8, -1.5, 11.8), (3.8, -1.5, 11.8), (-3.8, -1.5, 18.0), (3.8, -1.5, 18.0), (-3.6, 3.2, 17.7), (3.6, 3.2, 17.7), (-3.4, 4.6, 11.8), (3.4, 4.6, 11.8)]),
+        ],
+        [
+            Extrude(name: "shell", color: "near", axis: Z, from: 15.0, to: -12.0, outline: [(-10.4, -1.5), (10.4, -1.5), (6.4, 8.6), (-6.4, 8.6)]),
+            Block(name: "leaf", color: "door", mirror: true, at: (12.6, 2.8, -12.6), size: (7.6, 8.6, 1.0)),
+            Extrude(name: "mouth", color: "mouth", axis: Z, from: -11.0, to: -12.2, outline: [(-8.4, 0.0), (8.4, 0.0), (4.8, 6.6), (-4.8, 6.6)]),
+        ],
+    ],
+    views: [
+        (name: "front", eye: (-10.0, 2.5, -36.0), at: (0.0, 3.6, 0.0), fov: 44.0),
+        (name: "inside", eye: (3.0, 2.0, -15.0), at: (0.0, 3.2, 4.0), fov: 66.0),
+        (name: "rear", eye: (-24.0, 11.0, 32.0), at: (0.0, 3.0, 4.0), fov: 40.0),
+    ],
+)

@@ -1,0 +1,8 @@
+# The line runs from front to rear and the wires lie on the insulators.
+file = "power_pole.glb"
+levels = ["power_pole_1.glb", "power_pole_2.glb"]
+
+[mounts]
+wire_l = { at = [-1.08, 8.72, -0.14] }
+wire_m = { at = [0.0, 9.29, 0.0] }
+wire_r = { at = [1.08, 8.72, -0.14] }

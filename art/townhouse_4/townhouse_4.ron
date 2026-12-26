@@ -1,0 +1,20 @@
+// Stately town house of three floors with corner stones and tall windows, made to stand in a row or at its end: the left side wall is blind and the right one has windows.
+// The origin is the middle of the footprint on the ground and the street front faces -Z.
+(
+    name: "townhouse_4",
+    include: ["fittings"],
+    grounded: true,
+    palette: {"wall": (212, 190, 146), "shutter": (110, 122, 126), "shutter_dark": (90, 100, 104)},
+    parts: [
+        Building(
+            name: "house", like: "townhouse", seed: 9, floors: [3.4, 3.1, 2.6],
+            corners: (color: "trim", length: (0.7, 0.45), height: 0.55, step: 1.0, front: true), tiles: (ridge: "ridge", lines: ("roof_line", 1.3), patches: ("roof_old", 1)),
+            wings: [(x: (-4.6, 4.6), z: (-4.5, 4.5), front: [["window_plain", "door", "window_plain"], ["window", "window_balcony", "window"], ["window", "window", "window"]], back: [["door_plain", "window_back"], ["window_back", "window_back"], ["window_small", "window_back"]], left: [], right: [[], ["window_back"], ["window_back"]])],
+            chimneys: [(at: (3.2, 1.5), over: 1.0, size: (0.6, 1.0), color: "wall", cap: "roof")],
+        ),
+    ],
+    views: [
+        (name: "street", eye: (8.0, 2.0, -18.0), at: (0.0, 4.6, 0.0), fov: 48.0),
+        (name: "rear", eye: (-11.0, 7.0, 17.0), at: (0.0, 4.4, 0.0), fov: 44.0),
+    ],
+)

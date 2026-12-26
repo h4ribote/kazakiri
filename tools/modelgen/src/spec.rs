@@ -5,31 +5,373 @@ use std::collections::BTreeMap;
 
 pub type P3 = (f32, f32, f32);
 
+/// sRGB colors by name.
+pub type Palette = BTreeMap<String, (u8, u8, u8)>;
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Model {
     pub name: String,
     /// Name of another definition of which this one is a variant.
-    /// Entries of `palette`, `alpha`, `prefabs` and `views` then replace those with the same name or are added, `parts` are added, and `paints` replace all others when they are given.
+    /// Entries of `palette`, `alpha`, `prefabs`, `buildings`, `openings` and `views` then replace those with the same name or are added, `parts` are added, and `paints` and `far` replace all others when they are given.
     #[serde(default)]
     pub extends: Option<String>,
     /// Parts of the extended definition that a variant leaves out wherever they occur, by their name or by the prefab that a group uses.
     #[serde(default)]
     pub without: Vec<String>,
+    /// Names of files of the type `Shared`, whose entries this definition can use as if they were its own.
     #[serde(default)]
-    pub palette: BTreeMap<String, (u8, u8, u8)>,
+    pub include: Vec<String>,
+    #[serde(default)]
+    pub palette: Palette,
     /// Opacity of translucent palette colors; others are opaque.
     #[serde(default)]
     pub alpha: BTreeMap<String, f32>,
     /// Reusable part lists referenced by `Group(use: "name")`.
     #[serde(default)]
     pub prefabs: BTreeMap<String, Vec<Part>>,
+    /// Buildings to which others refer with `like`.
+    #[serde(default)]
+    pub buildings: BTreeMap<String, Building>,
+    /// Windows and doors of buildings.
+    #[serde(default)]
+    pub openings: BTreeMap<String, Opening>,
     #[serde(default)]
     pub parts: Vec<Part>,
+    /// Simple parts that stand for the model at greater distances, one list per level from near to far; those of a `Building` are added by themselves.
+    /// The color `near` takes on what the near model shows at the same place.
+    #[serde(default)]
+    pub far: Vec<Vec<Part>>,
+    /// Stands in the ground at y = 0, so that faces that look down from below it are left out.
+    #[serde(default)]
+    pub grounded: bool,
+    /// Axes along which pieces of a wall or a fence join end to end; their levels of detail leave out the faces at both ends.
+    #[serde(default)]
+    pub open: Vec<Axis>,
     #[serde(default)]
     pub paints: Option<Vec<Paint>>,
     #[serde(default)]
     pub views: Vec<View>,
+    /// Definitions that parts of the type `Model` place, by their name and colors.
+    #[serde(skip)]
+    pub models: BTreeMap<String, Model>,
+}
+
+/// Name under which a placed definition with its own colors is kept.
+pub fn placed(model: &str, palette: &Palette) -> String {
+    format!("{model} {palette:?}")
+}
+
+/// Entries for several definitions; those with the same name in a definition take precedence.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Shared {
+    #[serde(default)]
+    pub palette: Palette,
+    #[serde(default)]
+    pub alpha: BTreeMap<String, f32>,
+    #[serde(default)]
+    pub prefabs: BTreeMap<String, Vec<Part>>,
+    #[serde(default)]
+    pub buildings: BTreeMap<String, Building>,
+    #[serde(default)]
+    pub openings: BTreeMap<String, Opening>,
+}
+
+/// House of one or more wings, whose walls, roofs and fittings follow from a few numbers and which derives its levels of detail by itself.
+/// Entries that are left out come from the building that `like` names, or have the default given here.
+#[derive(Deserialize, Clone, Default)]
+#[serde(deny_unknown_fields, default)]
+pub struct Building {
+    pub name: String,
+    /// Entry of `buildings`.
+    pub like: Option<String>,
+    /// Changes everything that is left to chance.
+    pub seed: Option<u32>,
+    /// Pieces of the footprint, which may overlap; openings that one of them would cover on another are left out.
+    pub wings: Option<Vec<Wing>>,
+    /// Height of the lowest floor above the ground, 0.3 by default.
+    pub base: Option<f32>,
+    /// Depth of the walls in the ground, 1 by default.
+    pub depth: Option<f32>,
+    /// Heights of the floors from the lowest up, one of 2.8 by default.
+    pub floors: Option<Vec<f32>>,
+    /// Color of the walls, `wall` by default.
+    pub wall: Option<String>,
+    pub roof: Option<Roof>,
+    pub tiles: Option<Tiles>,
+    /// Openings of all sides that have no list of their own.
+    pub rhythm: Option<Rhythm>,
+    /// Foot of the walls, with its height above the ground.
+    pub plinth: Option<Band>,
+    /// Band at every floor above the lowest.
+    pub belt: Option<Band>,
+    /// Band under the eaves, or around the top of a parapet.
+    pub cornice: Option<Band>,
+    pub corners: Option<Corners>,
+    /// Spots of other colors on the walls.
+    pub patches: Option<Vec<Patches>>,
+    pub chimneys: Option<Vec<Chimney>>,
+    pub stairs: Option<Vec<Stairs>>,
+    /// Triangles up to which the first level of detail shows openings, balconies and awnings, the largest first; by default 60 and 12 more for every further wing.
+    pub budget: Option<usize>,
+}
+
+/// Openings of a side: one list per floor from the lowest up, with names of openings from left to right as seen from outside, evenly spread over the free length of the wall.
+/// An empty name leaves a gap, and a list beyond the last floor belongs to the gable.
+pub type Rows = Vec<Vec<String>>;
+
+/// Rectangle of the footprint between two values of X and of Z, or any convex outline in (x, z).
+#[derive(Deserialize, Clone, Default)]
+#[serde(deny_unknown_fields, default)]
+pub struct Wing {
+    pub x: (f32, f32),
+    pub z: (f32, f32),
+    pub outline: Vec<(f32, f32)>,
+    /// These replace the entries of the building.
+    pub base: Option<f32>,
+    pub floors: Option<Vec<f32>>,
+    pub wall: Option<String>,
+    pub roof: Option<Roof>,
+    /// Openings toward -Z, +Z, -X and +X.
+    pub front: Option<Rows>,
+    pub back: Option<Rows>,
+    pub left: Option<Rows>,
+    pub right: Option<Rows>,
+    /// Openings of the sides of an outline, the first of which runs from the first to the second point.
+    pub edges: Vec<Rows>,
+}
+
+#[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Side {
+    Front,
+    Back,
+    Left,
+    Right,
+}
+
+/// Roof with its pitch in degrees and its overhang beyond the walls at the eaves and at the gables.
+#[derive(Deserialize, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub enum Roof {
+    /// Two slopes with the ridge along X or Z, by default along the longer side.
+    Gable {
+        #[serde(default = "pitch")]
+        pitch: f32,
+        #[serde(default)]
+        along: Option<Axis>,
+        #[serde(default = "eaves")]
+        eaves: f32,
+        #[serde(default = "verge")]
+        verge: f32,
+    },
+    /// Slopes from every side; over an outline they meet in one point.
+    Hip {
+        #[serde(default = "pitch")]
+        pitch: f32,
+        #[serde(default = "eaves")]
+        eaves: f32,
+    },
+    /// One slope that rises toward a side.
+    Shed {
+        #[serde(default = "shed_pitch")]
+        pitch: f32,
+        high: Side,
+        #[serde(default = "verge")]
+        eaves: f32,
+        #[serde(default = "verge")]
+        verge: f32,
+    },
+    /// Level deck behind a parapet.
+    Flat {
+        #[serde(default = "parapet")]
+        parapet: f32,
+    },
+}
+
+/// Look of all roofs of a building.
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields, default)]
+pub struct Tiles {
+    pub color: String,
+    /// Colors of the edges and of the underside.
+    pub edge: String,
+    pub under: String,
+    /// Color of the deck and of the top of the parapet of flat roofs.
+    pub deck: String,
+    pub coping: String,
+    pub thick: f32,
+    /// Raised line of tiles along ridges and hips.
+    pub ridge: Option<String>,
+    /// Color of stripes down the slopes and the distance between them, of which each covers about a quarter.
+    pub lines: Option<(String, f32)>,
+    /// Color and number of repaired spots.
+    pub patches: Option<(String, usize)>,
+}
+
+/// Openings at a regular distance, each drawn from the list.
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Rhythm {
+    pub step: f32,
+    pub of: Vec<String>,
+}
+
+/// Strip around the walls; a height of 0 leaves it out.
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Band {
+    pub color: String,
+    pub height: f32,
+    pub out: f32,
+}
+
+/// Stones that alternate between long and short at the corners of the walls.
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Corners {
+    pub color: String,
+    /// Longer and shorter length.
+    pub length: (f32, f32),
+    pub height: f32,
+    /// Distance from one stone to the next; the default leaves no gap.
+    #[serde(default)]
+    pub step: Option<f32>,
+    /// Lays them only at both ends of the front.
+    #[serde(default)]
+    pub front: bool,
+}
+
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Patches {
+    pub color: String,
+    pub count: usize,
+    /// Largest width and height of a spot, or of each stone of a group.
+    pub size: (f32, f32),
+    /// Number of stones that each spot shows in rows of two, as where plaster has come off; 1 is a single irregular spot.
+    #[serde(default = "one_u")]
+    pub stones: usize,
+    /// Share of the wall, measured from the ground, in which they lie.
+    #[serde(default = "one")]
+    pub below: f32,
+}
+
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Chimney {
+    /// Position in (x, z).
+    pub at: (f32, f32),
+    #[serde(default = "chimney")]
+    pub size: (f32, f32),
+    /// Height above the roof at this place.
+    #[serde(default = "one")]
+    pub over: f32,
+    pub color: String,
+    pub cap: String,
+}
+
+/// Solid stairs along a wall up to a floor, with a landing at their end.
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Stairs {
+    /// Number of the wing, from 0.
+    #[serde(default)]
+    pub wing: usize,
+    pub side: Side,
+    /// Distances from the left end of the side as seen from outside: foot of the stairs, their head, and far end of the landing.
+    pub from: f32,
+    pub to: f32,
+    pub end: f32,
+    /// Number of the floor, from 0.
+    #[serde(default = "one_u")]
+    pub floor: usize,
+    #[serde(default = "one")]
+    pub width: f32,
+    pub color: String,
+    /// Color and height of a low wall on the outer side.
+    #[serde(default)]
+    pub rail: Option<(String, f32)>,
+}
+
+/// Window or door that is sunk into a wall.
+/// Entries that are left out come from the opening that `like` names, or have the default given here.
+#[derive(Deserialize, Clone, Default)]
+#[serde(deny_unknown_fields, default)]
+pub struct Opening {
+    pub like: Option<String>,
+    /// Width and height.
+    pub size: Option<(f32, f32)>,
+    /// Lower edge above the floor, 0 by default.
+    pub at: Option<f32>,
+    /// Height of the arch at the top, which is part of the height; none by default.
+    pub arch: Option<f32>,
+    /// Distance of the fill behind the wall, 0.16 by default.
+    pub depth: Option<f32>,
+    /// Color of what closes the opening.
+    pub fill: Option<String>,
+    /// Color of the sides of the opening, that of the wall by default.
+    pub reveal: Option<String>,
+    pub panes: Option<Panes>,
+    /// Color and width of a flat frame on the wall.
+    pub surround: Option<(String, f32)>,
+    /// Color of a ledge below.
+    pub sill: Option<String>,
+    /// Color of open shutters on both sides.
+    pub shutters: Option<String>,
+    pub balcony: Option<Balcony>,
+    pub awning: Option<Awning>,
+    /// Color of steps from the ground, which only openings of the lowest floor have.
+    pub steps: Option<String>,
+    /// Prefab that faces -Z, placed with its origin on the wall in the middle of the lower edge.
+    pub fit: Option<String>,
+    /// Another opening that takes its place with a chance between 0 and 1.
+    pub or: Option<(String, f32)>,
+}
+
+/// Evenly divided panels on the fill of an opening.
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Panes {
+    pub color: String,
+    /// Columns and rows.
+    pub count: (usize, usize),
+    /// Width of the frame around and between them.
+    #[serde(default = "border")]
+    pub border: f32,
+    /// Shares of the height between which they lie.
+    #[serde(default = "whole")]
+    pub part: (f32, f32),
+}
+
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Balcony {
+    pub color: String,
+    pub out: f32,
+    /// Length beyond the opening on each side.
+    #[serde(default = "beyond")]
+    pub over: f32,
+    /// Color of the railing.
+    pub rail: String,
+    /// Distance between its bars; 0 makes it a solid wall.
+    #[serde(default = "bars")]
+    pub bars: f32,
+}
+
+/// Slanted cover above an opening.
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Awning {
+    pub color: String,
+    pub out: f32,
+    pub drop: f32,
+    #[serde(default = "beyond")]
+    pub over: f32,
+    /// Color and number of stripes.
+    #[serde(default)]
+    pub stripes: Option<(String, usize)>,
 }
 
 /// Extra perspective picture from an explicit camera.
@@ -364,6 +706,22 @@ pub enum Part {
         #[serde(default)]
         mirror: bool,
     },
+    Building(Box<Building>),
+    /// Another definition, found like one that is extended, to look at several models together.
+    Model {
+        model: String,
+        #[serde(default)]
+        at: P3,
+        /// Turned clockwise as seen from above, in degrees.
+        #[serde(default)]
+        heading: f32,
+        /// Shows a level of detail instead of the near model.
+        #[serde(default)]
+        level: usize,
+        /// Colors that replace those of the model.
+        #[serde(default)]
+        palette: Palette,
+    },
 }
 
 impl Part {
@@ -381,6 +739,8 @@ impl Part {
             | Part::Rail { name, .. }
             | Part::Truss { name, .. }
             | Part::Track { name, .. } => name == wanted,
+            Part::Building(b) => b.name == wanted,
+            Part::Model { model, .. } => model == wanted,
         }
     }
 }
@@ -448,6 +808,43 @@ pub struct Control {
     pub range: (f32, f32),
 }
 
+impl Default for Tiles {
+    fn default() -> Self {
+        let color = |name: &str| String::from(name);
+        Tiles { color: color("roof"), edge: color("roof_edge"), under: color("eave"), deck: color("deck"), coping: color("coping"), thick: 0.14, ridge: None, lines: None, patches: None }
+    }
+}
+
+fn pitch() -> f32 {
+    20.0
+}
+fn shed_pitch() -> f32 {
+    12.0
+}
+fn eaves() -> f32 {
+    0.4
+}
+fn verge() -> f32 {
+    0.2
+}
+fn parapet() -> f32 {
+    0.5
+}
+fn chimney() -> (f32, f32) {
+    (0.6, 0.6)
+}
+fn border() -> f32 {
+    0.07
+}
+fn whole() -> (f32, f32) {
+    (0.0, 1.0)
+}
+fn beyond() -> f32 {
+    0.3
+}
+fn bars() -> f32 {
+    0.3
+}
 fn eight() -> usize {
     8
 }

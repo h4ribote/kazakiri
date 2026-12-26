@@ -1,0 +1,7 @@
+# The origin is the middle between the legs on the ground.
+file = "watchtower.glb"
+levels = ["watchtower_1.glb", "watchtower_2.glb"]
+
+[mounts]
+cabin = { at = [0.0, 7.7, -1.2] }
+searchlight = { at = [-1.2, 7.36, -1.98], direction = [0.0, -0.18, -1.0] }

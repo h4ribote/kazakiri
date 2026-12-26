@@ -1,0 +1,46 @@
+// Small fuel station of a country road: a flat kiosk behind two pumps under a concrete canopy, and a price board without a name.
+// The origin is the middle of the footprint on the ground and the pumps stand toward -Z.
+(
+    name: "fuel_station",
+    include: ["fittings"],
+    grounded: true,
+    palette: {"wall": (226, 220, 204), "stripe": (176, 62, 48), "shutter": (176, 62, 48)},
+    prefabs: {
+        "pump": [
+            Block(name: "pump", color: "stripe", at: (0.0, 0.95, 0.0), size: (0.7, 1.4, 0.45)),
+            Block(name: "pump_head", color: "white", at: (0.0, 1.85, 0.0), size: (0.6, 0.45, 0.4)),
+            Block(name: "pump_dial", color: "dark", at: (0.0, 1.85, 0.0), size: (0.42, 0.26, 0.46)),
+        ],
+    },
+    parts: [
+        Building(
+            name: "kiosk", seed: 3, base: 0.1, floors: [3.0], roof: Flat(parapet: 0.35), cornice: (color: "stripe", height: 0.4, out: 0.06),
+            wings: [(x: (-4.5, 4.5), z: (1.2, 5.8), front: [["shop_window", "shop_door", "door_wide"]], back: [["window_small", "window_small"]], left: [["window_back"]])],
+        ),
+        Block(name: "canopy", color: "trim", at: (-1.0, 4.35, -2.6), size: (8.4, 0.4, 5.6)),
+        Block(name: "canopy_edge", color: "stripe", at: (-1.0, 4.35, -2.6), size: (8.52, 0.2, 5.72)),
+        Block(name: "canopy_foot", color: "trim", at: (-1.0, 3.8, 0.9), size: (7.0, 1.4, 0.9)),
+        Block(name: "post", color: "white", at: (-3.6, 1.6, -3.0), size: (0.35, 5.2, 0.35)),
+        Block(name: "post", color: "white", at: (1.6, 1.6, -3.0), size: (0.35, 5.2, 0.35)),
+        Block(name: "island", color: "concrete", at: (-1.0, -0.38, -3.0), size: (6.4, 1.24, 1.2)),
+        Group(name: "pump", use: "pump", offset: (-2.1, 0.0, -3.0)),
+        Group(name: "pump", use: "pump", offset: (0.1, 0.0, -3.0)),
+        Block(name: "apron", color: "concrete", at: (-0.4, -0.46, -2.4), size: (9.2, 1.0, 7.4)),
+        Tube(name: "board_post", color: "metal", sides: 5, from: (4.0, -0.5, -5.2), to: (4.0, 3.9, -5.2), r: (0.09, 0.09)),
+        Block(name: "board", color: "white", at: (4.0, 4.3, -5.2), size: (1.7, 1.9, 0.2)),
+        Block(name: "board_stripe", color: "stripe", at: (4.0, 4.85, -5.2), size: (1.72, 0.5, 0.24)),
+    ],
+    far: [
+        [
+            Block(name: "canopy", color: "near", at: (-1.0, 4.35, -2.6), size: (8.52, 0.4, 5.72)),
+            Block(name: "island", color: "near", at: (-1.0, 0.4, -3.0), size: (2.9, 2.8, 0.5)),
+            Block(name: "board", color: "near", at: (4.0, 4.3, -5.2), size: (1.7, 1.9, 0.2)),
+            Tube(name: "board_post", color: "metal", sides: 3, from: (4.0, -0.5, -5.2), to: (4.0, 3.9, -5.2), r: (0.12, 0.12)),
+        ],
+        [Hull(name: "canopy", color: "near", points: [(-5.2, 4.55, -5.4), (3.2, 4.55, -5.4), (-5.2, 4.55, 1.2), (3.2, 4.55, 1.2), (-5.2, 4.1, -5.4), (3.2, 4.1, -5.4)])],
+    ],
+    views: [
+        (name: "street", eye: (-9.0, 2.0, -17.0), at: (0.0, 2.2, 0.0), fov: 44.0),
+        (name: "rear", eye: (11.0, 7.0, 14.0), at: (0.0, 1.8, 0.0), fov: 42.0),
+    ],
+)

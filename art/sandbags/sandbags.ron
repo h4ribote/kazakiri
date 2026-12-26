@@ -1,0 +1,43 @@
+// Breastwork of sandbags, 2.88 m long along Z and 1 m high; the firing side is +X, where the lowest course reaches out.
+// Every second course begins and ends with half a bag, so that both ends are flush.
+(
+    name: "sandbags",
+    palette: {"bag": (158, 144, 108), "bag2": (144, 131, 98), "bag3": (168, 155, 120)},
+    prefabs: {
+        // Bags along Z, standing on y = 0; the half ones lie at the ends.
+        "bag": [Block(name: "bag", color: "bag", at: (0.0, 0.13, 0.0), size: (0.48, 0.27, 0.74), top: (0.72, 0.88))],
+        "bag2": [Block(name: "bag", color: "bag2", at: (0.0, 0.12, 0.0), size: (0.5, 0.26, 0.74), top: (0.7, 0.9))],
+        "bag3": [Block(name: "bag", color: "bag3", at: (0.0, 0.14, 0.0), size: (0.46, 0.28, 0.74), top: (0.76, 0.86))],
+        "half": [Block(name: "bag", color: "bag2", at: (0.0, 0.13, 0.0), size: (0.48, 0.27, 0.36), top: (0.72, 0.8))],
+    },
+    parts: [
+        Block(name: "footing", color: "bag2", at: (0.0, -0.24, 0.0), size: (0.44, 0.5, 2.88)),
+        Group(use: "bag", offset: (0.07, 0.0, -1.07)),
+        Group(use: "bag2", offset: (0.09, 0.0, -0.36), rot: (0.0, -4.0, -1.0)),
+        Group(use: "bag3", offset: (0.06, 0.0, 0.36), rot: (0.0, 3.0, 0.0)),
+        Group(use: "bag", offset: (0.08, 0.0, 1.07)),
+        Group(use: "half", offset: (0.0, 0.25, -1.26)),
+        Group(use: "bag2", offset: (0.02, 0.25, -0.72), rot: (0.0, -5.0, 0.0)),
+        Group(use: "bag", offset: (-0.02, 0.25, 0.0), rot: (0.0, 4.0, 1.0)),
+        Group(use: "bag3", offset: (0.02, 0.25, 0.72), rot: (0.0, -3.0, 0.0)),
+        Group(use: "half", offset: (0.0, 0.25, 1.26)),
+        Group(use: "bag3", offset: (-0.01, 0.5, -1.07)),
+        Group(use: "bag", offset: (0.02, 0.5, -0.36), rot: (0.0, -7.0, 0.0)),
+        Group(use: "bag2", offset: (-0.02, 0.5, 0.36), rot: (0.0, 4.0, 1.0)),
+        Group(use: "bag", offset: (0.01, 0.5, 1.07)),
+        Group(use: "half", offset: (0.0, 0.75, -1.26)),
+        Group(use: "bag3", offset: (0.03, 0.74, -0.72), rot: (0.0, -6.0, -2.0)),
+        Group(use: "bag2", offset: (-0.01, 0.75, 0.0), rot: (0.0, 3.0, 1.0)),
+        Group(use: "bag", offset: (0.02, 0.74, 0.72), rot: (0.0, -5.0, -1.0)),
+        Group(use: "half", offset: (0.0, 0.75, 1.26)),
+    ],
+    grounded: true,
+    open: [Z],
+    far: [
+        [
+            Block(name: "low", color: "bag2", at: (0.02, 0.0, 0.0), size: (0.5, 1.0, 2.88)),
+            Block(name: "top", color: "bag", at: (0.0, 0.74, 0.0), size: (0.48, 0.52, 2.88), top: (0.76, 1.0)),
+        ],
+        [Extrude(name: "wall", color: "near", axis: Z, from: -1.44, to: 1.44, outline: [(-0.3, -0.5), (0.3, -0.5), (0.0, 1.02)])],
+    ],
+)

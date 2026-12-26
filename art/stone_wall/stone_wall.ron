@@ -1,0 +1,23 @@
+// Piece of a dry stone field wall in two courses, 4 m long along Z and 1 m deep in the ground; both ends are flush and have the same profile, so that pieces join without a gap.
+(
+    name: "stone_wall",
+    palette: {"low": (160, 150, 129), "high": (182, 173, 152), "cope": (166, 157, 137), "pale": (194, 187, 169)},
+    parts: [
+        Group(rot: (-90.0, 0.0, 0.0), parts: [
+            Loft(name: "wall", color: "low", back: "high", sections: [
+                (z: -1.0, pts: [(-0.34, 2.0), (-0.4, 0.5), (-0.34, -2.0), (0.34, -2.0), (0.4, -0.3), (0.34, 2.0)]),
+                (z: 0.46, color: "high", pts: [(-0.27, 2.0), (-0.38, -0.8), (-0.27, -2.0), (0.27, -2.0), (0.38, 0.7), (0.27, 2.0)]),
+                (z: 0.97, pts: [(-0.2, 2.0), (-0.12, 0.6), (-0.2, -2.0), (0.2, -2.0), (0.12, -0.6), (0.2, 2.0)]),
+            ]),
+        ]),
+        // Upright coping stones.
+        Hull(name: "cope", color: "cope", points: [(-0.17, 0.85, -1.75), (0.17, 0.85, -1.75), (-0.14, 0.85, -0.7), (0.14, 0.85, -0.7), (0.06, 1.2, -1.6), (-0.06, 1.12, -0.95)]),
+        Hull(name: "cope", color: "pale", points: [(-0.14, 0.85, 0.4), (0.14, 0.85, 0.4), (-0.17, 0.85, 1.2), (0.17, 0.85, 1.2), (-0.05, 1.1, 0.55), (0.05, 1.22, 1.0)]),
+    ],
+    grounded: true,
+    open: [Z],
+    far: [
+        [Extrude(name: "wall", color: "near", axis: Z, from: -2.0, to: 2.0, outline: [(-0.34, -1.0), (0.34, -1.0), (0.22, 1.05), (-0.22, 1.05)])],
+        [Extrude(name: "wall", color: "near", axis: Z, from: -2.0, to: 2.0, outline: [(-0.44, -1.0), (0.44, -1.0), (0.0, 1.1)])],
+    ],
+)

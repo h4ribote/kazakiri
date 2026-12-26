@@ -1,0 +1,31 @@
+// Small rowing boat, 4 m long, with three thwarts and its oars laid inside; the water lies at y = 0 and the bow points to -Z.
+(
+    name: "rowing_boat",
+    palette: {"hull": (70, 122, 148), "bottom": (118, 56, 44), "inner": (196, 188, 168), "floor": (150, 126, 90), "wood": (140, 108, 70)},
+    parts: [
+        // The skin runs from the keel over the gunwale to the floor inside.
+        Loft(name: "hull", color: "hull", sections: [
+            (z: -1.94, rake: -0.2, pts: [(0.0, 0.0), (0.03, 0.2), (0.05, 0.66), (0.03, 0.66), (0.02, 0.5), (-0.02, 0.5), (-0.03, 0.66), (-0.05, 0.66), (-0.03, 0.2)]),
+            (z: -1.0, pts: [(0.0, -0.14), (0.4, 0.0), (0.58, 0.5), (0.52, 0.5), (0.36, 0.08), (-0.36, 0.08), (-0.52, 0.5), (-0.58, 0.5), (-0.4, 0.0)]),
+            (z: 0.4, pts: [(0.0, -0.16), (0.52, -0.04), (0.72, 0.42), (0.66, 0.42), (0.46, 0.05), (-0.46, 0.05), (-0.66, 0.42), (-0.72, 0.42), (-0.52, -0.04)]),
+            (z: 1.86, pts: [(0.0, -0.08), (0.4, 0.04), (0.54, 0.5), (0.49, 0.5), (0.34, 0.1), (-0.34, 0.1), (-0.49, 0.5), (-0.54, 0.5), (-0.4, 0.04)]),
+        ]),
+        Extrude(name: "transom", color: "hull", axis: Z, from: 1.82, to: 1.9, outline: [(0.0, -0.08), (0.4, 0.04), (0.54, 0.5), (0.2, 0.54), (-0.2, 0.54), (-0.54, 0.5), (-0.4, 0.04)]),
+        Block(name: "thwart", color: "wood", at: (0.0, 0.33, -0.9), size: (1.02, 0.04, 0.24)),
+        Block(name: "thwart", color: "wood", at: (0.0, 0.29, 0.2), size: (1.24, 0.04, 0.26)),
+        Block(name: "thwart", color: "wood", at: (0.0, 0.35, 1.6), size: (0.92, 0.04, 0.4)),
+        Tube(name: "oar", color: "wood", mirror: true, sides: 4, from: (0.16, 0.38, -1.1), to: (0.3, 0.42, 1.5), r: (0.026, 0.026)),
+        Block(name: "blade", color: "inner", mirror: true, at: (0.152, 0.377, -1.3), size: (0.15, 0.02, 0.5)),
+    ],
+    paints: [
+        (color: "inner", axis: Y, facing: 1.0, on: ["hull"], outline: [(-0.68, -1.86), (0.68, -1.86), (0.68, 1.86), (-0.68, 1.86)]),
+        (color: "floor", axis: Y, facing: 1.0, on: ["hull"], depth: (-0.1, 0.13), over: ["inner"], outline: [(-0.68, -1.86), (0.68, -1.86), (0.68, 1.86), (-0.68, 1.86)]),
+        (color: "bottom", axis: Y, on: ["hull"], over: ["hull"], depth: (-1.0, 0.04), outline: [(-3.0, -6.0), (3.0, -6.0), (3.0, 6.0), (-3.0, 6.0)]),
+    ],
+    far: [
+        [
+            Hull(name: "hull", color: "hull", points: [(0.0, 0.62, -2.05), (0.0, -0.1, -1.4), (-0.68, 0.44, 0.0), (0.68, 0.44, 0.0), (0.0, -0.16, 0.4), (-0.52, 0.5, 1.88), (0.52, 0.5, 1.88), (0.0, 0.0, 1.88)]),
+            Hull(name: "inside", color: "inner", points: [(0.0, 0.62, -1.6), (-0.56, 0.5, 0.2), (0.56, 0.5, 0.2), (0.0, 0.4, 0.2), (0.0, 0.54, 1.8)]),
+        ],
+    ],
+)

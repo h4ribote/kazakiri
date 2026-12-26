@@ -1,0 +1,26 @@
+// Round concrete water tank for the fields, 7 m wide and 1.7 m high, with a valve and a pipe at -Z.
+(
+    name: "irrigation_tank",
+    palette: {"concrete": (174, 169, 155), "stain": (142, 138, 124), "water": (62, 98, 98), "steel": (112, 118, 116), "blue": (62, 96, 122), "red": (168, 52, 38)},
+    parts: [
+        Extrude(name: "tank", color: "concrete", ends: "water", axis: Y, from: 1.7, to: 1.24, hollow: 0.22, outline: [
+            (3.28, 0.0), (2.84, 1.64), (1.64, 2.84), (0.0, 3.28), (-1.64, 2.84), (-2.84, 1.64), (-3.28, 0.0), (-2.84, -1.64), (-1.64, -2.84), (0.0, -3.28), (1.64, -2.84), (2.84, -1.64),
+        ]),
+        Extrude(name: "wall", color: "concrete", axis: Y, from: -1.0, to: 1.1, outline: [
+            (3.5, 0.0), (3.03, 1.75), (1.75, 3.03), (0.0, 3.5), (-1.75, 3.03), (-3.03, 1.75), (-3.5, 0.0), (-3.03, -1.75), (-1.75, -3.03), (0.0, -3.5), (1.75, -3.03), (3.03, -1.75),
+        ]),
+        Pipe(name: "inlet", color: "steel", sides: 5, r: 0.07, path: [(-2.6, -0.6, -2.9), (-2.6, 1.95, -2.9), (-2.1, 1.95, -2.4), (-2.1, 1.5, -2.4)]),
+        Pipe(name: "outlet", color: "steel", sides: 5, r: 0.09, path: [(0.8, 0.35, -3.2), (0.8, 0.35, -3.9), (0.8, -0.6, -4.1)]),
+        Tube(name: "valve", color: "red", sides: 6, from: (0.8, 0.44, -3.7), to: (0.8, 0.66, -3.7), r: (0.05, 0.16)),
+        Block(name: "pump", color: "blue", at: (1.9, 0.25, -3.7), size: (0.9, 0.9, 0.7)),
+    ],
+    paints: [(color: "stain", axis: Y, on: ["wall"], over: ["concrete"], depth: (-0.4, 0.4), outline: [(-5.0, -5.0), (5.0, -5.0), (5.0, 5.0), (-5.0, 5.0)])],
+    grounded: true,
+    far: [
+        [
+            Tube(name: "tank", color: "near", ends: "water", sides: 8, from: (0.0, -1.0, 0.0), to: (0.0, 1.72, 0.0), r: (3.6, 3.6)),
+            Block(name: "pump", color: "blue", at: (1.5, 0.2, -3.6), size: (1.2, 1.0, 0.7)),
+        ],
+        [Tube(name: "tank", color: "near", ends: "water", sides: 5, from: (0.0, -1.0, 0.0), to: (0.0, 1.62, 0.0), r: (3.7, 3.7))],
+    ],
+)

@@ -1,0 +1,12 @@
+# The line runs from front to rear; six conductors hang below the arms and the earth wire lies on the peak.
+file = "pylon.glb"
+levels = ["pylon_1.glb", "pylon_2.glb"]
+
+[mounts]
+wire_low_l = { at = [-4.55, 16.9, 0.0] }
+wire_low_r = { at = [4.55, 16.9, 0.0] }
+wire_mid_l = { at = [-5.55, 20.9, 0.0] }
+wire_mid_r = { at = [5.55, 20.9, 0.0] }
+wire_high_l = { at = [-3.95, 24.9, 0.0] }
+wire_high_r = { at = [3.95, 24.9, 0.0] }
+wire_earth = { at = [0.0, 31.0, 0.0] }

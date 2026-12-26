@@ -1,0 +1,3 @@
+# The tracks stand on the ground and the bucket rests on it in front.
+file = "excavator.glb"
+levels = ["excavator_1.glb", "excavator_2.glb"]

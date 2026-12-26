@@ -1,0 +1,3 @@
+# The wind blows from the front.
+file = "windsock.glb"
+levels = ["windsock_1.glb", "windsock_2.glb"]

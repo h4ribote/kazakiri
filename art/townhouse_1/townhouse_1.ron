@@ -1,0 +1,19 @@
+// Ocher town house of two floors with a balcony over its door, made to stand in a row: the side walls are blind and 9 m apart from front to rear like those of the other town houses.
+// The origin is the middle of the footprint on the ground and the street front faces -Z.
+(
+    name: "townhouse_1",
+    include: ["fittings"],
+    grounded: true,
+    palette: {"wall": (208, 168, 116), "shutter": (92, 116, 100), "shutter_dark": (74, 94, 82)},
+    parts: [
+        Building(
+            name: "house", like: "townhouse", seed: 2,
+            wings: [(x: (-3.9, 3.9), z: (-4.5, 4.5), front: [["window", "door", "window"], ["window", "window_balcony", "window"]], back: [["window_back", "door_plain"], ["window_back", "window_small", "window_back"]], left: [], right: [])],
+            chimneys: [(at: (-2.6, 1.2), over: 1.0, color: "brick", cap: "roof")],
+        ),
+    ],
+    views: [
+        (name: "street", eye: (-6.0, 2.0, -16.0), at: (0.0, 3.4, 0.0), fov: 46.0),
+        (name: "rear", eye: (9.0, 6.0, 15.0), at: (0.0, 3.2, 0.0), fov: 42.0),
+    ],
+)

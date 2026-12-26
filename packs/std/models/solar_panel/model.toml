@@ -1,0 +1,3 @@
+# The cells face forward and up.
+file = "solar_panel.glb"
+levels = ["solar_panel_1.glb", "solar_panel_2.glb"]

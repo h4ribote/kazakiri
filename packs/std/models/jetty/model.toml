@@ -1,0 +1,6 @@
+# Piece of a line, 6 m long from front to rear, with the shore at the rear; the origin lies on the surface of the water and the deck 1.1 m above it.
+file = "jetty.glb"
+levels = ["jetty_1.glb", "jetty_2.glb"]
+
+[mounts]
+deck = { at = [0.0, 1.1, 0.0] }

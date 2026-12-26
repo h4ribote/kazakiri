@@ -1,0 +1,19 @@
+// Piece of a clipped but overgrown hedge, 4 m long along Z and 1 m deep in the ground; both ends are flush and have the same profile.
+(
+    name: "hedge",
+    palette: {"leaf": (78, 92, 52), "light": (88, 101, 57), "dark": (70, 84, 48)},
+    parts: [
+        Loft(name: "hedge", color: "leaf", sections: [
+            (z: -2.0, pts: [(-0.44, -1.0), (-0.62, 0.9), (-0.12, 1.64), (0.6, 0.8), (0.42, -1.0)]),
+            (z: -0.8, rake: 0.25, color: "light", pts: [(-0.5, -1.0), (-0.74, 1.15), (0.1, 1.88), (0.54, 1.2), (0.42, -1.0)]),
+            (z: 0.5, rake: -0.2, color: "dark", pts: [(-0.4, -1.0), (-0.54, 0.75), (-0.2, 1.62), (0.76, 0.95), (0.5, -1.0)]),
+            (z: 2.0, pts: [(-0.44, -1.0), (-0.62, 0.9), (-0.12, 1.64), (0.6, 0.8), (0.42, -1.0)]),
+        ]),
+    ],
+    grounded: true,
+    open: [Z],
+    far: [
+        [Extrude(name: "hedge", color: "near", axis: Z, from: -2.0, to: 2.0, outline: [(-0.44, -1.0), (0.44, -1.0), (0.62, 0.95), (0.0, 1.7), (-0.62, 0.95)])],
+        [Extrude(name: "hedge", color: "near", axis: Z, from: -2.0, to: 2.0, outline: [(-0.7, -1.0), (0.7, -1.0), (0.0, 1.76)])],
+    ],
+)

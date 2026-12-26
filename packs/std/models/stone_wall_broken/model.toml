@@ -1,0 +1,3 @@
+# Piece of a line, 4 m long from front to rear; its ends match those of the whole stone wall.
+file = "stone_wall_broken.glb"
+levels = ["stone_wall_broken_1.glb", "stone_wall_broken_2.glb"]

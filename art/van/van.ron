@@ -1,0 +1,49 @@
+// Delivery van of the 1970s with its driver above the front axle, parked; its wheels stand on y = 0 and it faces -Z.
+(
+    name: "van",
+    palette: {
+        "paint": (112, 138, 146), "white": (214, 212, 202), "glass": (48, 62, 70), "arch": (30, 30, 30), "tire": (44, 43, 41), "hub": (166, 168, 164), "bumper": (196, 196, 188), "black": (44, 45, 46), "lamp": (226, 224, 206), "red": (152, 32, 26), "amber": (204, 124, 40), "plate": (206, 204, 192),
+    },
+    prefabs: {
+        // Wheel around the X axis with its outer side toward +X.
+        "wheel": [Group(rot: (0.0, 90.0, 0.0), parts: [Loft(name: "wheel", color: "tire", back: "hub", sides: 8, sections: [(z: -0.2, r: 0.33), (z: 0.0, r: 0.33), (z: 0.02, r: 0.2)])])],
+    },
+    parts: [
+        Hull(name: "body", color: "paint", sym: true, points: [(0.82, 0.3, -2.1), (0.82, 0.3, 2.2), (0.86, 0.6, -2.24), (0.88, 0.6, -1.9), (0.88, 0.6, 2.24), (0.84, 1.04, -2.22), (0.87, 1.12, -1.9), (0.87, 1.12, 2.24)]),
+        Hull(name: "cabin", color: "white", sym: true, points: [(0.87, 1.02, 2.24), (0.84, 1.02, -2.21), (0.87, 1.02, -1.88), (0.76, 1.78, -1.66), (0.79, 1.82, 2.18), (0.62, 1.94, -1.3), (0.64, 1.96, 2.1)]),
+        Group(name: "front", use: "wheel", offset: (0.895, 0.33, -1.36), mirror: true),
+        Group(name: "rear", use: "wheel", offset: (0.895, 0.33, 1.4), mirror: true),
+        Block(name: "bumper", color: "bumper", at: (0.0, 0.46, -2.27), size: (1.74, 0.16, 0.14)),
+        Block(name: "bumper", color: "bumper", at: (0.0, 0.42, 2.27), size: (1.74, 0.14, 0.12)),
+        Tube(name: "headlight", color: "bumper", ends: "lamp", mirror: true, sides: 8, from: (0.62, 0.78, -2.16), to: (0.62, 0.78, -2.27), r: (0.13, 0.12)),
+        Block(name: "indicator", color: "amber", mirror: true, at: (0.62, 0.97, -2.22), size: (0.16, 0.07, 0.06)),
+        Block(name: "tail_light", color: "red", mirror: true, at: (0.76, 0.84, 2.24), size: (0.12, 0.28, 0.06)),
+        Block(name: "plate", color: "plate", at: (0.0, 0.66, 2.24), size: (0.5, 0.13, 0.04)),
+        Block(name: "mirror", color: "black", mirror: true, at: (0.94, 1.28, -1.78), size: (0.24, 0.24, 0.05)),
+        // Roof rack.
+        Rail(name: "rack", color: "black", path: [(-0.55, 1.88, -0.4), (0.55, 1.88, -0.4), (0.55, 1.88, 1.8), (-0.55, 1.88, 1.8), (-0.55, 1.88, -0.4)], up: (0.0, 0.2, 0.0), rails: [1.0], spacing: 0.0, r: (0.02, 0.02)),
+        Block(name: "rack_foot", color: "black", mirror: true, at: (0.55, 1.98, -0.4), size: (0.05, 0.22, 0.05)),
+        Block(name: "rack_foot", color: "black", mirror: true, at: (0.55, 1.98, 1.8), size: (0.05, 0.22, 0.05)),
+    ],
+    far: [
+        [
+            Block(name: "body", color: "paint", at: (0.0, 0.7, 0.0), size: (1.74, 0.8, 4.48)),
+            Hull(name: "cabin", color: "near", sym: true, points: [(0.86, 1.04, -2.21), (0.87, 1.04, 2.24), (0.7, 1.9, -1.5), (0.72, 1.92, 2.16)]),
+            Block(name: "wheels", color: "tire", at: (0.0, 0.28, -1.36), size: (1.82, 0.56, 0.5)),
+            Block(name: "wheels", color: "tire", at: (0.0, 0.28, 1.4), size: (1.82, 0.56, 0.5)),
+        ],
+        [
+            Block(name: "body", color: "paint", at: (0.0, 0.62, 0.0), size: (1.74, 0.96, 4.48)),
+            Hull(name: "cabin", color: "near", sym: true, points: [(0.86, 1.08, -2.21), (0.87, 1.08, 2.24), (0.7, 1.94, -1.4), (0.7, 1.94, 2.2)]),
+        ],
+    ],
+    paints: [
+        // Wheel arches and windows.
+        (color: "arch", axis: X, on: ["body"], disc: (-1.36, 0.33, 0.41, 8)),
+        (color: "arch", axis: X, on: ["body"], disc: (1.4, 0.33, 0.41, 8)),
+        (color: "glass", axis: Z, facing: -1.0, on: ["cabin"], outline: [(-0.75, 1.14), (0.75, 1.14), (0.67, 1.72), (-0.67, 1.72)]),
+        (color: "glass", axis: Z, facing: 1.0, on: ["cabin"], outline: [(-0.62, 1.2), (0.62, 1.2), (0.58, 1.68), (-0.58, 1.68)]),
+        (color: "glass", axis: X, on: ["cabin"], outline: [(-1.76, 1.16), (-0.86, 1.16), (-0.86, 1.7), (-1.6, 1.7)]),
+        (color: "glass", axis: X, on: ["cabin"], outline: [(-0.62, 1.2), (0.4, 1.2), (0.4, 1.68), (-0.62, 1.68)]),
+    ],
+)

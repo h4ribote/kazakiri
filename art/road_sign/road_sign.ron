@@ -1,0 +1,24 @@
+// Triangular warning sign for a road junction on a steel post, 2.6 m high; its face looks toward -Z.
+(
+    name: "road_sign",
+    palette: {"post": (142, 146, 143), "red": (186, 44, 34), "white": (226, 224, 212), "black": (36, 37, 38), "back": (122, 126, 124)},
+    parts: [
+        Tube(name: "post", color: "post", sides: 5, from: (0.0, -0.6, 0.0), to: (0.0, 2.5, 0.0), r: (0.04, 0.04)),
+        Extrude(name: "plate", color: "red", axis: Z, from: -0.08, to: -0.04, outline: [(-0.46, 1.8), (0.46, 1.8), (0.0, 2.6)]),
+        Extrude(name: "field", color: "white", axis: Z, from: -0.09, to: -0.05, outline: [(-0.32, 1.88), (0.32, 1.88), (0.0, 2.44)]),
+        Block(name: "bar", color: "black", at: (0.0, 2.07, -0.09), size: (0.07, 0.28, 0.02)),
+        Block(name: "bar", color: "black", at: (0.0, 2.08, -0.09), size: (0.24, 0.06, 0.02)),
+    ],
+    paints: [(color: "back", axis: Z, facing: 1.0, on: ["plate"], outline: [(-1.0, 1.0), (1.0, 1.0), (1.0, 3.0), (-1.0, 3.0)])],
+    grounded: true,
+    far: [
+        [
+            Hull(name: "post", color: "post", points: [(-0.05, -0.6, -0.03), (0.05, -0.6, -0.03), (0.0, -0.6, 0.05), (0.0, 2.3, 0.0)]),
+            Extrude(name: "plate", color: "near", axis: Z, from: -0.08, to: -0.04, outline: [(-0.46, 1.8), (0.46, 1.8), (0.0, 2.6)]),
+        ],
+        [
+            Hull(name: "post", color: "post", points: [(-0.05, -0.6, -0.03), (0.05, -0.6, -0.03), (0.0, -0.6, 0.05), (0.0, 1.9, 0.0)]),
+            Hull(name: "plate", color: "red", points: [(-0.46, 1.8, -0.06), (0.46, 1.8, -0.06), (0.0, 2.6, -0.06), (0.0, 2.0, 0.0)]),
+        ],
+    ],
+)

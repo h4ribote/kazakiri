@@ -1,0 +1,19 @@
+// Narrow town house of three floors with a gate for a workshop on the ground floor, made to stand in a row: the side walls are blind.
+// The origin is the middle of the footprint on the ground and the street front faces -Z.
+(
+    name: "townhouse_2",
+    include: ["fittings"],
+    grounded: true,
+    palette: {"wall": (206, 152, 124), "shutter": (120, 92, 68), "shutter_dark": (98, 74, 54), "roof": (150, 96, 72), "roof_edge": (124, 78, 60), "roof_old": (130, 84, 66), "roof_line": (136, 86, 66), "ridge": (164, 110, 84)},
+    parts: [
+        Building(
+            name: "house", like: "townhouse", seed: 6, floors: [3.2, 2.9, 2.7],
+            wings: [(x: (-3.1, 3.1), z: (-4.5, 4.5), front: [["door_arch", "door_plain"], ["window_balcony", "window_balcony"], ["window", "window"]], back: [["door_plain", ""], ["window_back", "window_back"], ["window_small", "window_back"]], left: [], right: [])],
+            chimneys: [(at: (1.9, 1.6), over: 1.0, color: "wall", cap: "roof")],
+        ),
+    ],
+    views: [
+        (name: "street", eye: (7.0, 2.0, -17.0), at: (0.0, 4.6, 0.0), fov: 48.0),
+        (name: "rear", eye: (-9.0, 7.0, 16.0), at: (0.0, 4.4, 0.0), fov: 44.0),
+    ],
+)

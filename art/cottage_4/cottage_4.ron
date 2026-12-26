@@ -1,0 +1,22 @@
+// Ocher farmhouse of two floors with a lower barn in line with it, whose arched gate takes a cart.
+// The origin is the middle of the footprint on the ground and the entrance faces -Z.
+(
+    name: "cottage_4",
+    include: ["fittings"],
+    grounded: true,
+    palette: {"wall": (204, 164, 112), "shutter": (96, 116, 88), "shutter_dark": (76, 94, 70), "roof": (152, 90, 66), "roof_edge": (126, 74, 56), "roof_old": (130, 80, 62), "roof_line": (138, 80, 60), "ridge": (166, 104, 78)},
+    parts: [
+        Building(
+            name: "house", like: "cottage", seed: 8,
+            wings: [
+                (x: (-1.2, 6.4), z: (-3.0, 3.0), floors: [2.7, 2.5], front: [["window", "door", "window"], ["window", "window", "window"]], back: [["window_plain", "", "window_small"], ["window_plain", "", "window_plain"]], right: [[], ["window"]]),
+                (x: (-6.4, -1.0), z: (-2.4, 3.0), base: 0.0, floors: [2.9], wall: "stone", front: [["door_arch"]], left: [[], ["window_attic"]], back: [["window_small", "window_small"]]),
+            ],
+            chimneys: [(at: (5.0, 0.8), over: 0.9, color: "wall", cap: "roof")],
+        ),
+    ],
+    views: [
+        (name: "street", eye: (-7.0, 2.0, -15.0), at: (0.0, 2.6, 0.0), fov: 46.0),
+        (name: "rear", eye: (10.0, 5.0, 14.0), at: (0.0, 2.4, 0.0), fov: 42.0),
+    ],
+)

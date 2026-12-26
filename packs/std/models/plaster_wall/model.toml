@@ -1,0 +1,3 @@
+# Piece of a line, 4 m long from front to rear, with a pier at its front end.
+file = "plaster_wall.glb"
+levels = ["plaster_wall_1.glb", "plaster_wall_2.glb"]

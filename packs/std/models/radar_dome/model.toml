@@ -1,0 +1,6 @@
+# The origin is the center of the building on the ground and the entrance is in front.
+file = "radar_dome.glb"
+levels = ["radar_dome_1.glb", "radar_dome_2.glb"]
+
+[mounts]
+antenna = { at = [0.0, 9.3, 0.0] }

@@ -1,0 +1,3 @@
+# The origin is the middle of the footprint on the ground, the front faces forward and the walls reach 1 m into the ground.
+file = "cottage_4.glb"
+levels = ["cottage_4_1.glb", "cottage_4_2.glb"]

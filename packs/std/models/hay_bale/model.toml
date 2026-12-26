@@ -1,0 +1,3 @@
+# The bale lies with its axis along X.
+file = "hay_bale.glb"
+levels = ["hay_bale_1.glb"]

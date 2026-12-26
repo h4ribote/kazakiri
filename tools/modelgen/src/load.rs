@@ -1,25 +1,83 @@
 //! Reads definitions and turns variants into complete models.
 
-use crate::spec::{Model, Part};
+use crate::spec::{Model, Palette, Part, Shared};
 use anyhow::{Context, Result, bail};
-use std::path::Path;
+use serde::de::DeserializeOwned;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
-pub fn parse(text: &str) -> Result<Model> {
-    let options = ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
+pub fn parse<T: DeserializeOwned>(text: &str) -> Result<T> {
+    use ron::extensions::Extensions;
+    let options = ron::Options::default().with_default_extension(Extensions::IMPLICIT_SOME | Extensions::UNWRAP_VARIANT_NEWTYPES);
     Ok(options.from_str(text)?)
 }
 
 /// Reads a definition with everything that it extends.
 ///
-/// An extended definition lies in the same folder or, as in `art/`, in a folder of its own next to it.
+/// An extended definition lies in the same folder or, as in `art/`, in a folder of its own next to it; a shared file lies in the same folder or in the one above.
 pub fn load(path: &Path) -> Result<Model> {
-    load_after(path, &[])
+    let mut model = load_after(path, &[])?;
+    let mut wanted = vec![];
+    model.prefabs.values().chain([&model.parts]).for_each(|parts| list_placed(parts, &mut wanted));
+    for (name, palette) in wanted {
+        let mut placed = load(&find(path, [&format!("{name}.ron"), &format!("../{name}/{name}.ron")])?)?;
+        placed.palette.extend(palette.clone());
+        model.models.insert(crate::spec::placed(&name, &palette), placed);
+    }
+    Ok(model)
+}
+
+/// Collects the definitions that parts place, with their colors.
+fn list_placed(parts: &[Part], out: &mut Vec<(String, Palette)>) {
+    for part in parts {
+        match part {
+            Part::Group { parts, .. } => list_placed(parts, out),
+            Part::Model { model, palette, .. } => out.push((model.clone(), palette.clone())),
+            _ => {}
+        }
+    }
 }
 
 /// Reads a definition that is extended by the given files.
 fn load_after(path: &Path, users: &[&Path]) -> Result<Model> {
-    let read = || -> Result<Model> { parse(&std::fs::read_to_string(path)?) };
-    let model = read().with_context(|| path.display().to_string())?;
+    let model: Model = read(path)?;
+    let include = model.include.clone();
+    let mut out = complete(path, model, users)?;
+    for name in &include {
+        let file = format!("{name}.ron");
+        add(&mut out, read(&find(path, [&file, &format!("../{file}")])?)?);
+    }
+    Ok(out)
+}
+
+fn read<T: DeserializeOwned>(path: &Path) -> Result<T> {
+    let read = || -> Result<T> { parse(&std::fs::read_to_string(path)?) };
+    read().with_context(|| path.display().to_string())
+}
+
+/// First of two places relative to the folder of a definition that holds a file.
+fn find(path: &Path, places: [&str; 2]) -> Result<PathBuf> {
+    let places = places.map(|p| path.parent().unwrap_or(Path::new("")).join(p));
+    let found = places.iter().find(|p| p.is_file()).with_context(|| format!("{}: found neither {} nor {}", path.display(), places[0].display(), places[1].display()))?;
+    Ok(found.clone())
+}
+
+/// Gives a definition all shared entries whose names it does not use itself.
+fn add(model: &mut Model, shared: Shared) {
+    fn fill<T>(own: &mut BTreeMap<String, T>, shared: BTreeMap<String, T>) {
+        shared.into_iter().for_each(|(name, value)| {
+            own.entry(name).or_insert(value);
+        });
+    }
+    fill(&mut model.palette, shared.palette);
+    fill(&mut model.alpha, shared.alpha);
+    fill(&mut model.prefabs, shared.prefabs);
+    fill(&mut model.buildings, shared.buildings);
+    fill(&mut model.openings, shared.openings);
+}
+
+/// Joins a definition with the one that it extends.
+fn complete(path: &Path, model: Model, users: &[&Path]) -> Result<Model> {
     let Some(name) = &model.extends else {
         if !model.without.is_empty() {
             bail!("{}: `without` needs a definition that is extended", path.display());
@@ -29,15 +87,12 @@ fn load_after(path: &Path, users: &[&Path]) -> Result<Model> {
         }
         return Ok(model);
     };
-    let folder = path.parent().unwrap_or(Path::new(""));
-    let file = format!("{name}.ron");
-    let places = [folder.join(&file), folder.join("..").join(name).join(&file)];
-    let base = places.iter().find(|p| p.is_file()).with_context(|| format!("{}: found neither {} nor {}", path.display(), places[0].display(), places[1].display()))?;
+    let base = find(path, [&format!("{name}.ron"), &format!("../{name}/{name}.ron")])?;
     let users = [users, &[path]].concat();
     if users.iter().any(|u| u.file_name() == base.file_name()) {
         bail!("{}: extends itself", path.display());
     }
-    let base = load_after(base, &users)?;
+    let base = load_after(&base, &users)?;
     vary(base, model).with_context(|| path.display().to_string())
 }
 
@@ -45,7 +100,7 @@ fn load_after(path: &Path, users: &[&Path]) -> Result<Model> {
 fn vary(base: Model, variant: Model) -> Result<Model> {
     let mut out = Model { name: variant.name, ..base };
     for name in &variant.without {
-        let lists = out.prefabs.values_mut().chain([&mut out.parts]);
+        let lists = out.prefabs.values_mut().chain([&mut out.parts]).chain(&mut out.far);
         if lists.map(|parts| leave_out(parts, name)).sum::<usize>() == 0 {
             bail!("`without` names \"{name}\", which the extended definition does not contain");
         }
@@ -53,7 +108,16 @@ fn vary(base: Model, variant: Model) -> Result<Model> {
     out.palette.extend(variant.palette);
     out.alpha.extend(variant.alpha);
     out.prefabs.extend(variant.prefabs);
+    out.buildings.extend(variant.buildings);
+    out.openings.extend(variant.openings);
     out.parts.extend(variant.parts);
+    if !variant.far.is_empty() {
+        out.far = variant.far;
+    }
+    if !variant.open.is_empty() {
+        out.open = variant.open;
+    }
+    out.grounded |= variant.grounded;
     out.paints = variant.paints.or(out.paints);
     out.views.retain(|v| variant.views.iter().all(|w| w.name != v.name));
     out.views.extend(variant.views);
@@ -129,6 +193,50 @@ mod tests {
         assert_eq!((names(&m.parts).as_str(), names(&m.prefabs["lamp"]).as_str()), ("arm[lamp[]] extra[]", "foot"));
         assert_eq!(names(&varied("without: [\"lamp\"]").unwrap().parts), "arm[bolt] bolt extra[]");
         assert!(varied("without: [\"wheel\"]").err().unwrap().to_string().contains("\"wheel\""));
+    }
+
+    #[test]
+    fn a_variant_replaces_the_far_parts_only_when_it_has_some() {
+        let block = |name: &str| format!("[Block(name: \"{name}\", color: \"near\", at: (0.0, 0.0, 0.0), size: (1.0, 1.0, 1.0))]");
+        let base = || parse::<Model>(&BASE.replace("paints:", &format!("grounded: true, far: [{}, {}], paints:", block("one"), block("two")))).unwrap();
+        let far = |changes: &str| vary(base(), parse(&format!("(name: \"variant\", extends: \"base\", {changes})")).unwrap()).map(|m| (m.grounded, m.far.iter().map(|l| names(l)).collect::<Vec<_>>())).unwrap();
+        assert_eq!(far(""), (true, vec!["one".into(), "two".into()]));
+        assert_eq!(far(&format!("far: [{}, []]", block("new"))), (true, vec!["new".into(), "".into()]));
+        assert_eq!(far("without: [\"two\"]"), (true, vec!["one".into(), "".into()]));
+    }
+
+    #[test]
+    fn shared_entries_fill_gaps() {
+        let root = std::env::temp_dir().join(format!("modelgen-share-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("house")).unwrap();
+        let write = |path: &str, text: &str| std::fs::write(root.join(path), text).unwrap();
+        write("common.ron", "(palette: {\"a\": (9, 9, 9), \"z\": (8, 8, 8)}, prefabs: {\"extra\": [Group(name: \"shared\")], \"door\": [Group(name: \"shared\")]})");
+        write("house/house.ron", &BASE.replace("palette:", "include: [\"common\"], palette:"));
+        write("house/variant.ron", "(name: \"variant\", extends: \"house\", include: [\"common\"], palette: {\"z\": (1, 1, 1)})");
+        write("house/wrong.ron", &BASE.replace("palette:", "include: [\"missing\"], palette:"));
+        let (house, variant, wrong) = (load(&root.join("house/house.ron")), load(&root.join("house/variant.ron")), load(&root.join("house/wrong.ron")));
+        std::fs::remove_dir_all(&root).unwrap();
+        for (model, z) in [(house.unwrap(), 8), (variant.unwrap(), 1)] {
+            assert_eq!((model.palette["a"].0, model.palette["z"].0), (1, z));
+            assert_eq!((names(&model.prefabs["extra"]), names(&model.prefabs["door"])), (String::new(), "shared[]".into()));
+        }
+        assert!(wrong.err().unwrap().to_string().contains("missing.ron"));
+    }
+
+    #[test]
+    fn placed_models_are_loaded_with_their_colors() {
+        let root = std::env::temp_dir().join(format!("modelgen-place-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("base")).unwrap();
+        std::fs::create_dir_all(root.join("scene")).unwrap();
+        std::fs::write(root.join("base/base.ron"), BASE).unwrap();
+        let part = |more: &str| format!("Model(model: \"base\", at: (10.0, 0.0, 0.0){more})");
+        let text = format!("(name: \"scene\", parts: [{}, Group(parts: [{}])])", part(""), part(", palette: {\"a\": (7, 7, 7)}"));
+        std::fs::write(root.join("scene/scene.ron"), text).unwrap();
+        let scene = load(&root.join("scene/scene.ron"));
+        std::fs::remove_dir_all(&root).unwrap();
+        let mut reds: Vec<u8> = scene.unwrap().models.values().map(|m| m.palette["a"].0).collect();
+        reds.sort();
+        assert_eq!(reds, [1, 7]);
     }
 
     #[test]

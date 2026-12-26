@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests the model compiler, regenerates every model of art/ and compares it byte by byte with its GLB in packs/std/models.
+# Tests the model compiler, regenerates every model of art/ with its levels of detail and compares them byte by byte with the GLB files in packs/std/models.
 # Also validates every GLB of the packs and reports definitions without a GLB and GLB files without a definition.
 # Generates into a temporary directory, keeps compiled binaries in tools/.build, and exits nonzero when anything fails.
 set -euo pipefail
@@ -32,28 +32,45 @@ mapfile -t stored < <(find "$root/packs" -name '*.glb' | sort)
 "$root/tools/glbcheck/run.sh" "$compiler/models/example.glb" "${stored[@]}" || fail "the validator found problems"
 
 for glb in "$models"/*/*.glb; do
-  name="$(basename "$glb" .glb)"
-  if [[ ! -f "$art/$name/$name.ron" || "$glb" != "$models/$name/$name.glb" ]]; then
-    fail "${glb#"$root/"} has no definition art/$name/$name.ron with the same place and name"
+  name="$(basename "$(dirname "$glb")")"
+  file="$(basename "$glb" .glb)"
+  if [[ ! -f "$art/$name/$name.ron" || ! "$file" =~ ^"$name"(_[12])?$ ]]; then
+    fail "${glb#"$root/"} belongs to no definition art/$name/$name.ron with the same place and name"
   fi
 done
 
-# Copies all definitions first, because a variant reads the definition that it extends from the folder next to its own.
+# Copies all definitions first, because a variant reads the definition that it extends from the folder next to its own, and shared entries from the folder above.
+find "$art" -maxdepth 1 -name '*.ron' -exec cp {} "$temp/" \;
 for source in "$compiler/models/example.ron" "$art"/*/*.ron; do
   name="$(basename "$source" .ron)"
   mkdir "$temp/$name"
   cp "$source" "$temp/$name/"
 done
 
-# Compares the file that the compiler writes with the given suffix to a stored GLB.
-check() {
-  local name="$1" suffix="$2" expected="$3" dir="$temp/$1"
-  "$modelgen" "$dir/$name.ron" --game || return 1
+# Compares a file that the compiler has written to a stored GLB.
+same() {
+  local written="$1" expected="$2"
   if [[ ! -f "$expected" ]]; then
     echo "${expected#"$root/"} does not exist"
     return 1
   fi
-  cmp "$dir/$name$suffix.glb" "$expected"
+  if [[ ! -f "$written" ]]; then
+    echo "${expected#"$root/"} is not a result of its definition"
+    return 1
+  fi
+  cmp "$written" "$expected"
+}
+
+# Compares the file that the compiler writes with the given suffix, and those of all levels of detail, to a stored GLB and its levels.
+check() {
+  local name="$1" suffix="$2" expected="$3" dir="$temp/$1" level
+  "$modelgen" "$dir/$name.ron" --game || return 1
+  same "$dir/$name$suffix.glb" "$expected" || return 1
+  for level in _1 _2; do
+    if [[ -f "$dir/$name$level.glb" || -f "${expected%.glb}$level.glb" ]]; then
+      same "$dir/$name$level.glb" "${expected%.glb}$level.glb" || return 1
+    fi
+  done
 }
 
 names=(example)

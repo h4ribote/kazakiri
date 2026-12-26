@@ -1,0 +1,3 @@
+# Piece of a line, 4 m long from front to rear.
+file = "hedge.glb"
+levels = ["hedge_1.glb", "hedge_2.glb"]

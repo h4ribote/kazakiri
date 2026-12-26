@@ -1,0 +1,3 @@
+# The origin is the middle of the footprint on the ground, the front faces forward and the walls reach 1 m into the ground.
+file = "fuel_station.glb"
+levels = ["fuel_station_1.glb", "fuel_station_2.glb"]

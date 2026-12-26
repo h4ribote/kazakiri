@@ -1,0 +1,23 @@
+// Piece of a steel guard rail, 4 m long along Z with a post every 2 m; the rail is on the side of the road at +X and ends flush.
+(
+    name: "guard_rail",
+    palette: {"rail": (168, 171, 168), "post": (116, 118, 114)},
+    parts: [
+        Extrude(name: "rail", color: "rail", axis: Z, from: -2.0, to: 2.0, outline: [(0.0, 0.76), (0.1, 0.68), (0.02, 0.6), (0.1, 0.52), (0.0, 0.44), (-0.03, 0.6)]),
+        Block(name: "post", color: "post", at: (-0.07, -0.1, -1.0), size: (0.12, 1.64, 0.1)),
+        Block(name: "post", color: "post", at: (-0.07, -0.1, 1.0), size: (0.12, 1.64, 0.1)),
+    ],
+    grounded: true,
+    open: [Z],
+    far: [
+        [
+            Extrude(name: "rail", color: "rail", axis: Z, from: -2.0, to: 2.0, outline: [(0.09, 0.44), (-0.02, 0.6), (0.09, 0.76)]),
+            Hull(name: "post", color: "post", points: [(-0.02, -0.92, -1.07), (-0.02, -0.92, -0.93), (-0.12, -0.92, -1.0), (-0.05, 0.7, -1.0)]),
+            Hull(name: "post", color: "post", points: [(-0.02, -0.92, 1.07), (-0.02, -0.92, 0.93), (-0.12, -0.92, 1.0), (-0.05, 0.7, 1.0)]),
+        ],
+        [
+            Extrude(name: "rail", color: "rail", axis: Z, from: -2.0, to: 2.0, outline: [(0.09, 0.44), (-0.02, 0.6), (0.09, 0.76)]),
+            Hull(name: "post", color: "post", points: [(-0.02, -0.92, -1.07), (-0.02, -0.92, -0.93), (-0.12, -0.92, -1.0), (-0.05, 0.7, -1.0)]),
+        ],
+    ],
+)

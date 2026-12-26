@@ -1,0 +1,46 @@
+// Grain silo: three concrete cylinders in a row, a gallery on top and a stair tower at one end.
+// The origin is the middle of the footprint on the ground and the loading side faces -Z.
+(
+    name: "silo",
+    include: ["fittings"],
+    grounded: true,
+    palette: {"wall": (196, 188, 170), "body": (204, 198, 182), "band": (172, 164, 148)},
+    openings: {
+        "slit": (size: (0.7, 1.2), at: 1.0, depth: 0.2, fill: "glass"),
+        "gallery": (size: (2.2, 1.0), at: 1.0, depth: 0.15, fill: "frame", panes: (color: "glass", count: (2, 1), border: 0.1)),
+        "chute": (size: (2.6, 2.8), depth: 0.3, fill: "sheet", panes: (color: "sheet_line", count: (1, 3), border: 0.12)),
+    },
+    prefabs: {
+        "cell": [
+            Tube(name: "cell", color: "body", sides: 12, smooth: 40.0, from: (0.0, -1.0, 0.0), to: (0.0, 21.0, 0.0), r: (3.4, 3.4)),
+            Tube(name: "band", color: "band", sides: 12, smooth: 40.0, from: (0.0, 20.4, 0.0), to: (0.0, 21.2, 0.0), r: (3.55, 3.55)),
+            Tube(name: "band", color: "band", sides: 12, smooth: 40.0, from: (0.0, 3.6, 0.0), to: (0.0, 4.1, 0.0), r: (3.5, 3.5)),
+        ],
+    },
+    parts: [
+        Group(name: "cell", use: "cell", offset: (-7.6, 0.0, 0.0), repeat: (3, (6.6, 0.0, 0.0))),
+        Building(
+            name: "head", seed: 2, base: 21.0, depth: -20.9, floors: [3.0], roof: Flat(parapet: 0.3),
+            wings: [(x: (-9.4, 9.4), z: (-1.9, 1.9), front: [["gallery", "gallery", "gallery", "gallery"]], back: [["gallery", "gallery", "gallery", "gallery"]], left: [["slit"]])],
+        ),
+        Building(
+            name: "tower", seed: 2, base: 0.1, floors: [4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 2.4], roof: Flat(parapet: 0.4), belt: (color: "band", height: 0.2, out: 0.05),
+            wings: [(x: (8.6, 12.4), z: (-2.4, 2.4), front: [["door_plain"], ["slit"], ["slit"], ["slit"], ["slit"], ["slit"]], right: [[], ["slit"], [], ["slit"], [], ["slit"]])],
+        ),
+        Building(
+            name: "loading", seed: 2, base: 0.02, floors: [3.8], roof: Shed(high: back, pitch: 8.0, eaves: 0.3), tiles: (color: "sheet", edge: "sheet_edge", under: "sheet_edge", lines: ("sheet_line", 1.5)),
+            wings: [(x: (-9.0, 4.0), z: (-6.6, -1.5), front: [["chute", "", "chute"]], left: [["window_plain"]], back: [])],
+        ),
+        Pipe(name: "pipe", color: "metal", sides: 5, r: 0.22, path: [(7.4, 22.6, -1.8), (7.4, 22.4, -3.6), (3.0, 4.0, -4.0)]),
+    ],
+    far: [
+        [
+            Group(offset: (-7.6, 0.0, 0.0), repeat: (3, (6.6, 0.0, 0.0)), parts: [Tube(name: "cell", color: "body", sides: 6, from: (0.0, -1.0, 0.0), to: (0.0, 21.2, 0.0), r: (3.5, 3.5))]),
+        ],
+        [Block(name: "cells", color: "near", at: (-1.0, 10.1, 0.0), size: (19.6, 22.2, 6.2))],
+    ],
+    views: [
+        (name: "street", eye: (-26.0, 2.0, -40.0), at: (1.0, 11.0, 0.0), fov: 46.0),
+        (name: "rear", eye: (34.0, 16.0, 34.0), at: (1.0, 11.0, 0.0), fov: 42.0),
+    ],
+)

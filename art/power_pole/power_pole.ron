@@ -1,0 +1,30 @@
+// Wooden pole of a country power line; the line runs along Z, the crossarm along X, and the wires lie on the three insulators.
+(
+    name: "power_pole",
+    palette: {"wood": (108, 92, 73), "arm": (126, 110, 87), "glass": (92, 128, 116), "steel": (112, 114, 110)},
+    prefabs: {
+        // Insulator standing on y = 0.
+        "insulator": [Tube(name: "insulator", color: "glass", sides: 4, from: (0.0, 0.0, 0.0), to: (0.0, 0.3, 0.0), r: (0.12, 0.05))],
+    },
+    parts: [
+        Tube(name: "pole", color: "wood", sides: 6, from: (0.0, -1.5, 0.0), to: (0.0, 9.0, 0.0), r: (0.17, 0.12)),
+        Block(name: "arm", color: "arm", at: (0.0, 8.35, -0.14), size: (2.4, 0.16, 0.12)),
+        Pipe(name: "brace", color: "steel", sides: 3, r: 0.035, path: [(-0.75, 8.32, -0.14), (0.0, 7.6, -0.13), (0.75, 8.32, -0.14)]),
+        Group(name: "outer", use: "insulator", offset: (-1.08, 8.42, -0.14), repeat: (2, (2.16, 0.0, 0.0))),
+        Group(name: "top", use: "insulator", offset: (0.0, 8.99, 0.0)),
+    ],
+    // Undersides of the insulators, which stand on the wood.
+    paints: [(cut: true, axis: Y, facing: -1.0, on: ["outer", "top"], outline: [(-9.0, -9.0), (9.0, -9.0), (9.0, 9.0), (-9.0, 9.0)])],
+    grounded: true,
+    far: [
+        [
+            Hull(name: "pole", color: "wood", points: [(-0.17, -1.5, -0.1), (0.17, -1.5, -0.1), (0.0, -1.5, 0.2), (-0.09, 9.25, -0.05), (0.09, 9.25, -0.05), (0.0, 9.25, 0.11)]),
+            Extrude(name: "arm", color: "arm", axis: X, from: -1.2, to: 1.2, outline: [(-0.04, 8.4), (-0.24, 8.4), (-0.14, 8.2)]),
+        ],
+        [
+            Hull(name: "pole", color: "wood", points: [(-0.2, -1.5, -0.12), (0.2, -1.5, -0.12), (0.0, -1.5, 0.24), (0.0, 9.3, 0.0)]),
+            Hull(name: "arm", color: "arm", points: [(-1.2, 8.4, 0.0), (1.2, 8.4, 0.0), (0.0, 8.1, 0.14), (0.0, 8.1, -0.14)]),
+        ],
+    ],
+    views: [(name: "head", eye: (-3.4, 7.4, -2.2), at: (0.0, 8.5, 0.0), fov: 40.0)],
+)

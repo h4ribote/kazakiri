@@ -1,0 +1,3 @@
+# The origin is the middle of the footprint on the ground, the doors face forward and the tower stands 4 m to the left. The walls reach 1 m into the ground.
+file = "lighthouse.glb"
+levels = ["lighthouse_1.glb", "lighthouse_2.glb"]

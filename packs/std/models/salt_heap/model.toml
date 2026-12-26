@@ -1,0 +1,3 @@
+# The heap lies along X.
+file = "salt_heap.glb"
+levels = ["salt_heap_1.glb", "salt_heap_2.glb"]

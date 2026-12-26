@@ -1,0 +1,3 @@
+# The origin is the middle of the tank on the ground; the pump and the valve are in front.
+file = "irrigation_tank.glb"
+levels = ["irrigation_tank_1.glb", "irrigation_tank_2.glb"]

@@ -1,0 +1,3 @@
+# The origin is the center of the footprint on the ground and the entrance is in front.
+file = "tent.glb"
+levels = ["tent_1.glb", "tent_2.glb"]

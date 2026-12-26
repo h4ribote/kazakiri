@@ -1,0 +1,3 @@
+# The wheels stand on the ground.
+file = "car_2.glb"
+levels = ["car_2_1.glb", "car_2_2.glb"]

@@ -1,0 +1,3 @@
+# The rock reaches into the ground.
+file = "rock_2.glb"
+levels = ["rock_2_1.glb", "rock_2_2.glb"]

@@ -1,0 +1,8 @@
+# The origin is the center of the shell on the ground and the opening is in front.
+file = "aircraft_shelter.glb"
+levels = ["aircraft_shelter_1.glb", "aircraft_shelter_2.glb"]
+
+[mounts]
+# Middle of the opening, and the place for the nose of an aircraft of up to 19 m.
+door = { at = [0.0, 3.6, -12.0] }
+stand = { at = [0.0, 0.05, -10.4] }

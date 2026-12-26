@@ -1,0 +1,27 @@
+// Army tent for ten men, 7 m long and 5 m wide, with its entrance at -Z half open and guy ropes on both sides.
+(
+    name: "tent",
+    palette: {"canvas": (116, 114, 82), "side": (104, 102, 74), "flap": (128, 126, 92), "dark": (40, 40, 34), "rope": (158, 148, 118), "wood": (120, 98, 66), "window": (62, 62, 50)},
+    parts: [
+        Extrude(name: "tent", color: "canvas", ends: "side", axis: Z, from: -3.4, to: 3.4, outline: [(-2.4, -0.3), (2.4, -0.3), (2.35, 1.4), (0.0, 2.95), (-2.35, 1.4)]),
+        // Roof with an overhang.
+        Extrude(name: "roof", color: "canvas", axis: Z, from: -3.65, to: 3.65, outline: [(-2.75, 1.26), (-2.72, 1.2), (0.0, 2.95), (2.72, 1.2), (2.75, 1.26), (0.0, 3.06)]),
+        Extrude(name: "opening", color: "dark", axis: Z, from: -3.43, to: -3.3, outline: [(-0.6, -0.2), (0.6, -0.2), (0.5, 2.1), (-0.5, 2.1)]),
+        Hull(name: "flap", color: "flap", mirror: true, points: [(0.5, 2.15, -3.42), (0.72, 0.9, -3.42), (1.0, 0.0, -3.42), (0.45, 0.0, -3.42), (0.6, 0.9, -3.6), (0.75, 0.0, -3.62)]),
+        Group(name: "window", mirror: true, offset: (2.38, 0.95, -1.8), repeat: (2, (0.0, 0.0, 3.6)), parts: [Block(name: "window", color: "window", at: (0.0, 0.0, 0.0), size: (0.06, 0.4, 0.8))]),
+        Group(name: "rope", mirror: true, offset: (0.0, 0.0, -3.4), repeat: (3, (0.0, 0.0, 3.4)), parts: [
+            Tube(name: "rope", color: "rope", sides: 3, from: (2.7, 1.24, 0.0), to: (3.9, -0.05, 0.0), r: (0.02, 0.02)),
+            Hull(name: "peg", color: "wood", points: [(3.86, -0.3, -0.04), (3.86, -0.3, 0.04), (3.94, -0.3, 0.0), (3.98, 0.16, 0.0)]),
+        ]),
+        Tube(name: "pole", color: "wood", sides: 4, from: (0.0, 2.9, -3.5), to: (0.0, 3.3, -3.5), r: (0.04, 0.03)),
+    ],
+    grounded: true,
+    far: [
+        [
+            Extrude(name: "tent", color: "near", axis: Z, from: -3.45, to: 3.45, outline: [(-2.4, -0.3), (2.4, -0.3), (2.36, 1.35), (0.0, 3.0), (-2.36, 1.35)]),
+            Hull(name: "opening", color: "dark", points: [(-0.6, 0.0, -3.4), (0.6, 0.0, -3.4), (0.0, 2.2, -3.4), (0.0, 0.8, -3.5)]),
+            Hull(name: "rope", color: "rope", mirror: true, points: [(2.3, 1.3, -3.36), (2.3, 1.3, -3.28), (2.3, 1.2, -3.32), (3.5, -0.05, -3.32)]),
+        ],
+        [Extrude(name: "tent", color: "near", axis: Z, from: -3.45, to: 3.45, outline: [(-2.8, -0.3), (2.8, -0.3), (0.0, 3.0)])],
+    ],
+)

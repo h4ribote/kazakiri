@@ -1,0 +1,41 @@
+// Steel lattice tower of a high voltage line; the line runs along Z, the arms reach out along X, the six conductors hang below them and the earth wire lies on the peak.
+(
+    name: "pylon",
+    palette: {"steel": (138, 143, 142), "arm": (124, 129, 128), "glass": (98, 122, 114)},
+    prefabs: {
+        // Chain of insulators below the tip of an arm.
+        "string": [Tube(name: "string", color: "glass", sides: 3, from: (0.0, 0.0, 0.0), to: (0.0, -1.9, 0.0), r: (0.1, 0.16))],
+    },
+    parts: [
+        Truss(name: "body", color: "steel", from: (0.0, -1.2, 0.0), to: (0.0, 17.6, 0.0), w: ((2.92, 2.92), (0.9, 0.9)), bays: 2, r: (0.14, 0.08)),
+        Truss(name: "neck", color: "steel", from: (0.0, 17.6, 0.0), to: (0.0, 28.0, 0.0), w: ((0.9, 0.9), (0.62, 0.62)), bays: 2, r: (0.11, 0.07)),
+        Hull(name: "peak", color: "arm", points: [(-0.62, 28.0, -0.62), (0.62, 28.0, -0.62), (0.62, 28.0, 0.62), (-0.62, 28.0, 0.62), (0.0, 31.0, 0.0)]),
+        // Lower chords and upper ties of the arms on both sides.
+        Pipe(name: "chord_low", color: "arm", sides: 3, r: 0.1, closed: true, path: [(-4.6, 18.8, 0.0), (0.0, 18.4, 0.92), (4.6, 18.8, 0.0), (0.0, 18.4, -0.92)]),
+        Pipe(name: "tie_low", color: "arm", sides: 3, r: 0.09, path: [(-4.6, 18.8, 0.0), (0.0, 20.2, 0.0), (4.6, 18.8, 0.0)]),
+        Pipe(name: "chord_mid", color: "arm", sides: 3, r: 0.1, closed: true, path: [(-5.6, 22.8, 0.0), (0.0, 22.4, 0.82), (5.6, 22.8, 0.0), (0.0, 22.4, -0.82)]),
+        Pipe(name: "tie_mid", color: "arm", sides: 3, r: 0.09, path: [(-5.6, 22.8, 0.0), (0.0, 24.2, 0.0), (5.6, 22.8, 0.0)]),
+        Pipe(name: "chord_top", color: "arm", sides: 3, r: 0.1, closed: true, path: [(-4.0, 26.8, 0.0), (0.0, 26.4, 0.72), (4.0, 26.8, 0.0), (0.0, 26.4, -0.72)]),
+        Pipe(name: "tie_top", color: "arm", sides: 3, r: 0.09, path: [(-4.0, 26.8, 0.0), (0.0, 28.1, 0.0), (4.0, 26.8, 0.0)]),
+        Group(name: "low", use: "string", offset: (-4.55, 18.8, 0.0), repeat: (2, (9.1, 0.0, 0.0))),
+        Group(name: "mid", use: "string", offset: (-5.55, 22.8, 0.0), repeat: (2, (11.1, 0.0, 0.0))),
+        Group(name: "high", use: "string", offset: (-3.95, 26.8, 0.0), repeat: (2, (7.9, 0.0, 0.0))),
+    ],
+    grounded: true,
+    far: [
+        [
+            Group(radial: (4, Y), parts: [Hull(name: "leg", color: "near", points: [(2.8, -1.2, 3.06), (3.06, -1.2, 2.8), (2.72, -1.2, 2.72), (0.86, 17.6, 1.04), (1.04, 17.6, 0.86), (0.76, 17.6, 0.76)])]),
+            Extrude(name: "neck", color: "steel", axis: Y, from: 17.6, to: 31.0, taper: 0.3, outline: [(-0.5, -0.5), (0.6, -0.1), (-0.1, 0.6)]),
+            Hull(name: "brace", color: "steel", points: [(-2.05, 8.0, -2.05), (2.05, 8.0, 2.05), (0.0, 8.2, 0.1), (0.0, 7.9, -0.1)]),
+            Hull(name: "arm", color: "arm", points: [(0.0, 18.6, -0.25), (0.0, 18.6, 0.25), (0.0, 19.4, 0.0), (4.6, 18.8, 0.0), (-4.6, 18.8, 0.0)]),
+            Hull(name: "arm", color: "arm", points: [(0.0, 22.6, -0.25), (0.0, 22.6, 0.25), (0.0, 23.4, 0.0), (5.6, 22.8, 0.0), (-5.6, 22.8, 0.0)]),
+            Hull(name: "arm", color: "arm", points: [(0.0, 26.6, -0.25), (0.0, 26.6, 0.25), (0.0, 27.4, 0.0), (4.0, 26.8, 0.0), (-4.0, 26.8, 0.0)]),
+        ],
+        [
+            Hull(name: "body", color: "steel", points: [(-2.6, -1.2, -2.6), (-2.2, -1.2, -2.6), (-2.6, -1.2, -2.2), (0.0, 31.0, 0.0)]),
+            Hull(name: "body", color: "steel", points: [(2.6, -1.2, 2.6), (2.2, -1.2, 2.6), (2.6, -1.2, 2.2), (0.0, 31.0, 0.0)]),
+            Hull(name: "arm", color: "arm", points: [(0.0, 21.6, -0.4), (0.0, 21.6, 0.4), (5.2, 23.0, 0.0), (-5.2, 23.0, 0.0)]),
+        ],
+    ],
+    views: [(name: "arms", eye: (-16.0, 16.0, -14.0), at: (0.0, 23.0, 0.0), fov: 46.0)],
+)

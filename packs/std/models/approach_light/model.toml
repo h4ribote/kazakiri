@@ -1,0 +1,3 @@
+# The lamps look forward, where the aircraft come from.
+file = "approach_light.glb"
+levels = ["approach_light_1.glb", "approach_light_2.glb"]

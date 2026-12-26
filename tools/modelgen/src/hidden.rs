@@ -147,17 +147,19 @@ fn bodies(nodes: &mut [Node], own: usize, count: &mut usize, f: &mut impl FnMut(
 
 fn prune(nodes: &mut Vec<Node>) {
     nodes.iter_mut().for_each(|n| prune(&mut n.children));
-    nodes.retain(|n| !n.tris.is_empty() || !n.children.is_empty());
+    nodes.retain(|n| !n.ghost && (!n.tris.is_empty() || !n.children.is_empty()));
 }
 
-/// Drops buried triangles, then nodes left empty, and returns the number of triangles.
+/// Drops buried triangles, then ghosts and nodes left empty, and returns the number of triangles.
 pub fn remove(nodes: &mut Vec<Node>) -> usize {
     let (mut skins, mut solids): (Vec<Vec<Tri>>, Vec<Vec<Tri>>) = (vec![], vec![]);
     bodies(nodes, 0, &mut 0, &mut |n, body| {
         let count = skins.len().max(body + 1);
         skins.resize_with(count, Vec::new);
         solids.resize_with(count, Vec::new);
-        skins[body].extend(n.tris.iter().cloned());
+        if !n.ghost {
+            skins[body].extend(n.tris.iter().cloned());
+        }
         if n.tris.iter().all(|t| t.c.a >= 1.0) && n.open_edges() == 0 {
             solids[body].extend(n.tris.iter().cloned());
         }
@@ -165,6 +167,9 @@ pub fn remove(nodes: &mut Vec<Node>) -> usize {
     let mut keep: Vec<_> = skins.iter().zip(&solids).map(|(s, o)| exposed(s, o).into_iter()).collect();
     let mut removed = 0;
     bodies(nodes, 0, &mut 0, &mut |n, body| {
+        if n.ghost {
+            return;
+        }
         n.tris.retain(|_| {
             let exposed = keep[body].next().unwrap();
             removed += !exposed as usize;
@@ -198,6 +203,14 @@ mod tests {
         let mut nodes = vec![cube("outer", 1.0), cube("inner", 0.5)];
         assert_eq!(remove(&mut nodes), 12);
         assert_eq!(nodes.len(), 1);
+    }
+
+    #[test]
+    fn ghosts_bury_without_being_shown() {
+        let mut nodes = vec![Node { ghost: true, ..cube("ghost", 1.0) }, cube("inner", 0.5), cube("outer", 2.0)];
+        nodes[2].tris.pop();
+        assert_eq!(remove(&mut nodes), 12);
+        assert_eq!(nodes.iter().map(|n| n.name.as_str()).collect::<Vec<_>>(), ["outer"]);
     }
 
     #[test]

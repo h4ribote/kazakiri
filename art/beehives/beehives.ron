@@ -1,0 +1,28 @@
+// Row of four painted beehives on two beams, 3.2 m long along X; the bees fly out toward -Z.
+(
+    name: "beehives",
+    palette: {"beam": (112, 94, 72), "blue": (112, 146, 164), "white": (220, 214, 198), "yellow": (206, 176, 92), "green": (126, 150, 112), "lid": (148, 151, 146), "dark": (46, 42, 38), "stone": (172, 163, 142)},
+    parts: [
+        Block(name: "beam", color: "beam", at: (0.0, 0.27, -0.18), size: (3.2, 0.1, 0.1)),
+        Block(name: "beam", color: "beam", at: (0.0, 0.27, 0.18), size: (3.2, 0.1, 0.1)),
+        Block(name: "stone", color: "stone", mirror: true, at: (1.2, 0.0, 0.0), size: (0.24, 0.5, 0.6)),
+        Block(name: "hive", color: "blue", at: (-1.2, 0.62, 0.0), size: (0.52, 0.62, 0.56)),
+        Block(name: "hive", color: "white", at: (-0.42, 0.52, 0.0), size: (0.52, 0.42, 0.56)),
+        Block(name: "hive", color: "yellow", at: (0.4, 0.68, -0.01), size: (0.52, 0.74, 0.56)),
+        Block(name: "hive", color: "green", at: (1.2, 0.54, 0.0), size: (0.52, 0.46, 0.56)),
+        Block(name: "lid", color: "lid", at: (-1.2, 0.95, 0.0), size: (0.6, 0.08, 0.64)),
+        Block(name: "lid", color: "lid", at: (-0.42, 0.75, 0.01), size: (0.6, 0.08, 0.64)),
+        Block(name: "lid", color: "lid", at: (0.4, 1.07, -0.01), size: (0.6, 0.08, 0.64)),
+        Block(name: "lid", color: "lid", at: (1.2, 0.79, 0.0), size: (0.6, 0.08, 0.64)),
+        Group(offset: (-1.2, 0.36, -0.29), repeat: (4, (0.8, 0.0, 0.0)), parts: [Block(name: "gate", color: "dark", at: (0.0, 0.0, 0.0), size: (0.3, 0.04, 0.03))]),
+    ],
+    grounded: true,
+    far: [
+        [
+            Block(name: "hive", color: "near", at: (-1.2, 0.35, 0.0), size: (0.56, 1.24, 0.6)),
+            Block(name: "hive", color: "near", at: (-0.42, 0.5, 0.0), size: (0.56, 0.56, 0.6)),
+            Block(name: "hive", color: "near", at: (0.4, 0.66, 0.0), size: (0.56, 0.86, 0.6)),
+            Block(name: "hive", color: "near", at: (1.2, 0.28, 0.0), size: (0.56, 1.06, 0.6)),
+        ],
+    ],
+)

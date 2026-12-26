@@ -1,0 +1,27 @@
+// White town house of two floors with a flat roof behind a parapet, a stair head and a water tank on it, made to stand in a row: the side walls are blind.
+// The origin is the middle of the footprint on the ground and the street front faces -Z.
+(
+    name: "townhouse_3",
+    include: ["fittings"],
+    grounded: true,
+    palette: {"wall": (226, 220, 206), "shutter": (66, 104, 148), "shutter_dark": (52, 84, 122), "door": (66, 104, 148), "door_dark": (52, 84, 122)},
+    parts: [
+        Building(
+            name: "house", like: "townhouse", seed: 4, roof: Flat(parapet: 0.7),
+            belt: (color: "trim", height: 0.0, out: 0.0), cornice: (color: "trim", height: 0.18, out: 0.07),
+            patches: [(color: "stone", count: 3, size: (0.42, 0.2), stones: 4, below: 0.6)],
+            wings: [
+                (x: (-3.6, 3.6), z: (-4.5, 4.5), front: [["window", "door", "window"], ["window", "window_balcony", "window"]], back: [["window_back", "door_plain"], ["window_back", "window_back"]], left: [], right: []),
+                (x: (0.6, 3.3), z: (1.6, 4.2), base: 6.0, floors: [2.4], roof: Shed(high: back, pitch: 9.0, eaves: 0.15, verge: 0.15), front: [["door_plain"]], left: [], right: [], back: []),
+            ],
+        ),
+        Tube(name: "tank", color: "metal", sides: 8, smooth: 50.0, from: (-2.0, 7.0, 2.9), to: (-2.0, 8.2, 2.9), r: (0.6, 0.6)),
+        Block(name: "tank_foot", color: "concrete", at: (-2.0, 6.55, 2.9), size: (1.0, 1.0, 1.0)),
+    ],
+    far: [[Block(name: "tank", color: "near", at: (-2.0, 7.5, 2.9), size: (1.1, 1.4, 1.1))], []],
+    views: [
+        (name: "street", eye: (-6.0, 2.0, -16.0), at: (0.0, 3.6, 0.0), fov: 46.0),
+        (name: "roof", eye: (-10.0, 14.0, -12.0), at: (0.0, 4.6, 0.0), fov: 42.0),
+        (name: "rear", eye: (9.0, 6.0, 15.0), at: (0.0, 3.6, 0.0), fov: 42.0),
+    ],
+)

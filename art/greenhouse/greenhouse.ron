@@ -1,0 +1,36 @@
+// Long greenhouse with white bars over pale glass on a low wall.
+// The origin is the middle of the footprint on the ground and the door faces -Z.
+(
+    name: "greenhouse",
+    include: ["fittings"],
+    grounded: true,
+    palette: {"glasshouse": (150, 178, 172), "glasshouse_roof": (172, 196, 190), "open_pane": (96, 124, 112)},
+    openings: {"glass_door": (size: (1.4, 1.95), depth: 0.06, fill: "white", panes: (color: "open_pane", count: (2, 1), border: 0.07))},
+    prefabs: {"bar": [Block(name: "bar", color: "white", at: (0.0, 1.35, 0.0), size: (0.08, 1.9, 0.1))]},
+    parts: [
+        Building(
+            name: "house", seed: 7, base: 0.0, floors: [2.2], wall: "glasshouse", roof: Gable(pitch: 27.0, along: Z, eaves: 0.12, verge: 0.06),
+            tiles: (color: "glasshouse_roof", edge: "white", under: "white", thick: 0.07, ridge: "white", lines: ("white", 1.0), patches: ("open_pane", 2)),
+            wings: [(x: (-3.0, 3.0), z: (-7.0, 7.0), front: [["glass_door"]])],
+        ),
+        Block(name: "low_wall", color: "plinth", at: (-3.0, -0.25, 0.0), size: (0.2, 1.5, 14.2)),
+        Block(name: "low_wall", color: "plinth", at: (3.0, -0.25, 0.0), size: (0.2, 1.5, 14.2)),
+        Block(name: "low_wall", color: "plinth", at: (0.0, -0.25, 7.0), size: (6.0, 1.5, 0.2)),
+        Block(name: "low_wall", color: "plinth", mirror: true, at: (1.95, -0.25, -7.0), size: (2.1, 1.5, 0.2)),
+        Group(use: "bar", rot: (0.0, 90.0, 0.0), offset: (3.0, 0.0, -7.0), repeat: (8, (0.0, 0.0, 2.0)), mirror: true),
+        Group(use: "bar", offset: (1.6, 0.0, -7.0), mirror: true),
+        Group(use: "bar", offset: (-1.5, 0.0, 7.0), repeat: (3, (1.5, 0.0, 0.0))),
+        Tube(name: "tank", color: "sheet", sides: 8, from: (-3.65, -0.3, 5.6), to: (-3.65, 1.5, 5.6), r: (0.6, 0.6)),
+    ],
+    far: [
+        [
+            Block(name: "low_wall", color: "plinth", at: (0.0, -0.25, 0.0), size: (6.2, 1.5, 14.2)),
+            Block(name: "tank", color: "near", at: (-3.65, 0.25, 5.6), size: (1.1, 2.5, 1.1)),
+        ],
+        [],
+    ],
+    views: [
+        (name: "street", eye: (-8.0, 2.0, -15.0), at: (0.0, 1.2, 0.0), fov: 42.0),
+        (name: "rear", eye: (-13.0, 6.0, 14.0), at: (0.0, 1.0, 0.0), fov: 40.0),
+    ],
+)

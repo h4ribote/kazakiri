@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Creates work/<task> with its own copy of the model compiler, so that agents working in parallel never share files.
-# Definitions of the named models of art/, and those that they extend, are copied to work/<task>/out for rework.
+# Definitions of the named models of art/, those that they extend, and all shared files of art/ are copied to work/<task>/out for rework.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -41,9 +41,10 @@ fi
 mkdir "$target/out"
 cp -r "$root/tools/modelgen/"{Cargo.toml,Cargo.lock,src,scripts} "$target/"
 cp "${sources[@]}" "$target/out/"
+find "$root/art" -maxdepth 1 -name '*.ron' -exec cp {} "$target/out/" \;
 
 echo "created $target"
 echo "build:    cd $target && cargo build --release"
 echo "generate: ./target/release/modelgen out/example.ron --game"
 echo "validate: $root/tools/glbcheck/run.sh out/example_game.glb"
-echo "finish:   out/<name>.ron and its pictures go to art/<name>/, out/<name>_game.glb becomes packs/std/models/<name>/<name>.glb"
+echo "finish:   out/<name>.ron and its pictures go to art/<name>/, out/<name>_game.glb becomes packs/std/models/<name>/<name>.glb, and out/<name>_1.glb and out/<name>_2.glb go next to it"

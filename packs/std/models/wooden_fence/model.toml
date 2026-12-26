@@ -1,0 +1,3 @@
+# Piece of a line, 4 m long from front to rear; the rails are on the right side of the posts.
+file = "wooden_fence.glb"
+levels = ["wooden_fence_1.glb", "wooden_fence_2.glb"]

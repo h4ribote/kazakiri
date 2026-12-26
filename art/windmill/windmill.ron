@@ -1,0 +1,73 @@
+// Old windmill of the Mediterranean: a round whitewashed tower of stone, a cap of reed, and eight poles of which some still carry canvas.
+// The origin is the middle of the foot on the ground, and the sails face -Z.
+(
+    name: "windmill",
+    include: ["fittings"],
+    grounded: true,
+    palette: {"tower": (228, 222, 206), "reed": (138, 112, 78), "canvas": (214, 202, 174), "door": (74, 108, 136), "door_dark": (58, 86, 110)},
+    prefabs: {
+        "pole": [
+            Tube(name: "pole", color: "wood_dark", sides: 3, from: (0.0, 0.0, 0.0), to: (0.0, 5.0, 0.0), r: (0.09, 0.06)),
+            Tube(name: "rope", color: "wood_dark", sides: 3, from: (0.0, 4.9, 0.0), to: (3.47, 3.47, 0.0), r: (0.025, 0.025)),
+        ],
+        "sail": [Hull(name: "sail", color: "canvas", points: [(0.05, 1.2, -0.03), (0.05, 4.8, -0.03), (1.5, 3.9, -0.3), (0.05, 1.2, 0.03), (0.05, 4.8, 0.03)])],
+        "furled": [Tube(name: "furled", color: "canvas", sides: 4, from: (0.08, 1.0, 0.0), to: (0.08, 4.6, 0.0), r: (0.13, 0.17))],
+    },
+    parts: [
+        Tube(name: "foot", color: "stone", sides: 12, smooth: 40.0, from: (0.0, -1.0, 0.0), to: (0.0, 0.6, 0.0), r: (3.5, 3.4)),
+        Tube(name: "tower", color: "tower", sides: 12, smooth: 40.0, from: (0.0, 0.5, 0.0), to: (0.0, 7.6, 0.0), r: (3.25, 2.75)),
+        Tube(name: "rim", color: "stone_light", sides: 12, smooth: 40.0, from: (0.0, 7.4, 0.0), to: (0.0, 7.8, 0.0), r: (2.95, 2.95)),
+        Tube(name: "cap", color: "reed", sides: 12, from: (0.0, 7.7, 0.0), to: (0.0, 10.4, 0.0), r: (3.05, 0.2)),
+        // Door, windows and patches where the whitewash has come off.
+        Block(name: "door_frame", color: "stone_light", at: (0.0, 1.5, 3.0), size: (1.5, 2.5, 0.6)),
+        Block(name: "door", color: "door", at: (0.0, 1.45, 3.05), size: (1.05, 2.1, 0.6)),
+        Block(name: "step", color: "stone_light", at: (0.0, -0.3, 3.6), size: (1.8, 1.0, 0.8)),
+        Block(name: "window", color: "dark", at: (0.0, 4.9, -2.7), size: (0.6, 0.8, 0.6)),
+        Block(name: "window", color: "dark", at: (2.75, 3.4, 0.0), size: (0.6, 0.8, 0.6)),
+        Block(name: "window", color: "dark", at: (-2.65, 5.6, 0.0), size: (0.6, 0.8, 0.6)),
+        Group(rot: (0.0, 45.0, 0.0), parts: [
+            Block(name: "bare", color: "stone", at: (0.2, 2.2, -3.1), size: (1.0, 0.3, 0.2)),
+            Block(name: "bare", color: "stone", at: (-0.1, 1.85, -3.12), size: (1.2, 0.3, 0.2)),
+            Block(name: "bare", color: "stone", at: (0.0, 5.2, 2.86), size: (0.9, 0.3, 0.2)),
+            Block(name: "bare", color: "stone", at: (0.3, 4.85, 2.88), size: (1.0, 0.3, 0.2)),
+        ]),
+        // Axle with the wheel of poles.
+        Tube(name: "axle", color: "wood_dark", sides: 6, from: (0.0, 8.3, 0.0), to: (0.0, 8.7, -4.3), r: (0.22, 0.18)),
+        Group(name: "wheel", offset: (0.0, 8.66, -3.7), rot: (0.0, 0.0, 10.0), parts: [
+            Group(radial: (8, Z), parts: [Group(use: "pole")]),
+            Group(use: "sail"),
+            Group(use: "sail", rot: (0.0, 0.0, 90.0)),
+            Group(use: "sail", rot: (0.0, 0.0, 135.0)),
+            Group(use: "sail", rot: (0.0, 0.0, 225.0)),
+            Group(use: "furled", rot: (0.0, 0.0, 45.0)),
+            Group(use: "furled", rot: (0.0, 0.0, 180.0)),
+            Group(use: "furled", rot: (0.0, 0.0, 315.0)),
+        ]),
+    ],
+    far: [
+        [
+            Tube(name: "tower", color: "tower", sides: 7, smooth: 60.0, from: (0.0, -1.0, 0.0), to: (0.0, 7.7, 0.0), r: (3.6, 2.9)),
+            Tube(name: "cap", color: "reed", sides: 7, from: (0.0, 7.6, 0.0), to: (0.0, 10.4, 0.0), r: (3.15, 0.1)),
+            Group(name: "wheel", offset: (0.0, 8.66, -3.7), rot: (0.0, 0.0, 10.0), parts: [
+                Block(name: "pole", color: "wood_dark", at: (0.0, 0.0, 0.0), size: (0.16, 10.0, 0.16)),
+                Block(name: "pole", color: "wood_dark", at: (0.0, 0.0, 0.0), size: (10.0, 0.16, 0.16)),
+                Group(use: "sail"),
+                Group(use: "sail", rot: (0.0, 0.0, 90.0)),
+                Group(use: "sail", rot: (0.0, 0.0, 135.0)),
+                Group(use: "sail", rot: (0.0, 0.0, 225.0)),
+            ]),
+        ],
+        [
+            Tube(name: "tower", color: "tower", sides: 5, from: (0.0, -1.0, 0.0), to: (0.0, 7.7, 0.0), r: (3.8, 3.0)),
+            Tube(name: "cap", color: "reed", sides: 5, from: (0.0, 7.6, 0.0), to: (0.0, 10.4, 0.0), r: (3.3, 0.05)),
+            Group(name: "wheel", offset: (0.0, 8.66, -3.7), rot: (0.0, 0.0, 10.0), parts: [
+                Hull(name: "sail", color: "canvas", points: [(-0.25, -4.8, 0.0), (0.25, -4.8, 0.0), (-0.25, 4.8, 0.0), (0.25, 4.8, 0.0), (0.0, 0.0, -0.3), (0.0, 0.0, 0.3)]),
+                Hull(name: "sail", color: "canvas", points: [(-4.8, -0.25, 0.0), (-4.8, 0.25, 0.0), (4.8, -0.25, 0.0), (4.8, 0.25, 0.0), (0.0, 0.0, -0.3), (0.0, 0.0, 0.3)]),
+            ]),
+        ],
+    ],
+    views: [
+        (name: "street", eye: (-8.0, 2.0, -17.0), at: (0.0, 5.4, 0.0), fov: 50.0),
+        (name: "rear", eye: (10.0, 6.0, 14.0), at: (0.0, 5.2, 0.0), fov: 48.0),
+    ],
+)

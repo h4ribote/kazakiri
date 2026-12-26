@@ -4,10 +4,15 @@ use crate::spec::Axis;
 use glam::{Mat4, Quat, Vec2, Vec3};
 use std::collections::HashMap;
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Color {
     pub rgb: [f32; 3],
     pub a: f32,
+}
+
+impl Color {
+    /// Stands for the color that the near model shows at the same place.
+    pub const NEAR: Color = Color { rgb: [-1.0; 3], a: 1.0 };
 }
 
 #[derive(Clone)]
@@ -47,6 +52,10 @@ pub struct Node {
     pub separate: bool,
     /// Shows another node at a later point of its movement, so that pictures and checks leave it out.
     pub alternate: bool,
+    /// Holds flat details that lie on other parts and are open skins, which the checks leave out.
+    pub sheet: bool,
+    /// Closed skin that buries what lies in it and is not shown itself.
+    pub ghost: bool,
     pub children: Vec<Node>,
     /// Outlines of lifting surfaces between two stations, as leading and trailing edge corners in ring order.
     pub planform: Vec<[Vec3; 4]>,
@@ -111,6 +120,13 @@ impl Node {
         let n = (b - a).cross(c - a);
         if n.length() > 1e-8 {
             self.tris.push(Tri { p: [a, b, c], n: [n.normalize(); 3], c: color });
+        }
+    }
+
+    /// Adds a flat outline, counterclockwise as seen from the side that it shows.
+    pub fn polygon(&mut self, ring: &[Vec3], color: Color) {
+        for [a, b, c] in triangulate(ring) {
+            self.tri(ring[a], ring[b], ring[c], color);
         }
     }
 
@@ -295,6 +311,11 @@ impl Node {
                 h.axis = m.transform_vector3(h.axis).normalize() * if mirrored { -1.0 } else { 1.0 };
             }
         });
+    }
+
+    /// Leaves out the faces below y = 0 that look straight down.
+    pub fn open_ground(&mut self) {
+        self.walk_mut(&mut |n| n.tris.retain(|t| t.cross().normalize().y > -0.99 || t.p.iter().any(|p| p.y > -1e-3)));
     }
 
     pub fn suffix(&mut self, s: &str) {

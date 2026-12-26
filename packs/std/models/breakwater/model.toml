@@ -1,0 +1,3 @@
+# Piece of a line, 8 m long from front to rear; the origin lies on the surface of the water.
+file = "breakwater.glb"
+levels = ["breakwater_1.glb", "breakwater_2.glb"]

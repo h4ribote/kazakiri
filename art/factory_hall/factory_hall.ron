@@ -1,0 +1,35 @@
+// Brick factory hall with a saw-tooth roof whose glazed sides light the hall, a gate for trucks and an office at its left side.
+// The origin is the middle of the footprint on the ground and the gate faces -Z.
+(
+    name: "factory_hall",
+    include: ["fittings"],
+    grounded: true,
+    palette: {"hall": (164, 112, 86), "wall": (206, 192, 164)},
+    openings: {
+        "north_light": (size: (5.4, 1.6), at: 0.75, depth: 0.12, fill: "sheet_edge", panes: (color: "glass", count: (4, 1), border: 0.12)),
+        "hall_window": (size: (2.6, 2.4), at: 1.8, depth: 0.2, fill: "sheet_edge", panes: (color: "glass", count: (2, 2), border: 0.12), sill: "concrete"),
+        "gate": (size: (4.2, 4.2), depth: 0.35, fill: "sheet", panes: (color: "sheet_line", count: (1, 5), border: 0.14), surround: ("concrete", 0.3)),
+    },
+    parts: [
+        Building(
+            name: "hall", seed: 5, base: 0.05, floors: [5.4], wall: "hall", roof: Shed(high: front, pitch: 22.0, eaves: 0.12, verge: 0.12),
+            tiles: (color: "sheet", edge: "sheet_edge", under: "sheet_edge", thick: 0.12, lines: ("sheet_line", 2.4), patches: ("rust", 1)),
+            corners: (color: "concrete", length: (0.5, 0.5), height: 5.0, step: 6.0),
+            wings: [
+                (x: (-11.0, 13.0), z: (-13.0, -6.4), front: [["gate", "hall_window", "hall_window", "gate"], ["north_light", "north_light", "north_light"]], left: [["hall_window"]], right: [["hall_window"]], back: []),
+                (x: (-11.0, 13.0), z: (-6.6, 0.1), front: [[], ["north_light", "north_light", "north_light"]], left: [["hall_window"]], right: [["hall_window"]], back: []),
+                (x: (-11.0, 13.0), z: (-0.1, 6.6), front: [[], ["north_light", "north_light", "north_light"]], left: [["hall_window"]], right: [["hall_window"]], back: []),
+                (x: (-11.0, 13.0), z: (6.4, 13.0), front: [[], ["north_light", "north_light", "north_light"]], left: [["hall_window"]], right: [["hall_window"]], back: [["hall_window", "hall_window", "", "hall_window", "hall_window"]]),
+            ],
+        ),
+        Building(
+            name: "office", like: "townhouse", seed: 8, floors: [3.0, 2.9], roof: Flat(parapet: 0.4),
+            wings: [(x: (-15.0, -10.9), z: (-12.4, -3.0), front: [["door_canopy"], ["window_plain"]], left: [["window_plain", "window_plain", "window_plain"], ["window_plain", "window_plain", "window_plain"]], back: [], right: [])],
+        ),
+    ],
+    views: [
+        (name: "street", eye: (-24.0, 2.0, -34.0), at: (0.0, 4.0, 0.0), fov: 46.0),
+        (name: "above", eye: (-26.0, 22.0, -32.0), at: (0.0, 2.0, 0.0), fov: 42.0),
+        (name: "rear", eye: (26.0, 10.0, 30.0), at: (0.0, 3.0, 0.0), fov: 44.0),
+    ],
+)

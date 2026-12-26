@@ -1,0 +1,57 @@
+// Colors, windows, doors and kinds of buildings of a Mediterranean island, for all definitions that include this file.
+// The walls, the roof and the shutters of a house have one main color each, so that a map can give every house others.
+(
+    palette: {
+        "wall": (216, 200, 168), "stone": (164, 148, 122), "stone_light": (184, 168, 140), "stone_dark": (140, 124, 102), "trim": (206, 194, 170), "plinth": (150, 138, 118),
+        "roof": (166, 94, 66), "roof_edge": (140, 78, 56), "roof_old": (142, 82, 62), "roof_line": (150, 84, 60), "ridge": (180, 108, 78), "eave": (120, 100, 80), "deck": (176, 164, 142), "coping": (198, 186, 160),
+        "glass": (46, 58, 66), "frame": (198, 190, 172), "shutter": (74, 108, 136), "shutter_dark": (58, 86, 110), "door": (98, 70, 50), "door_dark": (78, 54, 40),
+        "brick": (166, 112, 84), "iron": (52, 52, 54), "dark": (34, 32, 30), "wood": (144, 116, 84), "wood_dark": (108, 84, 60), "metal": (134, 138, 136), "awning": (196, 186, 158), "awning_stripe": (92, 116, 100), "lamp": (240, 228, 190),
+        "concrete": (158, 154, 144), "sheet": (128, 136, 134), "sheet_line": (110, 118, 116), "sheet_edge": (98, 104, 104), "rust": (126, 86, 62), "red": (164, 52, 42), "white": (222, 218, 206),
+    },
+    openings: {
+        "window_plain": (size: (0.95, 1.25), at: 0.95, fill: "frame", panes: (color: "glass", count: (2, 1)), sill: "trim"),
+        // Simple window for rear sides.
+        "window_back": (size: (0.85, 1.15), at: 1.0, fill: "frame", panes: (color: "glass", count: (1, 1), border: 0.09)),
+        "window": (like: "window_plain", shutters: "shutter", or: ("window_shut", 0.35)),
+        // Closed shutters, as at noon.
+        "window_shut": (size: (0.95, 1.25), at: 0.95, depth: 0.07, fill: "shutter", panes: (color: "shutter_dark", count: (2, 1), border: 0.09), sill: "trim"),
+        "window_small": (size: (0.55, 0.65), at: 1.45, depth: 0.2, fill: "glass", sill: "trim"),
+        "window_attic": (size: (0.6, 0.6), at: 0.15, depth: 0.2, fill: "shutter_dark"),
+        "window_tall": (size: (1.0, 2.1), at: 0.02, fill: "frame", panes: (color: "glass", count: (2, 1), part: (0.3, 1.0)), shutters: "shutter"),
+        "window_balcony": (like: "window_tall", balcony: (color: "trim", out: 0.9, over: 0.6, rail: "iron")),
+        "window_arch": (size: (1.0, 1.7), at: 0.95, arch: 0.35, depth: 0.25, fill: "glass", surround: ("trim", 0.14)),
+        "door": (size: (1.05, 2.1), depth: 0.22, fill: "door", panes: (color: "door_dark", count: (2, 2), border: 0.1), surround: ("trim", 0.16), steps: "plinth"),
+        "door_plain": (size: (0.95, 2.0), depth: 0.18, fill: "door", panes: (color: "door_dark", count: (2, 1), border: 0.08), steps: "plinth"),
+        "door_canopy": (like: "door_plain", awning: (color: "roof", out: 0.8, drop: 0.3, over: 0.35)),
+        "door_wide": (size: (2.3, 2.3), depth: 0.2, fill: "wood", panes: (color: "wood_dark", count: (2, 1), border: 0.1)),
+        "door_arch": (size: (2.2, 2.5), arch: 0.6, depth: 0.25, fill: "wood", panes: (color: "wood_dark", count: (2, 1), border: 0.1), surround: ("stone_light", 0.22)),
+        "shop_window": (size: (1.9, 1.7), at: 0.5, fill: "frame", panes: (color: "glass", count: (2, 1), border: 0.08), sill: "trim"),
+        "shop_door": (size: (1.1, 2.2), depth: 0.3, fill: "shutter", panes: (color: "glass", count: (1, 1), border: 0.14, part: (0.35, 1.0)), steps: "plinth"),
+    },
+    buildings: {
+        // Low plastered house of the country.
+        "cottage": (
+            floors: [2.7], base: 0.3, wall: "wall",
+            roof: Gable(pitch: 20.0, eaves: 0.4, verge: 0.18),
+            tiles: (ridge: "ridge", lines: ("roof_line", 0.75), patches: ("roof_old", 2)),
+            plinth: (color: "plinth", height: 0.3, out: 0.05),
+            cornice: (color: "trim", height: 0.2, out: 0.16),
+            patches: [(color: "stone", count: 3, size: (0.42, 0.2), stones: 4, below: 0.7)],
+        ),
+        // The same with walls of natural stone.
+        "stone_cottage": (
+            like: "cottage", wall: "stone", cornice: (color: "trim", height: 0.0, out: 0.0),
+            corners: (color: "stone_light", length: (0.6, 0.34), height: 0.36, step: 0.4),
+            patches: [(color: "stone_light", count: 18, size: (0.9, 0.32)), (color: "stone_dark", count: 22, size: (0.9, 0.32))],
+        ),
+        // House in a row along a street: the side walls are blind, and the ridge runs along the street.
+        "townhouse": (
+            floors: [3.1, 2.9], base: 0.2, wall: "wall",
+            roof: Gable(pitch: 19.0, along: X, eaves: 0.5, verge: 0.02),
+            tiles: (ridge: "ridge", lines: ("roof_line", 0.75), patches: ("roof_old", 2)),
+            plinth: (color: "plinth", height: 0.2, out: 0.04),
+            belt: (color: "trim", height: 0.16, out: 0.05),
+            cornice: (color: "trim", height: 0.26, out: 0.22),
+        ),
+    },
+)

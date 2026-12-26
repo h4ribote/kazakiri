@@ -1,0 +1,3 @@
+# The origin is the center of the covered place on the ground and the open side is in front.
+file = "camouflage_net.glb"
+levels = ["camouflage_net_1.glb", "camouflage_net_2.glb"]

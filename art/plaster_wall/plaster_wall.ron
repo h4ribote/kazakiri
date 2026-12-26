@@ -1,0 +1,19 @@
+// Piece of a whitewashed garden wall under roof tiles, 4 m long along Z and 1 m deep in the ground, with a pier at its front end; both ends are flush.
+(
+    name: "plaster_wall",
+    palette: {"plaster": (224, 218, 204), "pier": (214, 206, 190), "tile": (174, 104, 74)},
+    parts: [
+        Block(name: "wall", color: "plaster", at: (0.0, 0.4, 0.0), size: (0.24, 2.8, 4.0)),
+        Extrude(name: "tiles", color: "tile", axis: Z, from: -2.0, to: 2.0, outline: [(-0.24, 1.7), (0.24, 1.7), (0.0, 1.92)]),
+        Block(name: "pier", color: "pier", at: (0.0, 0.52, -1.79), size: (0.42, 3.04, 0.42)),
+    ],
+    grounded: true,
+    open: [Z],
+    far: [
+        [
+            Block(name: "wall", color: "plaster", at: (0.0, 0.36, 0.0), size: (0.24, 2.72, 4.0)),
+            Extrude(name: "tiles", color: "tile", axis: Z, from: -2.0, to: 2.0, outline: [(-0.22, 1.7), (0.22, 1.7), (0.0, 1.95)]),
+        ],
+        [Extrude(name: "wall", color: "plaster", axis: Z, from: -2.0, to: 2.0, outline: [(-0.24, -1.0), (0.24, -1.0), (0.0, 1.95)])],
+    ],
+)

@@ -1,0 +1,50 @@
+// Three box sedan of the 1980s, parked; its wheels stand on y = 0 and it faces -Z.
+(
+    name: "car_2",
+    palette: {
+        "paint": (206, 202, 188), "glass": (48, 62, 70), "arch": (30, 30, 30), "tire": (44, 43, 41), "hub": (160, 162, 158), "trim": (52, 53, 54), "lamp": (226, 224, 206), "red": (152, 32, 26), "amber": (204, 124, 40), "plate": (206, 204, 192),
+    },
+    prefabs: {
+        // Wheel around the X axis with its outer side toward +X.
+        "wheel": [Group(rot: (0.0, 90.0, 0.0), parts: [Loft(name: "wheel", color: "tire", back: "hub", sides: 8, sections: [(z: -0.2, r: 0.31), (z: 0.0, r: 0.31), (z: 0.02, r: 0.19)])])],
+    },
+    parts: [
+        Hull(name: "body", color: "paint", sym: true, points: [
+            (0.78, 0.26, -2.04), (0.78, 0.26, 2.0), (0.82, 0.52, -2.16), (0.85, 0.62, -1.0), (0.85, 0.62, 1.2), (0.82, 0.54, 2.18), (0.78, 0.76, -2.14), (0.81, 0.89, -0.9), (0.81, 0.92, 1.1), (0.78, 0.9, 2.14),
+        ]),
+        Hull(name: "cabin", color: "paint", sym: true, points: [(0.8, 0.86, -0.92), (0.79, 0.86, 1.62), (0.62, 1.36, -0.24), (0.62, 1.37, 1.04), (0.54, 1.41, -0.1), (0.54, 1.41, 0.92)]),
+        Group(name: "front", use: "wheel", offset: (0.865, 0.31, -1.34), mirror: true),
+        Group(name: "rear", use: "wheel", offset: (0.865, 0.31, 1.3), mirror: true),
+        Block(name: "bumper", color: "trim", at: (0.0, 0.44, -2.19), size: (1.7, 0.17, 0.14)),
+        Block(name: "bumper", color: "trim", at: (0.0, 0.46, 2.19), size: (1.7, 0.17, 0.14)),
+        Block(name: "grille", color: "trim", at: (0.0, 0.65, -2.15), size: (0.8, 0.16, 0.05)),
+        Block(name: "headlight", color: "lamp", mirror: true, at: (0.54, 0.65, -2.14), size: (0.28, 0.16, 0.08)),
+        Block(name: "indicator", color: "amber", mirror: true, at: (0.745, 0.65, -2.12), size: (0.13, 0.16, 0.09)),
+        Block(name: "tail_light", color: "red", mirror: true, at: (0.58, 0.72, 2.15), size: (0.4, 0.17, 0.07)),
+        Block(name: "plate", color: "plate", at: (0.0, 0.72, 2.17), size: (0.5, 0.13, 0.04)),
+        Block(name: "mirror", color: "trim", mirror: true, at: (0.87, 0.98, -0.6), size: (0.16, 0.11, 0.07)),
+    ],
+    far: [
+        [
+            Hull(name: "body", color: "paint", sym: true, points: [(0.82, 0.3, -2.18), (0.82, 0.3, 2.18), (0.8, 0.76, -2.18), (0.82, 0.9, -0.92), (0.82, 0.92, 2.18)]),
+            Hull(name: "cabin", color: "glass", sym: true, points: [(0.79, 0.86, -0.9), (0.78, 0.86, 1.6), (0.62, 1.34, -0.25), (0.62, 1.34, 1.04)]),
+            Block(name: "roof", color: "paint", at: (0.0, 1.37, 0.4), size: (1.26, 0.1, 1.34), top: (0.9, 0.9)),
+            Block(name: "wheels", color: "tire", at: (0.0, 0.27, -1.34), size: (1.76, 0.54, 0.46)),
+            Block(name: "wheels", color: "tire", at: (0.0, 0.27, 1.3), size: (1.76, 0.54, 0.46)),
+        ],
+        [
+            Block(name: "body", color: "paint", at: (0.0, 0.48, 0.0), size: (1.66, 0.78, 4.36)),
+            Hull(name: "cabin", color: "glass", sym: true, points: [(0.76, 0.84, -0.9), (0.76, 0.84, 1.6), (0.54, 1.4, 0.4)]),
+        ],
+    ],
+    paints: [
+        // Protective strip, wheel arches and windows.
+        (color: "trim", axis: X, on: ["body"], outline: [(-2.3, 0.53), (2.3, 0.53), (2.3, 0.59), (-2.3, 0.59)]),
+        (color: "arch", axis: X, on: ["body"], disc: (-1.34, 0.31, 0.385, 8)),
+        (color: "arch", axis: X, on: ["body"], disc: (1.3, 0.31, 0.385, 8)),
+        (color: "glass", axis: Z, facing: -1.0, on: ["cabin"], outline: [(-0.68, 0.93), (0.68, 0.93), (0.56, 1.33), (-0.56, 1.33)]),
+        (color: "glass", axis: Z, facing: 1.0, on: ["cabin"], outline: [(-0.66, 0.96), (0.66, 0.96), (0.56, 1.33), (-0.56, 1.33)]),
+        (color: "glass", axis: X, on: ["cabin"], outline: [(-0.68, 0.94), (0.28, 0.94), (0.28, 1.32), (-0.2, 1.32)]),
+        (color: "glass", axis: X, on: ["cabin"], outline: [(0.36, 0.94), (1.32, 0.94), (0.98, 1.32), (0.36, 1.32)]),
+    ],
+)

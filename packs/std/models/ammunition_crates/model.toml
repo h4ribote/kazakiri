@@ -1,0 +1,3 @@
+# The origin is the middle of the pallet on the ground.
+file = "ammunition_crates.glb"
+levels = ["ammunition_crates_1.glb"]

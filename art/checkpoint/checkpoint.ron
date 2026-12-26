@@ -1,0 +1,52 @@
+// Guard hut with a closed barrier across a road of 6 m that runs along Z through the origin; the hut stands at +X and traffic arrives from -Z.
+(
+    name: "checkpoint",
+    palette: {"wall": (210, 204, 188), "band": (72, 96, 84), "roof": (112, 118, 112), "glass": (44, 58, 66), "concrete": (158, 155, 144), "red": (186, 46, 36), "white": (228, 226, 216), "steel": (104, 108, 106), "lamp": (240, 230, 194)},
+    parts: [
+        // Barrier with its posts, the counterweight and a sign in the middle.
+        Block(name: "post", color: "steel", at: (3.6, 0.35, 0.0), size: (0.34, 1.7, 0.4)),
+        Block(name: "rest", color: "steel", at: (-3.5, 0.25, 0.0), size: (0.14, 1.5, 0.24)),
+        Group(offset: (0.0, 1.05, 0.0), rot: (0.0, 90.0, 0.0), parts: [
+            Loft(name: "arm", color: "white", sides: 4, sections: [
+                (z: -3.7, r: 0.08, color: "red"), (z: -2.5, r: 0.084), (z: -1.3, r: 0.088, color: "red"), (z: -0.1, r: 0.092), (z: 1.1, r: 0.096, color: "red"), (z: 2.3, r: 0.1), (z: 3.5, r: 0.104),
+            ]),
+        ]),
+        Block(name: "counterweight", color: "red", at: (4.0, 1.05, 0.0), size: (0.6, 0.4, 0.3)),
+        Tube(name: "disc", color: "red", sides: 8, from: (0.0, 1.05, -0.12), to: (0.0, 1.05, -0.08), r: (0.34, 0.34)),
+        Block(name: "disc_bar", color: "white", at: (0.0, 1.05, -0.125), size: (0.46, 0.11, 0.03)),
+        // Hut with windows on three sides and its door toward the barrier.
+        Block(name: "base", color: "concrete", at: (5.7, -0.35, 0.4), size: (2.6, 1.0, 2.8)),
+        Block(name: "hut", color: "wall", at: (5.7, 1.35, 0.4), size: (2.1, 2.5, 2.3)),
+        Block(name: "roof", color: "roof", at: (5.6, 2.68, 0.3), size: (2.9, 0.18, 3.1), top: (0.94, 0.94)),
+        Block(name: "lamp", color: "lamp", at: (4.35, 2.5, 0.4), size: (0.24, 0.16, 0.5)),
+        // Concrete blocks that guard the hut.
+        Hull(name: "guard", color: "concrete", points: [(4.6, -0.4, -2.5), (6.9, -0.4, -2.5), (4.6, -0.4, -1.8), (6.9, -0.4, -1.8), (4.7, 0.85, -2.26), (6.8, 0.85, -2.26), (4.7, 0.85, -2.04), (6.8, 0.85, -2.04)]),
+        Hull(name: "guard", color: "concrete", points: [(-6.0, -0.4, -0.35), (-3.7, -0.4, -0.35), (-6.0, -0.4, 0.35), (-3.7, -0.4, 0.35), (-5.9, 0.85, -0.11), (-3.8, 0.85, -0.11), (-5.9, 0.85, 0.11), (-3.8, 0.85, 0.11)]),
+        Block(name: "guard_foot", color: "concrete", at: (5.7, -0.3, -1.4), size: (0.5, 0.5, 1.2)),
+        Block(name: "rail_foot", color: "concrete", at: (0.0, -0.3, 0.0), size: (9.6, 0.5, 0.4)),
+    ],
+    paints: [
+        (color: "band", axis: Y, on: ["hut"], over: ["wall"], depth: (0.0, 0.95), outline: [(0.0, -9.0), (9.0, -9.0), (9.0, 9.0), (0.0, 9.0)]),
+        (color: "glass", axis: Z, on: ["hut"], outline: [(4.9, 1.3), (6.5, 1.3), (6.5, 2.2), (4.9, 2.2)]),
+        (color: "glass", axis: X, facing: -1.0, on: ["hut"], outline: [(-0.5, 1.3), (0.35, 1.3), (0.35, 2.2), (-0.5, 2.2)]),
+        (color: "roof", axis: X, facing: -1.0, on: ["hut"], outline: [(0.5, 0.1), (1.35, 0.1), (1.35, 2.2), (0.5, 2.2)]),
+        (color: "red", axis: Y, on: ["guard"], over: ["concrete"], depth: (0.55, 0.9), outline: [(-9.0, -9.0), (9.0, -9.0), (9.0, 9.0), (-9.0, 9.0)]),
+    ],
+    grounded: true,
+    far: [
+        [
+            Block(name: "hut", color: "near", at: (5.7, 1.0, 0.4), size: (2.1, 3.3, 2.3)),
+            Block(name: "roof", color: "roof", at: (5.6, 2.68, 0.3), size: (2.9, 0.2, 3.1)),
+            Hull(name: "arm", color: "near", points: [(-3.7, 1.0, 0.0), (-3.7, 1.14, 0.0), (4.3, 0.85, -0.12), (4.3, 0.85, 0.12), (4.3, 1.25, 0.0)]),
+            Hull(name: "post", color: "steel", points: [(3.4, -0.4, -0.2), (3.8, -0.4, -0.2), (3.6, -0.4, 0.2), (3.6, 1.0, 0.0)]),
+            Hull(name: "guard", color: "near", points: [(4.6, -0.4, -2.5), (6.9, -0.4, -2.5), (4.6, -0.4, -1.8), (6.9, -0.4, -1.8), (4.7, 0.85, -2.15), (6.8, 0.85, -2.15)]),
+            Hull(name: "guard", color: "near", points: [(-6.0, -0.4, -0.35), (-3.7, -0.4, -0.35), (-6.0, -0.4, 0.35), (-3.7, -0.4, 0.35), (-5.9, 0.85, 0.0), (-3.8, 0.85, 0.0)]),
+        ],
+        [
+            Block(name: "hut", color: "near", at: (5.7, 1.1, 0.4), size: (2.4, 3.3, 2.7)),
+            Hull(name: "guard", color: "concrete", points: [(4.6, -0.4, -2.4), (6.9, -0.4, -2.4), (5.7, -0.4, -1.4), (5.7, 0.9, -2.1)]),
+            Hull(name: "arm", color: "white", points: [(-5.0, 1.0, 0.0), (-5.0, 0.5, 0.0), (4.6, 0.85, -0.15), (4.6, 1.25, 0.15)]),
+        ],
+    ],
+    views: [(name: "road", eye: (-1.6, 1.7, -7.5), at: (2.2, 1.2, 0.0), fov: 52.0)],
+)

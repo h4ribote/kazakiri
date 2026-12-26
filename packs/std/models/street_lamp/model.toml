@@ -1,0 +1,6 @@
+# The mast stands at the origin beside the road and the arm reaches forward over the road.
+file = "street_lamp.glb"
+levels = ["street_lamp_1.glb", "street_lamp_2.glb"]
+
+[mounts]
+lamp = { at = [0.0, 7.46, -1.98], direction = [0, -1, 0] }

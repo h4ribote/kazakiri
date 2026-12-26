@@ -1,9 +1,11 @@
 //! Compiles a model description into a GLB, preview pictures and a report of geometric checks.
 
 mod build;
+mod building;
 mod compare;
 mod font;
 mod hidden;
+mod levels;
 mod load;
 mod mesh;
 mod paint;
@@ -216,7 +218,7 @@ fn wings(nodes: &[Node]) -> (f32, f32) {
     (area, right - left)
 }
 
-const USAGE: &str = "usage: modelgen <model.ron> [--game] [--parts] [--keep-hidden]\n       modelgen compare <old directory> <new directory> [directory for enlarged differences]\n  --game         also writes <model>_game.glb with one mesh per moving part\n  --parts      lists triangles by part name\n  --keep-hidden  keeps triangles that lie inside other parts";
+const USAGE: &str = "usage: modelgen <model.ron> [--game] [--parts] [--keep-hidden]\n       modelgen compare <old directory> <new directory> [directory for enlarged differences]\n  --game         also writes <model>_game.glb with one mesh per moving part, and <model>_1.glb and <model>_2.glb for greater distances\n  --parts        lists triangles by part name\n  --keep-hidden  keeps triangles that lie inside other parts";
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -233,7 +235,7 @@ fn main() -> Result<()> {
     }
     let has = |flag: &str| flags.iter().any(|f| f == flag);
     let model = load::load(path.as_ref())?;
-    let mut builder = build::Builder { model: &model };
+    let mut builder = build::Builder { model: &model, detail: build::Detail::Near };
     let mut nodes = builder.parts(&model.parts)?;
 
     let mut problems = vec![];
@@ -247,7 +249,7 @@ fn main() -> Result<()> {
         n.children.iter().for_each(|c| collect(c, solid, hinges));
     }
     nodes.iter().for_each(|n| collect(n, &mut solid, &mut hinges));
-    for n in &solid {
+    for n in solid.iter().filter(|n| !n.sheet) {
         let (open, volume) = (n.open_edges(), n.volume());
         if open > 0 || volume <= 0.0 {
             problems.push(format!("{}: open_edges={open} volume={volume:.5}", n.name));
@@ -256,12 +258,16 @@ fn main() -> Result<()> {
     solid.retain(|n| !n.alternate);
     let (lo, hi) = bounds(solid.iter().flat_map(|n| n.tris.iter()));
     let size = hi - lo;
-    problems.extend(floating(&solid, size.max_element() * 0.0005).into_iter().map(|n| format!("{n}: floating, touches nothing connected to the main body")));
+    let closed: Vec<&Node> = solid.iter().copied().filter(|n| !n.sheet).collect();
+    problems.extend(floating(&closed, size.max_element() * 0.0005).into_iter().map(|n| format!("{n}: floating, touches nothing connected to the main body")));
 
     let (parts, unpainted) = (solid.len(), solid.iter().map(|n| n.tris.len()).sum::<usize>());
     problems.extend(builder.paint(&mut nodes)?);
     let (wing_area, wing_span) = wings(&nodes);
     let hidden = if has("--keep-hidden") { 0 } else { hidden::remove(&mut nodes) };
+    if model.grounded {
+        nodes.iter_mut().for_each(Node::open_ground);
+    }
     let (mut tris, mut alternate) = (0, 0);
     nodes.iter().for_each(|n| n.walk(&mut |n| if n.alternate { alternate += n.tris.len() } else { tris += n.tris.len() }));
     let stem = path.trim_end_matches(".ron");
@@ -273,6 +279,15 @@ fn main() -> Result<()> {
         let mut bodies = 0;
         nodes.iter().for_each(|n| n.walk(&mut |_| bodies += 1));
         println!("  game file: {bodies} nodes");
+        let near = flat(&nodes, &|_, _| 0.0);
+        let levels = levels::build(&model, &near)?;
+        for (i, level) in levels.iter().enumerate() {
+            write_glb(&model.name, std::slice::from_ref(level), &format!("{stem}_{}.glb", i + 1))?;
+            println!("  level {}: triangles={}", i + 1, level.tris.len());
+        }
+        if !levels.is_empty() {
+            levels::picture(&near, &levels).save(format!("{stem}_levels.png"))?;
+        }
     }
     pictures(&model, &nodes, stem)?;
     println!("{}: triangles={tris} (unpainted {unpainted}, hidden and removed {hidden}) parts={parts} hinges={hinges}", model.name);

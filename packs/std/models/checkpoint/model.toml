@@ -1,0 +1,3 @@
+# The road runs along Z through the origin and the hut stands at its right side.
+file = "checkpoint.glb"
+levels = ["checkpoint_1.glb", "checkpoint_2.glb"]

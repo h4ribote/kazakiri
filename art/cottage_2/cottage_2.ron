@@ -1,0 +1,20 @@
+// Stone cottage of two floors: a stable below, and above it the dwelling, which stairs along the front lead to.
+// The origin is the middle of the footprint on the ground and the stairs face -Z.
+(
+    name: "cottage_2",
+    include: ["fittings"],
+    grounded: true,
+    palette: {"shutter": (88, 112, 84), "shutter_dark": (70, 90, 68), "roof": (142, 100, 74), "roof_edge": (116, 80, 60), "roof_old": (122, 88, 68), "roof_line": (128, 88, 66), "ridge": (156, 114, 86)},
+    parts: [
+        Building(
+            name: "house", like: "stone_cottage", seed: 11, base: 0.05, floors: [2.35, 2.55],
+            wings: [(x: (-3.8, 3.8), z: (-2.4, 3.4), front: [["door_wide", "", ""], ["window", "", "door_plain"]], back: [[], ["window", "", "window"]], left: [["window_small"], ["window_plain"]], right: [[], ["window_small"]])],
+            chimneys: [(at: (2.6, 1.9), over: 1.0, color: "stone", cap: "roof")],
+            stairs: [(side: front, from: 2.9, to: 5.4, end: 7.5, width: 1.15, color: "stone", rail: ("stone_light", 0.8))],
+        ),
+    ],
+    views: [
+        (name: "street", eye: (5.5, 2.0, -13.0), at: (0.0, 2.6, 0.0), fov: 46.0),
+        (name: "rear", eye: (-9.0, 4.0, 12.0), at: (0.0, 2.5, 0.0), fov: 42.0),
+    ],
+)

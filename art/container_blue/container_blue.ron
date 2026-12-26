@@ -1,0 +1,6 @@
+// Blue container.
+(
+    name: "container_blue",
+    extends: "container",
+    palette: {"paint": (58, 94, 128), "frame": (44, 72, 100)},
+)

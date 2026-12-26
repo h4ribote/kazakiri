@@ -1,0 +1,27 @@
+// Freight container of 20 feet with corrugated walls and its doors at -Z; the color "paint" is the one that its variants replace.
+(
+    name: "container",
+    palette: {"paint": (152, 68, 48), "frame": (118, 54, 40), "bar": (166, 164, 154), "label": (214, 210, 196), "floor": (70, 62, 52)},
+    parts: [
+        // Walls with four wide folds on each side.
+        Extrude(name: "walls", color: "paint", axis: Y, from: 0.12, to: 2.52, outline: [
+            (-1.16, -2.94), (1.16, -2.94),
+            (1.16, -2.4), (1.2, -2.3), (1.2, -1.5), (1.16, -1.4), (1.16, -0.9), (1.2, -0.8), (1.2, 0.0), (1.16, 0.1), (1.16, 0.6), (1.2, 0.7), (1.2, 1.5), (1.16, 1.6), (1.16, 2.96),
+            (-1.16, 2.96), (-1.16, 1.6), (-1.2, 1.5), (-1.2, 0.7), (-1.16, 0.6), (-1.16, 0.1), (-1.2, 0.0), (-1.2, -0.8), (-1.16, -0.9), (-1.16, -1.4), (-1.2, -1.5), (-1.2, -2.3), (-1.16, -2.4),
+        ]),
+        Block(name: "roof", color: "paint", at: (0.0, 2.51, 0.0), size: (2.42, 0.1, 6.0)),
+        Block(name: "base", color: "frame", at: (0.0, 0.07, 0.0), size: (2.4, 0.18, 6.02)),
+        Group(name: "post", mirror: true, offset: (1.15, 1.29, -2.96), repeat: (2, (0.0, 0.0, 5.92)), parts: [Block(name: "post", color: "frame", at: (0.0, 0.0, 0.0), size: (0.16, 2.6, 0.18))]),
+        // Doors with their locking bars.
+        Block(name: "gap", color: "floor", at: (0.0, 1.3, -2.945), size: (0.03, 2.2, 0.02)),
+        Group(name: "bar", mirror: true, offset: (0.3, 1.32, -2.98), repeat: (2, (0.44, 0.0, 0.0)), parts: [Block(name: "bar", color: "bar", at: (0.0, 0.0, 0.0), size: (0.05, 2.3, 0.06))]),
+        Block(name: "label", color: "label", at: (0.52, 2.05, -2.945), size: (0.3, 0.2, 0.02)),
+    ],
+    far: [
+        [
+            Block(name: "box", color: "near", at: (0.0, 1.28, 0.0), size: (2.42, 2.56, 6.04)),
+            Block(name: "bar", color: "bar", mirror: true, at: (0.52, 1.3, -3.02), size: (0.16, 2.2, 0.04)),
+        ],
+        [Block(name: "box", color: "paint", at: (0.0, 1.28, 0.0), size: (2.42, 2.56, 6.04))],
+    ],
+)

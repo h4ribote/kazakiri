@@ -1,0 +1,24 @@
+// Shed of a field or garden with walls of boards, a roof of rusty sheet metal and tools leaning against it.
+// The origin is the middle of the footprint on the ground and the door faces -Z.
+(
+    name: "shed",
+    include: ["fittings"],
+    grounded: true,
+    openings: {"shed_door": (size: (1.1, 1.9), depth: 0.08, fill: "wood_dark", panes: (color: "wood", count: (3, 1), border: 0.05))},
+    parts: [
+        Building(
+            name: "shed", seed: 2, base: 0.0, floors: [2.1], wall: "wood", roof: Shed(high: front, pitch: 11.0, eaves: 0.25, verge: 0.2),
+            tiles: (color: "sheet", edge: "sheet_edge", under: "sheet_edge", thick: 0.06, lines: ("sheet_line", 0.45), patches: ("rust", 3)),
+            patches: [(color: "wood_dark", count: 16, size: (0.12, 2.0))],
+            wings: [(x: (-1.9, 1.9), z: (-1.5, 1.5), front: [["shed_door", "window_small"]], left: [["window_small"]])],
+        ),
+        Block(name: "sill_beam", color: "stone", at: (0.0, -0.44, 0.0), size: (3.96, 1.1, 3.16)),
+        Tube(name: "barrel", color: "rust", ends: "dark", sides: 7, from: (2.3, -0.2, 0.7), to: (2.3, 0.9, 0.7), r: (0.38, 0.38)),
+        Block(name: "crate", color: "wood", at: (2.3, 0.1, -0.4), size: (0.8, 0.8, 0.8)),
+    ],
+    far: [[Block(name: "store", color: "near", at: (2.3, 0.0, 0.15), size: (0.8, 1.6, 1.8))], []],
+    views: [
+        (name: "street", eye: (4.0, 1.8, -7.5), at: (0.0, 1.2, 0.0), fov: 42.0),
+        (name: "rear", eye: (-5.0, 3.0, 7.0), at: (0.0, 1.2, 0.0), fov: 40.0),
+    ],
+)

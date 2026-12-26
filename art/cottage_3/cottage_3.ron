@@ -1,0 +1,44 @@
+// L-shaped whitewashed cottage whose wings and a wall enclose a yard with a gate.
+// The origin is the middle of the footprint with the yard on the ground, and the gate faces -Z.
+(
+    name: "cottage_3",
+    include: ["fittings"],
+    grounded: true,
+    palette: {"wall": (226, 220, 204)},
+    prefabs: {
+        "yard_wall": [
+            Block(name: "wall", color: "stone", at: (-5.3, 0.35, -2.5), size: (0.36, 2.7, 6.0)),
+            Block(name: "wall", color: "stone", at: (-4.5, 0.35, -5.32), size: (1.96, 2.7, 0.36)),
+            Block(name: "wall", color: "stone", at: (-0.2, 0.35, -5.32), size: (2.8, 2.7, 0.36)),
+        ],
+    },
+    parts: [
+        Building(
+            name: "house", like: "cottage", seed: 5, tiles: (ridge: "ridge", lines: ("roof_line", 0.85), patches: ("roof_old", 2)), patches: [(color: "stone", count: 1, size: (0.42, 0.2), stones: 4, below: 0.7)],
+            wings: [
+                (x: (-5.5, 5.5), z: (0.3, 5.5), front: [["window", "door"]], back: [["window", "window_small", "window", "window"]], left: [["window"]], right: []),
+                (x: (1.2, 5.5), z: (-5.5, 3.0), floors: [2.4], front: [["window"]], left: [["door_plain", "window"]], right: [["window_small", "", "window"]]),
+            ],
+            chimneys: [(at: (-3.4, 3.6), over: 0.9, color: "wall", cap: "roof")],
+        ),
+        Group(name: "yard", use: "yard_wall"),
+        Block(name: "coping", color: "stone_light", at: (-5.3, 1.75, -2.6), size: (0.5, 0.12, 5.8)),
+        Block(name: "coping", color: "stone_light", at: (-4.5, 1.75, -5.32), size: (2.1, 0.12, 0.5)),
+        Block(name: "coping", color: "stone_light", at: (-0.2, 1.75, -5.32), size: (2.8, 0.12, 0.5)),
+        Block(name: "gate_post", color: "wall", at: (-3.4, 0.5, -5.32), size: (0.5, 3.1, 0.5)),
+        Block(name: "gate_post", color: "wall", at: (-1.5, 0.5, -5.32), size: (0.5, 3.1, 0.5)),
+        Block(name: "gate", color: "shutter", at: (-2.45, 0.85, -5.3), size: (1.5, 1.6, 0.08)),
+    ],
+    far: [
+        [
+            Block(name: "wall", color: "near", at: (-5.3, 0.4, -2.5), size: (0.36, 2.8, 6.0)),
+            Block(name: "wall", color: "near", at: (-2.05, 0.4, -5.32), size: (6.5, 2.8, 0.36)),
+        ],
+        [Hull(name: "wall", color: "near", points: [(-5.5, -1.0, -5.5), (-5.5, 1.8, -5.5), (1.2, -1.0, -5.5), (1.2, 1.8, -5.5), (-5.5, -1.0, 0.3), (-5.5, 1.8, 0.3)])],
+    ],
+    views: [
+        (name: "street", eye: (-8.0, 2.0, -15.0), at: (0.0, 1.9, 0.0), fov: 48.0),
+        (name: "yard", eye: (-13.0, 8.0, -12.0), at: (0.0, 1.4, 0.0), fov: 44.0),
+        (name: "rear", eye: (11.0, 4.0, 14.0), at: (0.0, 1.8, 0.0), fov: 44.0),
+    ],
+)

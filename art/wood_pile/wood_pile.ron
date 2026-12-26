@@ -1,0 +1,24 @@
+// Stack of nine sawn logs, 3 m long along X, between two stakes on each side.
+(
+    name: "wood_pile",
+    palette: {"bark": (98, 82, 64), "bark2": (112, 94, 74), "cut": (192, 160, 112), "cut2": (178, 146, 100), "stake": (124, 106, 80)},
+    parts: [
+        Tube(name: "log", color: "bark", ends: "cut", sides: 5, from: (-1.5, 0.14, -0.6), to: (1.45, 0.12, -0.6), r: (0.23, 0.21)),
+        Tube(name: "log", color: "bark2", ends: "cut2", sides: 5, from: (-1.42, 0.14, -0.2), to: (1.52, 0.14, -0.19), r: (0.21, 0.23)),
+        Tube(name: "log", color: "bark", ends: "cut2", sides: 5, from: (-1.54, 0.14, 0.21), to: (1.46, 0.14, 0.2), r: (0.22, 0.21)),
+        Tube(name: "log", color: "bark2", ends: "cut", sides: 5, from: (-1.46, 0.14, 0.61), to: (1.5, 0.14, 0.6), r: (0.21, 0.23)),
+        Tube(name: "log", color: "bark2", ends: "cut", sides: 5, from: (-1.48, 0.48, -0.4), to: (1.56, 0.47, -0.4), r: (0.23, 0.21)),
+        Tube(name: "log", color: "bark", ends: "cut2", sides: 5, from: (-1.55, 0.47, 0.0), to: (1.44, 0.48, 0.01), r: (0.21, 0.22)),
+        Tube(name: "log", color: "bark2", ends: "cut", sides: 5, from: (-1.44, 0.47, 0.4), to: (1.5, 0.47, 0.4), r: (0.22, 0.21)),
+        Tube(name: "log", color: "bark", ends: "cut", sides: 5, from: (-1.5, 0.81, -0.2), to: (1.46, 0.81, -0.2), r: (0.21, 0.23)),
+        Tube(name: "log", color: "bark2", ends: "cut2", sides: 5, from: (-1.42, 0.81, 0.2), to: (1.54, 0.8, 0.2), r: (0.23, 0.21)),
+        Group(offset: (-0.9, 0.0, 0.0), repeat: (2, (1.8, 0.0, 0.0)), parts: [
+            Block(name: "stake", color: "stake", mirror: false, at: (0.0, 0.3, -0.82), size: (0.09, 1.5, 0.12)),
+            Block(name: "stake", color: "stake", mirror: false, at: (0.0, 0.3, 0.83), size: (0.09, 1.5, 0.12)),
+        ]),
+    ],
+    grounded: true,
+    far: [
+        [Extrude(name: "pile", color: "near", axis: X, from: -1.5, to: 1.5, outline: [(-0.86, -0.4), (0.86, -0.4), (0.84, 0.3), (0.4, 1.02), (-0.4, 1.02), (-0.84, 0.3)])],
+    ],
+)

@@ -1,0 +1,3 @@
+# The origin is the center of the shelter on the ground and the road is in front.
+file = "bus_stop.glb"
+levels = ["bus_stop_1.glb", "bus_stop_2.glb"]

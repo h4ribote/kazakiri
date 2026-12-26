@@ -1,0 +1,18 @@
+// Park bench of wooden boards on two concrete supports, 1.8 m long along X; one sits on it facing -Z.
+(
+    name: "bench",
+    palette: {"board": (132, 98, 64), "board2": (118, 88, 58), "concrete": (164, 160, 148)},
+    parts: [
+        Extrude(name: "support", color: "concrete", mirror: true, axis: X, from: 0.62, to: 0.72, outline: [(-0.24, -0.3), (-0.2, 0.42), (0.18, 0.4), (0.3, 0.84), (0.36, 0.82), (0.24, 0.3), (0.2, -0.3)]),
+        Block(name: "seat", color: "board", at: (0.0, 0.44, -0.13), size: (1.8, 0.04, 0.17)),
+        Block(name: "seat", color: "board2", at: (0.0, 0.435, 0.08), size: (1.8, 0.04, 0.17)),
+        Group(offset: (0.0, 0.69, 0.235), rot: (15.0, 0.0, 0.0), parts: [Block(name: "back", color: "board", at: (0.0, 0.0, 0.0), size: (1.8, 0.2, 0.04))]),
+    ],
+    grounded: true,
+    far: [
+        [
+            Block(name: "seat", color: "board", at: (0.0, 0.42, -0.02), size: (1.8, 0.08, 0.4)),
+            Hull(name: "back", color: "board", points: [(-0.9, 0.42, 0.15), (0.9, 0.42, 0.15), (-0.9, 0.8, 0.3), (0.9, 0.8, 0.3), (-0.66, -0.3, 0.1), (0.66, -0.3, 0.1)]),
+        ],
+    ],
+)

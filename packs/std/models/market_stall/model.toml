@@ -1,0 +1,3 @@
+# The origin is the center of the footprint on the ground and the customers stand in front.
+file = "market_stall.glb"
+levels = ["market_stall_1.glb", "market_stall_2.glb"]

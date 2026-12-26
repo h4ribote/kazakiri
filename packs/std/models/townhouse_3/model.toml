@@ -1,0 +1,3 @@
+# The origin is the middle of the footprint on the ground and the street front faces forward; the side walls are blind, so that houses can stand side by side. The walls reach 1 m into the ground.
+file = "townhouse_3.glb"
+levels = ["townhouse_3_1.glb", "townhouse_3_2.glb"]

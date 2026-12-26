@@ -1,0 +1,27 @@
+// Windsock on a mast of 6.5 m; the sock streams out toward +Z in a wind from -Z.
+(
+    name: "windsock",
+    palette: {"mast": (222, 220, 210), "red": (186, 48, 36), "orange": (214, 104, 38), "white": (232, 230, 220), "inner": (150, 74, 34), "concrete": (156, 152, 142), "steel": (112, 116, 114)},
+    parts: [
+        Block(name: "foot", color: "concrete", at: (0.0, -0.4, 0.0), size: (0.9, 1.1, 0.9)),
+        Tube(name: "mast_low", color: "red", sides: 6, from: (0.0, 0.1, 0.0), to: (0.0, 2.2, 0.0), r: (0.1, 0.09)),
+        Tube(name: "mast_mid", color: "mast", sides: 6, from: (0.0, 2.2, 0.0), to: (0.0, 4.4, 0.0), r: (0.09, 0.08)),
+        Tube(name: "mast_top", color: "red", sides: 6, from: (0.0, 4.4, 0.0), to: (0.0, 6.5, 0.0), r: (0.08, 0.07)),
+        Tube(name: "arm", color: "steel", mirror: true, sides: 3, from: (0.0, 6.2, 0.0), to: (0.4, 6.18, 0.4), r: (0.025, 0.025)),
+        // Bands of the sock, which droops a little toward its end; the opening shows the inside.
+        Loft(name: "sock", color: "orange", front: "inner", sides: 7, sections: [
+            (z: 0.35, y: 6.18, r: 0.42), (z: 1.0, y: 6.14, r: 0.38, color: "white"), (z: 1.65, y: 6.05, r: 0.34), (z: 2.3, y: 5.92, r: 0.3, color: "white"), (z: 2.95, y: 5.74, r: 0.26), (z: 3.5, y: 5.54, r: 0.22),
+        ]),
+    ],
+    grounded: true,
+    far: [
+        [
+            Hull(name: "mast", color: "near", points: [(-0.14, -0.9, -0.15), (0.14, -0.9, -0.15), (0.0, -0.9, 0.16), (0.0, 6.6, 0.0)]),
+            Loft(name: "sock", color: "orange", front: "inner", sides: 4, sections: [(z: 0.35, y: 6.18, r: 0.46), (z: 1.4, y: 6.08, r: 0.4, color: "white"), (z: 2.4, y: 5.9, r: 0.34), (z: 3.5, y: 5.54, r: 0.26)]),
+        ],
+        [
+            Hull(name: "mast", color: "mast", points: [(-0.14, -0.9, -0.14), (0.14, -0.9, -0.14), (0.0, -0.9, 0.16), (0.0, 6.6, 0.0)]),
+            Hull(name: "sock", color: "orange", points: [(-0.4, 6.0, 0.35), (0.4, 6.0, 0.35), (0.0, 6.6, 0.35), (0.0, 5.55, 3.5)]),
+        ],
+    ],
+)

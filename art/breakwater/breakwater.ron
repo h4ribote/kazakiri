@@ -1,0 +1,38 @@
+// Piece of a breakwater of piled concrete blocks, 8 m long along Z and 3 m above the water at y = 0; its core reaches 5 m down and ends flush, and no block reaches beyond the ends.
+(
+    name: "breakwater",
+    palette: {"block": (166, 163, 152), "light": (182, 178, 166), "dark": (142, 139, 128), "wet": (92, 94, 82), "core": (120, 117, 106)},
+    prefabs: {
+        "cube": [Block(name: "cube", color: "block", at: (0.0, 0.0, 0.0), size: (2.1, 2.0, 2.2), top: (0.94, 0.94))],
+        "cube_light": [Block(name: "cube", color: "light", at: (0.0, 0.0, 0.0), size: (2.2, 2.1, 2.1), top: (0.94, 0.94))],
+        "cube_dark": [Block(name: "cube", color: "dark", at: (0.0, 0.0, 0.0), size: (2.0, 2.1, 2.2), top: (0.94, 0.94))],
+    },
+    parts: [
+        Extrude(name: "core", color: "core", axis: Z, from: -4.0, to: 4.0, outline: [(-6.4, -5.0), (6.4, -5.0), (1.6, 1.9), (-1.6, 1.9)]),
+        // Crest.
+        Group(use: "cube_light", offset: (-0.2, 1.9, -2.7), rot: (2.0, 8.0, 5.0)),
+        Group(use: "cube", offset: (0.2, 2.05, 0.0), rot: (4.0, -22.0, -5.0)),
+        Group(use: "cube_dark", offset: (-0.3, 1.85, 2.66), rot: (-3.0, 6.0, -4.0)),
+        // Slopes toward +X and -X.
+        Group(use: "cube", offset: (2.4, 0.35, -2.64), rot: (3.0, -7.0, -24.0)),
+        Group(use: "cube_dark", offset: (2.6, 0.5, 0.1), rot: (14.0, 24.0, -30.0)),
+        Group(use: "cube_light", offset: (2.5, 0.3, 2.62), rot: (-4.0, 8.0, -20.0)),
+        Group(use: "cube_light", offset: (4.1, -0.7, -1.7), rot: (12.0, 34.0, -16.0)),
+        Group(use: "cube", offset: (4.3, -0.6, 1.5), rot: (-14.0, -20.0, -22.0)),
+        Group(use: "cube_dark", offset: (-2.6, 0.4, -2.6), rot: (-3.0, 9.0, 20.0)),
+        Group(use: "cube_light", offset: (-2.5, 0.3, 0.1), rot: (16.0, -24.0, 26.0)),
+        Group(use: "cube", offset: (-2.7, 0.45, 2.64), rot: (4.0, -6.0, 22.0)),
+        Group(use: "cube", offset: (-4.2, -0.7, -1.4), rot: (-12.0, -30.0, 16.0)),
+        Group(use: "cube_dark", offset: (-4.2, -0.6, 1.8), rot: (14.0, 26.0, 18.0)),
+    ],
+    paints: [(color: "wet", axis: Y, on: ["cube", "core"], depth: (-9.0, 0.25), outline: [(-9.0, -9.0), (9.0, -9.0), (9.0, 9.0), (-9.0, 9.0)])],
+    grounded: true,
+    open: [Z],
+    far: [
+        [
+            Extrude(name: "core", color: "near", axis: Z, from: -4.0, to: 4.0, outline: [(-6.4, -5.0), (6.4, -5.0), (4.4, 0.3), (-4.4, 0.3)]),
+            Hull(name: "crest", color: "near", points: [(-3.9, 0.2, -4.0), (4.2, 0.2, -4.0), (3.9, 0.2, 4.0), (-4.2, 0.2, 4.0), (-1.2, 2.9, -3.4), (1.2, 2.5, -1.6), (-1.2, 3.0, 0.8), (1.1, 2.7, 3.6)]),
+        ],
+        [Extrude(name: "core", color: "near", axis: Z, from: -4.0, to: 4.0, outline: [(-6.4, -5.0), (6.4, -5.0), (0.0, 3.0)])],
+    ],
+)

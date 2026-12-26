@@ -1,0 +1,40 @@
+// Town hall or school of two floors: a long front with a projecting middle under a gable with a clock, and a flagpole.
+// The origin is the middle of the footprint on the ground and the entrance faces -Z.
+(
+    name: "school",
+    include: ["fittings"],
+    grounded: true,
+    palette: {"wall": (214, 184, 134), "door": (84, 100, 84), "door_dark": (66, 80, 68)},
+    openings: {
+        "tall_window": (size: (1.4, 1.95), at: 0.9, fill: "frame", panes: (color: "glass", count: (2, 1), border: 0.09), sill: "trim"),
+        "rear_window": (size: (1.4, 1.7), at: 1.0, fill: "frame", panes: (color: "glass", count: (1, 1), border: 0.1)),
+        "portal": (size: (2.0, 3.1), arch: 0.7, depth: 0.45, fill: "door", panes: (color: "door_dark", count: (2, 2), border: 0.12), surround: ("trim", 0.35), steps: "trim"),
+        "high_window": (size: (1.3, 2.4), at: 0.5, arch: 0.5, depth: 0.25, fill: "glass", surround: ("trim", 0.2)),
+        "clock": (size: (0.3, 0.3), at: 0.2, fill: "dark", fit: "clock"),
+    },
+    prefabs: {
+        "clock": [
+            Tube(name: "face", color: "white", sides: 10, from: (0.0, 0.15, 0.05), to: (0.0, 0.15, -0.08), r: (0.6, 0.6)),
+            Block(name: "hand", color: "dark", at: (0.0, 0.35, -0.09), size: (0.07, 0.42, 0.04)),
+            Block(name: "hand", color: "dark", at: (0.16, 0.15, -0.09), size: (0.34, 0.07, 0.04)),
+        ],
+    },
+    parts: [
+        Building(
+            name: "house", like: "townhouse", seed: 4, budget: 100, base: 0.6, floors: [3.8, 3.5], roof: Hip(pitch: 20.0, eaves: 0.6),
+            tiles: (ridge: "ridge", lines: ("roof_line", 2.0), patches: ("roof_old", 1)),
+            plinth: (color: "stone", height: 0.6, out: 0.08), belt: (color: "trim", height: 0.22, out: 0.08), cornice: (color: "trim", height: 0.32, out: 0.3),
+            wings: [
+                (x: (-11.0, 11.0), z: (-3.4, 5.0), front: [["tall_window", "tall_window", "tall_window", "tall_window", "tall_window", "tall_window"], ["tall_window", "tall_window", "tall_window", "tall_window", "tall_window", "tall_window"]], back: [["rear_window", "rear_window", "rear_window", "rear_window", "rear_window"], ["rear_window", "rear_window", "rear_window", "rear_window", "rear_window"]], left: [["rear_window"], ["rear_window"]], right: [["rear_window"], ["rear_window"]]),
+                (x: (-3.2, 3.2), z: (-5.0, 1.0), roof: Gable(pitch: 21.0, along: Z, eaves: 0.4, verge: 0.4), front: [["portal"], ["high_window", "high_window"], ["clock"]], left: [], right: []),
+            ],
+        ),
+        Tube(name: "flagpole", color: "white", sides: 5, from: (0.0, 9.0, -4.9), to: (0.0, 11.65, -4.9), r: (0.07, 0.05)),
+        Block(name: "flag", color: "awning_stripe", at: (0.62, 11.2, -4.9), size: (1.2, 0.8, 0.04)),
+    ],
+    far: [[Block(name: "flagpole", color: "white", at: (0.0, 10.4, -4.9), size: (0.12, 2.8, 0.12))], []],
+    views: [
+        (name: "street", eye: (-15.0, 2.0, -26.0), at: (0.0, 4.6, 0.0), fov: 48.0),
+        (name: "rear", eye: (18.0, 9.0, 25.0), at: (0.0, 3.6, 0.0), fov: 46.0),
+    ],
+)

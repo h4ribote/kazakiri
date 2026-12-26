@@ -1,0 +1,10 @@
+# The origin is the middle of the tower on the ground and the rotor faces forward.
+file = "wind_turbine.glb"
+levels = ["wind_turbine_1.glb", "wind_turbine_2.glb"]
+
+[mounts]
+hub = { at = [0.0, 32.0, -2.2], part = "rotor" }
+
+[animations]
+# One turn for every turn of a component with the name "rotor".
+rotor = { parts = ["rotor"], input = "rotor.scan", to = ["0deg", "360deg"] }

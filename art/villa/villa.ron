@@ -1,0 +1,30 @@
+// Villa of two floors with a hipped roof, a tower room and a terrace over an arcade.
+// The origin is the middle of the footprint on the ground and the entrance faces -Z.
+(
+    name: "villa",
+    include: ["fittings"],
+    grounded: true,
+    palette: {"shade": (104, 92, 76), "wall": (224, 204, 172), "shutter": (82, 110, 92), "shutter_dark": (64, 88, 74)},
+    openings: {
+        "balcony": (like: "window_tall", balcony: (color: "trim", out: 0.9, over: 0.6, rail: "iron", bars: 0.45)),
+        "arcade": (size: (1.7, 2.45), at: 0.02, arch: 0.6, depth: 0.7, fill: "shade"),
+    },
+    parts: [
+        Building(
+            name: "house", like: "townhouse", seed: 21, budget: 110, floors: [3.2, 2.9], base: 0.4,
+            roof: Hip(pitch: 19.0, eaves: 0.6),
+            tiles: (ridge: "ridge"),
+            plinth: (color: "plinth", height: 0.4, out: 0.06), cornice: (color: "trim", height: 0.2, out: 0.25),
+            wings: [
+                (x: (-3.0, 7.0), z: (-3.4, 4.6), front: [["window_shut", "door", "window_plain"], ["window", "balcony", "window_shut"]], back: [["window_back"], ["window_back", "window_back"]], right: [[], ["window_back"]]),
+                (x: (-7.0, -2.8), z: (-4.6, 0.6), floors: [3.2, 2.9, 2.2], front: [["window_arch"], ["window"], ["window_attic", "window_attic"]], left: [["window_back"], [], ["window_attic"]], back: [], right: []),
+                (x: (-7.0, -2.8), z: (0.4, 4.6), floors: [3.2], roof: Flat(parapet: 0.9), left: [["arcade", "arcade"]], back: []),
+            ],
+            chimneys: [(at: (4.6, 2.2), over: 1.2, color: "wall", cap: "roof")],
+        ),
+    ],
+    views: [
+        (name: "street", eye: (-11.0, 2.0, -17.0), at: (0.0, 4.0, 0.0), fov: 50.0),
+        (name: "rear", eye: (-15.0, 7.0, 15.0), at: (0.0, 3.4, 0.0), fov: 44.0),
+    ],
+)

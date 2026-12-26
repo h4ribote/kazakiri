@@ -1,0 +1,3 @@
+# Piece of a line, 2.88 m long from front to rear; the firing side is on the right.
+file = "sandbags.glb"
+levels = ["sandbags_1.glb", "sandbags_2.glb"]

@@ -1,0 +1,3 @@
+# The wheels and the support of the drawbar stand on the ground.
+file = "trailer.glb"
+levels = ["trailer_1.glb", "trailer_2.glb"]

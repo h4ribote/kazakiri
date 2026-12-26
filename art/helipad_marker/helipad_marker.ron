@@ -1,0 +1,24 @@
+// Helicopter landing pad, 18 m across: a concrete slab with a painted ring and letter, its top 6 cm above the ground, and eight edge lights; the letter reads upright from +Z.
+(
+    name: "helipad_marker",
+    palette: {"slab": (146, 143, 133), "white": (226, 224, 212), "lamp": (236, 226, 160)},
+    parts: [
+        Tube(name: "slab", color: "slab", sides: 16, from: (0.0, -0.8, 0.0), to: (0.0, 0.06, 0.0), r: (9.2, 9.0)),
+        Group(name: "light", radial: (8, Y), parts: [Block(name: "light", color: "lamp", at: (0.0, 0.1, -8.5), size: (0.24, 0.16, 0.24), top: (0.6, 0.6))]),
+    ],
+    paints: [
+        (color: "white", axis: Y, facing: 1.0, on: ["slab"], disc: (0.0, 0.0, 7.0, 16)),
+        (color: "slab", axis: Y, facing: 1.0, on: ["slab"], over: ["white"], disc: (0.0, 0.0, 6.4, 16)),
+        (color: "white", axis: Y, facing: 1.0, mirror: true, on: ["slab"], outline: [(1.4, -3.0), (2.3, -3.0), (2.3, 3.0), (1.4, 3.0)]),
+        (color: "white", axis: Y, facing: 1.0, on: ["slab"], outline: [(-1.5, -0.45), (1.5, -0.45), (1.5, 0.45), (-1.5, 0.45)]),
+    ],
+    grounded: true,
+    far: [
+        [
+            Tube(name: "slab", color: "slab", sides: 8, from: (0.0, -0.8, 0.0), to: (0.0, 0.06, 0.0), r: (9.3, 9.2)),
+            Block(name: "letter", color: "white", mirror: true, at: (1.85, 0.05, 0.0), size: (0.9, 0.1, 6.0)),
+            Block(name: "letter", color: "white", at: (0.0, 0.05, 0.0), size: (3.0, 0.1, 0.9)),
+        ],
+        [Tube(name: "slab", color: "near", sides: 6, from: (0.0, -0.8, 0.0), to: (0.0, 0.06, 0.0), r: (9.4, 9.3))],
+    ],
+)
