@@ -164,6 +164,8 @@ pub struct Batch<'a> {
     pub pixel: f32,
     /// Unit from whose inside the viewer looks. The smoke of its own weapons is thin, so that it does not hide what they hit.
     pub inside: Option<UnitId>,
+    /// Velocity of the unit with which the viewer moves.
+    pub carried: DVec3,
     quads: Vec<Quad>,
 }
 
@@ -178,16 +180,18 @@ const HEADLESS: f32 = 1500.0;
 const EXPOSURE: f64 = 0.018;
 /// Distances from the eye in radii of a sprite at which it is invisible, and from which it is fully visible.
 const NEAREST: [f32; 2] = [0.7, 2.5];
+/// Time in seconds that a sprite which rushes toward the viewer takes at least to fade.
+const PASSING: f64 = 0.1;
 /// Share of the opacity that is left of the own smoke for a viewer inside of the unit.
 const OWN: f32 = 0.04;
 
 impl<'a> Batch<'a> {
     pub fn new(origin: &'a Origin, eye: DVec3, sun: Vec3) -> Batch<'a> {
-        Batch { origin, eye, sun, pixel: 0.001, inside: None, quads: vec![] }
+        Batch { origin, eye, sun, pixel: 0.001, inside: None, carried: DVec3::ZERO, quads: vec![] }
     }
 
-    /// Stretched sprite from `a` to `b` with radii and colors at both ends. Without `joined` the ends are round.
-    fn capsule(&mut self, [a, b]: [DVec3; 2], radius: [f32; 2], tint: [Tint; 2], flat: bool, joined: bool) {
+    /// Stretched sprite from `a` to `b` with radii and colors at both ends, which moves toward or away from the viewer at a speed. Without `joined` the ends are round.
+    fn capsule(&mut self, [a, b]: [DVec3; 2], radius: [f32; 2], tint: [Tint; 2], speed: f64, flat: bool, joined: bool) {
         let near = |p: DVec3| self.eye + (p - self.eye) * NEARER;
         let (a, b) = (self.origin.local(near(a)), self.origin.local(near(b)));
         let eye = self.origin.local(self.eye);
@@ -208,8 +212,9 @@ impl<'a> Batch<'a> {
             quad.corners[i] = place + offset;
             // Smoke is brighter on the side of the sun; glowing parts are not lit.
             let light = 1.0 + (1.0 - tint[end].glow) * 0.22 * (offset / r).dot(self.sun);
-            // What faces the viewer fades before it could fill the picture.
-            let clear = if flat { 1.0 } else { ((place.distance(eye) / r - NEAREST[0]) / (NEAREST[1] - NEAREST[0])).clamp(0.0, 1.0) };
+            // What faces the viewer fades before it could fill the picture, and what is fast begins farther away, so that it never vanishes at once.
+            let (gone, full) = (NEAREST[0] * r, (NEAREST[1] * r).max((speed * PASSING) as f32));
+            let clear = if flat { 1.0 } else { ((place.distance(eye) - gone) / (full - gone)).clamp(0.0, 1.0) };
             quad.colors[i] = tint[end].faded(radius[end] / r * clear).premultiplied(light);
             let far = length / r + 1.0;
             quad.shapes[i] = match (joined, end) {
@@ -231,24 +236,25 @@ impl<'a> Batch<'a> {
         let own = p.source.is_some() && p.source == self.inside;
         let tint = p.tint[0].mix(p.tint[1], k).faded(if own { OWN } else { 1.0 });
         let tail = p.at - p.velocity * p.streak as f64;
-        self.capsule([tail, p.at], [radius; 2], [tint; 2], p.flat, false);
+        self.capsule([tail, p.at], [radius; 2], [tint; 2], p.velocity.distance(self.carried), p.flat, false);
     }
 
-    /// Glowing round with a bright head and a tail that fades, which has burned for a time. The eye sees the light of a tracer and not its size, so that it hardly becomes fainter with the distance.
+    /// Glowing round with a bright head and a tail that fades, which has burned for a time. The eye sees the light of a tracer and not its size, so that it hardly becomes fainter with the distance. It is too thin to fill the picture, however fast it passes.
     pub fn tracer(&mut self, at: DVec3, velocity: DVec3, burned: f64, size: f32, [glow, hot]: [Tint; 2]) {
         let real = 0.045 * size;
         let far = at.distance(self.eye) as f32;
         let radius = real.max(far * self.pixel * TRACE);
         let strength = (real / radius).powf(0.15).max(0.7);
         let tail = at - velocity * EXPOSURE.min(burned);
-        self.capsule([tail, at], [radius * 0.8, radius], [glow.faded(0.15), glow.faded(strength)], false, false);
+        self.capsule([tail, at], [radius * 0.8, radius], [glow.faded(0.15), glow.faded(strength)], 0.0, false, false);
         if far < HEADLESS {
-            self.capsule([at - (at - tail) * 0.3, at], [radius * 0.65; 2], [hot.faded(0.0), hot.faded(strength)], false, false);
+            self.capsule([at - (at - tail) * 0.3, at], [radius * 0.65; 2], [hot.faded(0.0), hot.faded(strength)], 0.0, false, false);
         }
     }
 
+    /// Round sprite at rest.
     pub fn dot(&mut self, at: DVec3, radius: f32, tint: Tint) {
-        self.capsule([at, at], [radius; 2], [tint; 2], false, false);
+        self.capsule([at, at], [radius; 2], [tint; 2], self.carried.length(), false, false);
     }
 
     pub fn trail(&mut self, t: &Trail, now: f64) {
@@ -259,7 +265,7 @@ impl<'a> Batch<'a> {
         };
         for (a, b) in t.points.iter().zip(t.points.iter().skip(1)) {
             let ((ra, ta), (rb, tb)) = (look(a.1), look(b.1));
-            self.capsule([a.0, b.0], [ra, rb], [ta, tb], t.style.flat, true);
+            self.capsule([a.0, b.0], [ra, rb], [ta, tb], self.carried.length(), t.style.flat, true);
         }
     }
 
@@ -378,6 +384,34 @@ mod tests {
         };
         assert_eq!([seen(1.0), seen(6.0), seen(500.0)], [0.0, 1.0, 1.0]);
         assert!((0.2..0.8).contains(&seen(3.2)), "{}", seen(3.2));
+    }
+
+    #[test]
+    fn fast_sprites_fade_over_several_frames() {
+        let origin = Origin::default();
+        // Opacities of a puff that comes toward a viewer who flies past it, frame by frame.
+        let seen = |carried: f64| -> Vec<f32> {
+            let distances = (0..).map(|i| 60.0 - i as f64 * carried / 60.0).take_while(|d| *d > 0.0);
+            distances
+                .map(|distance| {
+                    let mut batch = Batch { carried: DVec3::NEG_Z * carried, ..Batch::new(&origin, DVec3::ZERO, Vec3::Y) };
+                    batch.puff(&Puff { at: DVec3::NEG_Z * distance, radius: [0.6; 2], ..default() });
+                    opacity(&batch)
+                })
+                .collect()
+        };
+        for carried in [60.0, 220.0, 400.0] {
+            let fading = seen(carried);
+            assert!(fading[0] == 1.0 && *fading.last().unwrap() < 0.2, "{fading:?}");
+            assert!(fading.windows(2).all(|w| (w[0] - w[1]).abs() < 0.25), "{fading:?} at {carried} m/s");
+        }
+        // Smoke that travels with the viewer is as clear as before.
+        let still = |carried: f64| {
+            let mut batch = Batch { carried: DVec3::X * carried, ..Batch::new(&origin, DVec3::ZERO, Vec3::Y) };
+            batch.puff(&Puff { at: DVec3::NEG_Z * 2.0, velocity: DVec3::X * carried, radius: [0.6; 2], ..default() });
+            opacity(&batch)
+        };
+        assert_eq!([still(0.0), still(220.0)], [1.0; 2]);
     }
 
     #[test]

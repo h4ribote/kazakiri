@@ -8,7 +8,7 @@ use crate::models::Posts;
 use crate::place::{Origin, Screen, Stage, Viewpoint};
 use crate::scenery::FallenTrees;
 use crate::session::{Session, Tick, begin};
-use crate::view::{View, extent};
+use crate::view::{Subject, View, extent};
 use bevy::camera::visibility::NoFrustumCulling;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
@@ -485,6 +485,12 @@ fn draw(session: Res<Session>, effects: Res<Effects>, origin: Res<Origin>, (view
         batch.pixel = 2.0 * (p.fov / 2.0).tan() / size.y as f32;
     }
     batch.inside = view.inside(&session, &posts).then(|| session.world.player());
+    let shown = match view.subject {
+        Subject::Player => session.player(),
+        Subject::Unit(id) => session.world.get(id),
+        Subject::Place { .. } => None,
+    };
+    batch.carried = shown.map_or(DVec3::ZERO, |u| u.velocity);
     effects.draw(&mut batch, &session);
     let _ = meshes.insert(smoke.0.id(), batch.mesh());
 }

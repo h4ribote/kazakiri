@@ -24,6 +24,8 @@ const CASES: f64 = 45.0;
 const MOST_TRACERS: usize = 300;
 /// Puffs of smoke that a gun leaves per second, whatever its rate.
 const SMOKE: f64 = 11.0;
+/// Speed in metres per second up to which smoke stays with the gun. Faster units leave it behind before it has spread.
+const CALM: f64 = 40.0;
 /// Time in seconds after which a tracer begins to glow, so that it does not blind the gunner.
 const KINDLED: f64 = 0.05;
 /// Share of the damage from which a round has gone through armor instead of breaking on it.
@@ -61,8 +63,11 @@ impl Effects {
         let often = |rate: f64| rate / gun.rate;
         if far < VISIBLE && self.random.roll() < often(if far < CLOSE { SMOKE } else { SMOKE / 3.0 }) {
             let velocity = shooter.velocity * 0.8 + line * between(&mut self.random, 3.0, 9.0) + scatter(&mut self.random) * 0.8 + WIND;
-            let life = between(&mut self.random, 0.7, 1.5) as f32;
-            self.gunfire.push(Puff { at: muzzle + line * 0.5 * k, velocity, drag: 2.2, lift: 0.3, life, radius: [0.16 * s, 1.0 * s], tint: [Tint::new(0.62, 0.61, 0.60, 0.20), Tint::new(0.72, 0.72, 0.73, 0.0)], ..base.clone() });
+            // Life, growth and density shrink with the speed.
+            let calm = (CALM / shooter.velocity.length().max(CALM)) as f32;
+            let life = between(&mut self.random, 0.7, 1.5) as f32 * calm;
+            let tint = [Tint::new(0.62, 0.61, 0.60, 0.20 * calm.sqrt()), Tint::new(0.72, 0.72, 0.73, 0.0)];
+            self.gunfire.push(Puff { at: muzzle + line * 0.5 * k, velocity, drag: 2.2, lift: 0.3, life, radius: [0.16 * s, (0.16 + 0.84 * calm) * s], tint, ..base.clone() });
         }
         if far < CLOSE && muzzle.y - ground.max(0.0) < 1.8 * k && self.random.roll() < often(SMOKE) {
             let at = (muzzle + line * between(&mut self.random, 1.0, 3.5)).with_y(ground.max(0.0) + 0.1);
@@ -199,6 +204,7 @@ mod tests {
     use super::*;
     use crate::effects::MOST_GUNFIRE;
     use crate::session::tests::ashore;
+    use crate::view::View;
     use kazakiri_sim::Order;
 
     /// Fires the roof gun of the trial tank by hand over the horizon, and watches from a distance to its side.
@@ -235,6 +241,37 @@ mod tests {
         let (near, far) = (most(5.0), most(1200.0));
         assert!(near > 15 && far < near / 2, "{near} near and {far} far away");
         assert_eq!(most(9000.0), 0);
+    }
+
+    #[test]
+    fn fast_guns_leave_little_smoke() {
+        // Lives, final radii and densities of the smoke at a speed, and how far the farthest puff falls behind the gun.
+        let smoke = |speed: f64| {
+            let mut session = ashore();
+            let own = session.world.player();
+            session.world.get_mut(own).unwrap().velocity = DVec3::NEG_Z * speed;
+            let shooter = session.player().unwrap();
+            let gun = shooter.kind.component("roof_gun").unwrap();
+            let mut effects = Effects::default();
+            (0..200).for_each(|_| effects.fire(shooter, gun, DVec3::Y * 50.0, DVec3::NEG_Z, 0.0));
+            let mut puffs: Vec<Puff> = effects.gunfire.into_iter().filter(|p| p.tint[0].glow == 0.0).collect();
+            assert!(puffs.len() > 20);
+            let most = |value: fn(&Puff) -> f32| puffs.iter().map(value).fold(0.0, f32::max);
+            let look = [most(|p| p.life), most(|p| p.radius[1]), most(|p| p.tint[0].alpha)];
+            let (mut time, mut behind) = (0.0, 0.0f64);
+            while !puffs.is_empty() {
+                time += 1.0 / 60.0;
+                puffs.retain_mut(|p| p.step(1.0 / 60.0));
+                behind = puffs.iter().map(|p| p.at.z + speed * time).fold(behind, f64::max);
+            }
+            (look, behind)
+        };
+        let (rest, tank, jet) = (smoke(0.0), smoke(20.0), smoke(220.0));
+        assert_eq!(rest.0, tank.0, "vehicles and ships keep their smoke");
+        assert!((0..3).all(|i| jet.0[i] < rest.0[i] * 0.5) && jet.0[0] < 0.3, "{:?} and {:?}", jet.0, rest.0);
+        // The gun lies even before the middle of the aircraft, from which the distance of the camera counts.
+        let camera = View::default().distance as f64;
+        assert!(jet.1 < camera && rest.1 < camera, "the smoke of an aircraft ends {:.0} m behind the gun, and the camera is {camera} m behind", jet.1);
     }
 
     #[test]
