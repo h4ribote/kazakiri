@@ -236,6 +236,7 @@ fn a_turret_comes_to_rest_wherever_a_human_looks() {
                 assert!((0..2).all(|i| (now[i] - before[i]).abs() < 1e-3), "{kind} at {pitch} degrees: from {before:?} to {now:?}");
             });
             let lay = w.lay(me, gun).unwrap();
+            assert!(!(lay.settled && lay.outside) && (pitch > -40.0 || lay.outside), "{kind} at {pitch} degrees: {lay:?}");
             if pitch > -6.0 {
                 let way = (lay.at.unwrap() - lay.from).dot(lay.direction);
                 let miss = (lay.from + lay.direction * way).distance(lay.at.unwrap());

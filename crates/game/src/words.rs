@@ -81,6 +81,8 @@ pub struct Words {
     pub unsuitable: &'static str,
     pub reloading: &'static str,
     pub turning: &'static str,
+    /// The turret does not reach the direction.
+    pub outside: &'static str,
     /// Land or a building lies on the way to the target.
     pub blocked: &'static str,
     pub target: &'static str,
@@ -154,6 +156,7 @@ impl Words {
             Hindrance::Unsuitable => self.unsuitable,
             Hindrance::Blocked => self.blocked,
             Hindrance::Loading => self.reloading,
+            Hindrance::Outside => self.outside,
             Hindrance::Turning => self.turning,
             Hindrance::Refused(reason) => self.refusal(reason),
         }
@@ -299,6 +302,7 @@ const JAPANESE: Words = Words {
     unsuitable: "この目標には向かない",
     reloading: "装填中",
     turning: "旋回中",
+    outside: "射界の外",
     blocked: "手前で遮られる",
     target: "攻撃目標",
     distance: "距離",
@@ -435,6 +439,7 @@ const ENGLISH: Words = Words {
     unsuitable: "WRONG KIND OF TARGET",
     reloading: "LOADING",
     turning: "TURNING",
+    outside: "OUTSIDE THE ARC",
     blocked: "NO CLEAR SHOT",
     target: "TARGET",
     distance: "RANGE",

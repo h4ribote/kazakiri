@@ -248,6 +248,8 @@ pub enum Hindrance {
     Unsuitable,
     Blocked,
     Loading,
+    /// The turret does not reach the direction, however long it turns.
+    Outside,
     Turning,
     Refused(Refusal),
 }
@@ -266,6 +268,7 @@ pub fn readiness(frame: &Frame, weapon: usize) -> Result<(), Hindrance> {
         Ok(()) => Ok(()),
         // The unit is busy with one of two things that take time.
         Err(Refusal::NotReady) if loading(frame, weapon).is_some() => Err(Hindrance::Loading),
+        Err(Refusal::NotReady) if frame.lay.is_some_and(|l| l.outside) => Err(Hindrance::Outside),
         Err(Refusal::NotReady) if turns => Err(Hindrance::Turning),
         // The pause between two shots of a rapid cannon does not count.
         Err(Refusal::NotReady) if is_rapid(spec, kinds) && blocked => Err(Hindrance::Blocked),

@@ -95,6 +95,8 @@ pub struct Lay {
     pub ready: bool,
     /// The barrel has reached the direction in which it hits. Fixed guns always have.
     pub settled: bool,
+    /// The turret cannot turn or rise as far as that direction.
+    pub outside: bool,
 }
 
 /// Where a gun or a cannon has to be aimed at a moving contact.
@@ -687,6 +689,7 @@ impl World {
             blocked,
             ready: unit.alive() && state.active() && state.count > 0 && self.time() >= state.ready,
             settled: fixed || bearing.is_some_and(|b| self.settled(unit, component, &b)),
+            outside: bearing.is_some_and(|b| !self.allows(unit, component, &b)),
         })
     }
 }
