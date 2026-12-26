@@ -1403,7 +1403,7 @@
           "properties": {
             "channels": {
               "default": 1,
-              "description": "Targets that launchers engage at the same time. Every gun takes one more target on its own.",
+              "description": "Targets that launchers of missiles engage at the same time. Every gun and every cannon takes one more target on its own.",
               "format": "uint32",
               "minimum": 1,
               "type": "integer"
@@ -1418,7 +1418,7 @@
             },
             "directors": {
               "default": [],
-              "description": "Radars of the same unit that light up targets. Each serves one channel, points at its target and is on only during that time. If names are given, launchers need a working one.",
+              "description": "Radars of the same unit that light up targets. Each serves one channel, points at its target and is on only during that time. If names are given, launchers of missiles need a working one.",
               "items": {
                 "type": "string"
               },
@@ -1448,7 +1448,7 @@
             },
             "salvo": {
               "default": 1,
-              "description": "Launches at one target before the result is known.",
+              "description": "Launches of missiles at one target before the result is known. Cannons go on firing.",
               "format": "uint32",
               "minimum": 1,
               "type": "integer"
@@ -2344,7 +2344,7 @@
                 }
               ],
               "default": 1,
-              "description": "Targets that launchers engage at the same time. Every gun takes one more target on its own."
+              "description": "Targets that launchers of missiles engage at the same time. Every gun and every cannon takes one more target on its own."
             },
             "director_turret": {
               "anyOf": [
@@ -2374,7 +2374,7 @@
                 }
               ],
               "default": [],
-              "description": "Radars of the same unit that light up targets. Each serves one channel, points at its target and is on only during that time. If names are given, launchers need a working one."
+              "description": "Radars of the same unit that light up targets. Each serves one channel, points at its target and is on only during that time. If names are given, launchers of missiles need a working one."
             },
             "engages": {
               "anyOf": [
@@ -2431,7 +2431,7 @@
                 }
               ],
               "default": 1,
-              "description": "Launches at one target before the result is known."
+              "description": "Launches of missiles at one target before the result is known. Cannons go on firing."
             },
             "type": {
               "const": "fire_control",
@@ -4623,13 +4623,21 @@
       "description": "How a launcher or gun turns, measured from the direction of its mount.",
       "properties": {
         "azimuth": {
-          "description": "Limits to the left (negative) and to the right. Must be between -180deg and 180deg. The second value must not be below the first.",
+          "description": "Limits to the left (negative) and to the right. With a `base` they are measured from the direction of the base. Must be between -180deg and 180deg. The second value must not be below the first.",
           "items": {
             "$ref": "#/definitions/Angle"
           },
           "maxItems": 2,
           "minItems": 2,
           "type": "array"
+        },
+        "base": {
+          "default": null,
+          "description": "Component of the same unit whose turret carries this one and turns it to the sides.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "elevation": {
           "description": "Limits downward (negative) and upward. Must be between -90deg and 90deg. The second value must not be below the first.",
@@ -4639,6 +4647,20 @@
           "maxItems": 2,
           "minItems": 2,
           "type": "array"
+        },
+        "pivot": {
+          "default": null,
+          "description": "Point of the model about which the mounts turn. Without it they turn about their middle.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": [
+            "array",
+            "null"
+          ]
         },
         "rate": {
           "allOf": [
@@ -4669,7 +4691,22 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Limits to the left (negative) and to the right. Must be between -180deg and 180deg. The second value must not be below the first."
+          "description": "Limits to the left (negative) and to the right. With a `base` they are measured from the direction of the base. Must be between -180deg and 180deg. The second value must not be below the first."
+        },
+        "base": {
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": null,
+          "description": "Component of the same unit whose turret carries this one and turns it to the sides."
         },
         "elevation": {
           "anyOf": [
@@ -4686,6 +4723,27 @@
             }
           ],
           "description": "Limits downward (negative) and upward. Must be between -90deg and 90deg. The second value must not be below the first."
+        },
+        "pivot": {
+          "anyOf": [
+            {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": null,
+          "description": "Point of the model about which the mounts turn. Without it they turn about their middle."
         },
         "rate": {
           "anyOf": [

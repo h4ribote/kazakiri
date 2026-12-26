@@ -1,6 +1,6 @@
 //! The world and the order of events within a step.
 
-use crate::event::{Command, Defence, Drive, Event, Order};
+use crate::event::{Command, Defence, Drive, Event, Order, Refusal};
 use crate::flight::{Controls, STEP, State};
 use crate::kind::{Kind, Kinds};
 use crate::logic::Signal;
@@ -180,6 +180,7 @@ impl World {
             controls: Controls::default(),
             drive: Drive::default(),
             sight: None,
+            focus: None,
             defence: Defence::default(),
             manned: false,
             orders: Orders::default(),
@@ -225,11 +226,13 @@ impl World {
             Order::Release => unit.leave(),
             Order::Board => self.board(command.unit),
             Order::Target(contact) => unit.target = *contact,
-            Order::Aim(direction) => unit.sight = *direction,
+            Order::Aim(direction) => self.look_along(command.unit, *direction),
             Order::Fire(name, pulled) => {
-                if let Some(i) = unit.kind.component(name) {
-                    unit.equipment[i].trigger = *pulled;
-                }
+                let result = match unit.kind.component(name) {
+                    Some(i) => self.pull(command.unit, i, *pulled),
+                    None => Err(Refusal::Unknown),
+                };
+                self.refuse(command.unit, name, result);
             }
             Order::Defend(defence) => unit.defence = *defence,
             Order::Switch(name, on) => {
@@ -239,13 +242,21 @@ impl World {
             }
             Order::Launch(name) => {
                 let result = match unit.kind.component(name) {
-                    Some(i) => self.launch(command.unit, i).map(|_| ()),
-                    None => Err(crate::event::Refusal::Unknown),
+                    Some(i) => {
+                        self.claim(command.unit, i);
+                        self.launch(command.unit, i).map(|_| ())
+                    }
+                    None => Err(Refusal::Unknown),
                 };
-                if let Err(reason) = result {
-                    self.events.push(Event::Refused { unit: command.unit, component: name.clone(), reason });
-                }
+                self.refuse(command.unit, name, result);
             }
+        }
+    }
+
+    /// Reports why a weapon does not follow an order.
+    fn refuse(&mut self, unit: UnitId, component: &str, result: Result<(), Refusal>) {
+        if let Err(reason) = result {
+            self.events.push(Event::Refused { unit, component: component.to_string(), reason });
         }
     }
 

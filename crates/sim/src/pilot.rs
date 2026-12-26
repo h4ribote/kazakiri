@@ -10,6 +10,7 @@ use crate::weapons::suits;
 use crate::world::World;
 use glam::{DQuat, DVec3};
 use kazakiri_data::unit::component::{Launcher, RadarRole};
+use kazakiri_data::unit::motion::Ship;
 use kazakiri_data::unit::{Class, Component, Motion};
 use kazakiri_terrain::Terrain;
 
@@ -53,6 +54,12 @@ const STALE: f64 = 8.0;
 const LAUNCH_ANGLE: f64 = 0.25;
 /// Missiles that a ship sends at a target before the result is known.
 const SHIP_SALVO: usize = 2;
+/// Part of the way from the shortest to the longest range at which weapons are used.
+const LAUNCH_SHARE: f64 = 0.75;
+/// Speed of a ship that circles a target, as a share of the highest.
+const CIRCLING: f64 = 0.7;
+/// Radius of the circle on which a ship searches a lost target, in turning radii.
+const SEARCH_CIRCLE: f64 = 2.5;
 
 /// Orders of a unit that no human controls, and how far they are carried out.
 #[derive(Clone, Debug, Default)]
@@ -65,6 +72,8 @@ pub struct Orders {
     waiting: Option<DVec3>,
     /// Time from which chaff may be released again.
     chaff: f64,
+    /// The unit that a ship hunts, with the place where it was last seen.
+    sought: Option<(UnitId, DVec3)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -408,11 +417,16 @@ impl World {
         let controlled = |name: &str| unit.kind.equipment.iter().any(|e| matches!(&e.spec, Component::FireControl(f) if f.weapons.iter().any(|w| w == name)));
         // Fire control handles its own launchers, also for ordered targets.
         let free: Vec<usize> = launchers(unit).filter(|(i, _)| !controlled(&unit.kind.equipment[*i].name)).map(|(i, _)| i).collect();
-        let due: Vec<&Contact> = self.attackable(unit).filter(|c| now - c.seen < STALE && self.in_flight(id, c.id) < SHIP_SALVO).collect();
-        let pairs: Vec<(usize, ContactId)> = due.iter().flat_map(|c| free.iter().filter(|i| self.reaches(unit, **i, c)).map(|i| (*i, c.id))).collect();
-        let ready = pairs.iter().copied().find(|(launcher, target)| self.can_release(unit, *launcher, Some(*target)).is_ok());
+        let cannon = |launcher: usize| self.shell(&unit.kind.equipment[launcher].spec).is_some();
+        // Cannons go on firing while their shells are on the way.
+        let due = |launcher: usize, c: &Contact| cannon(launcher) || self.in_flight(id, c.id) < SHIP_SALVO;
+        let fresh: Vec<&Contact> = self.attackable(unit).filter(|c| now - c.seen < STALE).collect();
+        let pairs: Vec<(usize, ContactId)> = fresh.iter().flat_map(|c| free.iter().filter(|i| due(**i, c) && self.reaches(unit, **i, c)).map(|i| (*i, c.id))).collect();
+        let open = |launcher: usize, target: ContactId| !cannon(launcher) || self.mark(unit, Some(target)).is_some_and(|m| self.flies_clear(unit, launcher, &m));
+        let ready = pairs.iter().copied().find(|(launcher, target)| self.can_release(unit, *launcher, Some(*target)).is_ok() && open(*launcher, *target));
         // Launchers that have to turn follow the first target that one of them can hit.
         let target = pairs.first().map(|p| p.1).or_else(|| self.attackable(unit).find(|c| self.weapon_against(unit, Some(c)).is_some()).map(|c| c.id));
+        let course = course.or_else(|| self.hunt(unit, &mut orders, spec).map(|(course, speed)| (Some(course), speed)));
 
         let unit = self.get_mut(id).unwrap();
         (unit.orders, unit.target) = (orders, target);
@@ -424,11 +438,47 @@ impl World {
             self.release_from(id, launcher, Some(target)).expect("the launch was found possible");
         }
     }
+
+    /// Course and speed of a ship toward an ordered target: up to a distance at which its longest weapon hits, and then around the target. A target that has been lost is searched where it was last seen.
+    fn hunt(&self, unit: &Unit, orders: &mut Orders, spec: &Ship) -> Option<(f64, f64)> {
+        let known = self.attackable(unit).find_map(|c| Some((c, self.longest_reach(unit, c.class)?)));
+        if let Some((c, distance)) = known {
+            orders.sought = Some((c.unit, c.position));
+            return Some(keep_distance(unit, spec, c.at(self.time()), c.velocity, distance));
+        }
+        let (target, mut place) = orders.sought.filter(|(target, _)| self.assigned(unit).any(|a| a == *target))?;
+        if let Some(c) = unit.side.and_then(|s| self.picture(s).contacts.iter().find(|c| c.unit == target)) {
+            place = c.position;
+            orders.sought = Some((target, place));
+        }
+        Some(keep_distance(unit, spec, place, DVec3::ZERO, SEARCH_CIRCLE * spec.turning_radius))
+    }
+
+    /// Distance from which the weapon with the longest range that suits a class is used.
+    fn longest_reach(&self, unit: &Unit, class: Class) -> Option<f64> {
+        let guns = unit.kind.equipment.iter().zip(&unit.equipment).filter(|(_, s)| s.active() && s.count > 0).filter_map(|(e, _)| if let Component::Gun(g) = &e.spec { Some([0.0, *g.range]) } else { None });
+        let ranges = launchers(unit).filter(|(_, l)| suits(l, class)).map(|(_, l)| [*l.range[0], *l.range[1]]).chain(guns);
+        ranges.max_by(|a, b| a[1].total_cmp(&b[1])).map(|[short, long]| short + LAUNCH_SHARE * (long - short))
+    }
+}
+
+/// Course and speed of a ship that lead to a moving place up to a distance, and then around it on the side to which the ship already points.
+fn keep_distance(unit: &Unit, spec: &Ship, place: DVec3, velocity: DVec3, distance: f64) -> (f64, f64) {
+    let line = (place - unit.position).with_y(0.0);
+    if line.length() > 1.05 * distance {
+        return (heading(line), *spec.max_speed);
+    }
+    let clockwise = circle(unit.position, place, distance);
+    let outward = (-line).normalize_or(DVec3::X);
+    let other = outward * (2.0 * clockwise.dot(outward)) - clockwise;
+    let around = if clockwise.dot(unit.forward()) < other.dot(unit.forward()) { other } else { clockwise };
+    let way = around * (CIRCLING * spec.max_speed) + velocity.with_y(0.0);
+    (heading(way), way.length().min(*spec.max_speed))
 }
 
 /// Distance at which a pilot launches: well inside the longest range, so that the target cannot run out of it.
 fn launch_distance(launcher: &Launcher) -> f64 {
-    launcher.range[0] + 0.75 * (*launcher.range[1] - *launcher.range[0])
+    launcher.range[0] + LAUNCH_SHARE * (*launcher.range[1] - *launcher.range[0])
 }
 
 #[cfg(test)]

@@ -1,8 +1,8 @@
 //! Equipment of units. A component that sits on a mount of the model can be destroyed by a hit nearby.
 
 use super::Class;
-use crate::Id;
 use crate::quantity::*;
+use crate::{Id, Vec3};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -246,17 +246,22 @@ pub struct Turret {
     /// Speed of turning about each of the two axes.
     #[schemars(extend("above" = "0deg/s"))]
     pub rate: AngularRate,
-    /// Limits to the left (negative) and to the right.
+    /// Limits to the left (negative) and to the right. With a `base` they are measured from the direction of the base.
     #[schemars(extend("least" = "-180deg", "most" = "180deg", "rising" = "or equal"))]
     pub azimuth: [Angle; 2],
     /// Limits downward (negative) and upward.
     #[schemars(extend("least" = "-90deg", "most" = "90deg", "rising" = "or equal"))]
     pub elevation: [Angle; 2],
+    /// Point of the model about which the mounts turn. Without it they turn about their middle.
+    #[schemars(with = "Option<[f64; 3]>")]
+    pub pivot: Option<Vec3>,
+    /// Component of the same unit whose turret carries this one and turns it to the sides.
+    pub base: Option<String>,
 }
 
 impl Default for Turret {
     fn default() -> Self {
-        Turret { rate: AngularRate(1.0), azimuth: [Angle(-std::f64::consts::PI), Angle(std::f64::consts::PI)], elevation: sphere() }
+        Turret { rate: AngularRate(1.0), azimuth: [Angle(-std::f64::consts::PI), Angle(std::f64::consts::PI)], elevation: sphere(), pivot: None, base: None }
     }
 }
 
@@ -272,15 +277,15 @@ pub struct FireControl {
     pub engages: Vec<Class>,
     /// Time from the first detection to the first shot.
     pub reaction: Duration,
-    /// Launches at one target before the result is known.
+    /// Launches of missiles at one target before the result is known. Cannons go on firing.
     #[serde(default = "single")]
     #[schemars(range(min = 1))]
     pub salvo: u32,
-    /// Targets that launchers engage at the same time. Every gun takes one more target on its own.
+    /// Targets that launchers of missiles engage at the same time. Every gun and every cannon takes one more target on its own.
     #[serde(default = "single")]
     #[schemars(range(min = 1))]
     pub channels: u32,
-    /// Radars of the same unit that light up targets. Each serves one channel, points at its target and is on only during that time. If names are given, launchers need a working one.
+    /// Radars of the same unit that light up targets. Each serves one channel, points at its target and is on only during that time. If names are given, launchers of missiles need a working one.
     #[serde(default)]
     pub directors: Vec<String>,
     /// How the directors turn.

@@ -2,7 +2,7 @@
 #![allow(dead_code)]
 
 use kazakiri_data::pack::Entry;
-use kazakiri_data::{Id, Library, Map, Mission, Unit};
+use kazakiri_data::{Id, Library, Map, Mission, Model, Unit};
 use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::{Event, Kinds, STEP, UnitId, World};
 use std::path::{Path, PathBuf};
@@ -16,7 +16,8 @@ const UNITS: &[(&str, &str)] = &[
         name = "Dart"
         class = "missile"
         signature = { front = "1m2", side = "1m2", rear = "1m2" }
-        motion = { type = "missile", stages = [], drag = 0.0, max_load = 30, lifetime = "60s" }
+        # An engine without thrust makes it a missile, so that the turret of the battery points straight at the target.
+        motion = { type = "missile", stages = [{ acceleration = "0g", time = "1s" }], drag = 0.0, max_load = 30, lifetime = "60s" }
         components.head = { type = "warhead", damage = 100, radius = "50m", fuse = "10m", arming = "1s" }
         "#,
     ),
@@ -98,6 +99,10 @@ fn entry<T: serde::de::DeserializeOwned>(text: &str) -> Entry<T> {
 
 pub fn add_unit(library: &mut Library, id: &str, text: &str) {
     library.units.insert(id.into(), entry::<Unit>(text));
+}
+
+pub fn add_model(library: &mut Library, id: &str, text: &str) {
+    library.models.insert(id.into(), entry::<Model>(text));
 }
 
 pub fn add_map(library: &mut Library, id: &str, text: &str) {

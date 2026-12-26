@@ -3,11 +3,12 @@
 use crate::air::GRAVITY;
 use crate::event::Event;
 use crate::flight::{Crash, STEP, State};
+use crate::kind::Hull;
 use crate::unit::{MotionState, Unit, UnitId};
 use crate::world::World;
 use glam::{DQuat, DVec3};
-use kazakiri_data::unit::component::Warhead;
-use kazakiri_data::unit::{Component, Motion};
+use kazakiri_data::unit::component::{Gun, Warhead};
+use kazakiri_data::unit::{Armor, Component, Motion};
 use kazakiri_terrain::Terrain;
 
 /// Local damage at which a component is lost for certain. The chance falls in proportion below it.
@@ -18,6 +19,14 @@ const WRECK_STAYS: f64 = 20.0;
 const CRASH_RADIUS: f64 = 15.0;
 /// Highest speed of a falling wreck near the sea.
 const WRECK_SPEED: f64 = 130.0;
+/// Share of the damage that passes the thickest armor.
+const LEAST_DAMAGE: f64 = 0.03;
+/// How steeply the damage falls when the penetration does not suffice.
+const RESISTANCE: i32 = 6;
+/// Share of the penetration of a warhead that explodes beside a unit.
+const BLAST_PENETRATION: f64 = 0.1;
+/// Largest gain of armor by a slanting hit.
+const SLANT: f64 = 1.5;
 
 /// Way in which the flight of a missile ends within a step.
 struct Impact {
@@ -25,8 +34,45 @@ struct Impact {
     at: DVec3,
     /// The missile hit the surface of the sea.
     on_water: bool,
+    /// Unit that the missile touched, with the direction in which it did.
+    touched: Option<(UnitId, DVec3)>,
     /// Warhead that goes off.
     warhead: Option<Warhead>,
+}
+
+/// Armor that something meets on its way into a body, with the gain by slanting. Position and direction are relative to the body.
+fn met(armor: &Armor, hull: &Hull, at: DVec3, way: DVec3) -> f64 {
+    let way = way.normalize_or(DVec3::Z);
+    // The plane that the line crosses last before it is inside belongs to the face that it enters.
+    let enters = |axis: usize| if way[axis] == 0.0 { f64::NEG_INFINITY } else { (if way[axis] > 0.0 { hull.low[axis] } else { hull.high[axis] } - at[axis]) / way[axis] };
+    let axis = (0..3).fold(0, |best, axis| if enters(axis) > enters(best) { axis } else { best });
+    let plate = face(armor, axis, -way[axis]);
+    plate * (1.0 / way[axis].abs().max(1e-3)).sqrt().min(SLANT)
+}
+
+/// Armor on the face toward an explosion beside a body.
+fn facing_blast(armor: &Armor, hull: &Hull, at: DVec3) -> f64 {
+    let out = at - at.clamp(hull.low, hull.high);
+    if out == DVec3::ZERO {
+        return met(armor, hull, at, -at);
+    }
+    let axis = out.abs().max_position();
+    face(armor, axis, out[axis])
+}
+
+/// Armor of the face that looks along an axis of the body. The bottom counts like the top.
+fn face(armor: &Armor, axis: usize, side: f64) -> f64 {
+    match axis {
+        0 => armor.side,
+        1 => armor.top,
+        _ if side < 0.0 => armor.front,
+        _ => armor.rear,
+    }
+}
+
+/// Share of the damage that gets through armor.
+fn passes(penetration: f64, armor: f64) -> f64 {
+    if penetration >= armor { 1.0 } else { (penetration / armor).powi(RESISTANCE).max(LEAST_DAMAGE) }
 }
 
 /// Finds the smallest value of a function that falls and then rises between 0 and 1.
@@ -40,7 +86,7 @@ fn lowest(f: impl Fn(f64) -> f64) -> f64 {
 }
 
 /// Finds where a condition that is false at 0 and true at `end` becomes true.
-fn first(end: f64, met: impl Fn(f64) -> bool) -> f64 {
+pub(crate) fn first(end: f64, met: impl Fn(f64) -> bool) -> f64 {
     let (mut low, mut high) = (0.0, end);
     for _ in 0..30 {
         let middle = (low + high) / 2.0;
@@ -62,10 +108,10 @@ pub fn closest_approach(target: &Unit, from: DVec3, way: DVec3) -> (f64, f64) {
     (gap(closest), closest)
 }
 
-/// Share of the last step after which a missile goes off near a unit, if it does.
+/// Share of the last step after which a missile goes off near a unit, if it does, and whether it touches the unit.
 ///
 /// Outside of the hull it goes off at the closest point of the pass, and a missile that is still coming closer waits.
-fn fuse(missile: &Unit, target: &Unit, distance: f64) -> Option<f64> {
+fn fuse(missile: &Unit, target: &Unit, distance: f64) -> Option<(f64, bool)> {
     let way = (missile.velocity - target.velocity) * STEP;
     let from = missile.position - way;
     if from.distance(target.position) > target.kind.hull.reach() + distance + way.length() {
@@ -73,13 +119,13 @@ fn fuse(missile: &Unit, target: &Unit, distance: f64) -> Option<f64> {
     }
     let touches = |t: f64| target.distance(from + way * t) <= 1e-6;
     if touches(0.0) {
-        return Some(0.0);
+        return Some((0.0, true));
     }
     let (gap, closest) = closest_approach(target, from, way);
     if touches(closest) {
-        return Some(first(closest, touches));
+        return Some((first(closest, touches), true));
     }
-    (gap <= distance && closest < 1.0 - 1e-6).then_some(closest)
+    (gap <= distance && closest < 1.0 - 1e-6).then_some((closest, false))
 }
 
 /// Lets a destroyed aircraft fall. Returns true when it hits the surface.
@@ -105,7 +151,12 @@ fn fall(state: &mut State, terrain: &Terrain) -> bool {
 impl World {
     /// Sets off warheads, applies damage and removes what is gone.
     pub(crate) fn settle(&mut self) {
-        let impacts: Vec<Impact> = self.units.iter().filter(|u| u.alive() && matches!(u.kind.def.motion, Motion::Missile(_))).filter_map(|u| self.impact(u)).collect();
+        let shell = |u: &Unit| u.launch.is_some_and(|l| l.shell);
+        let bodies: Vec<&Unit> = self.units.iter().filter(|u| u.alive() && !matches!(u.motion, MotionState::Cloud)).collect();
+        // Shells are too small to meet each other.
+        let large: Vec<&Unit> = bodies.iter().copied().filter(|u| !shell(u)).collect();
+        let missiles = bodies.iter().filter(|u| matches!(u.kind.def.motion, Motion::Missile(_)));
+        let impacts: Vec<Impact> = missiles.filter_map(|u| self.impact(u, if shell(u) { &large } else { &bodies })).collect();
         for impact in &impacts {
             let missile = self.get_mut(impact.missile).unwrap();
             missile.position = impact.at;
@@ -114,15 +165,15 @@ impl World {
         for impact in impacts {
             let by = self.get(impact.missile).unwrap().launch.map(|l| l.by);
             if let Some(w) = impact.warhead {
-                self.explode(&w, impact.at, by, impact.on_water);
+                self.explode(&w, impact.at, by, impact.on_water, impact.touched);
             }
         }
         self.crash();
         self.leave();
     }
 
-    /// Decides whether and where a missile ended its flight during the last step.
-    fn impact(&self, missile: &Unit) -> Option<Impact> {
+    /// Decides whether and where a missile ended its flight during the last step, on one of the given bodies or on the surface.
+    fn impact(&self, missile: &Unit, bodies: &[&Unit]) -> Option<Impact> {
         let Motion::Missile(motion) = &missile.kind.def.motion else { return None };
         let end = missile.position;
         let at = |t: f64| end - missile.velocity * STEP * (1.0 - t);
@@ -130,38 +181,67 @@ impl World {
         let armed = warhead(missile).filter(|(_, w)| age >= *w.arming);
         let below = |p: DVec3| p.y <= self.terrain.surface(p.x, p.z);
 
-        let mut when: Option<(f64, bool)> = None;
-        let mut consider = |t: f64, water: bool| {
-            if when.is_none_or(|(old, _)| t < old) {
-                when = Some((t, water));
+        let mut when: Option<(f64, bool, Option<(UnitId, DVec3)>)> = None;
+        let mut consider = |t: f64, water: bool, touched: Option<(UnitId, DVec3)>| {
+            if when.is_none_or(|(old, ..)| t < old) {
+                when = Some((t, water, touched));
             }
         };
         if below(end) {
             let t = if below(at(0.0)) { 0.0 } else { first(1.0, |t| below(at(t))) };
-            consider(t, self.terrain.ground(at(t).x, at(t).z) < 0.0);
+            consider(t, self.terrain.ground(at(t).x, at(t).z) < 0.0, None);
         }
         let reach = |target: &Unit| armed.filter(|(_, w)| w.against.is_empty() || w.against.contains(&target.class())).map_or(0.0, |(_, w)| *w.fuse);
         let sought = |u: &Unit| self.hostile(missile.side, u.side) || missile.prey() == Some(u.id);
-        for target in self.units.iter().filter(|u| u.alive() && !matches!(u.motion, MotionState::Cloud) && sought(u)) {
-            if let Some(t) = fuse(missile, target, reach(target)) {
-                consider(t, false);
+        // Shells also break on neutral units and buildings, which no fuse looks for.
+        let shell = missile.launch.is_some_and(|l| l.shell);
+        let blocks = |u: &Unit| shell && u.side != missile.side && matches!(u.kind.def.motion, Motion::Ship(_) | Motion::Vehicle(_) | Motion::Aircraft(_) | Motion::Fixed(_));
+        // Most units are far away, which is cheaper to find out than whom they belong to.
+        let widest = armed.map_or(0.0, |(_, w)| *w.fuse) + missile.velocity.length() * STEP;
+        let near = |u: &Unit| missile.position.distance(u.position) <= widest + u.velocity.length() * STEP + u.kind.hull.reach();
+        for target in bodies.iter().copied().filter(|u| near(u)) {
+            let distance = if sought(target) {
+                reach(target)
+            } else if blocks(target) {
+                0.0
+            } else {
+                continue;
+            };
+            if let Some((t, touches)) = fuse(missile, target, distance) {
+                consider(t, false, touches.then_some((target.id, missile.velocity - target.velocity)));
             }
         }
         if age >= *motion.lifetime || armed.is_some_and(|(i, _)| missile.detonates(i)) {
-            consider(1.0, false);
+            consider(1.0, false, None);
         }
-        when.map(|(t, on_water)| Impact { missile: missile.id, at: at(t), on_water, warhead: armed.map(|(_, w)| w.clone()) })
+        when.map(|(t, on_water, touched)| Impact { missile: missile.id, at: at(t), on_water, touched, warhead: armed.map(|(_, w)| w.clone()) })
     }
 
-    /// Damages everything around a point.
-    pub(crate) fn explode(&mut self, warhead: &Warhead, at: DVec3, by: Option<UnitId>, on_water: bool) {
+    /// Damages everything around a point, as far as armor lets it. A unit that the warhead touches meets its full penetration.
+    pub(crate) fn explode(&mut self, warhead: &Warhead, at: DVec3, by: Option<UnitId>, on_water: bool, touched: Option<(UnitId, DVec3)>) {
         self.events.push(Event::Exploded { at, radius: *warhead.radius, on_water });
         let strength = |distance: f64| warhead.damage * (1.0 - distance / *warhead.radius).max(0.0);
-        let hit: Vec<(UnitId, f64)> = self.units.iter().filter(|u| u.alive() && !matches!(u.motion, MotionState::Cloud)).map(|u| (u.id, strength(u.distance(at)))).filter(|(_, d)| *d > 0.0).collect();
-        for (id, damage) in hit {
-            self.hurt(id, damage, by);
-            self.break_components(id, at, strength);
+        let share = |u: &Unit| {
+            let (armor, hull, local) = (&u.kind.def.armor, &u.kind.hull, u.local(at));
+            match touched.filter(|(id, _)| *id == u.id) {
+                Some((_, way)) => passes(warhead.penetration, met(armor, hull, local, u.attitude.inverse() * way)),
+                None => passes(BLAST_PENETRATION * warhead.penetration, facing_blast(armor, hull, local)),
+            }
+        };
+        let near = self.units.iter().filter(|u| u.alive() && !matches!(u.motion, MotionState::Cloud)).map(|u| (u, strength(u.distance(at)))).filter(|(_, d)| *d > 0.0);
+        let hit: Vec<(UnitId, f64, f64)> = near.map(|(u, damage)| (u.id, damage, share(u))).collect();
+        for (id, damage, share) in hit {
+            self.hurt(id, damage * share, by);
+            self.break_components(id, at, |distance| strength(distance) * share);
         }
+    }
+
+    /// Damages a unit by rounds of a gun, as far as its armor lets them through.
+    pub(crate) fn hit(&mut self, id: UnitId, rounds: usize, gun: &Gun, muzzle: DVec3, by: UnitId) {
+        let Some(unit) = self.get(id) else { return };
+        let way = unit.attitude.inverse() * (unit.position - muzzle);
+        let share = passes(gun.penetration, met(&unit.kind.def.armor, &unit.kind.hull, DVec3::ZERO, way));
+        self.hurt(id, rounds as f64 * gun.damage * share, Some(by));
     }
 
     /// Destroys components close to an explosion. A launcher with several mounts suffers the average of them.
@@ -173,8 +253,9 @@ impl World {
         let kind = unit.kind.clone();
         let local = unit.local(at);
         for (i, e) in kind.equipment.iter().enumerate().filter(|(_, e)| e.spec.mount().is_some()) {
-            let damage = e.mounts.iter().map(|m| strength(m.at.distance(local))).sum::<f64>() / e.mounts.len() as f64;
-            if damage > 0.0 && self.get(id).unwrap().equipment[i].working && self.random.roll() < damage / COMPONENT_TOUGHNESS {
+            let unit = self.get(id).unwrap();
+            let damage = (0..e.mounts.len()).map(|m| strength(unit.pose(i, m).0.distance(local))).sum::<f64>() / e.mounts.len() as f64;
+            if damage > 0.0 && unit.equipment[i].working && self.random.roll() < damage / COMPONENT_TOUGHNESS {
                 self.get_mut(id).unwrap().equipment[i].working = false;
                 self.events.push(Event::ComponentLost { unit: id, component: i });
             }

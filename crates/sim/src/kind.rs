@@ -116,6 +116,12 @@ pub struct Equipment {
     pub spec: Component,
     /// Places relative to the center, one for every mount. Without a mount it is the center itself, or a place above it on units that stand on the ground.
     pub mounts: Vec<Place>,
+    /// How a launcher, a gun or a fire radar turns.
+    pub turret: Option<Turret>,
+    /// Point relative to the center about which the mounts turn.
+    pub pivot: DVec3,
+    /// Component whose turret carries this one.
+    pub base: Option<usize>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -190,7 +196,11 @@ impl Kind {
                     let height = if let Motion::Fixed(m) = &def.motion { *m.height } else { 0.0 };
                     mounts.push(Place { at: DVec3::Y * height, direction: DVec3::NEG_Z });
                 }
-                Equipment { name: name.clone(), spec: spec.clone(), mounts }
+                let turret = turret_of(&def, name).cloned();
+                let middle = mounts.iter().map(|m| m.at).sum::<DVec3>() / mounts.len() as f64;
+                let pivot = turret.as_ref().and_then(|t| t.pivot).map_or(middle, |p| p - center);
+                let base = turret.as_ref().and_then(|t| def.components.get_index_of(t.base.as_ref()?));
+                Equipment { name: name.clone(), spec: spec.clone(), mounts, turret, pivot, base }
             })
             .collect::<Vec<_>>();
         for (name, spec) in &def.components {
@@ -218,6 +228,19 @@ impl Kind {
     }
 }
 
+/// Turret of a launcher or a gun, or the one that the fire control gives to a radar.
+fn turret_of<'a>(def: &'a kazakiri_data::Unit, name: &str) -> Option<&'a Turret> {
+    match def.components.get(name)? {
+        Component::Launcher(l) => l.turret.as_ref(),
+        Component::Gun(g) => Some(&g.turret),
+        Component::Radar(_) => def.components.values().find_map(|c| match c {
+            Component::FireControl(f) if f.directors.iter().any(|d| d == name) => Some(&f.director_turret),
+            _ => None,
+        }),
+        _ => None,
+    }
+}
+
 /// Checks which other components a component refers to, and its limits.
 fn check_component(spec: &Component, def: &kazakiri_data::Unit) -> Result<()> {
     let named = |list: &str, name: &String, fits: fn(&Component) -> bool| {
@@ -230,6 +253,10 @@ fn check_component(spec: &Component, def: &kazakiri_data::Unit) -> Result<()> {
     let turns = |t: &Turret| {
         ensure!(*t.rate > 0.0, "turret: the rate must be above zero");
         ensure!(*t.azimuth[0] <= 0.0 && *t.azimuth[1] >= 0.0 && t.elevation[0] <= t.elevation[1], "turret: the limits must rise from left to right and from low to high, with the direction of the mount between them");
+        let Some(base) = &t.base else { return Ok(()) };
+        let carries = |name: &str| turret_of(def, name).is_some_and(|b| b.base.is_none());
+        let known: Vec<&str> = def.components.keys().map(|n| n.as_str()).filter(|n| carries(n)).collect();
+        ensure!(carries(base), "turret: base: \"{base}\" does not exist, has no turret or is carried by another one itself; possible are {}", known.join(", "));
         Ok(())
     };
     match spec {

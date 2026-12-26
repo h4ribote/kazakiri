@@ -221,7 +221,7 @@ impl<'a> Scene<'a> {
                     continue;
                 }
                 let mount = e.mounts[0];
-                let place = unit.place(mount.at);
+                let place = unit.muzzle(i).0;
                 let into = || (unit.attitude * facing(mount.direction) * turn(state.azimuth, state.elevation)).inverse();
                 match &e.spec {
                     Component::Radar(spec) => scene.radars.push(Antenna { body, component: i, spec, place, into: into() }),

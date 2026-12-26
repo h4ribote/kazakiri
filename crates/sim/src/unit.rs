@@ -10,6 +10,7 @@ use crate::pilot::Orders;
 use crate::sensors::Senses;
 use crate::ship::ShipState;
 use crate::vehicle::VehicleState;
+use crate::weapons::Noticed;
 use glam::{DQuat, DVec3};
 use kazakiri_data::Text;
 use kazakiri_data::unit::{Class, Component, Motion};
@@ -53,6 +54,8 @@ pub struct Unit {
     pub drive: Drive,
     /// Direction in which a human looks for a target.
     pub sight: Option<DVec3>,
+    /// Place that the line of sight meets, or one far away on it.
+    pub(crate) focus: Option<DVec3>,
     pub defence: Defence,
     /// A human controls the unit.
     pub manned: bool,
@@ -60,8 +63,8 @@ pub struct Unit {
     /// Contact that weapons are launched at.
     pub target: Option<ContactId>,
     pub launch: Option<Launch>,
-    /// Hostile contacts that the fire control has noticed, with the time at which it did.
-    pub(crate) noticed: Vec<(ContactId, f64)>,
+    /// Hostile and ordered contacts that the fire control has noticed.
+    pub(crate) noticed: Vec<Noticed>,
     pub(crate) engagements: Vec<Engagement>,
     /// Time at which a wreck disappears.
     pub(crate) leaves: Option<f64>,
@@ -97,6 +100,8 @@ pub struct Launch {
     pub time: f64,
     /// The assigned target with its position and velocity as known at the launch.
     pub target: Option<(ContactId, DVec3, DVec3)>,
+    /// It left a cannon. Nobody waits for the result of a shell, and it hits everything in its way that does not belong to the own side.
+    pub shell: bool,
     /// The unit behind that contact, which only seekers and fuses use.
     pub(crate) prey: Option<UnitId>,
 }
@@ -118,6 +123,8 @@ pub struct EquipmentState {
     pub aim: Option<ContactId>,
     /// A human holds the trigger of the gun.
     pub trigger: bool,
+    /// Time up to which the component belongs to a human who has used it, so that the fire control leaves it alone.
+    pub(crate) claimed: f64,
 }
 
 impl EquipmentState {
@@ -130,7 +137,7 @@ impl EquipmentState {
             Component::Gun(g) => (true, g.rounds),
             _ => (true, 0),
         };
-        EquipmentState { working: true, on, count, ready: 0.0, azimuth: 0.0, elevation: 0.0, scan: 0.0, aim: None, trigger: false }
+        EquipmentState { working: true, on, count, ready: 0.0, azimuth: 0.0, elevation: 0.0, scan: 0.0, aim: None, trigger: false, claimed: 0.0 }
     }
 
     pub fn active(&self) -> bool {
@@ -181,7 +188,7 @@ impl Unit {
     /// Controls that keep a ship or a vehicle on its present course and speed.
     pub(crate) fn helm(&self) -> Drive {
         let throttle = match (&self.motion, &self.kind.def.motion) {
-            (MotionState::Ship(s), Motion::Ship(spec)) => s.speed / *spec.max_speed,
+            (MotionState::Ship(s), Motion::Ship(spec)) => s.lever(spec),
             (MotionState::Vehicle(s), Motion::Vehicle(spec)) => s.speed / *spec.max_speed,
             _ => 0.0,
         };
@@ -190,10 +197,10 @@ impl Unit {
 
     /// Hands the unit from a human to its automatic pilot, which finds everything at rest that only a human uses.
     pub(crate) fn leave(&mut self) {
-        (self.manned, self.sight, self.defence) = (false, None, Defence::Free);
-        self.equipment.iter_mut().for_each(|e| e.trigger = false);
+        (self.manned, self.sight, self.focus, self.defence) = (false, None, None, Defence::Free);
+        self.equipment.iter_mut().for_each(|e| (e.trigger, e.claimed) = (false, 0.0));
         if let MotionState::Ship(s) = &mut self.motion {
-            (s.course, s.order) = (s.heading, s.speed);
+            s.keep_course();
         }
     }
 

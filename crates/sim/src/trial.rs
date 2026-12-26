@@ -26,7 +26,7 @@ impl World {
         let side = self.get(by).and_then(|u| u.side);
         let id = self.insert(kind, side, position, velocity)?;
         let unit = self.get_mut(id).unwrap();
-        (unit.target, unit.launch) = (target, Some(Launch { by, time, target: known, prey }));
+        (unit.target, unit.launch) = (target, Some(Launch { by, time, target: known, shell: false, prey }));
         Ok(id)
     }
 
