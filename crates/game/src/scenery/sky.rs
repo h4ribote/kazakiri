@@ -1,11 +1,12 @@
 //! Light, sky, haze and clouds.
 
 use super::Look;
-use super::facets::{Dice, Facets, Rgb, linear, mix, scaled};
+use super::facets::{Facets, Rgb, linear, mix, scaled};
 use crate::place::{Anchor, Origin, Screen, Viewpoint};
 use bevy::light::{CascadeShadowConfigBuilder, NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
 use kazakiri_sim::glam::DVec3 as SimVec;
+use kazakiri_terrain::noise::Dice;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 /// Radius of the sky, which lies behind everything else.

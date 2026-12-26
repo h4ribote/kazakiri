@@ -1,11 +1,12 @@
-//! Heights of a map. Rendering, ground contact and radar horizons read the same function; the sea surface is at zero.
+//! Heights and trees of a map. Rendering, ground contact and radar horizons read the same functions; the sea surface is at zero.
 //!
-//! World axes: +X east, +Y up, -Z north. `x` and `z` below are world coordinates.
+//! World axes: +X east, +Y up, -Z north. `x` and `z` below are world coordinates, which a `DVec2` holds as its `x` and `y`.
 
 mod check;
 pub mod noise;
 mod relief;
 mod strip;
+mod trees;
 
 use anyhow::{Context, Result};
 pub use check::check;
@@ -16,6 +17,8 @@ use kazakiri_data::quantity::Point;
 use noise::{layered, shift, smooth};
 use relief::Relief;
 pub use strip::Strip;
+use trees::Plants;
+pub use trees::{Fall, Felled, GROVE, Tree, TreeId};
 
 /// Highest hills of an island without its mountains.
 const HILLS: f64 = 64.0;
@@ -150,6 +153,7 @@ pub struct Terrain {
     pub strips: Vec<Strip>,
     /// Where the shapes and after them the strips rise from the bed of the sea.
     areas: Vec<Area>,
+    plants: Plants,
     /// Half of the side of the square that contains all land.
     pub half_size: f64,
     /// Height that no ground exceeds.
@@ -164,14 +168,14 @@ impl Terrain {
         let depth = *map.value.depth;
         let top = shapes.iter().map(|s| s.top()).chain(strips.iter().map(|s| s.center.y)).fold(-depth, f64::max);
         let areas = shapes.iter().map(|s| Area { slope: s.slope(top + depth).max(STEEP), ..s.area() }).chain(strips.iter().map(|s| Area::new(DVec2::new(s.center.x, s.center.z), DVec2::splat(s.level().length() + strip::BLEND)))).collect();
-        let terrain = Terrain { depth, shapes, strips, areas, half_size: *map.value.size / 2.0, top };
+        let terrain = Terrain { depth, shapes, strips, areas, plants: Plants::new(&map.value), half_size: *map.value.size / 2.0, top };
         check::terrain(&terrain)?;
         Ok(terrain)
     }
 
     /// Open sea without any land.
     pub fn sea() -> Terrain {
-        Terrain { depth: 45.0, shapes: vec![], strips: vec![], areas: vec![], half_size: 0.0, top: -45.0 }
+        Terrain { depth: 45.0, shapes: vec![], strips: vec![], areas: vec![], plants: Plants::wild(), half_size: 0.0, top: -45.0 }
     }
 
     pub fn strip(&self, name: &str) -> Option<&Strip> {
