@@ -1,0 +1,22 @@
+extends = "std:tank"
+file = "recovery_vehicle.glb"
+
+[mounts]
+# The commander over his hatch; the driver sits behind the windows on the left.
+eye = { at = [0.02, 2.8, 3.4], part = "recovery_vehicle" }
+driver = { at = [-0.4, 2.0, 1.8] }
+roof_gun = { at = [0.02, 2.66, 2.0], part = "roof_gun" }
+# Hook of the crane, whose boom lies over the rear deck during the march.
+hook = { at = [1.12, 1.55, 6.62], direction = [0.0, -1.0, 0.0], part = "boom_tube.crane_hook" }
+# Ends of the tow rope of the winch and of the tow bars.
+winch = { at = [0.0, 0.98, -0.02] }
+tow = { at = [0.0, 0.8, 7.1], direction = [0.0, 0.0, 1.0] }
+gun = { remove = true }
+sight = { remove = true }
+
+[animations]
+turret = { remove = true }
+gun = { remove = true }
+
+[slides]
+gun = { remove = true }

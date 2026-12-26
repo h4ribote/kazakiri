@@ -1,0 +1,21 @@
+extends = "std:red_tank"
+file = "red_recovery_vehicle.glb"
+
+[mounts]
+# The commander over his cupola; the driver sits in the middle of the hull.
+eye = { at = [-0.38, 2.56, 2.74], part = "red_recovery_vehicle" }
+driver = { at = [0.0, 1.6, 0.8] }
+roof_gun = { at = [-0.38, 2.4, 1.24], part = "roof_gun" }
+# Hook of the crane, whose boom lies backward during the march.
+hook = { at = [1.26, 1.42, 6.26], direction = [0.0, -1.0, 0.0], part = "crane_hook" }
+winch = { at = [0.0, 0.88, 0.0] }
+tow = { at = [0.0, 0.7, 6.9], direction = [0.0, 0.0, 1.0] }
+gun = { remove = true }
+sight = { remove = true }
+
+[animations]
+turret = { remove = true }
+gun = { remove = true }
+
+[slides]
+gun = { remove = true }

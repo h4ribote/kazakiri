@@ -1,0 +1,14 @@
+extends = "std:sam_launcher"
+file = "supply_truck.glb"
+
+[mounts]
+# Hook of the crane, whose boom lies over the bed during the march.
+hook = { at = [0.24, 2.35, 4.95], direction = [0.0, -1.0, 0.0], part = "jib_tube.crane_hook" }
+condor_1 = { remove = true }
+condor_2 = { remove = true }
+condor_3 = { remove = true }
+condor_4 = { remove = true }
+
+[animations]
+launcher_azimuth = { remove = true }
+launcher_elevation = { remove = true }

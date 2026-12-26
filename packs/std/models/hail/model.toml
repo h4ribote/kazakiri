@@ -1,0 +1,8 @@
+# The origin is the middle of the rocket on its long axis, as it lies in the launch tube.
+file = "hail.glb"
+
+[mounts]
+nozzle = { at = [0.0, 0.0, 1.46], direction = [0.0, 0.0, 1.0] }
+
+[flames]
+motor = { mount = "nozzle", input = "power", length = "1.8m", radius = "0.06m" }

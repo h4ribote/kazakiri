@@ -1,0 +1,9 @@
+# The origin is the middle of the missile on its long axis, as it lies in the cradle.
+file = "ballista.glb"
+
+[mounts]
+rail = { at = [0.0, 0.0, 0.0] }
+nozzle = { at = [0.0, 0.0, 2.42], direction = [0.0, 0.0, 1.0] }
+
+[flames]
+motor = { mount = "nozzle", input = "power", length = "4.2m", radius = "0.19m" }

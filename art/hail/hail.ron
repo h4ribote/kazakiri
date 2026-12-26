@@ -1,0 +1,21 @@
+// Fictional unguided artillery rocket with a pointed warhead and four curved fins that spring out behind the nozzle; both sides fire it.
+// It points toward -Z with its long axis through the origin, which is the middle of the launch tube.
+(
+    name: "hail",
+    palette: {"body": (104, 110, 78), "warhead": (74, 78, 58), "fuse": (150, 132, 74), "band": (206, 168, 52), "fin": (92, 94, 88), "metal": (96, 94, 92), "burn": (52, 44, 40), "dark": (18, 19, 21)},
+    parts: [
+        Loft(name: "body", color: "body", front: "fuse", back: "dark", sides: 10, smooth: 40.0, bands: [(-0.62, -0.57, "band")], sections: [
+            (z: -1.55, r: 0.01, color: "fuse"), (z: -1.42, r: 0.032, color: "fuse"), (z: -1.42, r: 0.038, color: "warhead"), (z: -1.0, r: 0.07, color: "warhead"), (z: -0.82, r: 0.078, color: "warhead"), (z: -0.7, r: 0.078), (z: 1.36, r: 0.078, color: "metal"), (z: 1.46, r: 0.068, color: "metal"), (z: 1.46, r: 0.054, color: "burn"), (z: 1.34, r: 0.03),
+        ]),
+        Tube(name: "guide_ring", color: "metal", sides: 10, smooth: 40.0, from: (0.0, 0.0, 0.5), to: (0.0, 0.0, 0.53), r: (0.081, 0.081)),
+        Group(name: "fin", radial: (4, Z), parts: [
+            Hull(name: "blade", color: "fin", points: [(-0.006, 0.07, 1.18), (0.006, 0.07, 1.18), (-0.006, 0.07, 1.46), (0.006, 0.07, 1.46), (0.012, 0.15, 1.26), (0.022, 0.15, 1.26), (0.012, 0.15, 1.5), (0.022, 0.15, 1.5)]),
+            Hull(name: "tip", color: "fin", points: [(0.012, 0.15, 1.26), (0.022, 0.15, 1.26), (0.012, 0.15, 1.5), (0.022, 0.15, 1.5), (0.05, 0.21, 1.33), (0.058, 0.205, 1.33), (0.05, 0.21, 1.52), (0.058, 0.205, 1.52)]),
+        ]),
+    ],
+    views: [
+        (name: "nose", eye: (-1.2, 0.5, -2.5), at: (0.0, 0.0, -0.8), fov: 30.0),
+        (name: "side", eye: (-4.2, 0.0, 0.0), at: (0.0, 0.0, 0.0), fov: 30.0),
+        (name: "tail", eye: (0.9, 0.5, 2.6), at: (0.0, 0.0, 1.2), fov: 28.0),
+    ],
+)

@@ -1,0 +1,25 @@
+extends = "std:truck"
+file = "scout_car.glb"
+
+[mounts]
+# The commander looks over his cupola and the gunner through the sight on the left of the turret.
+eye = { at = [0.3, 2.74, 2.62], part = "turret" }
+sight = { at = [-0.32, 2.41, 2.16], part = "turret" }
+driver = { at = [0.0, 1.68, 1.4] }
+gun = { at = [0.0, 2.07, -0.28], part = "gun" }
+# Lens of the sensor head on the mast.
+sensor = { at = [0.72, 4.8, 4.86], part = "mast_tube.sensor" }
+exhaust = { at = [-1.16, 1.5, 5.46], direction = [0.0, 0.1, 1.0] }
+
+[animations]
+# The component "gun" turns the turret and the component "sensor" the head on the mast.
+turret = { parts = ["turret"], input = "gun.azimuth", to = ["0rad", "-1rad"] }
+gun = { parts = ["gun"], input = "gun.elevation", to = ["0rad", "1rad"] }
+sensor_azimuth = { parts = ["mast_tube.sensor_mount"], input = "sensor.azimuth", to = ["0rad", "-1rad"] }
+sensor_elevation = { parts = ["mast_tube.sensor"], input = "sensor.elevation", to = ["0rad", "1rad"] }
+steer_l = { to = ["-28deg", "28deg"] }
+steer_r = { to = ["28deg", "-28deg"] }
+
+# The barrel slides back with every shot.
+[slides]
+gun = { parts = ["gun_recoil"], input = "gun.recoil", to = ["0m", "0.08m"] }

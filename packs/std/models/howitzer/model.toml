@@ -1,0 +1,31 @@
+extends = "std:ifv"
+file = "howitzer.glb"
+
+[mounts]
+# The commander looks over his cupola and the gunner through the hood on the left of the roof.
+eye = { at = [0.68, 3.5, 4.2] }
+sight = { at = [-0.82, 3.1, 3.7] }
+gun = { at = [0.0, 2.3, -2.91], part = "gun" }
+roof_gun = { at = [0.68, 3.28, 2.9], part = "roof_gun" }
+exhaust = { at = [1.64, 1.34, 2.2], direction = [1.0, 0.2, 0.0] }
+lance_l = { remove = true }
+lance_r = { remove = true }
+
+[animations]
+# Components with the names "gun" and "roof_gun" aim the weapons.
+roof_gun_azimuth = { parts = ["roof_gun_mount"], input = "roof_gun.azimuth", to = ["0rad", "-1rad"] }
+roof_gun_elevation = { parts = ["roof_gun"], input = "roof_gun.elevation", to = ["0rad", "1rad"] }
+launcher = { remove = true }
+road_l = { parts = ["road_0_l", "road_1_l", "road_2_l", "road_3_l", "road_4_l", "road_5_l", "road_6_l"] }
+road_r = { parts = ["road_0_r", "road_1_r", "road_2_r", "road_3_r", "road_4_r", "road_5_r", "road_6_r"] }
+sprocket_l = { from = [0, 0.1802] }
+sprocket_r = { from = [0, 0.1802] }
+
+# The barrels slide back with every shot.
+[slides]
+gun = { to = ["0m", "0.8m"] }
+roof_gun = { parts = ["roof_gun_recoil"], input = "roof_gun.recoil", to = ["0m", "0.04m"] }
+
+[cycles]
+track_l = { length = "0.1802m" }
+track_r = { length = "0.1802m" }

@@ -1,0 +1,26 @@
+# The other heavy trucks of the blue side extend this definition.
+extends = "std:truck"
+file = "sam_launcher.glb"
+
+[mounts]
+# The driver on the left, close in front of the windscreen.
+eye = { at = [-0.55, 2.2, 0.1] }
+exhaust = { at = [-1.03, 3.0, 2.1], direction = [0.0, 1.0, 0.3] }
+# Middle of the missile in each canister, in the order of launch.
+condor_1 = { at = [-0.512, 3.175, 6.72], part = "launcher" }
+condor_2 = { at = [0.512, 3.175, 6.72], part = "launcher" }
+condor_3 = { at = [-0.512, 2.245, 6.72], part = "launcher" }
+condor_4 = { at = [0.512, 2.245, 6.72], part = "launcher" }
+
+[animations]
+# The component "launcher" turns the turntable and raises the canisters.
+launcher_azimuth = { parts = ["launcher_base"], input = "launcher.azimuth", to = ["0rad", "-1rad"] }
+launcher_elevation = { parts = ["launcher"], input = "launcher.elevation", to = ["0rad", "1rad"] }
+steer_l = { to = ["-30deg", "30deg"] }
+steer_r = { to = ["30deg", "-30deg"] }
+# The second axle turns less than the first one.
+second_steer_l = { parts = ["second.steer_l"], input = "steer", from = [-1, 1], to = ["-21deg", "21deg"] }
+second_steer_r = { parts = ["second.steer_r"], input = "steer", from = [-1, 1], to = ["21deg", "-21deg"] }
+# Angles after one metre of travel.
+wheel_l = { parts = ["front_wheel_l", "second.front_wheel_l", "third.wheel_l", "fourth.wheel_l"], to = ["0rad", "-1.667rad"] }
+wheel_r = { parts = ["front_wheel_r", "second.front_wheel_r", "third.wheel_r", "fourth.wheel_r"], to = ["0rad", "-1.667rad"] }

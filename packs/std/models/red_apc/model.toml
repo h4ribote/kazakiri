@@ -1,0 +1,22 @@
+extends = "std:red_scout_car"
+file = "red_apc.glb"
+
+[mounts]
+eye = { at = [0.44, 2.24, 1.84] }
+sight = { at = [-0.22, 2.51, 2.83] }
+gun = { at = [0.0, 2.23, 1.18] }
+exhaust = { at = [-1.24, 1.6, 7.3] }
+exhaust_r = { at = [1.24, 1.6, 7.3] }
+propeller = { remove = true }
+propeller_l = { at = [-0.42, 0.72, 7.56], direction = [0.0, 0.0, 1.0] }
+propeller_r = { at = [0.42, 0.72, 7.56], direction = [0.0, 0.0, 1.0] }
+# Places beside the doors where the soldiers step out.
+door_l = { at = [-1.7, 0.1, 3.67], direction = [-1.0, 0.0, 0.0] }
+door_r = { at = [1.7, 0.1, 3.67], direction = [1.0, 0.0, 0.0] }
+
+[animations]
+# The second axle turns less than the first one.
+second_steer_l = { parts = ["second.steer_l"], input = "steer", from = [-1, 1], to = ["-20deg", "20deg"] }
+second_steer_r = { parts = ["second.steer_r"], input = "steer", from = [-1, 1], to = ["20deg", "-20deg"] }
+wheel_l = { parts = ["front_wheel_l", "second.front_wheel_l", "third.wheel_l", "fourth.wheel_l"] }
+wheel_r = { parts = ["front_wheel_r", "second.front_wheel_r", "third.wheel_r", "fourth.wheel_r"] }

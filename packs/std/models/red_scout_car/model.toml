@@ -1,0 +1,25 @@
+extends = "std:truck"
+file = "red_scout_car.glb"
+
+[mounts]
+# The commander sits on the right behind his window and the gunner looks through the sight of the turret.
+eye = { at = [0.34, 2.1, 1.7] }
+sight = { at = [-0.22, 2.36, 2.38], part = "turret" }
+gun = { at = [0.0, 2.08, 0.73], part = "gun" }
+exhaust = { at = [-1.06, 1.42, 5.18], direction = [0.0, 0.1, 1.0] }
+exhaust_r = { at = [1.06, 1.42, 5.18], direction = [0.0, 0.1, 1.0] }
+# Outlet of the water jet.
+propeller = { at = [0.0, 1.0, 5.4], direction = [0.0, 0.0, 1.0] }
+
+[animations]
+# The component "gun" turns the turret.
+turret = { parts = ["turret"], input = "gun.azimuth", to = ["0rad", "-1rad"] }
+gun = { parts = ["gun"], input = "gun.elevation", to = ["0rad", "1rad"] }
+steer_l = { to = ["-28deg", "28deg"] }
+steer_r = { to = ["28deg", "-28deg"] }
+wheel_l = { parts = ["front_wheel_l", "rear.wheel_l"] }
+wheel_r = { parts = ["front_wheel_r", "rear.wheel_r"] }
+
+# The barrel slides back with every shot.
+[slides]
+gun = { parts = ["gun_recoil"], input = "gun.recoil", to = ["0m", "0.05m"] }

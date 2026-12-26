@@ -1,0 +1,58 @@
+# The other trucks of the red side extend this definition.
+extends = "std:truck"
+file = "red_rocket_launcher.glb"
+
+[mounts]
+# The driver on the left, close in front of the windscreen.
+eye = { at = [-0.5, 2.36, 0.12] }
+exhaust = { at = [1.28, 0.74, 2.64], direction = [0.6, 0.1, 0.6] }
+# Middle of the rocket in each tube, in the order of launch: row by row from the top, with the left and the right half in turn.
+hail_1 = { at = [-0.855, 2.665, 4.95], part = "launcher" }
+hail_2 = { at = [0.855, 2.665, 4.95], part = "launcher" }
+hail_3 = { at = [-0.665, 2.665, 4.95], part = "launcher" }
+hail_4 = { at = [0.665, 2.665, 4.95], part = "launcher" }
+hail_5 = { at = [-0.475, 2.665, 4.95], part = "launcher" }
+hail_6 = { at = [0.475, 2.665, 4.95], part = "launcher" }
+hail_7 = { at = [-0.285, 2.665, 4.95], part = "launcher" }
+hail_8 = { at = [0.285, 2.665, 4.95], part = "launcher" }
+hail_9 = { at = [-0.095, 2.665, 4.95], part = "launcher" }
+hail_10 = { at = [0.095, 2.665, 4.95], part = "launcher" }
+hail_11 = { at = [-0.855, 2.475, 4.95], part = "launcher" }
+hail_12 = { at = [0.855, 2.475, 4.95], part = "launcher" }
+hail_13 = { at = [-0.665, 2.475, 4.95], part = "launcher" }
+hail_14 = { at = [0.665, 2.475, 4.95], part = "launcher" }
+hail_15 = { at = [-0.475, 2.475, 4.95], part = "launcher" }
+hail_16 = { at = [0.475, 2.475, 4.95], part = "launcher" }
+hail_17 = { at = [-0.285, 2.475, 4.95], part = "launcher" }
+hail_18 = { at = [0.285, 2.475, 4.95], part = "launcher" }
+hail_19 = { at = [-0.095, 2.475, 4.95], part = "launcher" }
+hail_20 = { at = [0.095, 2.475, 4.95], part = "launcher" }
+hail_21 = { at = [-0.855, 2.285, 4.95], part = "launcher" }
+hail_22 = { at = [0.855, 2.285, 4.95], part = "launcher" }
+hail_23 = { at = [-0.665, 2.285, 4.95], part = "launcher" }
+hail_24 = { at = [0.665, 2.285, 4.95], part = "launcher" }
+hail_25 = { at = [-0.475, 2.285, 4.95], part = "launcher" }
+hail_26 = { at = [0.475, 2.285, 4.95], part = "launcher" }
+hail_27 = { at = [-0.285, 2.285, 4.95], part = "launcher" }
+hail_28 = { at = [0.285, 2.285, 4.95], part = "launcher" }
+hail_29 = { at = [-0.095, 2.285, 4.95], part = "launcher" }
+hail_30 = { at = [0.095, 2.285, 4.95], part = "launcher" }
+hail_31 = { at = [-0.855, 2.095, 4.95], part = "launcher" }
+hail_32 = { at = [0.855, 2.095, 4.95], part = "launcher" }
+hail_33 = { at = [-0.665, 2.095, 4.95], part = "launcher" }
+hail_34 = { at = [0.665, 2.095, 4.95], part = "launcher" }
+hail_35 = { at = [-0.475, 2.095, 4.95], part = "launcher" }
+hail_36 = { at = [0.475, 2.095, 4.95], part = "launcher" }
+hail_37 = { at = [-0.285, 2.095, 4.95], part = "launcher" }
+hail_38 = { at = [0.285, 2.095, 4.95], part = "launcher" }
+hail_39 = { at = [-0.095, 2.095, 4.95], part = "launcher" }
+hail_40 = { at = [0.095, 2.095, 4.95], part = "launcher" }
+
+[animations]
+# The component "launcher" turns the turntable and raises the tubes.
+launcher_azimuth = { parts = ["launcher_base"], input = "launcher.azimuth", to = ["0rad", "-1rad"] }
+launcher_elevation = { parts = ["launcher"], input = "launcher.elevation", to = ["0rad", "1rad"] }
+steer_l = { to = ["-30deg", "30deg"] }
+steer_r = { to = ["30deg", "-30deg"] }
+wheel_l = { to = ["0rad", "-1.667rad"] }
+wheel_r = { to = ["0rad", "-1.667rad"] }

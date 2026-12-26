@@ -1,0 +1,10 @@
+# The origin lies under the belly, where the shoes stand on the launcher rail.
+# The long axis runs at y = 0.26.
+file = "red_condor.glb"
+
+[mounts]
+rail = { at = [0.0, 0.0, 0.0] }
+nozzle = { at = [0.0, 0.26, 2.75], direction = [0.0, 0.0, 1.0] }
+
+[flames]
+motor = { mount = "nozzle", input = "power", length = "3.6m", radius = "0.14m" }

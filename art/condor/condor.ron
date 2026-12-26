@@ -1,0 +1,36 @@
+// Fictional long range surface-to-air missile that leaves a closed canister, with a slender ceramic nose, no wings and four cropped tail fins.
+// It points toward -Z with its long axis through the origin, which is the middle of the canister.
+(
+    name: "condor",
+    palette: {
+        "missile": (218, 220, 214), "trim": (104, 112, 116), "radome": (196, 188, 168), "tip": (60, 60, 58), "metal": (96, 94, 92), "dark": (18, 19, 21), "burn": (52, 44, 40),
+        "line": (150, 156, 156), "yellow": (206, 168, 52), "brown": (112, 78, 50), "stencil": (44, 50, 54),
+    },
+    parts: [
+        Loft(name: "body", color: "missile", front: "tip", back: "dark", sides: 14, smooth: 35.0, bands: [(-1.3, -1.24, "yellow"), (0.2, 0.26, "brown"), (-0.42, -0.3, "trim")], sections: [
+            (z: -2.65, r: 0.014, color: "tip"), (z: -2.5, r: 0.05, color: "radome"), (z: -2.2, r: 0.108, color: "radome"), (z: -1.85, r: 0.16, color: "radome"), (z: -1.55, r: 0.19, color: "radome"), (z: -1.4, r: 0.2),
+            (z: 2.42, r: 0.2, color: "metal"), (z: 2.55, r: 0.17, color: "metal"), (z: 2.55, r: 0.14, color: "burn"), (z: 2.25, r: 0.07),
+        ]),
+        Group(rot: (0.0, 0.0, 45.0), parts: [Group(name: "fin", radial: (4, Z), parts: [
+            Wing(name: "tail", color: "trim", stations: [(at: (0.0, 0.18, 1.78), chord: 0.66, t: 0.05), (at: (0.0, 0.43, 2.06), chord: 0.36, t: 0.02)]),
+            Hull(name: "root", color: "trim", points: [(-0.045, 0.185, 1.8), (0.045, 0.185, 1.8), (-0.045, 0.185, 2.44), (0.045, 0.185, 2.44), (0.0, 0.225, 1.95), (0.0, 0.225, 2.4)]),
+        ])]),
+        // Conduits for the cables that pass the motor.
+        Loft(name: "conduit", color: "missile", mirror: true, sections: [
+            (z: -0.9, pts: [(0.186, -0.025), (0.2, -0.025), (0.2, 0.025), (0.186, 0.025)]), (z: -0.76, pts: [(0.17, -0.045), (0.228, -0.03), (0.228, 0.03), (0.17, 0.045)]),
+            (z: 1.6, pts: [(0.17, -0.045), (0.228, -0.03), (0.228, 0.03), (0.17, 0.045)]), (z: 1.74, pts: [(0.186, -0.025), (0.2, -0.025), (0.2, 0.025), (0.186, 0.025)]),
+        ]),
+        // Antennas of the fuse around the front of the motor.
+        Group(rot: (0.0, 0.0, 45.0), parts: [Group(radial: (4, Z), parts: [Block(name: "fuse", color: "trim", at: (0.0, 0.197, -1.06), size: (0.08, 0.014, 0.24))])]),
+    ],
+    paints: [
+        (color: "line", axis: X, facing: 1.0, mirror: true, on: ["body"], line: [(-0.94, 0.09), (-0.6, 0.09), (-0.6, 0.14), (-0.94, 0.14), (-0.94, 0.09)], width: 0.01),
+        (color: "stencil", axis: X, facing: -1.0, on: ["body"], text: (s: "C-4", at: (0.5, 0.07), size: 0.09), width: 0.015),
+        (color: "stencil", axis: X, facing: 1.0, on: ["body"], text: (s: "C-4", at: (0.74, 0.07), size: 0.09, flip: true), width: 0.015),
+    ],
+    views: [
+        (name: "nose", eye: (-2.0, 0.9, -4.4), at: (0.0, 0.0, -1.2), fov: 34.0),
+        (name: "side", eye: (-7.0, 0.0, 0.0), at: (0.0, 0.0, 0.0), fov: 30.0),
+        (name: "tail", eye: (1.7, 0.9, 4.5), at: (0.0, 0.0, 1.8), fov: 32.0),
+    ],
+)

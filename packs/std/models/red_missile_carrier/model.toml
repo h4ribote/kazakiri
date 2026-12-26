@@ -1,0 +1,22 @@
+extends = "std:truck"
+file = "red_missile_carrier.glb"
+
+[mounts]
+# The driver in the left cab, close in front of the windscreen.
+eye = { at = [-1.0, 2.3, 0.16] }
+exhaust = { at = [-1.3, 2.28, 5.02], direction = [0.0, 0.3, 1.0] }
+exhaust_r = { at = [1.3, 2.28, 5.02], direction = [0.0, 0.3, 1.0] }
+# Middle of the missile in the cradle.
+red_ballista = { at = [0.0, 2.35, 6.65], part = "launcher" }
+
+[animations]
+# The component "launcher" raises the cradle, and the table behind the tail rises with it.
+launcher_elevation = { parts = ["launcher", "launch_table"], input = "launcher.elevation", to = ["0rad", "1rad"] }
+steer_l = { to = ["-24deg", "24deg"] }
+steer_r = { to = ["24deg", "-24deg"] }
+# The second axle turns less than the first one.
+second_steer_l = { parts = ["second.steer_l"], input = "steer", from = [-1, 1], to = ["-16deg", "16deg"] }
+second_steer_r = { parts = ["second.steer_r"], input = "steer", from = [-1, 1], to = ["16deg", "-16deg"] }
+# Angles after one metre of travel.
+wheel_l = { parts = ["front_wheel_l", "second.front_wheel_l", "third.wheel_l", "fourth.wheel_l"], to = ["0rad", "-1.389rad"] }
+wheel_r = { parts = ["front_wheel_r", "second.front_wheel_r", "third.wheel_r", "fourth.wheel_r"], to = ["0rad", "-1.389rad"] }

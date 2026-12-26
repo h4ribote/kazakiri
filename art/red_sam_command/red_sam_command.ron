@@ -1,0 +1,98 @@
+// Command vehicle of the red long range air defence: a tall rounded superstructure on the tracked chassis, framed by a rail antenna, with a mast that carries a cross of antennas and a telescopic whip.
+(
+    name: "red_sam_command",
+    extends: "red_sam_launcher",
+    palette: {"radar": (92, 100, 78), "cap": (168, 162, 136)},
+    prefabs: {
+        "hull_kit": [
+            Group(use: "deck_kit"),
+            // Superstructure with rounded shoulders and a sloped front.
+            Loft(name: "cabin", color: "green", smooth: 30.0, sections: [
+                (z: 2.2, pts: [(1.3, 1.5), (1.3, 1.56), (1.24, 1.62), (1.0, 1.66), (-1.0, 1.66), (-1.24, 1.62), (-1.3, 1.56), (-1.3, 1.5)]),
+                (z: 2.75, pts: [(1.48, 1.48), (1.42, 2.3), (1.32, 2.54), (1.02, 2.66), (-1.02, 2.66), (-1.32, 2.54), (-1.42, 2.3), (-1.48, 1.48)]),
+                (z: 6.35, pts: [(1.48, 1.48), (1.42, 2.34), (1.32, 2.6), (1.02, 2.72), (-1.02, 2.72), (-1.32, 2.6), (-1.42, 2.34), (-1.48, 1.48)]),
+                (z: 6.62, pts: [(1.4, 1.48), (1.34, 2.24), (1.22, 2.5), (0.94, 2.6), (-0.94, 2.6), (-1.22, 2.5), (-1.34, 2.24), (-1.4, 1.48)]),
+            ]),
+            Group(offset: (0.0, 0.0, 3.25), repeat: (2, (0.0, 0.0, 1.2)), mirror: true, parts: [Hull(name: "cabin_rib", color: "tile", points: [(1.44, 1.56, -0.03), (1.5, 1.56, -0.03), (1.44, 1.56, 0.03), (1.5, 1.56, 0.03), (1.39, 2.3, -0.03), (1.45, 2.3, -0.03), (1.39, 2.3, 0.03), (1.45, 2.3, 0.03)])]),
+            // Doors in the rear and a round hatch in the right side.
+            Block(name: "cabin_frame", color: "dark", at: (0.0, 1.98, 6.56), size: (1.24, 0.88, 0.1)),
+            Hull(name: "cabin_door", color: "tile", mirror: true, points: [(0.02, 1.57, 6.58), (0.58, 1.57, 6.58), (0.02, 2.39, 6.58), (0.58, 2.39, 6.58), (0.06, 1.63, 6.68), (0.53, 1.63, 6.68), (0.06, 2.33, 6.66), (0.53, 2.33, 6.66)]),
+            Group(use: "handle", offset: (0.16, 1.98, 6.66), rot: (90.0, 0.0, 90.0), mirror: true),
+            Block(name: "cabin_hinge", color: "gun", mirror: true, at: (0.61, 1.75, 6.6), size: (0.08, 0.1, 0.08)),
+            Block(name: "cabin_hinge", color: "gun", mirror: true, at: (0.61, 2.2, 6.6), size: (0.08, 0.1, 0.08)),
+            Group(offset: (1.42, 2.0, 3.85), rot: (0.0, 0.0, 4.2), parts: [
+                Tube(name: "side_hatch", color: "tile", sides: 14, from: (0.0, 0.0, 0.0), to: (0.07, 0.0, 0.0), r: (0.3, 0.27)),
+                Block(name: "side_glass", color: "glass", at: (0.07, 0.05, 0.0), size: (0.02, 0.08, 0.2)),
+            ]),
+            Group(offset: (0.0, 2.08, 2.45), rot: (28.0, 0.0, 0.0), parts: [
+                Block(name: "front_glass", color: "glass", mirror: true, at: (0.66, 0.12, -0.0), size: (0.34, 0.16, 0.05)),
+                Block(name: "front_visor", color: "tile", mirror: true, at: (0.66, 0.23, -0.05), size: (0.4, 0.03, 0.14)),
+            ]),
+            // Commander with a machine gun, hatch of the operators and ventilators.
+            Group(use: "cupola", offset: (-0.78, 2.69, 3.4)),
+            Group(name: "roof_gun_mount", hinge: (at: (-0.78, 2.69, 3.4), axis: (0.0, 1.0, 0.0), range: (-120.0, 60.0)), parts: [
+                Tube(name: "gun_ring", color: "gun", sides: 14, from: (-0.78, 2.7, 3.4), to: (-0.78, 2.75, 3.4), r: (0.4, 0.4)),
+                Block(name: "gun_riser", color: "gun", at: (-0.78, 2.86, 2.98), size: (0.11, 0.28, 0.15)),
+                Group(use: "roof_gun_set", offset: (-0.78, 2.97, 2.98)),
+            ]),
+            Group(name: "operator_hatch", hinge: (at: (0.78, 2.74, 3.7), axis: (1.0, 0.0, 0.0), range: (0.0, 105.0)), parts: [
+                Tube(name: "operator_lid", color: "tile", sides: 12, from: (0.78, 2.66, 3.42), to: (0.78, 2.73, 3.42), r: (0.28, 0.26)),
+                Group(use: "handle", offset: (0.78, 2.72, 3.36)),
+            ]),
+            Tube(name: "ventilator", color: "cast", mirror: true, sides: 12, smooth: 50.0, from: (0.62, 2.68, 4.6), to: (0.62, 2.84, 4.6), r: (0.2, 0.13)),
+            Block(name: "roof_box", color: "tile", at: (0.66, 2.8, 5.5), size: (0.7, 0.24, 0.9), top: (0.93, 0.95)),
+            Block(name: "roof_grille", color: "dark", at: (0.66, 2.925, 5.5), size: (0.5, 0.02, 0.66)),
+            // Generator that hangs on the front of the cabin.
+            Block(name: "generator", color: "tile", at: (0.5, 1.72, 2.36), size: (0.86, 0.36, 0.5), top: (0.94, 0.9)),
+            Tube(name: "generator_pipe", color: "steel", ends: "dark", sides: 7, from: (0.8, 1.86, 2.3), to: (0.84, 2.06, 2.24), r: (0.045, 0.045)),
+            // Rail antenna around the edge of the roof.
+            Pipe(name: "rail_antenna", color: "cap", sides: 5, r: 0.026, closed: true, path: [(1.4, 2.98, 2.95), (1.4, 3.02, 6.3), (1.2, 3.02, 6.5), (-1.2, 3.02, 6.5), (-1.4, 3.02, 6.3), (-1.4, 2.98, 2.95), (-1.2, 2.96, 2.72), (1.2, 2.96, 2.72)]),
+            Group(offset: (1.4, 0.0, 3.1), repeat: (4, (0.0, 0.0, 1.0)), mirror: true, parts: [Pipe(name: "rail_post", color: "gun", sides: 4, r: 0.016, path: [(-0.14, 2.52, 0.0), (0.0, 2.72, 0.0), (0.0, 3.0, 0.0)])]),
+            Group(offset: (-0.8, 0.0, 6.5), repeat: (3, (0.8, 0.0, 0.0)), parts: [Pipe(name: "rail_post", color: "gun", sides: 4, r: 0.016, path: [(0.0, 2.6, 0.0), (0.0, 3.02, 0.0)])]),
+            // Mast in the middle of the roof, which folds forward between the hatches.
+            Block(name: "mast_base", color: "gun", at: (0.0, 2.76, 5.9), size: (0.5, 0.14, 0.5)),
+            Block(name: "mast_cheek", color: "gun", mirror: true, at: (0.17, 2.94, 5.9), size: (0.05, 0.3, 0.24)),
+            Block(name: "mast_rest", color: "gun", at: (0.0, 2.8, 3.72), size: (0.24, 0.24, 0.1)),
+            Group(name: "mast", hinge: (at: (0.0, 3.0, 5.9), axis: (1.0, 0.0, 0.0), range: (0.0, 90.0)), parts: [
+                Tube(name: "mast_pin", color: "steel", sides: 7, from: (-0.22, 3.0, 5.9), to: (0.22, 3.0, 5.9), r: (0.05, 0.05)),
+                Tube(name: "mast_sleeve", color: "green", sides: 9, smooth: 45.0, from: (0.0, 3.0, 6.04), to: (0.0, 3.0, 3.4), r: (0.1, 0.1)),
+                Tube(name: "mast_ring", color: "gun", sides: 9, from: (0.0, 3.0, 3.46), to: (0.0, 3.0, 3.36), r: (0.125, 0.125)),
+                Group(name: "mast_tube", separate: true, parts: [
+                    Tube(name: "tube", color: "steel", sides: 8, smooth: 50.0, from: (0.0, 3.0, 5.6), to: (0.0, 3.0, 2.6), r: (0.066, 0.066)),
+                    Tube(name: "mast_head", color: "gun", sides: 8, from: (0.0, 3.0, 2.74), to: (0.0, 3.0, 2.3), r: (0.09, 0.09)),
+                    // Cross of antennas with a comb of short rods, flat against the mast during the march.
+                    Tube(name: "cross_boom", color: "gun", sides: 5, from: (-0.95, 3.0, 2.5), to: (0.95, 3.0, 2.5), r: (0.03, 0.03)),
+                    Group(offset: (-0.9, 3.0, 2.5), repeat: (7, (0.3, 0.0, 0.0)), parts: [Tube(name: "cross_rod", color: "cap", sides: 4, from: (0.0, 0.0, -0.32), to: (0.0, 0.0, 0.32), r: (0.014, 0.014))]),
+                    Tube(name: "mast_rod", color: "dark", sides: 4, from: (0.0, 3.0, 2.32), to: (0.0, 3.0, 1.5), r: (0.02, 0.009)),
+                ]),
+            ]),
+            Group(use: "antenna", offset: (1.1, 2.62, 6.05)),
+            Group(use: "antenna", offset: (-1.1, 2.62, 6.05)),
+            Group(name: "smoke", mirror: true, offset: (1.12, 2.4, 2.62), parts: [
+                Hull(name: "bracket", color: "gun", points: [(-0.12, -0.07, 0.0), (0.1, -0.07, 0.14), (-0.12, 0.05, 0.0), (0.1, 0.05, 0.14), (-0.16, -0.07, 0.24), (0.04, -0.07, 0.34), (-0.16, 0.05, 0.3), (0.04, 0.05, 0.38)]),
+                Group(use: "smoke_tube", offset: (-0.08, -0.01, 0.02), rot: (24.0, -26.0, 0.0), repeat: (3, (0.08, 0.0, 0.055))),
+            ]),
+        ],
+        "turret": [],
+    },
+    paints: [
+        // Dirt on the lower hull with an uneven upper edge.
+        (color: "low", whole: 0.6, axis: X, over: ["green", "tile"], outline: [(-0.5, 0.0), (8.0, 0.0), (8.0, 0.74), (-0.5, 0.74)]),
+        (color: "low", whole: 0.6, axis: X, over: ["green", "tile"], outline: [(0.4, 0.72), (2.4, 0.72), (2.0, 0.92), (1.0, 0.86)]),
+        (color: "low", whole: 0.6, axis: X, over: ["green", "tile"], outline: [(4.2, 0.72), (6.6, 0.72), (6.2, 0.94), (5.0, 0.86)]),
+        // Number, written once per side so that it reads correctly on both.
+        (color: "white", axis: X, facing: 1.0, on: ["cabin"], text: (s: "601", at: (6.1, 1.82), size: 0.28, flip: true), width: 0.044),
+        (color: "white", axis: X, facing: -1.0, on: ["cabin"], text: (s: "601", at: (5.38, 1.82), size: 0.28), width: 0.044),
+        // Marking.
+        (color: "pale", axis: X, facing: 1.0, mirror: true, on: ["cabin"], outline: [(4.76, 1.96), (4.95, 1.79), (5.14, 1.96), (4.95, 2.13)]),
+        (color: "red", axis: X, facing: 1.0, mirror: true, on: ["cabin"], outline: [(4.8, 1.96), (4.95, 1.825), (5.1, 1.96), (4.95, 2.095)]),
+    ],
+    views: [
+        (name: "roof", eye: (3.8, 7.0, -0.6), at: (0.0, 2.6, 4.2), fov: 42.0),
+        (name: "launcher", eye: (-4.4, 4.4, -0.8), at: (0.0, 2.6, 4.0), fov: 42.0),
+        // Mast raised.
+        (name: "trained", eye: (-9.0, 4.4, -4.8), at: (0.0, 3.0, 3.8), fov: 46.0, pose: {"mast": 90.0, "roof_gun_mount": 40.0, "roof_gun": 30.0}),
+        (name: "firing_rear", eye: (6.6, 4.0, 12.4), at: (0.0, 2.9, 5.0), fov: 46.0, pose: {"mast": 90.0, "operator_hatch": 105.0}),
+        (name: "sight", eye: (5.4, 3.2, -1.6), at: (0.0, 2.0, 3.6), fov: 40.0),
+    ],
+)

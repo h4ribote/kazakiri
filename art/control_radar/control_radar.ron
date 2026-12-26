@@ -1,0 +1,149 @@
+// Ground control radar of the red side that guides fighters: a truck with the cabin of the controllers and a trailer with a very wide rotating dish whose wings fold for the march.
+(
+    name: "control_radar",
+    extends: "red_rocket_launcher",
+    palette: {"radar": (96, 104, 82), "cap": (168, 162, 136)},
+    prefabs: {
+        "hull_kit": [
+            Block(name: "platform", color: "gun", at: (0.0, 1.27, 5.05), size: (2.2, 0.1, 4.7)),
+            Extrude(name: "rear_fender", color: "green", mirror: true, axis: X, from: 0.8, to: 1.26, outline: [(4.06, 0.98), (4.2, 1.27), (4.42, 1.33), (6.74, 1.33), (6.96, 1.27), (7.08, 0.98), (7.05, 0.97), (6.93, 1.24), (6.73, 1.29), (4.43, 1.29), (4.23, 1.24), (4.09, 0.97)]),
+        ],
+        // Cabin of the controllers with rounded edges, a door, windows and antennas on the roof.
+        "body": [
+            Extrude(name: "cabin", color: "green", axis: Z, from: 2.86, to: 7.34, outline: [(-1.18, 1.32), (1.18, 1.32), (1.24, 1.4), (1.24, 2.72), (1.16, 2.94), (0.96, 3.06), (0.6, 3.12), (-0.6, 3.12), (-0.96, 3.06), (-1.16, 2.94), (-1.24, 2.72), (-1.24, 1.4)]),
+            Group(offset: (0.0, 0.0, 3.0), repeat: (5, (0.0, 0.0, 1.05)), parts: [Pipe(name: "cabin_rib", color: "tile", sides: 4, r: 0.026, path: [(-1.245, 1.42, 0.0), (-1.245, 2.72, 0.0), (-1.165, 2.945, 0.0), (-0.965, 3.065, 0.0), (-0.6, 3.125, 0.0), (0.6, 3.125, 0.0), (0.965, 3.065, 0.0), (1.165, 2.945, 0.0), (1.245, 2.72, 0.0), (1.245, 1.42, 0.0)])]),
+            Group(offset: (1.25, 2.4, 3.52), repeat: (2, (0.0, 0.0, 1.05)), mirror: true, parts: [
+                Block(name: "cabin_window_frame", color: "gun", at: (0.0, 0.0, 0.0), size: (0.03, 0.4, 0.62)), Block(name: "cabin_window", color: "glass", at: (0.01, 0.0, 0.0), size: (0.03, 0.3, 0.52)),
+            ]),
+            Block(name: "cabin_seam", color: "dark", at: (1.24, 2.06, 6.68), size: (0.03, 1.28, 0.78)),
+            Block(name: "cabin_door", color: "tile", at: (1.25, 2.06, 6.68), size: (0.03, 1.22, 0.72)),
+            Block(name: "cabin_handle", color: "steel", at: (1.27, 2.0, 6.42), size: (0.03, 0.16, 0.03)),
+            Pipe(name: "cabin_ladder", color: "gun", sides: 4, r: 0.02, path: [(1.24, 1.38, 6.48), (1.42, 0.56, 6.48), (1.42, 0.56, 6.88), (1.24, 1.38, 6.88)]),
+            Block(name: "ladder_step", color: "gun", at: (1.36, 0.82, 6.68), size: (0.08, 0.03, 0.4)),
+            Block(name: "ladder_step", color: "gun", at: (1.3, 1.1, 6.68), size: (0.08, 0.03, 0.4)),
+            Block(name: "socket_panel", color: "gun", at: (-1.25, 1.7, 6.7), size: (0.04, 0.4, 0.7)),
+            Group(offset: (-1.27, 1.7, 6.5), repeat: (3, (0.0, 0.0, 0.2)), parts: [Tube(name: "socket", color: "steel", ends: "dark", sides: 7, from: (0.01, 0.0, 0.0), to: (-0.04, 0.0, 0.0), r: (0.065, 0.055))]),
+            Block(name: "rear_vent", color: "dark", at: (0.0, 2.3, 7.345), size: (1.3, 0.5, 0.03)),
+            Group(offset: (0.0, 2.1, 7.36), repeat: (5, (0.0, 0.1, 0.0)), parts: [Block(name: "vent_slat", color: "tile", at: (0.0, 0.0, 0.0), size: (1.32, 0.03, 0.03))]),
+            Block(name: "roof_box", color: "tile", at: (-0.4, 3.22, 6.4), size: (1.0, 0.26, 1.0), top: (0.94, 0.95)),
+            Tube(name: "roof_fan", color: "dark", sides: 11, from: (-0.4, 3.34, 6.4), to: (-0.4, 3.365, 6.4), r: (0.32, 0.32)),
+            Tube(name: "ventilator", color: "cast", mirror: true, sides: 10, smooth: 50.0, from: (0.5, 3.08, 3.6), to: (0.5, 3.24, 3.6), r: (0.2, 0.13)),
+            // Radio masts for the fighters: four rods on a frame.
+            Block(name: "radio_foot", color: "gun", at: (0.55, 3.16, 5.4), size: (0.3, 0.12, 0.3)),
+            Tube(name: "radio_mast", color: "gun", sides: 7, from: (0.55, 3.2, 5.4), to: (0.55, 4.6, 5.4), r: (0.05, 0.035)),
+            Block(name: "radio_arm", color: "gun", at: (0.55, 4.5, 5.4), size: (0.9, 0.05, 0.05)),
+            Block(name: "radio_arm", color: "gun", at: (0.55, 4.5, 5.4), size: (0.05, 0.05, 0.9)),
+            Group(offset: (0.55, 4.5, 5.4), radial: (1, Y), parts: [
+                Group(offset: (-0.43, 0.0, 0.0), repeat: (2, (0.86, 0.0, 0.0)), parts: [Tube(name: "radio_rod", color: "cap", sides: 5, from: (0.0, -0.05, 0.0), to: (0.0, 0.9, 0.0), r: (0.022, 0.016))]),
+                Group(offset: (0.0, 0.0, -0.43), repeat: (2, (0.0, 0.0, 0.86)), parts: [Tube(name: "radio_rod", color: "cap", sides: 5, from: (0.0, -0.05, 0.0), to: (0.0, 0.9, 0.0), r: (0.022, 0.016))]),
+            ]),
+            Group(use: "trailer"),
+        ],
+        // Leg of the trailer on the right at z = 0, which swings down beside the frame.
+        "trailer_leg": [
+            Block(name: "leg_bracket", color: "gun", at: (0.92, 1.0, 0.0), size: (0.72, 0.18, 0.2)),
+            Group(name: "leg", hinge: (at: (1.28, 1.0, 0.0), axis: (0.0, 0.0, 1.0), range: (-145.0, 0.0)), parts: [
+                Tube(name: "leg_pin", color: "steel", sides: 7, from: (1.28, 1.0, -0.14), to: (1.28, 1.0, 0.14), r: (0.05, 0.05)),
+                Block(name: "leg_arm", color: "green", at: (1.28, 1.42, 0.0), size: (0.12, 0.84, 0.15)),
+                Block(name: "leg_ram", color: "steel", at: (1.28, 1.92, 0.0), size: (0.07, 0.3, 0.09)),
+                Group(name: "foot", hinge: (at: (1.28, 2.12, 0.0), axis: (0.0, 0.0, 1.0), range: (-35.0, 0.0)), parts: [Tube(name: "foot_plate", color: "gun", sides: 9, from: (1.28, 2.06, 0.0), to: (1.28, 2.2, 0.0), r: (0.1, 0.24))]),
+            ]),
+        ],
+        // Trailer, which turns around the hook of the truck.
+        "trailer": [Group(name: "trailer", hinge: (at: (0.0, 0.94, 7.62), axis: (0.0, 1.0, 0.0), range: (-60.0, 60.0)), parts: [
+            Tube(name: "tow_eye", color: "steel", sides: 8, from: (0.0, 0.88, 7.62), to: (0.0, 1.0, 7.62), r: (0.1, 0.1)),
+            Pipe(name: "drawbar", color: "gun", mirror: true, sides: 5, r: 0.06, path: [(0.04, 0.94, 7.64), (0.62, 0.98, 9.2)]),
+            Pipe(name: "air_line", color: "cable", mirror: true, sides: 4, r: 0.018, subdiv: 3, path: [(0.2, 1.1, 7.42), (0.24, 0.92, 7.8), (0.4, 1.02, 8.5), (0.5, 1.02, 9.2)]),
+            Block(name: "trailer_frame", color: "frame", mirror: true, at: (0.6, 1.02, 11.7), size: (0.12, 0.22, 5.2)),
+            Group(offset: (0.0, 1.02, 9.2), repeat: (5, (0.0, 0.0, 1.25)), parts: [Block(name: "trailer_cross", color: "frame", at: (0.0, 0.0, 0.0), size: (1.2, 0.16, 0.1))]),
+            Block(name: "trailer_deck", color: "tile", at: (0.0, 1.32, 11.7), size: (2.3, 0.08, 5.2)),
+            Block(name: "deck_post", color: "frame", mirror: true, at: (0.6, 1.2, 9.6), size: (0.1, 0.2, 0.2)),
+            Block(name: "deck_post", color: "frame", mirror: true, at: (0.6, 1.2, 13.8), size: (0.1, 0.2, 0.2)),
+            Block(name: "deck_edge", color: "green", mirror: true, at: (1.17, 1.31, 11.7), size: (0.05, 0.16, 5.2)),
+            Group(name: "fourth", use: "rear_wheel", offset: (1.04, 0.6, 11.05), mirror: true),
+            Group(name: "fifth", use: "rear_wheel", offset: (1.04, 0.6, 12.4), mirror: true),
+            Group(use: "axle", offset: (0.0, 0.6, 11.05), repeat: (2, (0.0, 0.0, 1.35))),
+            Group(name: "front", use: "trailer_leg", offset: (0.0, 0.0, 9.5), mirror: true),
+            Group(name: "back", use: "trailer_leg", offset: (0.0, 0.0, 14.0), mirror: true),
+            Block(name: "trailer_bumper", color: "frame", at: (0.0, 0.96, 14.34), size: (2.3, 0.14, 0.08)),
+            Block(name: "trailer_red", color: "red", mirror: true, at: (1.0, 0.96, 14.385), size: (0.15, 0.09, 0.02)),
+            Block(name: "trailer_amber", color: "amber", mirror: true, at: (0.83, 0.96, 14.385), size: (0.11, 0.09, 0.02)),
+            // Generator in front of the turntable and boxes behind it.
+            Block(name: "generator", color: "tile", at: (0.0, 1.76, 9.76), size: (1.7, 0.84, 1.0), top: (0.95, 0.94)),
+            Block(name: "generator_grille", color: "dark", mirror: true, at: (0.845, 1.72, 9.76), size: (0.03, 0.5, 0.7)),
+            Group(offset: (0.855, 1.54, 9.76), repeat: (5, (0.0, 0.09, 0.0)), mirror: true, parts: [Block(name: "generator_slat", color: "tile", at: (0.0, 0.0, 0.0), size: (0.03, 0.03, 0.72))]),
+            Loft(name: "generator_pipe", color: "gun", front: "dark", sides: 8, sections: [(z: 9.3, x: 0.4, y: 2.24, r: 0.045), (z: 9.5, x: 0.4, y: 2.24, r: 0.045), (z: 9.54, x: 0.4, y: 2.24, r: 0.09), (z: 10.1, x: 0.4, y: 2.24, r: 0.09), (z: 10.14, x: 0.4, y: 2.24, r: 0.05)]),
+            Block(name: "tool_box", color: "tile", mirror: true, at: (0.78, 1.54, 13.86), size: (0.66, 0.38, 0.72)),
+            Group(offset: (0.0, 1.6, 13.86), parts: [Group(rot: (0.0, 90.0, 0.0), parts: [
+                Tube(name: "drum", color: "cable", sides: 10, from: (0.0, 0.0, -0.24), to: (0.0, 0.0, 0.24), r: (0.2, 0.2)),
+                Tube(name: "drum_flange", color: "tile", sides: 10, from: (0.0, 0.0, -0.28), to: (0.0, 0.0, -0.23), r: (0.27, 0.27)),
+                Tube(name: "drum_flange", color: "tile", sides: 10, from: (0.0, 0.0, 0.23), to: (0.0, 0.0, 0.28), r: (0.27, 0.27)),
+            ])]),
+            // Pedestal with the antenna, which turns all the time.
+            Tube(name: "pedestal", color: "cast", sides: 16, smooth: 40.0, from: (0.0, 1.35, 11.9), to: (0.0, 2.2, 11.9), r: (0.78, 0.6)),
+            Tube(name: "pedestal_ring", color: "gun", sides: 16, from: (0.0, 2.18, 11.9), to: (0.0, 2.3, 11.9), r: (0.66, 0.66)),
+            Group(name: "search_radar", hinge: (at: (0.0, 2.28, 11.9), axis: (0.0, 1.0, 0.0), range: (-180.0, 180.0)), parts: [Group(use: "big_antenna", offset: (0.0, 2.28, 11.9))]),
+        ])],
+        // Antenna that looks forward at rest, on a turntable at the origin.
+        "big_antenna": [
+            Block(name: "turntable", color: "green", at: (0.0, 0.16, 0.0), size: (1.3, 0.3, 1.1), top: (0.92, 0.92)),
+            Block(name: "drive_box", color: "tile", at: (0.0, 0.5, -0.1), size: (0.9, 0.5, 0.6), top: (0.9, 0.8)),
+            Pipe(name: "dish_column", color: "gun", mirror: true, sides: 5, r: 0.06, path: [(0.46, 0.2, 0.46), (0.62, 1.0, 0.5), (0.62, 3.1, 0.44)]),
+            Pipe(name: "dish_brace", color: "gun", mirror: true, sides: 5, r: 0.045, path: [(0.5, 0.26, 0.14), (0.62, 1.3, 0.46)]),
+            // Middle panel of the dish; its skin is an arc in both directions.
+            Group(offset: (0.0, 1.95, 0.0), rot: (0.0, 90.0, 0.0), parts: [Loft(name: "reflector", color: "radar", sections: [
+                (z: -1.4, x: -0.05, pts: [(0.22, -1.44), (0.0, 0.0), (0.22, 1.44), (0.17, 1.44), (-0.05, 0.0), (0.17, -1.44)]),
+                (z: 0.0, x: -0.2, pts: [(0.24, -1.55), (0.0, 0.0), (0.24, 1.55), (0.19, 1.55), (-0.05, 0.0), (0.19, -1.55)]),
+                (z: 1.4, x: -0.05, pts: [(0.22, -1.44), (0.0, 0.0), (0.22, 1.44), (0.17, 1.44), (-0.05, 0.0), (0.17, -1.44)]),
+            ])]),
+            Group(offset: (0.0, 1.95, 0.0), repeat: (1, (0.0, 0.0, 0.0)), parts: [
+                Group(offset: (0.0, -1.0, 0.0), repeat: (3, (0.0, 1.0, 0.0)), parts: [Pipe(name: "dish_beam", color: "gun", sides: 4, r: 0.035, path: [(-1.4, 0.0, 0.14), (-0.7, 0.0, 0.32), (0.7, 0.0, 0.32), (1.4, 0.0, 0.14)])]),
+                Group(offset: (-0.62, 0.0, 0.3), repeat: (3, (0.62, 0.0, 0.0)), parts: [Pipe(name: "dish_rib", color: "gun", sides: 4, r: 0.03, path: [(0.0, -1.42, -0.12), (0.0, -0.7, 0.03), (0.0, 0.7, 0.03), (0.0, 1.42, -0.12)])]),
+            ]),
+            // Wings of the dish, which fold forward around their inner edges.
+            Group(name: "dish_wing", mirror: true, hinge: (at: (1.42, 1.95, 0.02), axis: (0.0, 1.0, 0.0), range: (0.0, 125.0)), parts: [
+                Group(offset: (0.0, 1.95, 0.0), rot: (0.0, 90.0, 0.0), parts: [Loft(name: "reflector_wing", color: "radar", sections: [
+                    (z: 1.42, x: -0.05, pts: [(0.22, -1.44), (0.0, 0.0), (0.22, 1.44), (0.17, 1.44), (-0.05, 0.0), (0.17, -1.44)]),
+                    (z: 2.6, x: 0.32, pts: [(0.14, -1.12), (0.0, 0.0), (0.14, 1.12), (0.09, 1.12), (-0.05, 0.0), (0.09, -1.12)]),
+                    (z: 3.6, x: 0.86, pts: [(0.05, -0.62), (0.0, 0.0), (0.05, 0.62), (0.0, 0.62), (-0.05, 0.0), (0.0, -0.62)]),
+                ])]),
+                Tube(name: "wing_hinge", color: "steel", sides: 6, from: (1.42, 0.8, 0.06), to: (1.42, 3.1, 0.06), r: (0.035, 0.035)),
+                Group(offset: (0.0, 1.35, 0.0), repeat: (2, (0.0, 1.2, 0.0)), parts: [Pipe(name: "wing_beam", color: "gun", sides: 4, r: 0.028, path: [(1.44, 0.0, 0.1), (2.6, 0.0, -0.22), (3.4, 0.0, -0.68)])]),
+                Pipe(name: "wing_rib", color: "gun", sides: 4, r: 0.024, path: [(2.55, 0.86, -0.34), (2.55, 1.6, -0.24), (2.55, 2.3, -0.24), (2.55, 3.04, -0.34)]),
+            ]),
+            // Horns on an arm in front of the dish and an antenna for friends on its upper edge.
+            Truss(name: "feed_arm", color: "gun", from: (0.0, 0.42, -0.3), to: (0.0, 1.1, -2.5), w: ((0.2, 0.14), (0.1, 0.08)), bays: 4, r: (0.03, 0.016)),
+            Block(name: "feed_post", color: "gun", at: (0.0, 1.5, -2.54), size: (0.12, 0.9, 0.12)),
+            Hull(name: "feed_horn", color: "gun", points: [(-0.42, 1.36, -2.5), (0.42, 1.36, -2.5), (-0.42, 1.36, -2.62), (0.42, 1.36, -2.62), (-0.5, 1.28, -2.3), (0.5, 1.28, -2.3), (-0.5, 1.6, -2.3), (0.5, 1.6, -2.3), (-0.42, 1.54, -2.62), (0.42, 1.54, -2.62)]),
+            Hull(name: "feed_horn", color: "gun", points: [(-0.42, 1.8, -2.5), (0.42, 1.8, -2.5), (-0.42, 1.8, -2.62), (0.42, 1.8, -2.62), (-0.5, 1.72, -2.3), (0.5, 1.72, -2.3), (-0.5, 2.04, -2.3), (0.5, 2.04, -2.3), (-0.42, 1.98, -2.62), (0.42, 1.98, -2.62)]),
+            Block(name: "horn_mouth", color: "cap", at: (0.0, 1.44, -2.295), size: (0.9, 0.24, 0.02)),
+            Block(name: "horn_mouth", color: "cap", at: (0.0, 1.88, -2.295), size: (0.9, 0.24, 0.02)),
+            Pipe(name: "feed_stay", color: "gun", mirror: true, sides: 4, r: 0.02, path: [(0.08, 1.9, -2.5), (1.3, 3.2, -0.06)]),
+            Block(name: "friend_antenna", color: "cap", at: (0.0, 3.68, 0.0), size: (2.4, 0.14, 0.1)),
+            Block(name: "friend_foot", color: "gun", mirror: true, at: (0.62, 3.56, 0.02), size: (0.06, 0.3, 0.08)),
+        ],
+    },
+    paints: [
+        // Dirt on the lower parts.
+        (color: "low", whole: 0.5, axis: X, over: ["green", "tile"], outline: [(-0.5, 0.0), (16.0, 0.0), (16.0, 0.92), (-0.5, 0.92)]),
+        // Number, written once per side so that it reads correctly on both.
+        (color: "white", axis: X, facing: 1.0, on: ["door"], text: (s: "077", at: (1.34, 1.47), size: 0.2, flip: true), width: 0.032),
+        (color: "white", axis: X, facing: -1.0, on: ["door"], text: (s: "077", at: (0.82, 1.47), size: 0.2), width: 0.032),
+        // Marking on the cabin.
+        (color: "pale", axis: X, facing: 1.0, mirror: true, on: ["cabin"], outline: [(5.42, 2.2), (5.63, 2.01), (5.84, 2.2), (5.63, 2.39)]),
+        (color: "red", axis: X, facing: 1.0, mirror: true, on: ["cabin"], outline: [(5.465, 2.2), (5.63, 2.05), (5.795, 2.2), (5.63, 2.35)]),
+    ],
+    views: [
+        (name: "roof", eye: (6.6, 10.4, 1.0), at: (0.0, 2.4, 8.4), fov: 46.0),
+        (name: "front", eye: (-6.0, 3.6, -6.4), at: (0.0, 2.6, 4.0), fov: 44.0),
+        (name: "gear", eye: (-8.6, 1.0, 4.6), at: (-0.6, 1.2, 9.0), fov: 50.0),
+        (name: "rear", eye: (-6.6, 4.4, 20.4), at: (0.0, 2.8, 11.0), fov: 42.0),
+        (name: "launcher", eye: (-6.4, 4.6, 5.0), at: (0.0, 3.6, 11.8), fov: 50.0),
+        (name: "side", eye: (24.0, 3.2, 7.0), at: (0.0, 2.6, 7.0), fov: 36.0),
+        // Legs of the trailer on the ground with the dish turned.
+        (name: "trained", eye: (-17.0, 6.4, -3.6), at: (0.0, 2.8, 8.2), fov: 44.0, pose: {"search_radar": 60.0, "front.leg_l": -145.0, "front.leg_r": -145.0, "back.leg_l": -145.0, "back.leg_r": -145.0, "front.foot_l": -35.0, "front.foot_r": -35.0, "back.foot_l": -35.0, "back.foot_r": -35.0}),
+        // On the march with folded wings and a turned trailer.
+        (name: "firing_rear", eye: (11.0, 5.0, 19.0), at: (0.0, 2.2, 8.0), fov: 42.0, pose: {"dish_wing_l": 125.0, "dish_wing_r": 125.0, "search_radar": 180.0, "trailer": -20.0, "steer_l": 20.0, "steer_r": -20.0}),
+        (name: "sight", eye: (2.6, 1.5, 3.4), at: (0.0, 1.1, 8.4), fov: 44.0),
+    ],
+)

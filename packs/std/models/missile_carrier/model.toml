@@ -1,0 +1,15 @@
+extends = "std:sam_launcher"
+file = "missile_carrier.glb"
+
+[mounts]
+# Middle of each missile on the cradle, in the order of launch.
+ballista_1 = { at = [-0.6, 2.14, 6.4], part = "launcher" }
+ballista_2 = { at = [0.6, 2.14, 6.4], part = "launcher" }
+condor_1 = { remove = true }
+condor_2 = { remove = true }
+condor_3 = { remove = true }
+condor_4 = { remove = true }
+
+[animations]
+# The component "launcher" raises the cradle.
+launcher_azimuth = { remove = true }

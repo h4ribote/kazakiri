@@ -1,0 +1,15 @@
+extends = "std:truck"
+file = "red_supply_truck.glb"
+
+[mounts]
+# The driver on the left, close in front of the windscreen.
+eye = { at = [-0.5, 2.36, 0.12] }
+exhaust = { at = [1.28, 0.74, 2.64], direction = [0.6, 0.1, 0.6] }
+# Hook of the crane, whose jib lies along the right side of the bed during the march.
+hook = { at = [0.98, 2.14, 4.62], direction = [0.0, -1.0, 0.0], part = "crane_hook" }
+
+[animations]
+steer_l = { to = ["-30deg", "30deg"] }
+steer_r = { to = ["30deg", "-30deg"] }
+wheel_l = { to = ["0rad", "-1.667rad"] }
+wheel_r = { to = ["0rad", "-1.667rad"] }

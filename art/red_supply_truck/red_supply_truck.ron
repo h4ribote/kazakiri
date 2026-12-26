@@ -1,0 +1,88 @@
+// Supply truck of the red side: the truck with the rounded cab, a wooden bed with crates, shells and rockets, and a jib crane at the rear corner.
+(
+    name: "red_supply_truck",
+    extends: "red_rocket_launcher",
+    palette: {"shell": (92, 98, 70), "brass": (150, 122, 62)},
+    prefabs: {
+        "hull_kit": [
+            Extrude(name: "rear_fender", color: "green", mirror: true, axis: X, from: 0.8, to: 1.22, outline: [(4.06, 0.92), (4.2, 1.18), (4.42, 1.24), (6.74, 1.24), (6.96, 1.18), (7.08, 0.92), (7.05, 0.91), (6.93, 1.15), (6.73, 1.2), (4.43, 1.2), (4.23, 1.15), (4.09, 0.91)]),
+            Group(offset: (-0.75, 1.24, 3.0), repeat: (2, (1.5, 0.0, 0.0)), parts: [Group(repeat: (6, (0.0, 0.0, 0.85)), parts: [Block(name: "bearer", color: "frame", at: (0.0, 0.0, 0.0), size: (0.8, 0.1, 0.1))])]),
+        ],
+        // Wooden ammunition box around its own middle, 0.86 long.
+        "wood_crate": [
+            Block(name: "crate", color: "wood", at: (0.0, 0.0, 0.0), size: (0.5, 0.3, 0.86)),
+            Block(name: "crate_batten", color: "strap", at: (0.0, 0.0, -0.28), size: (0.52, 0.32, 0.05)),
+            Block(name: "crate_batten", color: "strap", at: (0.0, 0.0, 0.28), size: (0.52, 0.32, 0.05)),
+        ],
+        // Rocket that lies in a rack, with its nose toward -Z.
+        "racked_rocket": [Loft(name: "rocket", color: "shell", front: "brass", sides: 7, smooth: 55.0, sections: [(z: -1.5, r: 0.02, color: "brass"), (z: -1.36, r: 0.04), (z: -0.78, r: 0.078), (z: 1.42, r: 0.078)])],
+        "body": [
+            Block(name: "bed_floor", color: "wood", at: (0.0, 1.32, 5.12), size: (2.4, 0.08, 4.56)),
+            Block(name: "bed_edge", color: "green", mirror: true, at: (1.21, 1.3, 5.12), size: (0.05, 0.14, 4.6)),
+            // Sides of three boards each, with iron posts.
+            Group(offset: (1.2, 1.46, 5.12), repeat: (3, (0.0, 0.19, 0.0)), mirror: true, parts: [Block(name: "bed_board", color: "green", at: (0.0, 0.0, 0.0), size: (0.045, 0.165, 4.54))]),
+            Group(offset: (1.235, 1.62, 2.98), repeat: (6, (0.0, 0.0, 0.856)), mirror: true, parts: [Block(name: "bed_post", color: "gun", at: (0.0, 0.0, 0.0), size: (0.04, 0.66, 0.07))]),
+            Group(offset: (0.0, 1.46, 2.86), repeat: (4, (0.0, 0.19, 0.0)), parts: [Block(name: "front_board", color: "green", at: (0.0, 0.0, 0.0), size: (2.4, 0.165, 0.045))]),
+            Block(name: "front_post", color: "gun", mirror: true, at: (0.8, 1.72, 2.83), size: (0.08, 0.84, 0.03)),
+            Group(name: "tailgate", hinge: (at: (0.0, 1.36, 7.4), axis: (1.0, 0.0, 0.0), range: (0.0, 170.0)), parts: [
+                Group(offset: (0.0, 1.46, 7.4), repeat: (3, (0.0, 0.19, 0.0)), parts: [Block(name: "gate_board", color: "green", at: (0.0, 0.0, 0.0), size: (2.36, 0.165, 0.045))]),
+                Block(name: "gate_post", color: "gun", mirror: true, at: (0.7, 1.64, 7.43), size: (0.08, 0.56, 0.03)),
+            ]),
+            // Hoops for the canvas, which is rolled up behind the cab.
+            Group(offset: (0.0, 0.0, 3.0), repeat: (2, (0.0, 0.0, 1.7)), parts: [Pipe(name: "hoop", color: "gun", sides: 4, r: 0.022, path: [(-1.2, 1.9, 0.0), (-1.2, 2.5, 0.0), (-1.0, 2.78, 0.0), (-0.5, 2.92, 0.0), (0.5, 2.92, 0.0), (1.0, 2.78, 0.0), (1.2, 2.5, 0.0), (1.2, 1.9, 0.0)])]),
+            Pipe(name: "hoop_ridge", color: "gun", mirror: true, sides: 4, r: 0.016, path: [(0.5, 2.93, 2.98), (0.5, 2.93, 4.72)]),
+            Extrude(name: "canvas", color: "canvas", axis: Z, from: 4.0, to: 2.92, hollow: 0.03, outline: [(-1.17, 1.9), (1.17, 1.9), (1.19, 2.5), (1.0, 2.8), (0.5, 2.95), (-0.5, 2.95), (-1.0, 2.8), (-1.19, 2.5)]),
+            Tube(name: "canvas_roll", color: "canvas", sides: 8, smooth: 55.0, from: (-1.0, 2.88, 4.06), to: (1.0, 2.88, 4.06), r: (0.11, 0.11)),
+            Block(name: "canvas_strap", color: "strap", mirror: true, at: (0.6, 2.88, 4.06), size: (0.04, 0.24, 0.24)),
+            // Load: boxes in two layers, a rack of rockets and standing shells.
+            Group(offset: (-0.9, 1.51, 3.5), repeat: (4, (0.55, 0.0, 0.0)), parts: [Group(use: "wood_crate")]),
+            Group(offset: (-0.9, 1.82, 3.5), repeat: (3, (0.55, 0.0, 0.0)), parts: [Group(use: "wood_crate")]),
+            Group(offset: (-0.9, 1.51, 4.46), repeat: (2, (0.55, 0.0, 0.0)), parts: [Group(use: "wood_crate", repeat: (2, (0.0, 0.31, 0.0)))]),
+            Group(offset: (-0.94, 1.52, 6.0), repeat: (2, (0.0, 0.24, 0.0)), parts: [Group(repeat: (4, (0.22, 0.0, 0.0)), parts: [Group(use: "racked_rocket")])]),
+            Group(offset: (-0.61, 1.6, 5.2), repeat: (2, (0.0, 0.0, 1.5)), parts: [
+                Block(name: "rack_beam", color: "wood", at: (0.0, -0.2, 0.0), size: (0.96, 0.1, 0.1)), Block(name: "rack_beam", color: "wood", at: (0.0, 0.04, 0.0), size: (0.96, 0.1, 0.1)), Block(name: "rack_beam", color: "wood", at: (0.0, 0.27, 0.0), size: (0.96, 0.08, 0.1)),
+            ]),
+            Group(offset: (0.36, 1.35, 4.3), repeat: (3, (0.27, 0.0, 0.0)), parts: [Group(repeat: (5, (0.0, 0.0, 0.27)), parts: [Group(rot: (90.0, 0.0, 0.0), parts: [Loft(name: "shell", color: "shell", front: "brass", sides: 7, smooth: 55.0, sections: [(z: -0.74, r: 0.015, color: "brass"), (z: -0.67, r: 0.033), (z: -0.42, r: 0.076), (z: 0.0, r: 0.076)])])])]),
+            Block(name: "shell_rail", color: "wood", at: (0.63, 1.62, 4.84), size: (0.86, 0.05, 1.32)),
+            // Jib crane on the right rear corner; its jib lies forward along the side of the bed.
+            Block(name: "crane_base", color: "gun", at: (0.98, 1.42, 7.04), size: (0.36, 0.14, 0.36)),
+            Group(name: "crane", hinge: (at: (0.98, 1.46, 7.04), axis: (0.0, 1.0, 0.0), range: (-180.0, 180.0)), parts: [
+                Tube(name: "crane_post", color: "tile", sides: 9, smooth: 45.0, from: (0.98, 1.48, 7.04), to: (0.98, 2.42, 7.04), r: (0.1, 0.085)),
+                Tube(name: "crane_collar", color: "gun", sides: 9, from: (0.98, 1.48, 7.04), to: (0.98, 1.62, 7.04), r: (0.14, 0.13)),
+                Block(name: "crane_winch", color: "gun", at: (0.98, 1.84, 7.16), size: (0.22, 0.2, 0.18)),
+                Tube(name: "winch_crank", color: "steel", sides: 5, from: (1.08, 1.84, 7.18), to: (1.2, 1.84, 7.18), r: (0.02, 0.02)),
+                Block(name: "crane_fork", color: "tile", at: (0.98, 2.42, 7.04), size: (0.2, 0.2, 0.22)),
+                Group(name: "crane_boom", hinge: (at: (0.98, 2.44, 7.04), axis: (1.0, 0.0, 0.0), range: (0.0, 65.0)), parts: [
+                    Tube(name: "crane_pin", color: "steel", sides: 7, from: (0.84, 2.44, 7.04), to: (1.12, 2.44, 7.04), r: (0.04, 0.04)),
+                    Extrude(name: "jib", color: "tile", axis: X, from: 0.93, to: 1.03, outline: [(4.7, 2.42), (7.12, 2.36), (7.12, 2.52), (4.7, 2.5)]),
+                    Tube(name: "jib_stay", color: "steel", sides: 5, from: (0.98, 2.5, 6.9), to: (0.98, 2.6, 6.0), r: (0.016, 0.016)),
+                    Tube(name: "jib_stay", color: "steel", sides: 5, from: (0.98, 2.6, 6.0), to: (0.98, 2.49, 4.85), r: (0.016, 0.016)),
+                    Block(name: "jib_strut", color: "tile", at: (0.98, 2.54, 6.0), size: (0.04, 0.14, 0.05)),
+                    Block(name: "jib_stripe", color: "yellow", at: (0.98, 2.46, 4.86), size: (0.11, 0.1, 0.14)),
+                    Tube(name: "jib_roller", color: "steel", sides: 8, from: (0.92, 2.44, 4.68), to: (1.04, 2.44, 4.68), r: (0.06, 0.06)),
+                    // Turns back by the angle of the jib so that it hangs straight down.
+                    Group(name: "crane_hook", hinge: (at: (0.98, 2.44, 4.63), axis: (1.0, 0.0, 0.0), range: (-90.0, 20.0)), parts: [
+                        Tube(name: "hook_rope", color: "cable", sides: 4, from: (0.98, 2.44, 4.63), to: (0.98, 2.28, 4.63), r: (0.012, 0.012)),
+                        Pipe(name: "hook", color: "steel", sides: 5, r: 0.02, path: [(0.98, 2.3, 4.63), (0.98, 2.24, 4.63), (0.98, 2.19, 4.66), (0.98, 2.14, 4.62), (0.98, 2.17, 4.56)]),
+                    ]),
+                ]),
+            ]),
+        ],
+    },
+    paints: [
+        // Dirt on the lower parts.
+        (color: "low", whole: 0.5, axis: X, over: ["green", "tile"], outline: [(-0.5, 0.0), (14.0, 0.0), (14.0, 0.92), (-0.5, 0.92)]),
+        (color: "low", whole: 0.5, axis: X, over: ["green", "tile"], outline: [(2.0, 0.9), (4.2, 0.9), (3.8, 1.04), (2.6, 1.0)]),
+        // Number on the doors, written once per side so that it reads correctly on both.
+        (color: "white", axis: X, facing: 1.0, on: ["door"], text: (s: "934", at: (1.34, 1.47), size: 0.2, flip: true), width: 0.032),
+        (color: "white", axis: X, facing: -1.0, on: ["door"], text: (s: "934", at: (0.82, 1.47), size: 0.2), width: 0.032),
+        // Marking on the tanks.
+        (color: "pale", axis: X, facing: 1.0, mirror: true, on: ["fuel_tank"], outline: [(3.24, 0.95), (3.4, 0.81), (3.56, 0.95), (3.4, 1.09)]),
+        (color: "red", axis: X, facing: 1.0, mirror: true, on: ["fuel_tank"], outline: [(3.275, 0.95), (3.4, 0.84), (3.525, 0.95), (3.4, 1.06)]),
+    ],
+    views: [
+        (name: "launcher", eye: (4.4, 4.4, 10.2), at: (0.0, 1.6, 5.4), fov: 40.0),
+        (name: "trained", eye: (-9.0, 4.4, -3.6), at: (0.0, 2.2, 4.4), fov: 42.0, pose: {"crane": -80.0, "crane_boom": 40.0, "crane_hook": -40.0, "tailgate": 170.0}),
+        (name: "firing_rear", eye: (6.6, 3.6, 12.4), at: (0.4, 2.0, 6.0), fov: 40.0, pose: {"crane": -130.0, "crane_boom": 45.0, "crane_hook": -45.0, "tailgate": 170.0}),
+    ],
+)

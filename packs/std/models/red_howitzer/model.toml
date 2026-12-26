@@ -1,0 +1,36 @@
+# The tracked vehicles of the red air defence extend this definition.
+extends = "std:ifv"
+file = "red_howitzer.glb"
+
+[mounts]
+# The commander looks over his cupola on the left and the gunner through the sight on the right.
+eye = { at = [-0.5, 3.2, 4.4] }
+sight = { at = [0.67, 2.78, 3.9] }
+gun = { at = [0.0, 2.05, -2.55], part = "gun" }
+roof_gun = { at = [-0.5, 3.0, 2.97], part = "roof_gun" }
+exhaust = { at = [1.74, 1.28, 2.4], direction = [1.0, 0.2, 0.0] }
+lance_l = { remove = true }
+lance_r = { remove = true }
+
+[animations]
+# Components with the names "gun" and "roof_gun" aim the weapons.
+roof_gun_azimuth = { parts = ["roof_gun_mount"], input = "roof_gun.azimuth", to = ["0rad", "-1rad"] }
+roof_gun_elevation = { parts = ["roof_gun"], input = "roof_gun.elevation", to = ["0rad", "1rad"] }
+launcher = { remove = true }
+road_l = { to = ["0rad", "-2.941rad"] }
+road_r = { to = ["0rad", "-2.941rad"] }
+idler_l = { to = ["0rad", "-3.636rad"] }
+idler_r = { to = ["0rad", "-3.636rad"] }
+roller_l = { to = ["0rad", "-11.111rad"] }
+roller_r = { to = ["0rad", "-11.111rad"] }
+sprocket_l = { from = [0, 0.1822] }
+sprocket_r = { from = [0, 0.1822] }
+
+# The barrels slide back with every shot.
+[slides]
+gun = { to = ["0m", "0.8m"] }
+roof_gun = { parts = ["roof_gun_recoil"], input = "roof_gun.recoil", to = ["0m", "0.04m"] }
+
+[cycles]
+track_l = { length = "0.1822m" }
+track_r = { length = "0.1822m" }

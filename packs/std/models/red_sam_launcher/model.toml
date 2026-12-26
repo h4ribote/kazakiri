@@ -1,0 +1,24 @@
+extends = "std:red_howitzer"
+file = "red_sam_launcher.glb"
+
+[mounts]
+# The driver over his hatch.
+eye = { at = [-0.59, 1.8, 1.2], part = "red_sam_launcher" }
+# Points on the rails where the missiles stand, in the order of launch.
+red_condor_1 = { at = [-0.94, 2.34, 4.08], part = "launcher" }
+red_condor_2 = { at = [0.94, 2.34, 4.08], part = "launcher" }
+red_condor_3 = { at = [0.0, 2.52, 4.08], part = "launcher" }
+gun = { remove = true }
+roof_gun = { remove = true }
+sight = { remove = true }
+
+[animations]
+# The component "launcher" turns the base and raises the rails.
+turret = { parts = ["launcher_base"], input = "launcher.azimuth" }
+gun = { parts = ["launcher"], input = "launcher.elevation" }
+roof_gun_azimuth = { remove = true }
+roof_gun_elevation = { remove = true }
+
+[slides]
+gun = { remove = true }
+roof_gun = { remove = true }

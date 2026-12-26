@@ -1,0 +1,162 @@
+// Fictional rocket artillery of the red side: a truck with six driven wheels and a rounded cab over its front axle, and 40 tubes that turn and rise over the rear.
+// The other trucks of the red side are variants of this one and replace the prefabs "hull_kit" and "body".
+(
+    name: "red_rocket_launcher",
+    extends: "red_scout_car",
+    palette: {"yellow": (190, 154, 52), "cable": (40, 40, 38)},
+    prefabs: {
+        "steered_wheel": [
+            Group(name: "steer", hinge: (at: (0.0, 0.0, 0.0), axis: (0.0, 1.0, 0.0), range: (-30.0, 30.0)), parts: [
+                Block(name: "knuckle", color: "frame", at: (-0.22, 0.0, 0.0), size: (0.12, 0.32, 0.16)),
+                Group(name: "front_wheel", hinge: (at: (0.0, 0.0, 0.0), axis: (1.0, 0.0, 0.0), range: (-180.0, 180.0)), parts: [Group(use: "wheel", scale: 1.0909)]),
+            ]),
+        ],
+        "rear_wheel": [Group(name: "wheel", hinge: (at: (0.0, 0.0, 0.0), axis: (1.0, 0.0, 0.0), range: (-180.0, 180.0)), parts: [Group(use: "wheel", scale: 1.0909)])],
+        "axle": [
+            Tube(name: "axle", color: "frame", sides: 6, from: (-0.95, 0.0, 0.0), to: (0.95, 0.0, 0.0), r: (0.085, 0.085)),
+            Loft(name: "differential", color: "frame", sides: 7, sections: [(z: -0.26, r: 0.08), (z: -0.1, r: 0.22), (z: 0.1, r: 0.22), (z: 0.24, r: 0.08)]),
+            Hull(name: "leaf_spring", color: "frame", mirror: true, points: [(0.48, 0.06, -0.1), (0.58, 0.06, -0.1), (0.48, 0.06, 0.1), (0.58, 0.06, 0.1), (0.48, 0.34, -0.6), (0.58, 0.34, -0.6), (0.48, 0.34, 0.6), (0.58, 0.34, 0.6), (0.48, 0.4, -0.6), (0.58, 0.4, -0.6), (0.48, 0.4, 0.6), (0.58, 0.4, 0.6)]),
+        ],
+        "gear": [
+            Group(use: "steered_wheel", offset: (1.04, 0.6, 1.3), mirror: true),
+            Group(name: "middle", use: "rear_wheel", offset: (1.04, 0.6, 4.9), mirror: true),
+            Group(name: "rear", use: "rear_wheel", offset: (1.04, 0.6, 6.25), mirror: true),
+            Group(use: "axle", offset: (0.0, 0.6, 1.3)),
+            Group(use: "axle", offset: (0.0, 0.6, 4.9), repeat: (2, (0.0, 0.0, 1.35))),
+            Tube(name: "drive_shaft", color: "frame", sides: 5, from: (0.0, 0.66, 1.4), to: (0.0, 0.62, 6.2), r: (0.05, 0.05)),
+        ],
+        "hull": [
+            Block(name: "frame", color: "frame", mirror: true, at: (0.46, 1.08, 3.85), size: (0.11, 0.26, 7.1)),
+            Group(offset: (0.0, 1.08, 0.6), repeat: (6, (0.0, 0.0, 1.3)), parts: [Block(name: "cross_member", color: "frame", at: (0.0, 0.0, 0.0), size: (0.9, 0.16, 0.1))]),
+            // Cab as contours at rising heights, with their front toward -Z; the driver sits on the left.
+            Group(offset: (0.0, 0.0, 1.14), rot: (-90.0, 0.0, 0.0), parts: [
+                Loft(name: "cab", color: "green", sides: 28, smooth: 42.0, sections: [
+                    (z: 1.24, w: 1.14, t: 1.04, b: 0.92, e: 5.0), (z: 1.32, w: 1.2, t: 1.11, b: 0.96, e: 6.0), (z: 1.96, w: 1.2, t: 1.11, b: 0.96, e: 6.0), (z: 2.0, w: 1.18, t: 1.09, b: 0.95, e: 6.0), (z: 2.62, w: 1.07, t: 0.86, b: 0.92, e: 5.0), (z: 2.76, w: 0.98, t: 0.74, b: 0.84, e: 4.0), (z: 2.82, w: 0.8, t: 0.56, b: 0.68, e: 4.0),
+                ]),
+            ]),
+            // Windscreen in two panes with a post between them, and a flap over the engine below it.
+            Group(offset: (0.0, 2.32, 0.165), rot: (20.0, 0.0, 0.0), parts: [
+                Group(offset: (0.49, 0.0, 0.02), rot: (0.0, -4.0, 0.0), mirror: true, parts: [
+                    Extrude(name: "windscreen_frame", color: "gun", axis: Z, from: -0.02, to: 0.08, outline: [(-0.44, -0.27), (0.42, -0.27), (0.46, -0.2), (0.41, 0.24), (0.35, 0.29), (-0.44, 0.29)]),
+                    Extrude(name: "windscreen", color: "glass", axis: Z, from: -0.032, to: 0.05, outline: [(-0.4, -0.23), (0.39, -0.23), (0.42, -0.18), (0.375, 0.21), (0.33, 0.25), (-0.4, 0.25)]),
+                    Block(name: "wiper", color: "dark", at: (-0.06, -0.08, -0.045), size: (0.018, 0.34, 0.018)),
+                ]),
+            ]),
+            Group(offset: (1.115, 2.32, 1.02), rot: (0.0, 0.0, 9.8), mirror: true, parts: [
+                Extrude(name: "side_frame", color: "gun", axis: X, from: -0.06, to: 0.022, outline: [(-0.4, -0.27), (0.42, -0.27), (0.42, 0.22), (0.36, 0.27), (-0.28, 0.27), (-0.4, 0.1)]),
+                Extrude(name: "side_window", color: "glass", axis: X, from: -0.04, to: 0.032, outline: [(-0.36, -0.23), (0.38, -0.23), (0.38, 0.2), (0.33, 0.23), (-0.25, 0.23), (-0.36, 0.08)]),
+            ]),
+            Extrude(name: "door", color: "green", mirror: true, axis: X, from: 1.16, to: 1.215, outline: [(0.62, 1.5), (0.78, 1.36), (1.46, 1.36), (1.46, 1.94), (0.62, 1.94)]),
+            Block(name: "door_handle", color: "steel", mirror: true, at: (1.225, 1.78, 1.32), size: (0.03, 0.03, 0.14)),
+            Block(name: "grille", color: "dark", at: (0.0, 1.6, 0.045), size: (1.0, 0.3, 0.06)),
+            Group(offset: (-0.45, 1.6, 0.012), repeat: (10, (0.1, 0.0, 0.0)), parts: [Block(name: "grille_bar", color: "green", at: (0.0, 0.0, 0.0), size: (0.035, 0.32, 0.04))]),
+            Group(offset: (0.82, 1.58, 0.05), mirror: true, parts: [
+                Loft(name: "headlight", color: "green", front: "lens", sides: 11, smooth: 45.0, sections: [(z: -0.04, r: 0.1, color: "steel"), (z: -0.05, r: 0.125), (z: 0.1, r: 0.13)]),
+                Pipe(name: "light_guard", color: "gun", sides: 4, r: 0.012, path: [(-0.15, -0.1, 0.0), (-0.15, 0.0, -0.09), (0.15, 0.0, -0.09), (0.15, -0.1, 0.0)]),
+            ]),
+            Block(name: "bonnet_seam", color: "gun", at: (0.0, 1.98, 0.04), size: (1.7, 0.03, 0.05)),
+            Block(name: "nose", color: "green", at: (0.0, 1.14, 0.38), size: (1.5, 0.3, 0.5)),
+            Loft(name: "bumper", color: "gun", sections: [
+                (z: 0.0, pts: [(-1.1, 0.88), (1.1, 0.88), (1.1, 1.12), (-1.1, 1.12)]), (z: 0.1, pts: [(-1.22, 0.86), (1.22, 0.86), (1.22, 1.14), (-1.22, 1.14)]), (z: 0.2, pts: [(-1.24, 0.86), (1.24, 0.86), (1.24, 1.14), (-1.24, 1.14)]),
+            ]),
+            Block(name: "indicator", color: "amber", mirror: true, at: (1.0, 1.04, 0.0), size: (0.12, 0.08, 0.03)),
+            Loft(name: "blackout_light", color: "green", front: "infra", sides: 8, sections: [(z: 0.0, x: -0.62, y: 1.2, r: 0.07), (z: 0.08, x: -0.62, y: 1.2, r: 0.07), (z: 0.14, x: -0.62, y: 1.2, r: 0.04)]),
+            Group(use: "shackle", offset: (0.46, 0.92, -0.02), mirror: true),
+            Extrude(name: "fender", color: "green", mirror: true, axis: X, from: 0.72, to: 1.26, outline: [(0.4, 0.94), (0.48, 1.22), (0.72, 1.36), (1.88, 1.36), (2.14, 1.22), (2.3, 0.9), (2.62, 0.9), (2.62, 0.86), (2.27, 0.86), (2.1, 1.19), (1.87, 1.31), (0.73, 1.31), (0.52, 1.19), (0.44, 0.93)]),
+            Pipe(name: "mirror_arm", color: "gun", mirror: true, sides: 4, r: 0.013, path: [(1.16, 1.98, 0.24), (1.36, 2.02, 0.14), (1.36, 2.46, 0.14), (1.04, 2.56, 0.42)]),
+            Tube(name: "mirror", color: "gun", mirror: true, sides: 10, from: (1.36, 2.24, 0.15), to: (1.36, 2.24, 0.11), r: (0.13, 0.13)),
+            Tube(name: "roof_hatch", color: "tile", sides: 12, from: (0.44, 2.8, 1.12), to: (0.44, 2.87, 1.12), r: (0.3, 0.26)),
+            Block(name: "roof_vent", color: "tile", at: (-0.42, 2.83, 1.1), size: (0.5, 0.08, 0.36), top: (0.9, 0.8)),
+            Group(offset: (-0.24, 2.84, 0.62), repeat: (3, (0.24, 0.0, 0.0)), parts: [Block(name: "roof_light", color: "amber", at: (0.0, -0.03, 0.0), size: (0.07, 0.08, 0.06))]),
+            Group(use: "antenna", offset: (-0.86, 2.76, 1.6)),
+            // Spare wheel, air filter, tanks and exhaust behind the cab.
+            Group(name: "spare", offset: (-0.36, 1.86, 2.46), rot: (0.0, 90.0, 0.0), parts: [Group(use: "wheel", scale: 1.0909)]),
+            Block(name: "spare_rack", color: "frame", at: (-0.36, 1.24, 2.46), size: (0.5, 0.18, 0.26)),
+            Pipe(name: "spare_frame", color: "frame", sides: 4, r: 0.03, closed: true, path: [(-1.0, 1.18, 2.66), (-1.0, 2.52, 2.66), (0.46, 2.52, 2.66), (0.46, 1.18, 2.66)]),
+            Tube(name: "air_filter", color: "green", sides: 10, smooth: 40.0, from: (0.72, 1.2, 2.46), to: (0.72, 2.0, 2.46), r: (0.2, 0.2)),
+            Tube(name: "filter_cap", color: "gun", sides: 10, from: (0.72, 1.98, 2.46), to: (0.72, 2.12, 2.46), r: (0.23, 0.16)),
+            Loft(name: "fuel_tank", color: "green", sides: 12, smooth: 40.0, mirror: true, sections: [(z: 2.78, x: 0.92, y: 0.92, r: 0.22), (z: 2.82, x: 0.92, y: 0.92, r: 0.28), (z: 3.98, x: 0.92, y: 0.92, r: 0.28), (z: 4.02, x: 0.92, y: 0.92, r: 0.22)]),
+            Block(name: "tank_arm", color: "frame", mirror: true, at: (0.68, 1.02, 3.05), size: (0.44, 0.1, 0.05)),
+            Block(name: "tank_arm", color: "frame", mirror: true, at: (0.68, 1.02, 3.75), size: (0.44, 0.1, 0.05)),
+            Tube(name: "tank_band", color: "gun", mirror: true, sides: 12, from: (0.92, 0.92, 3.03), to: (0.92, 0.92, 3.07), r: (0.29, 0.29)),
+            Tube(name: "tank_band", color: "gun", mirror: true, sides: 12, from: (0.92, 0.92, 3.73), to: (0.92, 0.92, 3.77), r: (0.29, 0.29)),
+            Pipe(name: "exhaust_pipe", color: "steel", sides: 7, smooth: 50.0, r: 0.055, path: [(0.46, 0.86, 1.9), (0.9, 0.74, 2.16), (1.12, 0.74, 2.5), (1.26, 0.74, 2.62)]),
+            // Rear end.
+            Block(name: "rear_bumper", color: "frame", at: (0.0, 0.94, 7.42), size: (2.4, 0.14, 0.1)),
+            Block(name: "tow_pintle", color: "steel", at: (0.0, 0.94, 7.5), size: (0.16, 0.18, 0.14)),
+            Block(name: "tail_red", color: "red", mirror: true, at: (1.08, 0.94, 7.475), size: (0.15, 0.09, 0.02)),
+            Block(name: "tail_amber", color: "amber", mirror: true, at: (0.91, 0.94, 7.475), size: (0.11, 0.09, 0.02)),
+            Block(name: "mudflap", color: "rubber", mirror: true, at: (1.0, 0.68, 7.06), size: (0.42, 0.6, 0.02)),
+            Block(name: "flap_arm", color: "frame", mirror: true, at: (0.8, 0.99, 7.06), size: (0.74, 0.05, 0.05)),
+        ],
+        // Tube with its mouth toward -Z around its own middle.
+        "tube": [Loft(name: "tube", color: "green", front: "dark", back: "dark", sides: 7, sections: [(z: -1.36, r: 0.072, color: "dark"), (z: -1.6, r: 0.079, color: "gun"), (z: -1.6, r: 0.092), (z: 1.55, r: 0.092)])],
+        // Leg at the rear on the right, which swings down beside the frame.
+        "rear_leg": [
+            Block(name: "leg_bracket", color: "gun", at: (0.78, 1.1, 7.24), size: (0.56, 0.2, 0.2)),
+            Group(name: "leg", hinge: (at: (1.06, 1.1, 7.24), axis: (0.0, 0.0, 1.0), range: (-160.0, 0.0)), parts: [
+                Tube(name: "leg_pin", color: "steel", sides: 7, from: (1.06, 1.1, 7.1), to: (1.06, 1.1, 7.4), r: (0.05, 0.05)),
+                Block(name: "leg_arm", color: "green", at: (1.06, 1.5, 7.24), size: (0.12, 0.8, 0.15)),
+                Block(name: "leg_ram", color: "steel", at: (1.06, 1.95, 7.24), size: (0.07, 0.24, 0.09)),
+                Group(name: "foot", hinge: (at: (1.06, 2.08, 7.24), axis: (0.0, 0.0, 1.0), range: (-20.0, 0.0)), parts: [Tube(name: "foot_plate", color: "gun", sides: 9, from: (1.06, 2.05, 7.24), to: (1.06, 2.14, 7.24), r: (0.1, 0.19))]),
+            ]),
+        ],
+        "hull_kit": [
+            Block(name: "platform", color: "tile", at: (0.0, 1.29, 5.15), size: (2.2, 0.08, 4.5)),
+            Block(name: "platform_edge", color: "green", mirror: true, at: (1.12, 1.29, 5.15), size: (0.05, 0.14, 4.5)),
+            Extrude(name: "rear_fender", color: "green", mirror: true, axis: X, from: 0.8, to: 1.26, outline: [(4.06, 0.98), (4.2, 1.27), (4.42, 1.33), (6.74, 1.33), (6.96, 1.27), (7.08, 0.98), (7.05, 0.97), (6.93, 1.24), (6.73, 1.29), (4.43, 1.29), (4.23, 1.24), (4.09, 0.97)]),
+            Group(use: "rear_leg", mirror: true),
+        ],
+        "body": [
+            Tube(name: "turn_ring", color: "gun", sides: 18, from: (0.0, 1.32, 5.5), to: (0.0, 1.4, 5.5), r: (0.76, 0.76)),
+            Block(name: "tube_rest", color: "gun", mirror: true, at: (0.6, 1.62, 3.6), size: (0.14, 0.62, 0.14)),
+            Block(name: "tube_rest", color: "gun", at: (0.0, 1.955, 3.6), size: (1.7, 0.08, 0.16)),
+            Group(name: "launcher_base", hinge: (at: (0.0, 1.36, 5.5), axis: (0.0, 1.0, 0.0), range: (-110.0, 110.0)), parts: [
+                Tube(name: "turntable", color: "cast", sides: 18, smooth: 40.0, from: (0.0, 1.38, 5.5), to: (0.0, 1.52, 5.5), r: (0.74, 0.62)),
+                Hull(name: "fork", color: "green", mirror: true, points: [(0.46, 1.44, 5.2), (0.58, 1.44, 5.2), (0.46, 1.44, 5.95), (0.58, 1.44, 5.95), (0.46, 1.9, 5.5), (0.58, 1.9, 5.5), (0.46, 1.9, 5.84), (0.58, 1.9, 5.84)]),
+                Tube(name: "shaft", color: "steel", sides: 9, from: (-0.76, 1.8, 5.68), to: (0.76, 1.8, 5.68), r: (0.06, 0.06)),
+                Tube(name: "balance_spring", color: "gun", mirror: true, sides: 8, smooth: 50.0, from: (0.3, 1.56, 5.9), to: (0.3, 1.76, 4.9), r: (0.07, 0.07)),
+                // Seat of the gunner with his sight and hand wheels on the left.
+                Block(name: "gunner_box", color: "tile", at: (-0.78, 1.72, 5.3), size: (0.3, 0.36, 0.5)),
+                Block(name: "gunner_foot", color: "gun", at: (-0.62, 1.52, 5.4), size: (0.4, 0.06, 0.5)),
+                Tube(name: "hand_wheel", color: "steel", sides: 9, from: (-0.92, 1.74, 5.36), to: (-0.98, 1.74, 5.36), r: (0.12, 0.12)),
+                Hull(name: "gunner_sight", color: "gun", points: [(-1.02, 1.86, 5.12), (-0.9, 1.86, 5.12), (-1.02, 1.86, 5.24), (-0.9, 1.86, 5.24), (-1.02, 2.14, 5.12), (-0.9, 2.14, 5.12), (-1.02, 2.14, 5.24), (-0.9, 2.14, 5.24)]),
+                Block(name: "gunner_glass", color: "glass", at: (-0.96, 2.08, 5.11), size: (0.08, 0.07, 0.02)),
+                Block(name: "sight_arm", color: "gun", at: (-0.86, 1.9, 5.18), size: (0.2, 0.06, 0.1)),
+                Group(name: "launcher", hinge: (at: (0.0, 1.8, 5.68), axis: (1.0, 0.0, 0.0), range: (0.0, 55.0)), parts: [
+                    Block(name: "cradle", color: "green", at: (0.0, 1.93, 5.06), size: (1.3, 0.12, 2.3)),
+                    Block(name: "cradle_beam", color: "green", mirror: true, at: (0.36, 1.84, 5.2), size: (0.1, 0.14, 1.9)),
+                    Group(offset: (0.0, 2.38, 4.0), repeat: (2, (0.0, 0.0, 1.9)), parts: [Block(name: "tube_spacer", color: "gun", at: (0.0, 0.0, 0.0), size: (1.74, 0.62, 0.05))]),
+                    Group(offset: (0.0, 2.38, 4.0), repeat: (3, (0.0, 0.0, 0.95)), parts: [Pipe(name: "tube_frame", color: "gun", sides: 4, r: 0.032, closed: true, path: [(-0.97, -0.4, 0.0), (0.97, -0.4, 0.0), (0.97, 0.4, 0.0), (-0.97, 0.4, 0.0)])]),
+                    Group(offset: (-0.855, 2.095, 4.95), repeat: (10, (0.19, 0.0, 0.0)), parts: [Group(repeat: (4, (0.0, 0.19, 0.0)), parts: [Group(use: "tube")])]),
+                ]),
+            ]),
+        ],
+        "turret": [Group(use: "body")],
+    },
+    paints: [
+        // Dirt on the lower parts.
+        (color: "low", whole: 0.5, axis: X, over: ["green", "tile"], outline: [(-0.5, 0.0), (14.0, 0.0), (14.0, 0.92), (-0.5, 0.92)]),
+        (color: "low", whole: 0.5, axis: X, over: ["green", "tile"], outline: [(2.0, 0.9), (4.2, 0.9), (3.8, 1.04), (2.6, 1.0)]),
+        // Number on the doors, written once per side so that it reads correctly on both.
+        (color: "white", axis: X, facing: 1.0, on: ["door"], text: (s: "745", at: (1.34, 1.47), size: 0.2, flip: true), width: 0.032),
+        (color: "white", axis: X, facing: -1.0, on: ["door"], text: (s: "745", at: (0.82, 1.47), size: 0.2), width: 0.032),
+        // Marking on the tanks.
+        (color: "pale", axis: X, facing: 1.0, mirror: true, on: ["fuel_tank"], outline: [(3.24, 0.95), (3.4, 0.81), (3.56, 0.95), (3.4, 1.09)]),
+        (color: "red", axis: X, facing: 1.0, mirror: true, on: ["fuel_tank"], outline: [(3.275, 0.95), (3.4, 0.84), (3.525, 0.95), (3.4, 1.06)]),
+    ],
+    views: [
+        (name: "roof", eye: (3.2, 6.6, 0.0), at: (0.0, 1.8, 3.8), fov: 42.0),
+        (name: "front", eye: (-3.2, 2.5, -3.8), at: (0.0, 1.6, 1.4), fov: 38.0),
+        (name: "gear", eye: (-6.0, 0.8, 0.6), at: (-1.0, 0.9, 3.2), fov: 40.0),
+        (name: "rear", eye: (-3.8, 3.0, 11.6), at: (0.0, 1.6, 6.0), fov: 36.0),
+        (name: "launcher", eye: (-3.2, 3.8, 1.8), at: (0.0, 2.1, 4.9), fov: 40.0),
+        (name: "side", eye: (13.0, 2.0, 3.7), at: (0.0, 1.5, 3.7), fov: 34.0),
+        // Legs on the ground and the tubes raised and trained.
+        (name: "trained", eye: (-9.0, 4.4, -4.0), at: (0.0, 2.2, 4.0), fov: 42.0, pose: {"launcher_base": -30.0, "launcher": 45.0, "leg_l": -160.0, "leg_r": -160.0, "foot_l": -20.0, "foot_r": -20.0}),
+        (name: "firing_rear", eye: (6.2, 3.2, 12.0), at: (0.0, 1.9, 5.2), fov: 40.0, pose: {"launcher_base": 40.0, "launcher": 45.0, "leg_l": -160.0, "leg_r": -160.0, "foot_l": -20.0, "foot_r": -20.0}),
+        // View of the driver.
+        (name: "eye", eye: (-0.5, 2.36, 0.12), at: (-0.5, 2.1, -6.0), fov: 60.0),
+        (name: "sight", eye: (3.2, 1.6, -2.4), at: (0.3, 1.1, 1.2), fov: 34.0, pose: {"steer_l": -30.0, "steer_r": 30.0}),
+    ],
+)

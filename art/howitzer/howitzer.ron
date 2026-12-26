@@ -1,0 +1,234 @@
+// Fictional self-propelled gun with the engine in front, a tall angular turret over the rear, a long barrel that rests in a travel lock and a spade at the back.
+(
+    name: "howitzer",
+    extends: "ifv",
+    palette: {"wood": (134, 100, 60)},
+    prefabs: {
+        "gear": [
+            // The first circle is the driving sprocket at the front.
+            Track(name: "track", link: "link", pitch: 0.18, count: 70, phase: 0.49, phases: 4, x: 1.24, mirror: true, around: [
+                (z: 0.62, y: 0.718, r: 0.2865), (z: 1.3, y: 0.355, r: 0.3), (z: 5.2, y: 0.355, r: 0.3), (z: 5.98, y: 0.7, r: 0.255, sag: 0.01), (z: 4.9, y: 0.924, r: 0.08, sag: 0.012), (z: 3.4, y: 0.93, r: 0.08, sag: 0.012), (z: 2.0, y: 0.931, r: 0.08, sag: 0.012),
+            ]),
+            Group(mirror: true, parts: [
+                Group(use: "road", offset: (1.24, 0.355, 1.3), repeat: (7, (0.0, 0.0, 0.65))),
+                Group(use: "sprocket", offset: (1.24, 0.718, 0.62)),
+                Group(use: "idler", offset: (1.24, 0.7, 5.98)),
+                Group(name: "front", use: "roller", offset: (1.24, 0.931, 2.0)),
+                Group(name: "middle", use: "roller", offset: (1.24, 0.93, 3.4)),
+                Group(name: "rear", use: "roller", offset: (1.24, 0.924, 4.9)),
+            ]),
+        ],
+        "hull": [
+            Extrude(name: "hull", color: "green", axis: X, from: -0.97, to: 0.97, outline: [(0.05, 1.0), (0.09, 0.9), (0.62, 0.48), (6.0, 0.48), (6.36, 0.74), (6.42, 1.62), (1.75, 1.62)]),
+            Hull(name: "hull_sponson", color: "green", mirror: true, points: [
+                (0.9, 1.07, 0.27), (1.52, 1.07, 0.27), (1.52, 1.26, 0.77), (1.52, 1.44, 1.27), (1.34, 1.62, 1.77), (0.9, 1.62, 1.77), (1.52, 1.07, 6.3), (1.52, 1.44, 6.34), (1.34, 1.62, 6.42), (0.9, 1.62, 6.42), (0.9, 1.07, 6.3),
+            ]),
+            Block(name: "track_guard", color: "green", mirror: true, at: (1.5, 1.05, 3.5), size: (0.025, 0.16, 5.5)),
+            Group(offset: (1.515, 1.05, 1.35), repeat: (6, (0.0, 0.0, 0.86)), mirror: true, parts: [Block(name: "guard_rib", color: "green", at: (0.0, 0.0, 0.0), size: (0.03, 0.17, 0.05))]),
+            Block(name: "mudflap", color: "rubber", mirror: true, at: (1.24, 0.97, 0.3), size: (0.5, 0.22, 0.018)),
+            Block(name: "mudflap", color: "rubber", mirror: true, at: (1.24, 0.9, 6.28), size: (0.5, 0.36, 0.02)),
+            // Glacis with the engine grille on the right and panels between the feet of the travel lock.
+            Group(offset: (0.62, 1.42, 1.2), rot: (-20.0, 0.0, 0.0), parts: [
+                Block(name: "grille_base", color: "dark", at: (0.0, 0.006, 0.0), size: (0.62, 0.03, 0.8)),
+                Group(offset: (0.0, 0.03, -0.33), repeat: (7, (0.0, 0.0, 0.11)), parts: [Group(rot: (-28.0, 0.0, 0.0), parts: [Block(name: "slat", color: "green", at: (0.0, 0.0, 0.0), size: (0.6, 0.012, 0.09))])]),
+                Pipe(name: "grille_frame", color: "green", sides: 4, r: 0.03, closed: true, path: [(-0.32, 0.015, -0.41), (0.32, 0.015, -0.41), (0.32, 0.015, 0.41), (-0.32, 0.015, 0.41)]),
+            ]),
+            Group(offset: (0.0, 1.13, 0.4), rot: (-20.0, 0.0, 0.0), parts: [
+                Block(name: "engine_panel", color: "green", at: (0.0, 0.012, 0.0), size: (1.3, 0.03, 0.5), top: (0.98, 0.95)),
+                Group(offset: (-0.56, 0.025, -0.18), repeat: (4, (0.373, 0.0, 0.0)), parts: [Group(use: "bolt", rot: (-90.0, 0.0, 0.0))]),
+                Block(name: "splash_board", color: "green", at: (0.0, 0.05, 0.98), size: (1.9, 0.1, 0.025)),
+            ]),
+            Hull(name: "driver_hood", color: "green", points: [(-0.94, 1.42, 1.1), (-0.38, 1.42, 1.1), (-0.88, 1.6, 1.22), (-0.44, 1.6, 1.22), (-0.96, 1.69, 1.38), (-0.34, 1.69, 1.38), (-0.94, 1.69, 1.76), (-0.36, 1.69, 1.76), (-0.96, 1.6, 1.78), (-0.34, 1.6, 1.78)]),
+            Group(name: "driver_hatch", hinge: (at: (-0.88, 1.7, 1.56), axis: (0.0, 1.0, 0.0), range: (-110.0, 0.0)), parts: [
+                Tube(name: "driver_lid", color: "green", sides: 12, from: (-0.65, 1.68, 1.56), to: (-0.65, 1.72, 1.56), r: (0.21, 0.19)),
+            ]),
+            Group(use: "periscope", offset: (-0.65, 1.62, 1.25)),
+            Group(use: "periscope", offset: (-0.44, 1.62, 1.31), rot: (0.0, -35.0, 0.0)),
+            Group(use: "periscope", offset: (-0.86, 1.62, 1.31), rot: (0.0, 35.0, 0.0)),
+            Group(use: "headlight", offset: (1.16, 1.32, 0.52), mirror: true),
+            Group(use: "shackle", offset: (0.6, 0.84, 0.11), mirror: true),
+            Tube(name: "width_pole", color: "gun", mirror: true, sides: 4, from: (1.46, 1.1, 0.36), to: (1.46, 1.5, 0.36), r: (0.009, 0.009)),
+            Tube(name: "width_knob", color: "white", mirror: true, sides: 6, from: (1.46, 1.49, 0.36), to: (1.46, 1.54, 0.36), r: (0.02, 0.02)),
+            // Exhaust on the right side.
+            Group(name: "exhaust", parts: [
+                Hull(name: "box", color: "gun", points: [(1.45, 1.22, 1.85), (1.45, 1.22, 2.55), (1.45, 1.5, 1.9), (1.45, 1.5, 2.5), (1.62, 1.25, 1.9), (1.62, 1.25, 2.5), (1.6, 1.43, 1.93), (1.6, 1.43, 2.47)]),
+                Block(name: "opening", color: "dark", at: (1.612, 1.34, 2.2), size: (0.02, 0.11, 0.46)),
+                Group(offset: (1.617, 1.34, 2.04), repeat: (4, (0.0, 0.0, 0.11)), parts: [Block(name: "vane", color: "gun", at: (0.0, 0.0, 0.0), size: (0.03, 0.13, 0.02))]),
+            ]),
+            // Stowage along the sides.
+            Hull(name: "side_bin", color: "crate", mirror: true, points: [(1.48, 1.14, 3.1), (1.48, 1.14, 4.3), (1.48, 1.42, 3.1), (1.48, 1.42, 4.3), (1.66, 1.16, 3.12), (1.66, 1.16, 4.28), (1.66, 1.36, 3.12), (1.66, 1.36, 4.28), (1.6, 1.43, 3.12), (1.6, 1.43, 4.28)]),
+            Block(name: "bin_latch", color: "steel", mirror: true, at: (1.665, 1.34, 3.4), size: (0.015, 0.07, 0.05)),
+            Block(name: "bin_latch", color: "steel", mirror: true, at: (1.665, 1.34, 4.0), size: (0.015, 0.07, 0.05)),
+            Pipe(name: "tow_cable", color: "steel", sides: 5, r: 0.017, subdiv: 2, path: [(-1.5, 1.3, 1.6), (-1.55, 1.24, 1.8), (-1.55, 1.24, 2.7), (-1.5, 1.3, 2.95)]),
+            Block(name: "cable_clamp", color: "gun", at: (-1.54, 1.24, 1.95), size: (0.08, 0.07, 0.05)),
+            Block(name: "cable_clamp", color: "gun", at: (-1.54, 1.24, 2.6), size: (0.08, 0.07, 0.05)),
+            Tube(name: "aiming_stake", color: "wood", sides: 5, mirror: true, from: (1.56, 1.2, 4.5), to: (1.56, 1.2, 6.0), r: (0.022, 0.022)),
+            Tube(name: "aiming_stake", color: "white", sides: 5, mirror: true, from: (1.56, 1.26, 4.5), to: (1.56, 1.26, 6.0), r: (0.022, 0.022)),
+            Block(name: "stake_clamp", color: "gun", mirror: true, at: (1.55, 1.23, 4.7), size: (0.09, 0.14, 0.05)),
+            Block(name: "stake_clamp", color: "gun", mirror: true, at: (1.55, 1.23, 5.8), size: (0.09, 0.14, 0.05)),
+            // Rear with the door for the ammunition behind the spade.
+            Block(name: "rear_frame", color: "dark", at: (0.0, 1.14, 6.4), size: (0.92, 0.86, 0.06)),
+            Block(name: "rear_door", color: "green", at: (0.0, 1.14, 6.42), size: (0.86, 0.8, 0.06)),
+            Group(use: "handle", offset: (0.32, 1.2, 6.44), rot: (90.0, 0.0, 90.0)),
+            Block(name: "door_hinge", color: "gun", at: (-0.45, 0.95, 6.42), size: (0.08, 0.1, 0.08)),
+            Block(name: "door_hinge", color: "gun", at: (-0.45, 1.35, 6.44), size: (0.08, 0.1, 0.08)),
+            Block(name: "rear_box", color: "green", mirror: true, at: (1.2, 1.35, 6.48), size: (0.5, 0.4, 0.22), top: (0.98, 0.85)),
+            Block(name: "tail_light", color: "gun", mirror: true, at: (1.34, 1.08, 6.36), size: (0.2, 0.1, 0.12)),
+            Block(name: "tail_red", color: "red", mirror: true, at: (1.39, 1.08, 6.425), size: (0.07, 0.07, 0.02)),
+            Block(name: "tail_amber", color: "amber", mirror: true, at: (1.3, 1.08, 6.425), size: (0.05, 0.07, 0.02)),
+            Block(name: "spade_bracket", color: "gun", mirror: true, at: (0.78, 0.76, 6.42), size: (0.2, 0.24, 0.2)),
+        ],
+        "hull_kit": [
+            // Frame that holds the barrel on the march and folds back onto the glacis before firing.
+            Block(name: "lock_foot", color: "gun", mirror: true, at: (0.44, 1.24, 0.72), size: (0.16, 0.12, 0.16)),
+            Group(name: "travel_lock", hinge: (at: (0.0, 1.27, 0.72), axis: (1.0, 0.0, 0.0), range: (0.0, 66.0)), parts: [
+                Pipe(name: "lock_leg", color: "green", mirror: true, sides: 6, r: 0.036, path: [(0.44, 1.25, 0.72), (0.15, 2.12, 0.72)]),
+                Tube(name: "lock_bar", color: "green", sides: 6, from: (-0.33, 1.6, 0.72), to: (0.33, 1.6, 0.72), r: (0.026, 0.026)),
+                Extrude(name: "lock_cradle", color: "gun", axis: Z, from: 0.66, to: 0.78, outline: [(-0.21, 2.06), (0.21, 2.06), (0.21, 2.3), (0.145, 2.3), (0.13, 2.21), (0.06, 2.163), (-0.06, 2.163), (-0.13, 2.21), (-0.145, 2.3), (-0.21, 2.3)]),
+                Group(name: "lock_clamp", hinge: (at: (0.19, 2.3, 0.72), axis: (0.0, 0.0, 1.0), range: (-150.0, 0.0)), parts: [
+                    Extrude(name: "lock_jaw", color: "gun", axis: Z, from: 0.67, to: 0.77, outline: [(0.21, 2.29), (0.21, 2.38), (0.12, 2.48), (-0.12, 2.48), (-0.21, 2.38), (-0.21, 2.29), (-0.145, 2.29), (-0.13, 2.38), (-0.06, 2.437), (0.06, 2.437), (0.13, 2.38), (0.145, 2.29)]),
+                ]),
+            ]),
+            // Spade that takes the recoil, folded up for the march.
+            Group(name: "spade", hinge: (at: (0.0, 0.74, 6.52), axis: (1.0, 0.0, 0.0), range: (0.0, 145.0)), parts: [
+                Tube(name: "spade_shaft", color: "gun", sides: 7, from: (-0.92, 0.74, 6.52), to: (0.92, 0.74, 6.52), r: (0.05, 0.05)),
+                Hull(name: "spade_arm", color: "green", mirror: true, points: [(0.7, 0.68, 6.47), (0.8, 0.68, 6.47), (0.7, 0.68, 6.58), (0.8, 0.68, 6.58), (0.7, 1.3, 6.5), (0.8, 1.3, 6.5), (0.7, 1.3, 6.6), (0.8, 1.3, 6.6)]),
+                Hull(name: "spade_blade", color: "low", sym: true, points: [(1.08, 1.2, 6.56), (1.08, 1.2, 6.6), (1.08, 1.48, 6.5), (1.08, 1.5, 6.53), (1.02, 1.6, 6.46), (1.02, 1.61, 6.48)]),
+                Group(offset: (-0.8, 0.0, 0.0), repeat: (5, (0.4, 0.0, 0.0)), parts: [Hull(name: "spade_rib", color: "gun", points: [(-0.02, 1.2, 6.58), (0.02, 1.2, 6.58), (-0.02, 1.2, 6.66), (0.02, 1.2, 6.66), (-0.02, 1.55, 6.48), (0.02, 1.55, 6.48), (-0.02, 1.5, 6.57), (0.02, 1.5, 6.57)])]),
+            ]),
+        ],
+        "muzzle_brake": [
+            Tube(name: "brake_core", color: "dark", sides: 10, from: (0.0, 0.0, -0.02), to: (0.0, 0.0, 0.6), r: (0.105, 0.115)),
+            Loft(name: "brake_front", color: "gun", front: "dark", sides: 12, smooth: 35.0, sections: [(z: 0.0, r: 0.082, color: "dark"), (z: -0.06, r: 0.09), (z: -0.06, r: 0.16), (z: 0.0, r: 0.2), (z: 0.07, r: 0.2), (z: 0.09, r: 0.17)]),
+            Tube(name: "brake_middle", color: "gun", sides: 12, smooth: 35.0, from: (0.0, 0.0, 0.24), to: (0.0, 0.0, 0.34), r: (0.2, 0.2)),
+            Loft(name: "brake_rear", color: "gun", sides: 12, smooth: 35.0, sections: [(z: 0.48, r: 0.17), (z: 0.52, r: 0.19), (z: 0.62, r: 0.19), (z: 0.72, r: 0.135)]),
+            Block(name: "brake_web", color: "gun", at: (0.0, 0.14, 0.28), size: (0.17, 0.08, 0.5)),
+            Block(name: "brake_web", color: "gun", at: (0.0, -0.14, 0.28), size: (0.17, 0.08, 0.5)),
+        ],
+        "gun": [
+            Hull(name: "mantlet", color: "green", sym: true, points: [(0.33, 1.98, -1.35), (0.33, 2.62, -1.35), (0.33, 2.0, -1.78), (0.33, 2.58, -1.78), (0.25, 2.08, -2.1), (0.25, 2.5, -2.1)]),
+            Tube(name: "cradle", color: "gun", sides: 12, smooth: 35.0, from: (0.0, 2.3, -2.72), to: (0.0, 2.3, -2.05), r: (0.185, 0.21)),
+            Tube(name: "recuperator", color: "gun", mirror: true, sides: 8, smooth: 50.0, from: (0.13, 2.47, -2.42), to: (0.13, 2.47, -1.9), r: (0.06, 0.06)),
+            // Slides back through the cradle with every shot.
+            Group(name: "gun_recoil", separate: true, parts: [
+                Loft(name: "barrel", color: "green", sides: 12, smooth: 35.0, sections: [
+                    (z: -6.7, y: 2.3, r: 0.112), (z: -5.12, y: 2.3, r: 0.12), (z: -5.06, y: 2.3, r: 0.165), (z: -4.4, y: 2.3, r: 0.165), (z: -4.32, y: 2.3, r: 0.125), (z: -3.0, y: 2.3, r: 0.135, color: "steel"), (z: -1.3, y: 2.3, r: 0.15, color: "steel"),
+                ]),
+                Tube(name: "extractor_band", color: "gun", sides: 12, smooth: 35.0, from: (0.0, 2.3, -4.8), to: (0.0, 2.3, -4.73), r: (0.174, 0.174)),
+                Group(use: "muzzle_brake", offset: (0.0, 2.3, -7.2)),
+            ]),
+        ],
+        // Machine gun on a pintle at the origin.
+        "roof_gun_set": [
+            Tube(name: "pintle", color: "gun", sides: 8, from: (0.0, -0.02, 0.0), to: (0.0, 0.2, 0.0), r: (0.055, 0.03)),
+            Block(name: "yoke", color: "gun", at: (0.0, 0.22, 0.0), size: (0.1, 0.07, 0.08)),
+            Group(name: "roof_gun", hinge: (at: (0.0, 0.25, 0.0), axis: (1.0, 0.0, 0.0), range: (-10.0, 45.0)), parts: [
+                Block(name: "receiver", color: "gun", at: (0.0, 0.29, 0.06), size: (0.07, 0.1, 0.44)),
+                Block(name: "receiver_cover", color: "dark", at: (0.0, 0.35, 0.02), size: (0.06, 0.03, 0.26), top: (0.8, 0.9)),
+                Tube(name: "roof_gun_jacket", color: "dark", sides: 7, from: (0.0, 0.3, -0.44), to: (0.0, 0.3, -0.14), r: (0.028, 0.028)),
+                Group(name: "roof_gun_recoil", separate: true, parts: [
+                    Loft(name: "roof_gun_barrel", color: "dark", front: "dark", sides: 7, sections: [(z: -0.98, y: 0.3, r: 0.024), (z: -0.86, y: 0.3, r: 0.024), (z: -0.85, y: 0.3, r: 0.015), (z: -0.38, y: 0.3, r: 0.015)]),
+                ]),
+                Block(name: "ammo_box", color: "crate", at: (-0.12, 0.27, 0.02), size: (0.16, 0.18, 0.26)),
+                Block(name: "ammo_feed", color: "steel", at: (-0.07, 0.357, 0.02), size: (0.1, 0.03, 0.07)),
+                Pipe(name: "spade_grip", color: "dark", sides: 4, r: 0.012, path: [(-0.05, 0.24, 0.27), (-0.05, 0.24, 0.36), (-0.05, 0.36, 0.36), (0.05, 0.36, 0.36), (0.05, 0.24, 0.36), (0.05, 0.24, 0.27)]),
+            ]),
+        ],
+        // Turret, written around its own axis.
+        "turret": [Group(offset: (0.0, 0.0, 4.35), parts: [Group(name: "turret", hinge: (at: (0.0, 1.62, 0.0), axis: (0.0, 1.0, 0.0), range: (-180.0, 180.0)), parts: [
+            Tube(name: "turret_ring", color: "gun", sides: 24, from: (0.0, 1.6, 0.0), to: (0.0, 1.76, 0.0), r: (1.15, 1.15)),
+            Hull(name: "turret_body", color: "green", belly: "low", sym: true, points: [
+                (0.72, 1.74, -1.6), (1.3, 1.74, -1.0), (1.3, 1.74, 1.95), (0.74, 1.98, -1.8), (1.48, 1.98, -1.02), (1.48, 1.98, 2.05), (0.64, 2.98, -1.04), (1.24, 2.98, -0.66), (1.24, 2.98, 1.92),
+            ]),
+            // Dark slot in which the gun rises.
+            Hull(name: "gun_slot", color: "dark", sym: true, points: [(0.37, 1.8, -1.6), (0.37, 1.98, -1.815), (0.37, 2.97, -1.06), (0.37, 2.9, -1.0)]),
+            Block(name: "slot_cheek", color: "green", mirror: true, at: (0.42, 2.44, -1.38), size: (0.08, 0.95, 0.5), top: (1.0, 0.8), shift: 0.32),
+            Group(name: "gun", hinge: (at: (0.0, 2.3, -1.25), axis: (1.0, 0.0, 0.0), range: (-3.0, 70.0)), use: "gun"),
+            // Commander on the right with a machine gun, hatch of the loader on the left.
+            Group(use: "cupola", offset: (0.68, 2.98, -0.02)),
+            Group(name: "roof_gun_mount", hinge: (at: (0.68, 2.98, -0.46), axis: (0.0, 1.0, 0.0), range: (-60.0, 120.0)), parts: [Group(use: "roof_gun_set", offset: (0.68, 2.98, -0.46))]),
+            Block(name: "loader_frame", color: "green", at: (-0.62, 3.0, 0.1), size: (0.72, 0.06, 0.72)),
+            Group(name: "loader_hatch", hinge: (at: (-0.62, 3.04, 0.44), axis: (1.0, 0.0, 0.0), range: (0.0, 105.0)), parts: [
+                Block(name: "loader_lid", color: "green", at: (-0.62, 3.05, 0.1), size: (0.62, 0.045, 0.62), top: (0.93, 0.93)),
+                Group(use: "handle", offset: (-0.62, 3.065, -0.05)),
+            ]),
+            // Panoramic telescope of the gunner in its armored hood.
+            Hull(name: "gunner_sight", color: "green", points: [(-0.98, 2.94, -0.6), (-0.66, 2.94, -0.6), (-0.98, 3.2, -0.57), (-0.66, 3.2, -0.57), (-1.0, 2.94, -0.24), (-0.64, 2.94, -0.24), (-0.95, 3.2, -0.3), (-0.69, 3.2, -0.3)]),
+            Block(name: "gunner_glass", color: "glass", at: (-0.82, 3.1, -0.59), size: (0.2, 0.13, 0.03)),
+            Block(name: "sight_roof", color: "green", at: (-0.82, 3.215, -0.5), size: (0.36, 0.025, 0.26)),
+            // Large doors in the sides and in the rear.
+            Group(offset: (1.355, 2.47, 0.55), rot: (0.0, 0.0, 13.5), mirror: true, parts: [
+                Block(name: "side_door", color: "green", at: (0.02, 0.0, 0.0), size: (0.04, 0.84, 0.8)),
+                Block(name: "door_strap", color: "gun", at: (0.045, 0.24, -0.1), size: (0.02, 0.05, 0.62)),
+                Block(name: "door_strap", color: "gun", at: (0.045, -0.24, -0.1), size: (0.02, 0.05, 0.62)),
+                Group(use: "handle", offset: (0.04, 0.0, 0.28), rot: (90.0, 0.0, 90.0)),
+                Block(name: "vision_block", color: "glass", at: (0.02, 0.24, -0.72), size: (0.04, 0.06, 0.16)),
+                Pipe(name: "side_rail", color: "green", sides: 4, r: 0.013, path: [(0.0, 0.42, -0.95), (0.05, 0.4, -0.95), (0.05, 0.4, -0.55), (0.0, 0.42, -0.55)]),
+            ]),
+            Group(offset: (0.0, 2.46, 1.99), rot: (-8.7, 0.0, 0.0), parts: [
+                Block(name: "breech_frame", color: "dark", at: (0.0, 0.0, -0.01), size: (1.51, 0.89, 0.05)),
+                Block(name: "breech_plate", color: "gun", at: (0.0, -0.32, 0.03), size: (1.2, 0.05, 0.03)),
+                Tube(name: "breech_port", color: "gun", ends: "dark", sides: 9, from: (0.38, 0.2, 0.0), to: (0.38, 0.2, 0.05), r: (0.11, 0.1)),
+                Block(name: "breech_door", color: "green", at: (0.38, 0.0, 0.0), size: (0.7, 0.84, 0.05)),
+                Block(name: "breech_door", color: "green", at: (-0.38, 0.0, 0.0), size: (0.7, 0.84, 0.05)),
+                Group(offset: (-0.7, -0.24, 0.03), repeat: (2, (0.0, 0.48, 0.0)), parts: [Block(name: "breech_hinge", color: "gun", at: (0.0, 0.0, 0.0), size: (0.1, 0.08, 0.05))]),
+                Group(offset: (0.7, -0.24, 0.03), repeat: (2, (0.0, 0.48, 0.0)), parts: [Block(name: "breech_hinge", color: "gun", at: (0.0, 0.0, 0.0), size: (0.1, 0.08, 0.05))]),
+                Group(use: "handle", offset: (0.14, 0.0, 0.02), rot: (90.0, 0.0, 90.0), mirror: true),
+            ]),
+            Block(name: "turret_bin", color: "crate", mirror: true, at: (1.08, 2.36, 2.12), size: (0.42, 0.62, 0.3), top: (0.95, 0.85)),
+            Block(name: "turret_bin_lid", color: "crate", mirror: true, at: (1.08, 2.68, 2.1), size: (0.42, 0.03, 0.29)),
+            // Stowage on the roof and the front corners.
+            Group(use: "bag", offset: (-0.8, 3.1, 1.4), rot: (0.0, 90.0, 0.0)),
+            Group(use: "bag", offset: (-0.25, 3.1, 1.45), rot: (0.0, 82.0, 0.0), scale: 0.95),
+            Tube(name: "tarp", color: "canvas2", sides: 8, smooth: 55.0, from: (0.2, 3.09, 1.55), to: (1.0, 3.09, 1.55), r: (0.12, 0.12)),
+            Group(offset: (0.0, 3.0, 0.0), repeat: (2, (0.0, 0.16, 0.0)), parts: [Pipe(name: "roof_rack", color: "green", sides: 4, r: 0.012, path: [(1.14, 0.02, 1.15), (1.14, 0.02, 1.82), (-1.14, 0.02, 1.82), (-1.14, 0.02, 1.15)])]),
+            Group(offset: (-1.14, 0.0, 1.82), repeat: (5, (0.57, 0.0, 0.0)), parts: [Tube(name: "rack_post", color: "green", sides: 4, from: (0.0, 2.96, 0.0), to: (0.0, 3.19, 0.0), r: (0.012, 0.012))]),
+            Tube(name: "rack_post", color: "green", mirror: true, sides: 4, from: (1.14, 2.96, 1.15), to: (1.14, 3.19, 1.15), r: (0.012, 0.012)),
+            Tube(name: "ventilator", color: "green", sides: 10, from: (0.05, 2.97, 0.6), to: (0.05, 3.08, 0.6), r: (0.17, 0.14)),
+            Group(use: "antenna", offset: (1.02, 2.96, 0.8)),
+            Group(use: "antenna", offset: (-1.06, 2.96, 0.8)),
+            Group(name: "smoke", mirror: true, offset: (1.12, 2.4, -1.12), parts: [
+                Hull(name: "bracket", color: "gun", points: [(-0.13, -0.1, 0.0), (0.09, -0.1, 0.16), (-0.13, 0.08, 0.0), (0.09, 0.08, 0.16), (-0.1, -0.1, 0.2), (0.06, -0.1, 0.3), (-0.1, 0.08, 0.3), (0.05, 0.08, 0.36)]),
+                Group(use: "smoke_tube", offset: (-0.085, -0.05, 0.02), rot: (20.0, -26.0, 0.0), repeat: (3, (0.078, 0.0, 0.06))),
+                Group(use: "smoke_tube", offset: (-0.085, 0.045, 0.04), rot: (20.0, -26.0, 0.0), repeat: (3, (0.078, 0.0, 0.06))),
+            ]),
+        ])])],
+    },
+    paints: [
+        // Disruptive pattern as slanted prisms that run over all faces.
+        (color: "brown", whole: 0.6, axis: Y, over: ["green"], slant: (0.0, 0.5), outline: [(-2.0, -0.7), (-0.2, -0.5), (0.2, 0.3), (-0.6, 0.9), (-2.0, 0.6)]),
+        (color: "brown", whole: 0.6, axis: Y, over: ["green"], slant: (0.0, -0.5), outline: [(0.2, 1.9), (2.0, 1.5), (2.0, 3.0), (1.0, 3.4), (0.1, 2.9)]),
+        (color: "brown", whole: 0.6, axis: Y, over: ["green"], slant: (0.0, 0.5), outline: [(-2.0, 2.6), (-0.7, 3.0), (-0.2, 3.8), (-0.8, 4.2), (-2.0, 3.8)]),
+        (color: "brown", whole: 0.6, axis: Y, over: ["green"], slant: (0.0, -0.4), outline: [(-0.4, 5.0), (0.5, 4.6), (2.0, 5.2), (2.0, 6.3), (0.6, 5.9)]),
+        (color: "brown", whole: 0.6, axis: Y, over: ["green"], slant: (0.0, 0.4), outline: [(-2.0, 5.4), (-1.0, 5.6), (-0.4, 6.4), (-0.6, 7.2), (-2.0, 7.0)]),
+        (color: "black", whole: 0.6, axis: Y, over: ["green", "brown"], slant: (0.0, 0.5), outline: [(-2.0, 1.3), (-0.6, 1.3), (0.1, 1.9), (-0.5, 2.3), (-2.0, 1.9)]),
+        (color: "black", whole: 0.6, axis: Y, over: ["green", "brown"], slant: (0.0, -0.5), outline: [(0.3, 0.9), (2.0, 0.3), (2.0, 1.0), (0.9, 1.6)]),
+        (color: "black", whole: 0.6, axis: Y, over: ["green", "brown"], slant: (0.0, -0.4), outline: [(0.1, 3.9), (0.9, 3.8), (2.0, 4.3), (2.0, 4.9), (0.8, 4.7)]),
+        (color: "black", whole: 0.6, axis: Y, over: ["green", "brown"], slant: (0.0, 0.4), outline: [(-2.0, 4.3), (-0.8, 4.5), (-0.2, 5.1), (-0.9, 5.4), (-2.0, 5.0)]),
+        // Dirt on the lower hull with an uneven upper edge.
+        (color: "low", whole: 0.6, axis: X, over: ["green", "brown", "black"], outline: [(-0.5, 0.0), (8.0, 0.0), (8.0, 0.74), (-0.5, 0.74)]),
+        (color: "low", whole: 0.6, axis: X, over: ["green", "brown", "black"], outline: [(0.8, 0.7), (2.5, 0.7), (2.1, 0.86), (1.3, 0.82)]),
+        (color: "low", whole: 0.6, axis: X, over: ["green", "brown", "black"], outline: [(4.1, 0.7), (6.2, 0.7), (6.0, 0.9), (4.8, 0.84)]),
+        // Number on the turret, written once per side so that it reads correctly on both.
+        (color: "white", axis: X, facing: 1.0, on: ["turret_body"], text: (s: "12", at: (6.02, 2.3), size: 0.3, flip: true), width: 0.045),
+        (color: "white", axis: X, facing: -1.0, on: ["turret_body"], text: (s: "12", at: (5.55, 2.3), size: 0.3), width: 0.045),
+        // Insignia.
+        (color: "navy", axis: X, facing: 1.0, mirror: true, on: ["turret_body"], disc: (4.12, 2.36, 0.2, 18)),
+        (color: "white", axis: X, facing: 1.0, mirror: true, on: ["turret_body"], disc: (4.12, 2.36, 0.145, 16)),
+        (color: "orange", axis: X, facing: 1.0, mirror: true, on: ["turret_body"], disc: (4.12, 2.36, 0.072, 12)),
+    ],
+    views: [
+        (name: "roof", eye: (2.6, 6.0, 0.6), at: (0.0, 2.6, 4.2), fov: 40.0),
+        (name: "front", eye: (-3.2, 2.9, -4.4), at: (0.0, 1.6, 1.4), fov: 40.0),
+        (name: "gear", eye: (-6.0, 1.0, 1.4), at: (-1.2, 0.8, 2.3), fov: 36.0),
+        (name: "rear", eye: (-3.6, 2.8, 11.2), at: (0.0, 1.6, 6.0), fov: 36.0),
+        (name: "launcher", eye: (-1.6, 2.7, -4.6), at: (0.0, 2.2, -2.2), fov: 34.0),
+        (name: "side", eye: (14.0, 2.0, 1.9), at: (0.0, 1.6, 1.9), fov: 38.0),
+        // Travel lock folded, spade in the ground, turret trained and the gun raised.
+        (name: "trained", eye: (-8.5, 4.6, -5.5), at: (0.4, 2.4, 2.6), fov: 48.0, pose: {"turret": -25.0, "gun": 45.0, "travel_lock": 66.0, "lock_clamp": -150.0, "spade": 145.0}),
+        (name: "firing_rear", eye: (6.5, 3.0, 11.0), at: (0.0, 2.0, 4.6), fov: 44.0, pose: {"gun": 60.0, "travel_lock": 66.0, "lock_clamp": -150.0, "spade": 145.0, "loader_hatch": 105.0}),
+        // Views of the commander and the gunner over the gun.
+        (name: "eye", eye: (0.68, 3.5, 4.2), at: (0.68, 3.0, -6.0), fov: 60.0),
+        (name: "sight", eye: (-0.82, 3.1, 3.7), at: (-0.82, 3.0, -4.0), fov: 30.0),
+    ],
+)

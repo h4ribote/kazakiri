@@ -1,0 +1,71 @@
+// Carrier of the blue side for two short range ballistic missiles, which lie side by side on a cradle over the heavy truck and are raised for the launch.
+(
+    name: "missile_carrier",
+    extends: "sam_launcher",
+    prefabs: {
+        // Saddle under both missiles at z = 0; their axes run at y = 2.14 and x = 0.6.
+        "saddle": [
+            Extrude(name: "saddle", color: "green", axis: Z, from: -0.09, to: 0.09, outline: [
+                (-1.09, 1.76), (1.09, 1.76), (1.09, 2.14), (0.9, 2.14), (0.86, 1.98), (0.74, 1.88), (0.6, 1.85), (0.46, 1.88), (0.34, 1.98), (0.3, 2.14), (-0.3, 2.14), (-0.34, 1.98), (-0.46, 1.88), (-0.6, 1.85), (-0.74, 1.88), (-0.86, 1.98), (-0.9, 2.14), (-1.09, 2.14),
+            ]),
+        ],
+        "body": [
+            Group(use: "platform"),
+            Hull(name: "cradle_rest", color: "gun", mirror: true, points: [(0.5, 1.36, 4.5), (0.8, 1.36, 4.5), (0.5, 1.36, 4.75), (0.8, 1.36, 4.75), (0.55, 1.6, 4.55), (0.75, 1.6, 4.55), (0.55, 1.6, 4.7), (0.75, 1.6, 4.7)]),
+            Hull(name: "cradle_cheek", color: "green", mirror: true, points: [(0.86, 1.36, 8.66), (0.98, 1.36, 8.66), (0.86, 1.36, 9.56), (0.98, 1.36, 9.56), (0.86, 1.82, 9.1), (0.98, 1.82, 9.1), (0.86, 1.82, 9.34), (0.98, 1.82, 9.34)]),
+            Tube(name: "shaft", color: "steel", sides: 9, from: (-1.04, 1.68, 9.22), to: (1.04, 1.68, 9.22), r: (0.065, 0.065)),
+            // Plate that turns the jet of the rockets away from the truck.
+            Hull(name: "blast_plate", color: "gun", sym: true, points: [(0.92, 1.37, 8.5), (0.92, 1.42, 8.5), (0.92, 1.37, 9.55), (0.92, 1.4, 9.55), (0.92, 1.5, 8.5)]),
+            // Ram under the cradle that pushes it up.
+            Group(name: "ram", hinge: (at: (0.0, 1.5, 7.0), axis: (1.0, 0.0, 0.0), range: (0.0, 120.0)), parts: [
+                Tube(name: "ram_cylinder", color: "gun", mirror: true, sides: 8, smooth: 50.0, from: (0.3, 1.5, 7.06), to: (0.3, 1.52, 5.4), r: (0.085, 0.085)),
+                Tube(name: "ram_pin", color: "steel", sides: 7, from: (-0.45, 1.5, 7.0), to: (0.45, 1.5, 7.0), r: (0.045, 0.045)),
+                Block(name: "ram_foot", color: "gun", mirror: true, at: (0.3, 1.44, 7.02), size: (0.24, 0.16, 0.24)),
+                Group(name: "ram_rod", separate: true, parts: [Tube(name: "rod", color: "steel", mirror: true, sides: 7, smooth: 55.0, from: (0.3, 1.501, 6.98), to: (0.3, 1.521, 5.26), r: (0.052, 0.052))]),
+            ]),
+            Group(name: "launcher", hinge: (at: (0.0, 1.68, 9.22), axis: (1.0, 0.0, 0.0), range: (0.0, 88.0)), parts: [
+                Block(name: "cradle_beam", color: "green", mirror: true, at: (0.62, 1.7, 6.75), size: (0.16, 0.18, 4.9)),
+                Group(offset: (0.0, 1.71, 4.6), repeat: (5, (0.0, 0.0, 1.02)), parts: [Block(name: "cradle_cross", color: "green", at: (0.0, 0.06, 0.0), size: (2.18, 0.1, 0.12))]),
+                Group(use: "saddle", offset: (0.0, 0.0, 5.0), repeat: (3, (0.0, 0.0, 1.62))),
+                // Three arms on a common rod over each missile, which open outward before the launch.
+                Group(name: "clamps", mirror: true, hinge: (at: (0.98, 2.16, 6.6), axis: (0.0, 0.0, 1.0), range: (-120.0, 0.0)), parts: [
+                    Tube(name: "clamp_rod", color: "steel", sides: 5, from: (0.98, 2.16, 4.85), to: (0.98, 2.16, 8.4), r: (0.028, 0.028)),
+                    Group(offset: (0.0, 0.0, 5.0), repeat: (3, (0.0, 0.0, 1.62)), parts: [Pipe(name: "clamp", color: "gun", sides: 4, r: 0.03, path: [(0.98, 2.16, 0.0), (0.92, 2.32, 0.0), (0.77, 2.43, 0.0), (0.6, 2.46, 0.0), (0.43, 2.43, 0.0), (0.31, 2.33, 0.0), (0.24, 2.16, 0.0)])]),
+                ]),
+                Block(name: "cradle_keel", color: "green", at: (0.0, 1.84, 6.6), size: (0.16, 0.12, 4.2)),
+                // Low walls that guard the missiles on the march.
+                Extrude(name: "cradle_wall", color: "green", mirror: true, axis: X, from: 1.08, to: 1.12, outline: [(4.3, 1.74), (9.0, 1.74), (9.0, 2.0), (8.6, 2.2), (4.9, 2.2), (4.3, 1.96)]),
+                Group(offset: (1.13, 1.95, 4.7), repeat: (5, (0.0, 0.0, 0.98)), mirror: true, parts: [Block(name: "wall_rib", color: "green", at: (0.0, 0.0, 0.0), size: (0.04, 0.4, 0.07))]),
+                Block(name: "launch_stop", color: "gun", mirror: true, at: (0.6, 1.84, 9.02), size: (0.5, 0.2, 0.1)),
+                Block(name: "cable_box", color: "crate", at: (0.0, 2.0, 8.7), size: (0.34, 0.24, 0.5)),
+                Pipe(name: "launch_cable", color: "cable", mirror: true, sides: 5, r: 0.022, subdiv: 3, path: [(0.16, 2.0, 8.8), (0.26, 2.1, 8.9), (0.34, 2.12, 8.7), (0.36, 2.1, 8.4)]),
+            ]),
+        ],
+    },
+    paints: [
+        // Disruptive pattern as slanted prisms that run over all faces.
+        (color: "brown", whole: 0.6, axis: Y, over: ["green"], slant: (0.0, 0.5), outline: [(-2.0, -0.6), (-0.4, -0.5), (0.1, 0.3), (-0.5, 0.9), (-2.0, 0.7)]),
+        (color: "brown", whole: 0.6, axis: Y, over: ["green"], slant: (0.0, -0.5), outline: [(0.0, 0.6), (2.0, 0.2), (2.0, 1.6), (0.9, 2.1), (-0.2, 1.5)]),
+        (color: "brown", whole: 0.6, axis: Y, over: ["green"], slant: (0.0, 0.5), outline: [(-2.0, 2.5), (-0.6, 2.9), (0.0, 3.7), (-0.8, 4.2), (-2.0, 3.9)]),
+        (color: "brown", whole: 0.6, axis: Y, over: ["green"], slant: (0.0, -0.4), outline: [(-0.3, 5.4), (0.5, 5.1), (2.0, 5.7), (2.0, 7.2), (0.7, 6.9)]),
+        (color: "brown", whole: 0.6, axis: Y, over: ["green"], slant: (0.0, 0.4), outline: [(-2.0, 6.5), (-0.9, 6.8), (-0.1, 7.9), (-0.8, 8.6), (-2.0, 8.1)]),
+        (color: "black", whole: 0.6, axis: Y, over: ["green", "brown"], slant: (0.0, 0.5), outline: [(-2.0, 1.4), (-0.6, 1.5), (0.2, 2.2), (-0.4, 2.6), (-2.0, 2.1)]),
+        (color: "black", whole: 0.6, axis: Y, over: ["green", "brown"], slant: (0.0, -0.5), outline: [(0.3, 3.3), (2.0, 2.8), (2.0, 3.8), (0.9, 4.3)]),
+        (color: "black", whole: 0.6, axis: Y, over: ["green", "brown"], slant: (0.0, 0.4), outline: [(-2.0, 4.9), (-0.8, 5.2), (0.0, 5.9), (-0.6, 6.3), (-2.0, 5.8)]),
+        (color: "black", whole: 0.6, axis: Y, over: ["green", "brown"], slant: (0.0, -0.4), outline: [(0.1, 8.0), (0.9, 7.8), (2.0, 8.4), (2.0, 9.4), (0.8, 9.1)]),
+        // Dirt on the lower parts.
+        (color: "low", whole: 0.6, axis: X, over: ["green", "brown", "black", "crate"], outline: [(-0.5, 0.0), (12.0, 0.0), (12.0, 0.84), (-0.5, 0.84)]),
+        // Number on the doors, written once per side so that it reads correctly on both.
+        (color: "white", axis: X, facing: 1.0, on: ["door"], text: (s: "82", at: (0.92, 1.1), size: 0.2, flip: true), width: 0.032),
+        (color: "white", axis: X, facing: -1.0, on: ["door"], text: (s: "82", at: (0.58, 1.1), size: 0.2), width: 0.032),
+        // Insignia.
+        (color: "navy", axis: X, facing: 1.0, mirror: true, on: ["cradle_wall"], disc: (6.17, 1.97, 0.19, 18)),
+        (color: "white", axis: X, facing: 1.0, mirror: true, on: ["cradle_wall"], disc: (6.17, 1.97, 0.137, 16)),
+        (color: "orange", axis: X, facing: 1.0, mirror: true, on: ["cradle_wall"], disc: (6.17, 1.97, 0.068, 12)),
+    ],
+    views: [
+        // Legs on the ground and the cradle raised.
+        (name: "trained", eye: (-13.0, 5.0, -4.0), at: (0.0, 3.2, 5.8), fov: 48.0, pose: {"launcher": 85.0, "clamps_l": -120.0, "clamps_r": -120.0, "ram": 120.0, "front.leg_l": -145.0, "front.leg_r": -145.0, "rear.leg_l": -145.0, "rear.leg_r": -145.0, "front.foot_l": -35.0, "front.foot_r": -35.0, "rear.foot_l": -35.0, "rear.foot_r": -35.0}),
+        (name: "firing_rear", eye: (9.0, 4.0, 16.0), at: (0.0, 3.0, 6.6), fov: 44.0, pose: {"launcher": 70.0, "ram": 100.0, "front.leg_l": -145.0, "front.leg_r": -145.0, "rear.leg_l": -145.0, "rear.leg_r": -145.0, "front.foot_l": -35.0, "front.foot_r": -35.0, "rear.foot_l": -35.0, "rear.foot_r": -35.0}),
+    ],
+)

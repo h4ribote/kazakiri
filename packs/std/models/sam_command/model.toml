@@ -1,0 +1,17 @@
+extends = "std:sam_launcher"
+file = "sam_command.glb"
+
+[mounts]
+# Relay antennas at the heads of the masts, which lie on the roof during the march.
+relay_l = { at = [-0.84, 3.2, 3.7], part = "mast_tube_l" }
+relay_r = { at = [0.84, 3.2, 3.7], part = "mast_tube_r" }
+exhaust_generator_l = { at = [-0.3, 2.4, 9.24], direction = [0.0, 0.3, 1.0] }
+exhaust_generator_r = { at = [0.78, 2.4, 9.24], direction = [0.0, 0.3, 1.0] }
+condor_1 = { remove = true }
+condor_2 = { remove = true }
+condor_3 = { remove = true }
+condor_4 = { remove = true }
+
+[animations]
+launcher_azimuth = { remove = true }
+launcher_elevation = { remove = true }

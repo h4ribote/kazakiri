@@ -1,0 +1,36 @@
+// Fictional ballistic missile of the red side with a single stage, a blunt cone on a narrow neck and four large fins around the tail.
+// It points toward -Z with its long axis through the origin, which lies in the middle of the cradle.
+(
+    name: "red_ballista",
+    palette: {
+        "missile": (82, 90, 66), "warhead": (160, 158, 140), "neck": (60, 66, 50), "tip": (70, 70, 66), "metal": (96, 94, 92), "dark": (18, 19, 21), "burn": (52, 44, 40),
+        "fin": (72, 80, 58), "line": (58, 64, 46), "red": (178, 34, 28), "white": (222, 222, 214), "steel": (108, 107, 100),
+    },
+    parts: [
+        Loft(name: "body", color: "missile", front: "tip", back: "dark", sides: 16, smooth: 35.0, bands: [(-2.52, -2.42, "red"), (-0.6, -0.55, "line"), (1.6, 1.65, "line"), (3.3, 3.36, "line")], sections: [
+            (z: -5.2, r: 0.03, color: "tip"), (z: -5.0, r: 0.075, color: "warhead"), (z: -4.2, r: 0.2, color: "warhead"), (z: -3.5, r: 0.31, color: "warhead"), (z: -3.42, r: 0.31, color: "neck"), (z: -3.36, r: 0.285, color: "neck"), (z: -3.16, r: 0.285, color: "neck"), (z: -2.86, r: 0.42),
+            (z: 4.1, r: 0.42), (z: 4.95, r: 0.47, color: "metal"), (z: 5.05, r: 0.45, color: "metal"), (z: 5.05, r: 0.3, color: "burn"), (z: 4.6, r: 0.13),
+        ]),
+        Group(rot: (0.0, 0.0, 45.0), parts: [Group(name: "fin", radial: (4, Z), parts: [
+            Wing(name: "tail", color: "fin", stations: [(at: (0.0, 0.4, 3.62), chord: 1.36, t: 0.08), (at: (0.0, 0.86, 4.38), chord: 0.6, t: 0.04)]),
+            Hull(name: "root", color: "fin", points: [(-0.07, 0.4, 3.6), (0.07, 0.4, 3.6), (-0.07, 0.44, 4.98), (0.07, 0.44, 4.98), (0.0, 0.5, 3.9), (0.0, 0.54, 4.9)]),
+        ])]),
+        Loft(name: "conduit", color: "missile", mirror: true, sections: [
+            (z: -2.6, pts: [(0.4, -0.04), (0.425, -0.04), (0.425, 0.04), (0.4, 0.04)]), (z: -2.3, pts: [(0.37, -0.08), (0.47, -0.05), (0.47, 0.05), (0.37, 0.08)]),
+            (z: 3.3, pts: [(0.37, -0.08), (0.47, -0.05), (0.47, 0.05), (0.37, 0.08)]), (z: 3.6, pts: [(0.4, -0.04), (0.425, -0.04), (0.425, 0.04), (0.4, 0.04)]),
+        ]),
+        // Hatches of the control section and the filling valves.
+        Group(offset: (0.0, 0.0, -1.7), parts: [Block(name: "hatch", color: "line", at: (0.0, 0.415, 0.0), size: (0.24, 0.02, 0.5))]),
+        Tube(name: "valve", color: "steel", sides: 7, from: (0.0, 0.4, 0.4), to: (0.0, 0.445, 0.4), r: (0.05, 0.045)),
+        Tube(name: "valve", color: "steel", sides: 7, from: (0.0, 0.4, 2.4), to: (0.0, 0.445, 2.4), r: (0.05, 0.045)),
+    ],
+    paints: [
+        (color: "white", axis: X, facing: -1.0, on: ["body"], text: (s: "3-19", at: (-1.5, 0.12), size: 0.19), width: 0.03),
+        (color: "white", axis: X, facing: 1.0, on: ["body"], text: (s: "3-19", at: (-0.84, 0.12), size: 0.19, flip: true), width: 0.03),
+    ],
+    views: [
+        (name: "nose", eye: (-3.6, 1.7, -8.6), at: (0.0, 0.0, -2.6), fov: 34.0),
+        (name: "side", eye: (-13.4, 0.0, 0.0), at: (0.0, 0.0, 0.0), fov: 30.0),
+        (name: "tail", eye: (3.2, 1.7, 8.8), at: (0.0, 0.0, 3.4), fov: 34.0),
+    ],
+)

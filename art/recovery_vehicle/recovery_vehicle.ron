@@ -1,0 +1,160 @@
+// Recovery vehicle of the blue side: the hull of the main battle tank with an armored cabin instead of the turret, a crane on the right and a dozer blade in front.
+(
+    name: "recovery_vehicle",
+    extends: "tank",
+    without: ["turret", "bin", "bin_lid", "bin_latch", "shovel", "shovel_blade", "crowbar", "axe", "axe_head", "tool_clamp", "splash_board", "spare", "side_cable", "side_cable_eye", "cable_clamp"],
+    palette: {"yellow": (190, 154, 52), "cable": (40, 40, 38)},
+    prefabs: {
+        // Machine gun on a pintle at the origin.
+        "roof_gun_set": [
+            Tube(name: "pintle", color: "gun", sides: 8, from: (0.0, -0.02, 0.0), to: (0.0, 0.2, 0.0), r: (0.055, 0.03)),
+            Block(name: "yoke", color: "gun", at: (0.0, 0.22, 0.0), size: (0.1, 0.07, 0.08)),
+            Group(name: "roof_gun", hinge: (at: (0.0, 0.25, 0.0), axis: (1.0, 0.0, 0.0), range: (-10.0, 45.0)), parts: [
+                Block(name: "receiver", color: "gun", at: (0.0, 0.29, 0.06), size: (0.07, 0.1, 0.44)),
+                Block(name: "receiver_cover", color: "dark", at: (0.0, 0.35, 0.02), size: (0.06, 0.03, 0.26), top: (0.8, 0.9)),
+                Tube(name: "roof_gun_jacket", color: "dark", sides: 7, from: (0.0, 0.3, -0.44), to: (0.0, 0.3, -0.14), r: (0.028, 0.028)),
+                Group(name: "roof_gun_recoil", separate: true, parts: [
+                    Loft(name: "roof_gun_barrel", color: "dark", front: "dark", sides: 7, sections: [(z: -0.98, y: 0.3, r: 0.024), (z: -0.86, y: 0.3, r: 0.024), (z: -0.85, y: 0.3, r: 0.015), (z: -0.38, y: 0.3, r: 0.015)]),
+                ]),
+                Block(name: "ammo_box", color: "crate", at: (-0.12, 0.27, 0.02), size: (0.16, 0.18, 0.26)),
+                Block(name: "ammo_feed", color: "steel", at: (-0.07, 0.357, 0.02), size: (0.1, 0.03, 0.07)),
+                Pipe(name: "spade_grip", color: "dark", sides: 4, r: 0.012, path: [(-0.05, 0.24, 0.27), (-0.05, 0.24, 0.36), (-0.05, 0.36, 0.36), (0.05, 0.36, 0.36), (0.05, 0.24, 0.36), (0.05, 0.24, 0.27)]),
+            ]),
+        ],
+        // Hatch with periscopes on a roof at the origin.
+        "hatch_set": [
+            Tube(name: "hatch_ring", color: "green", sides: 14, from: (0.0, -0.02, 0.0), to: (0.0, 0.1, 0.0), r: (0.38, 0.35)),
+            Group(use: "periscope", offset: (0.0, 0.08, -0.28)),
+            Group(use: "periscope", offset: (0.2, 0.08, -0.2), rot: (0.0, -45.0, 0.0), mirror: true),
+        ],
+    },
+    parts: [
+        // Armored cabin of the crew with sloped front and sides, open on the right for the crane.
+        Hull(name: "cabin", color: "green", points: [
+            (-1.58, 1.4, 1.72), (0.6, 1.4, 1.72), (-1.62, 1.5, 1.7), (0.6, 1.5, 1.66), (-1.3, 2.36, 2.24), (0.5, 2.36, 2.24), (-1.62, 1.5, 4.6), (0.6, 1.5, 4.6), (-1.58, 1.4, 4.6), (0.6, 1.4, 4.6), (-1.3, 2.36, 4.42), (0.5, 2.36, 4.42),
+        ]),
+        // Windows with armored covers in the front.
+        Group(offset: (-0.4, 1.96, 1.968), rot: (31.5, 0.0, 0.0), parts: [Group(offset: (-0.62, 0.0, 0.0), repeat: (3, (0.62, 0.0, 0.0)), parts: [
+            Block(name: "window_frame", color: "gun", at: (0.0, 0.0, 0.0), size: (0.48, 0.3, 0.05)),
+            Block(name: "window", color: "glass", at: (0.0, 0.0, -0.02), size: (0.4, 0.2, 0.03)),
+            Block(name: "window_cover", color: "green", at: (0.0, 0.19, -0.1), size: (0.48, 0.035, 0.24)),
+        ])]),
+        Group(use: "hatch_set", offset: (-0.78, 2.36, 2.88)),
+        Group(name: "driver_lid_hatch", hinge: (at: (-0.78, 2.48, 3.16), axis: (1.0, 0.0, 0.0), range: (0.0, 105.0)), parts: [
+            Tube(name: "driver_cover", color: "green", sides: 12, from: (-0.78, 2.45, 2.88), to: (-0.78, 2.5, 2.88), r: (0.27, 0.25)),
+            Group(use: "handle", offset: (-0.78, 2.49, 2.82)),
+        ]),
+        Group(use: "hatch_set", offset: (0.02, 2.36, 3.5)),
+        Group(name: "commander_hatch", hinge: (at: (0.02, 2.48, 3.78), axis: (1.0, 0.0, 0.0), range: (0.0, 105.0)), parts: [
+            Tube(name: "commander_lid", color: "green", sides: 12, from: (0.02, 2.45, 3.5), to: (0.02, 2.5, 3.5), r: (0.27, 0.25)),
+        ]),
+        Group(name: "roof_gun_mount", hinge: (at: (0.02, 2.36, 3.02), axis: (0.0, 1.0, 0.0), range: (-120.0, 120.0)), parts: [Group(use: "roof_gun_set", offset: (0.02, 2.36, 3.02))]),
+        Group(offset: (-1.47, 1.92, 3.6), rot: (0.0, 0.0, -20.4), parts: [
+            Block(name: "cabin_seam", color: "dark", at: (0.0, 0.0, 0.0), size: (0.03, 0.74, 0.72)),
+            Block(name: "cabin_door", color: "green", at: (-0.01, 0.0, 0.0), size: (0.05, 0.7, 0.68)),
+            Block(name: "door_hinge", color: "gun", at: (-0.03, 0.2, -0.33), size: (0.04, 0.1, 0.08)),
+            Block(name: "door_hinge", color: "gun", at: (-0.03, -0.2, -0.33), size: (0.04, 0.1, 0.08)),
+            Group(use: "handle", offset: (-0.03, 0.0, 0.2), rot: (90.0, 0.0, -90.0)),
+        ]),
+        Group(name: "smoke", offset: (-1.2, 2.2, 2.3), parts: [
+            Block(name: "bracket", color: "gun", at: (0.02, -0.04, 0.0), size: (0.36, 0.1, 0.16)),
+            Group(use: "smoke_tube", offset: (-0.12, 0.02, 0.0), rot: (24.0, 20.0, 0.0), repeat: (4, (0.1, 0.0, 0.0))),
+        ]),
+        Group(use: "antenna", offset: (-1.1, 2.34, 4.2)),
+        Group(use: "antenna", offset: (0.3, 2.34, 4.2)),
+        // Crane on the right front corner, whose boom lies backward over the deck during the march.
+        Block(name: "crane_base", color: "green", at: (1.12, 1.5, 2.3), size: (0.86, 0.22, 0.96), top: (0.94, 0.94)),
+        Tube(name: "crane_ring", color: "gun", sides: 14, from: (1.12, 1.6, 2.3), to: (1.12, 1.7, 2.3), r: (0.36, 0.36)),
+        Group(name: "crane", hinge: (at: (1.12, 1.66, 2.3), axis: (0.0, 1.0, 0.0), range: (-180.0, 180.0)), parts: [
+            Tube(name: "crane_turntable", color: "green", sides: 14, from: (1.12, 1.68, 2.3), to: (1.12, 1.78, 2.3), r: (0.34, 0.32)),
+            Hull(name: "crane_cheek", color: "green", points: [(0.86, 1.74, 2.04), (0.92, 1.74, 2.04), (0.86, 1.74, 2.6), (0.92, 1.74, 2.6), (0.86, 2.26, 2.1), (0.92, 2.26, 2.1), (0.86, 2.26, 2.34), (0.92, 2.26, 2.34)]),
+            Hull(name: "crane_cheek", color: "green", points: [(1.32, 1.74, 2.04), (1.38, 1.74, 2.04), (1.32, 1.74, 2.6), (1.38, 1.74, 2.6), (1.32, 2.26, 2.1), (1.38, 2.26, 2.1), (1.32, 2.26, 2.34), (1.38, 2.26, 2.34)]),
+            Tube(name: "crane_pin", color: "steel", sides: 8, from: (0.82, 2.16, 2.22), to: (1.42, 2.16, 2.22), r: (0.06, 0.06)),
+            Tube(name: "crane_winch", color: "cable", sides: 9, from: (0.94, 1.9, 2.42), to: (1.3, 1.9, 2.42), r: (0.11, 0.11)),
+            Group(name: "crane_boom", hinge: (at: (1.12, 2.16, 2.22), axis: (1.0, 0.0, 0.0), range: (-70.0, 0.0)), parts: [
+                Extrude(name: "boom", color: "green", axis: X, from: 0.97, to: 1.27, outline: [(2.08, 2.06), (3.0, 1.96), (6.2, 2.0), (6.2, 2.26), (2.08, 2.28)]),
+                Block(name: "boom_stripe", color: "yellow", at: (1.12, 2.13, 6.05), size: (0.31, 0.285, 0.14)),
+                Tube(name: "boom_ram", color: "steel", mirror: false, sides: 8, smooth: 50.0, from: (1.12, 1.92, 2.7), to: (1.12, 1.96, 4.0), r: (0.07, 0.07)),
+                Block(name: "boom_ram_foot", color: "gun", at: (1.12, 1.95, 3.96), size: (0.2, 0.14, 0.16)),
+                Group(name: "boom_tube", separate: true, parts: [
+                    Block(name: "boom_inner", color: "steel", at: (1.12, 2.13, 5.0), size: (0.2, 0.18, 2.8)),
+                    Hull(name: "boom_head", color: "gun", points: [(0.98, 2.04, 6.3), (1.26, 2.04, 6.3), (0.98, 2.24, 6.3), (1.26, 2.24, 6.3), (1.0, 1.98, 6.56), (1.24, 1.98, 6.56), (1.0, 2.18, 6.6), (1.24, 2.18, 6.6)]),
+                    Tube(name: "head_roller", color: "steel", sides: 9, from: (1.03, 2.06, 6.56), to: (1.21, 2.06, 6.56), r: (0.09, 0.09)),
+                    // Turns back by the angle of the boom so that it hangs straight down.
+                    Group(name: "crane_hook", hinge: (at: (1.12, 2.06, 6.62), axis: (1.0, 0.0, 0.0), range: (-20.0, 90.0)), parts: [
+                        Tube(name: "hook_rope", color: "cable", sides: 4, from: (1.12, 2.06, 6.62), to: (1.12, 1.84, 6.62), r: (0.015, 0.015)),
+                        Block(name: "hook_block", color: "yellow", at: (1.12, 1.8, 6.62), size: (0.1, 0.16, 0.12)),
+                        Pipe(name: "hook", color: "steel", sides: 5, r: 0.026, path: [(1.12, 1.74, 6.62), (1.12, 1.68, 6.62), (1.12, 1.61, 6.66), (1.12, 1.55, 6.61), (1.12, 1.59, 6.54)]),
+                    ]),
+                ]),
+            ]),
+        ]),
+        Block(name: "boom_rest", color: "gun", at: (1.12, 1.7, 5.4), size: (0.34, 0.5, 0.12)),
+        // Dozer blade that also steadies the vehicle while it lifts.
+        Block(name: "blade_bracket", color: "gun", mirror: true, at: (0.86, 0.7, 0.42), size: (0.2, 0.26, 0.3)),
+        Group(name: "dozer_blade", hinge: (at: (0.0, 0.7, 0.44), axis: (1.0, 0.0, 0.0), range: (-25.0, 4.0)), parts: [
+            Hull(name: "blade_arm", color: "green", mirror: true, points: [(0.78, 0.6, 0.52), (0.94, 0.6, 0.52), (0.78, 0.8, 0.52), (0.94, 0.8, 0.52), (0.78, 0.7, -0.52), (0.94, 0.7, -0.52), (0.78, 0.94, -0.52), (0.94, 0.94, -0.52)]),
+            Tube(name: "blade_pin", color: "steel", sides: 7, mirror: true, from: (0.72, 0.7, 0.44), to: (1.0, 0.7, 0.44), r: (0.05, 0.05)),
+            Extrude(name: "blade", color: "green", axis: X, from: -1.72, to: 1.72, outline: [(-0.6, 0.44), (-0.68, 0.7), (-0.68, 1.02), (-0.6, 1.26), (-0.54, 1.26), (-0.6, 1.0), (-0.6, 0.72), (-0.52, 0.46)]),
+            Block(name: "blade_edge", color: "steel", at: (0.0, 0.42, -0.555), size: (3.44, 0.09, 0.1)),
+            Group(offset: (-1.4, 0.0, 0.0), repeat: (5, (0.7, 0.0, 0.0)), parts: [Hull(name: "blade_rib", color: "green", points: [(-0.03, 0.5, -0.56), (0.03, 0.5, -0.56), (-0.03, 1.2, -0.58), (0.03, 1.2, -0.58), (-0.03, 0.62, -0.46), (0.03, 0.62, -0.46), (-0.03, 1.08, -0.48), (0.03, 1.08, -0.48)])]),
+            Block(name: "blade_beam", color: "green", at: (0.0, 0.84, -0.5), size: (2.9, 0.14, 0.12)),
+        ]),
+        // Mouth of the main winch in the nose of the hull.
+        Block(name: "winch_frame", color: "gun", at: (0.0, 0.98, 0.1), size: (0.6, 0.26, 0.2)),
+        Block(name: "winch_mouth", color: "dark", at: (0.0, 0.98, -0.005), size: (0.44, 0.13, 0.02)),
+        Pipe(name: "winch_rope", color: "steel", sides: 5, r: 0.022, path: [(0.0, 0.98, 0.0), (0.0, 0.96, -0.08), (0.3, 0.9, -0.1), (0.6, 0.84, -0.02)]),
+        // Work deck behind the cabin: spare wheels, tow bars, a toolbox and blocks of wood.
+        Group(offset: (-0.62, 1.47, 4.94), rot: (0.0, 0.0, 90.0), parts: [Group(rot: (0.0, 90.0, 0.0), use: "road_disc", offset: (0.18, 0.0, 0.0))]),
+        Block(name: "toolbox", color: "crate", at: (-1.3, 1.63, 5.1), size: (0.44, 0.36, 0.8)),
+        Block(name: "toolbox_lid", color: "crate", at: (-1.3, 1.82, 5.1), size: (0.46, 0.025, 0.82)),
+        Block(name: "toolbox_latch", color: "steel", at: (-1.53, 1.74, 4.9), size: (0.015, 0.06, 0.05)),
+        Block(name: "toolbox_latch", color: "steel", at: (-1.53, 1.74, 5.3), size: (0.015, 0.06, 0.05)),
+        Tube(name: "tow_bar", color: "yellow", sides: 7, from: (-0.09, 1.56, 4.72), to: (-0.09, 1.56, 6.86), r: (0.045, 0.045)),
+        Tube(name: "tow_bar", color: "yellow", sides: 7, from: (0.09, 1.56, 4.72), to: (0.09, 1.56, 6.86), r: (0.045, 0.045)),
+        Block(name: "bar_clamp", color: "gun", at: (0.0, 1.54, 5.0), size: (0.34, 0.12, 0.07)),
+        Block(name: "bar_clamp", color: "gun", at: (0.0, 1.54, 6.5), size: (0.34, 0.12, 0.07)),
+        Group(offset: (0.52, 1.505, 4.95), repeat: (2, (0.0, 0.1, 0.0)), parts: [Block(name: "chock", color: "wood", at: (0.0, 0.0, 0.0), size: (0.5, 0.1, 0.24))]),
+        Loft(name: "work_light", color: "green", front: "lens", sides: 9, smooth: 45.0, sections: [(z: 4.72, x: -0.4, y: 2.42, r: 0.05), (z: 4.62, x: -0.4, y: 2.42, r: 0.085), (z: 4.5, x: -0.4, y: 2.42, r: 0.05)]),
+        Block(name: "work_light_foot", color: "gun", at: (-0.4, 2.36, 4.46), size: (0.05, 0.08, 0.14)),
+    ],
+    paints: [
+        // Disruptive pattern as slanted prisms that run over all faces.
+        (color: "brown", whole: 0.75, axis: Y, over: ["green"], slant: (0.0, 0.5), outline: [(-2.0, -1.4), (-0.4, -1.1), (0.1, -0.4), (-0.5, 0.4), (-2.0, 0.1)]),
+        (color: "brown", whole: 0.75, axis: Y, over: ["green"], slant: (0.0, -0.6), outline: [(0.3, 2.3), (2.0, 1.9), (2.0, 3.2), (0.9, 3.7), (0.2, 3.2)]),
+        (color: "brown", whole: 0.75, axis: Y, over: ["green"], slant: (0.0, 0.5), outline: [(-2.0, 1.7), (-0.6, 2.2), (-0.1, 3.0), (-0.9, 3.4), (-2.0, 2.9)]),
+        (color: "brown", whole: 0.75, axis: Y, over: ["green"], slant: (0.0, -0.4), outline: [(-0.4, 5.0), (0.5, 4.7), (2.0, 5.5), (2.0, 6.6), (0.6, 6.0)]),
+        (color: "brown", whole: 0.75, axis: Y, over: ["green"], slant: (0.0, 0.4), outline: [(-2.0, 4.6), (-1.0, 4.9), (-0.5, 5.7), (-1.0, 6.2), (-2.0, 5.8)]),
+        (color: "brown", whole: 0.75, axis: Y, over: ["green"], slant: (0.35, 0.0), outline: [(-1.2, 6.75), (-0.75, 6.6), (-0.3, 6.8), (-0.3, 7.3), (-1.2, 7.3)]),
+        (color: "black", whole: 0.75, axis: Y, over: ["green"], slant: (-0.5, 0.0), outline: [(0.75, 6.7), (1.35, 6.45), (1.75, 6.6), (1.75, 7.3), (0.75, 7.3)]),
+        (color: "black", whole: 0.75, axis: Y, over: ["green", "brown"], slant: (0.0, 0.5), outline: [(-2.0, 0.6), (-0.7, 0.5), (0.0, 1.0), (-0.6, 1.4), (-2.0, 1.1)]),
+        (color: "black", whole: 0.75, axis: Y, over: ["green", "brown"], slant: (0.0, -0.5), outline: [(0.5, 1.5), (2.0, 0.7), (2.0, 1.45), (0.9, 2.1)]),
+        (color: "black", whole: 0.75, axis: Y, over: ["green", "brown"], slant: (0.0, -0.4), outline: [(0.0, 4.1), (0.9, 4.2), (2.0, 4.7), (2.0, 5.3), (0.8, 5.0)]),
+        (color: "black", whole: 0.75, axis: Y, over: ["green", "brown"], slant: (0.0, 0.4), outline: [(-2.0, 3.4), (-0.8, 3.6), (-0.3, 4.1), (-0.9, 4.4), (-2.0, 4.0)]),
+        // Dirt on the lower hull with an uneven upper edge.
+        (color: "low", whole: 0.75, axis: X, over: ["green", "brown", "black"], outline: [(-1.5, 0.0), (8.0, 0.0), (8.0, 0.76), (-1.5, 0.76)]),
+        (color: "low", whole: 0.75, axis: X, over: ["green", "brown", "black"], outline: [(0.9, 0.7), (2.3, 0.7), (2.0, 0.83), (1.25, 0.86)]),
+        (color: "low", whole: 0.75, axis: X, over: ["green", "brown", "black"], outline: [(3.7, 0.7), (5.0, 0.7), (4.75, 0.82), (4.2, 0.84)]),
+        // Number, written once per side so that it reads correctly on both.
+        (color: "white", axis: X, facing: 1.0, on: ["skirt"], text: (s: "29", at: (4.96, 0.86), size: 0.2, flip: true), width: 0.032),
+        (color: "white", axis: X, facing: -1.0, on: ["skirt"], text: (s: "29", at: (4.6, 0.86), size: 0.2), width: 0.032),
+        // Insignia.
+        (color: "navy", axis: X, facing: 1.0, mirror: true, on: ["skirt"], disc: (3.07, 0.95, 0.19, 18)),
+        (color: "white", axis: X, facing: 1.0, mirror: true, on: ["skirt"], disc: (3.07, 0.95, 0.137, 16)),
+        (color: "orange", axis: X, facing: 1.0, mirror: true, on: ["skirt"], disc: (3.07, 0.95, 0.068, 12)),
+    ],
+    views: [
+        (name: "roof", eye: (3.0, 5.6, -0.6), at: (0.0, 1.8, 3.4), fov: 40.0),
+        (name: "front", eye: (-3.2, 2.6, -4.0), at: (0.0, 1.2, 1.0), fov: 38.0),
+        (name: "rear", eye: (-3.0, 2.4, 11.0), at: (0.0, 1.4, 6.0), fov: 36.0),
+        (name: "mantlet", eye: (3.6, 3.4, 1.0), at: (0.6, 1.9, 3.6), fov: 38.0),
+        (name: "basket", eye: (-3.8, 4.0, 7.8), at: (0.0, 1.6, 5.0), fov: 36.0),
+        (name: "posed", eye: (8.0, 4.4, 9.4), at: (0.6, 2.4, 3.2), fov: 44.0, pose: {"crane": -60.0, "crane_boom": -50.0, "boom_tube.crane_hook": 50.0, "dozer_blade": -25.0}),
+        // Crane swung over the front with the blade on the ground.
+        (name: "trained", eye: (-8.0, 4.4, -6.0), at: (0.4, 2.2, 1.8), fov: 46.0, pose: {"crane": 160.0, "crane_boom": -45.0, "boom_tube.crane_hook": 45.0, "dozer_blade": -25.0}),
+        (name: "side", eye: (12.0, 1.9, 3.2), at: (0.0, 1.3, 3.2), fov: 34.0),
+        // Views of the driver and the commander.
+        (name: "eye", eye: (-0.4, 2.0, 1.8), at: (-0.4, 1.7, -4.0), fov: 60.0),
+        (name: "sight", eye: (0.02, 2.8, 3.4), at: (0.02, 2.4, -4.0), fov: 60.0),
+    ],
+)

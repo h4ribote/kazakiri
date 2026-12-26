@@ -1,0 +1,17 @@
+extends = "std:red_sam_launcher"
+file = "red_sam_radar.glb"
+
+[mounts]
+eye = { at = [-0.7, 2.9, 4.85], part = "radar_base" }
+# Search antenna on the mast and the axis of the tracking dish.
+radar = { at = [0.0, 4.9, 5.6], part = "radar_mast" }
+director = { at = [0.0, 3.3, 4.03], part = "dish_elevation" }
+red_condor_1 = { remove = true }
+red_condor_2 = { remove = true }
+red_condor_3 = { remove = true }
+
+[animations]
+# The component "director" turns the cabin and raises the dish; the search antenna of the component "radar" turns all the time.
+turret = { parts = ["radar_base"], input = "director.azimuth" }
+gun = { parts = ["dish_elevation"], input = "director.elevation" }
+search_radar = { parts = ["search_radar"], input = "radar.scan", to = ["0deg", "-360deg"] }

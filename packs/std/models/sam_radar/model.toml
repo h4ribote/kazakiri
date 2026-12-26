@@ -1,0 +1,16 @@
+extends = "std:sam_launcher"
+file = "sam_radar.glb"
+
+[mounts]
+# Middle of the large antenna on the panel, which lies face down during the march.
+radar = { at = [0.0, 1.65, 7.1], part = "panel" }
+condor_1 = { remove = true }
+condor_2 = { remove = true }
+condor_3 = { remove = true }
+condor_4 = { remove = true }
+
+[animations]
+# The component "radar" turns the turntable.
+radar_azimuth = { parts = ["radar_base"], input = "radar.azimuth", to = ["0rad", "-1rad"] }
+launcher_azimuth = { remove = true }
+launcher_elevation = { remove = true }

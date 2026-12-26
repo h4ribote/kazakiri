@@ -1,0 +1,19 @@
+extends = "std:truck"
+file = "control_radar.glb"
+
+[mounts]
+# The driver on the left, close in front of the windscreen.
+eye = { at = [-0.5, 2.36, 0.12] }
+exhaust = { at = [1.28, 0.74, 2.64], direction = [0.6, 0.1, 0.6] }
+exhaust_generator = { at = [0.4, 2.24, 9.28], direction = [0.0, 0.6, -1.0], part = "trailer" }
+# Middle of the dish on the trailer.
+radar = { at = [0.0, 4.23, 11.9], part = "trailer" }
+# Rods of the radio that speaks with the fighters.
+relay = { at = [0.55, 5.0, 5.4] }
+
+[animations]
+search_radar = { parts = ["search_radar"], input = "radar.scan", to = ["0deg", "-360deg"] }
+steer_l = { to = ["-30deg", "30deg"] }
+steer_r = { to = ["30deg", "-30deg"] }
+wheel_l = { parts = ["front_wheel_l", "middle.wheel_l", "rear.wheel_l", "fourth.wheel_l", "fifth.wheel_l"], to = ["0rad", "-1.667rad"] }
+wheel_r = { parts = ["front_wheel_r", "middle.wheel_r", "rear.wheel_r", "fourth.wheel_r", "fifth.wheel_r"], to = ["0rad", "-1.667rad"] }
