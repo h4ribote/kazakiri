@@ -3096,8 +3096,11 @@ dependencies = [
  "kazakiri-data",
  "kazakiri-sim",
  "kazakiri-terrain",
+ "png",
+ "serde",
  "serde_json",
  "tempfile",
+ "toml",
 ]
 
 [[package]]

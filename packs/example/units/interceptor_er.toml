@@ -5,3 +5,4 @@ name = { ja = "艦上戦闘機 射程延長ミサイル搭載型", en = "Interce
 
 [components.gannet]
 unit = "example:gannet_er"
+range = ["5km", "60km"]

@@ -1,7 +1,7 @@
 //! Loading of small packs: how definitions are combined, and what is said about mistakes.
 
 use kazakiri_data::map::Layer;
-use kazakiri_data::mission::{Condition, Start};
+use kazakiri_data::mission::{Condition, Mark, Start};
 use kazakiri_data::unit::{Block, Component, Motion, logic::Law, motion::Missile};
 use kazakiri_data::{Id, Library, Problem, Unit};
 use std::path::PathBuf;
@@ -321,7 +321,7 @@ fn inherited_files_stay_where_they_are() {
 #[test]
 fn unknown_keys_get_a_suggestion() {
     assert_eq!(mistake_in_heir("[motion]\nmax_lod = 3"), "b/units/own.toml:3: motion.max_lod: unknown name \"max_lod\"; did you mean \"max_load\"?");
-    assert_eq!(mistake_in_heir("[motion]\nmax_load = 2\nmax_lod = 3"), "b/units/own.toml:4: motion.max_lod: unknown name \"max_lod\"; known: center, drag, lifetime, max_load, stages, stall_speed, type");
+    assert_eq!(mistake_in_heir("[motion]\nmax_load = 2\nmax_lod = 3"), "b/units/own.toml:4: motion.max_lod: unknown name \"max_lod\"; known: center, corner_speed, drag, lifetime, max_load, response, stages, stall_speed, type");
     let packs = Packs::full();
     packs.write("a/units/missile.toml", &MISSILE.replace("max_load", "max_lod"));
     assert_eq!(packs.mistake(), "a/units/missile.toml:8: motion.max_lod: unknown name \"max_lod\"; did you mean \"max_load\"?");
@@ -534,7 +534,10 @@ fn units_refer_to_existing_things() {
     assert_eq!(mistake_in_heir("model = \"a:box\"\ncomponents.seeker.mount = \"nse\""), "b/units/own.toml:3: components.seeker.mount: the model has no mount \"nse\"; did you mean \"nose\"?");
     assert_parts(&mistake_in_heir("components.seeker.mount = \"nose\""), &["components.seeker.mount: the unit has no model, and therefore no mount \"nose\""]);
     assert_parts(&mistake_in_heir("components.rack = { type = \"launcher\", unit = \"a:flare\", count = 1 }"), &["components.rack.unit: there is no unit \"a:flare\"; known: "]);
-    assert_parts(&mistake_in_heir("components.control = { type = \"fire_control\", weapons = [\"seeker\"], engages = [], reaction = \"1s\" }"), &["components.control.weapons[0]: the component \"seeker\" is neither a launcher nor a gun"]);
+    assert_parts(&mistake_in_heir("components.control = { type = \"fire_control\", weapons = [\"seeker\"], engages = [], reaction = \"1s\" }"), &["components.control.weapons[0]: the unit has no launcher or gun \"seeker\", only another component with this name; there are none"]);
+    let control = |directors: &str| format!("components.control = {{ type = \"fire_control\", weapons = [], engages = [], reaction = \"1s\", directors = {directors} }}");
+    assert_parts(&mistake_in_heir(&control("[\"seeker\", \"seekr\"]")), &["components.control.directors[1]: the unit has no radar \"seekr\"; did you mean \"seeker\"?"]);
+    assert_parts(&mistake_in_heir(&control("[\"warhead\"]")), &["components.control.directors[0]: the unit has no radar \"warhead\", only another component with this name; known: seeker"]);
 }
 
 #[test]
@@ -602,12 +605,16 @@ fn missions_refer_to_existing_things() {
         ("sides.red.enemies = [\"blu\"]", "sides.red.enemies[0]: the mission has no side \"blu\"; did you mean \"blue\"?"),
         ("units.hero.unit = \"a:missle\"", "units.hero.unit: there is no unit \"a:missle\"; did you mean \"a:missile\"?"),
         ("units.hero.side = \"green\"", "units.hero.side: the mission has no side \"green\"; known: blue, red"),
-        ("units.hero.start = { runway = \"away\" }", "units.hero.start.runway: the map has no airfield \"away\"; known: home"),
+        ("units.hero.start = { runway = \"home\" }", "units.hero.start: only aircraft can start on a runway"),
+        ("routes.none = { points = [], speed = \"1m/s\" }", "routes.none.points: a route needs at least one point"),
+        ("environment.cloud_top = \"900m\"", "environment: cloud_top must be above cloud_base, which is 1300m"),
         ("units.hero.orders.route = \"patrl\"", "units.hero.orders.route: the mission has no route \"patrl\"; did you mean \"patrol\"?"),
         ("units.hero.orders.attack = [\"late\", \"x\"]", "units.hero.orders.attack[1]: the mission has no unit \"x\""),
         ("units.hero.orders.switches.seker = true", "units.hero.orders.switches.seker: the unit has no component \"seker\"; did you mean \"seeker\"?"),
-        ("units.hero.loads.seeker = 3", "units.hero.loads.seeker: the component \"seeker\" is neither a launcher nor a gun"),
-        ("units.hero.loads.rack = 3", "units.hero.loads.rack: the unit has no launcher or gun \"rack\"; there are none"),
+        ("units.hero.loads.seeker = 3", "units.hero.loads.seeker: the unit has no launcher \"seeker\", only another component with this name; there are none"),
+        ("units.hero.loads.rack = 3", "units.hero.loads.rack: the unit has no launcher \"rack\"; there are none"),
+        ("triggers.x = { when = { spent = { unit = \"her\", launcher = \"rack\" } }, do = [] }", "triggers.x.when.spent.unit: the mission has no unit \"her\""),
+        ("triggers.x = { when = { spent = { unit = \"hero\", launcher = \"rack\" } }, do = [] }", "triggers.x.when.spent.launcher: the unit has no launcher \"rack\""),
         ("objectives.win.mark = { zone = \"gaol\" }", "objectives.win.mark.zone: the mission has no zone \"gaol\"; did you mean \"goal\"?"),
         ("triggers.x = { when = { inside = { unit = \"her\", zone = \"goal\" } }, do = [] }", "triggers.x.when.inside.unit: the mission has no unit \"her\""),
         ("triggers.x = { when = { inside = { unit = \"hero\", zone = \"gol\" } }, do = [] }", "triggers.x.when.inside.zone: the mission has no zone \"gol\""),
@@ -623,6 +630,73 @@ fn missions_refer_to_existing_things() {
         let mistake = mistake_in_mission(change);
         assert!(mistake.starts_with(&format!("b/missions/own.toml:2: {expected}")), "{change}: {mistake}");
     }
+}
+
+#[test]
+fn loads_and_runways_fit_the_unit() {
+    let packs = Packs::full();
+    let motion = r#"
+type = "aircraft"
+center = [0, 2, 11]
+length = "19m"
+mass = { empty = "17t", fuel = "7t" }
+wing = { area = "48m2", span = "12m", stall = "21deg" }
+engine = { dry = "128kN", reheat = "216kN", dry_flow = "3kg/s", reheat_flow = "11kg/s", spool = "2s" }
+performance = { dry_speed = "0.9mach", sea_speed = "1.1mach", high_speed = "2mach", altitude = "11km", landing_speed = "138kt", roll_rate = "210deg/s", max_load = 8, min_load = -3 }
+legs = []
+hull = []
+"#;
+    let rack = "[components.rack]\ntype = \"launcher\"\nunit = \"a:missile\"\ncount = 4\n[components.gun]\ntype = \"gun\"\nrange = \"1km\"\nrate = 9\nrounds = 90\ndamage = 9\nspread = \"1deg\"\n";
+    packs.write("a/units/plane.toml", &format!("{}[motion]{motion}{rack}", HOUSE.replace("motion = { type = \"fixed\" }", "")));
+    let check = |change: &str| {
+        packs.write("b/missions/own.toml", &format!("extends = \"a:mission\"\nunits.hero.unit = \"a:plane\"\n{change}"));
+        packs.mistakes()
+    };
+    let none: [&str; 0] = [];
+    assert_eq!(check("units.hero.start = { runway = \"home\" }\nunits.hero.loads.rack = 4\ntriggers.x = { when = { spent = { unit = \"hero\", launcher = \"rack\" } }, do = [] }"), none);
+    assert_eq!(check("units.hero.start = { runway = \"away\" }"), ["b/missions/own.toml:3: units.hero.start.runway: the map has no airfield \"away\"; known: home"]);
+    assert_eq!(check("units.hero.loads.rack = 5"), ["b/missions/own.toml:3: units.hero.loads.rack: the launcher \"rack\" holds only 4"]);
+    assert_eq!(check("units.hero.loads.gun = 5"), ["b/missions/own.toml:3: units.hero.loads.gun: the unit has no launcher \"gun\", only another component with this name; known: rack"]);
+}
+
+#[test]
+fn missions_name_places_of_their_map() {
+    let packs = Packs::full();
+    packs.write("a/maps/map.toml", &format!("{MAP}[places]\nchannel = [\"2km\", 300]\n"));
+    let places = "units.hero.start.at = \"channel\"\nroutes.patrol.points = [[1, 2], \"channel\"]\nzones.goal.at = \"channel\"\nobjectives.win.mark = { at = \"channel\" }";
+    packs.write("b/missions/own.toml", &format!("extends = \"a:mission\"\n{places}"));
+    // A map that changes the place moves everything that a mission puts there.
+    packs.write("b/maps/own.toml", "extends = \"a:map\"\nplaces.channel = [0, \"-1km\"]");
+    packs.write("b/missions/moved.toml", "extends = \"b:own\"\nmap = \"b:own\"");
+    assert_eq!(packs.mistakes(), Vec::<String>::new());
+    let library = packs.load();
+    let all = |id: &str| {
+        let m = &library.missions[&id.into()].value;
+        let (Start::At(start), Some(Mark::At(mark))) = (&m.units["hero"].start, &m.objectives["win"].mark) else { panic!() };
+        [start.at, m.routes["patrol"].points[1], m.zones["goal"].at, *mark].map(|p| (p.east, p.north))
+    };
+    assert_eq!((all("b:own"), all("b:moved")), ([(2000.0, 300.0); 4], [(0.0, -1000.0); 4]));
+    assert_eq!(library.missions[&"b:own".into()].value.routes["patrol"].points[0].north, 2.0);
+
+    packs.write("b/missions/moved.toml", "extends = \"b:own\"\nzones.goal.at = \"chanel\"\nroutes.patrol.points = [\"east\"]");
+    let expected = ["b/missions/moved.toml:2: zones.goal.at: the map has no place \"chanel\"; did you mean \"channel\"?", "b/missions/moved.toml:3: routes.patrol.points[0]: the map has no place \"east\"; known: channel"];
+    assert_eq!(packs.mistakes(), expected);
+    // An unknown or unreadable map is the only mistake, although its places are unknown as well.
+    packs.write("b/missions/moved.toml", "extends = \"b:own\"\nmap = \"b:onw\"");
+    assert_eq!(packs.mistake(), "b/missions/moved.toml:2: map: there is no map \"b:onw\"; did you mean \"b:own\"?");
+    packs.write("b/missions/moved.toml", "extends = \"b:own\"\nmap = \"b:own\"");
+    packs.write("b/maps/own.toml", "extends = \"a:map\"\nsize = 3");
+    assert_parts(&packs.mistake(), &["b/maps/own.toml:2: size: "]);
+    // Maps themselves are made of coordinates.
+    packs.write("b/maps/own.toml", "extends = \"a:map\"\nlayers.first.at = \"channel\"");
+    assert_parts(&packs.mistake(), &["b/maps/own.toml:2: layers.first.at: expected a list, found the text \"channel\""]);
+}
+
+#[test]
+fn mistakes_in_the_environment_of_a_map_are_not_those_of_its_missions() {
+    let packs = Packs::full();
+    packs.write("a/maps/map.toml", &format!("{MAP}[environment]\nclouds = 2\n"));
+    assert_eq!(packs.mistake(), "a/maps/map.toml:24: environment: clouds must lie between 0 and 1");
 }
 
 #[test]

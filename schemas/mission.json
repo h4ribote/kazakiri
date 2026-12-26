@@ -1198,7 +1198,7 @@
           "additionalProperties": false,
           "properties": {
             "at": {
-              "$ref": "#/definitions/Point"
+              "$ref": "#/definitions/Place"
             }
           },
           "required": [
@@ -1232,7 +1232,7 @@
             "at": {
               "anyOf": [
                 {
-                  "$ref": "#/definitions/Point"
+                  "$ref": "#/definitions/Place"
                 },
                 {
                   "$ref": "#/definitions/Remove"
@@ -1450,6 +1450,19 @@
       },
       "type": "object"
     },
+    "Place": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Point"
+        },
+        {
+          "description": "The name of a place on the map",
+          "pattern": "^[a-z0-9_-]+$",
+          "type": "string"
+        }
+      ],
+      "description": "[east, north], or the name of a place on the map"
+    },
     "Placement": {
       "additionalProperties": false,
       "properties": {
@@ -1652,7 +1665,7 @@
         },
         "points": {
           "items": {
-            "$ref": "#/definitions/Point"
+            "$ref": "#/definitions/Place"
           },
           "type": "array"
         },
@@ -1696,7 +1709,7 @@
           "anyOf": [
             {
               "items": {
-                "$ref": "#/definitions/Point"
+                "$ref": "#/definitions/Place"
               },
               "type": "array"
             },
@@ -1856,7 +1869,7 @@
           "description": "Height above the sea of aircraft."
         },
         "at": {
-          "$ref": "#/definitions/Point"
+          "$ref": "#/definitions/Place"
         },
         "heading": {
           "allOf": [
@@ -1896,7 +1909,7 @@
         "at": {
           "anyOf": [
             {
-              "$ref": "#/definitions/Point"
+              "$ref": "#/definitions/Place"
             },
             {
               "$ref": "#/definitions/Remove"
@@ -2070,7 +2083,7 @@
           ]
         },
         "at": {
-          "$ref": "#/definitions/Point"
+          "$ref": "#/definitions/Place"
         },
         "radius": {
           "$ref": "#/definitions/Length"
@@ -2107,7 +2120,7 @@
         "at": {
           "anyOf": [
             {
-              "$ref": "#/definitions/Point"
+              "$ref": "#/definitions/Place"
             },
             {
               "$ref": "#/definitions/Remove"

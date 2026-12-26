@@ -203,7 +203,7 @@
           "additionalProperties": {
             "$ref": "#/definitions/Point"
           },
-          "description": "Named points that missions can refer to.",
+          "description": "Named points. Missions on the map can write the name wherever they need a position.",
           "propertyNames": {
             "description": "lowercase letters, digits, \"_\" and \"-\"",
             "pattern": "^[a-z0-9_-]+$"
@@ -1347,7 +1347,7 @@
           "$ref": "#/definitions/Remove"
         }
       ],
-      "description": "Named points that missions can refer to."
+      "description": "Named points. Missions on the map can write the name wherever they need a position."
     },
     "size": {
       "anyOf": [

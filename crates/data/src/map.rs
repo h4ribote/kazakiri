@@ -29,7 +29,7 @@ pub struct Map {
     pub airfields: IndexMap<String, Airfield>,
     #[serde(default)]
     pub objects: IndexMap<String, Object>,
-    /// Named points that missions can refer to.
+    /// Named points. Missions on the map can write the name wherever they need a position.
     #[serde(default)]
     pub places: IndexMap<String, Point>,
     #[serde(default)]

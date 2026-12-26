@@ -13,7 +13,10 @@ kazakiri-terrain.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+png = "0.18"
+serde.workspace = true
 tempfile.workspace = true
+toml.workspace = true
 
 [lints]
 workspace = true

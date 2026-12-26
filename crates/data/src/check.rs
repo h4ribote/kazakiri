@@ -126,7 +126,9 @@ impl Library {
         let top = Item::default();
         uses.push((top.key("map"), Map::KIND, &mission.map));
         let mut names = Names { library: self, mission, map: self.maps.get(&mission.map).map(|e| &*e.value), found: vec![] };
-        let environment = self.maps.get(&mission.map).and_then(|m| m.value.environment.changed(&mission.environment).check().err());
+        // Mistakes that the map has already are its own.
+        let map = names.map.filter(|m| m.environment.check().is_ok());
+        let environment = map.and_then(|m| m.environment.changed(&mission.environment).check().err());
         names.found.extend(environment.map(|e| (top.key("environment"), e.to_string())));
         names.unit(&top.key("player"), &mission.player);
         if mission.units.get(&mission.player).is_some_and(|p| p.waits) {
@@ -189,32 +191,29 @@ fn missing_file(folder: &Path, file: &str) -> Option<String> {
     (!folder.join(file).is_file()).then(|| format!("the file \"{file}\" does not exist in {}", folder.display()))
 }
 
+/// Component of a unit by its name, seen as a certain type by `view`, or the mistake in the name.
+fn component<'a, T>(unit: &'a Unit, what: &str, name: &str, view: impl Fn(&'a Component) -> Option<T>) -> Result<T, String> {
+    let found = unit.components.get(name);
+    found.and_then(&view).ok_or_else(|| {
+        let known = unit.components.iter().filter(|(_, c)| view(c).is_some()).map(|(n, _)| n.as_str());
+        let other = if found.is_some() { ", only another component with this name" } else { "" };
+        format!("the unit has no {what} \"{name}\"{other}; {}", hint(name, known))
+    })
+}
+
 /// Mistake in the name of a launcher or gun.
 fn weapon(unit: &Unit, name: &str) -> Option<String> {
-    let is_weapon = |c: &Component| matches!(c, Component::Launcher(_) | Component::Gun(_));
-    match unit.components.get(name) {
-        Some(component) if is_weapon(component) => None,
-        Some(_) => Some(format!("the component \"{name}\" is neither a launcher nor a gun")),
-        None => Some(format!("the unit has no launcher or gun \"{name}\"; {}", hint(name, unit.components.iter().filter(|(_, c)| is_weapon(c)).map(|(n, _)| n.as_str())))),
-    }
+    component(unit, "launcher or gun", name, |c| matches!(c, Component::Launcher(_) | Component::Gun(_)).then_some(())).err()
 }
 
 /// Launcher of a unit by its name, or the mistake in the name.
 fn launcher<'a>(unit: &'a Unit, name: &str) -> Result<&'a Launcher, String> {
-    match unit.components.get(name) {
-        Some(Component::Launcher(l)) => Ok(l),
-        Some(_) => Err(format!("the component \"{name}\" is not a launcher")),
-        None => Err(format!("the unit has no launcher \"{name}\"; {}", hint(name, unit.components.iter().filter(|(_, c)| matches!(c, Component::Launcher(_))).map(|(n, _)| n.as_str())))),
-    }
+    component(unit, "launcher", name, |c| if let Component::Launcher(l) = c { Some(l) } else { None })
 }
 
 /// Mistake in the name of a radar.
 fn radar(unit: &Unit, name: &str) -> Option<String> {
-    match unit.components.get(name) {
-        Some(Component::Radar(_)) => None,
-        Some(_) => Some(format!("the component \"{name}\" is not a radar")),
-        None => Some(format!("the unit has no radar \"{name}\"; {}", hint(name, unit.components.iter().filter(|(_, c)| matches!(c, Component::Radar(_))).map(|(n, _)| n.as_str())))),
-    }
+    component(unit, "radar", name, |c| matches!(c, Component::Radar(_)).then_some(())).err()
 }
 
 fn model(model: &Model, folder: &Path) -> Found {

@@ -1,10 +1,13 @@
 //! Keeps `docs/modding.md` true: its examples load, and its tables name exactly the entries that exist.
 //!
-//! Every TOML block says what it is behind the language: `file=<path in packs>` for a whole file, or `in=<kind of unit, or map>` for a part of a definition, optionally with `only=load` if it cannot be tried out without further files.
+//! Every TOML block says what it is behind the language: `file=<path in packs>` for a whole file, or `in=<kind of unit, or map>` for a part of a definition.
 //! A comment `<!-- fields: Type -->` or `<!-- variants: Type -->` stands before the table that describes a type; `Type.tag` is one form of a type.
 
 use kazakiri_data::pack::PackInfo;
+use kazakiri_data::unit::logic::SignalType;
+use kazakiri_data::unit::{Component, Motion};
 use kazakiri_data::{Library, Map, Mission, Model, Unit, schema};
+use kazakiri_sim::logic;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -34,7 +37,6 @@ fn copy(from: &Path, to: &Path) {
 struct Example {
     line: usize,
     place: String,
-    only_load: bool,
     text: String,
 }
 
@@ -49,9 +51,9 @@ fn examples() -> Vec<Example> {
             *text += line;
             *text += "\n";
         } else if let Some(marks) = line.strip_prefix("```toml") {
-            let marks: Vec<&str> = marks.split_whitespace().collect();
-            let place = marks.first().unwrap_or_else(|| panic!("line {}: the example does not say what it is", i + 1)).to_string();
-            found.push(Example { line: i + 1, place, only_load: marks.contains(&"only=load"), text: String::new() });
+            let place = marks.trim().to_string();
+            assert!(!place.is_empty(), "line {}: the example does not say what it is", i + 1);
+            found.push(Example { line: i + 1, place, text: String::new() });
             open = true;
         }
     }
@@ -104,7 +106,7 @@ fn unpack(packs: &Path, examples: &[Example]) {
             write(&packs.join(format!("doc/{folder}/line-{}.toml", example.line)), format!("extends = \"doc:{base}\"\n{}", example.text));
         }
     }
-    // The boat of the document with the parts that its definition names, and an empty picture.
+    // The boat of the document with the parts that its definition names, and a picture of a cone.
     let json = br#"{"nodes":[{"name":"crew"},{"name":"turret"},{"name":"rudder"}]} "#;
     let mut boat = b"glTF".to_vec();
     for number in [2, json.len() as u32 + 20, json.len() as u32] {
@@ -113,7 +115,13 @@ fn unpack(packs: &Path, examples: &[Example]) {
     boat.extend(b"JSON");
     boat.extend(json);
     write(&packs.join("my_mod/models/boat/boat.glb"), boat);
-    write(&packs.join("doc/maps/island.png"), "");
+    const SIDE: i32 = 64;
+    let mut encoder = png::Encoder::new(std::fs::File::create(packs.join("doc/maps/island.png")).unwrap(), SIDE as u32, SIDE as u32);
+    encoder.set_color(png::ColorType::Grayscale);
+    encoder.set_depth(png::BitDepth::Eight);
+    let away = |i: i32| f64::from((i % SIDE * 2 - SIDE).pow(2) + (i / SIDE * 2 - SIDE).pow(2)).sqrt() / f64::from(SIDE);
+    let pixels: Vec<u8> = (0..SIDE * SIDE).map(|i| ((1.0 - away(i)).max(0.0) * 255.0) as u8).collect();
+    encoder.write_header().unwrap().write_image_data(&pixels).unwrap();
 }
 
 fn list(problems: &[kazakiri_data::Problem]) -> String {
@@ -126,13 +134,6 @@ fn examples_have_no_mistakes() {
     assert!(all.len() > 20, "only {} examples were found", all.len());
     let packs = tempfile::tempdir().unwrap();
     unpack(packs.path(), &all);
-    let (library, mut problems) = Library::read(packs.path());
-    problems.extend(library.check());
-    assert!(problems.is_empty(), "{}", list(&problems));
-
-    let playable: Vec<Example> = all.into_iter().filter(|e| !e.only_load).collect();
-    let packs = tempfile::tempdir().unwrap();
-    unpack(packs.path(), &playable);
     let report = kazakiri_check::check(packs.path());
     assert!(report.problems.is_empty(), "{}", list(&report.problems));
 }
@@ -144,9 +145,13 @@ fn quick_start_has_the_described_effect() {
     let library = Library::load(packs.path()).unwrap();
     let mission = &library.missions[&"my_mod:long_shot".into()].value;
     let aircraft = &library.units[&mission.units[&mission.player].unit].value;
-    let kazakiri_data::unit::Component::Launcher(launcher) = &aircraft.components["gannet"] else { panic!("not a launcher") };
-    let kazakiri_data::unit::Motion::Missile(missile) = &library.units[&launcher.unit].value.motion else { panic!("not a missile") };
-    assert_eq!((launcher.count, *missile.lifetime), (2, 400.0));
+    let Component::Launcher(launcher) = &aircraft.components["gannet"] else { panic!("not a launcher") };
+    let powered = |unit: &kazakiri_data::Id| {
+        let Motion::Missile(m) = &library.units[unit].value.motion else { panic!("not a missile") };
+        (*m.lifetime, m.stages.iter().map(|s| *s.time).sum::<f64>())
+    };
+    let (own, standard) = (powered(&launcher.unit), powered(&"std:gannet".into()));
+    assert!(own.0 > standard.0 + 30.0 && own.1 > standard.1 + 30.0 && *launcher.range[1] == 60_000.0, "{own:?} instead of {standard:?}");
 }
 
 #[test]
@@ -251,12 +256,17 @@ fn tables_describe_all_types() {
     }
     let mut units = 0;
     for (name, (root, schema)) in &types {
-        // Texts are part of the common rules, and positions, plain numbers and names have no entries.
-        if ["Text", "Id", "Point", "Number"].contains(&name.as_str()) {
+        // Texts are part of the common rules, and positions, plain numbers, names and colors have no entries.
+        if ["Text", "Id", "Point", "Place", "Number", "Color"].contains(&name.as_str()) {
+            continue;
+        }
+        // A mission replaces entries of the environment of its map under the same names.
+        if name == "EnvironmentChange" {
+            assert_eq!(properties(schema), properties(&types["Environment"].1));
             continue;
         }
         if let Some(text) = schema["description"].as_str().filter(|_| schema.get("pattern").is_some()) {
-            let list = text.split_once("units ").unwrap().1.trim_end_matches(", in quotes");
+            let list = text.split_once("units ").unwrap_or_else(|| panic!("{name} is neither a quantity nor known here")).1.trim_end_matches(", in quotes");
             for unit in list.split(", ") {
                 units += 1;
                 if !document.contains(&format!("`{unit}`")) {
@@ -284,5 +294,136 @@ fn tables_describe_all_types() {
         }
     }
     assert!(types.len() > 30 && units > 15);
+    assert!(mistakes.is_empty(), "docs/modding.md:\n{}", mistakes.join("\n"));
+}
+
+#[test]
+fn signals_and_switches_are_those_of_the_simulation() {
+    // A missile with one component of every type, named like its type.
+    let unit: Unit = toml::from_str(
+        r#"
+name = "All"
+class = "missile"
+signature = { front = "1m2", side = "1m2", rear = "1m2" }
+motion = { type = "missile", drag = 0, max_load = 1, lifetime = "1s" }
+[components]
+radar = { type = "radar", band = "X", range = "1km" }
+jammer = { type = "jammer", band = "X", range = "1km" }
+warning = { type = "warning", bands = ["X"] }
+datalink = { type = "datalink", net = "n", range = "1km" }
+launcher = { type = "launcher", unit = "a:b", count = 1 }
+gun = { type = "gun", range = "1km", rate = 1, rounds = 1, damage = 1, spread = "1deg" }
+fire_control = { type = "fire_control", weapons = [], engages = [], reaction = "1s" }
+warhead = { type = "warhead", damage = 1, radius = "1m", fuse = "1m" }
+"#,
+    )
+    .unwrap();
+    let word = |kind: SignalType| match kind {
+        SignalType::Target => "目標",
+        SignalType::Number => "数",
+        SignalType::Flag => "真偽",
+        SignalType::Vector => "加速度",
+    };
+    let document = document();
+    for (mark, real) in [("signals", logic::signals(&unit)), ("switches", logic::switches(&unit))] {
+        let real: BTreeSet<(String, &str)> = real.into_iter().map(|(name, kind)| (name, word(kind))).collect();
+        let rows = table(&document, mark).unwrap();
+        let described: BTreeSet<(String, &str)> = rows.iter().map(|r| (r[0].replace(['`', '<', '>'], ""), r[1].as_str())).collect();
+        assert_eq!(described, real, "{mark}");
+    }
+}
+
+/// A small definition for every table with defaults, in which `@` stands for entries of the described type.
+const HOSTS: &[(&str, &str, &str)] = &[
+    ("PackInfo", "pack", "name = 'x'\nversion = '1'\n@"),
+    ("Unit", "unit", "@\nmotion = { type = 'fixed' }"),
+    ("Leg", "aircraft", "legs = [{ at = [0, 0, 0], @ }]"),
+    ("Motion.ship", "unit", "motion = { type = 'ship', length = '9m', beam = '9m', draft = '9m', center = [0, 0, 0], max_speed = '9m/s', response = '9s', turning_radius = '9m', @ }"),
+    ("Motion.missile", "unit", "motion = { type = 'missile', drag = 1, max_load = 1, lifetime = '9s', @ }"),
+    ("Motion.cloud", "unit", "motion = { type = 'cloud', sink = '1m/s', bloom = '1s', lifetime = '1s', @ }"),
+    ("Component.radar", "component", "type = 'radar', band = 'X', range = '1km', @"),
+    ("Component.jammer", "component", "type = 'jammer', band = 'X', range = '1km', @"),
+    ("Component.warning", "component", "type = 'warning', bands = [], @"),
+    ("Component.datalink", "component", "type = 'datalink', net = 'n', range = '1km', @"),
+    ("Component.launcher", "component", "type = 'launcher', unit = 'a:b', count = 1, @"),
+    ("Component.gun", "component", "type = 'gun', range = '1km', rate = 1, rounds = 1, damage = 1, spread = '1deg', @"),
+    ("Turret", "component", "type = 'gun', range = '1km', rate = 1, rounds = 1, damage = 1, spread = '1deg', turret = { @ }"),
+    ("Component.fire_control", "component", "type = 'fire_control', weapons = [], engages = [], reaction = '1s', @"),
+    ("Component.warhead", "component", "type = 'warhead', damage = 1, radius = '1m', fuse = '1m', @"),
+    ("Model", "model", "file = 'x.glb'\n@"),
+    ("Mount", "model", "file = 'x.glb'\nmounts.a = { at = [0, 0, 0], @ }"),
+    ("Animation", "model", "file = 'x.glb'\nanimations.a = { parts = [], input = 'gear', to = ['0deg', '1deg'], @ }"),
+    ("Map", "map", "@"),
+    ("Layer.island", "map", "layers.a = { type = 'island', at = [0, 0], radius = '1km', peak = '1m', @ }"),
+    ("Ground", "map", "ground = { @ }"),
+    ("Airfield", "map", "airfields.a = { name = 'x', at = [0, 0], heading = '0deg', elevation = '1m', @ }"),
+    ("Object", "map", "objects.a = { unit = 'a:b', at = [0, 0], @ }"),
+    ("Environment", "map", "environment = { @ }"),
+    ("Mission", "mission", "@"),
+    ("Side", "mission", "sides.a = { name = 'x', color = '#000000', @ }"),
+    ("Placement", "mission", "units.a = { unit = 'a:b', side = 'a', start = { runway = 'r' }, @ }"),
+    ("StartPoint", "mission", "units.a = { unit = 'a:b', side = 'a', start = { at = [0, 0], @ } }"),
+    ("Orders", "mission", "units.a = { unit = 'a:b', side = 'a', start = { runway = 'r' }, orders = { @ } }"),
+    ("Route", "mission", "routes.a = { points = [], speed = '1m/s', @ }"),
+    ("Objective", "mission", "objectives.a = { text = 'x', @ }"),
+    ("Trigger", "mission", "triggers.a = { when = 'start', do = [], @ }"),
+];
+
+/// Everything in a small definition of a kind after loading, as text.
+fn loaded(kind: &str, text: &str) -> String {
+    fn read<T: serde::de::DeserializeOwned + std::fmt::Debug>(text: &str) -> String {
+        format!("{:?}", toml::from_str::<T>(text).unwrap_or_else(|e| panic!("{e}\n{text}")))
+    }
+    let text = text.replace(", @", "").replace('@', "");
+    let unit = "name = 'x'\nclass = 'ship'\nsignature = { front = '1m2', side = '1m2', rear = '1m2' }";
+    match kind {
+        "pack" => read::<PackInfo>(&text),
+        "unit" => read::<Unit>(&format!("{unit}\n{text}")),
+        "aircraft" => {
+            let motion = "type = 'aircraft', center = [0, 0, 0], length = '9m', mass = { empty = '1t', fuel = '1t' }, wing = { area = '9m2', span = '9m', stall = '9deg' }, engine = { dry = '1N', reheat = '1N', dry_flow = '1kg/s', reheat_flow = '1kg/s', spool = '1s' }, performance = { dry_speed = '1mach', sea_speed = '1mach', high_speed = '1mach', altitude = '1km', landing_speed = '1mach', roll_rate = '1deg/s', max_load = 1, min_load = 0 }, hull = []";
+            read::<Unit>(&format!("{unit}\nmotion = {{ {motion}, {text} }}"))
+        }
+        "component" => read::<Unit>(&format!("{unit}\nmotion = {{ type = 'fixed' }}\ncomponents.a = {{ {text} }}")),
+        "model" => read::<Model>(&text),
+        "map" => read::<Map>(&format!("name = 'x'\nsize = '1km'\n{text}")),
+        "mission" => {
+            let sides = if text.contains("sides.") { "" } else { "sides = {}" };
+            let units = if text.contains("units.") { "" } else { "units = {}" };
+            read::<Mission>(&format!("name = 'x'\nmap = 'a:b'\nplayer = 'a'\n{sides}\n{units}\n{text}"))
+        }
+        _ => panic!("unknown kind {kind}"),
+    }
+}
+
+/// Whether two texts agree, except for rounding in their numbers.
+fn agree(a: &str, b: &str) -> bool {
+    let parts = |text: &str| text.split([' ', ',', '(', ')', '[', ']', '{', '}']).map(str::to_string).collect::<Vec<_>>();
+    let (a, b) = (parts(a), parts(b));
+    let equal = |(x, y): (&String, &String)| x == y || matches!((x.parse::<f64>(), y.parse::<f64>()), (Ok(x), Ok(y)) if (x - y).abs() <= 1e-9 * x.abs().max(1.0));
+    a.len() == b.len() && a.iter().zip(&b).all(equal)
+}
+
+#[test]
+fn defaults_are_those_of_the_program() {
+    let document = document();
+    let (mut checked, mut mistakes) = (0, vec![]);
+    let types = document.lines().filter_map(|l| l.strip_prefix("<!-- fields: ")?.strip_suffix(" -->"));
+    for name in types {
+        for row in table(&document, &format!("fields: {name}")).unwrap() {
+            // Words such as "none" or "see below" stand for defaults that are not a value.
+            let Some(default) = row[2].strip_prefix('`').and_then(|d| d.strip_suffix('`')) else { continue };
+            let Some((_, kind, host)) = HOSTS.iter().find(|h| h.0 == name) else {
+                mistakes.push(format!("{name} has defaults, but no small definition in this test"));
+                continue;
+            };
+            let field = row[0].trim_matches('`');
+            let written = loaded(kind, &host.replace('@', &format!("{field} = {default}")));
+            if !agree(&loaded(kind, host), &written) {
+                mistakes.push(format!("{name}.{field}: the default is not {default}"));
+            }
+            checked += 1;
+        }
+    }
+    assert!(checked > 50, "only {checked} defaults were found");
     assert!(mistakes.is_empty(), "docs/modding.md:\n{}", mistakes.join("\n"));
 }

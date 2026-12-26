@@ -5,6 +5,7 @@ order = 100
 map = "example:strait"
 player = "viper"
 
+# Only these values differ from the environment of the map.
 [environment]
 visibility = "30km"
 
@@ -17,31 +18,39 @@ enemies = ["red"]
 name = { ja = "赤軍", en = "Red" }
 color = "#ff5a4f"
 
+# The orders are what the automatic pilot does while no human flies the aircraft.
 [units.viper]
 unit = "example:interceptor_er"
 side = "blue"
 start = { runway = "west" }
-loads = { gannet = 2 }
+loads = { chaff = 30 }
+orders = { route = "sortie", attack = ["blockade"] }
 
+# "blockade" and "strait" are places of the map.
 [units.blockade]
 unit = "std:destroyer"
 side = "red"
 name = { ja = "封鎖艦", en = "Blockade ship" }
-start = { at = ["1km", "16km"], heading = "90deg", speed = "12kt" }
+start = { at = "blockade", heading = "90deg", speed = "12kt" }
 orders = { route = "patrol" }
 
+[routes.sortie]
+points = ["strait", "blockade", "strait"]
+speed = "240m/s"
+altitude = "200m"
+
 [routes.patrol]
-points = [["6km", "16km"], ["-6km", "16km"]]
+points = [["6km", "28km"], ["-6km", "28km"]]
 repeat = true
 speed = "12kt"
 
 [zones.strait]
-at = ["1km", "4km"]
+at = "strait"
 radius = "5km"
 
 [objectives.sink]
 text = { ja = "封鎖艦を撃沈する", en = "Sink the blockade ship" }
-mark = { at = ["1km", "16km"] }
+mark = { at = "blockade" }
 
 [objectives.land]
 text = { ja = "西島飛行場に着陸する", en = "Land at the airfield on the western island" }
@@ -64,7 +73,8 @@ do = [{ complete = "sink" }, { reveal = "land" }]
 when = { all = [{ complete = "sink" }, { landed = { unit = "viper", airfield = "west" } }] }
 do = [{ complete = "land" }]
 
-[triggers.lost]
-when = { destroyed = ["viper"] }
-delay = "4s"
-do = [{ end = { success = false } }]
+# The mission is lost when all missiles have been used in vain. The loss of the player ends it without a trigger.
+[triggers.missed]
+when = { all = [{ spent = { unit = "viper", launcher = "gannet" } }, { not = { destroyed = ["blockade"] } }] }
+delay = "5s"
+do = [{ fail = "sink" }]

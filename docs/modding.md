@@ -8,7 +8,7 @@
 
 ## はじめての Mod
 
-長く飛ぶ対艦ミサイルと、それを積んだ機体を作り、訓練のミッションで使う。
+長く飛ぶ対艦ミサイルと、それを積んだ機体を作り、対艦攻撃のミッションで使う。
 
 1. `packs/my_mod/pack.toml` を作る。フォルダーの名前 `my_mod` がパックの名前になる。
 
@@ -25,10 +25,16 @@ extends = "std:gannet"
 name = { ja = "長距離対艦ミサイル", en = "Long range anti-ship missile" }
 
 [motion]
-lifetime = "400s"
+lifetime = "240s"
+# 配列は丸ごと置き換わる。最後の段が長く燃え、長く速さを保つ。
+stages = [
+    { acceleration = "0g", time = "0.6s" },
+    { acceleration = "4g", time = "4s", speed = "0.85mach" },
+    { acceleration = "0.9g", time = "230s", speed = "0.85mach" },
+]
 ```
 
-3. `packs/my_mod/units/interceptor.toml` を作る。標準の機体の発射装置 `gannet` が放つものを、新しいミサイルに変える。
+3. `packs/my_mod/units/interceptor.toml` を作る。標準の機体の発射装置 `gannet` が放つものを新しいミサイルに変え、発射できる距離も伸ばす。
 
 ```toml file=my_mod/units/interceptor.toml
 extends = "std:interceptor"
@@ -36,14 +42,14 @@ name = { ja = "長距離型迎撃機", en = "Long range interceptor" }
 
 [components.gannet]
 unit = "my_mod:gannet_long"
-count = 2
+range = ["5km", "60km"]
 ```
 
-4. `packs/my_mod/missions/long_shot.toml` を作る。訓練のミッションを引き継ぎ、プレイヤーの機体を変える。
+4. `packs/my_mod/missions/long_shot.toml` を作る。対艦攻撃のミッションを引き継ぎ、プレイヤーの機体を変える。
 
 ```toml file=my_mod/missions/long_shot.toml
-extends = "std:training"
-name = { ja = "長距離型の訓練", en = "Long range training" }
+extends = "std:strike"
+name = { ja = "遠距離からの対艦攻撃", en = "Long range strike" }
 order = 200
 
 [units.viper]
@@ -79,7 +85,7 @@ flowchart LR
 - 定義は 1 つにつき 1 ファイルで、`<種類>s/<名前>.toml` か `<種類>s/<名前>/<種類>.toml` に置く。種類は `unit`、`model`、`map`、`mission` の 4 つ。両方の形で同じ名前を定義すると誤りになる。
 - モデルや画像のように他のファイルを伴う定義は、フォルダーにまとめる後者の形が向く。
 - 他の定義からは ID `<パック>:<名前>` で参照する。
-- パック、定義、項目の名前には、英小文字、数字、`_`、`-` だけを使う。
+- パック、定義、項目の名前には、英小文字、数字、`_`、`-` だけを使う。論理ブロックの名前には `.` も使える。
 - 他のパックの定義を参照、継承、変更するには、`pack.toml` の `requires` にそのパックを書く。
 - `.` で始まるファイルとフォルダーは読み込まれない。
 
@@ -102,10 +108,11 @@ flowchart LR
 | 加速度 | `m/s2`, `g` | `"20g"` |
 
 - 地図上の位置は `[東, 北]` で、マップの中央が `[0, 0]`。単位のない数はメートルで、`["9km", -400]` のように単位も付けられる。
+- ミッションでは、位置の代わりに、マップの `places` にある地点の名前を `at = "strait"` のように書ける。
 - 方位は北から時計回りの角度。
 - モデルの位置と方向は `[右, 上, 後ろ]` のメートルで、単位を付けない。機首の方向は `[0, 0, -1]`。
 - プレイヤーに見せる文は、1 つの文字列か、`{ ja = "海", en = "Sea" }` のような言語ごとの表。表示する言語が無ければ英語、それも無ければ書かれている文が使われる。
-- 色は `"#rrggbb"`。
+- 色は赤、緑、青を 2 桁ずつの 16 進数で書いた `"#rrggbb"`。
 
 ### 継承 `extends`
 
@@ -206,10 +213,14 @@ health = 400
 | `class` | 分類 | 必須 | センサーと射撃管制が目標を選ぶときの分類 |
 | `model` | モデルの ID | なし | 表示するモデル。無ければ見えない |
 | `health` | 数 | `1` | 破壊されるまでに耐える損傷 |
+| `size` | 長さ | 下記 | 弾と爆発が当たる体の幅 |
 | `signature` | 表 | 必須 | レーダー反射断面積 |
 | `motion` | 表 | 必須 | 動き方。`type` で選ぶ |
 | `components` | 名前付きの表 | 空 | 部品。`type` で選ぶ。名前は信号名やミッションの指示で使う |
 | `logic` | 名前付きの表 | 空 | 論理ブロック。`block` で選ぶ。名前は出力する信号の名前になる |
+
+`size` を書かなければ、ミサイルは 0.5 m、雲は 1 m、動かないものは 10 m になる。
+機体は `hull` の点から、艦船は全長、幅、喫水から体の大きさが決まるので、`size` は使われない。
 
 `class` に使える分類:
 
@@ -223,7 +234,7 @@ health = 400
 | `missile` | ミサイル |
 | `decoy` | おとり |
 
-`signature` は 3 方向から見たレーダー反射断面積:
+`signature` は 3 方向から見たレーダー反射断面積で、間の方向ではなだらかに変わる:
 
 <!-- fields: Signature -->
 | 項目 | 値 | 既定 | 意味 |
@@ -340,6 +351,7 @@ min_load = -3
 ### 動き方 `type = "ship"`
 
 水上の船。モデルは喫水線が高さ 0 になるように作る。
+`draft` に少し余裕を加えた深さより浅い海には入らず、針路の先に陸や浅瀬があれば避け、避けられなければ手前で止まる。
 
 <!-- fields: Motion.ship -->
 | 項目 | 値 | 既定 | 意味 |
@@ -347,9 +359,9 @@ min_load = -3
 | `length` | 長さ | 必須 | 全長 |
 | `beam` | 長さ | 必須 | 幅 |
 | `draft` | 長さ | 必須 | 喫水 |
-| `center` | モデルの位置 | 必須 | 旋回の中心 |
+| `center` | モデルの位置 | 必須 | 船体の中央。ここを中心に旋回し、兵器もここを狙う |
 | `max_speed` | 速さ | 必須 | 最大の速さ |
-| `response` | 時間 | 必須 | 停止から最大の速さの大半に達する時間 |
+| `response` | 時間 | 必須 | 停止から、指示された速さの 9 割に達する時間 |
 | `turning_radius` | 長さ | 必須 | 舵を一杯に切ったときの旋回半径 |
 | `sinks_in` | 時間 | `"90s"` | 破壊されてから沈んで消えるまでの時間 |
 
@@ -367,24 +379,28 @@ turning_radius = "600m"
 
 ### 動き方 `type = "missile"`
 
-ミサイル。向かう先は信号 `steer` で決まり、`steer` が空なら操舵しない。
+ミサイルや爆弾。向かう先は論理の出力 `steer` で決まり、`steer` が空なら操舵せずに落ちていく。
+舵で出せる荷重は、速さの 2 乗と空気の濃さに比例して増え、`max_load` で頭打ちになる。
+急な旋回は速さを奪う。
 
 <!-- fields: Motion.missile -->
 | 項目 | 値 | 既定 | 意味 |
 | --- | --- | --- | --- |
 | `center` | モデルの位置 | `[0, 0, 0]` | モデルが回る中心 |
-| `stages` | 表の配列 | 必須 | 推進の段。発射から順に燃える |
+| `stages` | 表の配列 | `[]` | 推進の段。発射から順に燃える。無ければ爆弾のように落ちる |
 | `drag` | 数 | 必須 | 抗力面積を質量で割った値 (m2/kg) |
 | `max_load` | 数 | 必須 | 横方向の最大の荷重倍数 (g) |
+| `corner_speed` | 速さ | `"300m/s"` | 海面近くで `max_load` を出せるようになる速さ |
 | `stall_speed` | 速さ | `"80m/s"` | これより遅いと舵が効かない |
-| `lifetime` | 時間 | 必須 | 自爆するまでの飛行時間 |
+| `response` | 時間 | `"0.2s"` | 望む加速度の変化に機体の大半が追いつく時間 |
+| `lifetime` | 時間 | 必須 | 飛行を終えるまでの時間。弾頭があれば自爆する |
 
 `stages` の 1 段:
 
 <!-- fields: Stage -->
 | 項目 | 値 | 既定 | 意味 |
 | --- | --- | --- | --- |
-| `acceleration` | 加速度 | 必須 | 推力による加速度 |
+| `acceleration` | 加速度 | 必須 | 推力を質量で割った値。`"0g"` なら燃えずに進む |
 | `time` | 時間 | 必須 | 燃える時間 |
 | `speed` | 飛行速度 | なし | 推力を絞って保つ速さ。無ければ燃え切るまで全力 |
 
@@ -393,23 +409,27 @@ turning_radius = "600m"
 type = "missile"
 stages = [
     { acceleration = "6g", time = "3s" },
-    { acceleration = "3g", time = "200s", speed = "280m/s" },
+    { acceleration = "1g", time = "200s", speed = "280m/s" },
 ]
-drag = 0.0006
+drag = 0.00005
 max_load = 12
-lifetime = "240s"
+corner_speed = "250m/s"
+response = "0.3s"
+lifetime = "210s"
 ```
 
 ### 動き方 `type = "cloud"`
 
 チャフのように空中に浮かび、広がって消えるもの。
+放ったユニットの速さはすぐに失われ、ほとんどその場に漂う。
 
 <!-- fields: Motion.cloud -->
 | 項目 | 値 | 既定 | 意味 |
 | --- | --- | --- | --- |
-| `sink` | 速さ | 必須 | 沈む速さ |
+| `sink` | 速さ | 必須 | 最後に落ち着く、沈む速さ |
+| `slowing` | 時間 | `"0.4s"` | 最初の速さの大半を空気に奪われる時間 |
 | `bloom` | 時間 | 必須 | 広がって `signature` の大きさになるまでの時間 |
-| `lifetime` | 時間 | 必須 | 消えるまでの時間 |
+| `lifetime` | 時間 | 必須 | 消えるまでの時間。後半は反射がしだいに弱まる |
 
 ```toml file=my_mod/units/chaff_heavy.toml
 name = { ja = "大型チャフ", en = "Heavy chaff" }
@@ -428,16 +448,23 @@ motion = { type = "cloud", sink = "1.5m/s", bloom = "2s", lifetime = "40s" }
 
 ### 部品に共通の項目
 
-- `mount` は、部品を取り付けるモデルの取り付け位置 (`mounts` の名前)。取り付け位置のある部品は、近くへの命中で壊れることがある。
-- 各部品は、自分の名前を付けた信号を出す。名前が `seeker` のレーダーなら `seeker.track`。
-- スイッチのある部品は、ミッションの `switches` と、同じ名前の信号 (`seeker.on` など) で操作できる。
+- `mount` は、部品を取り付けるモデルの取り付け位置 (`mounts` の名前)。取り付け位置のある部品は、近くの爆発で壊れることがある。無ければユニットの中心にあり、前を向く。
+- 部品の信号とスイッチは、部品の名前を付けて論理から使う。名前が `seeker` のレーダーなら `seeker.track` や `seeker.on`。
+- ミッションの `switches` では、どの部品も入れるか切ることができる。
 
 ### 部品 `type = "radar"`
 
-電波の反射で目標を見つける。
+電波の反射で目標を見つける。見え方は「探知と情報の共有」を参照。
 
-- 信号: `track` (最も強く映る目標)、`jam` (最も強い妨害電波の方向)
-- スイッチ: `on`
+- 信号: `track` (追っている目標)、`jam` (最も強い妨害電波の方向)
+- スイッチ: `on` (入れるか切る)、`cue` (最初に探す場所の目標)
+
+`track` は、最初は最も強く映る目標で、数倍強い別の目標が現れるまで同じ目標を追う。
+近くに並んだ反射は 1 つに混ざり、その間の位置に見える。このため、チャフは追われている目標の位置をずらしたり、追跡を奪ったりする。
+
+`azimuth` が `"180deg"` のアンテナは、`period` ごとに 1 回転する。
+それより狭いアンテナは、取り付け位置がモデルの動く部分 (`part`) にあれば目標の方を向き、無ければ正面を向いたままになる。
+向く先は、`cue` の目標、ユニットの目標、最も近い敵の順に選ばれる。
 
 <!-- fields: Component.radar -->
 | 項目 | 値 | 既定 | 意味 |
@@ -445,12 +472,14 @@ motion = { type = "cloud", sink = "1.5m/s", bloom = "2s", lifetime = "40s" }
 | `mount` | 取り付け位置 | なし | 取り付け位置 |
 | `band` | 名前 | 必須 | 周波数帯の名前。同じ名前の妨害装置と警報装置が作用する |
 | `range` | 長さ | 必須 | 1 m2 の目標を見つけられる距離 |
-| `azimuth` | 角度 | `"180deg"` | 見える範囲の左右の片側の幅 |
-| `elevation` | 角度 2 つ | `["-90deg", "90deg"]` | 見える範囲の下端と上端 |
+| `azimuth` | 角度 | `"180deg"` | 見える範囲の、取り付け位置の向きから左右の片側の幅 |
+| `elevation` | 角度 2 つ | `["-90deg", "90deg"]` | 見える範囲の、取り付け位置の向きから測った下端と上端 |
+| `turn_rate` | 角速度 | `"60deg/s"` | 目標の方を向くアンテナの、向きを変える速さ |
+| `beam` | 角度 | `"3deg"` | ビームの幅。狭いほど方向を正確に測り、目標から離れた妨害電波に強い |
 | `period` | 時間 | `"0.5s"` | 同じ目標を見る間隔 |
-| `detects` | 分類の配列 | `[]` | 探す目標の分類。空ならすべて |
-| `minimum_speed` | 速さ | なし | 近づくか遠ざかる速さがこれより小さい反射を、地面の反射として捨てる |
-| `role` | 役割 | `"search"` | 警報装置に知らせる脅威の度合い |
+| `detects` | 分類の配列 | `[]` | 探す目標の分類。空ならすべて。おとりは目標と見分けられず、常に見える |
+| `minimum_speed` | 速さ | なし | 近づくか遠ざかる速さがこれより小さい反射を、遅いほど強く抑える。漂うチャフの大半を消すが、横切って飛ぶ目標も見失いやすい |
+| `role` | 役割 | `"search"` | 使い道。警報装置が知らせる危険の度合いも決まる |
 | `on` | 真偽 | `true` | 最初から動いている |
 
 `role` に使える役割:
@@ -458,26 +487,32 @@ motion = { type = "cloud", sink = "1.5m/s", bloom = "2s", lifetime = "40s" }
 <!-- variants: RadarRole -->
 | 役割 | 意味 |
 | --- | --- |
-| `search` | 捜索 |
-| `fire` | 射撃管制 |
-| `seeker` | ミサイルの誘導 |
+| `search` | 捜索。最も軽い警告 |
+| `fire` | 射撃管制。撃たれる前触れとして警告される |
+| `seeker` | ミサイルの誘導。最も重い警告。見つけた目標は、積んでいるユニットだけが使い、陣営には知らされない |
+
+周波数帯の名前は自由に決められる。標準パックは、遠くを見る捜索レーダーに `X` より低い `S` を、射撃管制、シーカー、機上レーダー、水上レーダーに `X` を使う。
+標準の妨害装置と警報装置を働かせるには、大文字も含めて同じ名前にする。
 
 ```toml in=ship
 [components.air_radar]
 type = "radar"
-band = "s"
+band = "S"
 range = "60km"
 elevation = ["-5deg", "70deg"]
 period = "2s"
+beam = "2deg"
 detects = ["aircraft", "missile"]
 minimum_speed = "30m/s"
 ```
 
 ### 部品 `type = "jammer"`
 
-妨害電波で目標を隠す。
+敵のレーダーに雑音を送り、自分と、レーダーから見て近い方向にいる味方を隠す。
+近づくと反射の方が強くなり、見破られる。
+シーカーは `jam` の信号で妨害電波の源へ向かうことができる。
 
-- スイッチ: `on`
+- スイッチ: `on` (入れるか切る)
 
 <!-- fields: Component.jammer -->
 | 項目 | 値 | 既定 | 意味 |
@@ -485,20 +520,22 @@ minimum_speed = "30m/s"
 | `mount` | 取り付け位置 | なし | 取り付け位置 |
 | `band` | 名前 | 必須 | 妨害する周波数帯 |
 | `range` | 長さ | 必須 | こちらを見るレーダーの中で、妨害電波がレーダー自身の雑音と同じ強さになる距離 |
-| `azimuth` | 角度 | `"180deg"` | 妨害できる範囲の左右の片側の幅 |
+| `azimuth` | 角度 | `"180deg"` | 妨害できる範囲の、取り付け位置の向きから左右の片側の幅 |
 | `on` | 真偽 | `false` | 最初から動いている |
 
 ```toml in=aircraft
 [components.jammer]
 type = "jammer"
-band = "x"
+band = "X"
 range = "40km"
 azimuth = "60deg"
 ```
 
 ### 部品 `type = "warning"`
 
-自分を照らすレーダーを知らせる。
+自分を照らす敵のレーダーを知らせる。
+レーダーの役割が重いものほど危険とみなし、同じ役割なら強く聞こえるものを選ぶ。
+自動操縦の回避は、この部品の警告で始まる。
 
 - 信号: `threat` (最も危険なレーダーの方向)
 
@@ -512,28 +549,29 @@ azimuth = "60deg"
 ```toml in=aircraft
 [components.warning]
 type = "warning"
-bands = ["s", "x"]
+bands = ["S", "X"]
 reach = 2.5
 ```
 
 ### 部品 `type = "datalink"`
 
-同じ網にいるユニットの探知を共有する。
+同じ陣営で、同じ名前の網にいるユニットと探知を共有する。
+ミサイルに付けると、発射した後も、発射したユニットが見ている目標の動きを受け取れる。
 
-- 信号: `track` (割り当てられた目標)
+- 信号: `track` (割り当てられた目標。発射されたユニットなら、発射時の目標)
 
 <!-- fields: Component.datalink -->
 | 項目 | 値 | 既定 | 意味 |
 | --- | --- | --- | --- |
 | `mount` | 取り付け位置 | なし | 取り付け位置 |
-| `net` | 名前 | 必須 | 網の名前 |
-| `range` | 長さ | 必須 | 届く距離 |
-| `delay` | 時間 | `"0s"` | 届くまでの遅れ |
+| `net` | 名前 | 必須 | 網の名前。標準パックのユニットはすべて `tactical` を使う |
+| `range` | 長さ | 必須 | 届く距離。相手の `range` と比べて短い方が使われる |
+| `delay` | 時間 | `"0s"` | このユニットが測ってから、相手が受け取るまでの遅れ |
 
 ```toml in=ship
 [components.link]
 type = "datalink"
-net = "fleet"
+net = "tactical"
 range = "80km"
 delay = "0.5s"
 ```
@@ -541,13 +579,16 @@ delay = "0.5s"
 ### 部品 `type = "launcher"`
 
 別のユニットを放つ。ミサイル、チャフのほか、どのユニットでもよい。
+放たれたユニットは、放った側の速度を引き継ぎ、取り付け位置の向きに出る。
 
 <!-- fields: Component.launcher -->
 | 項目 | 値 | 既定 | 意味 |
 | --- | --- | --- | --- |
 | `unit` | ユニットの ID | 必須 | 放つもの |
-| `count` | 整数 | 必須 | 搭載数。ミッションの `loads` で変えられる |
+| `count` | 整数 | 必須 | 搭載数。ミッションの `loads` で減らせる |
 | `mounts` | 取り付け位置の配列 | `[]` | 順に使う取り付け位置 |
+| `against` | 分類の配列 | `[]` | 自動操縦と射撃管制が、この発射装置を使う目標の分類。空ならすべて |
+| `turret` | 表 | なし | 発射の前に目標の方を向く砲塔。無ければ取り付け位置の向きのまま放つ |
 | `shown` | 真偽 | `false` | 搭載しているものを `mounts` に表示する |
 | `interval` | 時間 | `"0.5s"` | 発射の最短の間隔 |
 | `needs_target` | 真偽 | `true` | 目標がなければ放たない |
@@ -564,9 +605,23 @@ needs_target = false
 speed = "20m/s"
 ```
 
+`needs_target = false` で `decoy` のユニットを放つ発射装置を、自動操縦はチャフの散布に使う。
+
+`turret` は、発射装置と機関砲の向きの変え方で、角度は取り付け位置の向きから測る:
+
+<!-- fields: Turret -->
+| 項目 | 値 | 既定 | 意味 |
+| --- | --- | --- | --- |
+| `rate` | 角速度 | `"1rad/s"` | 左右と上下それぞれの、向きを変える速さ |
+| `azimuth` | 角度 2 つ | `["-180deg", "180deg"]` | 左 (負) と右の限界。取り付け位置の向きを間に含む |
+| `elevation` | 角度 2 つ | `["-90deg", "90deg"]` | 下 (負) と上の限界 |
+
+砲塔のある発射装置は、目標の方を向き終えてから放つ。目標が上下の限界の外にあれば、限界まで向けて放つ。
+
 ### 部品 `type = "gun"`
 
-近距離の連射。射撃管制から使われる。
+近距離の連射。射撃管制の `weapons` に書かれたものだけが撃つ。
+命中の割合は、散らばり、距離、目標の見かけの大きさ、目標の位置の誤差から決まる。
 
 <!-- fields: Component.gun -->
 | 項目 | 値 | 既定 | 意味 |
@@ -577,11 +632,12 @@ speed = "20m/s"
 | `rounds` | 整数 | 必須 | 弾数 |
 | `damage` | 数 | 必須 | 1 発の損傷 |
 | `spread` | 角度 | 必須 | 弾の散らばりの標準偏差 |
-| `azimuth` | 角度 | `"180deg"` | 取り付け位置の向きから左右に撃てる片側の幅 |
+| `burst` | 時間 | `"0.5s"` | 1 回の連射の長さ。目標に届く間は続けて繰り返す |
+| `turret` | 表 | 下記 | 向きの変え方。書かなければ `turret` の表の既定になる |
 
 ### 部品 `type = "fire_control"`
 
-陣営が探知した敵を、人の操作なしに攻撃する。
+ユニットが知っている敵を、人の操作なしに発射装置と機関砲で攻撃する。働き方は「射撃管制」を参照。
 
 <!-- fields: Component.fire_control -->
 | 項目 | 値 | 既定 | 意味 |
@@ -591,37 +647,65 @@ speed = "20m/s"
 | `engages` | 分類の配列 | 必須 | 攻撃する目標の分類。重要なものから順に書く |
 | `reaction` | 時間 | 必須 | 最初の探知から最初の発射までの時間 |
 | `salvo` | 整数 | `1` | 結果が分かる前に 1 つの目標へ放つ数 |
-| `channels` | 整数 | `1` | 同時に攻撃する目標の数 |
+| `channels` | 整数 | `1` | 発射装置が同時に攻撃する目標の数。機関砲は、これとは別に 1 門ごとに目標を選ぶ |
+| `directors` | 部品名の配列 | `[]` | 目標を照らすレーダー。1 基が 1 つの目標を受け持ち、その間だけ電波を出す。書いた場合、発射装置は動くものが目標を向くまで放たない |
+| `director_turret` | 表 | 下記 | `directors` の向きの変え方。書かなければ `turret` の表の既定になる |
 
 ```toml in=ship
+[components.director]
+type = "radar"
+band = "X"
+range = "30km"
+azimuth = "4deg"
+elevation = ["-4deg", "4deg"]
+role = "fire"
+period = "0.2s"
+on = false
+
+[components.launcher]
+type = "launcher"
+unit = "std:shrike"
+count = 16
+against = ["aircraft", "missile"]
+interval = "4s"
+range = ["2.5km", "20km"]
+speed = "30m/s"
+turret = { rate = "45deg/s", azimuth = ["-150deg", "150deg"], elevation = ["5deg", "80deg"] }
+
 [components.gun_fore]
 type = "gun"
 range = "2km"
 rate = 50
 rounds = 1200
 damage = 8
-spread = "0.4deg"
-azimuth = "120deg"
+spread = "0.6deg"
+burst = "1s"
+turret = { rate = "100deg/s", azimuth = ["-120deg", "120deg"], elevation = ["-15deg", "80deg"] }
 
 [components.defence]
 type = "fire_control"
-weapons = ["gun_fore"]
+weapons = ["launcher", "gun_fore"]
 engages = ["missile", "aircraft"]
 reaction = "6s"
+salvo = 2
+directors = ["director"]
+director_turret = { rate = "60deg/s", azimuth = ["-170deg", "170deg"], elevation = ["-10deg", "80deg"] }
 ```
 
 ### 部品 `type = "warhead"`
 
-目標の近くか衝突で爆発する。
+目標の近くか衝突で爆発する。ミサイル (`type = "missile"`) に付ける。1 つのミサイルで働く弾頭は、最初に書いた 1 つ。
+起爆の条件は「信管と爆発」を参照。
 
-- スイッチ: `detonate`
+- スイッチ: `detonate` (真になると爆発する)
 
 <!-- fields: Component.warhead -->
 | 項目 | 値 | 既定 | 意味 |
 | --- | --- | --- | --- |
-| `damage` | 数 | 必須 | 爆発の中心の損傷 |
+| `damage` | 数 | 必須 | 爆発の中心の損傷。`radius` に向けて一定の割合で減る |
 | `radius` | 長さ | 必須 | 損傷が 0 になる距離 |
 | `fuse` | 長さ | 必須 | 爆発する、敵のユニットまでの距離 |
+| `against` | 分類の配列 | `[]` | `fuse` の距離で反応する敵の分類。空ならすべて。他の敵には、触れたときだけ反応する |
 | `arming` | 時間 | `"1s"` | 発射から、爆発できるようになるまでの時間 |
 
 ```toml in=missile
@@ -630,6 +714,7 @@ type = "warhead"
 damage = 300
 radius = "30m"
 fuse = "10m"
+against = ["ship"]
 arming = "2s"
 ```
 
@@ -637,14 +722,20 @@ arming = "2s"
 
 論理は、部品の信号を受け取り、新しい信号を作る小さなブロックの集まり。
 ブロックの名前が、そのブロックの出力の名前になる。
-書く順番は結果に影響しないが、信号が輪になってつながると誤りになる。
+書く順番は結果に影響しない。
+次のものは誤りになる: 無い信号を読む、型が合わない、信号が輪になってつながる、出力が他のブロックにもユニットにも使われない。
+
+論理はどのユニットにも書けるが、`steer` はミサイルだけにある。
+標準の `std:gannet` と `std:shrike` は、データリンク、シーカー、終末の飛び方を組み合わせた、より大きな例になる。
 
 ```mermaid
 flowchart LR
     launch[launch.track] --> target[target: select]
     seeker[seeker.track] --> target
+    launch --> cue[seeker.cue: select]
     launch --> distance[distance: range]
-    distance --> on[seeker.on: compare]
+    distance --> near[near: compare]
+    near --> on[seeker.on: latch]
     target --> course[course: guide]
     course --> steer[steer: skim]
 ```
@@ -652,20 +743,24 @@ flowchart LR
 ```toml in=missile
 [components.seeker]
 type = "radar"
-band = "x"
-range = "9km"
+band = "X"
+range = "3km"
 azimuth = "35deg"
 role = "seeker"
+detects = ["ship"]
 on = false
 
 [logic]
-# シーカーが捉えた目標、無ければ発射時に教わった目標へ向かう。
+# シーカーが捉えた目標、無ければ発射時の目標へ向かう。
 target = { block = "select", first = ["seeker.track", "launch.track"] }
 course = { block = "guide", input = "target", law = { pro_nav = 3.5 } }
 steer = { block = "skim", input = "course", height = "6m" }
-# 目標に近づくまで電波を出さない。
+# 目標に近づくまで電波を出さず、一度入れたら入れたままにする。
 distance = { block = "range", input = "launch.track" }
-"seeker.on" = { block = "compare", input = "distance", below = "9km" }
+near = { block = "compare", input = "distance", below = "9km" }
+"seeker.on" = { block = "latch", input = "near" }
+# 発射時の目標の近くから探し始める。
+"seeker.cue" = { block = "select", first = ["launch.track"] }
 ```
 
 ### 信号
@@ -682,24 +777,32 @@ distance = { block = "range", input = "launch.track" }
 
 入力に使える信号:
 
+<!-- signals -->
 | 信号 | 型 | 内容 |
 | --- | --- | --- |
 | `self.time` | 数 | 現れてからの時間 |
 | `self.altitude` | 数 | 海面からの高度 |
+| `self.height` | 数 | 真下の地面か水面からの高さ |
 | `self.speed` | 数 | 速さ |
-| `launch.track` | 目標 | 発射時の目標。最後に分かった針路と速さで動かし続けたもの。発射されたユニットだけにある |
-| `<レーダー>.track` | 目標 | 最も強く映る目標 |
-| `<レーダー>.jam` | 目標 | 最も強い妨害電波の方向 |
-| `<警報装置>.threat` | 目標 | 最も危険なレーダーの方向 |
-| `<データリンク>.track` | 目標 | 割り当てられた目標 |
-| `<ブロックの名前>` | ブロックによる | 他のブロックの出力 |
+| `launch.track` | 目標 | 発射時の目標を、最後に分かった針路と速さで動かし続けたもの。データリンクで新しい情報が届けば、それに置き換わる。目標を付けて発射されなければ空 |
+| `<radar>.track` | 目標 | レーダーが追っている目標。直前に見えていなければ空 |
+| `<radar>.jam` | 目標 | 最も強い妨害電波の方向 |
+| `<warning>.threat` | 目標 | 最も危険なレーダーの方向 |
+| `<datalink>.track` | 目標 | 割り当てられた目標を、このユニットが今知っているとおりに表したもの。知らなければ空 |
+
+`<radar>` などは、その種類の部品に付けた名前に置き換える。
+このほか、他のブロックの名前も入力に書ける。
 
 ユニットに作用する出力:
 
+<!-- switches -->
 | 出力 | 型 | 作用 |
 | --- | --- | --- |
-| `steer` | 加速度 | ミサイルの操舵 |
-| `<部品>.<スイッチ>` | 真偽 | 部品の操作。`seeker.on`、`warhead.detonate` など |
+| `steer` | 加速度 | ミサイルの操舵。空なら操舵しない |
+| `<radar>.on` | 真偽 | レーダーを入れるか切る |
+| `<radar>.cue` | 目標 | レーダーがこの近くで最初の反射を探す。向きを変えるアンテナは、こちらを向く |
+| `<jammer>.on` | 真偽 | 妨害装置を入れるか切る |
+| `<warhead>.detonate` | 真偽 | 真になると爆発する |
 
 `.` を含む名前は、TOML では引用符で囲む。
 
@@ -708,44 +811,120 @@ distance = { block = "range", input = "launch.track" }
 <!-- variants: Block -->
 | `block` | 項目 | 出力 | 働き |
 | --- | --- | --- | --- |
-| `select` | `first`: 信号の配列 | 入力と同じ型 | 値のある最初の入力 |
-| `range` | `input`: 目標 | 数 | 目標までの距離 |
+| `select` | `first`: 同じ型の信号の配列 | 入力と同じ型 | 値のある最初の入力。どれも空なら空 |
+| `range` | `input`: 目標 | 数 | 目標までの距離。方向だけの目標には空を返す |
 | `compare` | `input`: 数, `above`: 下限, `below`: 上限 | 真偽 | 数が限界の間にあるか。限界は片方だけでもよく、単位を付けられる。空には偽を返す |
 | `present` | `input`: 任意の型 | 真偽 | 値があるか |
-| `all` | `inputs`: 真偽の配列 | 真偽 | すべて真か |
-| `any` | `inputs`: 真偽の配列 | 真偽 | どれかが真か |
-| `not` | `input`: 真偽 | 真偽 | 逆 |
+| `all` | `inputs`: 真偽の配列 | 真偽 | すべて真か。空は偽とみなす |
+| `any` | `inputs`: 真偽の配列 | 真偽 | どれかが真か。空は偽とみなす |
+| `not` | `input`: 真偽 | 真偽 | 逆。空には真を返す |
 | `latch` | `input`: 真偽 | 真偽 | 入力が一度真になったら、真であり続ける |
-| `when` | `condition`: 真偽, `then`: 信号, `otherwise`: 信号 (省略可) | `then` と同じ型 | 条件で 2 つの信号を選ぶ。`otherwise` が無ければ空 |
-| `guide` | `input`: 目標, `law`: 誘導の方式 | 加速度 | 目標へ向かう加速度 |
-| `skim` | `input`: 加速度, `height`: 長さ | 加速度 | 上下の成分を、水面や地面からの高さを保つものに置き換える |
+| `when` | `condition`: 真偽, `then`: 信号, `otherwise`: 同じ型の信号 (省略可) | `then` と同じ型 | 条件で 2 つの信号を選ぶ。空の条件は偽とみなす。`otherwise` が無ければ、偽のとき空 |
+| `hold` | `input`: 任意の型, `time`: 時間 | 入力と同じ型 | 入力が空になった後も、最後の値をしばらく保つ。目標は最後の針路と速さで動き続ける |
+| `guide` | `input`: 目標, `law`: 誘導の方式 | 加速度 | 目標へ向かう加速度。目標が無ければ空 |
+| `skim` | `input`: 加速度, `height`: 長さ | 加速度 | 上下の成分を、水面や地面からの高さを保つものに置き換え、前方の地面が高ければ先に上がる。空なら、その高さでまっすぐ飛ぶ |
+| `clear` | `input`: 加速度, `height`: 長さ | 加速度 | 水面や地面からの高さがこれを下回りそうなときだけ、上向きの加速度を加える。空なら空 |
 
 `law` に使える方式:
 
 <!-- variants: Law -->
 | 方式 | 意味 |
 | --- | --- |
-| `pro_nav` | 比例航法。値は航法定数 |
-| `pursuit` | 目標へまっすぐ向かう。値は強さ |
+| `pro_nav` | 比例航法。動く目標の前方で出会う。値は航法定数で、大きいほど強く曲がる。目標を通り過ぎると曲がらない |
+| `pursuit` | 目標そのものへ向かう。値は、向きのずれ 1 ラジアンあたりの曲がる速さ (ラジアン毎秒)。通り過ぎると引き返す |
 
-信号を組み合わせる例。妨害を受けたら妨害電波の源へ向かい、発射から 20 秒たつまでは低く飛ぶ:
+信号を組み合わせる例。妨害を受けたら妨害電波の源へ向かい、見失ってもしばらくは最後の動きを追う。目標が見えるまでは低く飛び、見えたら水面だけを避けて突入する:
 
 ```toml in=missile
 [components.seeker]
 type = "radar"
-band = "x"
+band = "X"
 range = "9km"
+role = "seeker"
 
 [logic]
-target = { block = "select", first = ["seeker.track", "seeker.jam", "launch.track"] }
+last_seen = { block = "hold", input = "seeker.track", time = "4s" }
+target = { block = "select", first = ["seeker.track", "seeker.jam", "last_seen", "launch.track"] }
 course = { block = "guide", input = "target", law = { pro_nav = 4 } }
 low = { block = "skim", input = "course", height = "15m" }
+dive = { block = "clear", input = "course", height = "3m" }
 seen = { block = "present", input = "seeker.track" }
 late = { block = "compare", input = "self.time", above = "20s" }
 ready = { block = "all", inputs = ["seen", "late"] }
 attack = { block = "latch", input = "ready" }
-steer = { block = "when", condition = "attack", then = "course", otherwise = "low" }
+steer = { block = "when", condition = "attack", then = "dive", otherwise = "low" }
 ```
+
+## 戦闘の仕組み
+
+### 探知と情報の共有
+
+- 反射は、レーダーの `range` の 4 乗と `signature` に比例し、距離の 4 乗に反比例して弱まる。`range` は 1 m2 の目標に対する値で、16 m2 なら 2 倍、0.0625 m2 なら半分の距離で見える。
+- レーダーは、水平線の向こうと、陸に隠れたものを見ない。水平線までの距離は双方の高さで決まるので、低く飛ぶほど見つかりにくい。
+- 測った位置と速さには誤差がある。近いほど、ビームが狭いほど小さく、続けて見るほど正確になる。
+- ユニットは、自分のレーダーで見つけたものと、データリンクで受け取ったものだけを知っている。測り直されない情報は、しばらくすると失われる。
+- データリンクは、`search` と `fire` のレーダーの探知を、見るたびに送る。相手が同じ陣営で同じ `net` にいて、双方の `range` の短い方の距離の中にあり、水平線や陸に遮られていなければ届く。受け取ったものを、さらに他へ中継することはない。
+- 網の名前は陣営ごとに分かれているので、敵と味方が同じ名前を使っても混ざらない。
+- 警報装置は、自分を照らすレーダーを、その `range` の `reach` 倍の距離まで聞く。反射の小さいユニットは、見つかる前に気づく。
+
+### 射撃管制
+
+射撃管制は、そのユニットが知っている敵を、危険な順に攻撃する。
+
+1. `engages` にある分類の敵を候補にする。ミッションの `attack` で指示された相手は、分類にかかわらず候補になり、`engages` の先頭の分類と同じ重さで数える。`hold_fire` なら、指示された相手だけが残る。
+2. 早く到達するものほど危険とみなす。`engages` で先に書いた分類は、より危険に数える。
+3. 初めて知ってから `reaction` がたち、情報が新しい敵だけを撃つ。
+4. 発射装置は、`channels` の数まで目標を受け持つ。残りがあり、`against` に合い、ミサイルが届く頃にも `range` の中にいて、砲塔の限界の中にある目標を選ぶ。同じ陣営の他のユニットが攻撃している目標は選ばない。
+5. 1 つの目標に `salvo` 発まで放ち、すべてが当たるか外れるまで待ってから、次を放つ。はるかに危険な敵が現れたら、そちらに移る。
+6. `directors` を書いた場合は、動いているレーダーの数までしか目標を受け持てない。照らされた側の警報装置には `fire` の警告が出る。
+7. 機関砲は 1 門ずつ、届く範囲で最も危険な目標を選び、向き終えてから連射する。
+
+射撃管制のないユニットでは、機関砲は撃たない。
+発射装置は、機体では操縦する人か自動操縦が、艦船では `attack` の指示を受けた自動操縦が使う。
+
+### 自動操縦
+
+人が操縦していないユニットは、ミッションの `orders` に従う。
+
+機体は次のように動く。
+
+- 地上にいれば、`route` か `attack` があるときだけ離陸する。
+- `route` を、経路の速さと高度で飛び、地面を避ける。高度を書かなければ 1000 m で飛ぶ。経路が終われば最後の点の周りを、経路が無ければその場を回って待つ。
+- `attack` の相手を自分で探しには行かない。経路の途中でレーダーかデータリンクによって知ると、攻撃に移る。
+- 攻撃では海面近くまで降りて近づき、相手の分類に合う発射装置を、`range` の最も長い距離より十分に近づいてから使う。残りのミサイルは、指示された相手の数で分ける。
+- 放った後は離れて結果を待ち、相手が残っていれば再び攻撃する。使える兵器がなくなり、経路が繰り返しでなければ、経路の最後の点へ向かう。
+- 警報装置が `fire` か `seeker` の警告を出すと、低く降りて逃げ、チャフを撒き、妨害装置を入れる。`search` の警告には反応しない。発射の直前なら、`fire` の警告だけでは攻撃をやめない。警報装置が無ければ、回避もしない。
+- 妨害装置は、警告があるときと、`switches` で入れたときだけ動く。
+
+艦船は次のように動く。
+
+- `route` を経路の速さで進み、浅瀬を避ける。経路が無ければ、開始時の針路と速さを保つ。
+- `attack` の相手を知り、射程に入ると、射撃管制に属さない発射装置から放つ。射撃管制に属するものは、射撃管制が使う。
+
+プレイヤーが操縦している間、機体は `orders` に従わない。
+
+### 信管と爆発
+
+ミサイルは、次のどれかで飛行を終える。
+
+- 敵のユニットに触れる。
+- `against` に合う敵のユニットから `fuse` の距離の中を通り、最も近づいた点に達する。
+- 水面か地面に当たる。
+- `lifetime` がたつ。
+- 論理の `detonate` が真になる。
+
+そのとき、発射から `arming` がたっていれば弾頭が爆発し、たっていなければ爆発せずに消える。
+`fuse` と `detonate` は、`arming` がたつまで働かない。
+
+信管は、味方、雲、陣営のないマップの建物には反応しない。
+爆発は、敵味方と建物の区別なく、`radius` の中のすべてに損傷を与える。雲は損傷を受けない。
+
+### 損傷
+
+- 損傷は、爆発の中心から体の表面までの距離で決まる。中心で `damage`、`radius` で 0 になり、その間は一定の割合で減る。
+- 損傷の合計が `health` に達すると、ユニットは破壊される。機体は墜落し、艦船は `sinks_in` の時間をかけて沈み、他は消える。
+- `mount` のある部品は、爆発のたびに、取り付け位置で受けた損傷に応じた確率で壊れる。損傷が 60 以上なら必ず壊れ、30 なら半分の確率になる。`mounts` が複数ある発射装置は、その平均で決まる。
+- 壊れた部品は直らない。レーダーは見えなくなり、発射装置と機関砲は撃てなくなる。`mount` のない部品と、機関砲の弾による損傷では、部品は壊れない。
 
 ## モデル `models/`
 
@@ -837,10 +1016,16 @@ exhaust = { mount = "exhaust", input = "speed", length = "0.8m", radius = "0.2m"
 | `forests` | 名前付きの表 | 空 | 森 |
 | `airfields` | 名前付きの表 | 空 | 飛行場。周りの地面をならし、進入路を空ける |
 | `objects` | 名前付きの表 | 空 | 建物など、マップに属するユニット |
-| `places` | 名前付きの位置 | 空 | 名前を付けた地点 |
+| `places` | 名前付きの位置 | 空 | 名前を付けた地点。このマップを使うミッションは、位置を書くところに名前を書ける |
 | `environment` | 表 | 下記 | 光と天気 |
 
 継承したマップに加えた層は最後に重なり、置き換えた層は元の順番に残る。
+
+次の条件を満たさないマップは誤りになる。
+
+- `size` と `depth` は 0 より大きい。陸地と飛行場は、すべて `size` の正方形の中にある。
+- 飛行場どうしは、滑走路の周りの平らな土地の間が 700 m 以上離れ、高い方が低い方の進入路を塞がない。
+- 各項目の値は、以下の表に書かれた範囲にある。
 
 ### 地形の層
 
@@ -850,10 +1035,12 @@ exhaust = { mount = "exhaust", input = "speed", length = "0.8m", radius = "0.2m"
 | 項目 | 値 | 既定 | 意味 |
 | --- | --- | --- | --- |
 | `at` | 位置 | 必須 | 中心 |
-| `radius` | 長さ | 必須 | おおよその半径 |
-| `peak` | 長さ | 必須 | 山のおおよその高さ |
+| `radius` | 長さ | 必須 | おおよその半径。0 より大きい |
+| `peak` | 長さ | 必須 | 山のおおよその高さ。0 以上 |
 | `seed` | 整数 | `0` | 島を動かさずに形を変える数 |
 | `roughness` | 数 | `0.9` | 海岸の入り組み方。0 から 1 |
+
+海岸は `roughness` に応じて `radius` の外にもはみ出すので、`size` の端から余裕を取る。
 
 `type = "plateau"` は、周りになだらかにつながる平らな土地:
 
@@ -861,27 +1048,31 @@ exhaust = { mount = "exhaust", input = "speed", length = "0.8m", radius = "0.2m"
 | 項目 | 値 | 既定 | 意味 |
 | --- | --- | --- | --- |
 | `at` | 位置 | 必須 | 中心 |
-| `radius` | 長さ | 必須 | 平らな部分の半径 |
+| `radius` | 長さ | 必須 | 平らな部分の半径。0 より大きい |
 | `height` | 長さ | 必須 | 高さ |
-| `blend` | 長さ | 必須 | 周りにつながるまでの距離 |
+| `blend` | 長さ | 必須 | 周りにつながるまでの距離。0 より大きい |
 
-`type = "heightmap"` は、画像の明るさで高さを表す地形:
+`type = "heightmap"` は、画像の明るさで高さを表す地形。画像の範囲では、前の層の地形を置き換える:
 
 <!-- fields: Layer.heightmap -->
 | 項目 | 値 | 既定 | 意味 |
 | --- | --- | --- | --- |
-| `file` | ファイル名 | 必須 | 定義の隣にあるグレースケールの PNG |
-| `at` | 位置 | 必須 | 中心 |
-| `size` | 長さ 2 つ | 必須 | 東西と南北の大きさ |
-| `height` | 長さ 2 つ | 必須 | 黒と白が表す高さ |
+| `file` | ファイル名 | 必須 | 定義の隣にある、8 ビットか 16 ビットのグレースケールの PNG。上端が北で、縦横とも 4 画素以上 |
+| `at` | 位置 | 必須 | 画像の中心 |
+| `size` | 長さ 2 つ | 必須 | 東西と南北の大きさ。0 より大きい |
+| `height` | 長さ 2 つ | 必須 | 黒と白が表す高さ。同じ高さにはできない |
+| `blend` | 長さ | 短い辺の 1 割 | 画像の縁の内側で、周りの地形につなげる幅。0 より大きく、短い辺の半分以下 |
 
-```toml in=map only=load
+海の中に島を置く画像では、黒の高さをマップの `depth` に合わせると、縁が海底になめらかにつながる。
+
+```toml in=map
 [layers.scan]
 type = "heightmap"
 file = "island.png"
 at = ["3km", "-2km"]
 size = ["8km", "8km"]
 height = ["-45m", "820m"]
+blend = "500m"
 ```
 
 ### 色 `ground`
@@ -897,6 +1088,7 @@ height = ["-45m", "820m"]
 | `tree_line` | 長さ | `"520m"` | 植物が無くなる高さ |
 | `sea_deep` | 色 | `"#1c527a"` | 海の暗い色 |
 | `sea_bright` | 色 | `"#2c6c92"` | 海の明るい色 |
+| `sea_shallow` | 色 | `"#5aa3a2"` | 岸の近くで、底が透けて見える浅い海の色 |
 
 ### 森 `forests`
 
@@ -904,8 +1096,8 @@ height = ["-45m", "820m"]
 | 項目 | 値 | 既定 | 意味 |
 | --- | --- | --- | --- |
 | `at` | 位置 | 必須 | 中心 |
-| `radius` | 長さ | 必須 | 半径 |
-| `density` | 数 | 必須 | 1 平方キロメートルあたりの木の数 |
+| `radius` | 長さ | 必須 | 半径。0 より大きい |
+| `density` | 数 | 必須 | 1 平方キロメートルあたりの木の数。0 から 3000 |
 
 ### 飛行場 `airfields`
 
@@ -915,9 +1107,9 @@ height = ["-45m", "820m"]
 | `name` | 文 | 必須 | 名前 |
 | `at` | 位置 | 必須 | 滑走路の中央 |
 | `heading` | 角度 | 必須 | 離陸する方位 |
-| `length` | 長さ | `"2600m"` | 滑走路の長さ |
-| `width` | 長さ | `"48m"` | 滑走路の幅 |
-| `elevation` | 長さ | 必須 | 海面からの高さ |
+| `length` | 長さ | `"2600m"` | 滑走路の長さ。400 m 以上 |
+| `width` | 長さ | `"48m"` | 滑走路の幅。15 m から 120 m |
+| `elevation` | 長さ | 必須 | 海面からの高さ。0 より大きい |
 
 ### 建物 `objects`
 
@@ -935,14 +1127,14 @@ height = ["-45m", "820m"]
 | 項目 | 値 | 既定 | 意味 |
 | --- | --- | --- | --- |
 | `sun_heading` | 角度 | `"228deg"` | 太陽の方位 |
-| `sun_elevation` | 角度 | `"46deg"` | 太陽の高さ |
+| `sun_elevation` | 角度 | `"46deg"` | 太陽の高さ。`"-90deg"` から `"90deg"`。負なら地平線の下で、空のわずかな明かりだけになる |
 | `sun_color` | 色 | `"#fff9ee"` | 日光の色 |
-| `visibility` | 長さ | `"42km"` | 霞ですべてが見えなくなる距離 |
-| `haze` | 色 | `"#b3c9de"` | 霞の色 |
-| `sky` | 色 | `"#265492"` | 空の色 |
-| `clouds` | 数 | `0.3` | 雲が空を覆う割合。0 から 1 |
-| `cloud_base` | 長さ | `"1300m"` | 雲の下端の高度 |
-| `cloud_top` | 長さ | `"2600m"` | 雲の上端の高度 |
+| `visibility` | 長さ | `"42km"` | 霞ですべてが見えなくなる距離。100 m から 100 km。レーダーには影響しない |
+| `haze` | 色 | `"#b3c9de"` | 遠くのものと、水平線近くの空の色 |
+| `sky` | 色 | `"#265492"` | 真上の空の色 |
+| `clouds` | 数 | `0.12` | 雲が空を覆う割合。0 から 1 |
+| `cloud_base` | 長さ | `"1300m"` | 雲の下端の高度。0 より大きい |
+| `cloud_top` | 長さ | `"2600m"` | 雲の上端の高度。`cloud_base` より高い |
 
 ```toml file=my_mod/maps/two_islands.toml
 name = { ja = "二つの島", en = "Two islands" }
@@ -990,6 +1182,7 @@ heading = "90deg"
 
 [places]
 strait = [0, "2km"]
+north_sea = [0, "24km"]
 
 [environment]
 clouds = 0.5
@@ -1005,8 +1198,9 @@ visibility = "30km"
 | `briefing` | 文 | 空 | 説明 |
 | `order` | 整数 | `0` | 一覧での順番。小さいものが先で、同じなら名前の順 |
 | `map` | マップの ID | 必須 | マップ |
-| `environment` | 表 | 空 | マップの `environment` のうち、置き換える項目 |
+| `environment` | 表 | 空 | マップの `environment` のうち、置き換える項目。項目と範囲はマップと同じ |
 | `player` | ユニットの名前 | 必須 | プレイヤーが操縦するユニット。最初から存在するものに限る |
+| `player_must_survive` | 真偽 | `true` | プレイヤーのユニットが破壊されると、ミッションは失敗する |
 | `sides` | 名前付きの表 | 必須 | 陣営 |
 | `units` | 名前付きの表 | 必須 | ユニット |
 | `routes` | 名前付きの表 | 空 | 経路 |
@@ -1015,6 +1209,7 @@ visibility = "30km"
 | `triggers` | 名前付きの表 | 空 | 出来事への反応 |
 
 ミッションの中では、`units`、`routes` などに付けた名前で互いを参照する。
+`start`、`routes`、`zones`、`mark` の位置には、マップの `places` にある名前も書ける。
 
 ### 陣営 `sides`
 
@@ -1034,8 +1229,8 @@ visibility = "30km"
 | `side` | 陣営の名前 | 必須 | 陣営 |
 | `name` | 文 | なし | ユニットの名前の代わりに表示する名前 |
 | `start` | 表 | 必須 | 開始位置 |
-| `orders` | 表 | 空 | 人の操作なしにすること |
-| `loads` | 部品名と整数の表 | 空 | 発射装置の搭載数、機関砲の弾数。書かなければユニットの定義のまま |
+| `orders` | 表 | 空 | 人が操縦していないときにすること。「自動操縦」を参照 |
+| `loads` | 発射装置の名前と整数の表 | 空 | 発射装置の搭載数。ユニットの定義の `count` より増やすことはできない。書かなければ `count` のまま |
 | `waits` | 真偽 | `false` | きっかけの `spawn` で現れるまで存在しない |
 
 `start` は次のどちらか:
@@ -1051,25 +1246,27 @@ visibility = "30km"
 | `altitude` | 長さ | `"0m"` | 航空機の、海面からの高度 |
 | `speed` | 速さ | `"0m/s"` | 速さ |
 
-`orders` は、きっかけの `order` で後から変えられる:
+艦船は水面に、`type = "fixed"` のユニットは地面に置かれ、`altitude` は使われない。
+
+`orders` は、きっかけの `order` で後から丸ごと置き換えられる:
 
 <!-- fields: Orders -->
 | 項目 | 値 | 既定 | 意味 |
 | --- | --- | --- | --- |
 | `route` | 経路の名前 | なし | たどる経路 |
 | `attack` | ユニットの名前の配列 | `[]` | 探知したら、使えるすべての兵器で攻撃する相手 |
-| `hold_fire` | 真偽 | `false` | `attack` の相手以外には撃たない |
-| `switches` | 部品名と真偽の表 | 空 | 部品を入れるか切る |
+| `hold_fire` | 真偽 | `false` | 射撃管制は `attack` の相手以外を撃たない |
+| `switches` | 部品名と真偽の表 | 空 | 指示を受けた時点で、部品を入れるか切る。切った発射装置や機関砲は使われない。論理の `on` と、射撃管制の `directors` は、これより優先する |
 
 ### 経路 `routes`
 
 <!-- fields: Route -->
 | 項目 | 値 | 既定 | 意味 |
 | --- | --- | --- | --- |
-| `points` | 位置の配列 | 必須 | 順に通る点 |
-| `repeat` | 真偽 | `false` | 最後の点の後、最初の点に戻る |
+| `points` | 位置の配列 | 必須 | 順に通る点。1 つ以上 |
+| `repeat` | 真偽 | `false` | 最後の点の後、最初の点に戻る。戻らなければ、機体は最後の点の周りを回り、艦船は止まる |
 | `speed` | 速さ | 必須 | 速さ |
-| `altitude` | 長さ | なし | 航空機の、海面からの高度 |
+| `altitude` | 長さ | なし | 航空機の、海面からの高度。無ければ 1000 m |
 
 ### 区域 `zones`
 
@@ -1083,6 +1280,8 @@ visibility = "30km"
 ### 目標 `objectives`
 
 必須の目標がすべて達成されるとミッションは成功し、1 つでも失敗すると失敗になる。
+必須の目標が無いミッションは、動作の `end` か、プレイヤーの損失でだけ終わる。
+達成か失敗が決まった目標と、ミッションの成否は、後から変わらない。
 
 <!-- fields: Objective -->
 | 項目 | 値 | 既定 | 意味 |
@@ -1125,10 +1324,11 @@ visibility = "30km"
 | `{ destroyed = ["ship"] }` | 書いたユニットがすべて破壊された |
 | `{ side_destroyed = "red" }` | それまでに現れた、陣営のユニットがすべて破壊された。ミサイルとおとりは数えない |
 | `{ inside = { unit = "viper", zone = "strait" } }` | ユニットが区域の中にいる |
-| `{ detected = { unit = "viper", by = "red" } }` | 陣営 `by` がユニットを探知した |
-| `{ launched = { by = "viper", class = "missile" } }` | ユニットがその分類のものを放った |
-| `{ airborne = "viper" }` | 地上にいた航空機が飛んだ |
-| `{ landed = { unit = "viper", airfield = "home" } }` | 航空機が滑走路の上で止まった |
+| `{ detected = { unit = "viper", by = "red" } }` | 陣営 `by` がユニットを一度でも探知した |
+| `{ launched = { by = "viper", class = "missile" } }` | ユニットがその分類のものを一度でも放った |
+| `{ spent = { unit = "viper", launcher = "gannet" } }` | ユニットの発射装置が空になり、放ったものもすべて消えた |
+| `{ airborne = "viper" }` | 地上にいた航空機が飛んでいる |
+| `{ landed = { unit = "viper", airfield = "home" } }` | 一度飛んだ航空機が、滑走路の上で止まっている |
 | `{ done = "begin" }` | 別のきっかけが動作を行った |
 | `{ complete = "sink" }` | 目標が達成された |
 
@@ -1142,7 +1342,7 @@ visibility = "30km"
 | `{ reveal = "land" }` | 隠れた目標を見せる |
 | `{ complete = "sink" }` | 目標を達成にする |
 | `{ fail = "sink" }` | 目標を失敗にする |
-| `{ order = { unit = "ship", orders = { route = "home" } } }` | ユニットへの指示を置き換える |
+| `{ order = { unit = "ship", orders = { route = "home" } } }` | ユニットへの指示を置き換える。まだ現れていないユニットは、現れたときに従う |
 | `{ end = { success = false } }` | 目標にかかわらず、ミッションを成功か失敗で終える |
 
 ```toml file=my_mod/missions/patrol.toml
@@ -1163,34 +1363,40 @@ red = { name = { ja = "赤軍", en = "Red" }, color = "#ff5a4f" }
 unit = "my_mod:interceptor"
 side = "blue"
 start = { runway = "home" }
-loads = { gannet = 1 }
+loads = { chaff = 20 }
+orders = { route = "sortie", attack = ["ship"] }
 
 [units.ship]
 unit = "std:destroyer"
 side = "red"
-start = { at = [0, "16km"], heading = "180deg", speed = "10kt" }
+start = { at = "north_sea", heading = "180deg", speed = "10kt" }
 orders = { route = "south" }
 
 [units.reserve]
 unit = "std:destroyer"
 side = "red"
 name = { ja = "増援", en = "Reserve" }
-start = { at = ["2km", "18km"], heading = "180deg" }
+start = { at = ["6km", "30km"], heading = "180deg" }
 waits = true
 
+[routes.sortie]
+points = ["strait", "north_sea", "strait"]
+speed = "230m/s"
+altitude = "200m"
+
 [routes.south]
-points = [[0, "8km"], [0, "16km"]]
+points = [[0, "14km"], "north_sea"]
 repeat = true
 speed = "14kt"
 
 [zones.strait]
-at = [0, "2km"]
+at = "strait"
 radius = "4km"
 altitude = ["0m", "500m"]
 
 [objectives.sink]
 text = { ja = "敵艦を沈める", en = "Sink the hostile ship" }
-mark = { zone = "strait" }
+mark = { at = "north_sea" }
 
 [objectives.unseen]
 text = { ja = "探知されずに近づく", en = "Approach without being detected" }
@@ -1204,6 +1410,10 @@ do = [{ message = { text = { ja = "離陸を許可する。", en = "Cleared for 
 when = { all = [{ detected = { unit = "viper", by = "red" } }, { not = { complete = "sink" } }] }
 do = [{ fail = "unseen" }, { order = { unit = "ship", orders = { attack = ["viper"] } } }]
 
+[triggers.passing]
+when = { inside = { unit = "viper", zone = "strait" } }
+do = [{ message = { text = { ja = "海峡を通過。低く飛べ。", en = "Passing the strait. Stay low." } } }]
+
 [triggers.reinforce]
 when = { any = [{ launched = { by = "viper", class = "missile" } }, { time = "5min" }] }
 delay = "20s"
@@ -1213,9 +1423,11 @@ do = [{ spawn = ["reserve"] }]
 when = { destroyed = ["ship"] }
 do = [{ complete = "sink" }]
 
-[triggers.lost]
-when = { destroyed = ["viper"] }
-do = [{ end = { success = false } }]
+# ミサイルを使い切っても敵艦が残っていれば失敗になる。
+[triggers.missed]
+when = { all = [{ spent = { unit = "viper", launcher = "gannet" } }, { not = { destroyed = ["ship"] } }] }
+delay = "5s"
+do = [{ fail = "sink" }]
 ```
 
 ## Mod を確かめる
@@ -1233,7 +1445,8 @@ cargo run -p kazakiri-check -- path/to/packs
 - 他の定義、モデルの取り付け位置、部品、陣営、区域などへの参照
 - モデルと画像のファイルがあるか、モデルの定義に書いた部分の名前が GLB にあるか
 - ユニットを計算に使える形にできるか (性能の目標、論理の信号)
-- 地形を作れるか、ミッションを始められるか
+- マップの値が範囲の中にあり、地形を作れるか
+- ミッションを始められるか
 
 誤りは、ファイルと行、項目、理由、近い名前か使える名前の順に書かれる。
 
@@ -1249,7 +1462,7 @@ packs/my_mod/units/patch_gannet.toml:2: health: expected a number, found the tex
 ```
 
 誤りがなければ、読み込んだ数を表示して終了コード 0 で終わる。誤りがあれば 0 以外で終わる。
-ゲームも起動時に同じ読み込みを行い、誤りがあれば起動せずに表示する。
+ゲームも起動時に同じ検査を行い、誤りがあれば起動せずに表示する。ミッションを始める検査だけは、選んだミッションについて行う。
 
 エディター用の `schemas/` は、プログラムの型から作られる。型を変えたら次のコマンドで作り直す。
 

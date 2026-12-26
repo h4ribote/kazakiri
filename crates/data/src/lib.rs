@@ -9,6 +9,7 @@ pub mod map;
 pub mod mission;
 pub mod model;
 pub mod pack;
+mod place;
 pub mod problem;
 pub mod quantity;
 pub mod schema;

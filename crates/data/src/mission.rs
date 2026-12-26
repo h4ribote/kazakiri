@@ -1,6 +1,7 @@
 //! Missions: units with orders on a map, objectives, and triggers that react to what happens.
 
 use crate::map::EnvironmentChange;
+use crate::place::Place;
 use crate::quantity::{Angle, Duration, Length, Point, Speed};
 use crate::unit::Class;
 use crate::{Color, Id, IndexMap, Text};
@@ -78,6 +79,7 @@ pub enum Start {
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StartPoint {
+    #[schemars(with = "Place")]
     pub at: Point,
     /// Clockwise from north.
     #[serde(default)]
@@ -106,6 +108,7 @@ pub struct Orders {
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Route {
+    #[schemars(with = "Vec<Place>")]
     pub points: Vec<Point>,
     /// Starts again at the first point after the last one.
     #[serde(default)]
@@ -119,6 +122,7 @@ pub struct Route {
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Zone {
+    #[schemars(with = "Place")]
     pub at: Point,
     pub radius: Length,
     /// Lowest and highest altitude above the sea.
@@ -149,7 +153,7 @@ fn yes() -> bool {
 #[serde(rename_all = "snake_case")]
 pub enum Mark {
     Zone(String),
-    At(Point),
+    At(#[schemars(with = "Place")] Point),
 }
 
 /// Runs its actions once when the condition becomes true.

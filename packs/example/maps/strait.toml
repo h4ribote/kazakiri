@@ -44,6 +44,11 @@ at = ["11km", "3km"]
 radius = "2km"
 density = 250
 
+# Missions on this map can write these names instead of coordinates.
+[places]
+strait = ["1km", "4km"]
+blockade = ["1km", "28km"]
+
 [environment]
 sun_heading = "110deg"
 sun_elevation = "24deg"

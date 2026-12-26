@@ -19,17 +19,17 @@ start = { runway = "home" }
 orders = { route = "circuit" }
 
 [routes.circuit]
-points = [[-3000, 17000], [-18000, 1500], [-3000, -13000]]
+points = ["north_channel", "west_channel", [-3000, -13000]]
 repeat = true
 speed = "200m/s"
 altitude = "900m"
 
 [zones.north]
-at = [-3000, 17000]
+at = "north_channel"
 radius = "2500m"
 
 [zones.west]
-at = [-18000, 1500]
+at = "west_channel"
 radius = "2500m"
 
 [objectives.takeoff]

@@ -153,6 +153,11 @@ pub(crate) trait Definition: DeserializeOwned + JsonSchema {
     fn files(&mut self) -> Vec<(Item, &mut String)> {
         vec![]
     }
+
+    /// Replaces what the content takes from definitions of the kinds that were loaded before. Returns the mistakes in it.
+    fn resolve(_content: &mut Node, _library: &Library) -> Vec<Finding> {
+        vec![]
+    }
 }
 
 impl Definition for Unit {
@@ -182,6 +187,10 @@ impl Definition for Map {
 
 impl Definition for Mission {
     const KIND: &'static str = "mission";
+
+    fn resolve(content: &mut Node, library: &Library) -> Vec<Finding> {
+        crate::place::resolve(content, &library.maps)
+    }
 }
 
 /// Names of the folders for definitions in a pack.
@@ -249,10 +258,10 @@ impl Library {
             loader.packs.push((name.clone(), pack.folder.clone()));
             library.packs.extend(pack.info.clone().map(|info| (name, info)));
         }
-        library.units = loader.load();
-        library.models = loader.load();
-        library.maps = loader.load();
-        library.missions = loader.load();
+        library.units = loader.load(&library);
+        library.models = loader.load(&library);
+        library.maps = loader.load(&library);
+        library.missions = loader.load(&library);
         library.sources = loader.sources;
         let mut problems = loader.log.0;
         Problem::tidy(&mut problems);
@@ -473,8 +482,8 @@ impl Loader<'_> {
         files
     }
 
-    /// Loads all definitions of a kind from all packs.
-    fn load<T: Definition>(&mut self) -> BTreeMap<Id, Entry<T>> {
+    /// Loads all definitions of a kind from all packs. The library contains the kinds that were loaded before.
+    fn load<T: Definition>(&mut self, library: &Library) -> BTreeMap<Id, Entry<T>> {
         let mut raw: BTreeMap<Id, Option<Raw>> = BTreeMap::new();
         let mut patches = vec![];
         for (pack, folder) in self.packs.clone() {
@@ -504,14 +513,16 @@ impl Loader<'_> {
             let state = match raw {
                 Some(raw) if sound.contains(&id) && raw.is_abstract => Definitions::Abstract,
                 Some(raw) if sound.contains(&id) => {
-                    let (content, _) = done.remove(&id).flatten().expect("sound definitions have content");
-                    match self.finish::<T>(&raw.path, &content) {
+                    let (mut content, _) = done.remove(&id).flatten().expect("sound definitions have content");
+                    let findings = T::resolve(&mut content, library);
+                    let entry = if findings.is_empty() { self.finish::<T>(&raw.path, &content).map_err(|f| vec![f]) } else { Err(findings) };
+                    match entry {
                         Ok(entry) => {
                             all.insert(id.clone(), entry);
                             Definitions::Usable { file: raw.path, content }
                         }
-                        Err(finding) => {
-                            self.log.add(place(T::KIND, &id, &raw.path, finding));
+                        Err(findings) => {
+                            findings.into_iter().for_each(|f| self.log.add(place(T::KIND, &id, &raw.path, f)));
                             Definitions::Broken
                         }
                     }
