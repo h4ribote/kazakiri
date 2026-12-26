@@ -3,6 +3,7 @@
 //! Every TOML block says what it is behind the language: `file=<path in packs>` for a whole file, or `in=<kind of unit, or map>` for a part of a definition.
 //! A comment `<!-- fields: Type -->` or `<!-- variants: Type -->` stands before the table that describes a type; `Type.tag` is one form of a type.
 
+use kazakiri_data::instrument::{COMPONENT_CONDITIONS, CONDITIONS, DisplayUnit, INSTRUMENT_INPUTS, LETTERS};
 use kazakiri_data::model::{BARREL_INPUT, COMPONENT_INPUTS, INPUTS};
 use kazakiri_data::pack::PackInfo;
 use kazakiri_data::unit::logic::SignalType;
@@ -212,6 +213,20 @@ fn inputs_of_models_are_those_of_the_program() {
     assert_eq!(described, INPUTS.into_iter().chain(components.iter().map(String::as_str)).collect());
 }
 
+#[test]
+fn names_for_instruments_are_those_of_the_program() {
+    let rows = table(&document(), "conditions of lamps").unwrap();
+    let described: BTreeSet<&str> = rows.iter().map(|r| r[0].trim_matches('`')).collect();
+    let components: Vec<String> = COMPONENT_CONDITIONS.iter().map(|part| format!("<部品>.{part}")).collect();
+    assert_eq!(described, CONDITIONS.into_iter().chain(components.iter().map(String::as_str)).collect());
+    let rows = table(&document(), "inputs of instruments").unwrap();
+    assert_eq!(rows.iter().map(|r| r[0].trim_matches('`').to_string()).collect::<Vec<_>>(), INSTRUMENT_INPUTS);
+    let rows = table(&document(), "units of instruments").unwrap();
+    assert_eq!(rows.iter().map(|r| r[0].trim_matches('`').to_string()).collect::<Vec<_>>(), DisplayUnit::names().collect::<Vec<_>>());
+    let letters = LETTERS.trim_start_matches(|c: char| c.is_ascii_alphanumeric());
+    assert!(document().matches(&format!("`{letters}`")).count() >= 2, "the characters of the instruments are not described");
+}
+
 /// Words of a table cell.
 fn words(text: &str) -> BTreeSet<&str> {
     text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).filter(|w| !w.is_empty()).collect()
@@ -402,6 +417,15 @@ const HOSTS: &[(&str, &str, &str)] = &[
     ("Model", "model", "file = 'x.glb'\n@"),
     ("Mount", "model", "file = 'x.glb'\nmounts.a = { at = [0, 0, 0], @ }"),
     ("Animation", "model", "file = 'x.glb'\nanimations.a = { parts = [], input = 'gear', to = ['0deg', '1deg'], @ }"),
+    ("Instrument.head_up", "model", "file = 'x.glb'\ninstruments.a = { type = 'head_up', at = [0, 0, 0], size = ['1m', '1m'], @ }"),
+    ("Instrument.attitude", "model", "file = 'x.glb'\ninstruments.a = { type = 'attitude', at = [0, 0, 0], size = '1m', @ }"),
+    ("Instrument.situation", "model", "file = 'x.glb'\ninstruments.a = { type = 'situation', at = [0, 0, 0], size = '1m', @ }"),
+    ("Instrument.threats", "model", "file = 'x.glb'\ninstruments.a = { type = 'threats', at = [0, 0, 0], size = '1m', @ }"),
+    ("Instrument.gauge", "model", "file = 'x.glb'\ninstruments.a = { type = 'gauge', at = [0, 0, 0], size = '1m', input = 'fuel', range = [0, 1], step = 1, @ }"),
+    ("Instrument.digits", "model", "file = 'x.glb'\ninstruments.a = { type = 'digits', at = [0, 0, 0], size = ['1m', '1m'], input = 'fuel', @ }"),
+    ("Instrument.lamps", "model", "file = 'x.glb'\ninstruments.a = { type = 'lamps', at = [0, 0, 0], size = ['1m', '1m'], columns = 1, lamps = {}, @ }"),
+    ("Lamp", "model", "file = 'x.glb'\ninstruments.a = { type = 'lamps', at = [0, 0, 0], size = ['1m', '1m'], columns = 1, lamps.b = { when = 'gear', text = 'X', @ } }"),
+    ("Instrument.screen", "model", "file = 'x.glb'\ninstruments.a = { type = 'screen', at = [0, 0, 0], size = ['1m', '1m'], pages = ['map'], @ }"),
     ("Slide", "model", "file = 'x.glb'\nslides.a = { parts = [], input = 'gear', to = ['0m', '1m'], @ }"),
     ("Prop", "prop", "@"),
     ("Solid", "prop", "solids.a = { size = ['1m', '1m', '1m'], @ }"),

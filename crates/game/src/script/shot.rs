@@ -22,6 +22,8 @@ const STEP: f64 = 1.0 / 60.0;
 pub struct ShotPlugin {
     pub folder: PathBuf,
     pub camera: Option<[f64; 5]>,
+    /// Angles to the right and up in degrees, and the magnification in a cockpit.
+    pub look: Option<[f32; 3]>,
     pub follow: Option<String>,
     pub after: f64,
     pub scene: Scene,
@@ -40,10 +42,15 @@ impl Plugin for ShotPlugin {
 /// Lets the mission run up to the moment of the picture and arranges what it shows.
 fn prepare(world: &mut World) {
     let shot = world.resource::<ShotPlugin>().clone();
+    let mut view = world.resource_mut::<View>();
     match shot.scene {
-        Scene::Cockpit => world.resource_mut::<View>().cockpit = true,
-        Scene::Sight => world.resource_mut::<View>().magnified = true,
+        Scene::Cockpit => view.cockpit = true,
+        Scene::Panel => (view.cockpit, view.at_panel, view.bent) = (true, true, 1.0),
+        Scene::Sight => view.magnified = true,
         _ => {}
+    }
+    if let Some([right, up, magnification]) = shot.look {
+        (view.look, view.closeness) = (Vec2::new(-right, up).map(f32::to_radians), magnification);
     }
     for _ in 0..(shot.after / STEP).round() as usize {
         // Turrets point where the picture will show it.
@@ -61,7 +68,7 @@ fn prepare(world: &mut World) {
         world.resource_mut::<View>().subject = Subject::Place { eye: DVec3::new(east, altitude, -north), turn: DQuat::from_rotation_y(-heading.to_radians()) * DQuat::from_rotation_x(pitch.to_radians()) };
     }
     match shot.scene {
-        Scene::Mission | Scene::Cockpit | Scene::Sight | Scene::Menu | Scene::Problems => {}
+        Scene::Mission | Scene::Cockpit | Scene::Panel | Scene::Sight | Scene::Menu | Scene::Problems => {}
         Scene::Help => world.resource_mut::<Show>().help = true,
         Scene::Pause => world.resource_mut::<NextState<Phase>>().set(Phase::Paused),
         Scene::Result => world.resource_mut::<NextState<Phase>>().set(Phase::Result),

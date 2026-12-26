@@ -298,6 +298,12 @@ fn look(
     let delta = if hands.captured { motion.delta } else { Vec2::ZERO };
     let right = buttons.pressed(MouseButton::Right);
     let cockpit = view.cockpit ^ keys.just_pressed(KeyCode::KeyV);
+    if cockpit != view.cockpit {
+        (view.at_panel, view.bent, view.closeness) = (false, 0.0, 1.0);
+    } else if keys.just_pressed(KeyCode::KeyZ) && view.has_instruments(&session) {
+        view.at_panel = !view.at_panel;
+    }
+    view.bend(time.delta_secs());
     let magnified = view.free && right && hands.captured;
     if (cockpit, magnified) != (view.cockpit, view.magnified) {
         let opened = magnified && !view.magnified;

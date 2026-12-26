@@ -70,7 +70,7 @@ impl Coast {
     }
 
     /// Lines of which a part can lie within a range. They are searched again only after some movement.
-    fn within(&mut self, place: DVec2, range: f64) -> &[[DVec2; 2]] {
+    pub fn within(&mut self, place: DVec2, range: f64) -> &[[DVec2; 2]] {
         let (middle, radius) = self.around;
         let spare = radius - range;
         if middle.distance(place) > spare || spare > range {
@@ -114,7 +114,7 @@ fn range_for(farthest: f64) -> f64 {
 }
 
 /// Position on the display relative to its middle, in shares of its radius.
-fn plot(offset: DVec3, heading: f64, range: f64) -> Vec2 {
+pub fn plot(offset: DVec3, heading: f64, range: f64) -> Vec2 {
     let (sin, cos) = heading.to_radians().sin_cos();
     (DVec2::new(offset.x * cos + offset.z * sin, -offset.x * sin + offset.z * cos) / range).as_vec2()
 }
@@ -134,9 +134,20 @@ fn clip(a: Vec2, b: Vec2) -> Option<(Vec2, Vec2)> {
 /// Room for the names of radars between the ring and the edges of the canvas.
 const BORDER: Vec2 = Vec2::new(98.0, 46.0);
 
+/// Range in metres that shows the target and the objective.
+pub fn fitting(frame: &Frame) -> f64 {
+    let far = |p: DVec3| (p - frame.position).with_y(0.0).length();
+    let chosen = target(frame.session, frame.unit).map(|c| far(c.at(frame.session.time())));
+    Reach::of(frame.handling).range(chosen, frame.goal.as_ref().map(|g| far(g.at)))
+}
+
 pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
     // Even the large display leaves the room to the left of it to the systems.
-    let radius = if frame.show.large_map { (canvas.size.y * 0.26).min((canvas.size.x - BORDER.x - 690.0) / 2.0) } else { 104.0 };
+    let radius = match frame.handling {
+        _ if frame.show.large_map => (canvas.size.y * 0.26).min((canvas.size.x - BORDER.x - 690.0) / 2.0),
+        Handling::Aircraft => 86.0,
+        _ => 104.0,
+    };
     let middle = canvas.size - radius - BORDER;
     canvas.reserve(middle - radius - 10.0, middle + radius + 10.0);
     let now = frame.session.time();
@@ -145,11 +156,11 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
     let flat = |p: DVec3| (p - own).with_y(0.0);
 
     let chosen = target(frame.session, frame.unit).map(|c| (c.id, c.at(now)));
-    let range = frame.show.range.unwrap_or_else(|| Reach::of(frame.handling).range(chosen.map(|c| flat(c.1).length()), frame.goal.as_ref().map(|g| flat(g.at).length())));
+    let range = frame.show.range.unwrap_or_else(|| fitting(frame));
     coast.range = range;
     let at = |p: DVec3| plot(flat(p), heading, range);
 
-    canvas.disc(middle, radius, Color::srgba(0.01, 0.06, 0.07, 0.62));
+    canvas.disc(middle, radius, Color::srgba(0.01, 0.06, 0.07, 0.45));
     let origin = DVec2::new(own.x, own.z);
     for line in coast.within(origin, range) {
         let [a, b] = line.map(|p| at(DVec3::new(p.x, 0.0, p.y)));
@@ -280,12 +291,12 @@ fn apart(a: f64, b: f64) -> f64 {
     ((a - b + 180.0).rem_euclid(360.0) - 180.0).abs()
 }
 
-/// Directions relative to the nose in degrees for each kind of radar, with nearly equal ones merged.
-fn bearings(threats: &[Threat], heading: f64) -> Vec<(RadarRole, f64)> {
+/// Directions relative to the nose in degrees for each kind of radar, with those merged that differ by less than an angle.
+pub fn bearings(threats: &[Threat], heading: f64, merged: f64) -> Vec<(RadarRole, f64)> {
     let mut found: Vec<(RadarRole, f64)> = vec![];
     for t in threats {
         let angle = (degrees(t.direction) - heading).rem_euclid(360.0);
-        if !found.iter().any(|(role, a)| *role == t.role && apart(*a, angle) < 7.0) {
+        if !found.iter().any(|(role, a)| *role == t.role && apart(*a, angle) < merged) {
             found.push((t.role, angle));
         }
     }
@@ -311,7 +322,7 @@ fn outward(middle: Vec2, distance: f32, out: Vec2) -> (Vec2, Align) {
 
 fn ring(canvas: &mut Canvas, frame: &Frame, middle: Vec2, radius: f32, heading: f64) {
     let r = radius + 7.0;
-    let marks = bearings(&frame.session.world.threats(frame.unit.id), heading);
+    let marks = bearings(&frame.session.world.threats(frame.unit.id), heading, 7.0);
     for (i, &(role, degrees)) in marks.iter().enumerate() {
         let angle = degrees.to_radians() as f32;
         let (out, side) = (turned(angle), turned(angle).perp());
@@ -333,13 +344,13 @@ fn ring(canvas: &mut Canvas, frame: &Frame, middle: Vec2, radius: f32, heading: 
                 canvas.fill(&[middle + out * (r - 14.0), middle + out * r + side * 7.0, middle + out * r - side * 7.0], AMBER);
                 label(canvas, r + 20.0, AMBER);
             }
-            RadarRole::Seeker if frame.blink() => {
-                canvas.arc(middle, r + 2.0, angle - 0.22, angle + 0.22, 7.0, RED);
-                canvas.line(middle + out * 14.0, middle + out * r, 2.4, RED);
-                canvas.fill(&[middle + out * (r - 24.0), middle + out * r + side * 11.0, middle + out * r - side * 11.0], RED);
-                label(canvas, r + 24.0, RED);
+            RadarRole::Seeker => {
+                let color = frame.beat(RED);
+                canvas.arc(middle, r + 2.0, angle - 0.22, angle + 0.22, 7.0, color);
+                canvas.line(middle + out * 14.0, middle + out * r, 2.4, color);
+                canvas.fill(&[middle + out * (r - 24.0), middle + out * r + side * 11.0, middle + out * r - side * 11.0], color);
+                label(canvas, r + 24.0, color);
             }
-            RadarRole::Seeker => {}
         }
     }
 }
@@ -431,7 +442,7 @@ mod tests {
     fn threats_from_one_direction_share_a_mark() {
         let threat = |role, x: f64, z: f64| Threat { direction: DVec3::new(x, 0.1, z), role, band: "x".into(), strength: 2.0 };
         let all = [threat(RadarRole::Seeker, 1.0, 0.0), threat(RadarRole::Search, 0.01, -1.0), threat(RadarRole::Search, -0.01, -1.0), threat(RadarRole::Fire, 0.0, -1.0)];
-        let marks = bearings(&all, 350.0);
+        let marks = bearings(&all, 350.0, 7.0);
         assert_eq!(marks.iter().map(|m| (m.0, m.1.round())).collect::<Vec<_>>(), [(RadarRole::Search, 11.0), (RadarRole::Fire, 10.0), (RadarRole::Seeker, 100.0)]);
     }
 }

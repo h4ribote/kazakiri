@@ -18,6 +18,10 @@ use std::fmt;
 #[serde(deny_unknown_fields)]
 pub struct Unit {
     pub name: Text,
+    /// Name on the instruments of aircraft that carry the unit, such as "GANNET". Without it they shorten the English name.
+    #[serde(default)]
+    #[schemars(extend("pattern" = "^[A-Z0-9][A-Z0-9 .,:+/%()<>*#=-]{0,9}$", "description" = "Up to 10 capitals, digits, spaces and .,:+-/%()<>*#="))]
+    pub short: Option<String>,
     #[serde(default)]
     pub description: Text,
     pub class: Class,

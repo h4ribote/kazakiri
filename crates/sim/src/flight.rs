@@ -150,6 +150,12 @@ impl State {
         (2.0 * self.flow().pressure / air::SEA_DENSITY).sqrt()
     }
 
+    /// Fuel that the engines burn at their present state, in kilograms per second.
+    pub fn consumption(&self, craft: &Aircraft) -> f64 {
+        let engine = &craft.spec.engine;
+        engine.dry_flow * (0.08 + 0.92 * self.power) + (engine.reheat_flow - *engine.dry_flow) * self.reheat
+    }
+
     /// Kinetic and potential energy per unit of weight, in metres.
     pub fn energy_height(&self) -> f64 {
         self.position.y + self.velocity.length_squared() / (2.0 * GRAVITY)
@@ -194,8 +200,7 @@ impl State {
         self.power = approach(self.power, power, dt / engine.spool);
         self.reheat = approach(self.reheat, if self.power > 0.97 { reheat } else { 0.0 }, dt / 0.7);
         if !self.endless_fuel {
-            let flow = engine.dry_flow * (0.08 + 0.92 * self.power) + (engine.reheat_flow - *engine.dry_flow) * self.reheat;
-            self.fuel = (self.fuel - flow * dt).max(0.0);
+            self.fuel = (self.fuel - self.consumption(craft) * dt).max(0.0);
         }
         self.flaps = approach(self.flaps, controls.flaps as u8 as f64, dt / 2.5);
         // The gear stays down while it carries the aircraft.

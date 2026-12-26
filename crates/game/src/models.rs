@@ -36,6 +36,8 @@ struct Shown {
     stores: Vec<Store>,
     /// Moving parts that carry the places in `POSTS`, with these places relative to the parts.
     posts: [Option<(Entity, Vec3)>; 2],
+    /// Moving parts that carry instruments, with the way back from their place at rest.
+    carriers: Vec<(String, Entity, Mat4)>,
 }
 
 /// Mounts from which the player looks: the seat and the sight.
@@ -46,12 +48,19 @@ const POSTS: [&str; 2] = ["eye", "sight"];
 pub struct Posts {
     unit: Option<UnitId>,
     places: [Option<DVec3>; 2],
+    /// Movements since the rest of the parts that carry instruments, about the center of the unit.
+    carriers: Vec<(String, Mat4)>,
 }
 
 impl Posts {
     /// Places of the seat and the sight on a unit. Until its model has moved they are those of the parts at rest.
     pub fn of(&self, unit: &Unit) -> [Option<DVec3>; 2] {
         if self.unit == Some(unit.id) { self.places } else { resting(&unit.kind) }
+    }
+
+    /// Movement of a part since its rest, if it carries instruments of a unit.
+    pub fn moved(&self, unit: &Unit, part: &str) -> Mat4 {
+        self.carriers.iter().find(|c| self.unit == Some(unit.id) && c.0 == part).map_or(Mat4::IDENTITY, |c| c.1)
     }
 }
 
@@ -246,7 +255,7 @@ fn match_units(mut commands: Commands, wardrobe: Res<Wardrobe>, content: Res<Con
                 stores.push(Store { entity, component, mount });
             }
         }
-        commands.entity(root).insert(Shown { unit: unit.id, kind: kind.clone(), joints: vec![], values: vec![], cycles: vec![], hidden_inside: vec![], flames, stores, posts: [None; 2] });
+        commands.entity(root).insert(Shown { unit: unit.id, kind: kind.clone(), joints: vec![], values: vec![], cycles: vec![], hidden_inside: vec![], flames, stores, posts: [None; 2], carriers: vec![] });
         cast.0.insert(unit.id, root);
     }
 }
@@ -254,7 +263,7 @@ fn match_units(mut commands: Commands, wardrobe: Res<Wardrobe>, content: Res<Con
 /// Names of parts that a definition mentions but its file does not contain.
 fn missing(model: &Model, exists: impl Fn(&str) -> bool) -> BTreeSet<&str> {
     let moved = model.animations.values().flat_map(|a| &a.parts).chain(model.slides.values().flat_map(|s| &s.parts));
-    let carriers = model.mounts.values().filter_map(|m| m.part.as_ref());
+    let carriers = model.mounts.values().filter_map(|m| m.part.as_ref()).chain(model.instruments.values().filter_map(|i| i.part()));
     moved.chain(model.cycles.values().flat_map(|c| &c.parts)).chain(carriers).chain(&model.hidden).chain(&model.hidden_from_cockpit).map(|p| p.as_str()).filter(|p| !exists(p)).collect()
 }
 
@@ -325,6 +334,8 @@ fn find_parts(
     let shown = &mut *shown;
     let post = |name: &str| carrier(name).map(|part| (part, on_part(part, Transform::from_translation((model.mounts[name].at - kind.center).as_vec3())).translation));
     shown.posts = POSTS.map(post);
+    let carriers: BTreeSet<&String> = model.instruments.values().filter_map(|i| i.part()).collect();
+    shown.carriers = carriers.into_iter().filter_map(|name| parts.get(name.as_str()).map(|part| (name.clone(), *part, resting(*part).to_matrix().inverse()))).collect();
     for s in &shown.stores {
         let Spec::Launcher(launcher) = &kind.equipment[s.component].spec else { continue };
         if let Some(part) = carrier(&launcher.mounts[s.mount]) {
@@ -409,7 +420,13 @@ fn move_parts(session: Res<Session>, view: Res<View>, posts: Res<Posts>, mut sho
 fn find_posts(session: Res<Session>, cast: Res<Cast>, shown: Query<&Shown>, transforms: Query<&Transform>, parents: Query<&ChildOf>, mut posts: ResMut<Posts>) {
     let Some(unit) = session.player() else { return };
     let mut places = resting(&unit.kind);
+    let mut carriers = vec![];
     if let Some((root, s)) = cast.0.get(&unit.id).and_then(|root| Some((*root, shown.get(*root).ok()?))) {
+        for (name, part, back) in &s.carriers {
+            let chain = [*part].into_iter().chain(parents.iter_ancestors(*part)).take_while(|e| *e != root);
+            let now = chain.fold(Mat4::IDENTITY, |below, e| transforms.get(e).map_or(below, |t| t.to_matrix() * below));
+            carriers.push((name.clone(), now * *back));
+        }
         for (place, (part, at)) in places.iter_mut().zip(s.posts).filter_map(|(place, post)| Some((place, post?))) {
             let mut p = transforms.get(part).map_or(at, |t| t.transform_point(at));
             for above in parents.iter_ancestors(part).take_while(|e| *e != root) {
@@ -418,7 +435,7 @@ fn find_posts(session: Res<Session>, cast: Res<Cast>, shown: Query<&Shown>, tran
             *place = Some(p.as_dvec3());
         }
     }
-    *posts = Posts { unit: Some(unit.id), places };
+    *posts = Posts { unit: Some(unit.id), places, carriers };
 }
 
 fn show_flames(session: Res<Session>, shown: Query<&Shown>, mut flames: Query<(&mut Transform, &mut Visibility)>) {
@@ -441,7 +458,7 @@ fn show_flames(session: Res<Session>, shown: Query<&Shown>, mut flames: Query<(&
 }
 
 /// Whether a mount still carries something. Mounts are emptied in turn, beginning with the first.
-fn is_loaded(mount: usize, mounts: usize, full: u32, left: u32) -> bool {
+pub fn is_loaded(mount: usize, mounts: usize, full: u32, left: u32) -> bool {
     let used = full.saturating_sub(left) as usize;
     (used..full.max(left) as usize).take(mounts).any(|n| n % mounts == mount)
 }

@@ -25,9 +25,14 @@ const NATURAL: Vec2 = Vec2::new(1130.0, 850.0);
 
 pub const SHADOW: Color = Color::srgba(0.0, 0.03, 0.05, 0.85);
 /// Background of texts, which keeps them readable over bright clouds and grass.
-const PLATE: Color = Color::srgba(0.0, 0.05, 0.08, 0.50);
+const PLATE: Color = Color::srgba(0.0, 0.05, 0.08, 0.36);
 /// The same for small colored texts, which need more contrast.
-const DARK_PLATE: Color = Color::srgba(0.0, 0.05, 0.08, 0.66);
+const DARK_PLATE: Color = Color::srgba(0.0, 0.05, 0.08, 0.55);
+
+/// Width of lines relative to the one that is asked for, their least width in physical pixels, and the width of the dark rim around them.
+const SLENDER: f32 = 0.7;
+const THINNEST: f32 = 1.1;
+const RIM: f32 = 1.6;
 
 /// Width of one line of text. Letters of the font are half as wide as high, and Japanese characters twice that.
 pub fn width(text: &str, size: f32) -> f32 {
@@ -87,7 +92,7 @@ pub const LINE: f32 = 1.2;
 
 /// Everything that fills the canvas anew. It rests while the picture cannot change.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
-struct Redraw;
+pub struct Redraw;
 
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Draw;
@@ -168,8 +173,9 @@ impl Canvas {
     /// Line with a dark rim, which keeps it readable on any background.
     pub fn line(&mut self, a: Vec2, b: Vec2, width: f32, color: Color) {
         let c = linear(color);
-        self.below.line(a, b, width + 2.4, self.pixel * 1.5, [0.0, 0.01, 0.01, 0.45 * c[3]]);
-        self.above.line(a, b, width.max(self.pixel), self.pixel, c);
+        let width = (width * SLENDER).max(self.pixel * THINNEST);
+        self.below.line(a, b, width + self.pixel * RIM, self.pixel, [0.0, 0.01, 0.01, 0.35 * c[3]]);
+        self.above.line(a, b, width, self.pixel, c);
     }
 
     pub fn path(&mut self, points: &[Vec2], width: f32, color: Color) {

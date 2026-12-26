@@ -907,6 +907,15 @@
         "name": {
           "$ref": "#/definitions/Text"
         },
+        "short": {
+          "default": null,
+          "description": "Up to 10 capitals, digits, spaces and .,:+-/%()<>*#=",
+          "pattern": "^[A-Z0-9][A-Z0-9 .,:+/%()<>*#=-]{0,9}$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "signature": {
           "allOf": [
             {
@@ -5249,6 +5258,22 @@
       "description": "The entries of this file change another definition itself, named as `pack:name`.",
       "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
       "type": "string"
+    },
+    "short": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Z0-9][A-Z0-9 .,:+/%()<>*#=-]{0,9}$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "default": null,
+      "description": "Up to 10 capitals, digits, spaces and .,:+-/%()<>*#="
     },
     "signature": {
       "anyOf": [

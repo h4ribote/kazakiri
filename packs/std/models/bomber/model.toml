@@ -22,10 +22,10 @@ dispenser_l = { at = [-0.72, 4.8, 33.5], direction = [-0.4, 0.9, 0.0] }
 dispenser_r = { at = [0.72, 4.8, 33.5], direction = [0.4, 0.9, 0.0] }
 
 [animations]
-stick = { parts = ["stick"], input = "elevator", from = [-1, 1], to = ["-9deg", "11deg"] }
-stick_roll = { parts = ["stick_roll_l", "stick_roll_r"], input = "aileron", from = [-1, 1], to = ["10deg", "-10deg"] }
-throttle = { parts = ["throttle"], input = "power", to = ["15deg", "-12deg"] }
-throttle_reheat = { parts = ["throttle"], input = "reheat", to = ["0deg", "-8deg"] }
+stick = { parts = ["stick"], input = "stick_y", from = [-1, 1], to = ["-9deg", "11deg"] }
+stick_roll = { parts = ["stick_roll_l", "stick_roll_r"], input = "stick_x", from = [-1, 1], to = ["10deg", "-10deg"] }
+# The last tenth of the way is the reheat.
+throttle = { parts = ["throttle"], input = "throttle", from = [0, 1.1], to = ["15deg", "-20deg"] }
 pedal_left = { parts = ["pedal_left"], input = "rudder", from = [-1, 1], to = ["-8deg", "8deg"] }
 pedal_right = { parts = ["pedal_right"], input = "rudder", from = [-1, 1], to = ["8deg", "-8deg"] }
 flaps = { parts = ["flap_inner_l", "flap_inner_r", "flap_outer_l", "flap_outer_r"], input = "flaps", to = ["0deg", "38deg"] }
@@ -43,6 +43,52 @@ main_gear = { parts = ["main_gear_l", "main_gear_r"], input = "gear", to = ["-87
 bogies = { parts = ["bogie_l", "bogie_r"], input = "gear", to = ["87.4deg", "0deg"] }
 main_doors_outer = { parts = ["main_door_outer_l", "main_door_outer_r", "leg_door_l", "leg_door_r"], input = "gear", to = ["-90deg", "0deg"] }
 main_doors_inner = { parts = ["main_door_inner_l", "main_door_inner_r"], input = "gear", to = ["90deg", "0deg"] }
+
+# Instruments on the side of the first pilot. Each face lies slightly in front of the floor of its recess.
+[instruments]
+attitude = { type = "attitude", at = [-0.48, 4.425, 5.1683], size = "0.105m" }
+compass = { type = "situation", at = [-0.48, 4.285, 5.1676], size = "0.092m" }
+clock = { type = "digits", at = [-0.48, 4.2, 5.166], size = ["0.102m", "0.019m"], input = "clock", label = "TIME" }
+left = { type = "screen", at = [-0.663, 4.395, 5.167], size = ["0.164m", "0.164m"], pages = ["stores", "threats"] }
+right = { type = "screen", at = [-0.297, 4.395, 5.167], size = ["0.164m", "0.164m"], pages = ["map", "radar"] }
+speed = { type = "gauge", at = [-0.827, 4.445, 5.1666], size = "0.072m", input = "airspeed", unit = "kt", label = "KNOTS", range = [0, 800], step = 200, red = [700, 800] }
+mach = { type = "gauge", at = [-0.827, 4.343, 5.1666], size = "0.072m", input = "mach", label = "MACH", range = [0, 2], step = 0.5 }
+load = { type = "gauge", at = [-0.827, 4.241, 5.1666], size = "0.072m", input = "load", label = "G", range = [-1, 4], step = 1, red = [3, 4] }
+altitude = { type = "gauge", at = [-0.133, 4.445, 5.1666], size = "0.072m", input = "altitude", unit = "km", label = "ALT KM", range = [0, 18], step = 3 }
+height = { type = "gauge", at = [-0.133, 4.343, 5.1666], size = "0.072m", input = "height", unit = "m", label = "RADIO M", range = [0, 1000], step = 200, red = [0, 100] }
+climb = { type = "gauge", at = [-0.133, 4.241, 5.1666], size = "0.072m", input = "climb", unit = "m/s", label = "CLIMB", range = [-60, 60], step = 20 }
+power = { type = "gauge", at = [0.0, 4.45, 5.1661], size = "0.062m", input = "power", unit = "%", label = "RPM", range = [0, 110], step = 50, red = [100, 110] }
+reheat = { type = "gauge", at = [0.0, 4.366, 5.1661], size = "0.062m", input = "reheat", unit = "%", label = "REHEAT", range = [0, 100], step = 50 }
+fuel = { type = "gauge", at = [0.0, 4.282, 5.1661], size = "0.062m", input = "fuel", unit = "t", label = "FUEL", range = [0, 90], step = 30, red = [0, 8] }
+flow = { type = "gauge", at = [0.0, 4.198, 5.1661], size = "0.062m", input = "alpha", unit = "deg", label = "AOA", range = [-5, 25], step = 10, red = [18, 25] }
+
+[instruments.state]
+type = "lamps"
+at = [-0.663, 4.238, 5.165]
+size = ["0.162m", "0.080m"]
+columns = 3
+
+[instruments.state.lamps]
+gear = { when = "gear", text = "GEAR", color = "green" }
+moving = { when = "gear_moving", text = "MOVE" }
+flaps = { when = "flaps", text = "FLAPS", color = "green" }
+reheat = { when = "reheat", text = "REHEAT" }
+autopilot = { when = "autopilot", text = "AUTO", color = "green" }
+ready = { when = "ready", text = "READY", color = "green" }
+
+[instruments.alarms]
+type = "lamps"
+at = [-0.297, 4.238, 5.165]
+size = ["0.162m", "0.080m"]
+columns = 3
+
+[instruments.alarms.lamps]
+missile = { when = "missile", text = "MISSILE", color = "red" }
+lock = { when = "lock", text = "LOCK" }
+fuel = { when = "low_fuel", text = "FUEL" }
+stall = { when = "stall", text = "STALL", color = "red" }
+pull_up = { when = "pull_up", text = "PULL UP", color = "red" }
+damage = { when = "damaged", text = "DAMAGE" }
 
 [flames]
 inner_left = { mount = "nozzle_inner_l", input = "reheat", length = "4.5m", radius = "0.4m" }

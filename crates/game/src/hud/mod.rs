@@ -1,5 +1,6 @@
 //! Displays over the picture of a mission: the state of the own unit, contacts and weapons, the tactical display, messages and objectives.
 
+mod cockpit;
 mod combat;
 mod flight;
 pub mod hits;
@@ -11,13 +12,15 @@ mod vehicle;
 
 use crate::canvas::{Align, Canvas, Draw, LINE, Lens, lens, rows, width, wrap};
 use crate::combat::{Roles, Selection};
+use crate::ink::Ink;
+use crate::models::Posts;
 use crate::pace::Pace;
 use crate::pilot::{Handling, Hands, wheel};
 use crate::place::{Phase, Screen, Stage, Viewpoint};
 use crate::session::{Content, Scripted, Session, Tick, begin, boarded};
 use crate::settings::Settings;
 use crate::view::{Gaze, Subject, View};
-use crate::words::{Words, bearing, distance};
+use crate::words::{Words, bearing};
 use bevy::diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin};
 use bevy::input::common_conditions::input_just_pressed;
 use bevy::input::mouse::AccumulatedMouseScroll;
@@ -32,11 +35,13 @@ use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::gunnery::Lay;
 use kazakiri_sim::{Unit, World as Sim};
 use kazakiri_terrain::Terrain;
+use cockpit::Pages;
 use hits::Hits;
 use radio::Radio;
 use tactical::Coast;
 
-pub use flight::landing_speed;
+pub use combat::Hindrance;
+pub use flight::{Danger, landing_speed};
 
 pub const GREEN: Color = Color::srgb(0.42, 1.0, 0.52);
 pub const DIM: Color = Color::srgba(0.42, 1.0, 0.52, 0.65);
@@ -133,6 +138,14 @@ fn switch(keys: Res<ButtonInput<KeyCode>>, mut show: ResMut<Show>) {
     }
 }
 
+/// Turns to the next page of the screen that lies nearest to where the pilot looks.
+fn turn_page(session: Res<Session>, view: Res<View>, posts: Res<Posts>, mut pages: ResMut<Pages>) {
+    if let Some(unit) = session.player().filter(|_| view.has_instruments(&session)) {
+        let ahead = session.shown(unit).1.inverse() * view.pose(&session, &posts).forward();
+        pages.turn(unit, ahead);
+    }
+}
+
 /// Saves the picture of the window under the first free number.
 fn photograph(mut commands: Commands) {
     let name = (1..).map(|i| format!("screenshot-{i}.png")).find(|n| !std::path::Path::new(n).exists()).unwrap();
@@ -172,9 +185,10 @@ impl Frame<'_> {
         self.lens.forward()
     }
 
-    /// Common beat of everything that blinks.
-    fn blink(&self) -> bool {
-        ((self.session.time() * 5.0) as u64).is_multiple_of(2)
+    /// Color of an alarm, whose strength beats but which never disappears.
+    fn beat(&self, color: Color) -> Color {
+        let strong = ((self.session.time() * 5.0) as u64).is_multiple_of(2);
+        if strong { color } else { color.with_alpha(color.alpha() * 0.7) }
     }
 }
 
@@ -222,6 +236,7 @@ impl Plugin for HudPlugin {
             .init_resource::<Coast>()
             .init_resource::<Arrival>()
             .init_resource::<Hits>()
+            .init_resource::<Pages>()
             .add_systems(OnEnter(Screen::Mission), (|mut radio: ResMut<Radio>, mut hits: ResMut<Hits>| (*radio, *hits) = default(), (tactical::survey, arrive).run_if(resource_exists::<Session>)).after(begin))
             .add_systems(Tick, |session: Res<Session>, mut hits: ResMut<Hits>| hits.watch(&session))
             .add_systems(Tick, |session: Res<Session>, settings: Res<Settings>, words: Res<Words>, content: Res<Content>, mut radio: ResMut<Radio>| radio.listen(&session, &content, &settings.language, &words))
@@ -232,15 +247,16 @@ impl Plugin for HudPlugin {
                     show.travel(session.elapsed);
                 }
             })
-            .add_systems(Update, (switch, scale_map, seek_seat).chain().in_set(Stage::Input).run_if(not(resource_exists::<Scripted>)))
+            .add_systems(Update, (switch, scale_map, seek_seat, turn_page.run_if(input_just_pressed(KeyCode::KeyM))).chain().in_set(Stage::Input).run_if(not(resource_exists::<Scripted>)))
             .add_systems(Update, photograph.run_if(input_just_pressed(KeyCode::F12).and_then(not(resource_exists::<Scripted>))))
             .add_systems(Update, draw.in_set(Draw).run_if(not(in_state(Phase::Loading))));
     }
 }
 
 /// Takes note of a new seat.
-fn arrive(session: Res<Session>, mut arrival: ResMut<Arrival>, mut show: ResMut<Show>) {
+fn arrive(session: Res<Session>, mut arrival: ResMut<Arrival>, mut show: ResMut<Show>, mut pages: ResMut<Pages>) {
     *arrival = Arrival { time: session.time(), changed: session.time() > 0.0 };
+    *pages = Pages::default();
     if let Some(unit) = session.player() {
         show.introduce(Handling::of(&unit.kind));
     }
@@ -249,9 +265,10 @@ fn arrive(session: Res<Session>, mut arrival: ResMut<Arrival>, mut show: ResMut<
 fn draw(
     (session, content, words, settings): (Res<Session>, Res<Content>, Res<Words>, Res<Settings>), (hands, selection, show, view, gaze): (Res<Hands>, Res<Selection>, Res<Show>, Res<View>, Res<Gaze>),
     (radio, hits, mut coast, phase, arrival, pace): (Res<Radio>, Res<Hits>, ResMut<Coast>, Res<State<Phase>>, Res<Arrival>, Res<Pace>), (viewpoint, camera): (Res<Viewpoint>, Single<(&Transform, &Projection), With<Camera3d>>), diagnostics: Res<DiagnosticsStore>, adapter: Option<Res<RenderAdapterInfo>>,
-    mut canvas: ResMut<Canvas>,
+    (pages, posts): (Res<Pages>, Res<Posts>), (mut canvas, mut ink): (ResMut<Canvas>, ResMut<Ink>),
 ) {
     let canvas = &mut *canvas;
+    let instruments = view.has_instruments(&session);
     let language = settings.language.as_str();
     let size = canvas.size;
     if show.details {
@@ -265,8 +282,12 @@ fn draw(
     if arrival.changed && since < OPENING {
         canvas.panel(Vec2::ZERO, size, Color::srgba(0.0, 0.02, 0.03, 1.0 - (since / OPENING) as f32));
     }
-    // Ships and vehicles have a compass beside the messages.
-    let room = if hands.handling == Handling::Aircraft { f32::INFINITY } else { sight::compass_edge(canvas) };
+    // Ships and vehicles have a compass beside the messages, and a cockpit has its glass there.
+    let room = match hands.handling {
+        Handling::Aircraft if instruments => size.x / 2.0 - 160.0,
+        Handling::Aircraft => f32::INFINITY,
+        _ => sight::compass_edge(canvas),
+    };
     radio.draw(canvas, session.time(), room);
     objectives(canvas, &session, language, &words);
     // The panel with the result says the same.
@@ -278,7 +299,8 @@ fn draw(
         let unit = session.player();
         let craft = unit.and_then(|u| u.kind.aircraft.as_ref());
         let roles = unit.map(|u| Roles::of(&u.kind, &content.kinds)).unwrap_or_default();
-        help(canvas, &words.help(hands.handling, roles.keys(), craft.map(|c| landing_speed(c) * flight::KNOTS)));
+        let equipped = unit.and_then(|u| u.kind.model.as_ref()).is_some_and(|m| !m.instruments.is_empty());
+        help(canvas, &words.help(hands.handling, roles.keys(), equipped, craft.map(|c| landing_speed(c) * flight::KNOTS)));
     }
     if pace.rate > 1 {
         let at = Vec2::new(size.x / 2.0, if hands.handling == Handling::Aircraft { 54.0 } else { 88.0 });
@@ -297,7 +319,8 @@ fn draw(
         }
         return;
     };
-    if since < NAMED {
+    // In a cockpit the name would lie on the glass.
+    if since < NAMED && !instruments {
         let color = |c: Color| c.with_alpha(((NAMED - since) as f32).min(1.0));
         let at = Vec2::new(size.x / 2.0, size.y * 0.33);
         let (name, kind) = (unit.label.get(language), unit.kind.def.name.get(language));
@@ -329,6 +352,13 @@ fn draw(
         gaze: gaze.0,
         hits: &hits,
     };
+    if instruments {
+        cockpit::draw(canvas, &mut ink, &frame, &mut coast, &pages, &posts);
+        if show.large_map {
+            tactical::draw(canvas, &frame, &mut coast);
+        }
+        return;
+    }
     match frame.handling {
         Handling::Aircraft => flight::draw(canvas, &frame),
         Handling::Ship => ship::draw(canvas, &frame),
@@ -346,19 +376,15 @@ fn warning_place(canvas: &Canvas) -> Vec2 {
 }
 
 fn missile_alarm(canvas: &mut Canvas, frame: &Frame) {
-    if !frame.session.world.threats(frame.unit.id).iter().any(|t| t.role == RadarRole::Seeker) {
-        return;
-    }
-    // The room stays reserved in both halves of the beat, so that captions do not jump.
-    let at = warning_place(canvas);
-    canvas.reserve(at + Vec2::new(-130.0, -44.0), at + Vec2::new(130.0, -4.0));
-    if frame.blink() {
-        canvas.text(at - Vec2::Y * 42.0, Align::Center, 32.0, RED, frame.words.missile_warning);
+    if frame.session.world.threats(frame.unit.id).iter().any(|t| t.role == RadarRole::Seeker) {
+        let (at, half) = (warning_place(canvas) - Vec2::Y * 42.0, width(frame.words.missile_warning, 32.0) / 2.0);
+        canvas.plate(at - Vec2::X * half, at + Vec2::new(half, 38.0), 1.0);
+        canvas.notice(at, Align::Center, 32.0, frame.beat(RED), frame.words.missile_warning);
     }
 }
 
 /// Strength of the background of small scales and texts that lie over bright foam.
-const DENSE: f32 = 1.6;
+const DENSE: f32 = 1.9;
 
 /// Speed of a ship or a vehicle with the heading of its hull.
 fn speed(canvas: &mut Canvas, frame: &Frame, speed: String) {
@@ -452,14 +478,14 @@ struct Caption {
 }
 
 /// Arrow that points to something outside of the view, at a distance from the middle in shares of the height.
-fn cue(canvas: &mut Canvas, frame: &Frame, direction: DVec3, color: Color, metres: f64, reach: f32) -> Caption {
+fn cue(canvas: &mut Canvas, frame: &Frame, direction: DVec3, color: Color, text: String, reach: f32) -> Caption {
     let toward = frame.lens.toward(direction);
     let side = toward.perp();
     let tip = canvas.size / 2.0 + toward * canvas.size.y * reach;
     canvas.fill(&[tip, tip - toward * 20.0 + side * 10.0, tip - toward * 20.0 - side * 10.0], color);
     let middle = tip - toward * 10.0;
     canvas.reserve(middle - 9.0, middle + 9.0);
-    let (text, size) = (distance(metres), 15.0);
+    let size = 15.0;
     // The label is wider than high, so it needs more room beside the arrow than above or below it.
     let beside = |d: Vec2| (middle + d * (18.0 + d.x.abs() * width(&text, size) / 2.0 + d.y.abs() * 9.0) - Vec2::Y * 9.0, Align::Center);
     let places = [-toward, side, -side, toward].map(beside).to_vec();
@@ -476,8 +502,8 @@ mod tests {
             for (language, handling, takeoff) in ["ja", "en"].into_iter().flat_map(|l| [(l, Handling::Aircraft, Some(140.0)), (l, Handling::Ship, None), (l, Handling::Vehicle, None)]) {
                 let mut canvas = Canvas::default();
                 canvas.size = size;
-                help(&mut canvas, &Words::of(language).help(handling, [true; 3], takeoff));
-                let speed = left_column(&canvas) + Vec2::Y * 100.0;
+                help(&mut canvas, &Words::of(language).help(handling, [true; 3], true, takeoff));
+                let speed = if handling == Handling::Aircraft { flight::columns(&canvas, &Show { help: true, ..default() })[0] + Vec2::Y * 97.0 } else { left_column(&canvas) + Vec2::Y * 100.0 };
                 assert!(!canvas.is_taken(Rect::from_corners(Vec2::new(0.0, 60.0), speed)), "the speed at {size}");
                 assert!(!canvas.is_taken(Rect::from_corners(status_corner(&canvas) - Vec2::new(8.0, 9.0), canvas.size)), "the state of the unit at {size}");
             }

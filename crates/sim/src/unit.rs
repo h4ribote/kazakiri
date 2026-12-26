@@ -237,7 +237,7 @@ impl Unit {
         }
     }
 
-    /// Value that animations of the model follow, by the name used in model definitions.
+    /// Value that animations and instruments of the model follow, by the name used in model definitions.
     pub fn input(&self, name: &str) -> Option<f64> {
         if let Some((component, part)) = name.split_once('.') {
             let e = &self.equipment[self.kind.component(component)?];
@@ -245,12 +245,34 @@ impl Unit {
                 "azimuth" => Some(e.azimuth),
                 "elevation" => Some(e.elevation),
                 "scan" => Some(e.scan),
+                "count" => Some(e.count as f64),
                 "recoil" => Some(e.recoil.iter().copied().fold(0.0, f64::max)),
                 "spin" => Some(e.spin),
                 part => e.recoil.get(barrel(part)?).copied(),
             };
         }
+        let (ahead, right) = (self.forward(), self.attitude * DVec3::X);
+        match name {
+            "altitude" => return Some(self.position.y),
+            "climb" => return Some(self.velocity.y),
+            // Clockwise from north.
+            "heading" => return Some(ahead.x.atan2(-ahead.z).rem_euclid(std::f64::consts::TAU)),
+            "pitch" => return Some(ahead.y.clamp(-1.0, 1.0).asin()),
+            // Positive with the right side down, up to half a turn in both directions.
+            "bank" => return Some((-right.y).atan2((self.attitude * DVec3::Y).y)),
+            "health" => return Some((self.health / self.kind.def.health).clamp(0.0, 1.0)),
+            _ => {}
+        }
         match (&self.motion, name) {
+            (MotionState::Aircraft(s), "airspeed") => Some(s.indicated_speed()),
+            (MotionState::Aircraft(s), "mach") => Some(s.flow().mach),
+            (MotionState::Aircraft(s), "load") => Some(s.load.y),
+            (MotionState::Aircraft(s), "alpha") => Some(s.flow().alpha),
+            (MotionState::Aircraft(s), "fuel") => Some(s.fuel),
+            // While the autopilot holds an axis, the stick moves with the surface.
+            (MotionState::Aircraft(s), "stick_x") => Some(self.controls.roll.unwrap_or(s.aileron)),
+            (MotionState::Aircraft(s), "stick_y") => Some(self.controls.pitch.unwrap_or(s.elevator)),
+            (MotionState::Aircraft(_), "throttle") => Some(self.controls.lever),
             (MotionState::Aircraft(s), "elevator") => Some(s.elevator),
             (MotionState::Aircraft(s), "aileron") => Some(s.aileron),
             (MotionState::Aircraft(s), "rudder") => Some(s.rudder),

@@ -816,6 +816,134 @@ fn the_wheel_changes_the_range_of_the_large_map() {
     assert!(game.get::<View>().distance > distance);
 }
 
+/// Texts on the instruments in the last frame.
+#[derive(Resource, Default)]
+struct Written(Vec<(String, Color)>);
+
+impl Game {
+    /// Keeps what is written on the instruments from now on.
+    fn read_instruments(&mut self) {
+        self.0.init_resource::<Written>().add_systems(Update, (|ink: Res<crate::ink::Ink>, mut written: ResMut<Written>| written.0 = ink.texts.clone()).after(crate::canvas::Draw).before(crate::ink::print));
+    }
+
+    fn reads(&self, text: &str) -> bool {
+        self.get::<Written>().0.iter().any(|t| t.0 == text)
+    }
+
+    /// Takes the aircraft of the player into the air at an offset from a unit, with its nose to the north.
+    fn lift(&mut self, name: &str, offset: DVec3) {
+        let (at, id) = (self.named(name).position + offset, self.unit().id);
+        let mut session = self.0.world_mut().resource_mut::<Session>();
+        let unit = session.world.get_mut(id).unwrap();
+        let MotionState::Aircraft(state) = &mut unit.motion else { panic!("{name} does not fly") };
+        let velocity = DVec3::NEG_Z * 220.0;
+        (state.position, state.velocity, state.attitude, state.on_wheels, state.gear) = (at, velocity, kazakiri_sim::flight::facing(velocity), false, 0.0);
+        (unit.position, unit.velocity, unit.attitude) = (at, velocity, state.attitude);
+        self.0.world_mut().resource_mut::<Hands>().controls.gear = false;
+    }
+}
+
+#[test]
+fn instruments_replace_the_flat_displays() {
+    let mut game = Game::standard();
+    game.read_instruments();
+    game.fly("std:strike");
+    game.press(KeyCode::KeyH);
+    game.run(5);
+    assert!(game.shows(" kt") && game.shows("POWER") && !game.reads("STORES"));
+    game.press(KeyCode::KeyV);
+    game.run(2);
+    assert!(!game.shows(" kt") && !game.shows("POWER") && game.shows("Objectives"), "only texts of the mission remain");
+    // Nothing can be released on the ground.
+    let missing: Vec<&str> = ["STORES", "GANNET 4", "WAIT", "RADAR", "COURSE", "0:00"].into_iter().filter(|t| !game.reads(t)).collect();
+    assert!(missing.is_empty(), "{missing:?} in {:?}", game.get::<Written>().0);
+    game.press(KeyCode::Digit2);
+    assert!(game.reads("GUN 675") && !game.reads("GANNET 4"), "the glass names the chosen weapon");
+    game.press(KeyCode::Digit1);
+
+    // The head at the panel does not see the glass any more.
+    let fov = |game: &mut Game| {
+        let mut cameras = game.0.world_mut().query::<&Projection>();
+        let Projection::Perspective(p) = cameras.iter(game.0.world()).next().unwrap() else { panic!("the camera has no perspective") };
+        p.fov
+    };
+    let wide = fov(&mut game);
+    game.press(KeyCode::KeyZ);
+    game.run(90);
+    assert!(game.shows("0 kt") && fov(&mut game) < wide * 0.6);
+    game.press(KeyCode::KeyZ);
+    game.run(90);
+    assert!(!game.shows(" kt") && (fov(&mut game) - wide).abs() < 1e-3);
+
+    let turn = |game: &mut Game, lines: f32| {
+        game.0.world_mut().write_message(MouseWheel { unit: MouseScrollUnit::Line, x: 0.0, y: lines, window: Entity::PLACEHOLDER, phase: bevy::input::touch::TouchPhase::Moved });
+        game.run(2);
+    };
+    turn(&mut game, 20.0);
+    assert!(fov(&mut game) < wide * 0.5);
+    turn(&mut game, -20.0);
+
+    // The first screen with several pages shows the next one, and comes back to the first.
+    game.press(KeyCode::KeyM);
+    assert!(!game.reads("STORES") && game.reads("GEAR DOWN") && game.reads("RADAR"));
+    game.press(KeyCode::KeyM);
+    assert!(game.reads("STORES") && !game.reads("GEAR DOWN"));
+    game.press(KeyCode::KeyV);
+    game.run(2);
+    assert!(game.shows(" kt") && !game.reads("STORES"));
+}
+
+#[test]
+fn aircraft_without_instruments_keep_the_flat_displays() {
+    let model = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/std/models/fighter/model.toml")).unwrap();
+    let bare = format!("{}\n[flames]{}", model.split("[instruments]").next().unwrap(), model.split("[flames]").nth(1).unwrap());
+    let folder = packs(&[("models/bare/model.toml", &bare), ("units/bare.toml", "extends = 'std:interceptor'\nmodel = 'extra:bare'"), ("missions/bare.toml", "extends = 'std:training'\nunits.viper.unit = 'extra:bare'")]);
+    std::fs::copy(folder.path().join("std/models/fighter/fighter.glb"), folder.path().join("extra/models/bare/fighter.glb")).unwrap();
+    let mut game = Game::new(folder.path());
+    game.read_instruments();
+    game.fly("extra:bare");
+    game.press(KeyCode::KeyV);
+    game.run(2);
+    assert!(game.get::<View>().cockpit && game.shows(" kt") && game.shows("POWER") && game.get::<Written>().0.is_empty());
+    let look = game.get::<View>().bent;
+    game.press(KeyCode::KeyZ);
+    game.run(20);
+    assert_eq!(game.get::<View>().bent, look, "there is no panel to lean to");
+}
+
+#[test]
+fn alarms_never_disappear_while_a_missile_attacks() {
+    let mut game = Game::standard();
+    game.read_instruments();
+    game.fly("std:strike");
+    game.press(KeyCode::KeyH);
+    game.lift("destroyer", DVec3::new(-1500.0, 900.0, 11_000.0));
+    let hunted = |game: &Game| {
+        let world = &game.get::<Session>().world;
+        world.threats(world.player()).iter().any(|t| t.role == RadarRole::Seeker)
+    };
+    for _ in 0..60 * 40 {
+        if hunted(&game) {
+            break;
+        }
+        game.run(1);
+    }
+    assert!(hunted(&game) && game.unit().alive(), "the destroyer shoots at the aircraft");
+    let watch = |game: &mut Game, sees: fn(&mut Game) -> bool, what: &str| {
+        for i in 0..30 {
+            game.run(1);
+            assert!(!hunted(game) || sees(game), "{what} in frame {i}");
+        }
+    };
+    watch(&mut game, |g| g.shows("MISSILE"), "the picture from outside");
+    game.press(KeyCode::KeyV);
+    game.run(1);
+    watch(&mut game, |g| g.get::<Written>().0.iter().any(|t| t.0.contains("MISSILE") && t.1.alpha() > 0.5) && g.reads("M"), "the glass and the scope");
+    game.press(KeyCode::KeyZ);
+    game.run(60);
+    watch(&mut game, |g| g.shows("MISSILE"), "the picture at the panel");
+}
+
 /// Runs a mission at a rate up to a time in the simulation, and tells the exact time with the place of the ship.
 fn ship_after(rate: u32, seconds: f64) -> (f64, kazakiri_sim::glam::DVec3) {
     let folder = trial_packs();

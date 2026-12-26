@@ -210,9 +210,10 @@
         Loft(name: "hood_rear", color: "hood", sections: [
             (z: 3.02, y: 2.865, pts: [(0.42, 0.002), (0.24, 0.014), (-0.24, 0.014), (-0.42, 0.002), (-0.24, -0.004), (0.24, -0.004)]), (z: 3.28, y: 2.868, pts: [(0.425, -0.012), (0.26, 0.024), (-0.26, 0.024), (-0.425, -0.012), (-0.26, 0.004), (0.26, 0.004)]),
         ]),
-        Block(name: "sight_base", color: "black", at: (0.0, 2.9, 3.2), size: (0.16, 0.05, 0.12), top: (0.9, 0.7)),
-        Block(name: "hud_glass", color: "hudglass", at: (0.0, 3.01, 3.22), size: (0.18, 0.18, 0.004), shift: 0.055),
-        Block(name: "hud_post", color: "black", mirror: true, at: (0.092, 3.01, 3.218), size: (0.005, 0.18, 0.011), shift: 0.055),
+        // The glass reaches above the horizon.
+        Block(name: "sight_base", color: "black", at: (0.0, 2.94, 3.2), size: (0.18, 0.13, 0.12), top: (0.96, 0.6)),
+        Block(name: "hud_glass", color: "hudglass", at: (0.0, 3.09, 3.22), size: (0.18, 0.18, 0.004), shift: 0.055),
+        Block(name: "hud_post", color: "black", mirror: true, at: (0.092, 3.09, 3.218), size: (0.005, 0.18, 0.011), shift: 0.055),
         Group(name: "console_rear", mirror: true, use: "side_console", offset: (0.372, 2.56, 3.26)),
         Group(name: "stick", hinge: (at: (0.0, 2.07, 3.56), axis: (1.0, 0.0, 0.0), range: (-10.0, 12.0)), parts: [
             Group(name: "stick_roll", hinge: (at: (0.0, 2.07, 3.56), axis: (0.0, 0.0, 1.0), range: (-11.0, 11.0)), parts: [Group(use: "stick", offset: (0.0, 2.07, 3.56))]),

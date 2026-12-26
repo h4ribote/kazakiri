@@ -912,10 +912,25 @@ fn inputs_of_models_exist() {
     let found = check("helmm");
     let expected = |line: usize, entry: &str| format!("b/models/own.toml:{line}: {entry}.input: there is no input \"helmm\"; did you mean \"helm\"?");
     assert_eq!(found, [expected(2, "animations.a"), expected(3, "slides.s"), expected(4, "cycles.c"), expected(5, "flames.f")]);
-    assert_parts(&check("foo")[0], &["there is no input \"foo\"; known: elevator, ", "travel_r, <component>.azimuth, "]);
+    assert_parts(&check("foo")[0], &["there is no input \"foo\"; known: stick_x, ", "travel_r, ", "health, <component>.azimuth, "]);
     assert_parts(&check("gun.azimut")[0], &["components have no input \"azimut\"; did you mean \"azimuth\"?"]);
     // Barrels are counted from 1.
     assert_parts(&check("gun.recoil_0")[0], &["components have no input \"recoil_0\"; did you mean \"recoil_1\" or \"recoil\"?"]);
+}
+
+#[test]
+fn mistakes_in_instruments_have_their_place() {
+    let packs = Packs::full();
+    let check = |lines: &str| {
+        packs.write("b/models/own.toml", &format!("extends = \"a:box\"\nmounts.eye = {{ at = [0, 1, 3] }}\n{lines}"));
+        packs.mistakes()
+    };
+    let gauge = "instruments.fuel = { type = \"gauge\", at = [0, 1, 2], size = \"0.1m\", input = \"fuel\", range = [0, 8], step = 2 }";
+    assert_eq!(check(gauge), Vec::<String>::new());
+    assert_eq!(check(&gauge.replace("\"fuel\",", "\"feul\",")), ["b/models/own.toml:3: instruments.fuel.input: there is no input \"feul\"; did you mean \"fuel\"?"]);
+    assert_parts(&check(&gauge.replace("0.1m", "0m"))[0], &["own.toml:3: instruments.fuel.size: "]);
+    assert_parts(&check(&gauge.replace("gauge", "gouge"))[0], &["own.toml:3: instruments.fuel.type: ", "gauge"]);
+    assert_parts(&check(&gauge.replace("step = 2", "step = 2, part = \"lit\""))[0], &["own.toml:3: instruments.fuel.part: ", "lid"]);
 }
 
 #[test]

@@ -3,7 +3,7 @@
 mod land;
 mod support;
 
-use kazakiri_sim::glam::{DVec2, DVec3};
+use kazakiri_sim::glam::{DQuat, DVec2, DVec3};
 use kazakiri_sim::unit::MotionState;
 use kazakiri_sim::vehicle::VehicleState;
 use kazakiri_sim::{Command, Drive, Order, STEP, UnitId, World};
@@ -253,6 +253,29 @@ fn units_provide_the_inputs_that_models_may_use() {
     for part in kazakiri_data::model::COMPONENT_INPUTS {
         assert!(provided(&format!("gun.{part}")), "no component provides \"{part}\"");
     }
+}
+
+#[test]
+fn attitudes_have_the_signs_of_instruments() {
+    let mut world = land_world("test:meadow", "");
+    let unit = world.insert(&"std:interceptor".into(), None, DVec3::Y * 900.0, DVec3::NEG_Z * 200.0).unwrap();
+    // Toward the east, climbing, with the right wing down.
+    let climb = DVec3::new(20f64.to_radians().cos(), 20f64.to_radians().sin(), 0.0);
+    world.get_mut(unit).unwrap().attitude = kazakiri_sim::flight::facing(climb) * DQuat::from_rotation_z(-30f64.to_radians());
+    let degrees = |name: &str| world.get(unit).unwrap().input(name).unwrap().to_degrees().round();
+    assert_eq!(["heading", "pitch", "bank"].map(degrees), [90.0, 20.0, 30.0]);
+    let value = |name: &str| world.get(unit).unwrap().input(name).unwrap();
+    assert_eq!((value("altitude"), value("health"), value("chaff.count")), (900.0, 1.0, 40.0));
+    assert!((value("fuel") - 7000.0).abs() < 1.0 && (value("airspeed") - 192.0).abs() < 8.0 && (value("mach") - 0.6).abs() < 0.03, "{} {} {}", value("fuel"), value("airspeed"), value("mach"));
+    assert_eq!(world.get(unit).unwrap().input("nothing.count"), None);
+
+    // The levers are where the pilot holds them, before the surfaces and the engine have followed.
+    let still = ["stick_x", "stick_y", "elevator", "power"].map(value);
+    let u = world.get_mut(unit).unwrap();
+    (u.controls.roll, u.controls.pitch, u.controls.lever) = (Some(-0.5), Some(1.0), 1.1);
+    let value = |name: &str| world.get(unit).unwrap().input(name).unwrap();
+    assert_eq!(["stick_x", "stick_y", "throttle"].map(value), [-0.5, 1.0, 1.1]);
+    assert_eq!(["elevator", "power"].map(value), [still[2], still[3]]);
 }
 
 /// Highest tree of the wood that stands alone, so that a vehicle can approach it from the south.

@@ -1,9 +1,10 @@
 //! Speed, altitude, attitude and the state of the aircraft. Symbols lie in the direction in the world that they stand for.
 
-use super::sight::gunsight;
-use super::{AMBER, DIM, Frame, GREEN, WHITE, condition, left_column, right_column, status_corner, warning_place};
+use super::combat::{ROW, Row, equipment};
+use super::sight::{barrel, gunsight};
+use super::{AMBER, DIM, Frame, GREEN, RED, Show, WHITE, warning_place};
 use crate::canvas::{Align, Canvas, turned, width};
-use crate::words::{Words, bearing};
+use crate::words::bearing;
 use bevy::prelude::{Color, Vec2};
 use kazakiri_sim::glam::{DQuat, DVec3};
 use kazakiri_sim::{Aircraft, State, air};
@@ -17,6 +18,23 @@ pub fn landing_speed(craft: &Aircraft) -> f64 {
     craft.spec.performance.landing_speed.at(air::at(0.0).sound)
 }
 
+/// Height of the wheels above ground or water.
+pub fn height(frame: &Frame, state: &State, craft: &Aircraft) -> f64 {
+    let ground = frame.session.world.terrain.surface(state.position.x, state.position.z);
+    (state.position.y - ground - craft.spec.center.y).max(0.0)
+}
+
+pub fn is_thirsty(state: &State, craft: &Aircraft) -> bool {
+    state.fuel < LITTLE_FUEL * *craft.spec.mass.fuel
+}
+
+/// Upper ends of the speed on the left and of the altitude on the right. They stand below the haze of the horizon, and higher while the help or the large tactical display needs the room.
+pub fn columns(canvas: &Canvas, show: &Show) -> [Vec2; 2] {
+    let y = canvas.size.y * if show.help { 0.35 } else { 0.56 };
+    let middle = canvas.size.x / 2.0;
+    [Vec2::new(middle - 345.0, y), Vec2::new(middle + 345.0, if show.large_map { 126.0 } else { y })]
+}
+
 pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     let unit = frame.unit;
     let (Some(state), Some(craft)) = (unit.flight(), &unit.kind.aircraft) else { return };
@@ -25,30 +43,52 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     canvas.notice(Vec2::new(canvas.size.x / 2.0, 14.0), Align::Center, 26.0, GREEN, bearing(state.forward()));
 
     let flow = state.flow();
-    let ground = frame.session.world.terrain.surface(state.position.x, state.position.z);
-    let height = (state.position.y - ground - craft.spec.center.y).max(0.0);
-    let Vec2 { x: left, y: top } = left_column(canvas);
-    canvas.plate(Vec2::new(left - 94.0, top - 22.0), Vec2::new(left, top + 95.0), 1.0);
-    canvas.text(Vec2::new(left, top - 22.0), Align::Right, 14.0, DIM, frame.words.speed);
-    canvas.text(Vec2::new(left, top), Align::Right, 26.0, GREEN, format!("{:.0} kt", state.indicated_speed() * KNOTS));
-    canvas.text(Vec2::new(left, top + 34.0), Align::Right, 17.0, GREEN, format!("M {:.2}\nG {:4.1}\nA {:4}", flow.mach, state.load.y, flow.alpha.to_degrees().round() as i32));
-    let right = right_column(canvas, frame.show);
-    canvas.plate(right - Vec2::Y * 22.0, right + Vec2::new(110.0, 74.0), 1.0);
-    canvas.text(right - Vec2::Y * 22.0, Align::Left, 14.0, DIM, frame.words.altitude);
-    canvas.text(right, Align::Left, 26.0, GREEN, format!("{:.0} m", state.position.y));
-    canvas.text(right + Vec2::Y * 34.0, Align::Left, 17.0, GREEN, format!("{:+} m/s\nAGL {height:.0}", state.velocity.y.round() as i32));
+    let height = height(frame, state, craft);
+    let [left, right] = columns(canvas, frame.show);
+    let mut beside = vec![format!("M {:.2}", flow.mach), format!("G {:4.1}", state.load.y)];
+    if is_steep(state, craft) {
+        beside.push(format!("A {:4}", flow.alpha.to_degrees().round() as i32));
+    }
+    column(canvas, left, Align::Right, format!("{:.0} kt", state.indicated_speed() * KNOTS), &beside);
+    let mut beside = vec![format!("{:+} m/s", state.velocity.y.round() as i32)];
+    if height < LOW {
+        beside.push(format!("AGL {height:.0}"));
+    }
+    column(canvas, right, Align::Left, format!("{:.0} m", state.position.y), &beside);
 
-    status(canvas, frame, state, state.fuel < LITTLE_FUEL * *craft.spec.mass.fuel);
+    block(canvas, frame, state, craft);
     stick(canvas, frame.hands.stick);
     if frame.hands.held.is_some() {
-        // The own aircraft lies behind the text in the view from outside.
-        let (at, half) = (Vec2::new(canvas.size.x / 2.0, canvas.size.y * 0.63), width(frame.words.held, 18.0) / 2.0);
-        canvas.plate(at - Vec2::X * half, at + Vec2::new(half, 18.0), 1.0);
-        canvas.text(at, Align::Center, 18.0, AMBER, frame.words.held);
+        held(canvas, frame, 0.63);
     }
-    if let Some(text) = warning(frame.words, state, craft, height, unit.controls.gear) {
-        canvas.notice(warning_place(canvas), Align::Center, 32.0, AMBER, text);
+    if let Some(danger) = dangers(state, craft, height, unit.controls.gear).first() {
+        canvas.notice(warning_place(canvas), Align::Center, 32.0, AMBER, frame.words.danger(*danger));
     }
+}
+
+/// Height above ground in metres below which it is of interest.
+pub const LOW: f64 = 1500.0;
+
+/// Whether the angle of attack is of interest: during an approach, and near the stall.
+pub fn is_steep(state: &State, craft: &Aircraft) -> bool {
+    (state.gear > 0.5 && !state.on_wheels) || state.flow().alpha > craft.spec.wing.stall * 0.6
+}
+
+/// Large number with small ones below it.
+fn column(canvas: &mut Canvas, at: Vec2, align: Align, large: String, small: &[String]) {
+    let across = small.iter().map(|t| width(t, 17.0)).fold(width(&large, 26.0), f32::max) * if align == Align::Right { -1.0 } else { 1.0 };
+    let (a, b) = (at + Vec2::Y * 3.0, at + Vec2::new(across, 32.0 + small.len() as f32 * 20.4));
+    canvas.plate(a.min(b), a.max(b), 1.0);
+    canvas.text(at, align, 26.0, GREEN, large);
+    canvas.text(at + Vec2::Y * 32.0, align, 17.0, GREEN, small.join("\n"));
+}
+
+/// Tells that the automatic pilot flies, at a share of the height of the picture.
+pub fn held(canvas: &mut Canvas, frame: &Frame, share: f32) {
+    // The own aircraft lies behind the text in the view from outside.
+    let (at, half) = (Vec2::new(canvas.size.x / 2.0, canvas.size.y * share), width(frame.words.held, 18.0) / 2.0);
+    canvas.plate(at - Vec2::X * half, at + Vec2::new(half, 18.0), 1.0);
+    canvas.text(at, Align::Center, 18.0, AMBER, frame.words.held);
 }
 
 fn symbols(canvas: &mut Canvas, frame: &Frame, state: &State, attitude: DQuat) {
@@ -61,11 +101,11 @@ fn symbols(canvas: &mut Canvas, frame: &Frame, state: &State, attitude: DQuat) {
     for degrees in (-80..=80).step_by(10) {
         let angle = (degrees as f64).to_radians();
         let middle = heading * angle.cos() + DVec3::Y * angle.sin();
-        // Only the part of the ladder near the nose is of interest.
-        if middle.angle_between(nose) > 0.36 {
+        // Only the part of the ladder near the nose is of interest, and the middle belongs to the own aircraft.
+        if middle.angle_between(nose) > if degrees == 0 { 0.36 } else { 0.19 } {
             continue;
         }
-        let (near, far) = if degrees == 0 { (0.05, 0.42) } else { (0.05, 0.13) };
+        let (near, far) = if degrees == 0 { (0.13, 0.24) } else { (0.10, 0.13) };
         for s in [-1.0, 1.0] {
             let (Some(a), Some(b)) = (lens.direction(middle + side * s * near), lens.direction(middle + side * s * far)) else { continue };
             if degrees < 0 {
@@ -84,13 +124,17 @@ fn symbols(canvas: &mut Canvas, frame: &Frame, state: &State, attitude: DQuat) {
     }
 
     let size = 8.0;
-    if let (Some(at), Some(right), Some(up)) = (lens.direction(nose), lens.direction(nose + attitude * DVec3::X * 0.01), lens.direction(nose + attitude * DVec3::Y * 0.01)) {
+    // The cross of a gun takes the place of the mark of the nose.
+    if barrel(frame).is_none()
+        && let (Some(at), Some(right), Some(up)) = (lens.direction(nose), lens.direction(nose + attitude * DVec3::X * 0.01), lens.direction(nose + attitude * DVec3::Y * 0.01))
+    {
         let (right, up) = ((right - at).normalize_or(Vec2::X) * size, (up - at).normalize_or(Vec2::NEG_Y) * size);
         canvas.path(&[at - right * 3.0, at - right, at - up, at + right, at + right * 3.0], 1.8, GREEN);
     }
     if state.velocity.length() > 15.0
         && let Some(path) = lens.direction(state.velocity)
     {
+        canvas.reserve(path - size * 2.1, path + size * 2.1);
         canvas.circle(path, size, 1.8, GREEN);
         for d in [Vec2::X, Vec2::NEG_X, Vec2::NEG_Y] {
             canvas.line(path + d * size, path + d * size * 2.1, 1.8, GREEN);
@@ -100,7 +144,7 @@ fn symbols(canvas: &mut Canvas, frame: &Frame, state: &State, attitude: DQuat) {
 
 /// Position of the stick within its travel, at the lower edge.
 fn stick(canvas: &mut Canvas, stick: Vec2) {
-    let (middle, radius) = (Vec2::new(canvas.size.x / 2.0, canvas.size.y - 62.0), 44.0);
+    let (middle, radius) = (Vec2::new(canvas.size.x / 2.0, canvas.size.y - 38.0), 24.0);
     canvas.reserve(middle - radius, middle + radius);
     canvas.circle(middle, radius, 1.4, DIM);
     for i in 0..4 {
@@ -109,48 +153,68 @@ fn stick(canvas: &mut Canvas, stick: Vec2) {
     }
     let tip = middle + stick * radius;
     canvas.line(middle, tip, 1.6, AMBER);
-    canvas.circle(tip, 5.0, 2.0, AMBER);
+    canvas.circle(tip, 3.0, 1.6, AMBER);
 }
 
-/// Power, fuel, health and what is extended.
-fn status(canvas: &mut Canvas, frame: &Frame, state: &State, thirsty: bool) {
+/// Everything about the own aircraft in one block at the lower left: what is extended, damage, power and fuel, and the systems. The help names the keys of the systems itself.
+fn block(canvas: &mut Canvas, frame: &Frame, state: &State, craft: &Aircraft) {
     let (words, controls) = (frame.words, &frame.unit.controls);
-    let corner = status_corner(canvas);
-    canvas.plate(corner - Vec2::Y * 4.0, corner + Vec2::new(176.0, 92.0), 1.0);
-    let power = if controls.lever > 1.0 { words.reheat.to_string() } else { format!("{:.0} %", controls.lever * 100.0) };
-    canvas.text(corner, Align::Left, 14.0, DIM, words.power);
-    canvas.text(corner + Vec2::new(78.0, -3.0), Align::Left, 18.0, if controls.lever > 1.0 { AMBER } else { GREEN }, power);
-    canvas.text(corner + Vec2::Y * 22.0, Align::Left, 14.0, DIM, words.fuel);
-    canvas.text(corner + Vec2::new(78.0, 19.0), Align::Left, 18.0, if thirsty { AMBER } else { GREEN }, format!("{:.1} t", state.fuel / 1000.0));
-    condition(canvas, frame, corner + Vec2::Y * 44.0);
-    let mut x = 0.0;
-    for (name, wanted, now) in [(words.gear, controls.gear, state.gear), (words.flaps, controls.flaps, state.flaps), (words.brake, controls.brake, 1.0)] {
-        if wanted || (now > 0.01 && now < 1.0) {
-            let moving = (now - wanted as u8 as f64).abs() > 0.02;
-            canvas.text(corner + Vec2::new(x, 71.0), Align::Left, 16.0, if moving { AMBER } else { WHITE }, name);
-            x += width(name, 16.0) + 10.0;
-        }
+    let reheat = controls.lever > 1.0;
+    let mut all = vec![
+        Row { key: String::new(), name: words.power.into(), value: if reheat { words.reheat.into() } else { format!("{:.0} %", controls.lever * 100.0) }, color: if reheat { AMBER } else { GREEN } },
+        Row { key: String::new(), name: words.fuel.into(), value: format!("{:.1} t", state.fuel / 1000.0), color: if is_thirsty(state, craft) { AMBER } else { GREEN } },
+    ];
+    let share = frame.unit.health / frame.unit.kind.def.health;
+    if share < 1.0 {
+        // A damaged aircraft never seems whole, and one that still flies never seems lost.
+        all.insert(0, Row { key: String::new(), name: words.hull(frame.handling).into(), value: format!("{:.0} %", (share * 100.0).floor().max(1.0)), color: if share > 0.6 { AMBER } else { RED } });
+    }
+    if !frame.show.help {
+        all.extend(equipment(frame));
+    }
+    let extended: Vec<(&str, Color)> = [(words.gear, controls.gear, state.gear), (words.flaps, controls.flaps, state.flaps), (words.brake, controls.brake, 1.0)]
+        .into_iter()
+        .filter(|(_, wanted, now)| *wanted || (*now > 0.01 && *now < 1.0))
+        .map(|(name, wanted, now)| (name, if (now - wanted as u8 as f64).abs() > 0.02 { AMBER } else { WHITE }))
+        .collect();
+
+    let across = all.iter().map(|r| 34.0 + width(&r.name, 16.0) + width(&r.value, 16.0)).fold(168.0, f32::max);
+    let (left, bottom) = (20.0, canvas.size.y - 16.0);
+    let top = bottom - all.len() as f32 * ROW;
+    canvas.plate(Vec2::new(left, top - if extended.is_empty() { 0.0 } else { ROW }), Vec2::new(left + across, bottom), 1.0);
+    let mut x = left;
+    for (name, color) in extended {
+        canvas.text(Vec2::new(x, top - ROW), Align::Left, 16.0, color, name);
+        x += width(name, 16.0) + 10.0;
+    }
+    for (i, row) in all.iter().enumerate() {
+        row.draw(canvas, Vec2::new(left, top + i as f32 * ROW), across);
     }
 }
 
-/// The most urgent thing that the pilot must do.
-fn warning(words: &Words, state: &State, craft: &Aircraft, height: f64, gear: bool) -> Option<&'static str> {
+/// What the pilot must act on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Danger {
+    PullUp,
+    Stall,
+    NoFuel,
+    GearUp,
+}
+
+/// Dangers to a flying aircraft, the most urgent one first.
+pub fn dangers(state: &State, craft: &Aircraft, height: f64, gear: bool) -> Vec<Danger> {
     if state.on_wheels {
-        return None;
+        return vec![];
     }
     let flow = state.flow();
     let sink = -state.velocity.y;
-    if sink > 8.0 && height / sink < 6.0 {
-        Some(words.pull_up)
-    } else if flow.alpha > craft.spec.wing.stall * 0.97 {
-        Some(words.stall)
-    } else if state.fuel <= 0.0 {
-        Some(words.no_fuel)
-    } else if height < 120.0 && flow.speed < 1.33 * landing_speed(craft) && !gear && sink > 0.0 {
-        Some(words.gear_up)
-    } else {
-        None
-    }
+    let all = [
+        (Danger::PullUp, sink > 8.0 && height / sink < 6.0),
+        (Danger::Stall, flow.alpha > craft.spec.wing.stall * 0.97),
+        (Danger::NoFuel, state.fuel <= 0.0),
+        (Danger::GearUp, height < 120.0 && flow.speed < 1.33 * landing_speed(craft) && !gear && sink > 0.0),
+    ];
+    all.into_iter().filter(|(_, present)| *present).map(|(danger, _)| danger).collect()
 }
 
 /// Color of something that is fine, or not.
@@ -161,11 +225,12 @@ pub fn grade(good: bool) -> Color {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::words::Words;
     use kazakiri_data::Library;
     use kazakiri_sim::Kinds;
 
     #[test]
-    fn warnings_name_the_danger() {
+    fn dangers_are_known_and_named() {
         let library = Library::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")).unwrap();
         let kinds = Kinds::new(&library).unwrap();
         let craft = kinds.get(&"std:interceptor".into()).unwrap().aircraft.as_ref().unwrap();
@@ -173,15 +238,29 @@ mod tests {
         let warn = |velocity: DVec3, height: f64, gear: bool, change: fn(&mut State)| {
             let mut s = State::airborne(craft, DVec3::Y * height, velocity);
             change(&mut s);
-            warning(&words, &s, craft, height, gear)
+            dangers(&s, craft, height, gear).into_iter().map(|d| words.danger(d)).collect::<Vec<_>>()
         };
-        assert_eq!(warn(DVec3::new(0.0, 0.0, -200.0), 100.0, false, |_| {}), None);
-        assert_eq!(warn(DVec3::new(0.0, -60.0, -200.0), 300.0, false, |_| {}), Some("PULL UP"));
-        assert_eq!(warn(DVec3::new(0.0, -60.0, -200.0), 3000.0, false, |_| {}), None);
-        assert_eq!(warn(DVec3::new(0.0, -3.0, -75.0), 90.0, false, |_| {}), Some("GEAR"));
-        assert_eq!(warn(DVec3::new(0.0, -3.0, -75.0), 90.0, true, |_| {}), None);
-        assert_eq!(warn(DVec3::new(0.0, 0.0, -200.0), 900.0, false, |s| s.fuel = 0.0), Some("NO FUEL"));
-        assert_eq!(warn(DVec3::new(0.0, 0.0, -90.0), 900.0, false, |s| s.attitude = DQuat::from_rotation_x(0.5)), Some("STALL"));
+        assert!(warn(DVec3::new(0.0, 0.0, -200.0), 100.0, false, |_| {}).is_empty());
+        assert_eq!(warn(DVec3::new(0.0, -60.0, -200.0), 300.0, false, |_| {}), ["PULL UP"]);
+        assert!(warn(DVec3::new(0.0, -60.0, -200.0), 3000.0, false, |_| {}).is_empty());
+        assert_eq!(warn(DVec3::new(0.0, -3.0, -75.0), 90.0, false, |_| {}), ["GEAR"]);
+        assert!(warn(DVec3::new(0.0, -3.0, -75.0), 90.0, true, |_| {}).is_empty());
+        assert_eq!(warn(DVec3::new(0.0, 0.0, -200.0), 900.0, false, |s| s.fuel = 0.0), ["NO FUEL"]);
+        assert_eq!(warn(DVec3::new(0.0, 0.0, -90.0), 900.0, false, |s| s.attitude = DQuat::from_rotation_x(0.5)), ["STALL"]);
+        assert_eq!(warn(DVec3::new(0.0, -60.0, -200.0), 300.0, false, |s| s.fuel = 0.0), ["PULL UP", "NO FUEL"], "the most urgent one comes first");
+        assert!(warn(DVec3::new(0.0, -60.0, -200.0), 300.0, false, |s| s.on_wheels = true).is_empty());
+    }
+
+    #[test]
+    fn the_columns_leave_the_middle_and_the_map_free() {
+        for size in [Vec2::new(1130.0, 850.0), Vec2::new(1506.0, 847.0), Vec2::new(1536.0, 864.0)] {
+            let mut canvas = Canvas::default();
+            canvas.size = size;
+            let [left, right] = columns(&canvas, &Show::default());
+            assert!(left.x > 100.0 && right.x < size.x - 100.0 && left.y > size.y / 2.0, "below the horizon of a level flight");
+            assert!(right.y + 100.0 < size.y - 2.0 * 86.0 - 46.0, "above the tactical display at {size}");
+            assert!(columns(&canvas, &Show { large_map: true, ..Default::default() })[1].y < 200.0);
+        }
     }
 
     #[test]
@@ -198,6 +277,6 @@ mod tests {
         let craft = kinds.get(&"slow:glider".into()).unwrap().aircraft.as_ref().unwrap();
         assert!((landing_speed(craft) * KNOTS - 100.0).abs() < 1e-6);
         let state = State::airborne(craft, DVec3::Y * 90.0, DVec3::new(0.0, -3.0, -75.0));
-        assert_eq!(warning(&Words::of("en"), &state, craft, 90.0, false), None, "75 m/s is no landing with this aircraft");
+        assert_eq!(dangers(&state, craft, 90.0, false), [], "75 m/s is no landing with this aircraft");
     }
 }

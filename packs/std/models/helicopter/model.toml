@@ -37,9 +37,9 @@ dispenser = { at = [-0.36, 2.3, 9.95], direction = [-1.0, 0.0, 0.0] }
 main_rotor = { parts = ["main_rotor"], input = "rotor.scan", to = ["0deg", "360deg"] }
 tail_rotor = { parts = ["tail_rotor"], input = "rotor.scan", to = ["0deg", "-1800deg"] }
 # Controls of the pilot.
-stick = { parts = ["stick"], input = "elevator", from = [-1, 1], to = ["-9deg", "11deg"] }
-stick_roll = { parts = ["stick_roll"], input = "aileron", from = [-1, 1], to = ["10deg", "-10deg"] }
-collective = { parts = ["collective"], input = "power", to = ["0deg", "20deg"] }
+stick = { parts = ["stick"], input = "stick_y", from = [-1, 1], to = ["-9deg", "11deg"] }
+stick_roll = { parts = ["stick_roll"], input = "stick_x", from = [-1, 1], to = ["10deg", "-10deg"] }
+collective = { parts = ["collective"], input = "throttle", to = ["0deg", "20deg"] }
 pedal_l = { parts = ["pedal_l"], input = "rudder", from = [-1, 1], to = ["-8deg", "8deg"] }
 pedal_r = { parts = ["pedal_r"], input = "rudder", from = [-1, 1], to = ["8deg", "-8deg"] }
 # Components with the names "gun" and "sight" aim the turrets under the nose.
@@ -47,3 +47,46 @@ gun_azimuth = { parts = ["gun_azimuth"], input = "gun.azimuth", to = ["0rad", "-
 gun_elevation = { parts = ["gun_elevation"], input = "gun.elevation", to = ["0rad", "1rad"] }
 sight_azimuth = { parts = ["sensor_azimuth"], input = "sight.azimuth", to = ["0rad", "-1rad"] }
 sight_elevation = { parts = ["sensor_elevation"], input = "sight.elevation", to = ["0rad", "1rad"] }
+
+# Instruments of the pilot, whose place is the mount "eye". Each face lies slightly in front of the floor of its recess.
+[instruments]
+head_up = { type = "head_up", at = [0.0, 2.91, 3.113], facing = [0.0, -0.2873, 0.9578], size = ["0.196m", "0.196m"] }
+attitude = { type = "attitude", at = [0.0, 2.59, 3.0683], size = "0.105m" }
+compass = { type = "situation", at = [0.0, 2.45, 3.0676], size = "0.092m" }
+clock = { type = "digits", at = [0.0, 2.365, 3.066], size = ["0.102m", "0.019m"], input = "clock", label = "TIME" }
+left = { type = "screen", at = [-0.183, 2.56, 3.067], size = ["0.164m", "0.164m"], pages = ["stores", "engine"] }
+right = { type = "screen", at = [0.183, 2.56, 3.067], size = ["0.164m", "0.164m"], pages = ["map", "radar"] }
+speed = { type = "gauge", at = [-0.347, 2.61, 3.0666], size = "0.072m", input = "airspeed", unit = "kt", label = "KNOTS", range = [0, 200], step = 40, red = [175, 200] }
+power = { type = "gauge", at = [-0.347, 2.508, 3.0666], size = "0.072m", input = "power", unit = "%", label = "TORQUE", range = [0, 120], step = 20, red = [100, 120] }
+fuel = { type = "gauge", at = [-0.347, 2.406, 3.0666], size = "0.072m", input = "fuel", unit = "kg", label = "FUEL", range = [0, 1500], step = 300, red = [0, 200] }
+height = { type = "gauge", at = [0.347, 2.61, 3.0666], size = "0.072m", input = "height", unit = "m", label = "RADIO M", range = [0, 250], step = 50, red = [0, 10] }
+climb = { type = "gauge", at = [0.347, 2.508, 3.0666], size = "0.072m", input = "climb", unit = "m/s", label = "CLIMB", range = [-15, 15], step = 5 }
+threats = { type = "threats", at = [0.347, 2.406, 3.0666], size = "0.072m" }
+
+[instruments.state]
+type = "lamps"
+at = [-0.183, 2.403, 3.065]
+size = ["0.162m", "0.080m"]
+columns = 3
+
+[instruments.state.lamps]
+ready = { when = "ready", text = "READY", color = "green" }
+autopilot = { when = "autopilot", text = "AUTO", color = "green" }
+gear = { when = "gear", text = "GEAR", color = "green" }
+searched = { when = "searched", text = "SEARCH" }
+fuel = { when = "low_fuel", text = "FUEL" }
+empty = { when = "no_fuel", text = "EMPTY", color = "red" }
+
+[instruments.alarms]
+type = "lamps"
+at = [0.183, 2.403, 3.065]
+size = ["0.162m", "0.080m"]
+columns = 3
+
+[instruments.alarms.lamps]
+missile = { when = "missile", text = "MISSILE", color = "red" }
+lock = { when = "lock", text = "LOCK" }
+damage = { when = "damaged", text = "DAMAGE" }
+stall = { when = "stall", text = "STALL", color = "red" }
+pull_up = { when = "pull_up", text = "PULL UP", color = "red" }
+gun = { when = "gun.empty", text = "NO GUN" }

@@ -9,7 +9,7 @@ use crate::quantity::{Length, Point};
 use crate::surface::Border;
 use crate::unit::component::{Gun, Launcher, RadarRole};
 use crate::unit::{Class, Component, Motion, Unit};
-use crate::{Composition, Id, IndexMap, Library, Map, Model, Plant, Prop, Style, Surface, fit, glb, model, sense};
+use crate::{Composition, Id, IndexMap, Library, Map, Model, Plant, Prop, Style, Surface, fit, glb, instrument, model, sense};
 use std::path::Path;
 
 /// Mistakes with the entries that contain them.
@@ -443,7 +443,7 @@ fn radar(unit: &Unit, name: &str) -> Option<String> {
 }
 
 /// Mistake in the name of an input that no unit provides. Components are not known to the model, because many units may use it.
-fn input_mistake(input: &str) -> Option<String> {
+pub(crate) fn input_mistake(input: &str) -> Option<String> {
     let known = || model::COMPONENT_INPUTS.into_iter().chain([model::BARREL_INPUT]);
     match input.split_once('.') {
         Some((_, part)) => (!model::COMPONENT_INPUTS.contains(&part) && model::barrel(part).is_none()).then(|| format!("components have no input \"{part}\"; {}", hint(part, known()))),
@@ -455,7 +455,7 @@ fn input_mistake(input: &str) -> Option<String> {
 }
 
 fn model(model: &Model, folder: &Path) -> Found {
-    let mut found = vec![];
+    let mut found = instrument::mistakes(model);
     let top = Item::default();
     for (name, flame) in &model.flames {
         let mount = missing("the model has no mount", &flame.mount, &model.mounts);
@@ -505,6 +505,9 @@ fn model(model: &Model, folder: &Path) -> Found {
     }
     for (name, mount) in &model.mounts {
         used.extend(mount.part.iter().map(|part| (top.key("mounts").key(name).key("part"), part.clone())));
+    }
+    for (name, instrument) in &model.instruments {
+        used.extend(instrument.part().map(|part| (top.key("instruments").key(name).key("part"), part.clone())));
     }
     let unknown = used.into_iter().filter(|(_, part)| !parts.contains(part));
     found.extend(unknown.map(|(item, part)| (item, format!("\"{}\" has no part \"{part}\"; {}", model.file, hint(&part, parts.iter().map(String::as_str))))));

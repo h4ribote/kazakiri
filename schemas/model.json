@@ -9,7 +9,7 @@
     },
     "Animation": {
       "additionalProperties": false,
-      "description": "Turns parts about their hinges in proportion to an input. Several animations of one part add up.\n\nInputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, `steer`, `travel_l` and `travel_r` (metres that each side of a vehicle has rolled), and for components `<name>.azimuth`, `<name>.elevation` (radians), `<name>.scan` (turns), `<name>.recoil` (1 at a shot of a gun or cannon, and back to 0 until the next one), `<name>.recoil_1` and so on (the same for the barrel at a single mount) and `<name>.spin` (rounds that a bundle of revolving barrels has moved on by, which starts and stops with the fire).",
+      "description": "Turns parts about their hinges in proportion to an input. Several animations of one part add up.\n\nInputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, `steer`, `travel_l` and `travel_r` (metres that each side of a vehicle has rolled), and for components `<name>.azimuth`, `<name>.elevation` (radians), `<name>.scan` (turns), `<name>.count` (what is left), `<name>.recoil` (1 at a shot of a gun or cannon, and back to 0 until the next one), `<name>.recoil_1` and so on (the same for the barrel at a single mount) and `<name>.spin` (rounds that a bundle of revolving barrels has moved on by, which starts and stops with the fire). The levers of the pilot give `stick_x`, `stick_y` (-1 to 1, to the right and back) and `throttle` (0 to 1, and 1.1 with full reheat). The state of flight gives `airspeed`, `climb` (metres per second), `altitude` (metres), `heading`, `pitch`, `bank`, `alpha` (radians), `mach`, `load`, `fuel` (kilograms) and `health` (0 to 1).",
       "properties": {
         "from": {
           "default": [
@@ -52,7 +52,7 @@
     },
     "AnimationChanges": {
       "additionalProperties": false,
-      "description": "Turns parts about their hinges in proportion to an input. Several animations of one part add up.\n\nInputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, `steer`, `travel_l` and `travel_r` (metres that each side of a vehicle has rolled), and for components `<name>.azimuth`, `<name>.elevation` (radians), `<name>.scan` (turns), `<name>.recoil` (1 at a shot of a gun or cannon, and back to 0 until the next one), `<name>.recoil_1` and so on (the same for the barrel at a single mount) and `<name>.spin` (rounds that a bundle of revolving barrels has moved on by, which starts and stops with the fire).",
+      "description": "Turns parts about their hinges in proportion to an input. Several animations of one part add up.\n\nInputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, `steer`, `travel_l` and `travel_r` (metres that each side of a vehicle has rolled), and for components `<name>.azimuth`, `<name>.elevation` (radians), `<name>.scan` (turns), `<name>.count` (what is left), `<name>.recoil` (1 at a shot of a gun or cannon, and back to 0 until the next one), `<name>.recoil_1` and so on (the same for the barrel at a single mount) and `<name>.spin` (rounds that a bundle of revolving barrels has moved on by, which starts and stops with the fire). The levers of the pilot give `stick_x`, `stick_y` (-1 to 1, to the right and back) and `throttle` (0 to 1, and 1.1 with full reheat). The state of flight gives `airspeed`, `climb` (metres per second), `altitude` (metres), `heading`, `pitch`, `bank`, `alpha` (radians), `mach`, `load`, `fuel` (kilograms) and `health` (0 to 1).",
       "properties": {
         "from": {
           "anyOf": [
@@ -174,6 +174,17 @@
           },
           "type": "array"
         },
+        "instruments": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Instrument"
+          },
+          "description": "Working instruments of the cockpit of an aircraft. Without any, the player sees the displays of the view from outside there too.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
         "levels": {
           "default": [],
           "description": "GLB files with coarser versions of the same model, from near to far. Only props use them.",
@@ -287,6 +298,23 @@
       },
       "type": "object"
     },
+    "DisplayUnit": {
+      "description": "Unit of the numbers of an instrument.",
+      "enum": [
+        "kt",
+        "km/h",
+        "m/s",
+        "m",
+        "km",
+        "ft",
+        "kg",
+        "t",
+        "lb",
+        "deg",
+        "%"
+      ],
+      "type": "string"
+    },
     "Flame": {
       "additionalProperties": false,
       "description": "Exhaust flame that grows with an input.",
@@ -355,6 +383,1495 @@
               "$ref": "#/definitions/Remove"
             }
           ]
+        }
+      },
+      "type": "object"
+    },
+    "Instrument": {
+      "description": "An instrument that is always lit and never covered by shadows.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Symbols on the glass in front of the pilot, which lie over what they stand for. A model has at most one.",
+          "properties": {
+            "at": {
+              "description": "Middle of the face.",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "facing": {
+              "default": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "description": "Direction in which the face looks; backward, toward the pilot, by default.",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "part": {
+              "default": null,
+              "description": "Moving part that carries the instrument.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "size": {
+              "description": "Width and height, or the diameter of a round instrument. Must be above 0m and at most 3m.",
+              "items": {
+                "$ref": "#/definitions/Length"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": {
+              "const": "head_up",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "at",
+            "size"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Artificial horizon.",
+          "properties": {
+            "at": {
+              "description": "Middle of the face.",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "facing": {
+              "default": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "description": "Direction in which the face looks; backward, toward the pilot, by default.",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "part": {
+              "default": null,
+              "description": "Moving part that carries the instrument.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "size": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Width and height, or the diameter of a round instrument. Must be above 0m and at most 3m."
+            },
+            "type": {
+              "const": "attitude",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "at",
+            "size"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Compass with the heading at the top, and needles toward the objective and the target.",
+          "properties": {
+            "at": {
+              "description": "Middle of the face.",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "facing": {
+              "default": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "description": "Direction in which the face looks; backward, toward the pilot, by default.",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "part": {
+              "default": null,
+              "description": "Moving part that carries the instrument.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "size": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Width and height, or the diameter of a round instrument. Must be above 0m and at most 3m."
+            },
+            "type": {
+              "const": "situation",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "at",
+            "size"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Directions of the radars that shine on the aircraft, with the nose at the top.",
+          "properties": {
+            "at": {
+              "description": "Middle of the face.",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "facing": {
+              "default": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "description": "Direction in which the face looks; backward, toward the pilot, by default.",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "part": {
+              "default": null,
+              "description": "Moving part that carries the instrument.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "size": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Width and height, or the diameter of a round instrument. Must be above 0m and at most 3m."
+            },
+            "type": {
+              "const": "threats",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "at",
+            "size"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Scale with a needle.",
+          "properties": {
+            "at": {
+              "description": "Middle of the face.",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "facing": {
+              "default": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "description": "Direction in which the face looks; backward, toward the pilot, by default.",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "input": {
+              "description": "Value that moves the needle, by the names that animations use, or `height`, `course` and `clock`.",
+              "type": "string"
+            },
+            "label": {
+              "default": "",
+              "type": "string"
+            },
+            "part": {
+              "default": null,
+              "description": "Moving part that carries the instrument.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "range": {
+              "description": "Values at both ends of the scale.",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "red": {
+              "default": null,
+              "description": "Values between which the scale is marked in red.",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "size": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Width and height, or the diameter of a round instrument. Must be above 0m and at most 3m."
+            },
+            "step": {
+              "description": "Distance between two numbers of the scale.",
+              "exclusiveMinimum": 0,
+              "format": "double",
+              "type": "number"
+            },
+            "type": {
+              "const": "gauge",
+              "type": "string"
+            },
+            "unit": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DisplayUnit"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Unit of the scale. Without one the value is shown as it is, which is a share from 0 to 1 for levers and a number in SI units for everything else."
+            }
+          },
+          "required": [
+            "type",
+            "at",
+            "size",
+            "input",
+            "range",
+            "step"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Number with a label.",
+          "properties": {
+            "at": {
+              "description": "Middle of the face.",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "color": {
+              "$ref": "#/definitions/Paint"
+            },
+            "decimals": {
+              "default": 0,
+              "description": "Digits behind the point.",
+              "format": "uint32",
+              "maximum": 3,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "facing": {
+              "default": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "description": "Direction in which the face looks; backward, toward the pilot, by default.",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "input": {
+              "description": "Value that is shown, by the names that animations use, or `height`, `course` and `clock`.",
+              "type": "string"
+            },
+            "label": {
+              "default": "",
+              "type": "string"
+            },
+            "part": {
+              "default": null,
+              "description": "Moving part that carries the instrument.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "size": {
+              "description": "Width and height, or the diameter of a round instrument. Must be above 0m and at most 3m.",
+              "items": {
+                "$ref": "#/definitions/Length"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": {
+              "const": "digits",
+              "type": "string"
+            },
+            "unit": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DisplayUnit"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Unit of the number, as in a gauge."
+            }
+          },
+          "required": [
+            "type",
+            "at",
+            "size",
+            "input"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Block of lamps, which are filled row by row.",
+          "properties": {
+            "at": {
+              "description": "Middle of the face.",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "columns": {
+              "format": "uint32",
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "facing": {
+              "default": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "description": "Direction in which the face looks; backward, toward the pilot, by default.",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "lamps": {
+              "additionalProperties": {
+                "$ref": "#/definitions/Lamp"
+              },
+              "propertyNames": {
+                "description": "lowercase letters, digits, \"_\" and \"-\"",
+                "pattern": "^[a-z0-9_-]+$"
+              },
+              "type": "object"
+            },
+            "part": {
+              "default": null,
+              "description": "Moving part that carries the instrument.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "size": {
+              "description": "Width and height, or the diameter of a round instrument. Must be above 0m and at most 3m.",
+              "items": {
+                "$ref": "#/definitions/Length"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": {
+              "const": "lamps",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "at",
+            "size",
+            "columns",
+            "lamps"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Screen that shows one of its pages. The first one is shown at the start.",
+          "properties": {
+            "at": {
+              "description": "Middle of the face.",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "facing": {
+              "default": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "description": "Direction in which the face looks; backward, toward the pilot, by default.",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "pages": {
+              "items": {
+                "$ref": "#/definitions/Page"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "part": {
+              "default": null,
+              "description": "Moving part that carries the instrument.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "size": {
+              "description": "Width and height, or the diameter of a round instrument. Must be above 0m and at most 3m.",
+              "items": {
+                "$ref": "#/definitions/Length"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": {
+              "const": "screen",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "at",
+            "size",
+            "pages"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "InstrumentChanges": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "description": "Symbols on the glass in front of the pilot, which lie over what they stand for. A model has at most one.",
+          "properties": {
+            "at": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Middle of the face."
+            },
+            "facing": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "description": "Direction in which the face looks; backward, toward the pilot, by default."
+            },
+            "part": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": null,
+              "description": "Moving part that carries the instrument."
+            },
+            "size": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/definitions/Length"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Width and height, or the diameter of a round instrument. Must be above 0m and at most 3m."
+            },
+            "type": {
+              "const": "head_up",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Artificial horizon.",
+          "properties": {
+            "at": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Middle of the face."
+            },
+            "facing": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "description": "Direction in which the face looks; backward, toward the pilot, by default."
+            },
+            "part": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": null,
+              "description": "Moving part that carries the instrument."
+            },
+            "size": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Width and height, or the diameter of a round instrument. Must be above 0m and at most 3m."
+            },
+            "type": {
+              "const": "attitude",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Compass with the heading at the top, and needles toward the objective and the target.",
+          "properties": {
+            "at": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Middle of the face."
+            },
+            "facing": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "description": "Direction in which the face looks; backward, toward the pilot, by default."
+            },
+            "part": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": null,
+              "description": "Moving part that carries the instrument."
+            },
+            "size": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Width and height, or the diameter of a round instrument. Must be above 0m and at most 3m."
+            },
+            "type": {
+              "const": "situation",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Directions of the radars that shine on the aircraft, with the nose at the top.",
+          "properties": {
+            "at": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Middle of the face."
+            },
+            "facing": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "description": "Direction in which the face looks; backward, toward the pilot, by default."
+            },
+            "part": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": null,
+              "description": "Moving part that carries the instrument."
+            },
+            "size": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Width and height, or the diameter of a round instrument. Must be above 0m and at most 3m."
+            },
+            "type": {
+              "const": "threats",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Scale with a needle.",
+          "properties": {
+            "at": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Middle of the face."
+            },
+            "facing": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "description": "Direction in which the face looks; backward, toward the pilot, by default."
+            },
+            "input": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Value that moves the needle, by the names that animations use, or `height`, `course` and `clock`."
+            },
+            "label": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": ""
+            },
+            "part": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": null,
+              "description": "Moving part that carries the instrument."
+            },
+            "range": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Values at both ends of the scale."
+            },
+            "red": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": null,
+              "description": "Values between which the scale is marked in red."
+            },
+            "size": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Width and height, or the diameter of a round instrument. Must be above 0m and at most 3m."
+            },
+            "step": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Distance between two numbers of the scale."
+            },
+            "type": {
+              "const": "gauge",
+              "type": "string"
+            },
+            "unit": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/DisplayUnit"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Unit of the scale. Without one the value is shown as it is, which is a share from 0 to 1 for levers and a number in SI units for everything else."
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Number with a label.",
+          "properties": {
+            "at": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Middle of the face."
+            },
+            "color": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Paint"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "decimals": {
+              "anyOf": [
+                {
+                  "format": "uint32",
+                  "maximum": 3,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": 0,
+              "description": "Digits behind the point."
+            },
+            "facing": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "description": "Direction in which the face looks; backward, toward the pilot, by default."
+            },
+            "input": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Value that is shown, by the names that animations use, or `height`, `course` and `clock`."
+            },
+            "label": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": ""
+            },
+            "part": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": null,
+              "description": "Moving part that carries the instrument."
+            },
+            "size": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/definitions/Length"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Width and height, or the diameter of a round instrument. Must be above 0m and at most 3m."
+            },
+            "type": {
+              "const": "digits",
+              "type": "string"
+            },
+            "unit": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/DisplayUnit"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Unit of the number, as in a gauge."
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Block of lamps, which are filled row by row.",
+          "properties": {
+            "at": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Middle of the face."
+            },
+            "columns": {
+              "anyOf": [
+                {
+                  "format": "uint32",
+                  "maximum": 12,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "facing": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "description": "Direction in which the face looks; backward, toward the pilot, by default."
+            },
+            "lamps": {
+              "anyOf": [
+                {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/definitions/LampChanges"
+                      },
+                      {
+                        "$ref": "#/definitions/Remove"
+                      }
+                    ]
+                  },
+                  "propertyNames": {
+                    "description": "lowercase letters, digits, \"_\" and \"-\"",
+                    "pattern": "^[a-z0-9_-]+$"
+                  },
+                  "type": "object"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "part": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": null,
+              "description": "Moving part that carries the instrument."
+            },
+            "size": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/definitions/Length"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Width and height, or the diameter of a round instrument. Must be above 0m and at most 3m."
+            },
+            "type": {
+              "const": "lamps",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Screen that shows one of its pages. The first one is shown at the start.",
+          "properties": {
+            "at": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Middle of the face."
+            },
+            "facing": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "description": "Direction in which the face looks; backward, toward the pilot, by default."
+            },
+            "pages": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/definitions/Page"
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "part": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": null,
+              "description": "Moving part that carries the instrument."
+            },
+            "size": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/definitions/Length"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Width and height, or the diameter of a round instrument. Must be above 0m and at most 3m."
+            },
+            "type": {
+              "const": "screen",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      ],
+      "description": "An instrument that is always lit and never covered by shadows."
+    },
+    "Lamp": {
+      "additionalProperties": false,
+      "description": "Field that lights up while a condition holds.",
+      "properties": {
+        "color": {
+          "$ref": "#/definitions/Paint"
+        },
+        "text": {
+          "type": "string"
+        },
+        "when": {
+          "description": "State of the aircraft, or `<component>.on`, `<component>.broken` and `<component>.empty`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "when",
+        "text"
+      ],
+      "type": "object"
+    },
+    "LampChanges": {
+      "additionalProperties": false,
+      "description": "Field that lights up while a condition holds.",
+      "properties": {
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Paint"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "when": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "State of the aircraft, or `<component>.on`, `<component>.broken` and `<component>.empty`."
         }
       },
       "type": "object"
@@ -465,6 +1982,26 @@
         }
       },
       "type": "object"
+    },
+    "Page": {
+      "enum": [
+        "radar",
+        "stores",
+        "engine",
+        "map",
+        "threats"
+      ],
+      "type": "string"
+    },
+    "Paint": {
+      "enum": [
+        "green",
+        "amber",
+        "red",
+        "blue",
+        "white"
+      ],
+      "type": "string"
     },
     "Remove": {
       "additionalProperties": false,
@@ -778,6 +2315,31 @@
       ],
       "default": [],
       "description": "Parts that would block the view from the cockpit."
+    },
+    "instruments": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/InstrumentChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Working instruments of the cockpit of an aircraft. Without any, the player sees the displays of the view from outside there too."
     },
     "levels": {
       "anyOf": [

@@ -167,17 +167,25 @@ fn hand_lead(canvas: &mut Canvas, frame: &Frame) {
 /// Distance in metres between a contact and its lead mark from which the mark is shown.
 const NOTICED: f64 = 2.0;
 
-/// Sight of a fixed gun of an aircraft: a cross along the barrel, where the rounds are seen to go, and the place on which it has to lie to hit the target.
+/// Direction in the world of the barrel of the chosen gun of an aircraft, along which the rounds are seen to go, and the contact that it could hit with the direction that the barrel would need.
+pub fn barrel<'a>(frame: &'a Frame) -> Option<(DVec3, Option<(&'a Contact, DVec3)>)> {
+    let weapon = frame.selection.component(&frame.roles)?;
+    let (Component::Gun(gun), Some(lay)) = (&frame.unit.kind.equipment[weapon].spec, frame.lay) else { return None };
+    let needed = prey(frame, *gun.range * 1.3).and_then(|c| Some((c, frame.session.world.lead(frame.unit.id, weapon, c)?.direction)));
+    Some((lay.direction, needed))
+}
+
+/// Sight of a gun of an aircraft in the view from outside: a cross along the barrel, and the place on which it has to lie to hit the target.
 pub fn gunsight(canvas: &mut Canvas, frame: &Frame) {
-    let Some(weapon) = frame.selection.component(&frame.roles) else { return };
-    let (Component::Gun(gun), Some(lay)) = (&frame.unit.kind.equipment[weapon].spec, frame.lay) else { return };
-    if let Some(at) = frame.lens.inside(lay.direction, 16.0) {
+    let Some((direction, needed)) = barrel(frame) else { return };
+    if let Some(at) = frame.lens.inside(direction, 16.0) {
+        canvas.reserve(at - 15.0, at + 15.0);
         for d in [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y] {
-            canvas.line(at + d * 5.0, at + d * 15.0, 1.8, GREEN);
+            canvas.line(at + d * 5.0, at + d * 15.0, 1.6, GREEN);
         }
     }
-    if let Some((contact, l)) = prey(frame, *gun.range * 1.3).and_then(|c| Some((c, frame.session.world.lead(frame.unit.id, weapon, c)?))) {
-        lead(canvas, frame, contact, l.direction);
+    if let Some((contact, needed)) = needed {
+        lead(canvas, frame, contact, needed);
     }
     hits::draw(canvas, frame);
 }

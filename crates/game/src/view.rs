@@ -12,6 +12,7 @@ use bevy::render::render_resource::{TextureFormat, WgpuFeatures};
 use bevy::render::renderer::{RenderAdapter, RenderDevice};
 use kazakiri_data::unit::{Class, Motion};
 use kazakiri_data::unit::motion::Aircraft;
+use kazakiri_data::{Instrument, Model};
 use kazakiri_sim::flight::facing;
 use kazakiri_sim::glam::{DQuat, DVec2, DVec3};
 use kazakiri_sim::{Kind, Unit, UnitId};
@@ -53,11 +54,16 @@ pub struct View {
     pub last: (DVec3, DQuat),
     /// Part of the lean of the hull that a free view from inside shares.
     pub lean: f64,
+    /// Magnification of the view from the cockpit of an aircraft.
+    pub closeness: f32,
+    /// The pilot looks at the instrument panel, and how far the head has come from its rest at 0 to there at 1.
+    pub at_panel: bool,
+    pub bent: f32,
 }
 
 impl Default for View {
     fn default() -> Self {
-        View { subject: Subject::Player, cockpit: false, chase: DQuat::IDENTITY, free: false, look: Vec2::ZERO, magnified: false, power: 6.0, distance: 27.0, reach: [14.0, 160.0], lift: 0.0, last: (DVec3::ZERO, DQuat::IDENTITY), lean: 0.0 }
+        View { subject: Subject::Player, cockpit: false, chase: DQuat::IDENTITY, free: false, look: Vec2::ZERO, magnified: false, power: 6.0, distance: 27.0, reach: [14.0, 160.0], lift: 0.0, last: (DVec3::ZERO, DQuat::IDENTITY), lean: 0.0, closeness: 1.0, at_panel: false, bent: 0.0 }
     }
 }
 
@@ -66,6 +72,16 @@ const WRECK_DISTANCE: f32 = 48.0;
 /// Opening angles of the camera outside and inside in degrees.
 const OUTSIDE: f32 = 58.0;
 const INSIDE: f32 = 66.0;
+/// Opening angles in degrees of the view over working instruments, at rest and at the panel, and how far the lower edge of the picture then lies above and below the lowest instrument.
+const REST: f64 = 62.0;
+const PANEL: f64 = 32.0;
+const CUT: f64 = 1.5;
+const SPARE: f64 = 5.0;
+/// Strongest magnification of the view from a cockpit.
+const CLOSEST: f32 = 2.5;
+/// Distance in metres by which the head moves to the side when the pilot looks there, and time in seconds in which it goes most of the way to the panel.
+const SIDESTEP: f64 = 0.08;
+const BEND: f32 = 0.12;
 /// Weakest and strongest magnification of the sight.
 const POWERS: [f32; 2] = [4.0, 8.0];
 /// Distance to which the line of sight is followed.
@@ -150,13 +166,30 @@ impl View {
         self.look = Vec2::new(yaw, look.y.clamp(-1.4, 1.4));
     }
 
-    /// Changes the magnification of the sight, or outside of it the distance.
+    /// Changes the magnification of the sight or of the view from an aircraft, or outside of them the distance.
     pub fn zoom(&mut self, lines: f32) {
         if self.magnified {
             self.power = (self.power * (1.0 + lines * 0.1)).clamp(POWERS[0], POWERS[1]);
+        } else if self.cockpit && !self.free {
+            self.closeness = (self.closeness * (1.0 + lines * 0.1)).clamp(1.0, CLOSEST);
         } else {
             self.distance = (self.distance * (1.0 - lines * 0.1)).clamp(self.reach[0], self.reach[1]);
         }
+    }
+
+    /// Moves the head on toward the panel or back during a time in seconds.
+    pub fn bend(&mut self, seconds: f32) {
+        let goal = self.at_panel as u8 as f32;
+        self.bent = goal + (self.bent - goal) * (-seconds / BEND).exp();
+        if (self.bent - goal).abs() < 1e-3 {
+            self.bent = goal;
+        }
+    }
+
+    /// Whether the player sits before working instruments, which then replace the flat displays.
+    pub fn has_instruments(&self, session: &Session) -> bool {
+        let equipped = |u: &&Unit| u.alive() && u.flight().is_some() && u.kind.model.as_ref().is_some_and(|m| !m.instruments.is_empty());
+        self.cockpit && self.subject == Subject::Player && session.player().filter(equipped).is_some()
     }
 
     /// Changes the place of the camera. A free view goes on showing the same place in its middle.
@@ -202,7 +235,13 @@ impl View {
         if let Some(post) = self.post(session, posts) {
             let mut eye = position + attitude * post;
             if !self.free {
-                return Pose { eye, turn: attitude * look, fov: INSIDE };
+                eye += attitude * DVec3::X * -(self.look.x as f64).sin() * SIDESTEP;
+                let model = session.player().and_then(|u| u.kind.model.as_ref()).filter(|_| self.has_instruments(session));
+                let [fov, pitch] = model.map_or([INSIDE as f64, 0.0], |m| {
+                    let [rest, panel] = stances(m);
+                    [0, 1].map(|i| rest[i] + (panel[i] - rest[i]) * self.bent as f64)
+                });
+                return Pose { eye, turn: attitude * look * DQuat::from_rotation_x(pitch.to_radians()), fov: fov as f32 / self.closeness };
             }
             eye.y = eye.y.max(surface(eye) + 0.4);
             let lean = if self.magnified { 0.0 } else { self.lean };
@@ -256,6 +295,15 @@ impl View {
             self.chase = self.chase.slerp(goal, 1.0 - (-3.5 * session.elapsed).exp()).normalize();
         }
     }
+}
+
+/// Opening angle and pitch in degrees of the view from the seat of a model with instruments, at rest and at the panel. At rest the sky and the instruments share the picture, however deep the panel reaches.
+fn stances(model: &Model) -> [[f64; 2]; 2] {
+    let eye = model.mounts.get("eye").map_or(DVec3::ZERO, |m| m.at);
+    let ahead = model.instruments.values().filter(|i| !matches!(i, Instrument::HeadUp(_))).map(|i| i.face()).filter(|f| f.at.z < eye.z);
+    let lowest = ahead.map(|f| f.at - f.up * f.half[1] - eye).map(|way| (-way.y).atan2(-way.z).to_degrees()).fold(0.0, f64::max);
+    let rest = (REST / 2.0 - CUT - lowest).clamp(-14.0, -5.0);
+    [[REST, rest], [PANEL, (PANEL / 2.0 - SPARE - lowest).clamp(-50.0, rest)]]
 }
 
 /// Attitude with the same heading and without pitch and roll.
@@ -459,6 +507,62 @@ mod tests {
         let guess = canopy(&kind.aircraft.as_ref().unwrap().spec);
         let eye = kind.model.as_ref().unwrap().mounts["eye"].at;
         assert!(guess.distance(eye) < 0.5, "{guess} instead of {eye}");
+    }
+
+    #[test]
+    fn the_head_goes_to_the_panel_and_back() {
+        let session = flight();
+        let posts = Posts::default();
+        let mut view = View { cockpit: true, ..View::behind(session.player().unwrap()) };
+        assert!(view.has_instruments(&session));
+        let down = |view: &View| {
+            let pose = view.pose(&session, &posts);
+            let (_, attitude) = session.shown(session.player().unwrap());
+            [pose.fov as f64, (attitude.inverse() * pose.forward()).y.asin().to_degrees()]
+        };
+        let near = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).abs() < 0.1 && (a[1] - b[1]).abs() < 0.1;
+        let [rest, panel] = stances(session.player().unwrap().kind.model.as_ref().unwrap());
+        assert!(near(down(&view), rest), "{:?}", down(&view));
+        view.at_panel = true;
+        (0..60).for_each(|_| view.bend(1.0 / 60.0));
+        assert!(near(down(&view), panel), "{:?}", down(&view));
+        view.zoom(100.0);
+        assert!((down(&view)[0] - PANEL / CLOSEST as f64).abs() < 0.1);
+        view.zoom(-100.0);
+        view.at_panel = false;
+        view.bend(10.0);
+        assert!(near(down(&view), rest));
+
+        // The eye goes to the side to which the pilot looks, but stays in the cockpit.
+        let eye = |view: &View| view.pose(&session, &posts).eye;
+        let rest = eye(&view);
+        view.turn(Vec2::new(1.2, 0.0));
+        let right = session.shown(session.player().unwrap()).1 * DVec3::X;
+        assert!((0.05..0.1).contains(&(eye(&view) - rest).dot(right)), "{}", eye(&view) - rest);
+        view.cockpit = false;
+        assert!(!view.has_instruments(&session));
+    }
+
+    #[test]
+    fn every_cockpit_shows_the_sky_and_its_instruments() {
+        let library = kazakiri_data::Library::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")).unwrap();
+        let equipped: Vec<_> = library.models.iter().filter(|(_, m)| !m.value.instruments.is_empty()).collect();
+        assert!(equipped.len() >= 10);
+        for (id, model) in equipped {
+            let model = &model.value;
+            let eye = model.mounts["eye"].at;
+            let [rest, panel] = stances(model);
+            let edge = |[fov, pitch]: [f64; 2], side: f64| pitch + side * fov / 2.0;
+            assert!(edge(rest, 1.0) > 15.0, "{id}: the sky above the horizon");
+            for (name, instrument) in &model.instruments {
+                let face = instrument.face();
+                let angle = |p: DVec3| (p - eye).y.atan2(eye.z - p.z).to_degrees();
+                let (low, middle, high) = (angle(face.at - face.up * face.half[1]), angle(face.at), angle(face.at + face.up * face.half[1]));
+                assert!(edge(rest, -1.0) < middle, "{id}: {name} at rest");
+                assert!(matches!(instrument, Instrument::HeadUp(_)) || edge(panel, -1.0) < low, "{id}: {name} at the panel");
+                assert!(!matches!(instrument, Instrument::HeadUp(_)) || (high > 1.0 && low < -5.0), "{id}: the horizon lies on the glass");
+            }
+        }
     }
 
     #[test]

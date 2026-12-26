@@ -1,5 +1,6 @@
 # Subsonic anti-ship missile that skims the sea.
 name = { ja = "対艦ミサイル", en = "Anti-ship missile" }
+short = "GANNET"
 description = { ja = "海面すれすれを飛び、目標の近くで自分のレーダーを使い始める。", en = "Skims the sea and switches on its own radar near the target." }
 class = "missile"
 model = "std:gannet"

@@ -236,9 +236,10 @@
             (z: 2.92, y: 2.67, pts: [(0.4, 0.0), (0.24, 0.022), (-0.24, 0.022), (-0.4, 0.0), (-0.24, -0.004), (0.24, -0.004)]), (z: 3.085, y: 2.67, pts: [(0.425, -0.012), (0.26, 0.024), (-0.26, 0.024), (-0.425, -0.012), (-0.26, 0.004), (0.26, 0.004)]),
         ]),
         Pipe(name: "hood_lip", color: "lip", sides: 5, r: 0.009, path: [(-0.425, 2.66, 3.085), (-0.26, 2.684, 3.09), (0.26, 2.684, 3.09), (0.425, 2.66, 3.085)]),
-        Block(name: "hud_base", color: "black", at: (0.0, 2.71, 3.03), size: (0.2, 0.05, 0.12), top: (0.96, 0.7)),
-        Block(name: "hud_glass", color: "hudglass", at: (0.0, 2.83, 3.05), size: (0.2, 0.2, 0.004), shift: 0.06),
-        Block(name: "hud_post", color: "black", mirror: true, at: (0.102, 2.83, 3.048), size: (0.005, 0.2, 0.011), shift: 0.06),
+        // The glass stands in front of the rear beam of the front canopy, as the pilot sees it, and reaches above the horizon.
+        Block(name: "hud_base", color: "black", at: (0.0, 2.7475, 3.05), size: (0.2, 0.125, 0.11), top: (0.96, 0.6), shift: 0.02),
+        Block(name: "hud_glass", color: "hudglass", at: (0.0, 2.91, 3.08), size: (0.2, 0.2, 0.004), shift: 0.06),
+        Block(name: "hud_post", color: "black", mirror: true, at: (0.102, 2.91, 3.078), size: (0.005, 0.2, 0.011), shift: 0.06),
         Group(name: "console_rear", mirror: true, use: "side_console", offset: (0.392, 2.36, 3.07)),
         Block(name: "sill_rear", color: "backing", mirror: true, at: (0.468, 2.57, 3.55), size: (0.03, 0.05, 1.1)),
         Group(name: "rib_rear", mirror: true, repeat: (4, (0.0, 0.0, 0.26)), parts: [Block(name: "rib", color: "backing", at: (0.462, 2.45, 3.22), size: (0.03, 0.2, 0.025))]),

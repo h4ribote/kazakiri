@@ -7,6 +7,7 @@ mod canvas;
 mod combat;
 mod effects;
 mod hud;
+mod ink;
 mod menu;
 mod models;
 mod options;
@@ -95,7 +96,7 @@ fn start() -> anyhow::Result<AppExit> {
     match options.task {
         Task::Play => _ = app.insert_resource(hud::Show::at_first()),
         Task::Bench => _ = app.add_plugins(script::BenchPlugin),
-        Task::Shots(folder) => _ = app.add_plugins(script::ShotPlugin { folder, camera: options.camera, follow: options.follow, after: options.after, scene: options.scene, size }),
+        Task::Shots(folder) => _ = app.add_plugins(script::ShotPlugin { folder, camera: options.camera, look: options.look, follow: options.follow, after: options.after, scene: options.scene, size }),
         Task::Film(folder) => _ = app.add_plugins(script::FilmPlugin { folder, follow: options.follow, after: options.after }),
         Task::Tour(folder) => _ = app.add_plugins(script::TourPlugin { folder, size }),
     }
@@ -111,7 +112,7 @@ fn start() -> anyhow::Result<AppExit> {
 fn furnish(app: &mut App, content: session::Content, settings: settings::Settings, menu: menu::Menu) {
     app.insert_resource(content).insert_resource(words::Words::of(&settings.language)).insert_resource(settings).insert_resource(menu);
     app.add_plugins((place::PlacePlugin, session::SessionPlugin, pace::PacePlugin, view::ViewPlugin, scenery::SceneryPlugin, models::ModelPlugin, effects::EffectsPlugin));
-    app.add_plugins((canvas::CanvasPlugin, hud::HudPlugin, pilot::PilotPlugin, combat::CombatPlugin, panels::PanelPlugin, menu::MenuPlugin));
+    app.add_plugins((canvas::CanvasPlugin, ink::InkPlugin, hud::HudPlugin, pilot::PilotPlugin, combat::CombatPlugin, panels::PanelPlugin, menu::MenuPlugin));
 }
 
 /// Prints a message and keeps it in a file, because the Windows program has no console.

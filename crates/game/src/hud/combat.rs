@@ -19,11 +19,14 @@ pub const STALE: f64 = 3.0;
 
 pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     let chosen = target(frame.session, frame.unit);
-    if let Some(contact) = chosen {
-        describe(canvas, frame, contact);
-    }
     release(canvas, frame);
-    systems(canvas, frame);
+    // An aircraft has the data of the target beside its mark, and its systems in the block of its own state.
+    if frame.handling != Handling::Aircraft {
+        if let Some(contact) = chosen {
+            describe(canvas, frame, contact);
+        }
+        systems(canvas, frame);
+    }
 
     let now = frame.session.time();
     let mut contacts: Vec<&Contact> = known(frame.session, frame.unit).collect();
@@ -105,6 +108,12 @@ fn closure(from: DVec3, velocity: DVec3, target: DVec3, target_velocity: DVec3) 
     (velocity - target_velocity).dot((target - from).normalize_or_zero())
 }
 
+/// Distance of a contact, and the speed at which the own unit comes nearer to it.
+pub fn approach(frame: &Frame, contact: &Contact) -> (f64, f64) {
+    let place = contact.at(frame.session.time());
+    (place.distance(frame.position), closure(frame.position, frame.unit.velocity, place, contact.velocity))
+}
+
 /// Whether a contact has a mark in the picture. Buildings that belong to nobody would only hide what lies between them.
 fn is_marked(contact: &Contact, chosen: bool) -> bool {
     chosen || contact.hostile || contact.class != Class::Structure
@@ -117,10 +126,11 @@ fn designate(canvas: &mut Canvas, frame: &Frame, contact: &Contact, chosen: bool
     }
     let now = frame.session.time();
     let place = contact.at(now);
-    let metres = place.distance(frame.position);
+    let (metres, closing) = approach(frame, contact);
     let color = paint(contact, now);
+    let kind = format!("{} {}", frame.words.class(contact.class), distance(metres));
     let Some(at) = frame.lens.inside(place - frame.lens.eye, 6.0) else {
-        return chosen.then(|| cue(canvas, frame, place - frame.lens.eye, color, metres, 0.36));
+        return chosen.then(|| cue(canvas, frame, place - frame.lens.eye, color, kind, 0.36));
     };
     if matches!(contact.class, Class::Missile | Class::Shell) {
         let r = 9.0;
@@ -136,7 +146,8 @@ fn designate(canvas: &mut Canvas, frame: &Frame, contact: &Contact, chosen: bool
         canvas.path(&[corner - Vec2::X * x * arm, corner, corner - Vec2::Y * y * arm], if chosen { 2.2 } else { 1.6 }, color);
     }
     canvas.reserve(at - r, at + r);
-    Some(Caption { places: around(at, r, 14.0, 1.0, [0, 3, 1, 2]), size: 14.0, color, text: format!("{} {}", frame.words.class(contact.class), distance(metres)) })
+    let text = if chosen && frame.handling == Handling::Aircraft { format!("{kind} {:+} m/s", closing.round() as i32) } else { kind };
+    Some(Caption { places: around(at, r, 14.0, 1.0, [0, 3, 1, 2]), size: 14.0, color, text })
 }
 
 /// Places of a text with a number of lines around a symbol with a radius: below, to the right, to the left and above, in the given order.
@@ -168,7 +179,7 @@ fn objective(canvas: &mut Canvas, frame: &Frame, goal: &Goal) -> Caption {
     // The edge of the picture belongs to other displays.
     let Some(at) = frame.lens.inside(direction, 40.0) else {
         // On a circle of its own, so that the arrow to a target in the same direction stays visible.
-        return cue(canvas, frame, direction, AMBER, metres, 0.29);
+        return cue(canvas, frame, direction, AMBER, distance(metres), 0.29);
     };
     let top = at - Vec2::Y * 34.0;
     canvas.line(at, top, 1.2, AMBER.with_alpha(0.7));
@@ -190,11 +201,8 @@ fn describe(canvas: &mut Canvas, frame: &Frame, contact: &Contact) {
     let color = paint(contact, now);
     canvas.text(corner, Align::Left, 14.0, DIM, words.target);
     canvas.text(corner + Vec2::Y * 18.0, Align::Left, 18.0, color, words.class(contact.class));
-    let rows = [
-        (words.distance, distance(place.distance(frame.position))),
-        (words.bearing, bearing(place - frame.position)),
-        (words.closure, format!("{:+} m/s", closure(frame.position, frame.unit.velocity, place, contact.velocity).round() as i32)),
-    ];
+    let (metres, closing) = approach(frame, contact);
+    let rows = [(words.distance, distance(metres)), (words.bearing, bearing(place - frame.position)), (words.closure, format!("{:+} m/s", closing.round() as i32))];
     for (i, (name, value)) in rows.into_iter().enumerate() {
         let y = 44.0 + i as f32 * 20.0;
         canvas.text(corner + Vec2::Y * (y + 2.0), Align::Left, 13.0, DIM, name);
@@ -234,6 +242,38 @@ fn name(frame: &Frame, component: usize) -> String {
     loaded_name(&frame.unit.kind, component, &frame.content.kinds, frame.words, frame.language)
 }
 
+/// Why a weapon should not or cannot be used now.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Hindrance {
+    Unsuitable,
+    Blocked,
+    Loading,
+    Turning,
+    Refused(Refusal),
+}
+
+/// Whether a weapon of the unit could be used now with a sensible result.
+pub fn readiness(frame: &Frame, weapon: usize) -> Result<(), Hindrance> {
+    let spec = &frame.unit.kind.equipment[weapon].spec;
+    let fits = target(frame.session, frame.unit).is_none_or(|c| suits(spec, c.class));
+    let turns = frame.lay.is_some_and(|l| !l.settled);
+    let kinds = &frame.content.kinds;
+    let blocked = frame.lay.is_some_and(|l| l.settled && l.blocked);
+    match if matches!(spec, Component::Gun(_)) { can_fire(frame, weapon) } else { frame.session.world.can_launch(frame.unit.id, weapon) } {
+        // The simulation leaves the choice to the player, who should know that it makes no sense.
+        Ok(()) | Err(Refusal::NotReady) if !fits => Err(Hindrance::Unsuitable),
+        Ok(()) if blocked => Err(Hindrance::Blocked),
+        Ok(()) => Ok(()),
+        // The unit is busy with one of two things that take time.
+        Err(Refusal::NotReady) if loading(frame, weapon).is_some() => Err(Hindrance::Loading),
+        Err(Refusal::NotReady) if turns => Err(Hindrance::Turning),
+        // The pause between two shots of a rapid cannon does not count.
+        Err(Refusal::NotReady) if is_rapid(spec, kinds) && blocked => Err(Hindrance::Blocked),
+        Err(Refusal::NotReady) if is_rapid(spec, kinds) => Ok(()),
+        Err(reason) => Err(Hindrance::Refused(reason)),
+    }
+}
+
 /// Selected weapon with its count and whether it could be launched now.
 fn release(canvas: &mut Canvas, frame: &Frame) {
     let Some(weapon) = frame.selection.component(&frame.roles) else { return };
@@ -241,24 +281,10 @@ fn release(canvas: &mut Canvas, frame: &Frame) {
     let at = Vec2::new(canvas.size.x / 2.0, canvas.size.y * 0.69);
     let name = format!("{}  {count}", name(frame, weapon));
     let spec = &frame.unit.kind.equipment[weapon].spec;
-    let fits = target(frame.session, frame.unit).is_none_or(|c| suits(spec, c.class));
-    let turns = frame.lay.is_some_and(|l| !l.settled);
-    let kinds = &frame.content.kinds;
-    let fires = matches!(spec, Component::Gun(_)) || matches!(spec, Component::Launcher(l) if is_cannon(l, kinds));
-    let ready = if fires { frame.words.ready_to_fire } else { frame.words.ready };
-    let blocked = frame.lay.is_some_and(|l| l.settled && l.blocked);
-    let (ready, text) = match if matches!(spec, Component::Gun(_)) { can_fire(frame, weapon) } else { frame.session.world.can_launch(frame.unit.id, weapon) } {
-        // The simulation leaves the choice to the player, who should know that it makes no sense.
-        Ok(()) | Err(Refusal::NotReady) if !fits => (false, frame.words.unsuitable),
-        Ok(()) if blocked => (false, frame.words.blocked),
-        Ok(()) => (true, ready),
-        // The unit is busy with one of two things that take time.
-        Err(Refusal::NotReady) if loading(frame, weapon).is_some() => (false, frame.words.reloading),
-        Err(Refusal::NotReady) if turns => (false, frame.words.turning),
-        // The pause between two shots of a rapid cannon does not count.
-        Err(Refusal::NotReady) if is_rapid(spec, kinds) && blocked => (false, frame.words.blocked),
-        Err(Refusal::NotReady) if is_rapid(spec, kinds) => (true, ready),
-        Err(reason) => (false, frame.words.refusal(reason)),
+    let fires = matches!(spec, Component::Gun(_)) || matches!(spec, Component::Launcher(l) if is_cannon(l, &frame.content.kinds));
+    let (ready, text) = match readiness(frame, weapon) {
+        Ok(()) => (true, if fires { frame.words.ready_to_fire } else { frame.words.ready }),
+        Err(hindrance) => (false, frame.words.hindrance(hindrance)),
     };
     let size = if ready { 20.0 } else { 16.0 };
     if frame.handling != Handling::Aircraft {
@@ -273,23 +299,41 @@ fn release(canvas: &mut Canvas, frame: &Frame) {
 /// Rows of a column of systems that have room below the help.
 const ROWS: usize = 5;
 /// Distance between two rows, and left end of the first column.
-const ROW: f32 = 23.0;
+pub const ROW: f32 = 23.0;
 const LEFT: f32 = 232.0;
 
+/// One system with the key that belongs to it.
+pub struct Row {
+    pub key: String,
+    pub name: String,
+    pub value: String,
+    pub color: Color,
+}
+
+impl Row {
+    /// Draws the key and the name at the left and the value at the right of a width.
+    pub fn draw(&self, canvas: &mut Canvas, at: Vec2, across: f32) {
+        let indent = if self.key.is_empty() { 0.0 } else { 18.0 };
+        canvas.text(at, Align::Left, 14.0, DIM, &self.key);
+        canvas.text(at + Vec2::new(indent, -1.0), Align::Left, 16.0, self.color, &self.name);
+        canvas.text(at + Vec2::new(across, -1.0), Align::Right, 16.0, self.color, &self.value);
+    }
+}
+
 /// Weapons, countermeasures and switches with the keys that belong to them, and what else is broken.
-fn systems(canvas: &mut Canvas, frame: &Frame) {
+pub fn equipment(frame: &Frame) -> Vec<Row> {
     let words = frame.words;
     let roles = &frame.roles;
     let state = |i: usize| &frame.unit.equipment[i];
-    let mut rows: Vec<(String, String, String, Color)> = vec![];
-    for (n, weapon) in frame.roles.weapons.iter().enumerate() {
-        let e = state(*weapon);
+    let mut rows: Vec<Row> = vec![];
+    let count = |i: usize| if state(i).working { state(i).count.to_string() } else { words.broken.into() };
+    let usable = |i: usize| state(i).count > 0 && state(i).working;
+    for (n, i) in roles.weapons.iter().enumerate() {
         let color = if n == frame.selection.weapon { GREEN } else { DIM };
-        rows.push(((n + 1).to_string(), name(frame, *weapon), if e.working { e.count.to_string() } else { words.broken.into() }, if e.count > 0 && e.working { color } else { AMBER }));
+        rows.push(Row { key: (n + 1).to_string(), name: name(frame, *i), value: count(*i), color: if usable(*i) { color } else { AMBER } });
     }
-    for i in &frame.roles.countermeasures {
-        let e = state(*i);
-        rows.push(("C".into(), name(frame, *i), if e.working { e.count.to_string() } else { words.broken.into() }, grade(e.count > 0 && e.working)));
+    for i in &roles.countermeasures {
+        rows.push(Row { key: "C".into(), name: name(frame, *i), value: count(*i), color: grade(usable(*i)) });
     }
     for (key, name, components) in [("J", words.jammer, roles.jammer.as_slice()), ("R", words.radar, &roles.radars)] {
         if components.is_empty() {
@@ -300,28 +344,26 @@ fn systems(canvas: &mut Canvas, frame: &Frame) {
             (_, true) => (words.on, GREEN),
             (_, false) => (words.off, DIM),
         };
-        rows.push((key.into(), name.into(), text.into(), color));
+        rows.push(Row { key: key.into(), name: name.into(), value: text.into(), color });
     }
     // Weapons and countermeasures tell their loss in their own row, and so does the last jammer or radar.
     let told = |i: &usize| roles.weapons.contains(i) || roles.countermeasures.contains(i) || (roles.jammer == Some(*i)) || (roles.radars.contains(i) && roles.radars.iter().all(|r| !state(*r).working));
     for i in (0..frame.unit.equipment.len()).filter(|i| !state(*i).working && !told(i)) {
-        rows.push((String::new(), words.component(&frame.unit.kind.equipment[i].spec).into(), words.broken.into(), AMBER));
+        rows.push(Row { key: String::new(), name: words.component(&frame.unit.kind.equipment[i].spec).into(), value: words.broken.into(), color: AMBER });
     }
-    // An aircraft has its stick beside the only column.
-    let most = if frame.handling == Handling::Aircraft { rows.len() } else { ROWS };
+    rows
+}
+
+/// Columns of the systems of a ship or a vehicle beside the state of the unit.
+fn systems(canvas: &mut Canvas, frame: &Frame) {
     let bottom = canvas.size.y - 26.0;
     let mut left = LEFT;
-    for column in rows.chunks(most.max(1)) {
+    for column in equipment(frame).chunks(ROWS) {
         // The column grows with long names of weapons.
-        let across = column.iter().map(|r| 34.0 + width(&r.1, 16.0) + width(&r.2, 16.0)).fold(200.0, f32::max);
+        let across = column.iter().map(|r| 34.0 + width(&r.name, 16.0) + width(&r.value, 16.0)).fold(200.0, f32::max);
         let top = bottom - (column.len() - 1) as f32 * ROW;
         canvas.plate(Vec2::new(left, top), Vec2::new(left + across, bottom + 18.0), 1.0);
-        for (i, (key, name, value, color)) in column.iter().enumerate() {
-            let at = Vec2::new(left, top + i as f32 * ROW);
-            canvas.text(at, Align::Left, 14.0, DIM, key);
-            canvas.text(at + Vec2::new(18.0, -1.0), Align::Left, 16.0, *color, name);
-            canvas.text(at + Vec2::new(across, -1.0), Align::Right, 16.0, *color, value);
-        }
+        column.iter().enumerate().for_each(|(i, row)| row.draw(canvas, Vec2::new(left, top + i as f32 * ROW), across));
         left += across + 28.0;
     }
 }
