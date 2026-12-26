@@ -1,0 +1,54 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "Text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "propertyNames": {
+            "description": "a language code such as \"ja\" or \"en\"",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)*$"
+          },
+          "type": "object"
+        }
+      ],
+      "description": "Either plain text or one text per language code, such as `{ ja = \"...\", en = \"...\" }`."
+    }
+  },
+  "description": "Content of `pack.toml`. The folder name is the name of the pack.",
+  "properties": {
+    "author": {
+      "default": "",
+      "type": "string"
+    },
+    "description": {
+      "$ref": "#/definitions/Text"
+    },
+    "name": {
+      "$ref": "#/definitions/Text"
+    },
+    "requires": {
+      "default": [],
+      "description": "Packs that must be loaded before this one. Only their definitions can be used, extended and patched.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "version": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "version"
+  ],
+  "title": "pack",
+  "type": "object"
+}

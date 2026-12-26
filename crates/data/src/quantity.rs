@@ -18,9 +18,15 @@ fn parse(text: &str, units: Units) -> Result<f64, String> {
     number.parse::<f64>().map(|v| v * factor).map_err(|_| format!("\"{text}\" does not start with a number"))
 }
 
-fn schema(units: &[(&str, f64)], extra: &str) -> Schema {
-    let names: Vec<String> = units.iter().map(|u| u.0.to_string()).chain((!extra.is_empty()).then(|| extra.to_string())).collect();
-    json_schema!({ "type": "string", "description": format!("Number with one of the units {}", names.join(", ")), "pattern": format!("^\\s*[+-]?[0-9.]+\\s*({})\\s*$", names.join("|")) })
+/// Accepts exactly the texts that `parse` can read.
+fn schema<'a>(units: impl IntoIterator<Item = &'a str>) -> Schema {
+    let names: Vec<&str> = units.into_iter().collect();
+    let pattern = format!("^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*({})\\s*$", names.join("|"));
+    json_schema!({ "type": "string", "description": format!("A number with one of the units {}, in quotes", names.join(", ")), "pattern": pattern })
+}
+
+fn names(units: Units) -> impl Iterator<Item = &'static str> {
+    units.iter().map(|u| u.0)
 }
 
 macro_rules! operators {
@@ -71,7 +77,7 @@ macro_rules! quantities {
                 stringify!($name).into()
             }
             fn json_schema(_: &mut SchemaGenerator) -> Schema {
-                schema(Self::UNITS, "")
+                schema(names(Self::UNITS))
             }
         })*
     };
@@ -111,8 +117,8 @@ impl FlightSpeed {
 impl<'de> Deserialize<'de> for FlightSpeed {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let text = String::deserialize(d)?;
-        if let Some(number) = text.trim().strip_suffix("mach") {
-            return number.trim().parse().map(FlightSpeed::Mach).map_err(|_| D::Error::custom(format!("\"{text}\" does not start with a number")));
+        if text.trim().ends_with("mach") {
+            return parse(&text, &[("mach", 1.0)]).map(FlightSpeed::Mach).map_err(D::Error::custom);
         }
         parse(&text, Speed::UNITS).map(FlightSpeed::Absolute).map_err(|e| D::Error::custom(format!("{e}, mach")))
     }
@@ -123,13 +129,16 @@ impl JsonSchema for FlightSpeed {
         "FlightSpeed".into()
     }
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        schema(Speed::UNITS, "mach")
+        schema(names(Speed::UNITS).chain(["mach"]))
     }
 }
 
 /// Plain number, or a quantity of any kind that is converted to SI. Weapon logic compares signals with it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Number(pub f64);
+
+/// Units that a `Number` may have.
+const NUMBER_UNITS: [Units; 8] = [Length::UNITS, Duration::UNITS, Speed::UNITS, Angle::UNITS, AngularRate::UNITS, Acceleration::UNITS, Area::UNITS, Mass::UNITS];
 
 impl<'de> Deserialize<'de> for Number {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
@@ -142,8 +151,8 @@ impl<'de> Deserialize<'de> for Number {
         match Raw::deserialize(d)? {
             Raw::Plain(v) => Ok(Number(v)),
             Raw::Written(text) => {
-                let all = [Length::UNITS, Duration::UNITS, Speed::UNITS, Angle::UNITS, AngularRate::UNITS, Acceleration::UNITS, Area::UNITS, Mass::UNITS];
-                all.iter().find_map(|units| parse(&text, units).ok()).map(Number).ok_or_else(|| D::Error::custom(format!("\"{text}\" is neither a number nor a quantity with a known unit")))
+                let value = NUMBER_UNITS.iter().find_map(|units| parse(&text, units).ok());
+                value.map(Number).ok_or_else(|| D::Error::custom(format!("\"{text}\" is neither a number nor a quantity with a known unit")))
             }
         }
     }
@@ -154,7 +163,7 @@ impl JsonSchema for Number {
         "Number".into()
     }
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        json_schema!({ "type": ["number", "string"], "description": "Number, or a quantity with its unit" })
+        json_schema!({ "description": "Number, or a quantity with its unit", "anyOf": [{ "type": "number" }, schema(NUMBER_UNITS.into_iter().flat_map(names))] })
     }
 }
 
@@ -193,8 +202,8 @@ impl JsonSchema for Point {
     fn schema_name() -> Cow<'static, str> {
         "Point".into()
     }
-    fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        json_schema!({ "type": "array", "description": "[east, north] in metres or as lengths with units", "items": { "type": ["number", "string"] }, "minItems": 2, "maxItems": 2 })
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        json_schema!({ "type": "array", "description": "[east, north] in metres or as lengths with units", "items": { "anyOf": [{ "type": "number" }, generator.subschema_for::<Length>()] }, "minItems": 2, "maxItems": 2 })
     }
 }
 
@@ -231,6 +240,26 @@ mod tests {
         assert_eq!(read::<FlightSpeed>("\"2.2mach\""), Ok(FlightSpeed::Mach(2.2)));
         assert_eq!(read::<FlightSpeed>("\"90m/s\""), Ok(FlightSpeed::Absolute(90.0)));
         assert!(read::<FlightSpeed>("\"90\"").is_err());
+    }
+
+    #[test]
+    fn schemas_accept_the_texts_that_can_be_read() {
+        fn agree<T: serde::de::DeserializeOwned + JsonSchema>() {
+            let root = crate::schema::complete::<T>();
+            let schema = root["anyOf"].get(1).unwrap_or(&root);
+            let pattern = regex_lite::Regex::new(schema["pattern"].as_str().unwrap()).unwrap();
+            for number in ["1", "-1", "+1.5", "1.", ".5", "", ".", "1.2.3", "--1", "1-2", "1e3", "x"] {
+                for unit in ["m", "km", " kt", "kt ", "mach", "deg/s", "g", "", "mm", "M"] {
+                    let text = format!("{number}{unit}");
+                    assert_eq!(pattern.is_match(&text), read::<T>(&format!("\"{text}\"")).is_ok(), "{text:?}");
+                }
+            }
+        }
+        agree::<Length>();
+        agree::<Speed>();
+        agree::<AngularRate>();
+        agree::<FlightSpeed>();
+        agree::<Number>();
     }
 
     #[test]

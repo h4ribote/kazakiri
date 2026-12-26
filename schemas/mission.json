@@ -1,0 +1,2237 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "Action": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Radio message to the player.",
+          "properties": {
+            "message": {
+              "additionalProperties": false,
+              "properties": {
+                "from": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Text"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "text": {
+                  "$ref": "#/definitions/Text"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "message"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Makes waiting units appear.",
+          "properties": {
+            "spawn": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "spawn"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "reveal": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "reveal"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "complete": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "complete"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "fail": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "fail"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Replaces the orders of a unit.",
+          "properties": {
+            "order": {
+              "additionalProperties": false,
+              "properties": {
+                "orders": {
+                  "$ref": "#/definitions/Orders"
+                },
+                "unit": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "unit",
+                "orders"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "order"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Ends the mission with success or failure regardless of the objectives.",
+          "properties": {
+            "end": {
+              "additionalProperties": false,
+              "properties": {
+                "success": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "success"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "end"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Angle": {
+      "description": "A number with one of the units deg, rad, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(deg|rad)\\s*$",
+      "type": "string"
+    },
+    "Class": {
+      "enum": [
+        "aircraft",
+        "ship",
+        "vehicle",
+        "structure",
+        "missile",
+        "decoy"
+      ],
+      "type": "string"
+    },
+    "Complete": {
+      "additionalProperties": false,
+      "properties": {
+        "abstract": {
+          "default": false,
+          "description": "The definition exists only to be extended.",
+          "type": "boolean"
+        },
+        "briefing": {
+          "$ref": "#/definitions/Text"
+        },
+        "environment": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Environment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": {},
+          "description": "Values that replace those of `environment` in the map."
+        },
+        "map": {
+          "$ref": "#/definitions/Id"
+        },
+        "name": {
+          "$ref": "#/definitions/Text"
+        },
+        "objectives": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Objective"
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "order": {
+          "default": 0,
+          "description": "Position in the mission list; equal numbers are sorted by name.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "player": {
+          "description": "Name of the unit that the player controls.",
+          "type": "string"
+        },
+        "routes": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Route"
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "sides": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Side"
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "triggers": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Trigger"
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "units": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Placement"
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "zones": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Zone"
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "name",
+        "map",
+        "player",
+        "sides",
+        "units"
+      ],
+      "type": "object"
+    },
+    "Condition": {
+      "oneOf": [
+        {
+          "const": "start",
+          "description": "Always true, which runs the trigger at the start.",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "all": {
+              "items": {
+                "$ref": "#/definitions/Condition"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "all"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "any": {
+              "items": {
+                "$ref": "#/definitions/Condition"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "any"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "not": {
+              "$ref": "#/definitions/Condition"
+            }
+          },
+          "required": [
+            "not"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Time since the start of the mission.",
+          "properties": {
+            "time": {
+              "$ref": "#/definitions/Duration"
+            }
+          },
+          "required": [
+            "time"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Every named unit is destroyed.",
+          "properties": {
+            "destroyed": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "destroyed"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Every unit of the side that has appeared so far is destroyed; missiles and decoys do not count.",
+          "properties": {
+            "side_destroyed": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "side_destroyed"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A unit is inside a zone.",
+          "properties": {
+            "inside": {
+              "additionalProperties": false,
+              "properties": {
+                "unit": {
+                  "type": "string"
+                },
+                "zone": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "unit",
+                "zone"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "inside"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A side has detected a unit.",
+          "properties": {
+            "detected": {
+              "additionalProperties": false,
+              "properties": {
+                "by": {
+                  "type": "string"
+                },
+                "unit": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "unit",
+                "by"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "detected"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A unit has released something of the class.",
+          "properties": {
+            "launched": {
+              "additionalProperties": false,
+              "properties": {
+                "by": {
+                  "type": "string"
+                },
+                "class": {
+                  "$ref": "#/definitions/Class"
+                }
+              },
+              "required": [
+                "by",
+                "class"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "launched"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An aircraft flies, after having stood on the ground.",
+          "properties": {
+            "airborne": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "airborne"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An aircraft stands still on a runway.",
+          "properties": {
+            "landed": {
+              "additionalProperties": false,
+              "properties": {
+                "airfield": {
+                  "type": "string"
+                },
+                "unit": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "unit",
+                "airfield"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "landed"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Another trigger has run.",
+          "properties": {
+            "done": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "done"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An objective is complete.",
+          "properties": {
+            "complete": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "complete"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ConditionChanges": {
+      "anyOf": [
+        {
+          "const": "start",
+          "description": "Always true, which runs the trigger at the start.",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "all": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/definitions/Condition"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "any": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/definitions/Condition"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "not": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ConditionChanges"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Time since the start of the mission.",
+          "properties": {
+            "time": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Every named unit is destroyed.",
+          "properties": {
+            "destroyed": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Every unit of the side that has appeared so far is destroyed; missiles and decoys do not count.",
+          "properties": {
+            "side_destroyed": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A unit is inside a zone.",
+          "properties": {
+            "inside": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "unit": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/definitions/Remove"
+                        }
+                      ]
+                    },
+                    "zone": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/definitions/Remove"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A side has detected a unit.",
+          "properties": {
+            "detected": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "by": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/definitions/Remove"
+                        }
+                      ]
+                    },
+                    "unit": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/definitions/Remove"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A unit has released something of the class.",
+          "properties": {
+            "launched": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "by": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/definitions/Remove"
+                        }
+                      ]
+                    },
+                    "class": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/definitions/Class"
+                        },
+                        {
+                          "$ref": "#/definitions/Remove"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An aircraft flies, after having stood on the ground.",
+          "properties": {
+            "airborne": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An aircraft stands still on a runway.",
+          "properties": {
+            "landed": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "airfield": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/definitions/Remove"
+                        }
+                      ]
+                    },
+                    "unit": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/definitions/Remove"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Another trigger has run.",
+          "properties": {
+            "done": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An objective is complete.",
+          "properties": {
+            "complete": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        }
+      ]
+    },
+    "Duration": {
+      "description": "A number with one of the units s, min, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(s|min)\\s*$",
+      "type": "string"
+    },
+    "Environment": {
+      "additionalProperties": false,
+      "description": "Light and weather. A mission may replace single values.",
+      "properties": {
+        "cloud_base": {
+          "$ref": "#/definitions/Length"
+        },
+        "cloud_top": {
+          "$ref": "#/definitions/Length"
+        },
+        "clouds": {
+          "default": 0.3,
+          "description": "Share of the sky that is covered by clouds from 0 to 1.",
+          "format": "double",
+          "type": "number"
+        },
+        "haze": {
+          "default": "#b3c9de",
+          "format": "color",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "type": "string"
+        },
+        "sky": {
+          "default": "#265492",
+          "format": "color",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "type": "string"
+        },
+        "sun_color": {
+          "default": "#fff9ee",
+          "format": "color",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "type": "string"
+        },
+        "sun_elevation": {
+          "$ref": "#/definitions/Angle"
+        },
+        "sun_heading": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Angle"
+            }
+          ],
+          "description": "Direction from which the sun shines, clockwise from north, and its height above the horizon."
+        },
+        "visibility": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Distance at which haze hides everything."
+        }
+      },
+      "type": "object"
+    },
+    "EnvironmentChanges": {
+      "additionalProperties": false,
+      "description": "Light and weather. A mission may replace single values.",
+      "properties": {
+        "cloud_base": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "cloud_top": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "clouds": {
+          "anyOf": [
+            {
+              "format": "double",
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": 0.3,
+          "description": "Share of the sky that is covered by clouds from 0 to 1."
+        },
+        "haze": {
+          "anyOf": [
+            {
+              "format": "color",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": "#b3c9de"
+        },
+        "sky": {
+          "anyOf": [
+            {
+              "format": "color",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": "#265492"
+        },
+        "sun_color": {
+          "anyOf": [
+            {
+              "format": "color",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": "#fff9ee"
+        },
+        "sun_elevation": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Angle"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "sun_heading": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Direction from which the sun shines, clockwise from north, and its height above the horizon."
+        },
+        "visibility": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Distance at which haze hides everything."
+        }
+      },
+      "type": "object"
+    },
+    "Id": {
+      "description": "Name of a definition as \"pack:name\"",
+      "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
+      "type": "string"
+    },
+    "Length": {
+      "description": "A number with one of the units m, km, ft, nm, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m|km|ft|nm)\\s*$",
+      "type": "string"
+    },
+    "Mark": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "zone": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "zone"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "at": {
+              "$ref": "#/definitions/Point"
+            }
+          },
+          "required": [
+            "at"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "MarkChanges": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "zone": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "at": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Point"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        }
+      ]
+    },
+    "Objective": {
+      "additionalProperties": false,
+      "properties": {
+        "hidden": {
+          "default": false,
+          "description": "The objective stays hidden until a trigger reveals or decides it.",
+          "type": "boolean"
+        },
+        "mark": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Mark"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Place that is marked for the player."
+        },
+        "required": {
+          "default": true,
+          "description": "The mission succeeds when every required objective is complete, and fails when one of them fails.",
+          "type": "boolean"
+        },
+        "text": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "ObjectiveChanges": {
+      "additionalProperties": false,
+      "properties": {
+        "hidden": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": false,
+          "description": "The objective stays hidden until a trigger reveals or decides it."
+        },
+        "mark": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/MarkChanges"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Place that is marked for the player."
+        },
+        "required": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": true,
+          "description": "The mission succeeds when every required objective is complete, and fails when one of them fails."
+        },
+        "text": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/TextChanges"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Orders": {
+      "additionalProperties": false,
+      "description": "What a unit does without a human. Everything may be changed later by triggers.",
+      "properties": {
+        "attack": {
+          "default": [],
+          "description": "Names of units to attack with every suitable weapon once they are detected.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "hold_fire": {
+          "default": false,
+          "description": "Weapons stay silent except in orders to attack.",
+          "type": "boolean"
+        },
+        "route": {
+          "default": null,
+          "description": "Name of a route to follow.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "switches": {
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "default": {},
+          "description": "Components that are switched on or off, by name.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "OrdersChanges": {
+      "additionalProperties": false,
+      "description": "What a unit does without a human. Everything may be changed later by triggers.",
+      "properties": {
+        "attack": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": [],
+          "description": "Names of units to attack with every suitable weapon once they are detected."
+        },
+        "hold_fire": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": false,
+          "description": "Weapons stay silent except in orders to attack."
+        },
+        "route": {
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": null,
+          "description": "Name of a route to follow."
+        },
+        "switches": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "$ref": "#/definitions/Remove"
+                  }
+                ]
+              },
+              "propertyNames": {
+                "description": "lowercase letters, digits, \"_\" and \"-\"",
+                "pattern": "^[a-z0-9_-]+$"
+              },
+              "type": "object"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": {},
+          "description": "Components that are switched on or off, by name."
+        }
+      },
+      "type": "object"
+    },
+    "Placement": {
+      "additionalProperties": false,
+      "properties": {
+        "loads": {
+          "additionalProperties": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "default": {},
+          "description": "Number of loaded units per launcher, where it differs from the definition.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Text"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Name shown to the player instead of that of the unit."
+        },
+        "orders": {
+          "$ref": "#/definitions/Orders"
+        },
+        "side": {
+          "type": "string"
+        },
+        "start": {
+          "$ref": "#/definitions/Start"
+        },
+        "unit": {
+          "$ref": "#/definitions/Id"
+        },
+        "waits": {
+          "default": false,
+          "description": "The unit appears only when a trigger spawns it.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "unit",
+        "side",
+        "start"
+      ],
+      "type": "object"
+    },
+    "PlacementChanges": {
+      "additionalProperties": false,
+      "properties": {
+        "loads": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "format": "uint32",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "$ref": "#/definitions/Remove"
+                  }
+                ]
+              },
+              "propertyNames": {
+                "description": "lowercase letters, digits, \"_\" and \"-\"",
+                "pattern": "^[a-z0-9_-]+$"
+              },
+              "type": "object"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": {},
+          "description": "Number of loaded units per launcher, where it differs from the definition."
+        },
+        "name": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/TextChanges"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Name shown to the player instead of that of the unit."
+        },
+        "orders": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/OrdersChanges"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "side": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "start": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/StartChanges"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "waits": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": false,
+          "description": "The unit appears only when a trigger spawns it."
+        }
+      },
+      "type": "object"
+    },
+    "Point": {
+      "description": "[east, north] in metres or as lengths with units",
+      "items": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "$ref": "#/definitions/Length"
+          }
+        ]
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array"
+    },
+    "Remove": {
+      "additionalProperties": false,
+      "description": "Deletes the entry.",
+      "properties": {
+        "remove": {
+          "const": true
+        }
+      },
+      "required": [
+        "remove"
+      ],
+      "type": "object"
+    },
+    "Route": {
+      "additionalProperties": false,
+      "properties": {
+        "altitude": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Height above the sea for aircraft."
+        },
+        "points": {
+          "items": {
+            "$ref": "#/definitions/Point"
+          },
+          "type": "array"
+        },
+        "repeat": {
+          "default": false,
+          "description": "Starts again at the first point after the last one.",
+          "type": "boolean"
+        },
+        "speed": {
+          "$ref": "#/definitions/Speed"
+        }
+      },
+      "required": [
+        "points",
+        "speed"
+      ],
+      "type": "object"
+    },
+    "RouteChanges": {
+      "additionalProperties": false,
+      "properties": {
+        "altitude": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Height above the sea for aircraft."
+        },
+        "points": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/definitions/Point"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "repeat": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": false,
+          "description": "Starts again at the first point after the last one."
+        },
+        "speed": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Speed"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Side": {
+      "additionalProperties": false,
+      "properties": {
+        "color": {
+          "description": "Color as \"#rrggbb\".",
+          "format": "color",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "type": "string"
+        },
+        "enemies": {
+          "default": [],
+          "description": "Names of hostile sides. Hostility is mutual.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "name": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "required": [
+        "name",
+        "color"
+      ],
+      "type": "object"
+    },
+    "SideChanges": {
+      "additionalProperties": false,
+      "properties": {
+        "color": {
+          "anyOf": [
+            {
+              "format": "color",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Color as \"#rrggbb\"."
+        },
+        "enemies": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": [],
+          "description": "Names of hostile sides. Hostility is mutual."
+        },
+        "name": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/TextChanges"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Speed": {
+      "description": "A number with one of the units m/s, km/h, kt, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m/s|km/h|kt)\\s*$",
+      "type": "string"
+    },
+    "Start": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "description": "Standing on the runway of an airfield, ready for takeoff.",
+          "properties": {
+            "runway": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "runway"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/StartPoint"
+        }
+      ]
+    },
+    "StartChanges": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "description": "Standing on the runway of an airfield, ready for takeoff.",
+          "properties": {
+            "runway": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/StartPointChanges"
+        }
+      ]
+    },
+    "StartPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "altitude": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Height above the sea of aircraft."
+        },
+        "at": {
+          "$ref": "#/definitions/Point"
+        },
+        "heading": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Angle"
+            }
+          ],
+          "description": "Clockwise from north."
+        },
+        "speed": {
+          "$ref": "#/definitions/Speed"
+        }
+      },
+      "required": [
+        "at"
+      ],
+      "type": "object"
+    },
+    "StartPointChanges": {
+      "additionalProperties": false,
+      "properties": {
+        "altitude": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Height above the sea of aircraft."
+        },
+        "at": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Point"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "heading": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Clockwise from north."
+        },
+        "speed": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Speed"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "propertyNames": {
+            "description": "a language code such as \"ja\" or \"en\"",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)*$"
+          },
+          "type": "object"
+        }
+      ],
+      "description": "Either plain text or one text per language code, such as `{ ja = \"...\", en = \"...\" }`."
+    },
+    "TextChanges": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "a language code such as \"ja\" or \"en\"",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)*$"
+          },
+          "type": "object"
+        }
+      ],
+      "description": "Either plain text or one text per language code, such as `{ ja = \"...\", en = \"...\" }`."
+    },
+    "Trigger": {
+      "additionalProperties": false,
+      "description": "Runs its actions once when the condition becomes true.",
+      "properties": {
+        "delay": {
+          "$ref": "#/definitions/Duration"
+        },
+        "do": {
+          "items": {
+            "$ref": "#/definitions/Action"
+          },
+          "type": "array"
+        },
+        "repeat": {
+          "default": false,
+          "description": "Runs again each time the condition becomes true after having been false.",
+          "type": "boolean"
+        },
+        "when": {
+          "$ref": "#/definitions/Condition"
+        }
+      },
+      "required": [
+        "when",
+        "do"
+      ],
+      "type": "object"
+    },
+    "TriggerChanges": {
+      "additionalProperties": false,
+      "description": "Runs its actions once when the condition becomes true.",
+      "properties": {
+        "delay": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Duration"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "do": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/definitions/Action"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "repeat": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": false,
+          "description": "Runs again each time the condition becomes true after having been false."
+        },
+        "when": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ConditionChanges"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Zone": {
+      "additionalProperties": false,
+      "properties": {
+        "altitude": {
+          "description": "Lowest and highest altitude above the sea.",
+          "items": {
+            "$ref": "#/definitions/Length"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "at": {
+          "$ref": "#/definitions/Point"
+        },
+        "radius": {
+          "$ref": "#/definitions/Length"
+        }
+      },
+      "required": [
+        "at",
+        "radius"
+      ],
+      "type": "object"
+    },
+    "ZoneChanges": {
+      "additionalProperties": false,
+      "properties": {
+        "altitude": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/definitions/Length"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Lowest and highest altitude above the sea."
+        },
+        "at": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Point"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "radius": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    }
+  },
+  "else": {
+    "$ref": "#/definitions/Complete"
+  },
+  "if": {
+    "anyOf": [
+      {
+        "required": [
+          "extends"
+        ]
+      },
+      {
+        "required": [
+          "patch"
+        ]
+      },
+      {
+        "properties": {
+          "abstract": {
+            "const": true
+          }
+        },
+        "required": [
+          "abstract"
+        ]
+      }
+    ]
+  },
+  "properties": {
+    "abstract": {
+      "default": false,
+      "description": "The definition exists only to be extended.",
+      "type": "boolean"
+    },
+    "briefing": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/TextChanges"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "environment": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/EnvironmentChanges"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "default": {},
+      "description": "Values that replace those of `environment` in the map."
+    },
+    "extends": {
+      "description": "This definition changes a copy of another one, named as `pack:name`.",
+      "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
+      "type": "string"
+    },
+    "map": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Id"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "name": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/TextChanges"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "objectives": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/ObjectiveChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "order": {
+      "anyOf": [
+        {
+          "format": "int32",
+          "type": "integer"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "default": 0,
+      "description": "Position in the mission list; equal numbers are sorted by name."
+    },
+    "patch": {
+      "description": "The entries of this file change another definition itself, named as `pack:name`.",
+      "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
+      "type": "string"
+    },
+    "player": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Name of the unit that the player controls."
+    },
+    "routes": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/RouteChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "sides": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/SideChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "triggers": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/TriggerChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "units": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/PlacementChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "zones": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/ZoneChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    }
+  },
+  "title": "mission",
+  "type": "object"
+}

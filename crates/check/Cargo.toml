@@ -1,0 +1,19 @@
+[package]
+name = "kazakiri-check"
+description = "Reports the mistakes in content packs and writes the JSON schemas for editors"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+kazakiri-data.workspace = true
+kazakiri-sim.workspace = true
+kazakiri-terrain.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

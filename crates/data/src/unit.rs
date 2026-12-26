@@ -32,6 +32,7 @@ pub struct Unit {
     pub components: IndexMap<String, Component>,
     /// Blocks by the name of the signal that each one produces. The order does not matter.
     #[serde(default)]
+    #[schemars(extend("propertyNames" = { "pattern": "^[a-z0-9_.-]+$", "description": "lowercase letters, digits, \"_\", \"-\" and \".\"" }))]
     pub logic: IndexMap<String, Block>,
 }
 

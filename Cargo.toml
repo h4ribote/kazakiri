@@ -16,10 +16,13 @@ indexmap = { version = "2", features = ["serde"] }
 kazakiri-data = { path = "crates/data" }
 kazakiri-sim = { path = "crates/sim" }
 kazakiri-terrain = { path = "crates/terrain" }
+regex-lite = "0.1"
 schemars = { version = "1", features = ["indexmap2"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_path_to_error = "0.1"
+strsim = "0.11"
+tempfile = "3"
 toml = { version = "1", features = ["preserve_order"] }
 
 [workspace.lints.clippy]

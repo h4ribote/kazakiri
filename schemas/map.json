@@ -1,0 +1,1326 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "Airfield": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Point"
+            }
+          ],
+          "description": "Middle of the runway."
+        },
+        "elevation": {
+          "$ref": "#/definitions/Length"
+        },
+        "heading": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Angle"
+            }
+          ],
+          "description": "Direction of takeoff, clockwise from north."
+        },
+        "length": {
+          "$ref": "#/definitions/Length"
+        },
+        "name": {
+          "$ref": "#/definitions/Text"
+        },
+        "width": {
+          "$ref": "#/definitions/Length"
+        }
+      },
+      "required": [
+        "name",
+        "at",
+        "heading",
+        "elevation"
+      ],
+      "type": "object"
+    },
+    "AirfieldChanges": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Point"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Middle of the runway."
+        },
+        "elevation": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "heading": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Direction of takeoff, clockwise from north."
+        },
+        "length": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "name": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/TextChanges"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "width": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Angle": {
+      "description": "A number with one of the units deg, rad, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(deg|rad)\\s*$",
+      "type": "string"
+    },
+    "Complete": {
+      "additionalProperties": false,
+      "properties": {
+        "abstract": {
+          "default": false,
+          "description": "The definition exists only to be extended.",
+          "type": "boolean"
+        },
+        "airfields": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Airfield"
+          },
+          "description": "Airfields flatten the ground around them and keep their approaches clear.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "depth": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Depth of the sea away from land."
+        },
+        "description": {
+          "$ref": "#/definitions/Text"
+        },
+        "environment": {
+          "$ref": "#/definitions/Environment"
+        },
+        "forests": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Forest"
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "ground": {
+          "$ref": "#/definitions/Ground"
+        },
+        "layers": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Layer"
+          },
+          "description": "Terrain, applied in the order of the file. Later layers build on the earlier ones.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "name": {
+          "$ref": "#/definitions/Text"
+        },
+        "objects": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Object"
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "places": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Point"
+          },
+          "description": "Named points that missions can refer to.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "size": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Side of the square that contains all land, centered on `[0, 0]`. The sea continues beyond it."
+        }
+      },
+      "required": [
+        "name",
+        "size"
+      ],
+      "type": "object"
+    },
+    "Environment": {
+      "additionalProperties": false,
+      "description": "Light and weather. A mission may replace single values.",
+      "properties": {
+        "cloud_base": {
+          "$ref": "#/definitions/Length"
+        },
+        "cloud_top": {
+          "$ref": "#/definitions/Length"
+        },
+        "clouds": {
+          "default": 0.3,
+          "description": "Share of the sky that is covered by clouds from 0 to 1.",
+          "format": "double",
+          "type": "number"
+        },
+        "haze": {
+          "default": "#b3c9de",
+          "format": "color",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "type": "string"
+        },
+        "sky": {
+          "default": "#265492",
+          "format": "color",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "type": "string"
+        },
+        "sun_color": {
+          "default": "#fff9ee",
+          "format": "color",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "type": "string"
+        },
+        "sun_elevation": {
+          "$ref": "#/definitions/Angle"
+        },
+        "sun_heading": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Angle"
+            }
+          ],
+          "description": "Direction from which the sun shines, clockwise from north, and its height above the horizon."
+        },
+        "visibility": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Distance at which haze hides everything."
+        }
+      },
+      "type": "object"
+    },
+    "EnvironmentChanges": {
+      "additionalProperties": false,
+      "description": "Light and weather. A mission may replace single values.",
+      "properties": {
+        "cloud_base": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "cloud_top": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "clouds": {
+          "anyOf": [
+            {
+              "format": "double",
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": 0.3,
+          "description": "Share of the sky that is covered by clouds from 0 to 1."
+        },
+        "haze": {
+          "anyOf": [
+            {
+              "format": "color",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": "#b3c9de"
+        },
+        "sky": {
+          "anyOf": [
+            {
+              "format": "color",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": "#265492"
+        },
+        "sun_color": {
+          "anyOf": [
+            {
+              "format": "color",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": "#fff9ee"
+        },
+        "sun_elevation": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Angle"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "sun_heading": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Direction from which the sun shines, clockwise from north, and its height above the horizon."
+        },
+        "visibility": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Distance at which haze hides everything."
+        }
+      },
+      "type": "object"
+    },
+    "Forest": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "$ref": "#/definitions/Point"
+        },
+        "density": {
+          "description": "Trees per square kilometre.",
+          "format": "double",
+          "type": "number"
+        },
+        "radius": {
+          "$ref": "#/definitions/Length"
+        }
+      },
+      "required": [
+        "at",
+        "radius",
+        "density"
+      ],
+      "type": "object"
+    },
+    "ForestChanges": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Point"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "density": {
+          "anyOf": [
+            {
+              "format": "double",
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Trees per square kilometre."
+        },
+        "radius": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Ground": {
+      "additionalProperties": false,
+      "description": "Colors as \"#rrggbb\".",
+      "properties": {
+        "beach": {
+          "default": "#c4b68c",
+          "format": "color",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "type": "string"
+        },
+        "cliff": {
+          "default": "#766e64",
+          "format": "color",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "type": "string"
+        },
+        "forest": {
+          "default": "#3e5834",
+          "format": "color",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "type": "string"
+        },
+        "high": {
+          "default": "#8e887e",
+          "format": "color",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "type": "string"
+        },
+        "low": {
+          "default": "#627a42",
+          "format": "color",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "type": "string"
+        },
+        "sea_bright": {
+          "default": "#2c6c92",
+          "format": "color",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "type": "string"
+        },
+        "sea_deep": {
+          "default": "#1c527a",
+          "format": "color",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "type": "string"
+        },
+        "tree_line": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Height at which vegetation gives way to bare ground."
+        }
+      },
+      "type": "object"
+    },
+    "GroundChanges": {
+      "additionalProperties": false,
+      "description": "Colors as \"#rrggbb\".",
+      "properties": {
+        "beach": {
+          "anyOf": [
+            {
+              "format": "color",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": "#c4b68c"
+        },
+        "cliff": {
+          "anyOf": [
+            {
+              "format": "color",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": "#766e64"
+        },
+        "forest": {
+          "anyOf": [
+            {
+              "format": "color",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": "#3e5834"
+        },
+        "high": {
+          "anyOf": [
+            {
+              "format": "color",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": "#8e887e"
+        },
+        "low": {
+          "anyOf": [
+            {
+              "format": "color",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": "#627a42"
+        },
+        "sea_bright": {
+          "anyOf": [
+            {
+              "format": "color",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": "#2c6c92"
+        },
+        "sea_deep": {
+          "anyOf": [
+            {
+              "format": "color",
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": "#1c527a"
+        },
+        "tree_line": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Height at which vegetation gives way to bare ground."
+        }
+      },
+      "type": "object"
+    },
+    "Id": {
+      "description": "Name of a definition as \"pack:name\"",
+      "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
+      "type": "string"
+    },
+    "Layer": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Island with an irregular coast and mountains.",
+          "properties": {
+            "at": {
+              "$ref": "#/definitions/Point"
+            },
+            "peak": {
+              "$ref": "#/definitions/Length"
+            },
+            "radius": {
+              "$ref": "#/definitions/Length"
+            },
+            "roughness": {
+              "default": 0.9,
+              "description": "Irregularity of the coast from 0 to 1.",
+              "format": "double",
+              "type": "number"
+            },
+            "seed": {
+              "default": 0,
+              "description": "Changes the shape without moving the island.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "island",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "at",
+            "radius",
+            "peak"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Grayscale PNG next to the map file; black and white stand for the two heights.",
+          "properties": {
+            "at": {
+              "$ref": "#/definitions/Point"
+            },
+            "file": {
+              "type": "string"
+            },
+            "height": {
+              "items": {
+                "$ref": "#/definitions/Length"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "size": {
+              "items": {
+                "$ref": "#/definitions/Length"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": {
+              "const": "heightmap",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "file",
+            "at",
+            "size",
+            "height"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Level area that blends into its surroundings.",
+          "properties": {
+            "at": {
+              "$ref": "#/definitions/Point"
+            },
+            "blend": {
+              "$ref": "#/definitions/Length"
+            },
+            "height": {
+              "$ref": "#/definitions/Length"
+            },
+            "radius": {
+              "$ref": "#/definitions/Length"
+            },
+            "type": {
+              "const": "plateau",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "at",
+            "radius",
+            "height",
+            "blend"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "LayerChanges": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "description": "Island with an irregular coast and mountains.",
+          "properties": {
+            "at": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Point"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "peak": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "radius": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "roughness": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": 0.9,
+              "description": "Irregularity of the coast from 0 to 1."
+            },
+            "seed": {
+              "anyOf": [
+                {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": 0,
+              "description": "Changes the shape without moving the island."
+            },
+            "type": {
+              "const": "island",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Grayscale PNG next to the map file; black and white stand for the two heights.",
+          "properties": {
+            "at": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Point"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "file": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "height": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/definitions/Length"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "size": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/definitions/Length"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "type": {
+              "const": "heightmap",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Level area that blends into its surroundings.",
+          "properties": {
+            "at": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Point"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "blend": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "height": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "radius": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "type": {
+              "const": "plateau",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      ]
+    },
+    "Length": {
+      "description": "A number with one of the units m, km, ft, nm, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m|km|ft|nm)\\s*$",
+      "type": "string"
+    },
+    "Object": {
+      "additionalProperties": false,
+      "description": "Unit that belongs to the map, such as a building.",
+      "properties": {
+        "airfield": {
+          "default": null,
+          "description": "Airfield whose runway defines the position: `at` is then measured to its right and along it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "at": {
+          "$ref": "#/definitions/Point"
+        },
+        "heading": {
+          "$ref": "#/definitions/Angle"
+        },
+        "unit": {
+          "$ref": "#/definitions/Id"
+        }
+      },
+      "required": [
+        "unit",
+        "at"
+      ],
+      "type": "object"
+    },
+    "ObjectChanges": {
+      "additionalProperties": false,
+      "description": "Unit that belongs to the map, such as a building.",
+      "properties": {
+        "airfield": {
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": null,
+          "description": "Airfield whose runway defines the position: `at` is then measured to its right and along it."
+        },
+        "at": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Point"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "heading": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Angle"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Point": {
+      "description": "[east, north] in metres or as lengths with units",
+      "items": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "$ref": "#/definitions/Length"
+          }
+        ]
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array"
+    },
+    "Remove": {
+      "additionalProperties": false,
+      "description": "Deletes the entry.",
+      "properties": {
+        "remove": {
+          "const": true
+        }
+      },
+      "required": [
+        "remove"
+      ],
+      "type": "object"
+    },
+    "Text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "propertyNames": {
+            "description": "a language code such as \"ja\" or \"en\"",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)*$"
+          },
+          "type": "object"
+        }
+      ],
+      "description": "Either plain text or one text per language code, such as `{ ja = \"...\", en = \"...\" }`."
+    },
+    "TextChanges": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "a language code such as \"ja\" or \"en\"",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)*$"
+          },
+          "type": "object"
+        }
+      ],
+      "description": "Either plain text or one text per language code, such as `{ ja = \"...\", en = \"...\" }`."
+    }
+  },
+  "else": {
+    "$ref": "#/definitions/Complete"
+  },
+  "if": {
+    "anyOf": [
+      {
+        "required": [
+          "extends"
+        ]
+      },
+      {
+        "required": [
+          "patch"
+        ]
+      },
+      {
+        "properties": {
+          "abstract": {
+            "const": true
+          }
+        },
+        "required": [
+          "abstract"
+        ]
+      }
+    ]
+  },
+  "properties": {
+    "abstract": {
+      "default": false,
+      "description": "The definition exists only to be extended.",
+      "type": "boolean"
+    },
+    "airfields": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/AirfieldChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Airfields flatten the ground around them and keep their approaches clear."
+    },
+    "depth": {
+      "anyOf": [
+        {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ]
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Depth of the sea away from land."
+    },
+    "description": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/TextChanges"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "environment": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/EnvironmentChanges"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "extends": {
+      "description": "This definition changes a copy of another one, named as `pack:name`.",
+      "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
+      "type": "string"
+    },
+    "forests": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/ForestChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "ground": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/GroundChanges"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "layers": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/LayerChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Terrain, applied in the order of the file. Later layers build on the earlier ones."
+    },
+    "name": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/TextChanges"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "objects": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/ObjectChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "patch": {
+      "description": "The entries of this file change another definition itself, named as `pack:name`.",
+      "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
+      "type": "string"
+    },
+    "places": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Point"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Named points that missions can refer to."
+    },
+    "size": {
+      "anyOf": [
+        {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ]
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Side of the square that contains all land, centered on `[0, 0]`. The sea continues beyond it."
+    }
+  },
+  "title": "map",
+  "type": "object"
+}

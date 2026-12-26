@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 #[serde(untagged)]
 pub enum Text {
     Plain(String),
+    #[schemars(extend("propertyNames" = { "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)*$", "description": "a language code such as \"ja\" or \"en\"" }))]
     Languages(BTreeMap<String, String>),
 }
 

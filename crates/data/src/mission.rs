@@ -36,6 +36,7 @@ pub struct Mission {
 
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(transform = crate::schema::colors)]
 pub struct Side {
     pub name: Text,
     /// Color as "#rrggbb".

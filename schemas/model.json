@@ -1,0 +1,535 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "Angle": {
+      "description": "A number with one of the units deg, rad, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(deg|rad)\\s*$",
+      "type": "string"
+    },
+    "Animation": {
+      "additionalProperties": false,
+      "description": "Turns parts about their hinges in proportion to an input. Several animations of one part add up.\n\nInputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, and for components `<name>.azimuth`, `<name>.elevation` (radians) and `<name>.scan` (turns).",
+      "properties": {
+        "from": {
+          "default": [
+            0.0,
+            1.0
+          ],
+          "description": "Values of the input that belong to the two angles.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "input": {
+          "type": "string"
+        },
+        "parts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "to": {
+          "items": {
+            "$ref": "#/definitions/Angle"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "parts",
+        "input",
+        "to"
+      ],
+      "type": "object"
+    },
+    "AnimationChanges": {
+      "additionalProperties": false,
+      "description": "Turns parts about their hinges in proportion to an input. Several animations of one part add up.\n\nInputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, and for components `<name>.azimuth`, `<name>.elevation` (radians) and `<name>.scan` (turns).",
+      "properties": {
+        "from": {
+          "anyOf": [
+            {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": [
+            0.0,
+            1.0
+          ],
+          "description": "Values of the input that belong to the two angles."
+        },
+        "input": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "parts": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "to": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/definitions/Angle"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Complete": {
+      "additionalProperties": false,
+      "properties": {
+        "abstract": {
+          "default": false,
+          "description": "The definition exists only to be extended.",
+          "type": "boolean"
+        },
+        "animations": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Animation"
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "file": {
+          "description": "GLB file next to this definition.",
+          "type": "string"
+        },
+        "flames": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Flame"
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "hidden": {
+          "default": [],
+          "description": "Parts that are never shown.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "hidden_from_cockpit": {
+          "default": [],
+          "description": "Parts that would block the view from the cockpit.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "mounts": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Mount"
+          },
+          "description": "Named points for the pilot, equipment, stores and effects.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "type": "object"
+    },
+    "Flame": {
+      "additionalProperties": false,
+      "description": "Exhaust flame that grows with an input.",
+      "properties": {
+        "input": {
+          "type": "string"
+        },
+        "length": {
+          "$ref": "#/definitions/Length"
+        },
+        "mount": {
+          "type": "string"
+        },
+        "radius": {
+          "$ref": "#/definitions/Length"
+        }
+      },
+      "required": [
+        "mount",
+        "input",
+        "length",
+        "radius"
+      ],
+      "type": "object"
+    },
+    "FlameChanges": {
+      "additionalProperties": false,
+      "description": "Exhaust flame that grows with an input.",
+      "properties": {
+        "input": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "length": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "mount": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "radius": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Length": {
+      "description": "A number with one of the units m, km, ft, nm, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m|km|ft|nm)\\s*$",
+      "type": "string"
+    },
+    "Mount": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "direction": {
+          "default": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "description": "Direction in which a launcher releases or a gun fires at rest; forward by default.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "part": {
+          "default": null,
+          "description": "Moving part that carries the mount.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "at"
+      ],
+      "type": "object"
+    },
+    "MountChanges": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "direction": {
+          "anyOf": [
+            {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "description": "Direction in which a launcher releases or a gun fires at rest; forward by default."
+        },
+        "part": {
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": null,
+          "description": "Moving part that carries the mount."
+        }
+      },
+      "type": "object"
+    },
+    "Remove": {
+      "additionalProperties": false,
+      "description": "Deletes the entry.",
+      "properties": {
+        "remove": {
+          "const": true
+        }
+      },
+      "required": [
+        "remove"
+      ],
+      "type": "object"
+    }
+  },
+  "else": {
+    "$ref": "#/definitions/Complete"
+  },
+  "if": {
+    "anyOf": [
+      {
+        "required": [
+          "extends"
+        ]
+      },
+      {
+        "required": [
+          "patch"
+        ]
+      },
+      {
+        "properties": {
+          "abstract": {
+            "const": true
+          }
+        },
+        "required": [
+          "abstract"
+        ]
+      }
+    ]
+  },
+  "properties": {
+    "abstract": {
+      "default": false,
+      "description": "The definition exists only to be extended.",
+      "type": "boolean"
+    },
+    "animations": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/AnimationChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "extends": {
+      "description": "This definition changes a copy of another one, named as `pack:name`.",
+      "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
+      "type": "string"
+    },
+    "file": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "GLB file next to this definition."
+    },
+    "flames": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/FlameChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "hidden": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "default": [],
+      "description": "Parts that are never shown."
+    },
+    "hidden_from_cockpit": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "default": [],
+      "description": "Parts that would block the view from the cockpit."
+    },
+    "mounts": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/MountChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Named points for the pilot, equipment, stores and effects."
+    },
+    "patch": {
+      "description": "The entries of this file change another definition itself, named as `pack:name`.",
+      "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
+      "type": "string"
+    }
+  },
+  "title": "model",
+  "type": "object"
+}

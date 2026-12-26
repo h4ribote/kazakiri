@@ -2,12 +2,18 @@
 //!
 //! Conventions of all definitions: entries that a pack may want to change have names instead of positions in a list, quantities carry their unit, and positions on a map are `[east, north]`.
 
+mod check;
+mod glb;
 pub mod map;
 pub mod mission;
 pub mod model;
 pub mod pack;
+pub mod problem;
 pub mod quantity;
+pub mod schema;
+mod shape;
 pub mod text;
+mod tree;
 pub mod unit;
 
 pub use indexmap::IndexMap;
@@ -15,6 +21,7 @@ pub use map::Map;
 pub use mission::Mission;
 pub use model::Model;
 pub use pack::{Id, Library};
+pub use problem::Problem;
 pub use text::Text;
 pub use unit::Unit;
 

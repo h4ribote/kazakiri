@@ -1,0 +1,70 @@
+#:schema ../../../schemas/mission.json
+name = { ja = "見本: 海峡の封鎖を破る", en = "Example: break the blockade" }
+briefing = { ja = "海峡の北に敵の駆逐艦がいる。射程延長型の対艦ミサイルで撃沈し、西島飛行場へ戻る。", en = "A hostile destroyer lies north of the strait. Sink it with extended range missiles and return to the airfield on the western island." }
+order = 100
+map = "example:strait"
+player = "viper"
+
+[environment]
+visibility = "30km"
+
+[sides.blue]
+name = { ja = "青軍", en = "Blue" }
+color = "#4f9dff"
+enemies = ["red"]
+
+[sides.red]
+name = { ja = "赤軍", en = "Red" }
+color = "#ff5a4f"
+
+[units.viper]
+unit = "example:interceptor_er"
+side = "blue"
+start = { runway = "west" }
+loads = { gannet = 2 }
+
+[units.blockade]
+unit = "std:destroyer"
+side = "red"
+name = { ja = "封鎖艦", en = "Blockade ship" }
+start = { at = ["1km", "16km"], heading = "90deg", speed = "12kt" }
+orders = { route = "patrol" }
+
+[routes.patrol]
+points = [["6km", "16km"], ["-6km", "16km"]]
+repeat = true
+speed = "12kt"
+
+[zones.strait]
+at = ["1km", "4km"]
+radius = "5km"
+
+[objectives.sink]
+text = { ja = "封鎖艦を撃沈する", en = "Sink the blockade ship" }
+mark = { at = ["1km", "16km"] }
+
+[objectives.land]
+text = { ja = "西島飛行場に着陸する", en = "Land at the airfield on the western island" }
+hidden = true
+
+[triggers.takeoff]
+when = { airborne = "viper" }
+delay = "3s"
+do = [{ message = { from = { ja = "管制", en = "Control" }, text = { ja = "離陸を確認した。海峡を北へ抜けろ。", en = "Airborne. Head north through the strait." } } }]
+
+[triggers.warning]
+when = { inside = { unit = "viper", zone = "strait" } }
+do = [{ message = { from = { ja = "管制", en = "Control" }, text = { ja = "この先は敵艦のレーダーに映る。低く飛べ。", en = "The ship's radar covers the area ahead. Stay low." } } }]
+
+[triggers.sunk]
+when = { destroyed = ["blockade"] }
+do = [{ complete = "sink" }, { reveal = "land" }]
+
+[triggers.home]
+when = { all = [{ complete = "sink" }, { landed = { unit = "viper", airfield = "west" } }] }
+do = [{ complete = "land" }]
+
+[triggers.lost]
+when = { destroyed = ["viper"] }
+delay = "4s"
+do = [{ end = { success = false } }]

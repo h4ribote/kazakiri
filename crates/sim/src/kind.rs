@@ -87,9 +87,24 @@ impl Kind {
 pub struct Kinds(BTreeMap<Id, Arc<Kind>>);
 
 impl Kinds {
+    /// Prepares all units, or fails with the mistakes of all that cannot be prepared.
     pub fn new(library: &Library) -> Result<Kinds> {
-        let all = library.units.keys().map(|id| Ok((id.clone(), Arc::new(Kind::new(id, library).with_context(|| format!("unit \"{id}\""))?))));
-        Ok(Kinds(all.collect::<Result<_>>()?))
+        let (kinds, failed) = Kinds::prepare(library);
+        let mistakes: Vec<String> = failed.iter().map(|(id, e)| format!("unit \"{id}\": {e:#}")).collect();
+        anyhow::ensure!(mistakes.is_empty(), mistakes.join("\n"));
+        Ok(kinds)
+    }
+
+    /// Prepares every unit that can be prepared, and tells why the others cannot.
+    pub fn prepare(library: &Library) -> (Kinds, Vec<(Id, anyhow::Error)>) {
+        let (mut kinds, mut failed) = (BTreeMap::new(), vec![]);
+        for id in library.units.keys() {
+            match Kind::new(id, library) {
+                Ok(kind) => _ = kinds.insert(id.clone(), Arc::new(kind)),
+                Err(e) => failed.push((id.clone(), e)),
+            }
+        }
+        (Kinds(kinds), failed)
     }
 
     pub fn get(&self, id: &Id) -> Result<&Arc<Kind>> {

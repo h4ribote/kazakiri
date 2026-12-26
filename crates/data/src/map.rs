@@ -67,6 +67,7 @@ fn roughness() -> f64 {
 /// Colors as "#rrggbb".
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
+#[schemars(transform = crate::schema::colors)]
 pub struct Ground {
     pub beach: String,
     pub low: String,
@@ -142,6 +143,7 @@ pub struct Object {
 /// Light and weather. A mission may replace single values.
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
+#[schemars(transform = crate::schema::colors)]
 pub struct Environment {
     /// Direction from which the sun shines, clockwise from north, and its height above the horizon.
     pub sun_heading: Angle,

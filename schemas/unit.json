@@ -1,0 +1,3765 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "Acceleration": {
+      "description": "A number with one of the units m/s2, g, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m/s2|g)\\s*$",
+      "type": "string"
+    },
+    "Angle": {
+      "description": "A number with one of the units deg, rad, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(deg|rad)\\s*$",
+      "type": "string"
+    },
+    "AngularRate": {
+      "description": "A number with one of the units deg/s, rad/s, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(deg/s|rad/s)\\s*$",
+      "type": "string"
+    },
+    "Area": {
+      "description": "A number with one of the units m2, ft2, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m2|ft2)\\s*$",
+      "type": "string"
+    },
+    "Block": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "The first input that has a value; empty when none has one. All inputs have the same type.",
+          "properties": {
+            "block": {
+              "const": "select",
+              "type": "string"
+            },
+            "first": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "block",
+            "first"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Distance to a target; empty for a mere direction.",
+          "properties": {
+            "block": {
+              "const": "range",
+              "type": "string"
+            },
+            "input": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "block",
+            "input"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Whether a number lies between the limits; an empty input gives false.",
+          "properties": {
+            "above": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "below": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "block": {
+              "const": "compare",
+              "type": "string"
+            },
+            "input": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "block",
+            "input"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Whether an input has a value.",
+          "properties": {
+            "block": {
+              "const": "present",
+              "type": "string"
+            },
+            "input": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "block",
+            "input"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Whether every input is true; empty inputs count as false.",
+          "properties": {
+            "block": {
+              "const": "all",
+              "type": "string"
+            },
+            "inputs": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "block",
+            "inputs"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Whether at least one input is true; empty inputs count as false.",
+          "properties": {
+            "block": {
+              "const": "any",
+              "type": "string"
+            },
+            "inputs": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "block",
+            "inputs"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The opposite of the input; an empty input gives true.",
+          "properties": {
+            "block": {
+              "const": "not",
+              "type": "string"
+            },
+            "input": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "block",
+            "input"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "True from the first moment at which the input is true; empty inputs count as false.",
+          "properties": {
+            "block": {
+              "const": "latch",
+              "type": "string"
+            },
+            "input": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "block",
+            "input"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Chooses between two signals of the same type. An empty condition counts as false, and without `otherwise` a false condition gives an empty signal.",
+          "properties": {
+            "block": {
+              "const": "when",
+              "type": "string"
+            },
+            "condition": {
+              "type": "string"
+            },
+            "otherwise": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "then": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "block",
+            "condition",
+            "then"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Repeats the last value for a time after the input has become empty. Targets move on along their last course.",
+          "properties": {
+            "block": {
+              "const": "hold",
+              "type": "string"
+            },
+            "input": {
+              "type": "string"
+            },
+            "time": {
+              "$ref": "#/definitions/Duration"
+            }
+          },
+          "required": [
+            "block",
+            "input",
+            "time"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Acceleration that leads to a target; empty without a target.",
+          "properties": {
+            "block": {
+              "const": "guide",
+              "type": "string"
+            },
+            "input": {
+              "type": "string"
+            },
+            "law": {
+              "$ref": "#/definitions/Law"
+            }
+          },
+          "required": [
+            "block",
+            "input",
+            "law"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Replaces the vertical part of a wanted acceleration so that the unit holds a height above the surface and climbs before rising ground. An empty input leads straight on at that height.",
+          "properties": {
+            "block": {
+              "const": "skim",
+              "type": "string"
+            },
+            "height": {
+              "$ref": "#/definitions/Length"
+            },
+            "input": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "block",
+            "input",
+            "height"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Adds upward acceleration where a wanted acceleration would lead below a height above the surface; an empty input stays empty.",
+          "properties": {
+            "block": {
+              "const": "clear",
+              "type": "string"
+            },
+            "height": {
+              "$ref": "#/definitions/Length"
+            },
+            "input": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "block",
+            "input",
+            "height"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "BlockChanges": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "description": "The first input that has a value; empty when none has one. All inputs have the same type.",
+          "properties": {
+            "block": {
+              "const": "select",
+              "type": "string"
+            },
+            "first": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Distance to a target; empty for a mere direction.",
+          "properties": {
+            "block": {
+              "const": "range",
+              "type": "string"
+            },
+            "input": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Whether a number lies between the limits; an empty input gives false.",
+          "properties": {
+            "above": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "below": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "block": {
+              "const": "compare",
+              "type": "string"
+            },
+            "input": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Whether an input has a value.",
+          "properties": {
+            "block": {
+              "const": "present",
+              "type": "string"
+            },
+            "input": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Whether every input is true; empty inputs count as false.",
+          "properties": {
+            "block": {
+              "const": "all",
+              "type": "string"
+            },
+            "inputs": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Whether at least one input is true; empty inputs count as false.",
+          "properties": {
+            "block": {
+              "const": "any",
+              "type": "string"
+            },
+            "inputs": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The opposite of the input; an empty input gives true.",
+          "properties": {
+            "block": {
+              "const": "not",
+              "type": "string"
+            },
+            "input": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "True from the first moment at which the input is true; empty inputs count as false.",
+          "properties": {
+            "block": {
+              "const": "latch",
+              "type": "string"
+            },
+            "input": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Chooses between two signals of the same type. An empty condition counts as false, and without `otherwise` a false condition gives an empty signal.",
+          "properties": {
+            "block": {
+              "const": "when",
+              "type": "string"
+            },
+            "condition": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "otherwise": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": null
+            },
+            "then": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Repeats the last value for a time after the input has become empty. Targets move on along their last course.",
+          "properties": {
+            "block": {
+              "const": "hold",
+              "type": "string"
+            },
+            "input": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "time": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Acceleration that leads to a target; empty without a target.",
+          "properties": {
+            "block": {
+              "const": "guide",
+              "type": "string"
+            },
+            "input": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "law": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/LawChanges"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Replaces the vertical part of a wanted acceleration so that the unit holds a height above the surface and climbs before rising ground. An empty input leads straight on at that height.",
+          "properties": {
+            "block": {
+              "const": "skim",
+              "type": "string"
+            },
+            "height": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "input": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Adds upward acceleration where a wanted acceleration would lead below a height above the surface; an empty input stays empty.",
+          "properties": {
+            "block": {
+              "const": "clear",
+              "type": "string"
+            },
+            "height": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "input": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        }
+      ]
+    },
+    "Class": {
+      "enum": [
+        "aircraft",
+        "ship",
+        "vehicle",
+        "structure",
+        "missile",
+        "decoy"
+      ],
+      "type": "string"
+    },
+    "Complete": {
+      "additionalProperties": false,
+      "properties": {
+        "abstract": {
+          "default": false,
+          "description": "The definition exists only to be extended.",
+          "type": "boolean"
+        },
+        "class": {
+          "$ref": "#/definitions/Class"
+        },
+        "components": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Component"
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "description": {
+          "$ref": "#/definitions/Text"
+        },
+        "health": {
+          "default": 1.0,
+          "description": "Damage that destroys the unit.",
+          "format": "double",
+          "type": "number"
+        },
+        "logic": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Block"
+          },
+          "description": "Blocks by the name of the signal that each one produces. The order does not matter.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\", \"-\" and \".\"",
+            "pattern": "^[a-z0-9_.-]+$"
+          },
+          "type": "object"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Shown model; units without one are invisible."
+        },
+        "motion": {
+          "$ref": "#/definitions/Motion"
+        },
+        "name": {
+          "$ref": "#/definitions/Text"
+        },
+        "signature": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Signature"
+            }
+          ],
+          "description": "Radar cross section."
+        }
+      },
+      "required": [
+        "name",
+        "class",
+        "signature",
+        "motion"
+      ],
+      "type": "object"
+    },
+    "Component": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Finds targets by their echo.\n\nSignals: `track` (the followed target, which is the strongest echo at first and changes when another one becomes several times stronger; echoes that lie close together merge into one between them) and `jam` (direction of the strongest jammer). Switches: `on`, and `cue` (target near which the radar looks for its first echo, and to which a turning antenna points).",
+          "properties": {
+            "azimuth": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                }
+              ],
+              "description": "Half of the width of the covered sector around the direction of the mount. An antenna that covers all directions rotates once per `period`."
+            },
+            "band": {
+              "description": "Name of the frequency band. Jammers and warning receivers work against radars of the same band.",
+              "type": "string"
+            },
+            "beam": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                }
+              ],
+              "description": "Width of the beam. Noise from inside the beam hides targets, and a narrow beam measures directions more precisely."
+            },
+            "detects": {
+              "description": "Classes of targets that the radar looks for; empty means all. Decoys are always seen, because their echo looks like a target.",
+              "items": {
+                "$ref": "#/definitions/Class"
+              },
+              "type": "array"
+            },
+            "elevation": {
+              "description": "Lowest and highest covered elevation relative to the direction of the mount.",
+              "items": {
+                "$ref": "#/definitions/Angle"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "minimum_speed": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Speed"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Echoes with a smaller radial speed over the ground are suppressed like clutter, the more the slower they are. This removes most of the echo of a cloud, but also hides a target that flies across the line of sight."
+            },
+            "mount": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "on": {
+              "default": true,
+              "type": "boolean"
+            },
+            "period": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                }
+              ],
+              "description": "Time between two looks at the same target."
+            },
+            "range": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Distance at which a target of 1 m2 is just detected."
+            },
+            "role": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/RadarRole"
+                }
+              ],
+              "description": "A radar that guides weapons makes warning receivers report a threat."
+            },
+            "turn_rate": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AngularRate"
+                }
+              ],
+              "description": "Rate at which the antenna turns toward its target. The antenna, and with it the sector, turns when it does not cover all directions and its mount sits on a moving part of the model."
+            },
+            "type": {
+              "const": "radar",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "band",
+            "range"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Hides targets behind noise. Switch: `on`.",
+          "properties": {
+            "azimuth": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                }
+              ],
+              "description": "Half of the width of the covered sector around the direction of the mount."
+            },
+            "band": {
+              "description": "Name of the frequency band of the jammed radars.",
+              "type": "string"
+            },
+            "mount": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "on": {
+              "default": false,
+              "type": "boolean"
+            },
+            "range": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Distance at which the noise equals the internal noise of a radar that looks at the jammer."
+            },
+            "type": {
+              "const": "jammer",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "band",
+            "range"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Reports the radars that shine on the unit. Signal: `threat` (direction of the most dangerous one).",
+          "properties": {
+            "bands": {
+              "description": "Frequency bands of the radars that are heard.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "mount": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "reach": {
+              "default": 3.0,
+              "description": "Distance at which a radar is heard, as a multiple of its range against 1 m2.",
+              "format": "double",
+              "type": "number"
+            },
+            "type": {
+              "const": "warning",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "bands"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Shares the detections of units of the same side on the same net. Signal: `track` (the assigned target).",
+          "properties": {
+            "delay": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                }
+              ],
+              "description": "Time from a measurement of this unit until the others receive it."
+            },
+            "mount": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "net": {
+              "description": "Name of the net.",
+              "type": "string"
+            },
+            "range": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Longest distance to another member; the shorter one of both members counts."
+            },
+            "type": {
+              "const": "datalink",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "net",
+            "range"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Releases other units: missiles, decoys or anything else.",
+          "properties": {
+            "count": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "interval": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                }
+              ],
+              "description": "Shortest time between two releases."
+            },
+            "mounts": {
+              "default": [],
+              "description": "Mounts that are used in turn. With `shown`, each carries one of the first units visibly.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "needs_target": {
+              "default": true,
+              "description": "The release needs a target.",
+              "type": "boolean"
+            },
+            "range": {
+              "description": "Shortest and longest distance to the target.",
+              "items": {
+                "$ref": "#/definitions/Length"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "shown": {
+              "default": false,
+              "description": "Loaded units are visible on their mounts.",
+              "type": "boolean"
+            },
+            "speed": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Speed"
+                }
+              ],
+              "description": "Speed added along the direction of the mount."
+            },
+            "type": {
+              "const": "launcher",
+              "type": "string"
+            },
+            "unit": {
+              "$ref": "#/definitions/Id"
+            }
+          },
+          "required": [
+            "type",
+            "unit",
+            "count"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Rapid fire at short range.",
+          "properties": {
+            "azimuth": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                }
+              ],
+              "description": "Half of the width of the covered sector around the direction of the mount."
+            },
+            "damage": {
+              "description": "Damage of one round.",
+              "format": "double",
+              "type": "number"
+            },
+            "mount": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "range": {
+              "$ref": "#/definitions/Length"
+            },
+            "rate": {
+              "description": "Rounds per second.",
+              "format": "double",
+              "type": "number"
+            },
+            "rounds": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "spread": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                }
+              ],
+              "description": "Standard deviation of the shots around the target."
+            },
+            "type": {
+              "const": "gun",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "range",
+            "rate",
+            "rounds",
+            "damage",
+            "spread"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Engages hostile contacts without a human, using what the side knows.",
+          "properties": {
+            "channels": {
+              "default": 1,
+              "description": "Targets that are engaged at the same time.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "engages": {
+              "description": "Classes of targets, most important first.",
+              "items": {
+                "$ref": "#/definitions/Class"
+              },
+              "type": "array"
+            },
+            "mount": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "reaction": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                }
+              ],
+              "description": "Time from the first detection to the first shot."
+            },
+            "salvo": {
+              "default": 1,
+              "description": "Launches at one target before the result is known.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "fire_control",
+              "type": "string"
+            },
+            "weapons": {
+              "description": "Names of launchers and guns of the same unit.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "type",
+            "weapons",
+            "engages",
+            "reaction"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Explodes near the target or on impact. Switch: `detonate`.",
+          "properties": {
+            "arming": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                }
+              ],
+              "description": "Time after the launch before which nothing goes off."
+            },
+            "damage": {
+              "description": "Damage at the center of the explosion.",
+              "format": "double",
+              "type": "number"
+            },
+            "fuse": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Distance to a hostile unit at which the warhead goes off."
+            },
+            "radius": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Distance at which the damage has faded away."
+            },
+            "type": {
+              "const": "warhead",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "damage",
+            "radius",
+            "fuse"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ComponentChanges": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "description": "Finds targets by their echo.\n\nSignals: `track` (the followed target, which is the strongest echo at first and changes when another one becomes several times stronger; echoes that lie close together merge into one between them) and `jam` (direction of the strongest jammer). Switches: `on`, and `cue` (target near which the radar looks for its first echo, and to which a turning antenna points).",
+          "properties": {
+            "azimuth": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Angle"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Half of the width of the covered sector around the direction of the mount. An antenna that covers all directions rotates once per `period`."
+            },
+            "band": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Name of the frequency band. Jammers and warning receivers work against radars of the same band."
+            },
+            "beam": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Angle"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Width of the beam. Noise from inside the beam hides targets, and a narrow beam measures directions more precisely."
+            },
+            "detects": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/definitions/Class"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Classes of targets that the radar looks for; empty means all. Decoys are always seen, because their echo looks like a target."
+            },
+            "elevation": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/definitions/Angle"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Lowest and highest covered elevation relative to the direction of the mount."
+            },
+            "minimum_speed": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Speed"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Echoes with a smaller radial speed over the ground are suppressed like clutter, the more the slower they are. This removes most of the echo of a cloud, but also hides a target that flies across the line of sight."
+            },
+            "mount": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": null
+            },
+            "on": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": true
+            },
+            "period": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time between two looks at the same target."
+            },
+            "range": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Distance at which a target of 1 m2 is just detected."
+            },
+            "role": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/RadarRole"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "A radar that guides weapons makes warning receivers report a threat."
+            },
+            "turn_rate": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/AngularRate"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Rate at which the antenna turns toward its target. The antenna, and with it the sector, turns when it does not cover all directions and its mount sits on a moving part of the model."
+            },
+            "type": {
+              "const": "radar",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Hides targets behind noise. Switch: `on`.",
+          "properties": {
+            "azimuth": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Angle"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Half of the width of the covered sector around the direction of the mount."
+            },
+            "band": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Name of the frequency band of the jammed radars."
+            },
+            "mount": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": null
+            },
+            "on": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": false
+            },
+            "range": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Distance at which the noise equals the internal noise of a radar that looks at the jammer."
+            },
+            "type": {
+              "const": "jammer",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Reports the radars that shine on the unit. Signal: `threat` (direction of the most dangerous one).",
+          "properties": {
+            "bands": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Frequency bands of the radars that are heard."
+            },
+            "mount": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": null
+            },
+            "reach": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": 3.0,
+              "description": "Distance at which a radar is heard, as a multiple of its range against 1 m2."
+            },
+            "type": {
+              "const": "warning",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Shares the detections of units of the same side on the same net. Signal: `track` (the assigned target).",
+          "properties": {
+            "delay": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time from a measurement of this unit until the others receive it."
+            },
+            "mount": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": null
+            },
+            "net": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Name of the net."
+            },
+            "range": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Longest distance to another member; the shorter one of both members counts."
+            },
+            "type": {
+              "const": "datalink",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Releases other units: missiles, decoys or anything else.",
+          "properties": {
+            "count": {
+              "anyOf": [
+                {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "interval": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Shortest time between two releases."
+            },
+            "mounts": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": [],
+              "description": "Mounts that are used in turn. With `shown`, each carries one of the first units visibly."
+            },
+            "needs_target": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": true,
+              "description": "The release needs a target."
+            },
+            "range": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/definitions/Length"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Shortest and longest distance to the target."
+            },
+            "shown": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": false,
+              "description": "Loaded units are visible on their mounts."
+            },
+            "speed": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Speed"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Speed added along the direction of the mount."
+            },
+            "type": {
+              "const": "launcher",
+              "type": "string"
+            },
+            "unit": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Id"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Rapid fire at short range.",
+          "properties": {
+            "azimuth": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Angle"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Half of the width of the covered sector around the direction of the mount."
+            },
+            "damage": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Damage of one round."
+            },
+            "mount": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": null
+            },
+            "range": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "rate": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Rounds per second."
+            },
+            "rounds": {
+              "anyOf": [
+                {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "spread": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Angle"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Standard deviation of the shots around the target."
+            },
+            "type": {
+              "const": "gun",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Engages hostile contacts without a human, using what the side knows.",
+          "properties": {
+            "channels": {
+              "anyOf": [
+                {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": 1,
+              "description": "Targets that are engaged at the same time."
+            },
+            "engages": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/definitions/Class"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Classes of targets, most important first."
+            },
+            "mount": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": null
+            },
+            "reaction": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time from the first detection to the first shot."
+            },
+            "salvo": {
+              "anyOf": [
+                {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": 1,
+              "description": "Launches at one target before the result is known."
+            },
+            "type": {
+              "const": "fire_control",
+              "type": "string"
+            },
+            "weapons": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Names of launchers and guns of the same unit."
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Explodes near the target or on impact. Switch: `detonate`.",
+          "properties": {
+            "arming": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time after the launch before which nothing goes off."
+            },
+            "damage": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Damage at the center of the explosion."
+            },
+            "fuse": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Distance to a hostile unit at which the warhead goes off."
+            },
+            "radius": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Distance at which the damage has faded away."
+            },
+            "type": {
+              "const": "warhead",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      ]
+    },
+    "Duration": {
+      "description": "A number with one of the units s, min, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(s|min)\\s*$",
+      "type": "string"
+    },
+    "Engine": {
+      "additionalProperties": false,
+      "properties": {
+        "dry": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Force"
+            }
+          ],
+          "description": "Static thrust at sea level."
+        },
+        "dry_flow": {
+          "$ref": "#/definitions/MassFlow"
+        },
+        "reheat": {
+          "$ref": "#/definitions/Force"
+        },
+        "reheat_flow": {
+          "$ref": "#/definitions/MassFlow"
+        },
+        "spool": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Duration"
+            }
+          ],
+          "description": "Time to follow a change of the lever."
+        }
+      },
+      "required": [
+        "dry",
+        "reheat",
+        "dry_flow",
+        "reheat_flow",
+        "spool"
+      ],
+      "type": "object"
+    },
+    "EngineChanges": {
+      "additionalProperties": false,
+      "properties": {
+        "dry": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Force"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Static thrust at sea level."
+        },
+        "dry_flow": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/MassFlow"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "reheat": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Force"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "reheat_flow": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/MassFlow"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "spool": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Time to follow a change of the lever."
+        }
+      },
+      "type": "object"
+    },
+    "FlightSpeed": {
+      "description": "A number with one of the units m/s, km/h, kt, mach, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m/s|km/h|kt|mach)\\s*$",
+      "type": "string"
+    },
+    "Force": {
+      "description": "A number with one of the units N, kN, lbf, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(N|kN|lbf)\\s*$",
+      "type": "string"
+    },
+    "Id": {
+      "description": "Name of a definition as \"pack:name\"",
+      "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
+      "type": "string"
+    },
+    "Law": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Proportional navigation with its gain, which meets a moving target ahead of it. A target that is already behind gives no turn.",
+          "properties": {
+            "pro_nav": {
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "pro_nav"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Turns the flight path to the target itself, at this many radians per second for each radian of deviation. After passing the target it turns back.",
+          "properties": {
+            "pursuit": {
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "pursuit"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "LawChanges": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "description": "Proportional navigation with its gain, which meets a moving target ahead of it. A target that is already behind gives no turn.",
+          "properties": {
+            "pro_nav": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Turns the flight path to the target itself, at this many radians per second for each radian of deviation. After passing the target it turns back.",
+          "properties": {
+            "pursuit": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        }
+      ]
+    },
+    "Leg": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "description": "Lowest point of the tire while the aircraft stands still.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "brakes": {
+          "default": false,
+          "type": "boolean"
+        },
+        "steers": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "at"
+      ],
+      "type": "object"
+    },
+    "Length": {
+      "description": "A number with one of the units m, km, ft, nm, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m|km|ft|nm)\\s*$",
+      "type": "string"
+    },
+    "Mass": {
+      "description": "A number with one of the units kg, t, lb, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(kg|t|lb)\\s*$",
+      "type": "string"
+    },
+    "MassFlow": {
+      "description": "A number with one of the units kg/s, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(kg/s)\\s*$",
+      "type": "string"
+    },
+    "MassLimits": {
+      "additionalProperties": false,
+      "properties": {
+        "empty": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Mass"
+            }
+          ],
+          "description": "Ready to fly with stores but without fuel."
+        },
+        "fuel": {
+          "$ref": "#/definitions/Mass"
+        }
+      },
+      "required": [
+        "empty",
+        "fuel"
+      ],
+      "type": "object"
+    },
+    "MassLimitsChanges": {
+      "additionalProperties": false,
+      "properties": {
+        "empty": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Mass"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Ready to fly with stores but without fuel."
+        },
+        "fuel": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Mass"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Motion": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Winged aircraft with full flight dynamics, solved from its stated performance.",
+          "properties": {
+            "center": {
+              "description": "Center of mass.",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "engine": {
+              "$ref": "#/definitions/Engine"
+            },
+            "hull": {
+              "description": "Outermost points of the airframe, which scrape over the ground or break.",
+              "items": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "legs": {
+              "items": {
+                "$ref": "#/definitions/Leg"
+              },
+              "type": "array"
+            },
+            "length": {
+              "$ref": "#/definitions/Length"
+            },
+            "mass": {
+              "$ref": "#/definitions/MassLimits"
+            },
+            "overrides": {
+              "$ref": "#/definitions/Overrides"
+            },
+            "performance": {
+              "$ref": "#/definitions/Performance"
+            },
+            "type": {
+              "const": "aircraft",
+              "type": "string"
+            },
+            "wing": {
+              "$ref": "#/definitions/Wing"
+            }
+          },
+          "required": [
+            "type",
+            "center",
+            "length",
+            "mass",
+            "wing",
+            "engine",
+            "performance",
+            "legs",
+            "hull"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Ship whose model floats with the waterline at y = 0.",
+          "properties": {
+            "beam": {
+              "$ref": "#/definitions/Length"
+            },
+            "center": {
+              "description": "Point about which the ship turns.",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "draft": {
+              "$ref": "#/definitions/Length"
+            },
+            "length": {
+              "$ref": "#/definitions/Length"
+            },
+            "max_speed": {
+              "$ref": "#/definitions/Speed"
+            },
+            "response": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                }
+              ],
+              "description": "Time to reach most of the speed from rest."
+            },
+            "sinks_in": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                }
+              ],
+              "description": "Time from destruction until the ship has disappeared."
+            },
+            "turning_radius": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Radius of the turning circle at full rudder."
+            },
+            "type": {
+              "const": "ship",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "length",
+            "beam",
+            "draft",
+            "center",
+            "max_speed",
+            "response",
+            "turning_radius"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "center": {
+              "default": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "description": "Point about which the model turns.",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "corner_speed": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Speed"
+                }
+              ],
+              "description": "Speed near the sea from which the fins reach `max_load`. Below it and in thin air the load shrinks with the dynamic pressure."
+            },
+            "drag": {
+              "description": "Drag area divided by the mass, in square metres per kilogram.",
+              "format": "double",
+              "type": "number"
+            },
+            "lifetime": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                }
+              ],
+              "description": "Flight time after which the missile destroys itself."
+            },
+            "max_load": {
+              "description": "Highest sideways load in g.",
+              "format": "double",
+              "type": "number"
+            },
+            "response": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                }
+              ],
+              "description": "Time in which the airframe follows most of a change of the wanted acceleration."
+            },
+            "stages": {
+              "description": "Burn one after the other from the launch. Without stages the unit falls like a bomb.",
+              "items": {
+                "$ref": "#/definitions/Stage"
+              },
+              "type": "array"
+            },
+            "stall_speed": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Speed"
+                }
+              ],
+              "description": "Below this speed the fins have no effect."
+            },
+            "type": {
+              "const": "missile",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "drag",
+            "max_load",
+            "lifetime"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Floats in the air, spreads and fades, such as chaff.",
+          "properties": {
+            "bloom": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                }
+              ],
+              "description": "Time until the cloud has spread to its full radar cross section."
+            },
+            "lifetime": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                }
+              ],
+              "description": "Time after which nothing is left; the echo fades during the second half of it."
+            },
+            "sink": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Speed"
+                }
+              ],
+              "description": "Speed at which the cloud falls in the end."
+            },
+            "slowing": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                }
+              ],
+              "description": "Time in which the air takes most of the initial speed."
+            },
+            "type": {
+              "const": "cloud",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "sink",
+            "bloom",
+            "lifetime"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Stands on the ground.",
+          "properties": {
+            "type": {
+              "const": "fixed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "MotionChanges": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "description": "Winged aircraft with full flight dynamics, solved from its stated performance.",
+          "properties": {
+            "center": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Center of mass."
+            },
+            "engine": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/EngineChanges"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "hull": {
+              "anyOf": [
+                {
+                  "items": {
+                    "items": {
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Outermost points of the airframe, which scrape over the ground or break."
+            },
+            "legs": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/definitions/Leg"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "length": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "mass": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/MassLimitsChanges"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "overrides": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/OverridesChanges"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "performance": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/PerformanceChanges"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "type": {
+              "const": "aircraft",
+              "type": "string"
+            },
+            "wing": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/WingChanges"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Ship whose model floats with the waterline at y = 0.",
+          "properties": {
+            "beam": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "center": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Point about which the ship turns."
+            },
+            "draft": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "length": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "max_speed": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Speed"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "response": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time to reach most of the speed from rest."
+            },
+            "sinks_in": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time from destruction until the ship has disappeared."
+            },
+            "turning_radius": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Radius of the turning circle at full rudder."
+            },
+            "type": {
+              "const": "ship",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "center": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "description": "Point about which the model turns."
+            },
+            "corner_speed": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Speed"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Speed near the sea from which the fins reach `max_load`. Below it and in thin air the load shrinks with the dynamic pressure."
+            },
+            "drag": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Drag area divided by the mass, in square metres per kilogram."
+            },
+            "lifetime": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Flight time after which the missile destroys itself."
+            },
+            "max_load": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Highest sideways load in g."
+            },
+            "response": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time in which the airframe follows most of a change of the wanted acceleration."
+            },
+            "stages": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/definitions/Stage"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Burn one after the other from the launch. Without stages the unit falls like a bomb."
+            },
+            "stall_speed": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Speed"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Below this speed the fins have no effect."
+            },
+            "type": {
+              "const": "missile",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Floats in the air, spreads and fades, such as chaff.",
+          "properties": {
+            "bloom": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time until the cloud has spread to its full radar cross section."
+            },
+            "lifetime": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time after which nothing is left; the echo fades during the second half of it."
+            },
+            "sink": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Speed"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Speed at which the cloud falls in the end."
+            },
+            "slowing": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time in which the air takes most of the initial speed."
+            },
+            "type": {
+              "const": "cloud",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Stands on the ground.",
+          "properties": {
+            "type": {
+              "const": "fixed",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      ]
+    },
+    "Number": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "description": "A number with one of the units m, km, ft, nm, s, min, m/s, km/h, kt, deg, rad, deg/s, rad/s, m/s2, g, m2, ft2, kg, t, lb, in quotes",
+          "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m|km|ft|nm|s|min|m/s|km/h|kt|deg|rad|deg/s|rad/s|m/s2|g|m2|ft2|kg|t|lb)\\s*$",
+          "type": "string"
+        }
+      ],
+      "description": "Number, or a quantity with its unit"
+    },
+    "Overrides": {
+      "additionalProperties": false,
+      "description": "Coefficients given by hand instead of being solved.",
+      "properties": {
+        "drag_subsonic": {
+          "default": null,
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "drag_supersonic": {
+          "default": null,
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "drag_transonic": {
+          "default": null,
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "lift_max": {
+          "default": null,
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "OverridesChanges": {
+      "additionalProperties": false,
+      "description": "Coefficients given by hand instead of being solved.",
+      "properties": {
+        "drag_subsonic": {
+          "anyOf": [
+            {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": null
+        },
+        "drag_supersonic": {
+          "anyOf": [
+            {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": null
+        },
+        "drag_transonic": {
+          "anyOf": [
+            {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": null
+        },
+        "lift_max": {
+          "anyOf": [
+            {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "Performance": {
+      "additionalProperties": false,
+      "description": "Goals that the solved coefficients meet, with half fuel unless noted.",
+      "properties": {
+        "altitude": {
+          "$ref": "#/definitions/Length"
+        },
+        "dry_speed": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/FlightSpeed"
+            }
+          ],
+          "description": "Level speed near the sea without reheat."
+        },
+        "high_speed": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/FlightSpeed"
+            }
+          ],
+          "description": "Level speed with reheat at `altitude`."
+        },
+        "landing_speed": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/FlightSpeed"
+            }
+          ],
+          "description": "Approach speed with flaps and a quarter of the fuel, which is 1.2 times the stalling speed."
+        },
+        "max_load": {
+          "description": "Load factors in g.",
+          "format": "double",
+          "type": "number"
+        },
+        "min_load": {
+          "format": "double",
+          "type": "number"
+        },
+        "roll_rate": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/AngularRate"
+            }
+          ],
+          "description": "Reached at the lowest speed that allows the highest load."
+        },
+        "sea_speed": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/FlightSpeed"
+            }
+          ],
+          "description": "Level speed near the sea with reheat."
+        }
+      },
+      "required": [
+        "dry_speed",
+        "sea_speed",
+        "high_speed",
+        "altitude",
+        "landing_speed",
+        "roll_rate",
+        "max_load",
+        "min_load"
+      ],
+      "type": "object"
+    },
+    "PerformanceChanges": {
+      "additionalProperties": false,
+      "description": "Goals that the solved coefficients meet, with half fuel unless noted.",
+      "properties": {
+        "altitude": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "dry_speed": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/FlightSpeed"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Level speed near the sea without reheat."
+        },
+        "high_speed": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/FlightSpeed"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Level speed with reheat at `altitude`."
+        },
+        "landing_speed": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/FlightSpeed"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Approach speed with flaps and a quarter of the fuel, which is 1.2 times the stalling speed."
+        },
+        "max_load": {
+          "anyOf": [
+            {
+              "format": "double",
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Load factors in g."
+        },
+        "min_load": {
+          "anyOf": [
+            {
+              "format": "double",
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "roll_rate": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AngularRate"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Reached at the lowest speed that allows the highest load."
+        },
+        "sea_speed": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/FlightSpeed"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Level speed near the sea with reheat."
+        }
+      },
+      "type": "object"
+    },
+    "RadarRole": {
+      "oneOf": [
+        {
+          "enum": [
+            "search",
+            "fire"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "seeker",
+          "description": "Guides only the unit that carries it; its detections are not reported to the side.",
+          "type": "string"
+        }
+      ]
+    },
+    "Remove": {
+      "additionalProperties": false,
+      "description": "Deletes the entry.",
+      "properties": {
+        "remove": {
+          "const": true
+        }
+      },
+      "required": [
+        "remove"
+      ],
+      "type": "object"
+    },
+    "Signature": {
+      "additionalProperties": false,
+      "description": "Radar cross section seen from the front, the side and the rear.",
+      "properties": {
+        "front": {
+          "$ref": "#/definitions/Area"
+        },
+        "rear": {
+          "$ref": "#/definitions/Area"
+        },
+        "side": {
+          "$ref": "#/definitions/Area"
+        }
+      },
+      "required": [
+        "front",
+        "side",
+        "rear"
+      ],
+      "type": "object"
+    },
+    "SignatureChanges": {
+      "additionalProperties": false,
+      "description": "Radar cross section seen from the front, the side and the rear.",
+      "properties": {
+        "front": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Area"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "rear": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Area"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "side": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Area"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Speed": {
+      "description": "A number with one of the units m/s, km/h, kt, in quotes",
+      "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m/s|km/h|kt)\\s*$",
+      "type": "string"
+    },
+    "Stage": {
+      "additionalProperties": false,
+      "properties": {
+        "acceleration": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Acceleration"
+            }
+          ],
+          "description": "Thrust divided by the mass; zero lets the missile coast."
+        },
+        "speed": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/FlightSpeed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Speed that a throttled engine holds."
+        },
+        "time": {
+          "$ref": "#/definitions/Duration"
+        }
+      },
+      "required": [
+        "acceleration",
+        "time"
+      ],
+      "type": "object"
+    },
+    "Text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "propertyNames": {
+            "description": "a language code such as \"ja\" or \"en\"",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)*$"
+          },
+          "type": "object"
+        }
+      ],
+      "description": "Either plain text or one text per language code, such as `{ ja = \"...\", en = \"...\" }`."
+    },
+    "TextChanges": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "a language code such as \"ja\" or \"en\"",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)*$"
+          },
+          "type": "object"
+        }
+      ],
+      "description": "Either plain text or one text per language code, such as `{ ja = \"...\", en = \"...\" }`."
+    },
+    "Wing": {
+      "additionalProperties": false,
+      "properties": {
+        "area": {
+          "$ref": "#/definitions/Area"
+        },
+        "span": {
+          "$ref": "#/definitions/Length"
+        },
+        "stall": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Angle"
+            }
+          ],
+          "description": "Angle of attack with the most lift."
+        }
+      },
+      "required": [
+        "area",
+        "span",
+        "stall"
+      ],
+      "type": "object"
+    },
+    "WingChanges": {
+      "additionalProperties": false,
+      "properties": {
+        "area": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Area"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "span": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "stall": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Angle of attack with the most lift."
+        }
+      },
+      "type": "object"
+    }
+  },
+  "else": {
+    "$ref": "#/definitions/Complete"
+  },
+  "if": {
+    "anyOf": [
+      {
+        "required": [
+          "extends"
+        ]
+      },
+      {
+        "required": [
+          "patch"
+        ]
+      },
+      {
+        "properties": {
+          "abstract": {
+            "const": true
+          }
+        },
+        "required": [
+          "abstract"
+        ]
+      }
+    ]
+  },
+  "properties": {
+    "abstract": {
+      "default": false,
+      "description": "The definition exists only to be extended.",
+      "type": "boolean"
+    },
+    "class": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Class"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "components": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/ComponentChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "description": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/TextChanges"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "extends": {
+      "description": "This definition changes a copy of another one, named as `pack:name`.",
+      "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
+      "type": "string"
+    },
+    "health": {
+      "anyOf": [
+        {
+          "format": "double",
+          "type": "number"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "default": 1.0,
+      "description": "Damage that destroys the unit."
+    },
+    "logic": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/BlockChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\", \"-\" and \".\"",
+            "pattern": "^[a-z0-9_.-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Blocks by the name of the signal that each one produces. The order does not matter."
+    },
+    "model": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Shown model; units without one are invisible."
+    },
+    "motion": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/MotionChanges"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "name": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/TextChanges"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "patch": {
+      "description": "The entries of this file change another definition itself, named as `pack:name`.",
+      "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
+      "type": "string"
+    },
+    "signature": {
+      "anyOf": [
+        {
+          "allOf": [
+            {
+              "$ref": "#/definitions/SignatureChanges"
+            }
+          ]
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Radar cross section."
+    }
+  },
+  "title": "unit",
+  "type": "object"
+}

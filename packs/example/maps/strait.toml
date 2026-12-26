@@ -1,0 +1,50 @@
+#:schema ../../../schemas/map.json
+name = { ja = "二島海峡", en = "Two island strait" }
+description = { ja = "飛行場のある西の島と、山のある東の島に挟まれた海峡", en = "Strait between a western island with an airfield and a mountainous eastern island" }
+size = "44km"
+depth = "60m"
+
+# Layers apply from top to bottom, so that the plateau levels a part of the eastern island.
+[layers.west_island]
+type = "island"
+at = ["-9km", "-6km"]
+radius = "4.5km"
+peak = "260m"
+seed = 3
+
+[layers.east_island]
+type = "island"
+at = ["11km", "2km"]
+radius = "5km"
+peak = "700m"
+seed = 8
+
+[layers.lookout]
+type = "plateau"
+at = ["9km", "2km"]
+radius = "250m"
+height = "180m"
+blend = "600m"
+
+[airfields.west]
+name = { ja = "西島飛行場", en = "West island airfield" }
+at = ["-9km", "-6km"]
+heading = "20deg"
+length = "2400m"
+elevation = "12m"
+
+# Objects at an airfield are placed relative to the middle of its runway: to the right, and in the direction of takeoff.
+[objects.tower]
+unit = "std:tower"
+airfield = "west"
+at = [160, -200]
+
+[forests.east]
+at = ["11km", "3km"]
+radius = "2km"
+density = 250
+
+[environment]
+sun_heading = "110deg"
+sun_elevation = "24deg"
+clouds = 0.45

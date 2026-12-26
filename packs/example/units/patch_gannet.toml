@@ -1,0 +1,4 @@
+#:schema ../../../schemas/unit.json
+# A patch changes the standard definition itself, in all missions. This one touches only a text, so that the standard missions play as before.
+patch = "std:gannet"
+description = { ja = "海面近くを飛ぶ対艦ミサイル。Mod の見本には射程延長型がある", en = "Sea skimming anti-ship missile. The example mod adds an extended range variant" }

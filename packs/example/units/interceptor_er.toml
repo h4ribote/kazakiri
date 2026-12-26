@@ -1,0 +1,7 @@
+#:schema ../../../schemas/unit.json
+# The standard aircraft with the missile of this pack in the launcher that the standard aircraft calls "gannet".
+extends = "std:interceptor"
+name = { ja = "艦上戦闘機 射程延長ミサイル搭載型", en = "Interceptor with extended range missiles" }
+
+[components.gannet]
+unit = "example:gannet_er"
