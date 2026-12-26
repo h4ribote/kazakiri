@@ -7,6 +7,7 @@ use anyhow::{Context, Result, bail, ensure};
 use glam::{DQuat, DVec3};
 use kazakiri_data::problem::{Item, Step};
 use kazakiri_data::unit::component::Turret;
+use kazakiri_data::unit::motion::Fixed;
 use kazakiri_data::unit::{Component, Motion};
 use kazakiri_data::{Id, Library, Model};
 use std::collections::BTreeMap;
@@ -84,6 +85,10 @@ impl Hull {
             }
             Motion::Missile(_) => cube(def.size.map_or(0.5, |s| *s)),
             Motion::Cloud(_) => cube(def.size.map_or(1.0, |s| *s)),
+            Motion::Fixed(Fixed { body: Some(body), .. }) => {
+                let [side, height, end] = [*body[0] / 2.0, *body[1], *body[2] / 2.0];
+                Hull { low: DVec3::new(-side, 0.0, -end), high: DVec3::new(side, height, end) }
+            }
             Motion::Fixed(_) => cube(def.size.map_or(10.0, |s| *s)),
         }
     }

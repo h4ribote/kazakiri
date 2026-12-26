@@ -4,4 +4,4 @@ class = "structure"
 model = "std:fuel_depot"
 health = 2
 signature = { front = "800m2", side = "800m2", rear = "800m2" }
-motion = { type = "fixed" }
+motion = { type = "fixed", body = ["36m", "9m", "25m"] }

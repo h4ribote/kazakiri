@@ -3291,6 +3291,18 @@
           "additionalProperties": false,
           "description": "Stands on the ground.",
           "properties": {
+            "body": {
+              "description": "Width, height and length of the body, which stands on the ground. It replaces `size`. Must be above 0m.",
+              "items": {
+                "$ref": "#/definitions/Length"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": [
+                "array",
+                "null"
+              ]
+            },
             "height": {
               "allOf": [
                 {
@@ -3976,6 +3988,25 @@
           "additionalProperties": false,
           "description": "Stands on the ground.",
           "properties": {
+            "body": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/definitions/Length"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Width, height and length of the body, which stands on the ground. It replaces `size`. Must be above 0m."
+            },
             "height": {
               "anyOf": [
                 {

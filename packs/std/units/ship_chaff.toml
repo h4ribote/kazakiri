@@ -1,0 +1,9 @@
+# Cloud that is large enough to look like a ship to the radar of an anti-ship missile.
+extends = "std:chaff"
+name = { ja = "艦載チャフ", en = "Ship chaff" }
+signature = { front = "4000m2", side = "4000m2", rear = "4000m2" }
+
+[motion]
+slowing = "1.2s"
+bloom = "2s"
+lifetime = "45s"

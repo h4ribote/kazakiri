@@ -306,6 +306,10 @@ pub struct Fixed {
     /// Height of components without a mount above the ground.
     #[serde(default = "raised")]
     pub height: Length,
+    /// Width, height and length of the body, which stands on the ground. It replaces `size`.
+    #[serde(default)]
+    #[schemars(extend("above" = "0m"))]
+    pub body: Option<[Length; 3]>,
 }
 
 fn raised() -> Length {

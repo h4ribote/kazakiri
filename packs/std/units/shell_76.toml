@@ -1,0 +1,13 @@
+# Shell of the light guns of missile boats.
+extends = "std:shell_127"
+name = { ja = "76 mm 砲弾", en = "76 mm shell" }
+description = { ja = "ミサイル艇の砲が速い間隔で撃つ榴弾。", en = "High explosive shell for the rapid guns of missile boats." }
+
+[motion]
+drag = 0.00017
+lifetime = "50s"
+
+[components.warhead]
+damage = 11
+penetration = 40
+radius = "9m"

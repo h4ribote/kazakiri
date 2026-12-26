@@ -1,0 +1,14 @@
+// Projectile of a large gun with a bright body and a glowing tracer in its base, pointing toward -Z with the origin in its middle.
+(
+    name: "shell",
+    palette: { "body": (255, 176, 52), "nose": (255, 226, 150), "band": (214, 104, 30), "tracer": (255, 246, 214) },
+    parts: [
+        Loft(name: "shell", color: "body", front: "nose", back: "tracer", sides: 8, smooth: 50.0, sections: [
+            (z: -0.3, r: 0.01, color: "nose"), (z: -0.16, r: 0.046, color: "nose"), (z: -0.02, r: 0.065), (z: 0.2, r: 0.065, color: "band"), (z: 0.24, r: 0.065, color: "tracer"), (z: 0.3, r: 0.054),
+        ]),
+    ],
+    views: [
+        (name: "nose", eye: (-0.7, 0.3, -1.1), at: (0.0, 0.0, -0.03), fov: 28.0),
+        (name: "base", eye: (0.6, 0.3, 1.1), at: (0.0, 0.0, 0.05), fov: 28.0),
+    ],
+)

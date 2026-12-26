@@ -1,0 +1,54 @@
+file = "red_frigate.glb"
+# Rounds that belong to the picture of the bare model; loaded units take their place on the mounts "shrike" and "shrike_l".
+hidden = ["sam.round_l", "sam.round_r"]
+
+[mounts]
+# Behind the middle window of the bridge.
+eye = { at = [0.0, 12.75, 37.85] }
+air_radar = { at = [0.0, 25.0, 53.3] }
+surface_radar = { at = [0.0, 17.95, 77.4] }
+director = { at = [0.0, 16.95, 43.6], part = "director.director_elevation" }
+gun = { at = [0.0, 8.61, 11.5], part = "main_gun.gun_elevation" }
+# Lower faces of the two launcher rails, which touch the back of a round.
+shrike = { at = [1.2, 10.92, 29.6], part = "sam.launcher_elevation" }
+shrike_l = { at = [-1.2, 10.92, 29.6], part = "sam.launcher_elevation" }
+gun_l = { at = [-5.05, 10.32, 57.9], part = "ciws.gatling_elevation_l" }
+gun_r = { at = [5.05, 10.32, 57.9], part = "ciws.gatling_elevation_r" }
+# Mouths of the launch tubes, which point forward, 2 degrees outward and 10 degrees up; odd numbers lie to port and even ones to starboard.
+# The points lie as far above the axis of each tube as the back of a missile lies above its own.
+gannet_1 = { at = [-6.17, 10.12, 38.56], direction = [-0.034, 0.174, -0.984] }
+gannet_2 = { at = [6.17, 10.12, 38.56], direction = [0.034, 0.174, -0.984] }
+gannet_3 = { at = [-4.47, 10.12, 38.5], direction = [-0.034, 0.174, -0.984] }
+gannet_4 = { at = [4.47, 10.12, 38.5], direction = [0.034, 0.174, -0.984] }
+gannet_5 = { at = [-6.18, 8.43, 38.26], direction = [-0.034, 0.174, -0.984] }
+gannet_6 = { at = [6.18, 8.43, 38.26], direction = [0.034, 0.174, -0.984] }
+gannet_7 = { at = [-4.48, 8.43, 38.2], direction = [-0.034, 0.174, -0.984] }
+gannet_8 = { at = [4.48, 8.43, 38.2], direction = [0.034, 0.174, -0.984] }
+# Tubes of the two decoy launchers, which throw up and outward; odd numbers stand to port and even ones to starboard.
+decoy_1 = { at = [-5.54, 6.83, 89.6], direction = [-0.643, 0.766, 0.0] }
+decoy_2 = { at = [5.54, 6.83, 89.6], direction = [0.643, 0.766, 0.0] }
+decoy_3 = { at = [-5.22, 7.1, 90.0], direction = [-0.643, 0.766, 0.0] }
+decoy_4 = { at = [5.22, 7.1, 90.0], direction = [0.643, 0.766, 0.0] }
+decoy_5 = { at = [-5.54, 6.83, 90.4], direction = [-0.643, 0.766, 0.0] }
+decoy_6 = { at = [5.54, 6.83, 90.4], direction = [0.643, 0.766, 0.0] }
+decoy_7 = { at = [-5.22, 7.1, 90.8], direction = [-0.643, 0.766, 0.0] }
+decoy_8 = { at = [5.22, 7.1, 90.8], direction = [0.643, 0.766, 0.0] }
+funnel_l = { at = [-1.05, 14.1, 67.8], direction = [0.0, 1.0, 0.0] }
+funnel_r = { at = [1.05, 14.1, 67.8], direction = [0.0, 1.0, 0.0] }
+
+[animations]
+air_radar = { parts = ["air_radar.air_search_rotor"], input = "air_radar.scan", to = ["0deg", "-360deg"] }
+surface_radar = { parts = ["surface_radar.surface_search_rotor", "tower_fit.nav_radar.nav_rotor"], input = "surface_radar.scan", to = ["0deg", "-360deg"] }
+director_azimuth = { parts = ["director.director_azimuth"], input = "director.azimuth", to = ["0rad", "-1rad"] }
+director_elevation = { parts = ["director.director_elevation"], input = "director.elevation", to = ["0rad", "1rad"] }
+gun_azimuth = { parts = ["main_gun.gun_azimuth"], input = "gun.azimuth", to = ["0rad", "-1rad"] }
+gun_elevation = { parts = ["main_gun.gun_elevation"], input = "gun.elevation", to = ["0rad", "1rad"] }
+shrike_azimuth = { parts = ["sam.launcher_azimuth"], input = "shrike.azimuth", to = ["0rad", "-1rad"] }
+shrike_elevation = { parts = ["sam.launcher_elevation"], input = "shrike.elevation", to = ["0rad", "1rad"] }
+# The port gun is a mirror image, so that its axis points down.
+gun_l_azimuth = { parts = ["ciws.gatling_azimuth_l"], input = "gun_l.azimuth", to = ["0rad", "1rad"] }
+gun_l_elevation = { parts = ["ciws.gatling_elevation_l"], input = "gun_l.elevation", to = ["0rad", "1rad"] }
+gun_r_azimuth = { parts = ["ciws.gatling_azimuth_r"], input = "gun_r.azimuth", to = ["0rad", "-1rad"] }
+gun_r_elevation = { parts = ["ciws.gatling_elevation_r"], input = "gun_r.elevation", to = ["0rad", "1rad"] }
+rudder_l = { parts = ["rudder_l"], input = "helm", from = [-1, 1], to = ["-25deg", "25deg"] }
+rudder_r = { parts = ["rudder_r"], input = "helm", from = [-1, 1], to = ["25deg", "-25deg"] }

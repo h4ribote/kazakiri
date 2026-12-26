@@ -3,4 +3,4 @@ description = { ja = "飛行場の通信を支える鉄塔。", en = "Lattice ma
 class = "structure"
 model = "std:radio_mast"
 signature = { front = "100m2", side = "100m2", rear = "100m2" }
-motion = { type = "fixed" }
+motion = { type = "fixed", body = ["14m", "40m", "8m"] }

@@ -1,0 +1,52 @@
+// Segment of a concrete quay on piles, 60 m long along Z and 15 m wide, with its deck 2.5 m above the sea at y = 0.
+// Everything repeats at distances that divide 60 m, so that segments in a row look like one quay.
+(
+    name: "pier",
+    palette: {
+        "concrete": (156, 152, 142), "edge": (128, 124, 116), "pile": (92, 90, 80), "joint": (104, 101, 94), "steel": (74, 72, 70), "rubber": (34, 34, 36), "iron": (52, 54, 56),
+        "yellow": (206, 168, 52), "pole": (146, 150, 150), "lamp": (244, 238, 206),
+    },
+    prefabs: {
+        // Bollard that stands on y = 0.
+        "bollard": [
+            Tube(name: "post", color: "iron", sides: 6, from: (0.0, -0.05, 0.0), to: (0.0, 0.55, 0.0), r: (0.24, 0.17)),
+            Tube(name: "head", color: "yellow", sides: 6, from: (0.0, 0.5, 0.0), to: (0.0, 0.72, 0.0), r: (0.3, 0.26)),
+        ],
+    },
+    parts: [
+        Block(name: "slab", color: "concrete", at: (0.0, 2.15, 0.0), size: (15.0, 0.7, 60.0)),
+        Block(name: "edge_beam", color: "edge", mirror: true, at: (7.1, 1.4, 0.0), size: (0.8, 0.9, 60.0)),
+        Block(name: "kerb", color: "edge", mirror: true, at: (7.3, 2.6, 0.0), size: (0.34, 0.3, 60.0)),
+        Block(name: "crane_rail", color: "steel", mirror: true, at: (5.0, 2.5, 0.0), size: (0.16, 0.08, 60.0)),
+        Group(name: "bent", repeat: (8, (0.0, 0.0, 7.5)), offset: (0.0, 0.0, -26.25), parts: [
+            Block(name: "cap", color: "edge", at: (0.0, 1.45, 0.0), size: (13.6, 0.9, 1.1)),
+            Tube(name: "pile", color: "pile", sides: 6, from: (0.0, -12.0, 0.0), to: (0.0, 1.2, 0.0), r: (0.42, 0.42)),
+            Tube(name: "pile_side", color: "pile", mirror: true, sides: 6, from: (6.1, -12.0, 0.0), to: (6.1, 1.2, 0.0), r: (0.42, 0.42)),
+            // Rubber fenders hanging from the edge.
+            Tube(name: "fender", color: "rubber", mirror: true, sides: 6, from: (7.72, 0.1, 0.0), to: (7.72, 2.1, 0.0), r: (0.3, 0.3)),
+        ]),
+        Group(name: "mooring", mirror: true, use: "bollard", offset: (6.75, 2.5, -24.0), repeat: (5, (0.0, 0.0, 12.0))),
+        // Lamps between the crane rail and the port edge.
+        Group(name: "lamp", offset: (-6.2, 2.5, -26.0), repeat: (3, (0.0, 0.0, 20.0)), parts: [
+            Block(name: "foot", color: "edge", at: (0.0, 0.15, 0.0), size: (0.6, 0.4, 0.6)),
+            Tube(name: "pole", color: "pole", sides: 6, from: (0.0, 0.3, 0.0), to: (0.0, 8.6, 0.0), r: (0.12, 0.07)),
+            Block(name: "arm", color: "pole", at: (0.75, 8.6, 0.0), size: (1.7, 0.1, 0.12)),
+            Block(name: "head", color: "pole", at: (1.5, 8.62, 0.0), size: (0.9, 0.18, 0.36)),
+            Block(name: "light", color: "lamp", at: (1.5, 8.5, 0.0), size: (0.7, 0.1, 0.28)),
+        ]),
+        Group(name: "ladder", mirror: true, parts: [Rail(name: "rungs", color: "yellow", path: [(7.53, -1.0, 9.0), (7.53, 2.7, 9.0)], up: (0.0, 0.0, 0.5), rails: [0.0, 1.0], spacing: 0.55, r: (0.03, 0.04))]),
+    ],
+    paints: [
+        // Expansion joints and warning lines on the deck.
+        (color: "joint", axis: Y, facing: 1.0, on: ["slab"], line: [(-7.5, -15.0), (7.5, -15.0)], width: 0.12),
+        (color: "joint", axis: Y, facing: 1.0, on: ["slab"], line: [(-7.5, 0.0), (7.5, 0.0)], width: 0.12),
+        (color: "joint", axis: Y, facing: 1.0, on: ["slab"], line: [(-7.5, 15.0), (7.5, 15.0)], width: 0.12),
+        (color: "yellow", axis: Y, facing: 1.0, mirror: true, on: ["slab"], outline: [(5.55, -31.0), (5.7, -31.0), (5.7, 31.0), (5.55, 31.0)]),
+    ],
+    views: [
+        (name: "deck", eye: (-13.0, 9.0, -38.0), at: (0.0, 2.0, -14.0), fov: 42.0),
+        (name: "water", eye: (24.0, 1.8, 26.0), at: (4.0, 1.2, 4.0), fov: 42.0),
+        (name: "edge", eye: (13.0, 5.0, 1.0), at: (6.5, 2.0, 11.0), fov: 40.0),
+        (name: "top", eye: (-4.0, 48.0, 0.0), at: (0.0, 0.0, 0.0), fov: 46.0),
+    ],
+)

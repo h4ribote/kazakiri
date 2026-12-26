@@ -1,0 +1,3 @@
+# The origin is the center of the segment at sea level; the deck lies at y = 2.5 and the piles end at y = -12.
+# Segments 60 m apart along Z form one quay without a gap, and both long sides have fenders and bollards.
+file = "pier.glb"

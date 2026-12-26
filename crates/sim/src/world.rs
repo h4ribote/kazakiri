@@ -75,7 +75,7 @@ impl World {
                     (DVec3::new(x, world.terrain.surface(x, z), z), *object.heading)
                 }
             };
-            world.add(kind, "", None, place, DVec3::ZERO, DQuat::from_rotation_y(-heading));
+            world.add(kind, "", None, place + DVec3::Y * *object.height, DVec3::ZERO, DQuat::from_rotation_y(-heading));
         }
         for (name, placement) in mission.units.iter().filter(|(_, p)| !p.waits) {
             world.place(name, placement).with_context(|| format!("mission \"{id}\": units.{name}"))?;

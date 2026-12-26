@@ -1095,6 +1095,14 @@
         "heading": {
           "$ref": "#/definitions/Angle"
         },
+        "height": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Height above the ground or the sea, for what stands on something else."
+        },
         "unit": {
           "$ref": "#/definitions/Id"
         }
@@ -1143,6 +1151,21 @@
               "$ref": "#/definitions/Remove"
             }
           ]
+        },
+        "height": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Height above the ground or the sea, for what stands on something else."
         },
         "unit": {
           "anyOf": [

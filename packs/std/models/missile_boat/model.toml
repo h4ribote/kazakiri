@@ -1,0 +1,35 @@
+file = "missile_boat.glb"
+
+[mounts]
+# Behind the middle window of the bridge.
+eye = { at = [0.0, 8.0, 18.95] }
+surface_radar = { at = [0.0, 15.55, 28.1] }
+gun = { at = [0.0, 5.7, 5.75], part = "main_gun.gun_elevation" }
+gun_aft = { at = [0.0, 5.98, 48.85], direction = [0.0, 0.0, 1.0], part = "ciws_aft.ciws_elevation" }
+# Mouths of the box launchers; odd numbers fire to port, even ones to starboard, each 60 degrees off the bow and 15 degrees up.
+# The points lie as far above the axis of each box as the back of a missile lies above its own.
+gannet_1 = { at = [-2.39, 6.18, 40.87], direction = [-0.837, 0.259, -0.483] }
+gannet_2 = { at = [2.39, 6.23, 35.97], direction = [0.837, 0.259, -0.483] }
+gannet_3 = { at = [-1.83, 6.18, 39.9], direction = [-0.837, 0.259, -0.483] }
+gannet_4 = { at = [1.83, 6.23, 35.0], direction = [0.837, 0.259, -0.483] }
+gannet_5 = { at = [-2.59, 5.33, 40.75], direction = [-0.837, 0.259, -0.483] }
+gannet_6 = { at = [2.59, 5.38, 35.85], direction = [0.837, 0.259, -0.483] }
+gannet_7 = { at = [-2.03, 5.33, 39.78], direction = [-0.837, 0.259, -0.483] }
+gannet_8 = { at = [2.03, 5.38, 34.88], direction = [0.837, 0.259, -0.483] }
+# Tubes of the two decoy launchers, which throw up and outward; odd numbers stand to port and even ones to starboard.
+decoy_1 = { at = [-2.95, 7.31, 29.12], direction = [-0.669, 0.743, 0.0] }
+decoy_2 = { at = [2.95, 7.31, 29.12], direction = [0.669, 0.743, 0.0] }
+decoy_3 = { at = [-2.7, 7.53, 29.5], direction = [-0.669, 0.743, 0.0] }
+decoy_4 = { at = [2.7, 7.53, 29.5], direction = [0.669, 0.743, 0.0] }
+decoy_5 = { at = [-2.95, 7.31, 29.88], direction = [-0.669, 0.743, 0.0] }
+decoy_6 = { at = [2.95, 7.31, 29.88], direction = [0.669, 0.743, 0.0] }
+funnel = { at = [0.0, 9.9, 32.2], direction = [0.0, 1.0, 0.0] }
+
+[animations]
+surface_radar = { parts = ["surface_radar.surface_search_rotor", "nav_radar.surface_search_rotor"], input = "surface_radar.scan", to = ["0deg", "-360deg"] }
+gun_azimuth = { parts = ["main_gun.gun_azimuth"], input = "gun.azimuth", to = ["0rad", "-1rad"] }
+gun_elevation = { parts = ["main_gun.gun_elevation"], input = "gun.elevation", to = ["0rad", "1rad"] }
+gun_aft_azimuth = { parts = ["ciws_aft.ciws_azimuth"], input = "gun_aft.azimuth", to = ["0rad", "-1rad"] }
+gun_aft_elevation = { parts = ["ciws_aft.ciws_elevation"], input = "gun_aft.elevation", to = ["0rad", "1rad"] }
+rudder_l = { parts = ["rudder_l"], input = "helm", from = [-1, 1], to = ["-25deg", "25deg"] }
+rudder_r = { parts = ["rudder_r"], input = "helm", from = [-1, 1], to = ["25deg", "-25deg"] }

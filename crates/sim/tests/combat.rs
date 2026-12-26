@@ -11,7 +11,7 @@ use support::*;
 
 const DESTROYER: &str = "[units.ship]\nunit = 'std:destroyer'\nside = 'red'\n";
 /// The ship at rest without its own radars, so that it knows only what a test shows it.
-const DARK: &str = "start = { at = [0, 0] }\norders = { switches = { air_radar = false, surface_radar = false } }\n";
+const DARK: &str = "start = { at = [0, 0] }\norders = { switches = { air_radar = false, surface_radar = false, sea_radar = false, lookout = false } }\n";
 const FIGHTER:&str = "[units.jet]\nunit = 'std:interceptor'\nside = 'blue'\n";
 
 fn heading_of(world: &World, id: UnitId) -> f64 {
@@ -859,7 +859,7 @@ fn ship_attacks_the_target_within_reach_whatever_the_order() {
     // The first launcher suits the target but cannot reach it, and the second one has to turn.
     text.push_str("\n[components.mortar]\ntype = 'launcher'\nunit = 'std:gannet'\ncount = 8\nagainst = ['ship']\nrange = ['0km', '4km']\n[components.canisters]\ntype = 'launcher'\nunit = 'std:gannet'\ncount = 8\nagainst = ['ship']\nrange = ['4km', '40km']\ninterval = '2s'\nturret = { rate = '30deg/s' }\n");
     add_unit(&mut library, "test:raider", &text);
-    let dark = "switches = { air_radar = false, surface_radar = false }";
+    let dark = "switches = { air_radar = false, surface_radar = false, sea_radar = false, lookout = false }";
     for attack in ["['near', 'far']", "['far', 'near']"] {
         let text = format!("[units.raider]\nunit = 'test:raider'\nside = 'blue'\nstart = {{ at = [0, 0] }}\norders = {{ attack = {attack}, {dark} }}\n[units.far]\nunit = 'std:destroyer'\nside = 'red'\nstart = {{ at = [0, 90000] }}\norders = {{ {dark} }}\n[units.near]\nunit = 'std:destroyer'\nside = 'red'\nstart = {{ at = [20000, 0] }}\norders = {{ {dark} }}");
         let mut w = try_world(library.clone(), "test:sea", &text, 1).unwrap();
@@ -880,7 +880,7 @@ fn ship_attacks_with_its_own_launchers() {
     let mut text = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/std/units/destroyer.toml")).unwrap();
     text.push_str("\n[components.canisters]\ntype = 'launcher'\nunit = 'std:gannet'\ncount = 8\nagainst = ['ship']\nrange = ['4km', '40km']\ninterval = '2s'\n");
     add_unit(&mut library, "test:raider", &text);
-    let text = format!("{DESTROYER}start = {{ at = [0, 0] }}\n[units.raider]\nunit = 'test:raider'\nside = 'blue'\nstart = {{ at = [0, 30000] }}\norders = {{ attack = ['ship'], switches = {{ air_radar = false, surface_radar = false }} }}");
+    let text = format!("{DESTROYER}start = {{ at = [0, 0] }}\n[units.raider]\nunit = 'test:raider'\nside = 'blue'\nstart = {{ at = [0, 30000] }}\norders = {{ attack = ['ship'], switches = {{ air_radar = false, surface_radar = false, sea_radar = false, lookout = false }} }}");
     let mut w = try_world(library, "test:sea", &text, 1).unwrap();
     let raider = id(&w, "raider");
     assert_eq!(launches(&run(&mut w, 5.0, |_| {}), raider).len(), 0, "nothing is known yet");

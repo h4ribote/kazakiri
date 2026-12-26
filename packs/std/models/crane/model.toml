@@ -1,0 +1,3 @@
+# The origin is the middle of the portal on the ground; on a pier it belongs on the deck, with the same heading, so that its wheels stand on the rails.
+# The jib reaches out to the right, toward +X.
+file = "crane.glb"

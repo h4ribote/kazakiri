@@ -3,11 +3,15 @@ file = "destroyer.glb"
 hidden = ["sam.round_l", "sam.round_r"]
 
 [mounts]
+# Behind the middle window of the bridge.
+eye = { at = [0.0, 16.9, 40.4] }
 bridge = { at = [0.0, 16.9, 42.5] }
 air_radar = { at = [0.0, 27.5, 78.6] }
 surface_radar = { at = [0.0, 26.5, 54.0] }
 director_fore = { at = [0.0, 22.5, 47.6], part = "director_fore.illuminator_elevation" }
 director_aft = { at = [0.0, 16.5, 101.4], direction = [0.0, 0.0, 1.0], part = "director_aft.illuminator_elevation" }
+director_gun = { at = [0.0, 19.4, 41.9], part = "director_gun.illuminator_elevation" }
+gun = { at = [0.0, 9.62, 13.9], part = "main_gun.gun_elevation" }
 # Lower faces of the two launcher rails, which touch the back of a round.
 shrike = { at = [1.4, 11.83, 33.2], part = "sam.launcher_elevation" }
 shrike_l = { at = [-1.4, 11.83, 33.2], part = "sam.launcher_elevation" }
@@ -17,6 +21,13 @@ gun_aft = { at = [0.0, 14.07, 110.8], direction = [0.0, 0.0, 1.0], part = "ciws_
 # Mouths of the canisters, which point outward and 14 degrees up.
 gannet_l = { at = [-2.38, 11.94, 85.2], direction = [-0.97, 0.242, 0.0] }
 gannet_r = { at = [2.38, 11.94, 82.6], direction = [0.97, 0.242, 0.0] }
+# Tubes of the two decoy launchers, which throw up and outward; odd numbers stand to port and even ones to starboard.
+decoy_1 = { at = [-5.78, 11.13, 36.58], direction = [-0.669, 0.743, 0.0] }
+decoy_2 = { at = [5.78, 11.13, 36.58], direction = [0.669, 0.743, 0.0] }
+decoy_3 = { at = [-5.49, 11.38, 37.0], direction = [-0.669, 0.743, 0.0] }
+decoy_4 = { at = [5.49, 11.38, 37.0], direction = [0.669, 0.743, 0.0] }
+decoy_5 = { at = [-5.78, 11.13, 37.42], direction = [-0.669, 0.743, 0.0] }
+decoy_6 = { at = [5.78, 11.13, 37.42], direction = [0.669, 0.743, 0.0] }
 funnel_fore = { at = [0.0, 21.1, 70.9], direction = [0.0, 1.0, 0.0] }
 funnel_aft = { at = [0.0, 19.65, 92.1], direction = [0.0, 1.0, 0.0] }
 
@@ -27,6 +38,10 @@ director_fore_azimuth = { parts = ["director_fore.illuminator_azimuth"], input =
 director_fore_elevation = { parts = ["director_fore.illuminator_elevation"], input = "director_fore.elevation", to = ["0rad", "1rad"] }
 director_aft_azimuth = { parts = ["director_aft.illuminator_azimuth"], input = "director_aft.azimuth", to = ["0rad", "-1rad"] }
 director_aft_elevation = { parts = ["director_aft.illuminator_elevation"], input = "director_aft.elevation", to = ["0rad", "1rad"] }
+director_gun_azimuth = { parts = ["director_gun.illuminator_azimuth"], input = "director_gun.azimuth", to = ["0rad", "-1rad"] }
+director_gun_elevation = { parts = ["director_gun.illuminator_elevation"], input = "director_gun.elevation", to = ["0rad", "1rad"] }
+gun_azimuth = { parts = ["main_gun.gun_azimuth"], input = "gun.azimuth", to = ["0rad", "-1rad"] }
+gun_elevation = { parts = ["main_gun.gun_elevation"], input = "gun.elevation", to = ["0rad", "1rad"] }
 shrike_azimuth = { parts = ["sam.launcher_azimuth"], input = "shrike.azimuth", to = ["0rad", "-1rad"] }
 shrike_elevation = { parts = ["sam.launcher_elevation"], input = "shrike.elevation", to = ["0rad", "1rad"] }
 # The port gun is a mirror image, so that its axis points down.

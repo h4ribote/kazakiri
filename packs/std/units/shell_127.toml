@@ -1,0 +1,20 @@
+# Shell of large ship guns.
+name = { ja = "127 mm 砲弾", en = "127 mm shell" }
+description = { ja = "駆逐艦やフリゲートの主砲が撃つ榴弾。", en = "High explosive shell for the main guns of destroyers and frigates." }
+class = "missile"
+model = "std:shell"
+signature = { front = "0.005m2", side = "0.02m2", rear = "0.005m2" }
+
+[motion]
+type = "missile"
+drag = 0.0001
+max_load = 0
+lifetime = "70s"
+
+[components.warhead]
+type = "warhead"
+damage = 26
+penetration = 60
+radius = "14m"
+fuse = "0m"
+arming = "0.2s"

@@ -1,0 +1,31 @@
+# Red missile boat: faster and smaller, with only four missiles.
+extends = "std:missile_boat"
+name = { ja = "赤軍ミサイル艇", en = "Red missile boat" }
+description = { ja = "大きな発射筒を 4 本載せた高速艇。群れで襲う。", en = "Fast craft with four large missile tubes that attacks in groups." }
+model = "std:red_boat"
+health = 90
+signature = { front = "120m2", side = "700m2", rear = "150m2" }
+
+[motion]
+length = "44m"
+beam = "9m"
+draft = "2.1m"
+center = [0.0, 2.2, 22.0]
+max_speed = "40kt"
+response = "30s"
+turning_radius = "210m"
+
+[components.gannet]
+count = 4
+mounts = ["gannet_1", "gannet_2", "gannet_3", "gannet_4"]
+
+[components.gun]
+turret = { rate = "50deg/s", azimuth = ["-150deg", "150deg"], elevation = ["-2deg", "65deg"] }
+
+[components.gun_aft]
+spread = "1deg"
+turret = { rate = "90deg/s", azimuth = ["-140deg", "140deg"], elevation = ["-3deg", "80deg"] }
+
+[components.decoy]
+count = 16
+mounts = ["decoy_1", "decoy_2", "decoy_3", "decoy_4", "decoy_5", "decoy_6", "decoy_7", "decoy_8"]

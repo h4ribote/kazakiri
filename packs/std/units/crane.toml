@@ -1,0 +1,8 @@
+# Stands on the deck of a pier, which is 2.5 m above the sea.
+name = { ja = "港湾クレーン", en = "Harbor crane" }
+description = { ja = "埠頭のレールの上に立ち、船の荷を上げ下ろしする。", en = "Loads and unloads ships from the rails of a pier." }
+class = "structure"
+model = "std:crane"
+health = 8
+signature = { front = "300m2", side = "300m2", rear = "300m2" }
+motion = { type = "fixed", body = ["12m", "26m", "11m"] }

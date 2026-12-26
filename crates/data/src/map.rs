@@ -172,6 +172,9 @@ pub struct Object {
     /// Airfield whose runway defines the position: `at` is then measured to its right and along it.
     #[serde(default)]
     pub airfield: Option<String>,
+    /// Height above the ground or the sea, for what stands on something else.
+    #[serde(default)]
+    pub height: Length,
 }
 
 macro_rules! environment {

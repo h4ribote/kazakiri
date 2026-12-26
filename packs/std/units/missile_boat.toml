@@ -1,0 +1,98 @@
+# Fast attack craft with anti-ship missiles, a rapid gun and one close-in gun.
+name = { ja = "ミサイル艇", en = "Missile boat" }
+description = { ja = "速さと小ささで近づき、対艦ミサイルを放って離れる小艇。", en = "Small craft that approaches fast and unseen, launches its anti-ship missiles and leaves." }
+class = "ship"
+model = "std:missile_boat"
+health = 120
+signature = { front = "150m2", side = "800m2", rear = "200m2" }
+
+[motion]
+type = "ship"
+length = "56m"
+beam = "8.6m"
+draft = "2.6m"
+center = [0.0, 2.5, 28.0]
+max_speed = "38kt"
+response = "35s"
+turning_radius = "230m"
+sinks_in = "60s"
+
+[components.surface_radar]
+type = "radar"
+mount = "surface_radar"
+band = "X"
+range = "12km"
+elevation = ["-10deg", "20deg"]
+period = "1.5s"
+detects = ["ship", "missile", "aircraft"]
+
+[components.lookout]
+type = "optic"
+mount = "eye"
+range = "2km"
+period = "1s"
+detects = ["ship", "aircraft", "vehicle", "structure"]
+
+[components.warning]
+type = "warning"
+bands = ["S", "X"]
+
+[components.link]
+type = "datalink"
+net = "tactical"
+range = "100km"
+
+[components.gannet]
+type = "launcher"
+unit = "std:gannet"
+count = 8
+mounts = ["gannet_1", "gannet_2", "gannet_3", "gannet_4", "gannet_5", "gannet_6", "gannet_7", "gannet_8"]
+against = ["ship"]
+interval = "3s"
+range = ["5km", "45km"]
+speed = "30m/s"
+
+[components.gun]
+type = "launcher"
+unit = "std:shell_76"
+count = 240
+mounts = ["gun"]
+against = ["ship", "vehicle", "structure"]
+interval = "0.8s"
+range = ["100m", "11km"]
+speed = "880m/s"
+spread = "0.12deg"
+turret = { rate = "60deg/s", azimuth = ["-145deg", "145deg"], elevation = ["-4deg", "70deg"] }
+
+[components.gun_aft]
+type = "gun"
+mount = "gun_aft"
+range = "1800m"
+rate = 50
+rounds = 1500
+damage = 12
+penetration = 25
+spread = "0.85deg"
+turret = { rate = "115deg/s", azimuth = ["-140deg", "140deg"], elevation = ["-15deg", "80deg"] }
+
+[components.decoy]
+type = "launcher"
+unit = "std:ship_chaff"
+count = 18
+mounts = ["decoy_1", "decoy_2", "decoy_3", "decoy_4", "decoy_5", "decoy_6"]
+needs_target = false
+interval = "0.5s"
+speed = "45m/s"
+
+[components.defence]
+type = "fire_control"
+weapons = ["gun_aft"]
+engages = ["missile", "aircraft"]
+reaction = "4s"
+
+[components.gunnery]
+type = "fire_control"
+weapons = ["gun"]
+engages = ["ship", "vehicle"]
+reaction = "5s"
+salvo = 4

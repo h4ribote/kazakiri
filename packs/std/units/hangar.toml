@@ -4,4 +4,4 @@ class = "structure"
 model = "std:hangar"
 health = 4
 signature = { front = "3000m2", side = "3000m2", rear = "3000m2" }
-motion = { type = "fixed" }
+motion = { type = "fixed", body = ["49m", "14m", "60m"] }
