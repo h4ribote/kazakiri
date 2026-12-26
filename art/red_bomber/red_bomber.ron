@@ -1,0 +1,251 @@
+// Fictional missile carrier: a slender round fuselage with a glazed nose and a chin radar, swept wings with an engine buried in each root, main gear in pods behind the wings, a crossed tail, a tail turret and room for one large missile under the belly.
+// The ground is at y = 0 with the gear down.
+(
+    name: "red_bomber",
+    palette: {
+        "olive": (104, 104, 74), "moss": (80, 87, 62), "belly": (140, 163, 176), "line": (60, 64, 48), "bline": (100, 118, 128), "frame": (70, 76, 58), "dark": (30, 32, 32), "black": (14, 15, 16),
+        "metal": (104, 103, 98), "bare": (142, 142, 136), "chrome": (178, 180, 178), "duct": (74, 76, 74), "hot": (92, 76, 64), "burn": (52, 44, 40), "tire": (34, 34, 35), "hub": (72, 108, 78), "leg": (158, 168, 168), "well": (116, 134, 126),
+        "glass": (130, 160, 170), "window": (44, 70, 84), "interior": (78, 126, 122), "panel": (46, 60, 62), "seat": (54, 52, 46), "suit": (104, 98, 72), "vest": (70, 68, 50), "helmet": (150, 112, 72), "skin": (184, 142, 116), "goggles": (24, 26, 28),
+        "radome": (118, 126, 122), "dish": (170, 174, 162), "yellow": (210, 170, 56), "red": (178, 34, 28), "pale": (228, 214, 150), "white": (224, 224, 216), "navgreen": (40, 150, 90), "lamp": (246, 242, 220),
+    },
+    alpha: {"glass": 0.15},
+    prefabs: {
+        // Unit wheel: radius 1, axle along X, outer face toward +X.
+        "wheel": [
+            Group(rot: (0.0, 90.0, 0.0), parts: [
+                Loft(name: "tire", color: "tire", sides: 13, smooth: 40.0, front: "tire", back: "hub", sections: [
+                    (z: -0.3, r: 0.86), (z: -0.2, r: 1.0), (z: 0.2, r: 1.0), (z: 0.3, r: 0.86), (z: 0.3, r: 0.6, color: "hub"), (z: 0.14, r: 0.52),
+                ]),
+                Tube(name: "hubcap", color: "chrome", sides: 6, from: (0.0, 0.0, 0.08), to: (0.0, 0.0, 0.27), r: (0.24, 0.16)),
+            ]),
+        ],
+        // Seated crew member in a leather helmet, facing -Z; the origin is the middle of the seat cushion.
+        "crew": [
+            Block(name: "seat_base", color: "panel", at: (0.0, -0.26, 0.05), size: (0.38, 0.36, 0.42)),
+            Block(name: "seat_pan", color: "seat", at: (0.0, -0.06, 0.02), size: (0.46, 0.12, 0.5)),
+            Block(name: "seat_back", color: "seat", at: (0.0, 0.4, 0.31), size: (0.46, 0.96, 0.12), top: (0.75, 1.0), shift: 0.06),
+            Block(name: "torso", color: "suit", at: (0.0, 0.28, 0.09), size: (0.34, 0.56, 0.24), top: (1.12, 0.85), shift: 0.03),
+            Block(name: "vest", color: "vest", at: (0.0, 0.32, 0.0), size: (0.3, 0.36, 0.16), top: (0.85, 0.7)),
+            Tube(name: "upper_arm", color: "suit", mirror: true, sides: 6, from: (0.21, 0.5, 0.1), to: (0.25, 0.24, -0.04), r: (0.065, 0.052)),
+            Tube(name: "forearm", color: "suit", mirror: true, sides: 6, from: (0.25, 0.24, -0.02), to: (0.12, 0.22, -0.32), r: (0.052, 0.04)),
+            Block(name: "glove", color: "seat", mirror: true, at: (0.11, 0.22, -0.35), size: (0.08, 0.08, 0.09)),
+            Tube(name: "thigh", color: "suit", mirror: true, sides: 6, from: (0.1, 0.07, 0.05), to: (0.13, 0.12, -0.4), r: (0.085, 0.065)),
+            Tube(name: "neck", color: "skin", sides: 6, from: (0.0, 0.5, 0.09), to: (0.0, 0.64, 0.07), r: (0.06, 0.06)),
+            Block(name: "face", color: "skin", at: (0.0, 0.67, -0.01), size: (0.15, 0.16, 0.14)),
+            Loft(name: "helmet", color: "helmet", sides: 8, smooth: 40.0, sections: [(z: -0.07, y: 0.75, w: 0.07, t: 0.07, b: 0.02), (z: -0.02, y: 0.73, w: 0.11, t: 0.12, b: 0.06), (z: 0.08, y: 0.72, w: 0.125, t: 0.14, b: 0.13), (z: 0.16, y: 0.72, w: 0.08, t: 0.09, b: 0.09)]),
+            Block(name: "goggles", color: "goggles", at: (0.0, 0.735, -0.075), size: (0.17, 0.06, 0.06)),
+        ],
+        "aerial": [Extrude(name: "aerial", color: "dish", axis: X, from: -0.02, to: 0.02, outline: [(-0.26, -0.1), (0.28, -0.1), (0.34, 0.45), (0.1, 0.45)])],
+    },
+    parts: [
+        Loft(name: "hull", color: "olive", sides: 18, smooth: 28.0, bands: [(5.9, 5.93, "line"), (9.2, 9.23, "line"), (24.5, 24.53, "line")], sections: [
+            (z: 0.0, y: 3.3, r: 0.08), (z: 0.06, y: 3.3, r: 0.3), (z: 0.45, y: 3.3, r: 0.74), (z: 1.3, y: 3.32, w: 1.04, t: 0.98, b: 1.02), (z: 2.2, y: 3.36, w: 1.2, t: 1.12, b: 1.16),
+            (z: 3.1, y: 3.42, w: 1.28, t: 1.68, b: 1.24), (z: 4.4, y: 3.47, w: 1.34, t: 1.73, b: 1.3), (z: 7.4, y: 3.5, w: 1.36, t: 1.4, b: 1.36), (z: 22.0, y: 3.5, r: 1.36),
+            (z: 28.0, y: 3.7, w: 1.14, t: 1.14, b: 1.1), (z: 33.4, y: 3.98, w: 0.82, t: 0.92, b: 0.76), (z: 35.1, y: 4.06, w: 0.66, t: 0.72, b: 0.62),
+        ]),
+        Loft(name: "glazing", color: "glass", sides: 18, shell: 0.03, sections: [
+            (z: 1.3, y: 3.32, w: 1.02, t: 0.96), (z: 2.2, y: 3.36, w: 1.18, t: 1.1), (z: 3.1, y: 3.42, w: 1.26, t: 1.66), (z: 4.4, y: 3.47, w: 1.32, t: 1.71), (z: 4.6, y: 3.47, w: 1.32, t: 1.7),
+        ]),
+        // Flight deck: a tub below the windows, a roof above them and a wall behind the crew.
+        Extrude(name: "deck_tub", color: "interior", ends: "panel", axis: Y, from: 4.42, to: 3.44, hollow: 0.03, outline: [(-0.34, 2.18), (0.34, 2.18), (0.74, 2.5), (0.98, 3.1), (1.08, 4.4), (-1.08, 4.4), (-0.98, 3.1), (-0.74, 2.5)]),
+        Extrude(name: "deck_wall", color: "interior", axis: Z, from: 4.36, to: 4.42, outline: [(-1.1, 4.3), (1.1, 4.3), (0.9, 4.74), (0.5, 5.04), (-0.5, 5.04), (-0.9, 4.74)]),
+        Loft(name: "deck_roof", color: "interior", sections: [
+            (z: 3.0, y: 4.89, pts: [(-0.36, 0.0), (0.36, 0.0), (0.26, 0.03), (-0.26, 0.03)]), (z: 3.4, y: 4.92, pts: [(-0.6, -0.02), (0.6, -0.02), (0.34, 0.08), (-0.34, 0.08)]), (z: 4.4, y: 4.92, pts: [(-0.7, -0.03), (0.7, -0.03), (0.4, 0.12), (-0.4, 0.12)]),
+        ]),
+        Group(name: "pilot", separate: true, use: "crew", offset: (-0.44, 4.04, 3.55)),
+        Group(name: "copilot", separate: true, use: "crew", offset: (0.44, 4.04, 3.55)),
+        Block(name: "instrument_panel", color: "panel", at: (0.0, 4.18, 2.72), size: (1.46, 0.46, 0.12), top: (0.94, 1.0)),
+        Extrude(name: "glareshield", color: "black", axis: Y, from: 4.42, to: 4.46, outline: [(-0.4, 2.3), (0.4, 2.3), (0.78, 2.66), (0.74, 2.86), (-0.74, 2.86), (-0.78, 2.66)]),
+        Block(name: "pedestal", color: "panel", at: (0.0, 3.76, 3.2), size: (0.28, 0.56, 0.9)),
+        Group(name: "gauges", offset: (-0.66, 4.22, 2.785), repeat: (7, (0.22, 0.0, 0.0)), parts: [Tube(name: "dial", color: "black", ends: "white", sides: 8, from: (0.0, 0.0, 0.0), to: (0.0, 0.0, 0.015), r: (0.08, 0.07))]),
+
+        // Wings with fences, and engines buried in their roots.
+        Wing(name: "wing", color: "olive", belly: "belly", mirror: true, lift: true, round: true, stations: [
+            (at: (2.7, 3.31, 12.15), chord: 7.45, t: 0.82), (at: (5.3, 3.24, 14.4), chord: 5.5, t: 0.62), (at: (16.4, 2.98, 23.3), chord: 2.6, t: 0.24), (at: (17.0, 2.96, 24.0), chord: 1.8, t: 0.12),
+        ], controls: [
+            (name: "flap_inner", span: (0.035, 0.14), hinge: 0.76, range: (0.0, 35.0)), (name: "flap_outer", span: (0.255, 0.57), hinge: 0.74, range: (0.0, 35.0)), (name: "aileron", span: (0.59, 0.945), hinge: 0.74, range: (-22.0, 22.0)),
+        ]),
+        Extrude(name: "fence", color: "olive", axis: X, mirror: true, from: 7.38, to: 7.42, outline: [(16.6, 3.2), (17.2, 3.62), (20.9, 3.42), (20.9, 3.2)]),
+        Extrude(name: "fence", color: "olive", axis: X, mirror: true, from: 11.38, to: 11.42, outline: [(19.9, 3.1), (20.4, 3.42), (23.2, 3.26), (23.2, 3.1)]),
+        // The skin runs from the jet pipe forward to the lip and back inside to the compressor.
+        Loft(name: "engine", color: "olive", back: "dark", mirror: true, sides: 16, smooth: 30.0, bands: [(20.6, 20.64, "line")], sections: [
+            (z: 23.4, x: 2.26, y: 3.42, r: 0.62, color: "bare"), (z: 22.0, x: 2.22, y: 3.42, r: 0.76, color: "bare"), (z: 21.0, x: 2.18, y: 3.42, r: 0.84), (z: 18.0, x: 2.12, y: 3.42, w: 0.92, t: 0.94, b: 0.94), (z: 12.6, x: 2.06, y: 3.42, w: 0.94, t: 0.98, b: 0.98),
+            (z: 10.2, x: 2.02, y: 3.42, w: 0.84, t: 0.92, b: 0.94, skew: 0.2), (z: 9.5, x: 2.0, y: 3.42, w: 0.74, t: 0.86, b: 0.88, skew: 0.3, color: "bare"), (z: 9.5, x: 2.02, y: 3.42, w: 0.66, t: 0.8, b: 0.82, skew: 0.3, color: "duct"),
+            (z: 10.6, x: 2.04, y: 3.42, w: 0.65, t: 0.74, b: 0.76, color: "duct"), (z: 12.0, x: 2.06, y: 3.42, r: 0.67, color: "dark"), (z: 12.6, x: 2.06, y: 3.42, r: 0.67),
+        ]),
+        Group(offset: (2.06, 3.42, 11.96), mirror: true, parts: [
+            Loft(name: "spinner", color: "metal", sides: 10, smooth: 40.0, sections: [(z: -0.5, r: 0.03), (z: -0.35, r: 0.14), (z: 0.05, r: 0.22)]),
+            Group(name: "vanes", radial: (9, Z), parts: [Block(name: "vane", color: "metal", at: (0.0, 0.42, 0.0), size: (0.14, 0.48, 0.05), top: (1.7, 1.0))]),
+        ]),
+        Loft(name: "jet_pipe", color: "hot", front: "dark", back: "dark", mirror: true, sides: 14, sections: [(z: 23.0, x: 2.25, y: 3.42, r: 0.57), (z: 24.3, x: 2.28, y: 3.42, r: 0.52, color: "metal"), (z: 24.3, x: 2.28, y: 3.42, r: 0.47, color: "burn"), (z: 23.2, x: 2.25, y: 3.42, r: 0.5)]),
+        Tube(name: "jet_cone", color: "hot", mirror: true, sides: 8, from: (2.25, 3.42, 23.1), to: (2.27, 3.42, 24.0), r: (0.24, 0.04)),
+
+        // Pods behind the wings that take the main gear.
+        Loft(name: "gear_pod", color: "olive", mirror: true, sides: 14, smooth: 30.0, sections: [
+            (z: 15.6, x: 5.3, y: 3.05, w: 0.06, t: 0.1, b: 0.1), (z: 16.6, x: 5.3, y: 3.05, w: 0.46, t: 0.48, b: 0.5, eb: 2.6), (z: 17.6, x: 5.3, y: 3.05, w: 0.64, t: 0.62, b: 0.68, e: 2.4, eb: 8.0), (z: 22.4, x: 5.3, y: 3.05, w: 0.64, t: 0.62, b: 0.68, e: 2.4, eb: 8.0),
+            (z: 24.0, x: 5.3, y: 3.12, w: 0.36, t: 0.4, b: 0.42), (z: 25.2, x: 5.3, y: 3.2, w: 0.08, t: 0.1, b: 0.1),
+        ]),
+
+        // Crossed tail.
+        Wing(name: "fin", color: "olive", round: true, stations: [(at: (0.0, 4.5, 24.2), chord: 9.4, t: 0.4), (at: (0.0, 5.5, 27.4), chord: 6.3, t: 0.56), (at: (0.0, 10.1, 32.6), chord: 2.9, t: 0.28), (at: (0.0, 10.4, 33.2), chord: 2.1, t: 0.14)], controls: [(name: "rudder", span: (0.36, 0.94), hinge: 0.74, range: (-25.0, 25.0))]),
+        Wing(name: "tailplane", color: "olive", belly: "belly", mirror: true, round: true, stations: [(at: (0.12, 6.2, 28.9), chord: 4.0, t: 0.36), (at: (5.6, 6.3, 33.0), chord: 1.9, t: 0.16), (at: (5.9, 6.31, 33.5), chord: 1.3, t: 0.08)], controls: [(name: "elevator", span: (0.08, 0.95), hinge: 0.72, range: (-22.0, 22.0))]),
+        Loft(name: "tail_bullet", color: "olive", sides: 10, smooth: 40.0, sections: [(z: 28.0, y: 6.2, r: 0.04), (z: 28.6, y: 6.2, r: 0.22), (z: 32.8, y: 6.2, r: 0.22), (z: 33.8, y: 6.2, r: 0.05)]),
+        Loft(name: "fin_cap", color: "radome", sides: 8, sections: [(z: 33.0, y: 10.4, r: 0.05), (z: 33.3, y: 10.4, r: 0.13), (z: 35.0, y: 10.4, r: 0.15), (z: 35.5, y: 10.4, r: 0.04)]),
+
+        // Tail turret with its gunner cabin and ranging radar.
+        Loft(name: "gunner_cabin", color: "olive", sides: 10, smooth: 30.0, sections: [(z: 32.4, y: 4.6, w: 0.2, t: 0.2, b: 0.1), (z: 33.4, y: 4.6, w: 0.5, t: 0.5, b: 0.1, e: 2.6), (z: 34.5, y: 4.6, w: 0.5, t: 0.5, b: 0.1, e: 2.6), (z: 35.0, y: 4.5, w: 0.44, t: 0.3, b: 0.1, e: 2.6)]),
+        Loft(name: "ranging_radar", color: "radome", sides: 10, smooth: 40.0, sections: [(z: 34.3, y: 5.2, w: 0.16, t: 0.16, b: 0.2), (z: 34.9, y: 5.2, w: 0.2, t: 0.2, b: 0.2), (z: 35.4, y: 5.2, w: 0.17, t: 0.17, b: 0.17), (z: 35.6, y: 5.2, r: 0.05)]),
+        Tube(name: "turret_ring", color: "line", sides: 14, from: (0.0, 4.02, 34.9), to: (0.0, 4.02, 35.25), r: (0.6, 0.56)),
+        Group(name: "gun_azimuth", hinge: (at: (0.0, 4.02, 35.2), axis: (0.0, 1.0, 0.0), range: (-60.0, 60.0)), parts: [
+            Loft(name: "turret_ball", color: "moss", sides: 12, smooth: 40.0, sections: [(z: 35.05, y: 4.02, r: 0.5), (z: 35.4, y: 4.02, r: 0.49), (z: 35.75, y: 4.02, r: 0.36), (z: 35.92, y: 4.02, r: 0.1)]),
+            Group(name: "gun_elevation", hinge: (at: (0.0, 4.02, 35.4), axis: (1.0, 0.0, 0.0), range: (-40.0, 40.0)), parts: [
+                Tube(name: "gun_sleeve", color: "dark", mirror: true, sides: 8, from: (0.2, 4.02, 35.4), to: (0.2, 4.02, 36.05), r: (0.12, 0.09)),
+                Loft(name: "gun_barrel", color: "metal", back: "black", mirror: true, sides: 8, sections: [(z: 35.9, x: 0.2, y: 4.02, r: 0.045), (z: 37.1, x: 0.2, y: 4.02, r: 0.038, color: "dark"), (z: 37.1, x: 0.2, y: 4.02, r: 0.055, color: "dark"), (z: 37.3, x: 0.2, y: 4.02, r: 0.055, color: "black"), (z: 37.3, x: 0.2, y: 4.02, r: 0.03, color: "black"), (z: 37.2, x: 0.2, y: 4.02, r: 0.028)]),
+            ]),
+        ]),
+
+        // Beam for one large missile under the belly.
+        Extrude(name: "missile_beam", color: "belly", axis: X, from: -0.16, to: 0.16, outline: [(12.0, 2.3), (18.0, 2.3), (17.6, 2.0), (12.6, 2.0)]),
+        Block(name: "missile_shoe", color: "metal", at: (0.0, 1.99, 13.9), size: (0.2, 0.06, 0.5)),
+        Block(name: "missile_shoe", color: "metal", at: (0.0, 1.99, 16.3), size: (0.2, 0.06, 0.5)),
+        Pipe(name: "sway_brace", color: "metal", mirror: true, sides: 5, r: 0.035, path: [(0.1, 2.14, 13.4), (0.4, 2.02, 13.4), (0.42, 1.86, 13.4)]),
+        Pipe(name: "sway_brace", color: "metal", mirror: true, sides: 5, r: 0.035, path: [(0.1, 2.14, 16.8), (0.4, 2.02, 16.8), (0.42, 1.86, 16.8)]),
+
+        // Refueling probe, radars, blisters and aerials.
+        Tube(name: "refuel_probe", color: "olive", sides: 8, from: (0.42, 4.2, 1.9), to: (0.42, 4.28, -1.2), r: (0.1, 0.075)),
+        Tube(name: "refuel_nozzle", color: "chrome", sides: 8, from: (0.42, 4.28, -1.15), to: (0.42, 4.29, -1.6), r: (0.09, 0.04)),
+        Loft(name: "probe_fairing", color: "olive", sides: 8, smooth: 40.0, sections: [(z: 0.9, x: 0.42, y: 4.12, w: 0.08, t: 0.1, b: 0.1), (z: 1.5, x: 0.42, y: 4.16, w: 0.16, t: 0.16, b: 0.2), (z: 2.3, x: 0.5, y: 4.2, w: 0.1, t: 0.08, b: 0.2)]),
+        Loft(name: "chin_radar", color: "radome", sides: 14, smooth: 40.0, sections: [(z: 1.0, y: 2.45, w: 0.12, t: 0.2, b: 0.12), (z: 1.3, y: 2.35, w: 0.52, t: 0.3, b: 0.34), (z: 2.1, y: 2.3, w: 0.8, t: 0.3, b: 0.56), (z: 3.1, y: 2.3, w: 0.8, t: 0.3, b: 0.56), (z: 4.0, y: 2.25, w: 0.3, t: 0.2, b: 0.2)]),
+        Loft(name: "belly_blister", color: "dish", sides: 10, smooth: 40.0, sections: [(z: 24.8, y: 2.35, w: 0.08, t: 0.1, b: 0.08), (z: 25.3, y: 2.35, w: 0.4, t: 0.2, b: 0.26), (z: 26.4, y: 2.42, w: 0.4, t: 0.2, b: 0.26), (z: 27.0, y: 2.5, w: 0.08, t: 0.1, b: 0.08)]),
+        Tube(name: "star_dome", color: "window", sides: 10, from: (0.0, 5.02, 5.3), to: (0.0, 5.24, 5.3), r: (0.26, 0.13)),
+        Loft(name: "side_receiver", color: "dish", mirror: true, sides: 8, smooth: 40.0, sections: [(z: 6.6, x: 1.3, y: 3.3, w: 0.04, t: 0.08, b: 0.08), (z: 7.0, x: 1.33, y: 3.3, w: 0.16, t: 0.2, b: 0.2), (z: 7.7, x: 1.33, y: 3.3, w: 0.16, t: 0.2, b: 0.2), (z: 8.2, x: 1.32, y: 3.3, w: 0.04, t: 0.08, b: 0.08)]),
+        Loft(name: "tail_blister", color: "dish", mirror: true, sides: 8, smooth: 40.0, sections: [(z: 30.4, x: 0.98, y: 3.9, w: 0.04, t: 0.08, b: 0.08), (z: 30.8, x: 0.98, y: 3.9, w: 0.18, t: 0.24, b: 0.24), (z: 31.6, x: 0.93, y: 3.92, w: 0.18, t: 0.24, b: 0.24), (z: 32.2, x: 0.88, y: 3.95, w: 0.04, t: 0.08, b: 0.08)]),
+        Loft(name: "cable_duct", color: "moss", sides: 8, sections: [(z: 6.0, y: 4.95, w: 0.1, t: 0.08, b: 0.1), (z: 6.6, y: 4.86, w: 0.22, t: 0.14, b: 0.1, e: 3.0), (z: 23.4, y: 4.78, w: 0.22, t: 0.14, b: 0.1, e: 3.0), (z: 25.0, y: 4.74, w: 0.1, t: 0.08, b: 0.1)]),
+        Group(offset: (0.0, 4.98, 8.4), use: "aerial"),
+        Group(offset: (0.0, 4.92, 17.4), use: "aerial"),
+        Group(offset: (0.0, 2.14, 9.0), rot: (0.0, 180.0, 180.0), use: "aerial"),
+        Group(offset: (0.0, 2.24, 23.4), rot: (0.0, 180.0, 180.0), use: "aerial"),
+        Pipe(name: "wire_antenna", color: "black", sides: 3, r: 0.012, path: [(0.0, 9.9, 32.7), (0.0, 5.35, 8.7)]),
+        Tube(name: "pitot", color: "chrome", mirror: true, sides: 6, from: (0.98, 3.7, 1.4), to: (1.16, 3.72, 0.5), r: (0.03, 0.014)),
+        Tube(name: "tip_probe", color: "chrome", mirror: true, sides: 6, from: (16.4, 2.98, 23.5), to: (16.4, 2.98, 22.2), r: (0.04, 0.015)),
+        Tube(name: "landing_light", color: "metal", ends: "lamp", mirror: true, sides: 8, from: (3.4, 3.24, 13.0), to: (3.4, 3.24, 12.66), r: (0.16, 0.16)),
+        Tube(name: "beacon_top", color: "red", sides: 8, from: (0.0, 4.82, 13.6), to: (0.0, 5.04, 13.6), r: (0.1, 0.07)),
+        Tube(name: "beacon_low", color: "red", sides: 8, from: (0.0, 2.18, 22.6), to: (0.0, 2.0, 22.6), r: (0.1, 0.07)),
+        Block(name: "nav_left", color: "red", at: (-17.02, 2.96, 24.6), size: (0.1, 0.1, 0.4)),
+        Block(name: "nav_right", color: "navgreen", at: (17.02, 2.96, 24.6), size: (0.1, 0.1, 0.4)),
+        Group(mirror: true, parts: [
+            Block(name: "flare_box", color: "metal", at: (1.0, 3.1, 27.6), size: (0.26, 0.4, 1.1)),
+            Group(offset: (1.13, 3.1, 27.24), repeat: (4, (0.0, 0.0, 0.25)), parts: [Block(name: "flare_cell", color: "black", at: (0.0, 0.0, 0.0), size: (0.02, 0.3, 0.17))]),
+        ]),
+
+        // Nose gear, which folds to the rear.
+        Extrude(name: "nosewell", color: "well", ends: "metal", axis: Y, from: 2.155, to: 3.36, hollow: 0.03, outline: [(-0.4, 4.55), (0.4, 4.55), (0.4, 7.95), (-0.4, 7.95)]),
+        Group(name: "nose_gear", hinge: (at: (0.0, 2.88, 4.9), axis: (1.0, 0.0, 0.0), range: (-92.4, 0.0)), parts: [
+            Tube(name: "trunnion", color: "leg", sides: 6, from: (-0.4, 2.88, 4.9), to: (0.4, 2.88, 4.9), r: (0.08, 0.08)),
+            Tube(name: "nleg", color: "leg", sides: 10, from: (0.0, 2.92, 4.9), to: (0.0, 1.3, 4.803), r: (0.12, 0.11)),
+            Tube(name: "ncollar", color: "metal", sides: 10, from: (0.0, 1.44, 4.812), to: (0.0, 1.26, 4.8), r: (0.15, 0.15)),
+            Tube(name: "noleo", color: "chrome", sides: 8, from: (0.0, 1.32, 4.805), to: (0.0, 0.42, 4.75), r: (0.075, 0.075)),
+            Tube(name: "naxle", color: "metal", sides: 6, from: (-0.26, 0.42, 4.75), to: (0.26, 0.42, 4.75), r: (0.06, 0.06)),
+            Group(name: "nwheel", use: "wheel", offset: (0.22, 0.42, 4.75), scale: 0.42, mirror: true),
+            Extrude(name: "nlink", color: "leg", axis: X, from: -0.06, to: 0.06, outline: [(4.86, 1.34), (5.16, 0.96), (4.84, 0.5), (4.79, 0.58), (5.0, 0.96), (4.83, 1.2)]),
+            Tube(name: "nstay", color: "leg", sides: 6, from: (0.0, 1.7, 4.83), to: (0.0, 2.7, 5.5), r: (0.05, 0.05)),
+            Tube(name: "taxi_light", color: "metal", ends: "lamp", sides: 8, from: (0.0, 1.8, 4.78), to: (0.0, 1.8, 4.64), r: (0.09, 0.11)),
+        ]),
+        Group(name: "nose_door", mirror: true, hinge: (at: (0.41, 2.17, 6.25), axis: (0.0, 0.0, 1.0), range: (-89.0, 0.0)), parts: [
+            Extrude(name: "ndoor", color: "belly", axis: X, from: 0.4, to: 0.43, outline: [(4.55, 2.185), (7.95, 2.185), (7.95, 1.765), (4.55, 1.765)]),
+            Block(name: "ndoor_rib", color: "well", at: (0.385, 1.98, 6.25), size: (0.03, 0.06, 3.0)),
+        ]),
+        // Main gear, whose beam with four wheels keeps its direction while the leg folds to the rear into the pod.
+        Extrude(name: "mainwell", color: "well", ends: "metal", axis: Y, mirror: true, from: 2.375, to: 3.5, hollow: 0.03, outline: [(4.83, 17.8), (5.77, 17.8), (5.77, 22.2), (4.83, 22.2)]),
+        Group(name: "main_gear", mirror: true, hinge: (at: (5.3, 2.95, 18.3), axis: (1.0, 0.0, 0.0), range: (-94.7, 0.0)), parts: [
+            Tube(name: "mtrunnion", color: "leg", sides: 8, from: (4.83, 2.95, 18.3), to: (5.77, 2.95, 18.3), r: (0.1, 0.1)),
+            Tube(name: "mleg", color: "leg", sides: 10, from: (5.3, 3.0, 18.3), to: (5.3, 1.35, 18.17), r: (0.16, 0.14)),
+            Tube(name: "mcollar", color: "metal", sides: 10, from: (5.3, 1.5, 18.18), to: (5.3, 1.3, 18.165), r: (0.18, 0.18)),
+            Tube(name: "moleo", color: "chrome", sides: 10, from: (5.3, 1.36, 18.17), to: (5.3, 0.5, 18.1), r: (0.095, 0.095)),
+            Tube(name: "mstay", color: "leg", mirror: false, sides: 6, from: (5.3, 1.8, 18.2), to: (5.3, 2.85, 18.95), r: (0.06, 0.05)),
+            Group(name: "bogie", hinge: (at: (5.3, 0.5, 18.1), axis: (1.0, 0.0, 0.0), range: (0.0, 94.7)), parts: [
+                Block(name: "mbeam", color: "leg", at: (5.3, 0.5, 18.1), size: (0.18, 0.18, 1.3)),
+                Tube(name: "maxle", color: "metal", sides: 6, from: (4.96, 0.5, 17.53), to: (5.64, 0.5, 17.53), r: (0.065, 0.065)),
+                Tube(name: "maxle", color: "metal", sides: 6, from: (4.96, 0.5, 18.67), to: (5.64, 0.5, 18.67), r: (0.065, 0.065)),
+                Group(offset: (5.3, 0.5, 17.53), repeat: (2, (0.0, 0.0, 1.14)), parts: [Group(name: "mwheel", use: "wheel", offset: (0.27, 0.0, 0.0), scale: 0.5, mirror: true)]),
+            ]),
+        ]),
+        Group(name: "main_door_outer", mirror: true, hinge: (at: (5.78, 2.38, 20.0), axis: (0.0, 0.0, 1.0), range: (-90.0, 0.0)), parts: [
+            Extrude(name: "mdoor_o", color: "belly", axis: X, from: 5.77, to: 5.8, outline: [(17.8, 2.395), (22.2, 2.395), (22.2, 1.915), (17.8, 1.915)]),
+            Block(name: "mdoor_orib", color: "well", at: (5.755, 2.15, 20.0), size: (0.03, 0.07, 4.0)),
+        ]),
+        Group(name: "main_door_inner", mirror: true, hinge: (at: (4.82, 2.38, 20.0), axis: (0.0, 0.0, 1.0), range: (0.0, 90.0)), parts: [
+            Extrude(name: "mdoor_i", color: "belly", axis: X, from: 4.8, to: 4.83, outline: [(17.8, 2.395), (22.2, 2.395), (22.2, 1.915), (17.8, 1.915)]),
+            Block(name: "mdoor_irib", color: "well", at: (4.845, 2.15, 20.0), size: (0.03, 0.07, 4.0)),
+        ]),
+    ],
+    paints: [
+        // Pale belly.
+        (color: "belly", over: ["olive"], axis: X, on: ["hull"], outline: [(-0.1, 3.0), (22.0, 3.0), (22.0, 1.0), (-0.1, 1.0)]),
+        (color: "belly", over: ["olive"], axis: X, on: ["hull"], outline: [(22.0, 3.0), (35.2, 3.75), (35.2, 1.0), (22.0, 1.0)]),
+        (color: "belly", over: ["olive"], axis: X, on: ["engine", "gear_pod"], outline: [(9.0, 3.02), (26.0, 3.02), (26.0, 1.0), (9.0, 1.0)]),
+        // Second green.
+        (color: "moss", over: ["olive"], axis: Y, facing: 1.0, on: ["hull"], outline: [(-1.5, 5.4), (1.5, 6.6), (1.5, 9.4), (-1.5, 8.2)]),
+        (color: "moss", over: ["olive"], axis: Y, facing: 1.0, on: ["hull", "engine", "wing_l", "wing_r", "flap_inner"], outline: [(-4.6, 16.0), (0.0, 13.6), (3.6, 14.4), (2.6, 18.2), (-3.6, 20.6)]),
+        (color: "moss", over: ["olive"], axis: Y, facing: 1.0, on: ["hull"], outline: [(-1.5, 26.4), (1.5, 25.0), (1.5, 28.4), (-1.5, 30.2)]),
+        (color: "moss", over: ["olive"], axis: Y, facing: 1.0, mirror: true, on: ["wing_l", "wing_r", "flap_outer"], outline: [(7.6, 15.6), (9.8, 17.2), (11.2, 25.0), (8.4, 25.0)]),
+        (color: "moss", over: ["olive"], axis: Y, facing: 1.0, mirror: true, on: ["wing_l", "wing_r", "aileron"], outline: [(13.0, 19.6), (14.8, 21.0), (15.8, 27.0), (14.0, 27.0)]),
+        (color: "moss", over: ["olive"], axis: X, on: ["fin", "rudder"], outline: [(24.0, 4.4), (35.0, 4.4), (35.0, 5.9), (30.0, 6.8)]),
+        // Glazed nose of the navigator.
+        (color: "window", axis: X, on: ["hull"], outline: [(0.05, 3.62), (1.5, 3.78), (1.62, 3.05), (0.05, 3.0)]),
+        (color: "frame", axis: X, on: ["hull"], line: [(0.55, 2.94), (0.5, 3.8)], width: 0.07),
+        (color: "frame", axis: X, on: ["hull"], line: [(1.02, 2.94), (0.98, 3.85)], width: 0.07),
+        (color: "frame", axis: X, on: ["hull"], line: [(0.0, 3.32), (1.62, 3.36)], width: 0.06),
+        (color: "frame", axis: Z, facing: -1.0, on: ["hull"], depth: (0.0, 0.7), line: [(0.0, 2.9), (0.0, 3.7)], width: 0.06),
+        // Hatches, joints and the windows of the gunner.
+        (color: "line", over: ["olive", "moss"], axis: X, facing: 1.0, mirror: true, on: ["hull"], line: [(5.0, 3.2), (5.6, 3.2), (5.6, 4.4), (5.0, 4.4), (5.0, 3.2)], width: 0.035),
+        (color: "line", over: ["olive", "moss", "belly"], axis: X, facing: 1.0, mirror: true, on: ["engine"], depth: (2.0, 4.0), line: [(14.0, 2.7), (14.0, 4.2)], width: 0.04),
+        (color: "line", over: ["olive", "moss"], axis: Y, facing: 1.0, mirror: true, on: ["engine"], line: [(1.7, 11.4), (1.7, 19.6), (2.6, 19.6)], width: 0.04),
+        (color: "window", axis: X, facing: 1.0, mirror: true, on: ["gunner_cabin"], outline: [(33.5, 4.72), (34.4, 4.72), (34.4, 4.98), (33.5, 4.98)]),
+        (color: "window", axis: Z, facing: 1.0, on: ["gunner_cabin"], outline: [(-0.3, 4.62), (0.3, 4.62), (0.24, 4.98), (-0.24, 4.98)]),
+        (color: "window", axis: X, facing: 1.0, mirror: true, on: ["hull"], disc: (33.0, 4.2, 0.2, 10)),
+        (color: "red", over: ["olive", "moss", "belly", "bare"], axis: X, facing: 1.0, mirror: true, on: ["engine"], depth: (1.5, 4.0), line: [(10.7, 2.5), (10.7, 4.4)], width: 0.08),
+        (color: "dark", axis: Y, facing: -1.0, on: ["hull"], outline: [(-0.42, 10.4), (0.42, 10.4), (0.42, 19.6), (-0.42, 19.6)]),
+        // Bare metal behind the nozzles.
+        (color: "bare", over: ["olive", "moss", "belly"], axis: X, facing: 1.0, mirror: true, on: ["hull"], outline: [(22.4, 2.95), (25.2, 2.95), (25.5, 3.4), (25.2, 3.95), (22.4, 3.95)]),
+        // Marking and number.
+        (color: "pale", axis: X, facing: 1.0, mirror: true, on: ["hull"], outline: [(25.6, 3.95), (26.3, 3.1), (27.0, 3.95), (26.3, 4.8)]),
+        (color: "red", axis: X, facing: 1.0, mirror: true, on: ["hull"], outline: [(25.71, 3.95), (26.3, 3.24), (26.89, 3.95), (26.3, 4.66)]),
+        (color: "pale", axis: X, on: ["fin", "rudder"], outline: [(31.8, 7.9), (32.5, 7.0), (33.2, 7.9), (32.5, 8.8)]),
+        (color: "red", axis: X, on: ["fin", "rudder"], outline: [(31.92, 7.9), (32.5, 7.15), (33.08, 7.9), (32.5, 8.65)]),
+        (color: "pale", axis: Y, mirror: true, on: ["wing_l", "wing_r"], outline: [(11.8, 21.3), (12.55, 20.2), (13.3, 21.3), (12.55, 22.4)]),
+        (color: "red", axis: Y, mirror: true, on: ["wing_l", "wing_r"], outline: [(11.94, 21.3), (12.55, 20.4), (13.16, 21.3), (12.55, 22.2)]),
+        (color: "white", axis: X, facing: -1.0, on: ["hull"], text: (s: "264", at: (6.9, 3.95), size: 0.6), width: 0.09),
+        (color: "white", axis: X, facing: 1.0, on: ["hull"], text: (s: "264", at: (8.5, 3.95), size: 0.6, flip: true), width: 0.09),
+        // Window frames and anti-glare panel.
+        (color: "frame", over: ["glass"], axis: Z, on: ["glazing"], depth: (1.3, 3.4), line: [(0.0, 4.1), (0.0, 5.2)], width: 0.08),
+        (color: "frame", over: ["glass"], axis: Z, mirror: true, on: ["glazing"], depth: (1.3, 3.2), line: [(0.86, 4.1), (0.66, 5.2)], width: 0.036),
+        (color: "frame", over: ["glass"], axis: X, on: ["glazing"], line: [(3.2, 4.1), (3.3, 5.2)], width: 0.09),
+        (color: "frame", over: ["glass"], axis: X, on: ["glazing"], line: [(3.8, 4.1), (3.82, 5.2)], width: 0.09),
+        (color: "black", axis: Y, facing: 1.0, over: ["olive"], on: ["hull"], outline: [(-0.3, 0.8), (0.3, 0.8), (0.66, 2.2), (-0.66, 2.2)]),
+        // The doors are light inside.
+        (color: "well", axis: X, facing: -1.0, mirror: true, on: ["ndoor", "mdoor_o"], depth: (0.0, 7.0), outline: [(4.0, 1.0), (23.0, 1.0), (23.0, 3.0), (4.0, 3.0)]),
+        (color: "well", axis: X, facing: 1.0, mirror: true, on: ["mdoor_i"], depth: (0.0, 7.0), outline: [(4.0, 1.0), (23.0, 1.0), (23.0, 3.0), (4.0, 3.0)]),
+        // Openings.
+        (cut: true, axis: X, on: ["hull"], outline: [(1.95, 4.38), (4.28, 4.44), (4.28, 4.9), (2.86, 4.9)]),
+        (cut: true, axis: Y, facing: -1.0, on: ["hull"], depth: (1.5, 2.6), outline: [(-0.4, 4.55), (0.4, 4.55), (0.4, 7.95), (-0.4, 7.95)]),
+        (cut: true, axis: Y, mirror: true, on: ["gear_pod", "wing_l", "wing_r"], depth: (1.5, 3.46), outline: [(4.83, 17.8), (5.77, 17.8), (5.77, 22.2), (4.83, 22.2)]),
+    ],
+    views: [
+        (name: "front", eye: (-14.0, 5.6, -13.0), at: (0.0, 3.8, 8.0), fov: 42.0),
+        (name: "side", eye: (-54.0, 5.0, 18.0), at: (0.0, 4.8, 18.0), fov: 40.0),
+        (name: "rear_quarter", eye: (24.0, 14.0, 54.0), at: (0.0, 4.0, 20.0), fov: 42.0),
+        (name: "high", eye: (-28.0, 28.0, -10.0), at: (0.0, 3.6, 17.0), fov: 46.0),
+        (name: "nose", eye: (-4.8, 4.8, -4.2), at: (0.0, 3.9, 2.6), fov: 40.0),
+        (name: "eye", eye: (-0.44, 4.78, 3.5), at: (-0.44, 4.6, 2.4), fov: 70.0),
+        (name: "intake", eye: (-6.4, 3.2, 3.2), at: (-1.7, 3.4, 11.0), fov: 40.0),
+        (name: "exhaust", eye: (-8.0, 5.0, 31.0), at: (-2.0, 3.3, 22.0), fov: 40.0),
+        (name: "turret", eye: (-3.6, 5.2, 39.8), at: (0.0, 4.4, 34.9), fov: 36.0, pose: {"gun_azimuth": -25.0, "gun_elevation": 15.0}),
+        (name: "nosegear", eye: (-4.6, 0.8, 0.8), at: (0.0, 1.5, 5.6), fov: 40.0),
+        (name: "maingear", eye: (-10.6, 0.8, 13.4), at: (-5.0, 1.5, 18.8), fov: 42.0),
+        (name: "tail", eye: (-15.0, 8.0, 48.0), at: (0.0, 6.0, 31.0), fov: 38.0),
+        (name: "belly", eye: (-14.0, -14.0, -2.0), at: (0.0, 3.0, 15.0), fov: 52.0),
+        (name: "belly_up", eye: (-14.0, -14.0, -2.0), at: (0.0, 3.0, 15.0), fov: 52.0, pose: {"nose_gear": -92.4, "nose_door_l": -89.0, "nose_door_r": -89.0, "main_gear_l": -94.7, "main_gear_r": -94.7, "bogie_l": 94.7, "bogie_r": 94.7, "main_door_outer_l": -90.0, "main_door_outer_r": -90.0, "main_door_inner_l": 90.0, "main_door_inner_r": 90.0}),
+        (name: "wells", eye: (-8.6, -2.4, 14.6), at: (-5.3, 2.4, 20.0), fov: 40.0, pose: {"main_gear_l": -94.7, "bogie_l": 94.7}),
+    ],
+)

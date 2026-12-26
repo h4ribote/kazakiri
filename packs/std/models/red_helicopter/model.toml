@@ -1,0 +1,49 @@
+file = "red_helicopter.glb"
+# The discs show the rotors when they turn too fast for the eye, in place of rotor_blades and tail_blades.
+hidden = ["rotor_disc", "tail_disc"]
+hidden_from_cockpit = ["pilot"]
+
+[mounts]
+eye = { at = [0.0, 3.14, 3.92] }
+eye_front = { at = [0.0, 2.65, 2.16] }
+gun = { at = [0.0, 0.96, -0.43], part = "gun_elevation" }
+sight = { at = [-0.5, 1.28, 1.27] }
+pylon_1 = { at = [-1.75, 1.985, 7.55] }
+pylon_2 = { at = [1.75, 1.985, 7.55] }
+pylon_3 = { at = [-2.55, 1.845, 7.6] }
+pylon_4 = { at = [2.55, 1.845, 7.6] }
+# Mouths of the anti-tank tubes, in the order in which the parts antitank_1 to antitank_8 leave them.
+antitank_1 = { at = [-3.525, 1.46, 6.8] }
+antitank_2 = { at = [3.525, 1.46, 6.8] }
+antitank_3 = { at = [-3.225, 1.46, 6.8] }
+antitank_4 = { at = [3.225, 1.46, 6.8] }
+antitank_5 = { at = [-3.525, 1.73, 6.8] }
+antitank_6 = { at = [3.525, 1.73, 6.8] }
+antitank_7 = { at = [-3.225, 1.73, 6.8] }
+antitank_8 = { at = [3.225, 1.73, 6.8] }
+exhaust_l = { at = [-1.2, 3.45, 8.62], direction = [-0.6, 0.0, 0.8] }
+exhaust_r = { at = [1.2, 3.45, 8.62], direction = [0.6, 0.0, 0.8] }
+dispenser = { at = [0.0, 1.6, 11.9], direction = [0.0, -1.0, 0.2] }
+door_l = { at = [-1.1, 1.2, 5.85], direction = [-1.0, 0.0, 0.0] }
+door_r = { at = [1.1, 1.2, 5.85], direction = [1.0, 0.0, 0.0] }
+
+[animations]
+# A component with the name "rotor" counts the turns; the tail rotor makes five during one of the main rotor.
+main_rotor = { parts = ["main_rotor"], input = "rotor.scan", to = ["0deg", "360deg"] }
+tail_rotor = { parts = ["tail_rotor"], input = "rotor.scan", to = ["0deg", "-1800deg"] }
+# Controls of the pilot.
+stick = { parts = ["stick"], input = "elevator", from = [-1, 1], to = ["-9deg", "11deg"] }
+stick_roll = { parts = ["stick_roll"], input = "aileron", from = [-1, 1], to = ["10deg", "-10deg"] }
+collective = { parts = ["collective"], input = "power", to = ["0deg", "20deg"] }
+pedal_l = { parts = ["pedal_l"], input = "rudder", from = [-1, 1], to = ["-8deg", "8deg"] }
+pedal_r = { parts = ["pedal_r"], input = "rudder", from = [-1, 1], to = ["8deg", "-8deg"] }
+# A component with the name "gun" aims the turret under the nose.
+gun_azimuth = { parts = ["gun_azimuth"], input = "gun.azimuth", to = ["0rad", "-1rad"] }
+gun_elevation = { parts = ["gun_elevation"], input = "gun.elevation", to = ["0rad", "1rad"] }
+# The model stands on its lowered gear, so that angles belong to the raised position.
+nose_gear = { parts = ["nose_gear"], input = "gear", to = ["-90.5deg", "0deg"] }
+nose_brace = { parts = ["nose_brace"], input = "gear", to = ["40deg", "0deg"] }
+nose_doors = { parts = ["nose_door_l", "nose_door_r"], input = "gear", to = ["-89deg", "0deg"] }
+main_gear = { parts = ["main_gear_l", "main_gear_r"], input = "gear", to = ["-77.3deg", "0deg"] }
+main_doors_outer = { parts = ["main_door_outer_l", "main_door_outer_r"], input = "gear", to = ["-90deg", "0deg"] }
+main_doors_inner = { parts = ["main_door_inner_l", "main_door_inner_r"], input = "gear", to = ["90deg", "0deg"] }

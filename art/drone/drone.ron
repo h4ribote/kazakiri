@@ -1,0 +1,83 @@
+// Fictional reconnaissance drone with a bulged nose, long thin wings, two tail booms joined by an inverted V tail and a pusher propeller between them.
+// The ground is at y = 0.
+(
+    name: "drone",
+    palette: {
+        "upper": (150, 158, 162), "belly": (186, 191, 192), "line": (100, 108, 112), "dark": (30, 32, 34), "black": (15, 16, 17), "metal": (104, 104, 102), "blade": (44, 46, 48), "tip": (206, 172, 52), "leg": (130, 136, 138), "tire": (34, 34, 36),
+        "lens": (44, 84, 112), "ball": (74, 80, 84), "navy": (24, 40, 84), "white": (222, 224, 220), "orange": (214, 110, 40), "red": (176, 46, 38), "navgreen": (40, 160, 90), "blur": (46, 48, 48), "blur_tip": (196, 164, 70),
+    },
+    alpha: {"blur": 0.16, "blur_tip": 0.24},
+    prefabs: {
+        // What a propeller looks like when it turns too fast for the eye: a thin dish with a radius of 1 that faces along Z.
+        "disc": [Loft(name: "disc", color: "blur", sides: 14, sections: [(z: -0.01, r: 0.15), (z: -0.004, r: 0.93, color: "blur_tip"), (z: -0.002, r: 1.0, color: "blur_tip"), (z: 0.002, r: 1.0, color: "blur_tip"), (z: 0.004, r: 0.93), (z: 0.01, r: 0.15)])],
+        "wheel": [
+            Tube(name: "tire", color: "tire", sides: 10, smooth: 40.0, from: (-0.045, 0.0, 0.0), to: (0.045, 0.0, 0.0), r: (0.17, 0.17)),
+            Tube(name: "rim", color: "leg", sides: 6, from: (-0.055, 0.0, 0.0), to: (0.055, 0.0, 0.0), r: (0.08, 0.08)),
+        ],
+    },
+    parts: [
+        Loft(name: "body", color: "upper", belly: "belly", back: "dark", sides: 10, sections: [
+            (z: 0.0, y: 1.4, r: 0.04), (z: 0.06, y: 1.41, w: 0.16, t: 0.17, b: 0.13), (z: 0.35, y: 1.44, w: 0.34, t: 0.38, b: 0.28, e: 2.3), (z: 0.95, y: 1.44, w: 0.42, t: 0.46, b: 0.34, e: 2.4, eb: 3.0), (z: 1.7, y: 1.42, w: 0.4, t: 0.36, b: 0.33, e: 2.6, eb: 3.4),
+            (z: 3.5, y: 1.42, w: 0.38, t: 0.33, b: 0.31, e: 2.8, eb: 3.4), (z: 4.4, y: 1.44, w: 0.3, t: 0.3, b: 0.26, e: 2.4), (z: 4.85, y: 1.45, w: 0.17, t: 0.17, b: 0.17),
+        ]),
+        Wing(name: "wing", color: "upper", belly: "belly", mirror: true, lift: true, stations: [
+            (at: (0.2, 1.62, 2.45), chord: 1.1, t: 0.16), (at: (0.95, 1.63, 2.52), chord: 1.0, t: 0.15), (at: (6.4, 1.8, 2.86), chord: 0.52, t: 0.07), (at: (6.6, 1.81, 2.95), chord: 0.36, t: 0.04),
+        ], controls: [(name: "flap", span: (0.15, 0.55), hinge: 0.76, range: (0.0, 35.0)), (name: "aileron", span: (0.57, 0.95), hinge: 0.76, range: (-20.0, 20.0))]),
+        Loft(name: "boom", color: "upper", belly: "belly", mirror: true, sides: 6, sections: [(z: 2.3, x: 0.95, y: 1.6, r: 0.03), (z: 2.5, x: 0.95, y: 1.6, r: 0.085), (z: 6.9, x: 0.95, y: 1.6, r: 0.05), (z: 7.1, x: 0.95, y: 1.6, r: 0.02)]),
+        Wing(name: "tail", color: "upper", belly: "belly", mirror: true, stations: [(at: (0.95, 1.58, 6.2), chord: 0.74, t: 0.08), (at: (0.0, 2.42, 6.36), chord: 0.58, t: 0.06)], controls: [(name: "elevator", span: (0.12, 0.93), hinge: 0.72, range: (-22.0, 22.0))]),
+        // Air scoop on the back, open in front.
+        Loft(name: "scoop", color: "upper", back: "black", sides: 6, sections: [(z: 4.3, y: 1.68, w: 0.1, t: 0.05, b: 0.05), (z: 3.8, y: 1.74, w: 0.16, t: 0.13, b: 0.1), (z: 3.35, y: 1.75, w: 0.15, t: 0.13, b: 0.08, color: "dark"), (z: 3.35, y: 1.75, w: 0.12, t: 0.1, b: 0.05, color: "black"), (z: 3.6, y: 1.74, w: 0.1, t: 0.08, b: 0.03)]),
+        Tube(name: "exhaust", color: "metal", ends: "black", mirror: true, sides: 6, from: (0.2, 1.32, 4.3), to: (0.38, 1.24, 4.5), r: (0.05, 0.05)),
+        Group(name: "propeller", hinge: (at: (0.0, 1.45, 4.98), axis: (0.0, 0.0, 1.0), range: (0.0, 360.0)), parts: [Group(offset: (0.0, 1.45, 4.98), parts: [
+            Loft(name: "spinner", color: "dark", sides: 10, smooth: 40.0, sections: [(z: -0.16, r: 0.15), (z: 0.08, r: 0.15), (z: 0.24, r: 0.09), (z: 0.32, r: 0.02)]),
+            Group(name: "prop_blades", separate: true, parts: [Group(radial: (3, Z), parts: [Group(rot: (-90.0, 30.0, 0.0), parts: [Loft(name: "blade", color: "blade", sides: 6, sections: [(z: 0.1, w: 0.035, t: 0.03, b: 0.03), (z: 0.3, w: 0.07, t: 0.016, b: 0.016), (z: 0.72, w: 0.06, t: 0.008, b: 0.008, color: "tip"), (z: 0.82, w: 0.045, t: 0.005, b: 0.005)])])])]),
+            Group(name: "prop_disc", separate: true, scale: 0.82, use: "disc"),
+        ])]),
+        // Camera ball.
+        Group(name: "sensor_azimuth", hinge: (at: (0.0, 1.05, 0.85), axis: (0.0, 1.0, 0.0), range: (-180.0, 180.0)), parts: [
+            Tube(name: "sensor_ring", color: "dark", sides: 12, from: (0.0, 1.14, 0.85), to: (0.0, 1.03, 0.85), r: (0.2, 0.19)),
+            Block(name: "sensor_yoke", color: "ball", mirror: true, at: (0.175, 0.95, 0.85), size: (0.035, 0.24, 0.17), top: (1.0, 1.2)),
+            Group(name: "sensor_elevation", hinge: (at: (0.0, 0.9, 0.85), axis: (1.0, 0.0, 0.0), range: (-100.0, 15.0)), parts: [
+                Group(offset: (0.0, 0.9, 0.85), parts: [
+                    Loft(name: "sensor_ball", color: "ball", sides: 12, smooth: 45.0, sections: [(z: -0.155, r: 0.06), (z: -0.11, r: 0.12), (z: 0.0, r: 0.16), (z: 0.11, r: 0.12), (z: 0.155, r: 0.05)]),
+                    Tube(name: "sensor_window", color: "black", ends: "lens", sides: 8, from: (0.04, 0.02, 0.0), to: (0.04, 0.02, -0.165), r: (0.06, 0.06)),
+                    Tube(name: "sensor_laser", color: "black", ends: "orange", sides: 6, from: (-0.07, -0.02, 0.0), to: (-0.07, -0.02, -0.15), r: (0.028, 0.028)),
+                ]),
+            ]),
+        ]),
+        // Thin fixed gear.
+        Tube(name: "nose_leg", color: "leg", sides: 6, from: (0.0, 1.15, 1.55), to: (0.0, 0.32, 1.62), r: (0.03, 0.025)),
+        Extrude(name: "nose_fork", color: "leg", axis: X, mirror: true, from: 0.06, to: 0.075, outline: [(1.58, 0.35), (1.68, 0.35), (1.72, 0.15), (1.66, 0.15)]),
+        Block(name: "nose_crown", color: "leg", at: (0.0, 0.345, 1.63), size: (0.15, 0.03, 0.09)),
+        Group(offset: (0.0, 0.17, 1.69), use: "wheel"),
+        Pipe(name: "main_leg", color: "leg", mirror: true, sides: 6, r: 0.028, path: [(0.2, 1.16, 3.35), (0.62, 0.72, 3.4), (0.8, 0.17, 3.42)]),
+        Tube(name: "main_axle", color: "metal", mirror: true, sides: 5, from: (0.76, 0.17, 3.42), to: (0.94, 0.17, 3.42), r: (0.02, 0.02)),
+        Group(offset: (0.87, 0.17, 3.42), mirror: true, use: "wheel"),
+        // Aerials, probe, hatches and lights.
+        Tube(name: "pitot", color: "metal", sides: 5, from: (0.0, 1.4, 0.03), to: (0.0, 1.4, -0.42), r: (0.012, 0.006)),
+        Extrude(name: "aerial", color: "white", axis: X, from: -0.01, to: 0.01, outline: [(2.0, 1.72), (2.2, 1.72), (2.24, 2.0), (2.12, 2.0)]),
+        Extrude(name: "aerial", color: "white", axis: X, from: -0.01, to: 0.01, outline: [(2.6, 1.13), (2.8, 1.13), (2.84, 0.9), (2.72, 0.9)]),
+        Loft(name: "belly_radar", color: "line", sides: 8, sections: [(z: 2.0, y: 1.12, w: 0.03, t: 0.05, b: 0.03), (z: 2.12, y: 1.12, w: 0.13, t: 0.05, b: 0.09), (z: 2.42, y: 1.12, w: 0.13, t: 0.05, b: 0.09), (z: 2.55, y: 1.12, w: 0.03, t: 0.05, b: 0.03)]),
+        Block(name: "nav_left", color: "red", at: (-6.61, 1.81, 3.1), size: (0.04, 0.035, 0.12)),
+        Block(name: "nav_right", color: "navgreen", at: (6.61, 1.81, 3.1), size: (0.04, 0.035, 0.12)),
+        Tube(name: "beacon", color: "red", sides: 6, from: (0.0, 1.76, 2.95), to: (0.0, 1.84, 2.95), r: (0.035, 0.025)),
+    ],
+    paints: [
+        (color: "line", axis: X, facing: 1.0, mirror: true, on: ["body"], line: [(1.35, 1.25), (1.35, 1.7)], width: 0.014),
+        (color: "line", axis: X, facing: 1.0, mirror: true, on: ["body"], line: [(3.6, 1.2), (3.6, 1.7)], width: 0.014),
+        (color: "navy", axis: X, facing: 1.0, mirror: true, on: ["body"], disc: (3.05, 1.42, 0.16, 12)),
+        (color: "white", axis: X, facing: 1.0, mirror: true, on: ["body"], disc: (3.05, 1.42, 0.115, 10)),
+        (color: "orange", axis: X, facing: 1.0, mirror: true, on: ["body"], disc: (3.05, 1.42, 0.058, 8)),
+        (color: "dark", axis: X, facing: -1.0, on: ["body"], text: (s: "D14", at: (1.8, 1.36), size: 0.16), width: 0.026),
+        (color: "dark", axis: X, facing: 1.0, on: ["body"], text: (s: "D14", at: (2.21, 1.36), size: 0.16, flip: true), width: 0.026),
+        (color: "red", axis: X, facing: 1.0, mirror: true, on: ["body"], line: [(4.5, 1.2), (4.5, 1.7)], width: 0.04),
+    ],
+    views: [
+        (name: "front", eye: (-5.0, 2.6, -4.4), at: (0.0, 1.4, 2.0), fov: 40.0),
+        (name: "side", eye: (-12.0, 1.6, 3.4), at: (0.0, 1.4, 3.4), fov: 36.0),
+        (name: "rear", eye: (4.6, 3.0, 10.4), at: (0.0, 1.4, 4.4), fov: 40.0),
+        (name: "sensor", eye: (-1.3, 0.7, -0.6), at: (0.0, 1.1, 0.9), fov: 40.0),
+        (name: "below", eye: (-4.0, -4.0, -2.0), at: (0.0, 1.3, 3.0), fov: 50.0),
+        (name: "top", eye: (0.0, 16.0, 3.4), at: (0.0, 0.0, 3.5), fov: 46.0),
+    ],
+)

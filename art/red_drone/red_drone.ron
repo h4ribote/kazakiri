@@ -1,0 +1,64 @@
+// Fictional fast reconnaissance drone: a round body with a camera nose, small fixed foreplanes, a short delta wing, a jet with its intake above the wing and a rocket below that throws it off a rail.
+// It points toward -Z and stands with its two shoes on the rail at y = 0.
+(
+    name: "red_drone",
+    palette: {
+        "olive": (106, 107, 78), "moss": (84, 90, 66), "belly": (142, 164, 176), "line": (62, 66, 50), "dark": (30, 32, 32), "black": (14, 15, 16), "metal": (104, 103, 98), "steel": (140, 142, 138), "hot": (92, 76, 64), "duct": (70, 72, 70),
+        "radome": (118, 126, 122), "lens": (48, 78, 92), "dish": (170, 174, 162), "red": (178, 34, 28), "pale": (228, 214, 150), "white": (224, 224, 216), "booster": (150, 146, 120), "navgreen": (40, 150, 90),
+    },
+    parts: [
+        Group(offset: (0.0, 0.78, 0.0), parts: [
+            Loft(name: "body", color: "olive", back: "dark", sides: 12, smooth: 30.0, bands: [(-2.02, -1.99, "line"), (0.62, 0.65, "line")], sections: [
+                (z: -3.9, r: 0.03, color: "radome"), (z: -3.82, r: 0.1, color: "radome"), (z: -3.5, r: 0.23, color: "radome"), (z: -3.1, r: 0.33), (z: -2.4, r: 0.42), (z: -1.6, r: 0.45), (z: 2.4, r: 0.45), (z: 3.2, r: 0.4, color: "metal"),
+                (z: 3.75, r: 0.33, color: "metal"), (z: 3.75, r: 0.29, color: "hot"), (z: 3.2, r: 0.27),
+            ]),
+            Tube(name: "jet_cone", color: "hot", sides: 8, from: (0.0, 0.0, 3.15), to: (0.0, 0.0, 3.6), r: (0.13, 0.03)),
+            // The skin of the intake runs forward to the lip and back inside.
+            Loft(name: "intake", color: "olive", back: "black", sides: 12, smooth: 30.0, sections: [
+                (z: 2.9, y: 0.36, w: 0.1, t: 0.08, b: 0.1), (z: 2.1, y: 0.42, w: 0.26, t: 0.22, b: 0.1), (z: 0.9, y: 0.46, w: 0.3, t: 0.27, b: 0.1, e: 2.4), (z: 0.2, y: 0.47, w: 0.28, t: 0.26, b: 0.06, e: 2.4, rake: 0.5, color: "metal"),
+                (z: 0.2, y: 0.47, w: 0.24, t: 0.22, b: 0.03, e: 2.4, rake: 0.5, color: "duct"), (z: 0.8, y: 0.46, w: 0.2, t: 0.18, b: 0.02),
+            ]),
+            Wing(name: "wing", color: "olive", belly: "belly", mirror: true, lift: true, stations: [(at: (0.36, -0.12, 0.3), chord: 2.9, t: 0.14), (at: (1.45, -0.12, 1.95), chord: 1.15, t: 0.06), (at: (1.52, -0.12, 2.25), chord: 0.8, t: 0.03)], controls: [(name: "elevon", span: (0.12, 0.9), hinge: 0.8, range: (-20.0, 20.0))]),
+            Wing(name: "foreplane", color: "olive", belly: "belly", mirror: true, stations: [(at: (0.36, 0.0, -2.35), chord: 0.72, t: 0.05), (at: (0.86, 0.0, -1.95), chord: 0.28, t: 0.02)]),
+            Wing(name: "fin", color: "olive", stations: [(at: (0.0, 0.45, 1.9), chord: 1.7, t: 0.1), (at: (0.0, 1.55, 3.0), chord: 0.72, t: 0.05)], controls: [(name: "rudder", span: (0.25, 0.9), hinge: 0.74, range: (-20.0, 20.0))]),
+            Loft(name: "chute_box", color: "moss", sides: 8, sections: [(z: 3.0, y: 0.62, w: 0.05, t: 0.08, b: 0.08), (z: 3.2, y: 0.62, w: 0.14, t: 0.13, b: 0.16, e: 3.0), (z: 3.95, y: 0.62, w: 0.14, t: 0.13, b: 0.16, e: 3.0), (z: 4.15, y: 0.62, w: 0.09, t: 0.09, b: 0.1)]),
+            // Cameras look down and to both sides through windows.
+            Loft(name: "camera_bay", color: "moss", sides: 8, sections: [(z: -2.95, y: -0.3, w: 0.06, t: 0.05, b: 0.04), (z: -2.75, y: -0.32, w: 0.2, t: 0.1, b: 0.13, e: 3.0), (z: -1.95, y: -0.36, w: 0.2, t: 0.1, b: 0.13, e: 3.0), (z: -1.7, y: -0.38, w: 0.06, t: 0.05, b: 0.05)]),
+            Block(name: "camera_window", color: "lens", at: (0.0, -0.485, -2.35), size: (0.24, 0.03, 0.42)),
+            Tube(name: "camera_side", color: "dark", ends: "lens", mirror: true, sides: 8, from: (0.3, 0.06, -2.75), to: (0.415, 0.08, -2.75), r: (0.1, 0.1)),
+            Tube(name: "nose_probe", color: "steel", sides: 5, from: (0.0, 0.0, -3.88), to: (0.0, 0.0, -4.5), r: (0.016, 0.007)),
+            Extrude(name: "aerial", color: "dish", axis: X, from: -0.012, to: 0.012, outline: [(-1.4, 0.42), (-1.1, 0.42), (-1.04, 0.72), (-1.2, 0.72)]),
+            // Shoes that slide on the rail.
+            Extrude(name: "shoe", color: "metal", axis: X, from: -0.06, to: 0.06, outline: [(-1.3, -0.42), (-0.9, -0.42), (-0.96, -0.78), (-1.24, -0.78)]),
+            Extrude(name: "shoe", color: "metal", axis: X, from: -0.06, to: 0.06, outline: [(1.3, -0.42), (1.7, -0.42), (1.64, -0.78), (1.36, -0.78)]),
+            Block(name: "nav_left", color: "red", at: (-1.52, -0.12, 2.6), size: (0.04, 0.035, 0.14)),
+            Block(name: "nav_right", color: "navgreen", at: (1.52, -0.12, 2.6), size: (0.04, 0.035, 0.14)),
+        ]),
+        // Starting rocket, which falls off after the launch.
+        Group(name: "booster", separate: true, parts: [
+            Group(offset: (0.0, 0.2, 2.3), rot: (12.0, 0.0, 0.0), parts: [
+                Loft(name: "rocket", color: "booster", back: "black", sides: 12, smooth: 40.0, bands: [(-0.42, -0.34, "red")], sections: [(z: -0.72, r: 0.05), (z: -0.6, r: 0.14), (z: -0.45, r: 0.17), (z: 0.75, r: 0.17), (z: 0.82, r: 0.09, color: "dark"), (z: 1.0, r: 0.14, color: "dark"), (z: 1.0, r: 0.12, color: "black"), (z: 0.86, r: 0.06)]),
+            ]),
+            Block(name: "thrust_post", color: "metal", at: (0.0, 0.36, 2.0), size: (0.1, 0.26, 0.2)),
+            Block(name: "thrust_post", color: "metal", at: (0.0, 0.28, 2.75), size: (0.08, 0.32, 0.14)),
+        ]),
+    ],
+    paints: [
+        (color: "belly", over: ["olive"], axis: X, on: ["body"], outline: [(-3.2, 0.64), (3.3, 0.64), (3.3, 0.2), (-3.2, 0.2)]),
+        (color: "moss", over: ["olive"], axis: Y, facing: 1.0, on: ["body", "wing"], outline: [(-0.6, -1.6), (0.6, -1.0), (0.6, 0.0), (-0.6, -0.4)]),
+        (color: "moss", over: ["olive"], axis: Y, facing: 1.0, mirror: true, on: ["wing", "elevon"], outline: [(0.7, 0.6), (1.1, 1.0), (1.3, 3.4), (0.8, 3.4)]),
+        (color: "pale", axis: X, facing: 1.0, mirror: true, on: ["body"], outline: [(-0.3, 0.9), (-0.08, 0.6), (0.14, 0.9), (-0.08, 1.2)]),
+        (color: "red", axis: X, facing: 1.0, mirror: true, on: ["body"], outline: [(-0.26, 0.9), (-0.08, 0.65), (0.1, 0.9), (-0.08, 1.15)]),
+        (color: "white", axis: X, facing: -1.0, on: ["body"], text: (s: "093", at: (-1.85, 0.8), size: 0.24), width: 0.038),
+        (color: "white", axis: X, facing: 1.0, on: ["body"], text: (s: "093", at: (-1.24, 0.8), size: 0.24, flip: true), width: 0.038),
+        (color: "red", axis: X, on: ["fin", "rudder"], outline: [(2.0, 2.05), (4.0, 2.05), (4.0, 2.16), (2.0, 2.16)]),
+    ],
+    views: [
+        (name: "front", eye: (-4.4, 2.4, -6.4), at: (0.0, 0.8, -0.6), fov: 38.0),
+        (name: "side", eye: (-11.0, 1.0, 0.0), at: (0.0, 0.8, 0.0), fov: 36.0),
+        (name: "rear", eye: (3.4, 2.6, 7.6), at: (0.0, 0.8, 1.4), fov: 38.0),
+        (name: "nose", eye: (-1.9, 0.2, -4.6), at: (0.0, 0.6, -2.4), fov: 38.0),
+        (name: "intake", eye: (-1.8, 2.4, -1.7), at: (0.0, 1.1, 1.2), fov: 38.0),
+        (name: "below", eye: (-3.0, -4.2, -3.0), at: (0.0, 0.8, 0.0), fov: 46.0),
+    ],
+)

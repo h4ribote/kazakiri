@@ -1,0 +1,13 @@
+file = "red_drone.glb"
+
+[mounts]
+eye = { at = [0.0, 0.28, -2.35] }
+sight = { at = [0.0, 0.28, -2.35] }
+nozzle = { at = [0.0, 0.78, 3.75] }
+booster = { at = [0.0, 0.0, 3.28], direction = [0.0, -0.2, 0.98], part = "booster" }
+
+[animations]
+elevons = { parts = ["elevon_l", "elevon_r"], input = "elevator", from = [-1, 1], to = ["14deg", "-14deg"] }
+elevon_roll_l = { parts = ["elevon_l"], input = "aileron", from = [-1, 1], to = ["-6deg", "6deg"] }
+elevon_roll_r = { parts = ["elevon_r"], input = "aileron", from = [-1, 1], to = ["6deg", "-6deg"] }
+rudder = { parts = ["rudder"], input = "rudder", from = [-1, 1], to = ["-20deg", "20deg"] }

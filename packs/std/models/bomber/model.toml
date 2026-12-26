@@ -1,0 +1,51 @@
+file = "bomber.glb"
+hidden_from_cockpit = ["pilot"]
+
+[mounts]
+eye = { at = [-0.48, 4.81, 5.88] }
+eye_right = { at = [0.48, 4.81, 5.88] }
+sight = { at = [0.0, 1.95, 7.45] }
+# Hardpoints under the outer wings, which turn with them.
+pylon_1 = { at = [-8.0, 3.32, 21.0], part = "pylon_inner_l" }
+pylon_2 = { at = [8.0, 3.32, 21.0], part = "pylon_inner_r" }
+pylon_3 = { at = [-12.4, 3.36, 22.0], part = "pylon_outer_l" }
+pylon_4 = { at = [12.4, 3.36, 22.0], part = "pylon_outer_r" }
+# Lowest stations of the drums in the front and rear bomb bay; a step of 60 degrees brings the next missile there.
+bay_1 = { at = [0.0, 2.74, 13.1] }
+bay_2 = { at = [0.0, 2.74, 28.6] }
+nozzle_inner_l = { at = [-2.73, 2.95, 33.2] }
+nozzle_inner_r = { at = [2.73, 2.95, 33.2] }
+nozzle_outer_l = { at = [-3.99, 2.95, 33.2] }
+nozzle_outer_r = { at = [3.99, 2.95, 33.2] }
+refuel = { at = [0.0, 4.24, 3.4], direction = [0.0, 0.8, -0.6] }
+dispenser_l = { at = [-0.72, 4.8, 33.5], direction = [-0.4, 0.9, 0.0] }
+dispenser_r = { at = [0.72, 4.8, 33.5], direction = [0.4, 0.9, 0.0] }
+
+[animations]
+stick = { parts = ["stick"], input = "elevator", from = [-1, 1], to = ["-9deg", "11deg"] }
+stick_roll = { parts = ["stick_roll_l", "stick_roll_r"], input = "aileron", from = [-1, 1], to = ["10deg", "-10deg"] }
+throttle = { parts = ["throttle"], input = "power", to = ["15deg", "-12deg"] }
+throttle_reheat = { parts = ["throttle"], input = "reheat", to = ["0deg", "-8deg"] }
+pedal_left = { parts = ["pedal_left"], input = "rudder", from = [-1, 1], to = ["-8deg", "8deg"] }
+pedal_right = { parts = ["pedal_right"], input = "rudder", from = [-1, 1], to = ["8deg", "-8deg"] }
+flaps = { parts = ["flap_inner_l", "flap_inner_r", "flap_outer_l", "flap_outer_r"], input = "flaps", to = ["0deg", "38deg"] }
+aileron_l = { parts = ["aileron_l"], input = "aileron", from = [-1, 1], to = ["-22deg", "22deg"] }
+aileron_r = { parts = ["aileron_r"], input = "aileron", from = [-1, 1], to = ["22deg", "-22deg"] }
+elevator = { parts = ["tailplane_l", "tailplane_r"], input = "elevator", from = [-1, 1], to = ["20deg", "-20deg"] }
+tail_roll_l = { parts = ["tailplane_l"], input = "aileron", from = [-1, 1], to = ["-6deg", "6deg"] }
+tail_roll_r = { parts = ["tailplane_r"], input = "aileron", from = [-1, 1], to = ["6deg", "-6deg"] }
+rudder_l = { parts = ["rudder_l"], input = "rudder", from = [-1, 1], to = ["25deg", "-25deg"] }
+rudder_r = { parts = ["rudder_r"], input = "rudder", from = [-1, 1], to = ["-25deg", "25deg"] }
+# The model stands on its lowered gear, so that angles belong to the raised position.
+nose_gear = { parts = ["nose_gear"], input = "gear", to = ["83.4deg", "0deg"] }
+nose_doors = { parts = ["nose_door_l", "nose_door_r"], input = "gear", to = ["-89deg", "0deg"] }
+main_gear = { parts = ["main_gear_l", "main_gear_r"], input = "gear", to = ["-87.4deg", "0deg"] }
+bogies = { parts = ["bogie_l", "bogie_r"], input = "gear", to = ["87.4deg", "0deg"] }
+main_doors_outer = { parts = ["main_door_outer_l", "main_door_outer_r", "leg_door_l", "leg_door_r"], input = "gear", to = ["-90deg", "0deg"] }
+main_doors_inner = { parts = ["main_door_inner_l", "main_door_inner_r"], input = "gear", to = ["90deg", "0deg"] }
+
+[flames]
+inner_left = { mount = "nozzle_inner_l", input = "reheat", length = "4.5m", radius = "0.4m" }
+inner_right = { mount = "nozzle_inner_r", input = "reheat", length = "4.5m", radius = "0.4m" }
+outer_left = { mount = "nozzle_outer_l", input = "reheat", length = "4.5m", radius = "0.4m" }
+outer_right = { mount = "nozzle_outer_r", input = "reheat", length = "4.5m", radius = "0.4m" }

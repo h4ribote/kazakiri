@@ -1,0 +1,32 @@
+file = "red_bomber.glb"
+hidden_from_cockpit = ["pilot"]
+
+[mounts]
+eye = { at = [-0.44, 4.78, 3.5] }
+eye_right = { at = [0.44, 4.78, 3.5] }
+gun = { at = [0.0, 4.02, 37.3], direction = [0.0, 0.0, 1.0], part = "gun_elevation" }
+radar = { at = [0.0, 2.2, 2.6] }
+# Beam for one large missile under the belly.
+pylon_1 = { at = [0.0, 1.96, 15.1] }
+nozzle_l = { at = [-2.28, 3.42, 24.3] }
+nozzle_r = { at = [2.28, 3.42, 24.3] }
+refuel = { at = [0.42, 4.29, -1.6] }
+dispenser_l = { at = [-1.14, 3.1, 27.6], direction = [-1.0, 0.0, 0.0] }
+dispenser_r = { at = [1.14, 3.1, 27.6], direction = [1.0, 0.0, 0.0] }
+
+[animations]
+# A component with the name "gun" aims the tail turret.
+gun_azimuth = { parts = ["gun_azimuth"], input = "gun.azimuth", to = ["0rad", "-1rad"] }
+gun_elevation = { parts = ["gun_elevation"], input = "gun.elevation", to = ["0rad", "-1rad"] }
+flaps = { parts = ["flap_inner_l", "flap_inner_r", "flap_outer_l", "flap_outer_r"], input = "flaps", to = ["0deg", "35deg"] }
+aileron_l = { parts = ["aileron_l"], input = "aileron", from = [-1, 1], to = ["-22deg", "22deg"] }
+aileron_r = { parts = ["aileron_r"], input = "aileron", from = [-1, 1], to = ["22deg", "-22deg"] }
+elevator = { parts = ["elevator_l", "elevator_r"], input = "elevator", from = [-1, 1], to = ["22deg", "-22deg"] }
+rudder = { parts = ["rudder"], input = "rudder", from = [-1, 1], to = ["-25deg", "25deg"] }
+# The model stands on its lowered gear, so that angles belong to the raised position.
+nose_gear = { parts = ["nose_gear"], input = "gear", to = ["-92.4deg", "0deg"] }
+nose_doors = { parts = ["nose_door_l", "nose_door_r"], input = "gear", to = ["-89deg", "0deg"] }
+main_gear = { parts = ["main_gear_l", "main_gear_r"], input = "gear", to = ["-94.7deg", "0deg"] }
+bogies = { parts = ["bogie_l", "bogie_r"], input = "gear", to = ["94.7deg", "0deg"] }
+main_doors_outer = { parts = ["main_door_outer_l", "main_door_outer_r"], input = "gear", to = ["-90deg", "0deg"] }
+main_doors_inner = { parts = ["main_door_inner_l", "main_door_inner_r"], input = "gear", to = ["90deg", "0deg"] }

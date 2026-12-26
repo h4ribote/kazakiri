@@ -1,0 +1,33 @@
+file = "radar_plane.glb"
+hidden_from_cockpit = ["pilot"]
+
+[mounts]
+eye = { at = [-0.55, 5.08, 3.3] }
+eye_right = { at = [0.55, 5.08, 3.3] }
+radar = { at = [0.0, 9.0, 26.2], part = "radar_dish" }
+nozzle_l = { at = [-7.0, 1.78, 21.6] }
+nozzle_r = { at = [7.0, 1.78, 21.6] }
+refuel = { at = [0.0, 5.88, 8.55], direction = [0.0, 1.0, 0.0] }
+dispenser_l = { at = [-0.78, 2.6, 32.1], direction = [-0.3, -0.95, 0.0] }
+dispenser_r = { at = [0.78, 2.6, 32.1], direction = [0.3, -0.95, 0.0] }
+
+[animations]
+column = { parts = ["column"], input = "elevator", from = [-1, 1], to = ["-8deg", "10deg"] }
+yokes = { parts = ["yoke_l", "yoke_r"], input = "aileron", from = [-1, 1], to = ["55deg", "-55deg"] }
+throttle = { parts = ["throttle"], input = "power", to = ["15deg", "-18deg"] }
+pedal_left = { parts = ["pedal_left"], input = "rudder", from = [-1, 1], to = ["-8deg", "8deg"] }
+pedal_right = { parts = ["pedal_right"], input = "rudder", from = [-1, 1], to = ["8deg", "-8deg"] }
+gear_handle = { parts = ["gear_handle"], input = "gear", to = ["-22deg", "22deg"] }
+flap_handle = { parts = ["flap_handle"], input = "flaps", to = ["-20deg", "20deg"] }
+# A component with the name "radar" turns the dish.
+radar_dish = { parts = ["radar_dish"], input = "radar.scan", to = ["0deg", "360deg"] }
+flaps = { parts = ["flap_inner_l", "flap_inner_r", "flap_outer_l", "flap_outer_r"], input = "flaps", to = ["0deg", "35deg"] }
+aileron_l = { parts = ["aileron_l"], input = "aileron", from = [-1, 1], to = ["-22deg", "22deg"] }
+aileron_r = { parts = ["aileron_r"], input = "aileron", from = [-1, 1], to = ["22deg", "-22deg"] }
+elevator = { parts = ["elevator_l", "elevator_r"], input = "elevator", from = [-1, 1], to = ["22deg", "-22deg"] }
+rudder = { parts = ["rudder"], input = "rudder", from = [-1, 1], to = ["-25deg", "25deg"] }
+# The model stands on its lowered gear, so that angles belong to the raised position.
+nose_gear = { parts = ["nose_gear"], input = "gear", to = ["92deg", "0deg"] }
+nose_doors = { parts = ["nose_door_l", "nose_door_r"], input = "gear", to = ["-88deg", "0deg"] }
+main_gear = { parts = ["main_gear_l", "main_gear_r"], input = "gear", to = ["-90deg", "0deg"] }
+main_doors = { parts = ["main_door_l", "main_door_r"], input = "gear", to = ["90deg", "0deg"] }

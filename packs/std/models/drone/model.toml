@@ -1,0 +1,22 @@
+file = "drone.glb"
+# The disc shows the propeller when it turns too fast for the eye, in place of prop_blades.
+hidden = ["prop_disc"]
+
+[mounts]
+eye = { at = [0.0, 0.9, 0.66], part = "sensor_elevation" }
+sight = { at = [0.0, 0.9, 0.66], part = "sensor_elevation" }
+nozzle = { at = [0.38, 1.24, 4.5] }
+
+[animations]
+# A component with the name "propeller" counts the turns.
+propeller = { parts = ["propeller"], input = "propeller.scan", to = ["0deg", "-360deg"] }
+# A component with the name "sight" aims the camera ball.
+sight_azimuth = { parts = ["sensor_azimuth"], input = "sight.azimuth", to = ["0rad", "-1rad"] }
+sight_elevation = { parts = ["sensor_elevation"], input = "sight.elevation", to = ["0rad", "1rad"] }
+# Both halves of the tail move together for pitch and against each other for yaw.
+elevators = { parts = ["elevator_l", "elevator_r"], input = "elevator", from = [-1, 1], to = ["-14deg", "14deg"] }
+yaw_l = { parts = ["elevator_l"], input = "rudder", from = [-1, 1], to = ["8deg", "-8deg"] }
+yaw_r = { parts = ["elevator_r"], input = "rudder", from = [-1, 1], to = ["-8deg", "8deg"] }
+flaps = { parts = ["flap_l", "flap_r"], input = "flaps", to = ["0deg", "35deg"] }
+aileron_l = { parts = ["aileron_l"], input = "aileron", from = [-1, 1], to = ["-20deg", "20deg"] }
+aileron_r = { parts = ["aileron_r"], input = "aileron", from = [-1, 1], to = ["20deg", "-20deg"] }

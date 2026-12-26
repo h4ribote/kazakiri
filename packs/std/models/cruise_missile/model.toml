@@ -1,0 +1,7 @@
+file = "cruise_missile.glb"
+
+[mounts]
+nozzle = { at = [0.0, -0.29, 3.0], direction = [0.0, 0.0, 1.0] }
+
+[flames]
+jet = { mount = "nozzle", input = "power", length = "0.8m", radius = "0.09m" }
