@@ -1,7 +1,6 @@
 //! The camera.
 
 use crate::place::{Origin, Screen, Stage, Viewpoint};
-use crate::scenery::haze;
 use crate::session::Session;
 use bevy::core_pipeline::tonemapping::{DebandDither, Tonemapping};
 use bevy::prelude::*;
@@ -50,7 +49,6 @@ pub fn camera() -> impl Bundle {
         Transform::default(),
         // Colors reach the screen as they are chosen, which suits flat facets and saves a full screen pass of color grading.
         (Tonemapping::None, DebandDither::Disabled),
-        haze(),
         IsDefaultUiCamera,
     )
 }

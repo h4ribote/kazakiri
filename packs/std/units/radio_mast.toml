@@ -1,0 +1,6 @@
+name = { ja = "無線塔", en = "Radio mast" }
+description = { ja = "飛行場の通信を支える鉄塔。", en = "Lattice mast that carries the radio antennas of an airfield." }
+class = "structure"
+model = "std:radio_mast"
+signature = { front = "100m2", side = "100m2", rear = "100m2" }
+motion = { type = "fixed" }

@@ -28,6 +28,8 @@ fn start() -> anyhow::Result<AppExit> {
     let options = options::read()?;
     let packs = options::packs()?;
     let library = Library::load(&packs)?;
+    options::check(&library)?;
+    kazakiri_terrain::check(&library)?;
     let kinds = Kinds::new(&library)?;
     let settings = settings::Settings::load(&packs.with_file_name("settings.toml"))?;
     let mission = options.first_mission(&library)?;

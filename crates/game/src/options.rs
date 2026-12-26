@@ -1,7 +1,7 @@
 //! Command line and the place of the content.
 
 use anyhow::{Context, Result, bail};
-use kazakiri_data::{Id, Library};
+use kazakiri_data::{Id, Library, Problem};
 use std::path::{Path, PathBuf};
 
 const USAGE: &str = "usage: kazakiri [--igpu] [--fullscreen] [--no-vsync] [--mission <pack:name>] [--shots <directory> [--camera <east>,<north>,<altitude>,<heading>,<pitch>] [--after <seconds>]]";
@@ -51,6 +51,16 @@ pub fn read() -> Result<Options> {
         }
     }
     Ok(o)
+}
+
+/// Fails with all names in the packs that refer to nothing.
+pub fn check(library: &Library) -> Result<()> {
+    let mut problems = library.check();
+    Problem::tidy(&mut problems);
+    if problems.is_empty() {
+        return Ok(());
+    }
+    bail!("{}", problems.iter().map(Problem::to_string).collect::<Vec<_>>().join("\n"))
 }
 
 /// The folder with the packs, next to the program or in the working directory.

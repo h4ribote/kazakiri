@@ -105,6 +105,7 @@ impl Library {
 
     fn map<'a>(&'a self, map: &'a Map, folder: &Path, uses: &mut Uses<'a>) -> Found {
         let mut found = vec![];
+        found.extend(map.environment.check().err().map(|e| (Item::default().key("environment"), e.to_string())));
         for (name, layer) in &map.layers {
             if let Layer::Heightmap { file, .. } = layer {
                 found.extend(missing_file(folder, file).map(|message| (Item::default().key("layers").key(name).key("file"), message)));
@@ -123,6 +124,8 @@ impl Library {
         let top = Item::default();
         uses.push((top.key("map"), Map::KIND, &mission.map));
         let mut names = Names { library: self, mission, map: self.maps.get(&mission.map).map(|e| &*e.value), found: vec![] };
+        let environment = self.maps.get(&mission.map).and_then(|m| m.value.environment.changed(&mission.environment).check().err());
+        names.found.extend(environment.map(|e| (top.key("environment"), e.to_string())));
         names.unit(&top.key("player"), &mission.player);
         if mission.units.get(&mission.player).is_some_and(|p| p.waits) {
             names.found.push((top.key("player"), format!("the unit \"{}\" waits to be spawned, but the player needs it from the start", mission.player)));

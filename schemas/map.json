@@ -123,6 +123,12 @@
       "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(deg|rad)\\s*$",
       "type": "string"
     },
+    "Color": {
+      "description": "Color as \"#rrggbb\"",
+      "format": "color",
+      "pattern": "^#[0-9a-fA-F]{6}$",
+      "type": "string"
+    },
     "Complete": {
       "additionalProperties": false,
       "properties": {
@@ -230,31 +236,37 @@
           "$ref": "#/definitions/Length"
         },
         "clouds": {
-          "default": 0.3,
+          "default": 0.12,
           "description": "Share of the sky that is covered by clouds from 0 to 1.",
           "format": "double",
           "type": "number"
         },
         "haze": {
-          "default": "#b3c9de",
-          "format": "color",
-          "pattern": "^#[0-9a-fA-F]{6}$",
-          "type": "string"
+          "allOf": [
+            {
+              "$ref": "#/definitions/Color"
+            }
+          ],
+          "description": "Color of distant things and of the sky at the horizon."
         },
         "sky": {
-          "default": "#265492",
-          "format": "color",
-          "pattern": "^#[0-9a-fA-F]{6}$",
-          "type": "string"
+          "allOf": [
+            {
+              "$ref": "#/definitions/Color"
+            }
+          ],
+          "description": "Color of the sky overhead."
         },
         "sun_color": {
-          "default": "#fff9ee",
-          "format": "color",
-          "pattern": "^#[0-9a-fA-F]{6}$",
-          "type": "string"
+          "$ref": "#/definitions/Color"
         },
         "sun_elevation": {
-          "$ref": "#/definitions/Angle"
+          "allOf": [
+            {
+              "$ref": "#/definitions/Angle"
+            }
+          ],
+          "description": "Height of the sun above the horizon. Below the horizon only the dim light of the sky remains."
         },
         "sun_heading": {
           "allOf": [
@@ -262,7 +274,7 @@
               "$ref": "#/definitions/Angle"
             }
           ],
-          "description": "Direction from which the sun shines, clockwise from north, and its height above the horizon."
+          "description": "Direction from which the sun shines, clockwise from north."
         },
         "visibility": {
           "allOf": [
@@ -270,7 +282,7 @@
               "$ref": "#/definitions/Length"
             }
           ],
-          "description": "Distance at which haze hides everything."
+          "description": "Distance at which haze hides everything, from 100 m to 100 km."
         }
       },
       "type": "object"
@@ -309,57 +321,63 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "default": 0.3,
+          "default": 0.12,
           "description": "Share of the sky that is covered by clouds from 0 to 1."
         },
         "haze": {
           "anyOf": [
             {
-              "format": "color",
-              "pattern": "^#[0-9a-fA-F]{6}$",
-              "type": "string"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Color"
+                }
+              ]
             },
             {
               "$ref": "#/definitions/Remove"
             }
           ],
-          "default": "#b3c9de"
+          "description": "Color of distant things and of the sky at the horizon."
         },
         "sky": {
           "anyOf": [
             {
-              "format": "color",
-              "pattern": "^#[0-9a-fA-F]{6}$",
-              "type": "string"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Color"
+                }
+              ]
             },
             {
               "$ref": "#/definitions/Remove"
             }
           ],
-          "default": "#265492"
+          "description": "Color of the sky overhead."
         },
         "sun_color": {
           "anyOf": [
             {
-              "format": "color",
-              "pattern": "^#[0-9a-fA-F]{6}$",
-              "type": "string"
-            },
-            {
-              "$ref": "#/definitions/Remove"
-            }
-          ],
-          "default": "#fff9ee"
-        },
-        "sun_elevation": {
-          "anyOf": [
-            {
-              "$ref": "#/definitions/Angle"
+              "$ref": "#/definitions/Color"
             },
             {
               "$ref": "#/definitions/Remove"
             }
           ]
+        },
+        "sun_elevation": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Height of the sun above the horizon. Below the horizon only the dim light of the sky remains."
         },
         "sun_heading": {
           "anyOf": [
@@ -374,7 +392,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Direction from which the sun shines, clockwise from north, and its height above the horizon."
+          "description": "Direction from which the sun shines, clockwise from north."
         },
         "visibility": {
           "anyOf": [
@@ -389,7 +407,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Distance at which haze hides everything."
+          "description": "Distance at which haze hides everything, from 100 m to 100 km."
         }
       },
       "type": "object"
@@ -401,7 +419,7 @@
           "$ref": "#/definitions/Point"
         },
         "density": {
-          "description": "Trees per square kilometre.",
+          "description": "Trees per square kilometre, at most 3000.",
           "format": "double",
           "type": "number"
         },
@@ -439,7 +457,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Trees per square kilometre."
+          "description": "Trees per square kilometre, at most 3000."
         },
         "radius": {
           "anyOf": [
@@ -456,49 +474,36 @@
     },
     "Ground": {
       "additionalProperties": false,
-      "description": "Colors as \"#rrggbb\".",
+      "description": "Colors of land and sea.",
       "properties": {
         "beach": {
-          "default": "#c4b68c",
-          "format": "color",
-          "pattern": "^#[0-9a-fA-F]{6}$",
-          "type": "string"
+          "$ref": "#/definitions/Color"
         },
         "cliff": {
-          "default": "#766e64",
-          "format": "color",
-          "pattern": "^#[0-9a-fA-F]{6}$",
-          "type": "string"
+          "$ref": "#/definitions/Color"
         },
         "forest": {
-          "default": "#3e5834",
-          "format": "color",
-          "pattern": "^#[0-9a-fA-F]{6}$",
-          "type": "string"
+          "$ref": "#/definitions/Color"
         },
         "high": {
-          "default": "#8e887e",
-          "format": "color",
-          "pattern": "^#[0-9a-fA-F]{6}$",
-          "type": "string"
+          "$ref": "#/definitions/Color"
         },
         "low": {
-          "default": "#627a42",
-          "format": "color",
-          "pattern": "^#[0-9a-fA-F]{6}$",
-          "type": "string"
+          "$ref": "#/definitions/Color"
         },
         "sea_bright": {
-          "default": "#2c6c92",
-          "format": "color",
-          "pattern": "^#[0-9a-fA-F]{6}$",
-          "type": "string"
+          "$ref": "#/definitions/Color"
         },
         "sea_deep": {
-          "default": "#1c527a",
-          "format": "color",
-          "pattern": "^#[0-9a-fA-F]{6}$",
-          "type": "string"
+          "$ref": "#/definitions/Color"
+        },
+        "sea_shallow": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Color"
+            }
+          ],
+          "description": "Water through which the bottom shines near the coast."
         },
         "tree_line": {
           "allOf": [
@@ -513,98 +518,92 @@
     },
     "GroundChanges": {
       "additionalProperties": false,
-      "description": "Colors as \"#rrggbb\".",
+      "description": "Colors of land and sea.",
       "properties": {
         "beach": {
           "anyOf": [
             {
-              "format": "color",
-              "pattern": "^#[0-9a-fA-F]{6}$",
-              "type": "string"
+              "$ref": "#/definitions/Color"
             },
             {
               "$ref": "#/definitions/Remove"
             }
-          ],
-          "default": "#c4b68c"
+          ]
         },
         "cliff": {
           "anyOf": [
             {
-              "format": "color",
-              "pattern": "^#[0-9a-fA-F]{6}$",
-              "type": "string"
+              "$ref": "#/definitions/Color"
             },
             {
               "$ref": "#/definitions/Remove"
             }
-          ],
-          "default": "#766e64"
+          ]
         },
         "forest": {
           "anyOf": [
             {
-              "format": "color",
-              "pattern": "^#[0-9a-fA-F]{6}$",
-              "type": "string"
+              "$ref": "#/definitions/Color"
             },
             {
               "$ref": "#/definitions/Remove"
             }
-          ],
-          "default": "#3e5834"
+          ]
         },
         "high": {
           "anyOf": [
             {
-              "format": "color",
-              "pattern": "^#[0-9a-fA-F]{6}$",
-              "type": "string"
+              "$ref": "#/definitions/Color"
             },
             {
               "$ref": "#/definitions/Remove"
             }
-          ],
-          "default": "#8e887e"
+          ]
         },
         "low": {
           "anyOf": [
             {
-              "format": "color",
-              "pattern": "^#[0-9a-fA-F]{6}$",
-              "type": "string"
+              "$ref": "#/definitions/Color"
             },
             {
               "$ref": "#/definitions/Remove"
             }
-          ],
-          "default": "#627a42"
+          ]
         },
         "sea_bright": {
           "anyOf": [
             {
-              "format": "color",
-              "pattern": "^#[0-9a-fA-F]{6}$",
-              "type": "string"
+              "$ref": "#/definitions/Color"
             },
             {
               "$ref": "#/definitions/Remove"
             }
-          ],
-          "default": "#2c6c92"
+          ]
         },
         "sea_deep": {
           "anyOf": [
             {
-              "format": "color",
-              "pattern": "^#[0-9a-fA-F]{6}$",
-              "type": "string"
+              "$ref": "#/definitions/Color"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "sea_shallow": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Color"
+                }
+              ]
             },
             {
               "$ref": "#/definitions/Remove"
             }
           ],
-          "default": "#1c527a"
+          "description": "Water through which the bottom shines near the coast."
         },
         "tree_line": {
           "anyOf": [
@@ -672,15 +671,33 @@
         },
         {
           "additionalProperties": false,
-          "description": "Grayscale PNG next to the map file; black and white stand for the two heights.",
+          "description": "Heights from an image, which replace the terrain of the earlier layers in its area.",
           "properties": {
             "at": {
-              "$ref": "#/definitions/Point"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Point"
+                }
+              ],
+              "description": "Middle of the image."
+            },
+            "blend": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Width of the rim inside the image that blends into the surroundings; a tenth of the shorter side by default."
             },
             "file": {
+              "description": "Grayscale PNG with 8 or 16 bits next to the map file. Its upper edge is in the north.",
               "type": "string"
             },
             "height": {
+              "description": "Heights of black and white.",
               "items": {
                 "$ref": "#/definitions/Length"
               },
@@ -689,6 +706,7 @@
               "type": "array"
             },
             "size": {
+              "description": "Extent from west to east and from north to south.",
               "items": {
                 "$ref": "#/definitions/Length"
               },
@@ -814,17 +832,40 @@
         },
         {
           "additionalProperties": false,
-          "description": "Grayscale PNG next to the map file; black and white stand for the two heights.",
+          "description": "Heights from an image, which replace the terrain of the earlier layers in its area.",
           "properties": {
             "at": {
               "anyOf": [
                 {
-                  "$ref": "#/definitions/Point"
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Point"
+                    }
+                  ]
                 },
                 {
                   "$ref": "#/definitions/Remove"
                 }
-              ]
+              ],
+              "description": "Middle of the image."
+            },
+            "blend": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Width of the rim inside the image that blends into the surroundings; a tenth of the shorter side by default."
             },
             "file": {
               "anyOf": [
@@ -834,7 +875,8 @@
                 {
                   "$ref": "#/definitions/Remove"
                 }
-              ]
+              ],
+              "description": "Grayscale PNG with 8 or 16 bits next to the map file. Its upper edge is in the north."
             },
             "height": {
               "anyOf": [
@@ -849,7 +891,8 @@
                 {
                   "$ref": "#/definitions/Remove"
                 }
-              ]
+              ],
+              "description": "Heights of black and white."
             },
             "size": {
               "anyOf": [
@@ -864,7 +907,8 @@
                 {
                   "$ref": "#/definitions/Remove"
                 }
-              ]
+              ],
+              "description": "Extent from west to east and from north to south."
             },
             "type": {
               "const": "heightmap",

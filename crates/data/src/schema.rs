@@ -4,7 +4,7 @@ use crate::pack::{Definition, PackInfo};
 use crate::problem::{NAME_PATTERN, NAME_RULE};
 use crate::{Map, Mission, Model, Unit};
 use schemars::generate::SchemaSettings;
-use schemars::{JsonSchema, Schema};
+use schemars::JsonSchema;
 use serde_json::{Map as Object, Value, json};
 
 const REFERENCE: &str = "#/definitions/";
@@ -28,15 +28,6 @@ fn restrict_names(schema: &mut Value) {
         }
         Value::Array(list) => list.iter_mut().for_each(restrict_names),
         _ => {}
-    }
-}
-
-/// Makes every plain text of a table a color.
-pub fn colors(schema: &mut Schema) {
-    let Some(Value::Object(properties)) = schema.get_mut("properties") else { return };
-    for property in properties.values_mut().filter(|p| p["type"] == "string") {
-        property["format"] = "color".into();
-        property["pattern"] = "^#[0-9a-fA-F]{6}$".into();
     }
 }
 

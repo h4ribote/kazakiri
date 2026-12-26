@@ -1,0 +1,7 @@
+name = { ja = "管制塔", en = "Control tower" }
+description = { ja = "飛行場の離着陸を指揮する塔。", en = "Tower that directs the traffic of an airfield." }
+class = "structure"
+model = "std:tower"
+health = 2
+signature = { front = "300m2", side = "300m2", rear = "300m2" }
+motion = { type = "fixed" }

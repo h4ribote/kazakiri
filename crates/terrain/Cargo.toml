@@ -9,6 +9,10 @@ publish.workspace = true
 anyhow.workspace = true
 glam.workspace = true
 kazakiri-data.workspace = true
+png = "0.18"
+
+[dev-dependencies]
+toml.workspace = true
 
 [lints]
 workspace = true

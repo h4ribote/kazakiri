@@ -3136,6 +3136,8 @@ dependencies = [
  "anyhow",
  "glam",
  "kazakiri-data",
+ "png",
+ "toml",
 ]
 
 [[package]]

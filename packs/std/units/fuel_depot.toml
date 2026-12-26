@@ -1,0 +1,7 @@
+name = { ja = "燃料貯蔵所", en = "Fuel depot" }
+description = { ja = "航空燃料を蓄えるタンク群。", en = "Tanks that store aviation fuel." }
+class = "structure"
+model = "std:fuel_depot"
+health = 2
+signature = { front = "800m2", side = "800m2", rear = "800m2" }
+motion = { type = "fixed" }

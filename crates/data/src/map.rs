@@ -1,7 +1,8 @@
 //! Maps: terrain built from layers, airfields, objects and weather.
 
 use crate::quantity::{Angle, Length, Point};
-use crate::{Id, IndexMap, Text};
+use crate::{Color, Id, IndexMap, Text};
+use anyhow::{Result, ensure};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -54,8 +55,20 @@ pub enum Layer {
         #[serde(default = "roughness")]
         roughness: f64,
     },
-    /// Grayscale PNG next to the map file; black and white stand for the two heights.
-    Heightmap { file: String, at: Point, size: [Length; 2], height: [Length; 2] },
+    /// Heights from an image, which replace the terrain of the earlier layers in its area.
+    Heightmap {
+        /// Grayscale PNG with 8 or 16 bits next to the map file. Its upper edge is in the north.
+        file: String,
+        /// Middle of the image.
+        at: Point,
+        /// Extent from west to east and from north to south.
+        size: [Length; 2],
+        /// Heights of black and white.
+        height: [Length; 2],
+        /// Width of the rim inside the image that blends into the surroundings; a tenth of the shorter side by default.
+        #[serde(default)]
+        blend: Option<Length>,
+    },
     /// Level area that blends into its surroundings.
     Plateau { at: Point, radius: Length, height: Length, blend: Length },
 }
@@ -64,33 +77,35 @@ fn roughness() -> f64 {
     0.9
 }
 
-/// Colors as "#rrggbb".
+/// Colors of land and sea.
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
-#[schemars(transform = crate::schema::colors)]
 pub struct Ground {
-    pub beach: String,
-    pub low: String,
-    pub forest: String,
-    pub high: String,
-    pub cliff: String,
+    pub beach: Color,
+    pub low: Color,
+    pub forest: Color,
+    pub high: Color,
+    pub cliff: Color,
     /// Height at which vegetation gives way to bare ground.
     pub tree_line: Length,
-    pub sea_deep: String,
-    pub sea_bright: String,
+    pub sea_deep: Color,
+    pub sea_bright: Color,
+    /// Water through which the bottom shines near the coast.
+    pub sea_shallow: Color,
 }
 
 impl Default for Ground {
     fn default() -> Self {
         Ground {
-            beach: "#c4b68c".into(),
-            low: "#627a42".into(),
-            forest: "#3e5834".into(),
-            high: "#8e887e".into(),
-            cliff: "#766e64".into(),
+            beach: Color::hex(0xc4b68c),
+            low: Color::hex(0x627a42),
+            forest: Color::hex(0x3e5834),
+            high: Color::hex(0x8e887e),
+            cliff: Color::hex(0x766e64),
             tree_line: Length(520.0),
-            sea_deep: "#1c527a".into(),
-            sea_bright: "#2c6c92".into(),
+            sea_deep: Color::hex(0x1c527a),
+            sea_bright: Color::hex(0x2c6c92),
+            sea_shallow: Color::hex(0x5aa3a2),
         }
     }
 }
@@ -100,7 +115,7 @@ impl Default for Ground {
 pub struct Forest {
     pub at: Point,
     pub radius: Length,
-    /// Trees per square kilometre.
+    /// Trees per square kilometre, at most 3000.
     pub density: f64,
 }
 
@@ -140,37 +155,86 @@ pub struct Object {
     pub airfield: Option<String>,
 }
 
-/// Light and weather. A mission may replace single values.
-#[derive(Clone, Debug, Deserialize, JsonSchema)]
-#[serde(default, deny_unknown_fields)]
-#[schemars(transform = crate::schema::colors)]
-pub struct Environment {
-    /// Direction from which the sun shines, clockwise from north, and its height above the horizon.
-    pub sun_heading: Angle,
-    pub sun_elevation: Angle,
-    pub sun_color: String,
-    /// Distance at which haze hides everything.
-    pub visibility: Length,
-    pub haze: String,
-    pub sky: String,
-    /// Share of the sky that is covered by clouds from 0 to 1.
-    pub clouds: f64,
-    pub cloud_base: Length,
-    pub cloud_top: Length,
+macro_rules! environment {
+    ($($(#[$doc:meta])* $name:ident: $type:ty = $default:expr,)*) => {
+        /// Light and weather. A mission may replace single values.
+        #[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+        #[serde(default, deny_unknown_fields)]
+        pub struct Environment {
+            $($(#[$doc])* pub $name: $type,)*
+        }
+
+        impl Default for Environment {
+            fn default() -> Self {
+                Environment { $($name: $default,)* }
+            }
+        }
+
+        /// Values of the environment of a map that a mission replaces.
+        #[derive(Clone, Debug, Default, Deserialize, JsonSchema)]
+        #[serde(default, deny_unknown_fields)]
+        pub struct EnvironmentChange {
+            $($(#[$doc])* pub $name: Option<$type>,)*
+        }
+
+        impl Environment {
+            /// This environment with the given values in place of its own.
+            pub fn changed(&self, change: &EnvironmentChange) -> Environment {
+                Environment { $($name: change.$name.unwrap_or(self.$name),)* }
+            }
+        }
+    };
 }
 
-impl Default for Environment {
-    fn default() -> Self {
-        Environment {
-            sun_heading: Angle(228f64.to_radians()),
-            sun_elevation: Angle(46f64.to_radians()),
-            sun_color: "#fff9ee".into(),
-            visibility: Length(42_000.0),
-            haze: "#b3c9de".into(),
-            sky: "#265492".into(),
-            clouds: 0.3,
-            cloud_base: Length(1300.0),
-            cloud_top: Length(2600.0),
+environment! {
+    /// Direction from which the sun shines, clockwise from north.
+    sun_heading: Angle = Angle(228f64.to_radians()),
+    /// Height of the sun above the horizon. Below the horizon only the dim light of the sky remains.
+    sun_elevation: Angle = Angle(46f64.to_radians()),
+    sun_color: Color = Color::hex(0xfff9ee),
+    /// Distance at which haze hides everything, from 100 m to 100 km.
+    visibility: Length = Length(42_000.0),
+    /// Color of distant things and of the sky at the horizon.
+    haze: Color = Color::hex(0xb3c9de),
+    /// Color of the sky overhead.
+    sky: Color = Color::hex(0x265492),
+    /// Share of the sky that is covered by clouds from 0 to 1.
+    clouds: f64 = 0.12,
+    cloud_base: Length = Length(1300.0),
+    cloud_top: Length = Length(2600.0),
+}
+
+impl Environment {
+    /// Finds values outside their range.
+    pub fn check(&self) -> Result<()> {
+        ensure!(self.sun_elevation.abs() < std::f64::consts::FRAC_PI_2 + 1e-9, "sun_elevation must lie between -90deg and 90deg");
+        ensure!((100.0..=100_000.0).contains(&*self.visibility), "visibility must lie between 100m and 100km");
+        ensure!((0.0..=1.0).contains(&self.clouds), "clouds must lie between 0 and 1");
+        ensure!(*self.cloud_base > 0.0, "cloud_base must be above 0m");
+        ensure!(self.cloud_top > self.cloud_base, "cloud_top must be above cloud_base, which is {:.0}m", *self.cloud_base);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missions_replace_single_values() {
+        let map = Environment { visibility: Length(9000.0), ..Default::default() };
+        let change: EnvironmentChange = toml::from_str("sun_elevation = \"4deg\"\nclouds = 0.8").unwrap();
+        let both = map.changed(&change);
+        assert_eq!((both.sun_elevation.to_degrees().round(), both.clouds), (4.0, 0.8));
+        assert_eq!(Environment { sun_elevation: map.sun_elevation, clouds: map.clouds, ..both }, map);
+    }
+
+    #[test]
+    fn mistakes_name_the_value() {
+        let read = |text: &str| toml::from_str::<EnvironmentChange>(text).map_err(|e| e.to_string()).and_then(|c| Environment::default().changed(&c).check().map_err(|e| e.to_string()));
+        assert_eq!(read(""), Ok(()));
+        for (text, name) in [("clouds = 1.2", "clouds"), ("clouds = nan", "clouds"), ("cloud_top = \"900m\"", "cloud_top"), ("visibility = \"0m\"", "visibility"), ("haze = \"blue\"", "\"blue\""), ("fog = 1", "fog")] {
+            assert!(read(text).unwrap_err().contains(name), "{text}: {:?}", read(text));
         }
     }
 }

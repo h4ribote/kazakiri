@@ -1,8 +1,9 @@
 //! Missions: units with orders on a map, objectives, and triggers that react to what happens.
 
+use crate::map::EnvironmentChange;
 use crate::quantity::{Angle, Duration, Length, Point, Speed};
 use crate::unit::Class;
-use crate::{Id, IndexMap, Text};
+use crate::{Color, Id, IndexMap, Text};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -18,8 +19,7 @@ pub struct Mission {
     pub map: Id,
     /// Values that replace those of `environment` in the map.
     #[serde(default)]
-    #[schemars(with = "Option<crate::map::Environment>")]
-    pub environment: toml::Table,
+    pub environment: EnvironmentChange,
     /// Name of the unit that the player controls.
     pub player: String,
     pub sides: IndexMap<String, Side>,
@@ -36,11 +36,9 @@ pub struct Mission {
 
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-#[schemars(transform = crate::schema::colors)]
 pub struct Side {
     pub name: Text,
-    /// Color as "#rrggbb".
-    pub color: String,
+    pub color: Color,
     /// Names of hostile sides. Hostility is mutual.
     #[serde(default)]
     pub enemies: Vec<String>,

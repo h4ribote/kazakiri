@@ -154,6 +154,12 @@
       ],
       "type": "string"
     },
+    "Color": {
+      "description": "Color as \"#rrggbb\"",
+      "format": "color",
+      "pattern": "^#[0-9a-fA-F]{6}$",
+      "type": "string"
+    },
     "Complete": {
       "additionalProperties": false,
       "properties": {
@@ -166,15 +172,11 @@
           "$ref": "#/definitions/Text"
         },
         "environment": {
-          "anyOf": [
+          "allOf": [
             {
-              "$ref": "#/definitions/Environment"
-            },
-            {
-              "type": "null"
+              "$ref": "#/definitions/EnvironmentChange"
             }
           ],
-          "default": {},
           "description": "Values that replace those of `environment` in the map."
         },
         "map": {
@@ -832,70 +834,122 @@
       "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(s|min)\\s*$",
       "type": "string"
     },
-    "Environment": {
+    "EnvironmentChange": {
       "additionalProperties": false,
-      "description": "Light and weather. A mission may replace single values.",
-      "properties": {
-        "cloud_base": {
-          "$ref": "#/definitions/Length"
-        },
-        "cloud_top": {
-          "$ref": "#/definitions/Length"
-        },
-        "clouds": {
-          "default": 0.3,
-          "description": "Share of the sky that is covered by clouds from 0 to 1.",
-          "format": "double",
-          "type": "number"
-        },
-        "haze": {
-          "default": "#b3c9de",
-          "format": "color",
-          "pattern": "^#[0-9a-fA-F]{6}$",
-          "type": "string"
-        },
-        "sky": {
-          "default": "#265492",
-          "format": "color",
-          "pattern": "^#[0-9a-fA-F]{6}$",
-          "type": "string"
-        },
-        "sun_color": {
-          "default": "#fff9ee",
-          "format": "color",
-          "pattern": "^#[0-9a-fA-F]{6}$",
-          "type": "string"
-        },
-        "sun_elevation": {
-          "$ref": "#/definitions/Angle"
-        },
-        "sun_heading": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/Angle"
-            }
-          ],
-          "description": "Direction from which the sun shines, clockwise from north, and its height above the horizon."
-        },
-        "visibility": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/Length"
-            }
-          ],
-          "description": "Distance at which haze hides everything."
-        }
-      },
-      "type": "object"
-    },
-    "EnvironmentChanges": {
-      "additionalProperties": false,
-      "description": "Light and weather. A mission may replace single values.",
+      "description": "Values of the environment of a map that a mission replaces.",
       "properties": {
         "cloud_base": {
           "anyOf": [
             {
               "$ref": "#/definitions/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cloud_top": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "clouds": {
+          "default": null,
+          "description": "Share of the sky that is covered by clouds from 0 to 1.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "haze": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Color"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Color of distant things and of the sky at the horizon."
+        },
+        "sky": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Color"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Color of the sky overhead."
+        },
+        "sun_color": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Color"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sun_elevation": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Angle"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Height of the sun above the horizon. Below the horizon only the dim light of the sky remains."
+        },
+        "sun_heading": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Angle"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Direction from which the sun shines, clockwise from north."
+        },
+        "visibility": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Distance at which haze hides everything, from 100 m to 100 km."
+        }
+      },
+      "type": "object"
+    },
+    "EnvironmentChangeChanges": {
+      "additionalProperties": false,
+      "description": "Values of the environment of a map that a mission replaces.",
+      "properties": {
+        "cloud_base": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             {
               "$ref": "#/definitions/Remove"
@@ -905,7 +959,14 @@
         "cloud_top": {
           "anyOf": [
             {
-              "$ref": "#/definitions/Length"
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             {
               "$ref": "#/definitions/Remove"
@@ -916,70 +977,80 @@
           "anyOf": [
             {
               "format": "double",
-              "type": "number"
+              "type": [
+                "number",
+                "null"
+              ]
             },
             {
               "$ref": "#/definitions/Remove"
             }
           ],
-          "default": 0.3,
+          "default": null,
           "description": "Share of the sky that is covered by clouds from 0 to 1."
         },
         "haze": {
           "anyOf": [
             {
-              "format": "color",
-              "pattern": "^#[0-9a-fA-F]{6}$",
-              "type": "string"
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Color"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             {
               "$ref": "#/definitions/Remove"
             }
           ],
-          "default": "#b3c9de"
+          "description": "Color of distant things and of the sky at the horizon."
         },
         "sky": {
           "anyOf": [
             {
-              "format": "color",
-              "pattern": "^#[0-9a-fA-F]{6}$",
-              "type": "string"
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Color"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             {
               "$ref": "#/definitions/Remove"
             }
           ],
-          "default": "#265492"
+          "description": "Color of the sky overhead."
         },
         "sun_color": {
           "anyOf": [
             {
-              "format": "color",
-              "pattern": "^#[0-9a-fA-F]{6}$",
-              "type": "string"
-            },
-            {
-              "$ref": "#/definitions/Remove"
-            }
-          ],
-          "default": "#fff9ee"
-        },
-        "sun_elevation": {
-          "anyOf": [
-            {
-              "$ref": "#/definitions/Angle"
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Color"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             {
               "$ref": "#/definitions/Remove"
             }
           ]
         },
-        "sun_heading": {
+        "sun_elevation": {
           "anyOf": [
             {
-              "allOf": [
+              "anyOf": [
                 {
                   "$ref": "#/definitions/Angle"
+                },
+                {
+                  "type": "null"
                 }
               ]
             },
@@ -987,14 +1058,35 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Direction from which the sun shines, clockwise from north, and its height above the horizon."
+          "description": "Height of the sun above the horizon. Below the horizon only the dim light of the sky remains."
+        },
+        "sun_heading": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Direction from which the sun shines, clockwise from north."
         },
         "visibility": {
           "anyOf": [
             {
-              "allOf": [
+              "anyOf": [
                 {
                   "$ref": "#/definitions/Length"
+                },
+                {
+                  "type": "null"
                 }
               ]
             },
@@ -1002,7 +1094,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Distance at which haze hides everything."
+          "description": "Distance at which haze hides everything, from 100 m to 100 km."
         }
       },
       "type": "object"
@@ -1571,10 +1663,7 @@
       "additionalProperties": false,
       "properties": {
         "color": {
-          "description": "Color as \"#rrggbb\".",
-          "format": "color",
-          "pattern": "^#[0-9a-fA-F]{6}$",
-          "type": "string"
+          "$ref": "#/definitions/Color"
         },
         "enemies": {
           "default": [],
@@ -1600,15 +1689,12 @@
         "color": {
           "anyOf": [
             {
-              "format": "color",
-              "pattern": "^#[0-9a-fA-F]{6}$",
-              "type": "string"
+              "$ref": "#/definitions/Color"
             },
             {
               "$ref": "#/definitions/Remove"
             }
-          ],
-          "description": "Color as \"#rrggbb\"."
+          ]
         },
         "enemies": {
           "anyOf": [
@@ -2017,12 +2103,9 @@
     "environment": {
       "anyOf": [
         {
-          "anyOf": [
+          "allOf": [
             {
-              "$ref": "#/definitions/EnvironmentChanges"
-            },
-            {
-              "type": "null"
+              "$ref": "#/definitions/EnvironmentChangeChanges"
             }
           ]
         },
@@ -2030,7 +2113,6 @@
           "$ref": "#/definitions/Remove"
         }
       ],
-      "default": {},
       "description": "Values that replace those of `environment` in the map."
     },
     "extends": {

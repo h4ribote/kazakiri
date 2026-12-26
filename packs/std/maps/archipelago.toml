@@ -46,6 +46,64 @@ length = "2600m"
 width = "48m"
 elevation = "14m"
 
+# The buildings stand on the far side of the apron and face the runway.
+[objects.hangar_1]
+unit = "std:hangar"
+airfield = "home"
+at = [200, -225]
+heading = "270deg"
+
+[objects.hangar_2]
+unit = "std:hangar"
+airfield = "home"
+at = [200, -305]
+heading = "270deg"
+
+[objects.hangar_3]
+unit = "std:hangar"
+airfield = "home"
+at = [200, -385]
+heading = "270deg"
+
+[objects.hangar_4]
+unit = "std:hangar"
+airfield = "home"
+at = [200, -465]
+heading = "270deg"
+
+[objects.tower]
+unit = "std:tower"
+airfield = "home"
+at = [180, -140]
+heading = "270deg"
+
+[objects.fuel_depot]
+unit = "std:fuel_depot"
+airfield = "home"
+at = [150, -590]
+heading = "270deg"
+
+[objects.radio_mast]
+unit = "std:radio_mast"
+airfield = "home"
+at = [220, 20]
+heading = "270deg"
+
+[forests.home_hills]
+at = [3600, 2300]
+radius = "1400m"
+density = 700
+
+[forests.south_coast]
+at = [4200, -4300]
+radius = "1500m"
+density = 700
+
+[forests.north_island_valley]
+at = [8500, 21000]
+radius = "2200m"
+density = 500
+
 [places]
 north_channel = [-3000, 17000]
 west_channel = [-18000, 1500]

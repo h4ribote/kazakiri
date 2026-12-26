@@ -9,12 +9,22 @@ fn hash(x: i64, y: i64) -> f64 {
     ((h ^ (h >> 31)) >> 11) as f64 / (1u64 << 53) as f64
 }
 
+/// Rounds down with conversions, because the library function is a slow call on processors without a rounding instruction.
+fn floor(x: f64) -> i64 {
+    let whole = x as i64;
+    whole - (whole as f64 > x) as i64
+}
+
+/// Place in the noise where a seed reads it. Seed 0 leaves it in place.
+pub fn shift(seed: u32) -> DVec2 {
+    DVec2::new(hash(seed as i64, 0), hash(0, seed as i64)) * 1e7
+}
+
 /// Smooth value noise from 0 to 1 with one cell per unit.
 pub fn noise(p: DVec2) -> f64 {
-    let cell = p.floor();
-    let f = p - cell;
+    let (x, y) = (floor(p.x), floor(p.y));
+    let f = p - DVec2::new(x as f64, y as f64);
     let s = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-    let (x, y) = (cell.x as i64, cell.y as i64);
     let row = |y: i64| hash(x, y) + (hash(x + 1, y) - hash(x, y)) * s.x;
     row(y) + (row(y + 1) - row(y)) * s.y
 }

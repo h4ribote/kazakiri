@@ -3,6 +3,7 @@
 //! Conventions of all definitions: entries that a pack may want to change have names instead of positions in a list, quantities carry their unit, and positions on a map are `[east, north]`.
 
 mod check;
+pub mod color;
 mod glb;
 pub mod map;
 pub mod mission;
@@ -16,6 +17,7 @@ pub mod text;
 mod tree;
 pub mod unit;
 
+pub use color::Color;
 pub use indexmap::IndexMap;
 pub use map::Map;
 pub use mission::Mission;
