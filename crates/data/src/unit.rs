@@ -1,0 +1,60 @@
+//! Units: everything that exists in the world, from ships to chaff clouds. A unit is a way of moving plus named components, and logic that connects their signals.
+
+pub mod component;
+pub mod logic;
+pub mod motion;
+
+use crate::quantity::Area;
+use crate::{Id, IndexMap, Text};
+pub use component::Component;
+pub use logic::Block;
+pub use motion::Motion;
+use schemars::JsonSchema;
+use serde::Deserialize;
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Unit {
+    pub name: Text,
+    #[serde(default)]
+    pub description: Text,
+    pub class: Class,
+    /// Shown model; units without one are invisible.
+    #[serde(default)]
+    pub model: Option<Id>,
+    /// Damage that destroys the unit.
+    #[serde(default = "one")]
+    pub health: f64,
+    /// Radar cross section.
+    pub signature: Signature,
+    pub motion: Motion,
+    #[serde(default)]
+    pub components: IndexMap<String, Component>,
+    /// Blocks by the name of the signal that each one produces. The order does not matter.
+    #[serde(default)]
+    pub logic: IndexMap<String, Block>,
+}
+
+fn one() -> f64 {
+    1.0
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, JsonSchema, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "snake_case")]
+pub enum Class {
+    Aircraft,
+    Ship,
+    Vehicle,
+    Structure,
+    Missile,
+    Decoy,
+}
+
+/// Radar cross section seen from the front, the side and the rear.
+#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Signature {
+    pub front: Area,
+    pub side: Area,
+    pub rear: Area,
+}

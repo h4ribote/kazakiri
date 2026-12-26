@@ -1,0 +1,37 @@
+file = "fighter.glb"
+hidden = ["stores_a_l", "stores_a_r", "stores_b_l", "stores_b_r"]
+hidden_from_cockpit = ["pilot"]
+
+[mounts]
+eye = { at = [0.0, 3.03, 5.25] }
+nose = { at = [0.0, 2.1, 1.2] }
+nozzle_l = { at = [-1.12, 2.2, 18.0] }
+nozzle_r = { at = [1.12, 2.2, 18.0] }
+pylon_inner_l = { at = [-2.5, 1.95, 10.6] }
+pylon_inner_r = { at = [2.5, 1.95, 10.6] }
+pylon_outer_l = { at = [-3.45, 1.95, 11.4] }
+pylon_outer_r = { at = [3.45, 1.95, 11.4] }
+dispenser = { at = [0.0, 1.6, 16.6], direction = [0.0, -0.8, 0.6] }
+
+[animations]
+flaps = { parts = ["flap_l", "flap_r"], input = "flaps", to = ["0deg", "35deg"] }
+aileron_l = { parts = ["aileron_l"], input = "aileron", from = [-1, 1], to = ["-20deg", "20deg"] }
+aileron_r = { parts = ["aileron_r"], input = "aileron", from = [-1, 1], to = ["20deg", "-20deg"] }
+elevator = { parts = ["tailplane_l", "tailplane_r"], input = "elevator", from = [-1, 1], to = ["20deg", "-20deg"] }
+tail_roll_l = { parts = ["tailplane_l"], input = "aileron", from = [-1, 1], to = ["-7deg", "7deg"] }
+tail_roll_r = { parts = ["tailplane_r"], input = "aileron", from = [-1, 1], to = ["7deg", "-7deg"] }
+rudder_l = { parts = ["rudder_l"], input = "rudder", from = [-1, 1], to = ["25deg", "-25deg"] }
+rudder_r = { parts = ["rudder_r"], input = "rudder", from = [-1, 1], to = ["-25deg", "25deg"] }
+airbrake = { parts = ["airbrake"], input = "airbrake", to = ["0deg", "-52deg"] }
+# The model stands on its lowered gear, so that angles belong to the raised position.
+nose_gear = { parts = ["nose_gear"], input = "gear", to = ["-93deg", "0deg"] }
+nose_brace = { parts = ["nose_brace"], input = "gear", to = ["43deg", "0deg"] }
+nose_doors = { parts = ["nose_door_l", "nose_door_r"], input = "gear", to = ["-89deg", "0deg"] }
+main_gear = { parts = ["main_gear_l", "main_gear_r"], input = "gear", to = ["93.4deg", "0deg"] }
+main_braces = { parts = ["main_brace_l", "main_brace_r"], input = "gear", to = ["-48deg", "0deg"] }
+main_doors_outer = { parts = ["main_door_outer_l", "main_door_outer_r"], input = "gear", to = ["-90deg", "0deg"] }
+main_doors_inner = { parts = ["main_door_inner_l", "main_door_inner_r"], input = "gear", to = ["90deg", "0deg"] }
+
+[flames]
+left = { mount = "nozzle_l", input = "reheat", length = "4m", radius = "0.38m" }
+right = { mount = "nozzle_r", input = "reheat", length = "4m", radius = "0.38m" }

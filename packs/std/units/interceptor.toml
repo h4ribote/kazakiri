@@ -1,0 +1,42 @@
+# Twin-engine heavy interceptor for carriers.
+# The coefficients of the flight model are solved from the performance section.
+name = { ja = "艦上戦闘機", en = "Interceptor" }
+class = "aircraft"
+model = "std:fighter"
+health = 100
+signature = { front = "4m2", side = "15m2", rear = "8m2" }
+
+[motion]
+type = "aircraft"
+center = [0.0, 2.25, 11.35]
+length = "19m"
+mass = { empty = "17.5t", fuel = "7.0t" }
+wing = { area = "48.5m2", span = "12.6m", stall = "21deg" }
+engine = { dry = "128kN", reheat = "216kN", dry_flow = "2.8kg/s", reheat_flow = "11.5kg/s", spool = "2.2s" }
+legs = [
+    { at = [0.0, 0.0, 6.28], steers = true },
+    { at = [-1.72, 0.0, 12.08], brakes = true },
+    { at = [1.72, 0.0, 12.08], brakes = true },
+]
+hull = [
+    [0.0, 1.75, 0.2],
+    [0.0, 1.05, 8.0],
+    [0.0, 1.05, 12.9],
+    [-1.12, 1.55, 18.4],
+    [1.12, 1.55, 18.4],
+    [-6.3, 2.35, 13.9],
+    [6.3, 2.35, 13.9],
+    [0.0, 3.6, 6.0],
+    [-1.0, 5.0, 17.0],
+    [1.0, 5.0, 17.0],
+]
+
+[motion.performance]
+dry_speed = "0.93mach"
+sea_speed = "1.15mach"
+high_speed = "2.25mach"
+altitude = "11km"
+landing_speed = "138kt"
+roll_rate = "210deg/s"
+max_load = 8.0
+min_load = -3.0

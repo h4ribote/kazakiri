@@ -1,0 +1,21 @@
+name = { ja = "飛行訓練", en = "Flight training" }
+order = 10
+map = "std:archipelago"
+player = "viper"
+briefing = { ja = "本島飛行場から離陸し、西の海上を回って着陸する。", en = "Take off from the main island, circle over the western sea and land." }
+
+[sides.blue]
+name = { ja = "青軍", en = "Blue" }
+color = "#4f9dff"
+
+[units.viper]
+unit = "std:interceptor"
+side = "blue"
+start = { runway = "home" }
+
+[objectives.takeoff]
+text = { ja = "離陸する", en = "Take off" }
+
+[triggers.airborne]
+when = { airborne = "viper" }
+do = [{ complete = "takeoff" }]

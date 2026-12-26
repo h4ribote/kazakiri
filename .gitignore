@@ -1,0 +1,15 @@
+# Build output
+target/
+/tools/.build/
+node_modules/
+/dist/
+__pycache__/
+
+# Files that stay on this machine
+/local/
+/work/
+
+# Written by the game next to where it is started
+error.txt
+bench.txt
+screenshot-*.png

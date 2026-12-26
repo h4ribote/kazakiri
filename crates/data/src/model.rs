@@ -1,0 +1,72 @@
+//! Models: a GLB file with the meaning of its parts.
+
+use crate::quantity::{Angle, Length};
+use crate::{IndexMap, Vec3};
+use schemars::JsonSchema;
+use serde::Deserialize;
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Model {
+    /// GLB file next to this definition.
+    pub file: String,
+    /// Named points for the pilot, equipment, stores and effects.
+    #[serde(default)]
+    pub mounts: IndexMap<String, Mount>,
+    #[serde(default)]
+    pub animations: IndexMap<String, Animation>,
+    #[serde(default)]
+    pub flames: IndexMap<String, Flame>,
+    /// Parts that are never shown.
+    #[serde(default)]
+    pub hidden: Vec<String>,
+    /// Parts that would block the view from the cockpit.
+    #[serde(default)]
+    pub hidden_from_cockpit: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Mount {
+    #[schemars(with = "[f64; 3]")]
+    pub at: Vec3,
+    /// Direction in which a launcher releases or a gun fires at rest; forward by default.
+    #[serde(default = "forward")]
+    #[schemars(with = "[f64; 3]")]
+    pub direction: Vec3,
+    /// Moving part that carries the mount.
+    #[serde(default)]
+    pub part: Option<String>,
+}
+
+fn forward() -> Vec3 {
+    Vec3::NEG_Z
+}
+
+/// Turns parts about their hinges in proportion to an input. Several animations of one part add up.
+///
+/// Inputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, and for components `<name>.azimuth`, `<name>.elevation` (radians) and `<name>.scan` (turns).
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Animation {
+    pub parts: Vec<String>,
+    pub input: String,
+    /// Values of the input that belong to the two angles.
+    #[serde(default = "unit_range")]
+    pub from: [f64; 2],
+    pub to: [Angle; 2],
+}
+
+fn unit_range() -> [f64; 2] {
+    [0.0, 1.0]
+}
+
+/// Exhaust flame that grows with an input.
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Flame {
+    pub mount: String,
+    pub input: String,
+    pub length: Length,
+    pub radius: Length,
+}

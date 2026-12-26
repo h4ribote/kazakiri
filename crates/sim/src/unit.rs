@@ -1,0 +1,156 @@
+//! State of one unit.
+
+use crate::flight::{Controls, State};
+use crate::kind::Kind;
+use crate::logic::Signal;
+use crate::missile::MissileState;
+use crate::picture::ContactId;
+use crate::pilot::Orders;
+use crate::ship::ShipState;
+use glam::{DQuat, DVec3};
+use kazakiri_data::Text;
+use kazakiri_data::unit::{Class, Component};
+use std::sync::Arc;
+
+/// Never reused within a world, and rising in the order of appearance.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct UnitId(pub u32);
+
+/// Index into the sides of the mission.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SideId(pub usize);
+
+pub struct Unit {
+    pub id: UnitId,
+    /// Name in the mission; empty for launched units and objects of the map.
+    pub name: String,
+    pub label: Text,
+    pub kind: Arc<Kind>,
+    pub side: Option<SideId>,
+    /// World position of the center of the kind.
+    pub position: DVec3,
+    pub velocity: DVec3,
+    pub attitude: DQuat,
+    pub motion: MotionState,
+    pub health: f64,
+    /// Time of the destruction. Wrecks fall or sink until they are gone.
+    pub destroyed: Option<f64>,
+    /// Time of the appearance.
+    pub born: f64,
+    /// State of every component, in the order of the kind.
+    pub equipment: Vec<EquipmentState>,
+    /// Values of the signals of the program.
+    pub signals: Vec<Signal>,
+    /// State of the blocks of the program.
+    pub memory: Vec<Signal>,
+    /// Controls of aircraft.
+    pub controls: Controls,
+    /// A human flies the unit.
+    pub manned: bool,
+    pub orders: Orders,
+    /// Contact that weapons are launched at.
+    pub target: Option<ContactId>,
+    pub launch: Option<Launch>,
+}
+
+pub enum MotionState {
+    Aircraft(Box<State>),
+    Ship(ShipState),
+    Missile(MissileState),
+    Cloud,
+    Fixed,
+}
+
+/// How a unit left its launcher.
+#[derive(Clone, Copy, Debug)]
+pub struct Launch {
+    pub by: UnitId,
+    pub time: f64,
+    /// The assigned target with its position and velocity as known at the launch.
+    pub target: Option<(ContactId, DVec3, DVec3)>,
+}
+
+#[derive(Clone, Debug)]
+pub struct EquipmentState {
+    pub working: bool,
+    pub on: bool,
+    /// Units left in a launcher or rounds left in a gun.
+    pub count: u32,
+    /// Time from which the component can act again.
+    pub ready: f64,
+    /// Direction relative to the rest position in radians, positive to the right and up.
+    pub azimuth: f64,
+    pub elevation: f64,
+    /// Turns of a rotating antenna.
+    pub scan: f64,
+}
+
+impl EquipmentState {
+    pub fn new(spec: &Component) -> EquipmentState {
+        let (on, count) = match spec {
+            Component::Radar(r) => (r.on, 0),
+            Component::Jammer(j) => (j.on, 0),
+            Component::Launcher(l) => (true, l.count),
+            Component::Gun(g) => (true, g.rounds),
+            _ => (true, 0),
+        };
+        EquipmentState { working: true, on, count, ready: 0.0, azimuth: 0.0, elevation: 0.0, scan: 0.0 }
+    }
+
+    pub fn active(&self) -> bool {
+        self.working && self.on
+    }
+}
+
+impl Unit {
+    pub fn alive(&self) -> bool {
+        self.destroyed.is_none()
+    }
+
+    pub fn class(&self) -> Class {
+        self.kind.def.class
+    }
+
+    pub fn forward(&self) -> DVec3 {
+        self.attitude * DVec3::NEG_Z
+    }
+
+    /// World position of a point relative to the center.
+    pub fn place(&self, at: DVec3) -> DVec3 {
+        self.position + self.attitude * at
+    }
+
+    pub fn flight(&self) -> Option<&State> {
+        match &self.motion {
+            MotionState::Aircraft(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    /// Value that animations of the model follow, by the name used in model definitions.
+    pub fn input(&self, name: &str) -> Option<f64> {
+        if let Some((component, part)) = name.split_once('.') {
+            let e = &self.equipment[self.kind.component(component)?];
+            return match part {
+                "azimuth" => Some(e.azimuth),
+                "elevation" => Some(e.elevation),
+                "scan" => Some(e.scan),
+                _ => None,
+            };
+        }
+        match (&self.motion, name) {
+            (MotionState::Aircraft(s), "elevator") => Some(s.elevator),
+            (MotionState::Aircraft(s), "aileron") => Some(s.aileron),
+            (MotionState::Aircraft(s), "rudder") => Some(s.rudder),
+            (MotionState::Aircraft(s), "flaps") => Some(s.flaps),
+            (MotionState::Aircraft(s), "gear") => Some(s.gear),
+            (MotionState::Aircraft(s), "airbrake") => Some(s.airbrake),
+            (MotionState::Aircraft(s), "power") => Some(s.power),
+            (MotionState::Aircraft(s), "reheat") => Some(s.reheat),
+            (MotionState::Ship(s), "speed") => Some(s.throttle),
+            (MotionState::Ship(s), "helm") => Some(s.helm),
+            (MotionState::Missile(s), "power") => Some(s.burning as u8 as f64),
+            _ => None,
+        }
+    }
+}

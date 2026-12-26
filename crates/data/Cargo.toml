@@ -1,0 +1,18 @@
+[package]
+name = "kazakiri-data"
+description = "Content packs: loading, inheritance, checks and the types of all definitions"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+glam.workspace = true
+indexmap.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_path_to_error.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true

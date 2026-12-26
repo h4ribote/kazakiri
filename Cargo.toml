@@ -1,0 +1,44 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+exclude = ["tools/modelgen"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+anyhow = "1"
+# Same version as the engine, so that vectors pass between simulation and display without conversion.
+glam = { version = "0.33", features = ["serde"] }
+indexmap = { version = "2", features = ["serde"] }
+kazakiri-data = { path = "crates/data" }
+kazakiri-sim = { path = "crates/sim" }
+kazakiri-terrain = { path = "crates/terrain" }
+schemars = { version = "1", features = ["indexmap2"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_path_to_error = "0.1"
+toml = { version = "1", features = ["preserve_order"] }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+# Systems receive everything they use as parameters, which makes long lists and nested query types normal.
+too_many_arguments = "allow"
+type_complexity = "allow"
+
+# Dependencies are optimized even in development builds, because an unoptimized engine cannot keep up.
+[profile.dev.package."*"]
+opt-level = 3
+
+# The simulation runs long scenarios in tests.
+[profile.dev.package.kazakiri-sim]
+opt-level = 2
+[profile.dev.package.kazakiri-terrain]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

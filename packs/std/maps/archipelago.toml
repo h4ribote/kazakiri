@@ -1,0 +1,51 @@
+name = { ja = "六つの島", en = "Six islands" }
+size = "74km"
+
+# The runway lies on the west coast of the main island, so that both approaches lead over water.
+[layers.main_island]
+type = "island"
+at = [7000, 600]
+radius = "8.2km"
+peak = "1150m"
+
+[layers.northwest_island]
+type = "island"
+at = [-15500, 13000]
+radius = "5.2km"
+peak = "620m"
+
+[layers.north_island]
+type = "island"
+at = [9000, 24000]
+radius = "6.8km"
+peak = "900m"
+
+[layers.east_island]
+type = "island"
+at = [24000, -6000]
+radius = "4.3km"
+peak = "480m"
+
+[layers.south_island]
+type = "island"
+at = [-9000, -16500]
+radius = "3.6km"
+peak = "260m"
+
+[layers.west_island]
+type = "island"
+at = [-27000, -9000]
+radius = "5.6km"
+peak = "760m"
+
+[airfields.home]
+name = { ja = "本島飛行場", en = "Main island airfield" }
+at = [0, 0]
+heading = "0deg"
+length = "2600m"
+width = "48m"
+elevation = "14m"
+
+[places]
+north_channel = [-3000, 17000]
+west_channel = [-18000, 1500]

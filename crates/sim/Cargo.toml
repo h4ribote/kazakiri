@@ -1,0 +1,16 @@
+[package]
+name = "kazakiri-sim"
+description = "The simulated world: motion, sensors, weapons, damage and missions without any rendering"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+glam.workspace = true
+indexmap.workspace = true
+kazakiri-data.workspace = true
+kazakiri-terrain.workspace = true
+
+[lints]
+workspace = true

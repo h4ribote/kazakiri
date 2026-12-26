@@ -1,0 +1,4 @@
+name = { ja = "標準パック", en = "Standard pack" }
+description = { ja = "ゲームに付属する機体、艦船、兵器、マップ、ミッション", en = "Aircraft, ships, weapons, maps and missions that come with the game" }
+version = "0.1.0"
+author = "Project Kazakiri"

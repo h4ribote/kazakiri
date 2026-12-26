@@ -1,0 +1,63 @@
+# 設計
+
+## 全体
+
+```mermaid
+flowchart LR
+    packs[packs/ の TOML と GLB] --> data[crates/data]
+    data --> terrain[crates/terrain]
+    data --> sim[crates/sim]
+    terrain --> sim
+    sim --> game[crates/game]
+    terrain --> game
+    data --> check[crates/check]
+    sim --> check
+```
+
+| クレート | 役割 |
+| --- | --- |
+| `kazakiri-data` | パックを探し、継承と差分を合成し、型に読み込む。`Library` に全定義が入る |
+| `kazakiri-terrain` | マップの定義から標高を求める。描画、接地、電波の見通しが同じ関数を使う |
+| `kazakiri-sim` | 世界を固定刻みで進める。描画に依存しない |
+| `kazakiri` (`crates/game`) | Bevy による画面、入力、表示 |
+| `kazakiri-check` | 全パックを読み込んで誤りを報告する |
+
+## 座標と単位
+
+- 世界座標は f64 で、+X が東、+Y が上、-Z が北。海面が y = 0。機体軸は +X が右、+Y が上、-Z が前。
+- モデル座標は +X が右、+Y が上、+Z が後ろ。ユニットの位置は、動き方ごとに決まる中心点 (`Kind::center`) の位置を指す。
+- データの地図上の位置は `[東, 北]`、方位は北から時計回り。内部はすべて SI 単位とラジアン。
+
+## データの読み込み
+
+- 定義は `<種類>s/<名前>.toml` か `<種類>s/<名前>/<種類>.toml` に置き、ID は `<パック>:<名前>` になる。
+- `extends` は親の定義に差分を重ねる。`patch` は既存の定義に差分を重ねる。表は項目ごとに合成し、それ以外の値は置き換える。`type` か `block` が変わる表は丸ごと置き換える。`{ remove = true }` は項目を消す。
+- 変えたくなる項目は、順番ではなく名前で指せるように、配列ではなく名前付きの表にする。
+- 型として読めた定義を、`Kinds::new` が組み合わせて検査する (取り付け位置、信号名、信号の型、性能目標の実現性)。
+
+## シミュレーション
+
+`World::step` が 1 刻みを進める。センサー、論理、判断は数刻みに 1 回で足りるため、まとめて間引く。
+
+```mermaid
+flowchart TD
+    c[Command を反映] --> s[sense: レーダー、警報、データリンク、陣営の情報]
+    s --> t[think: 論理ブロック]
+    t --> p[steer: 自動操縦]
+    p --> d[defend: 射撃管制と機関砲]
+    d --> m[機体、艦船、ミサイルの移動]
+    m --> e[settle: 信管、損傷、消滅]
+    e --> g[progress: ミッションのきっかけ]
+    g --> o[Event を渡す]
+```
+
+- `Unit` は 1 つのユニットの状態、`Kind` はその定義を計算用に整えたもの、`Equipment` は取り付け位置を持つ部品。
+- 部品の状態は `EquipmentState` にあり、`Kind::equipment` と同じ順に並ぶ。
+- モデルの動きに使う値は `Unit::input` が名前で返す。
+- `Picture` は陣営が探知した情報、`Contact` はその 1 件。
+
+## 画面
+
+- `Screen` が一覧とミッションを切り替える。ミッション中だけ存在するものには `DespawnOnExit(Screen::Mission)` を付ける。
+- 1 コマは `Stage` の順に進む。`View` でカメラと描画の原点を決め、`Place` で世界を置き、`Display` で計器を描く。
+- `Session` が実行中の `World` を持ち、2 つの刻みの間を補間した位置を返す。

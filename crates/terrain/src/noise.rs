@@ -1,0 +1,38 @@
+//! Repeatable noise for landscapes.
+
+use glam::DVec2;
+
+fn hash(x: i64, y: i64) -> f64 {
+    let mut h = (x as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (y as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F);
+    h = (h ^ (h >> 29)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    h = (h ^ (h >> 32)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    ((h ^ (h >> 31)) >> 11) as f64 / (1u64 << 53) as f64
+}
+
+/// Smooth value noise from 0 to 1 with one cell per unit.
+pub fn noise(p: DVec2) -> f64 {
+    let cell = p.floor();
+    let f = p - cell;
+    let s = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    let (x, y) = (cell.x as i64, cell.y as i64);
+    let row = |y: i64| hash(x, y) + (hash(x + 1, y) - hash(x, y)) * s.x;
+    row(y) + (row(y + 1) - row(y)) * s.y
+}
+
+/// Layered noise from 0 to 1.
+pub fn layered(mut p: DVec2, octaves: usize) -> f64 {
+    let (mut sum, mut weight, mut total) = (0.0, 1.0, 0.0);
+    for _ in 0..octaves {
+        sum += noise(p) * weight;
+        total += weight;
+        weight *= 0.5;
+        // Rotating between layers hides the grid directions.
+        p = DVec2::new(p.x * 1.6 - p.y * 1.2, p.x * 1.2 + p.y * 1.6) + 17.3;
+    }
+    sum / total
+}
+
+pub fn smooth(x: f64) -> f64 {
+    let x = x.clamp(0.0, 1.0);
+    x * x * (3.0 - 2.0 * x)
+}

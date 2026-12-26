@@ -1,0 +1,215 @@
+//! Missions: units with orders on a map, objectives, and triggers that react to what happens.
+
+use crate::quantity::{Angle, Duration, Length, Point, Speed};
+use crate::unit::Class;
+use crate::{Id, IndexMap, Text};
+use schemars::JsonSchema;
+use serde::Deserialize;
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Mission {
+    pub name: Text,
+    #[serde(default)]
+    pub briefing: Text,
+    /// Position in the mission list; equal numbers are sorted by name.
+    #[serde(default)]
+    pub order: i32,
+    pub map: Id,
+    /// Values that replace those of `environment` in the map.
+    #[serde(default)]
+    #[schemars(with = "Option<crate::map::Environment>")]
+    pub environment: toml::Table,
+    /// Name of the unit that the player controls.
+    pub player: String,
+    pub sides: IndexMap<String, Side>,
+    pub units: IndexMap<String, Placement>,
+    #[serde(default)]
+    pub routes: IndexMap<String, Route>,
+    #[serde(default)]
+    pub zones: IndexMap<String, Zone>,
+    #[serde(default)]
+    pub objectives: IndexMap<String, Objective>,
+    #[serde(default)]
+    pub triggers: IndexMap<String, Trigger>,
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Side {
+    pub name: Text,
+    /// Color as "#rrggbb".
+    pub color: String,
+    /// Names of hostile sides. Hostility is mutual.
+    #[serde(default)]
+    pub enemies: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Placement {
+    pub unit: Id,
+    pub side: String,
+    /// Name shown to the player instead of that of the unit.
+    #[serde(default)]
+    pub name: Option<Text>,
+    pub start: Start,
+    #[serde(default)]
+    pub orders: Orders,
+    /// Number of loaded units per launcher, where it differs from the definition.
+    #[serde(default)]
+    pub loads: IndexMap<String, u32>,
+    /// The unit appears only when a trigger spawns it.
+    #[serde(default)]
+    pub waits: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Start {
+    /// Standing on the runway of an airfield, ready for takeoff.
+    Runway(String),
+    #[serde(untagged)]
+    At(StartPoint),
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StartPoint {
+    pub at: Point,
+    /// Clockwise from north.
+    #[serde(default)]
+    pub heading: Angle,
+    /// Height above the sea of aircraft.
+    #[serde(default)]
+    pub altitude: Length,
+    #[serde(default)]
+    pub speed: Speed,
+}
+
+/// What a unit does without a human. Everything may be changed later by triggers.
+#[derive(Clone, Debug, Default, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Orders {
+    /// Name of a route to follow.
+    pub route: Option<String>,
+    /// Names of units to attack with every suitable weapon once they are detected.
+    pub attack: Vec<String>,
+    /// Weapons stay silent except in orders to attack.
+    pub hold_fire: bool,
+    /// Components that are switched on or off, by name.
+    pub switches: IndexMap<String, bool>,
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Route {
+    pub points: Vec<Point>,
+    /// Starts again at the first point after the last one.
+    #[serde(default)]
+    pub repeat: bool,
+    pub speed: Speed,
+    /// Height above the sea for aircraft.
+    #[serde(default)]
+    pub altitude: Option<Length>,
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Zone {
+    pub at: Point,
+    pub radius: Length,
+    /// Lowest and highest altitude above the sea.
+    #[serde(default)]
+    pub altitude: Option<[Length; 2]>,
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Objective {
+    pub text: Text,
+    /// The mission succeeds when every required objective is complete, and fails when one of them fails.
+    #[serde(default = "yes")]
+    pub required: bool,
+    /// The objective stays hidden until a trigger reveals or decides it.
+    #[serde(default)]
+    pub hidden: bool,
+    /// Place that is marked for the player.
+    #[serde(default)]
+    pub mark: Option<Mark>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Mark {
+    Zone(String),
+    At(Point),
+}
+
+/// Runs its actions once when the condition becomes true.
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Trigger {
+    pub when: Condition,
+    #[serde(default)]
+    pub delay: Duration,
+    /// Runs again each time the condition becomes true after having been false.
+    #[serde(default)]
+    pub repeat: bool,
+    #[serde(rename = "do")]
+    pub actions: Vec<Action>,
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Condition {
+    /// Always true, which runs the trigger at the start.
+    Start,
+    All(Vec<Condition>),
+    Any(Vec<Condition>),
+    Not(Box<Condition>),
+    /// Time since the start of the mission.
+    Time(Duration),
+    /// Every named unit is destroyed.
+    Destroyed(Vec<String>),
+    /// Every unit of the side that has appeared so far is destroyed; missiles and decoys do not count.
+    SideDestroyed(String),
+    /// A unit is inside a zone.
+    Inside { unit: String, zone: String },
+    /// A side has detected a unit.
+    Detected { unit: String, by: String },
+    /// A unit has released something of the class.
+    Launched { by: String, class: Class },
+    /// An aircraft flies, after having stood on the ground.
+    Airborne(String),
+    /// An aircraft stands still on a runway.
+    Landed { unit: String, airfield: String },
+    /// Another trigger has run.
+    Done(String),
+    /// An objective is complete.
+    Complete(String),
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Action {
+    /// Radio message to the player.
+    Message {
+        text: Text,
+        #[serde(default)]
+        from: Option<Text>,
+    },
+    /// Makes waiting units appear.
+    Spawn(Vec<String>),
+    Reveal(String),
+    Complete(String),
+    Fail(String),
+    /// Replaces the orders of a unit.
+    Order { unit: String, orders: Orders },
+    /// Ends the mission with success or failure regardless of the objectives.
+    End { success: bool },
+}
