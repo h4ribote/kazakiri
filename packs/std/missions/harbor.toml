@@ -31,14 +31,14 @@ color = "#ff5a4f"
 unit = "std:tank"
 side = "blue"
 name = { ja = "アンビル 1", en = "Anvil 1" }
-start = { at = [5650, 1300], heading = "95deg" }
+start = { at = [5650, 1303], heading = "93deg" }
 orders = { route = "road_1", attack = ["guard_1", "guard_2", "guard_3", "guard_4", "sentry"] }
 
 [units.anvil_2]
 unit = "std:tank"
 side = "blue"
 name = { ja = "アンビル 2", en = "Anvil 2" }
-start = { at = [5615, 1303], heading = "95deg" }
+start = { at = [5615, 1301], heading = "93deg" }
 orders = { route = "road_1", attack = ["guard_2", "guard_1", "guard_3", "guard_4", "sentry"] }
 playable = true
 
@@ -46,7 +46,7 @@ playable = true
 unit = "std:tank"
 side = "blue"
 name = { ja = "アンビル 3", en = "Anvil 3" }
-start = { at = [5580, 1306], heading = "95deg" }
+start = { at = [5580, 1303], heading = "95deg" }
 orders = { route = "road_1", attack = ["guard_1", "guard_3", "guard_4", "guard_2", "sentry"] }
 playable = true
 
@@ -54,7 +54,7 @@ playable = true
 unit = "std:ifv"
 side = "blue"
 name = { ja = "ハンマー", en = "Hammer" }
-start = { at = [5510, 1312], heading = "95deg" }
+start = { at = [5510, 1306], heading = "93deg" }
 orders = { route = "road_1", attack = ["guard_3", "guard_4", "guard_1", "guard_2", "sentry"] }
 playable = true
 
@@ -62,7 +62,7 @@ playable = true
 unit = "std:aa_vehicle"
 side = "blue"
 name = { ja = "シールド", en = "Shield" }
-start = { at = [5545, 1309], heading = "95deg" }
+start = { at = [5545, 1304], heading = "93deg" }
 orders = { route = "road_2" }
 playable = true
 
@@ -148,7 +148,7 @@ points = [[6300, 1180], [7700, 500], [8600, 0], [9350, -240]]
 speed = "30km/h"
 
 [routes.road_2]
-points = [[6300, 1140], [7700, 380], [8500, -300], [9330, -330]]
+points = [[6300, 1180], [7700, 500], [8600, 0], [9260, -215]]
 speed = "30km/h"
 
 [routes.approach]

@@ -2674,7 +2674,7 @@ packs/my_mod/units/patch_gannet.toml:2: health: expected a number, found the tex
 
 ```bash
 cargo run -p kazakiri-check -- --map std:archipelago archipelago.png
-cargo run -p kazakiri-check -- --map std:archipelago town.png 3km -1200 800m
+cargo run -p kazakiri-check -- --map std:archipelago town.png 1.4km 5450 800m
 cargo run -p kazakiri-check -- --map std:archipelago 3km -1200
 ```
 

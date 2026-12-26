@@ -1,5 +1,13 @@
 name = { ja = "六つの島", en = "Six islands" }
+description = { ja = "緑の海岸に村が点在する、北の海の島々。本島には険しい山と、西に飛行場、北に港がある。", en = "Islands of a northern sea with villages along their green coasts. The main island has steep mountains, an airfield in the west and a harbor in the north." }
 size = "74km"
+
+[ground]
+beach = "#c3b68f"
+low = "#6d7a4c"
+forest = "#48583b"
+high = "#948d81"
+cliff = "#7c7468"
 
 # The runway lies on the west coast of the main island, so that both approaches lead over water.
 [layers.main_island]
@@ -37,6 +45,14 @@ type = "island"
 at = [-27000, -9000]
 radius = "5.6km"
 peak = "760m"
+
+# Deep water for submarines between the islands.
+[layers.deep_basin]
+type = "plateau"
+at = [-12000, -1000]
+radius = "3km"
+height = "-220m"
+blend = "2.5km"
 
 # Lets the ground descend gently to the harbor on the north coast.
 [layers.harbor_ground]
@@ -185,11 +201,373 @@ unit = "std:fuel_depot"
 at = [1880, 6460]
 heading = "0deg"
 
-[wild.open]
-trees = { plant = "std:conifer", density = 40 }
+# Goods and lights on the quay.
+[objects.quay_box_1]
+prop = "std:container"
+at = [1650, 6590]
+heading = "90deg"
 
-[wild.woods]
-trees = { plant = "std:conifer", density = 380 }
+[objects.quay_box_2]
+prop = "std:container_blue"
+at = [1650, 6587]
+heading = "90deg"
+
+[objects.quay_box_3]
+prop = "std:container"
+at = [1658, 6589]
+heading = "88deg"
+
+[objects.quay_box_4]
+prop = "std:container_blue"
+at = [1650, 6588.5]
+heading = "91deg"
+height = "2.6m"
+
+[objects.quay_box_5]
+prop = "std:container"
+at = [1910, 6585]
+heading = "2deg"
+
+[objects.quay_box_6]
+prop = "std:container_blue"
+at = [1913, 6585]
+
+[objects.quay_light_west]
+prop = "std:floodlight"
+at = [1635, 6575]
+heading = "45deg"
+
+[objects.quay_light_east]
+prop = "std:floodlight"
+at = [1925, 6575]
+heading = "315deg"
+
+[objects.quay_van]
+prop = "std:van"
+at = [1735, 6560]
+heading = "80deg"
+
+[objects.quay_office]
+prop = "std:north_house_3"
+at = [1850, 6420]
+heading = "270deg"
+
+[objects.windsock]
+prop = "std:windsock"
+airfield = "home"
+at = [120, 60]
+
+[objects.lighthouse_north]
+prop = "std:lighthouse"
+at = [6930, 9960]
+
+[objects.lighthouse_east]
+prop = "std:lighthouse"
+at = [16150, -4850]
+heading = "90deg"
+
+[objects.lighthouse_west]
+prop = "std:lighthouse"
+at = [-20700, -8250]
+heading = "90deg"
+
+[objects.lighthouse_south]
+prop = "std:lighthouse"
+at = [-7750, -20050]
+heading = "180deg"
+
+[objects.power_station]
+prop = "std:power_station"
+at = [760, 5150]
+heading = "240deg"
+
+# The coastal road of the main island, from the harbor past the airfield to the east coast.
+[roads.harbor_road]
+surface = "std:steep_main_road"
+through = [[1810, 6400], [1800, 6180], [1700, 5850], [1480, 5600], "nordhavn", [1250, 5180], [1080, 4900]]
+
+[roads.west_road]
+surface = "std:country_road"
+course = "search"
+through = [[1080, 4900], [640, 2900], [640, -60], [640, -1900]]
+
+[roads.west_road.beside]
+poles = { prop = "std:power_pole", spacing = "42m", offset = "4m", side = "right" }
+
+# Leads through the gate of the airfield.
+[roads.gate_road]
+surface = "std:country_road"
+through = [[640, -60], [480, -70], [290, -70]]
+
+[roads.south_road]
+surface = "std:country_road"
+course = "search"
+through = [[640, -1900], [1700, -3700], [3300, -5300], "sydby", [6500, -6200], "lundby", [10000, -5400], [12600, -4100], "ostvik"]
+
+[roads.south_road.beside]
+birches = { plant = "std:birch", spacing = "26m", offset = "3m", side = "left" }
+
+[roads.north_road]
+surface = "std:country_road"
+course = "search"
+through = ["nordhavn", [3700, 5500], [6200, 5500], "midvik", [10200, 5200], "ostnes", [13700, 3700], [14700, 2300], [14900, 200], "ostvik"]
+
+[roads.north_road.beside]
+spruces = { plant = "std:spruce", spacing = "30m", offset = "4m", side = "right" }
+
+[roads.cape_road]
+surface = "std:gravel_road"
+course = "search"
+through = [[3700, 5500], "kapby", [5900, 9200], [6870, 9880]]
+
+[roads.vestby_road]
+surface = "std:gravel_road"
+course = "search"
+through = [[640, 2900], [-700, 2900], "vestby"]
+
+[roads.radar_road]
+surface = "std:gravel_road"
+course = "search"
+through = [[640, 700], [2260, 1470]]
+
+[roads.midvik_harbor_road]
+surface = "std:gravel_road"
+course = "search"
+through = ["midvik", [8265, 6082]]
+
+[roads.ostvik_harbor_road]
+surface = "std:gravel_road"
+through = [[14455, -2385], [14510, -2435], [14550, -2464]]
+
+[roads.granvik_harbor_road]
+surface = "std:gravel_road"
+course = "search"
+through = ["granvik", [-18945, 9424]]
+
+[roads.north_island_road]
+surface = "std:country_road"
+course = "search"
+through = ["sandvik", [5000, 19700], "langnes", [9700, 18700], "holmby", [14700, 22300], [14600, 24800], [12900, 28600], "nordnes", [7300, 29000], [4700, 25900], [4350, 25200], [2700, 22500], "sandvik"]
+
+[roads.northwest_island_road]
+surface = "std:country_road"
+course = "search"
+through = ["granvik", [-14300, 9300], [-13000, 9800], [-11300, 10800], [-11300, 13200], "skogby", [-16500, 17600], [-19700, 14800], "granvik"]
+
+[roads.west_island_road]
+surface = "std:country_road"
+course = "search"
+through = [[-21900, -4950], "strandvik", [-22600, -10300], [-24600, -13400], [-27800, -13200], [-30300, -10900], "havnes", [-26000, -4600], [-21900, -4950]]
+
+[roads.south_island_road]
+surface = "std:country_road"
+course = "search"
+through = ["engby", "lyngby", [-8900, -13300], [-11300, -15400], [-11000, -18700], "engby"]
+
+[roads.east_island_road]
+surface = "std:country_road"
+course = "search"
+through = ["hasle", "birkeby", [21100, -7100], [21000, -3500], [23300, -2300], [26900, -4300], "hasle"]
+
+[towns.nordhavn]
+name = { ja = "ノルハウン", en = "Nordhavn" }
+at = "nordhavn"
+radius = "600m"
+houses = 170
+style = "std:north_town"
+
+[towns.vestby]
+name = { ja = "ヴェストビー", en = "Vestby" }
+at = "vestby"
+radius = "350m"
+houses = 18
+style = "std:north_farms"
+
+[towns.kapby]
+name = { ja = "カプビー", en = "Kapby" }
+at = "kapby"
+radius = "350m"
+houses = 32
+style = "std:north_village"
+
+[towns.midvik]
+name = { ja = "ミドヴィク", en = "Midvik" }
+at = "midvik"
+radius = "380m"
+houses = 60
+style = "std:north_village"
+
+[towns.ostnes]
+name = { ja = "オストネス", en = "Ostnes" }
+at = "ostnes"
+radius = "380m"
+houses = 42
+style = "std:north_village"
+
+[towns.ostvik]
+name = { ja = "オストヴィク", en = "Ostvik" }
+at = "ostvik"
+radius = "400m"
+houses = 60
+style = "std:north_village"
+
+[towns.sydby]
+name = { ja = "シュドビー", en = "Sydby" }
+at = "sydby"
+radius = "400m"
+houses = 60
+style = "std:north_village"
+
+[towns.lundby]
+name = { ja = "ルンドビー", en = "Lundby" }
+at = "lundby"
+radius = "400m"
+houses = 60
+style = "std:north_village"
+
+[towns.sandvik]
+name = { ja = "サンドヴィク", en = "Sandvik" }
+at = "sandvik"
+radius = "380m"
+houses = 50
+style = "std:north_village"
+
+[towns.langnes]
+name = { ja = "ラングネス", en = "Langnes" }
+at = "langnes"
+radius = "380m"
+houses = 45
+style = "std:north_village"
+
+[towns.holmby]
+name = { ja = "ホルムビー", en = "Holmby" }
+at = "holmby"
+radius = "400m"
+houses = 60
+style = "std:north_village"
+
+[towns.nordnes]
+name = { ja = "ノルネス", en = "Nordnes" }
+at = "nordnes"
+radius = "380m"
+houses = 48
+style = "std:north_village"
+
+[towns.granvik]
+name = { ja = "グランヴィク", en = "Granvik" }
+at = "granvik"
+radius = "380m"
+houses = 50
+style = "std:north_village"
+
+[towns.skogby]
+name = { ja = "スコグビー", en = "Skogby" }
+at = "skogby"
+radius = "350m"
+houses = 14
+style = "std:north_farms"
+
+[towns.strandvik]
+name = { ja = "ストランヴィク", en = "Strandvik" }
+at = "strandvik"
+radius = "380m"
+houses = 42
+style = "std:north_village"
+
+[towns.havnes]
+name = { ja = "ハヴネス", en = "Havnes" }
+at = "havnes"
+radius = "350m"
+houses = 14
+style = "std:north_farms"
+
+[towns.engby]
+name = { ja = "エングビー", en = "Engby" }
+at = "engby"
+radius = "400m"
+houses = 55
+style = "std:north_village"
+
+[towns.lyngby]
+name = { ja = "リュングビー", en = "Lyngby" }
+at = "lyngby"
+radius = "350m"
+houses = 16
+style = "std:north_farms"
+
+[towns.hasle]
+name = { ja = "ハスレ", en = "Hasle" }
+at = "hasle"
+radius = "380m"
+houses = 50
+style = "std:north_village"
+
+[towns.birkeby]
+name = { ja = "ビルケビー", en = "Birkeby" }
+at = "birkeby"
+radius = "350m"
+houses = 32
+style = "std:north_village"
+
+[areas.harbor_fields]
+cover = "std:green_farmland"
+outline = [[300, 4400], [100, 5400], [900, 6000], [1500, 6050], [2200, 5800], [3300, 6000], [3700, 5300], [2700, 4900], [1800, 4600], [1100, 4000]]
+
+[areas.cape_fields]
+cover = "std:green_farmland"
+outline = [[3700, 6100], [3900, 7300], [4300, 8400], [5300, 9200], [6500, 9900], [6500, 8900], [5600, 8000], [5200, 6900], [4700, 6100]]
+
+[areas.north_coast_fields]
+cover = "std:green_farmland"
+outline = [[6200, 5300], [7000, 6300], [8000, 6000], [9000, 5700], [10000, 5700], [11500, 5100], [12700, 4600], [12500, 4100], [11000, 4300], [9500, 4900], [7900, 5000]]
+
+[areas.east_coast_fields]
+cover = "std:green_farmland"
+outline = [[14000, 3800], [14800, 3700], [14800, 2000], [15200, 300], [15500, -1000], [14700, -2200], [14700, -3500], [14000, -3900], [14100, -2000], [14300, -500], [14200, 1500], [14000, 2600]]
+
+[areas.south_coast_fields]
+cover = "std:green_farmland"
+outline = [[3900, -6300], [3900, -7900], [5300, -7500], [6300, -6500], [7700, -6400], [9000, -6000], [9900, -6200], [10300, -5500], [11500, -5000], [12400, -4500], [12200, -3900], [10800, -4500], [9500, -5400], [7600, -5400], [6000, -5800], [4800, -5700]]
+
+[areas.sandvik_fields]
+cover = "std:green_farmland"
+outline = [[2300, 21100], [2300, 22900], [2700, 24100], [3400, 23300], [3700, 21900], [5300, 20700], [5500, 19600], [4400, 19000], [3200, 19200], [3300, 20800]]
+
+[areas.holmby_fields]
+cover = "std:green_farmland"
+outline = [[6500, 17000], [6400, 18300], [7600, 18900], [9500, 18900], [11300, 20100], [12800, 21700], [14100, 22400], [14000, 21000], [13000, 19400], [11600, 18900], [9900, 18300], [8600, 17200]]
+
+[areas.nordnes_fields]
+cover = "std:green_farmland"
+outline = [[7300, 28700], [7500, 30600], [9200, 30600], [10500, 30900], [11500, 29900], [13700, 30100], [15200, 28600], [13800, 28300], [12500, 29300], [10900, 28600], [9200, 29000]]
+
+[areas.granvik_fields]
+cover = "std:green_farmland"
+outline = [[-20000, 9900], [-20200, 12100], [-19400, 12600], [-19000, 11200], [-18100, 10300], [-17000, 9300], [-15900, 9000], [-14700, 8700], [-13000, 9500], [-13300, 10200], [-14800, 9700], [-16600, 9900], [-17200, 9000], [-18800, 9500]]
+
+[areas.skogby_fields]
+cover = "std:green_farmland"
+outline = [[-16800, 17000], [-16700, 17900], [-14900, 18000], [-13200, 17900], [-12300, 16500], [-11600, 14800], [-10600, 13100], [-11300, 12600], [-12100, 14600], [-13200, 16200], [-14500, 17100]]
+
+[areas.strandvik_fields]
+cover = "std:green_farmland"
+outline = [[-24000, -4100], [-22700, -4600], [-21400, -6000], [-21100, -7600], [-20800, -8300], [-22100, -9300], [-23100, -8100], [-23400, -6300]]
+
+[areas.west_coast_fields]
+cover = "std:green_farmland"
+outline = [[-30700, -5000], [-30500, -7800], [-31700, -9700], [-31300, -11300], [-29700, -12900], [-27600, -14200], [-25100, -14500], [-25200, -13500], [-28000, -12700], [-30000, -10800], [-29900, -8300], [-29200, -5800]]
+
+[areas.engby_fields]
+cover = "std:green_farmland"
+outline = [[-11200, -17800], [-11200, -19300], [-9700, -19900], [-7800, -19800], [-7000, -18600], [-5700, -17000], [-5700, -14800], [-6800, -13500], [-7700, -14500], [-7000, -16300], [-7600, -18000], [-9400, -18500]]
+
+[areas.hasle_fields]
+cover = "std:green_farmland"
+outline = [[25800, -6800], [26700, -8600], [28500, -7900], [27900, -6600], [27600, -5000], [27200, -4000], [26600, -5200]]
+
+[areas.birkeby_fields]
+cover = "std:green_farmland"
+outline = [[20600, -5600], [21000, -7300], [21700, -9000], [23000, -9700], [24500, -9300], [25500, -8600], [25000, -8100], [23400, -8600], [22100, -7600], [21500, -5900]]
 
 [areas.home_hills]
 cover = "std:conifer_wood"
@@ -207,9 +585,193 @@ at = [8500, 21000]
 radius = "2200m"
 density = 0.7
 
+[areas.east_wood]
+cover = "std:mixed_wood"
+at = [12900, 1600]
+radius = "1100m"
+
+[areas.lundby_wood]
+cover = "std:mixed_wood"
+at = [8700, -4100]
+radius = "1000m"
+
+[areas.north_slope_wood]
+cover = "std:mixed_wood"
+at = [7000, 4200]
+radius = "900m"
+
+[areas.nordnes_wood]
+cover = "std:mixed_wood"
+at = [10100, 27700]
+radius = "1100m"
+
+[areas.granvik_wood]
+cover = "std:mixed_wood"
+at = [-17800, 14500]
+radius = "1100m"
+
+[areas.strandvik_wood]
+cover = "std:mixed_wood"
+at = [-24600, -7300]
+radius = "1100m"
+
+[areas.lyngby_wood]
+cover = "std:mixed_wood"
+at = [-9600, -16500]
+radius = "900m"
+
+[areas.hasle_wood]
+cover = "std:mixed_wood"
+at = [24300, -4500]
+radius = "1100m"
+
+# Small islands without villages.
+[areas.northeast_islet]
+cover = "std:heath"
+at = [12600, 7200]
+radius = "1300m"
+
+[areas.west_cape]
+cover = "std:heath"
+at = [-28800, -4000]
+radius = "900m"
+
+[areas.orchard]
+cover = "std:apple_orchard"
+outline = [[700, 4300], [860, 4350], [840, 4460], [690, 4430]]
+
+[lines.power_line]
+prop = "std:pylon"
+points = [[830, 5050], [980, 4300], [1050, 3000], [1080, 760]]
+spacing = "190m"
+
+[groups.airfield_substation]
+composition = "std:substation"
+at = [1050, 720]
+heading = "200deg"
+
+[groups.gate]
+composition = "std:checkpoint"
+at = [480, -70]
+heading = "90deg"
+
+[groups.shelter_1]
+composition = "std:fighter_shelter"
+airfield = "home"
+at = [-260, -500]
+heading = "90deg"
+
+[groups.shelter_2]
+composition = "std:fighter_shelter"
+airfield = "home"
+at = [-260, -640]
+heading = "90deg"
+
+[groups.shelter_3]
+composition = "std:fighter_shelter"
+airfield = "home"
+at = [-260, -780]
+heading = "90deg"
+
+[groups.fuel_dump]
+composition = "std:fuel_dump"
+at = [330, -720]
+heading = "270deg"
+
+[groups.camp]
+composition = "std:base_camp"
+at = [420, -900]
+heading = "0deg"
+
+[groups.air_defence]
+composition = "std:air_defence_site"
+at = [-560, 820]
+heading = "270deg"
+
+[groups.radar]
+composition = "std:radar_station"
+at = [2300, 1490]
+heading = "250deg"
+
+[groups.farm_harbor]
+composition = "std:north_farm_yard"
+at = [900, 4480]
+heading = "60deg"
+
+[groups.wind_farm]
+composition = "std:wind_farm"
+at = [5750, 8950]
+heading = "300deg"
+
+[groups.quarry]
+composition = "std:quarry"
+at = [10700, 4600]
+heading = "0deg"
+
+[groups.factory]
+composition = "std:factory_yard"
+at = [2130, 5800]
+heading = "250deg"
+
+[groups.midvik_harbor]
+composition = "std:north_fishing_harbor"
+at = [8262, 6117]
+heading = "0deg"
+
+[groups.ostvik_harbor]
+composition = "std:north_fishing_harbor"
+at = [14586, -2462]
+heading = "81deg"
+
+[groups.sandvik_harbor]
+composition = "std:north_fishing_harbor"
+at = [3068, 20668]
+heading = "219deg"
+
+[groups.strandvik_harbor]
+composition = "std:north_fishing_harbor"
+at = [-21881, -4915]
+heading = "36deg"
+
+[groups.granvik_harbor]
+composition = "std:north_fishing_harbor"
+at = [-18948, 9389]
+heading = "189deg"
+
+[wild.open]
+oaks = { plant = "std:oak", density = 12 }
+birches = { plant = "std:birch", density = 16 }
+spruces = { plant = "std:spruce", density = 22 }
+bushes = { plant = "std:bush", density = 60 }
+
+[wild.woods]
+spruces = { plant = "std:spruce", density = 260 }
+birches = { plant = "std:birch", density = 110 }
+oaks = { plant = "std:oak", density = 110 }
+
 [places]
 harbor = [1780, 6500]
 berth = [1780, 6651]
 roads = [1500, 8500]
 north_channel = [-3000, 17000]
 west_channel = [-18000, 1500]
+nordhavn = [1400, 5450]
+vestby = [-1700, 2400]
+kapby = [4450, 7500]
+midvik = [8300, 5650]
+ostnes = [12000, 4700]
+ostvik = [14450, -2350]
+sydby = [5200, -6900]
+lundby = [8000, -6000]
+sandvik = [3250, 20950]
+langnes = [6950, 17850]
+holmby = [13150, 20600]
+nordnes = [10600, 29500]
+granvik = [-18900, 9900]
+skogby = [-13250, 16950]
+strandvik = [-22500, -6500]
+havnes = [-30450, -7600]
+engby = [-8100, -18900]
+lyngby = [-7000, -15000]
+hasle = [27250, -7500]
+birkeby = [23500, -9150]

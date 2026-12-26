@@ -1,6 +1,13 @@
 name = { ja = "東部低地", en = "Eastern lowlands" }
-description = { ja = "なだらかな丘の続く島。西に飛行場、東に港があり、その間に町がある。", en = "Island of gentle hills with an airfield in the west, a harbor in the east and a town between them." }
+description = { ja = "なだらかな丘と緑の農地の続く北の島。西に飛行場、東に港があり、町と村を道路が結ぶ。", en = "Northern island of gentle hills and green farmland with an airfield in the west and a harbor in the east. Roads connect its town and villages." }
 size = "44km"
+
+[ground]
+beach = "#c3b68f"
+low = "#6d7a4c"
+forest = "#48583b"
+high = "#948d81"
+cliff = "#7c7468"
 
 [layers.lowlands]
 type = "island"
@@ -90,6 +97,353 @@ heading = "350deg"
 length = "2400m"
 elevation = "30m"
 
+# The road from the town to the harbor.
+[roads.harbor_road]
+surface = "std:steep_main_road"
+through = [[5270, 1130], [5360, 1240], [5500, 1308], [5650, 1300], [5860, 1290], [6300, 1180], [7050, 850], [7700, 500], [8600, 0], [9050, -170], [9400, -240]]
+
+[roads.harbor_road.beside]
+poles = { prop = "std:power_pole", spacing = "40m", offset = "4m", side = "left" }
+
+# The road from the airfield over the hills to the town.
+[roads.hill_road]
+surface = "std:country_road"
+course = "search"
+through = [[-5560, 45], [-4600, 250], [-3000, 640], [-2430, 1090], [-800, 690], [5270, 1130]]
+
+# Leads through the gate of the airfield.
+[roads.gate_road]
+surface = "std:country_road"
+through = [[-5560, 45], [-5800, 0], [-6010, -60]]
+
+[roads.north_road]
+surface = "std:country_road"
+course = "search"
+through = ["town", [6050, 3300], [5100, 5300], "hollin", [1900, 7500], [-900, 8800], "norrvik", [-5000, 7100], [-6900, 5500], [-7500, 3900], "strandby", [-7600, 1700], [-6400, 1500], [-6010, -60]]
+
+[roads.north_road.beside]
+birches = { plant = "std:birch", spacing = "24m", offset = "3m", side = "right" }
+
+[roads.south_road]
+surface = "std:country_road"
+course = "search"
+through = [[8600, 0], [8750, -900], "eastport", [8800, -2900], "kelmoor", [5200, -5400], [3000, -7300], [1000, -7700], "sundby", [-2900, -7900], [-4700, -6700], "marsh_farms", [-6700, -4300], [-6620, -3300], [-5900, -1700], [-6010, -60]]
+
+[roads.south_road.beside]
+oaks = { plant = "std:oak", spacing = "30m", offset = "4m", side = "left" }
+
+[roads.farm_south_track]
+surface = "std:gravel_road"
+course = "search"
+through = ["kelmoor", "hill_farms", "town"]
+
+[roads.quarry_track]
+surface = "std:gravel_road"
+course = "search"
+through = [[620, -1480], [2400, 700]]
+
+[roads.radar_track]
+surface = "std:gravel_road"
+course = "search"
+through = [[-4960, 2560], [-5600, 40]]
+
+[roads.cape_track]
+surface = "std:dirt_track"
+course = "search"
+through = [[10700, 1560], [7700, 500]]
+
+[roads.north_cape_track]
+surface = "std:dirt_track"
+course = "search"
+through = ["hollin", [5600, 7600], [6900, 9150]]
+
+[roads.farm_cape_track]
+surface = "std:gravel_road"
+course = "search"
+through = [[5100, 5300], [6850, 5270], [7600, 3900], [6050, 3300]]
+
+[roads.eastport_harbor_track]
+surface = "std:gravel_road"
+course = "search"
+through = ["eastport", [9782, -1683]]
+
+[roads.strandby_harbor_track]
+surface = "std:gravel_road"
+course = "search"
+through = ["strandby", [-8968, 2160]]
+
+[roads.wind_track]
+surface = "std:gravel_road"
+course = "search"
+through = [[-2560, 9200], [-900, 8800]]
+
+[roads.farm_west_track]
+surface = "std:dirt_track"
+course = "search"
+through = [[-3420, -2860], [-5900, -1700]]
+
+[roads.south_west_track]
+surface = "std:dirt_track"
+course = "search"
+through = [[-2900, -7900], [-3600, -9700]]
+
+[roads.south_east_track]
+surface = "std:dirt_track"
+course = "search"
+through = ["kelmoor", [8900, -5400], [9300, -4200], [8800, -2900]]
+
+[roads.wood_track]
+surface = "std:dirt_track"
+course = "search"
+through = [[-900, 8800], [-1500, 6300], [-3400, 6300], [-5000, 7100]]
+
+[towns.aldby]
+name = { ja = "アルドビー", en = "Aldby" }
+at = "town"
+radius = "480m"
+houses = 150
+style = "std:north_town"
+
+[towns.eastport]
+name = { ja = "イーストポート", en = "Eastport" }
+at = "eastport"
+radius = "380m"
+houses = 70
+style = "std:north_village"
+
+[towns.kelmoor]
+name = { ja = "ケルムーア", en = "Kelmoor" }
+at = "kelmoor"
+radius = "400m"
+houses = 60
+style = "std:north_village"
+
+[towns.sundby]
+name = { ja = "スンドビー", en = "Sundby" }
+at = "sundby"
+radius = "420m"
+houses = 75
+style = "std:north_village"
+
+[towns.hollin]
+name = { ja = "ホリン", en = "Hollin" }
+at = "hollin"
+radius = "420m"
+houses = 70
+style = "std:north_village"
+
+[towns.norrvik]
+name = { ja = "ノルヴィク", en = "Norrvik" }
+at = "norrvik"
+radius = "420m"
+houses = 75
+style = "std:north_village"
+
+[towns.strandby]
+name = { ja = "ストランドビー", en = "Strandby" }
+at = "strandby"
+radius = "380m"
+houses = 55
+style = "std:north_village"
+
+[towns.hill_farms]
+name = { ja = "丘の農場", en = "Hill farms" }
+at = "hill_farms"
+radius = "350m"
+houses = 14
+style = "std:north_farms"
+
+[towns.marsh_farms]
+name = { ja = "沼の農場", en = "Marsh farms" }
+at = "marsh_farms"
+radius = "350m"
+houses = 14
+style = "std:north_farms"
+
+# Farmland on the plains around the town and the villages.
+[areas.east_fields]
+cover = "std:green_farmland"
+outline = [[4300, 1500], [4600, 2700], [5300, 3900], [6700, 4300], [7600, 3500], [8300, 2400], [8300, 1100], [8000, 300], [8500, -800], [9200, -1100], [9400, -2100], [8800, -3000], [9500, -4100], [10000, -5400], [8900, -6500], [7600, -5600], [6300, -5700], [5700, -4600], [6400, -3300], [6200, -1700], [6700, -500], [6000, 300]]
+
+[areas.south_fields]
+cover = "std:green_farmland"
+outline = [[4300, -6300], [5300, -7300], [4700, -8900], [3300, -9200], [2300, -8900], [800, -9400], [-1000, -9900], [-2600, -9300], [-3300, -8100], [-4300, -7200], [-2800, -6700], [-1500, -6900], [-300, -6600], [900, -6900], [2700, -6700]]
+
+[areas.marsh_fields]
+cover = "std:green_farmland"
+outline = [[-5000, -4800], [-4700, -5900], [-5300, -6900], [-6300, -6500], [-7300, -5600], [-8600, -5200], [-7700, -4700], [-6900, -4500]]
+
+[areas.north_fields]
+cover = "std:green_farmland"
+outline = [[6000, 5100], [6900, 5900], [5900, 7300], [4400, 7600], [3100, 7900], [2200, 9000], [800, 9400], [-600, 9300], [-2300, 9500], [-4100, 9800], [-5600, 9000], [-5200, 7900], [-4400, 7100], [-3000, 7600], [-1000, 8100], [700, 7400], [1500, 6400], [2800, 5700], [4300, 5400]]
+
+[areas.west_fields]
+cover = "std:green_farmland"
+outline = [[-9000, 2800], [-9500, 4400], [-9400, 6200], [-8900, 7300], [-7400, 6900], [-6500, 6200], [-6900, 4700], [-7500, 3600], [-7900, 2500], [-8000, 1700], [-8800, 1600]]
+
+# Open valleys on both sides of the ridge in front of the airfield.
+[areas.airfield_valley]
+cover = "std:grassland"
+outline = [[-5900, 1300], [-4700, 1150], [-3700, 900], [-2600, 1300], [-1500, 1300], [-600, 900], [-500, -600], [100, -1300], [-600, -2100], [-2500, -2700], [-4300, -2500], [-5800, -2200]]
+
+# Windy ridges in the middle of the island.
+[areas.heath_north]
+cover = "std:heath"
+outline = [[-4700, 3400], [-3900, 4700], [-2700, 4700], [-1000, 4400], [600, 5000], [1900, 5400], [3300, 4400], [2600, 3600], [1400, 3000], [900, 3400], [-300, 3300], [-1200, 2600], [-2300, 3000], [-3300, 3300]]
+
+[areas.heath_south]
+cover = "std:heath"
+outline = [[-2700, -3500], [-1600, -2900], [-700, -1700], [500, -2000], [1600, -2300], [3000, -2700], [2700, -3500], [1300, -3700], [300, -3000], [-900, -3600], [-2300, -4600]]
+
+[areas.north_wood]
+cover = "std:conifer_wood"
+at = [-1500, 6200]
+radius = "1500m"
+
+[areas.south_wood]
+cover = "std:mixed_wood"
+at = [1500, -5200]
+radius = "1300m"
+
+[areas.town_wood]
+cover = "std:mixed_wood"
+at = [6500, 2900]
+radius = "700m"
+
+[areas.airfield_wood]
+cover = "std:conifer_wood"
+at = [-3900, 1700]
+radius = "600m"
+density = 0.9
+
+[areas.cape_wood]
+cover = "std:mixed_wood"
+at = [9300, 1500]
+radius = "600m"
+
+[areas.west_wood]
+cover = "std:mixed_wood"
+at = [-8900, -1300]
+radius = "700m"
+
+[areas.south_west_wood]
+cover = "std:mixed_wood"
+at = [-4300, -8900]
+radius = "900m"
+
+[areas.reeds]
+cover = "std:reeds"
+at = [-7300, -6300]
+radius = "330m"
+
+[areas.orchard]
+cover = "std:apple_orchard"
+outline = [[6980, 5148], [7120, 5190], [7070, 5330], [6950, 5290]]
+
+[lines.power_line]
+prop = "std:pylon"
+points = [[8620, 1010], [6350, 2150], [3300, 1700], [800, 1500], [-1400, 1950], [-5200, 1380]]
+spacing = "190m"
+
+[groups.town_substation]
+composition = "std:substation"
+at = [6480, 1960]
+heading = "120deg"
+
+[groups.factory]
+composition = "std:factory_yard"
+at = [6520, 960]
+heading = "20deg"
+
+[groups.farm_hill]
+composition = "std:north_farm_yard"
+at = [3600, 2500]
+heading = "140deg"
+
+[groups.farm_east]
+composition = "std:north_farm_yard"
+at = [7560, 180]
+heading = "20deg"
+
+[groups.farm_west]
+composition = "std:north_farm_yard"
+at = [-3400, -2900]
+heading = "250deg"
+
+[groups.farm_valley]
+composition = "std:north_farm_yard"
+at = [-1500, 420]
+heading = "0deg"
+
+[groups.farm_cape]
+composition = "std:north_farm_yard"
+at = [6900, 5300]
+heading = "240deg"
+
+[groups.quarry]
+composition = "std:quarry"
+at = [600, -1520]
+heading = "20deg"
+
+[groups.radar]
+composition = "std:radar_station"
+at = [-4980, 2600]
+heading = "200deg"
+
+[groups.air_defence]
+composition = "std:air_defence_site"
+at = [-5500, 1250]
+heading = "80deg"
+
+[groups.gate]
+composition = "std:checkpoint"
+at = [-5720, 16]
+heading = "80deg"
+
+[groups.training_camp]
+composition = "std:base_camp"
+at = [-6800, -3220]
+heading = "20deg"
+
+[groups.shelter_1]
+composition = "std:fighter_shelter"
+airfield = "west"
+at = [-260, -500]
+heading = "90deg"
+
+[groups.shelter_2]
+composition = "std:fighter_shelter"
+airfield = "west"
+at = [-260, -640]
+heading = "90deg"
+
+[groups.fuel_dump]
+composition = "std:fuel_dump"
+airfield = "west"
+at = [330, -700]
+heading = "270deg"
+
+[groups.wind_farm]
+composition = "std:wind_farm"
+at = [-2600, 9250]
+heading = "300deg"
+
+[groups.fishing_harbor_east]
+composition = "std:north_fishing_harbor"
+at = [9817, -1677]
+heading = "81deg"
+
+[groups.fishing_harbor_west]
+composition = "std:north_fishing_harbor"
+at = [-9001, 2176]
+heading = "297deg"
+
+[groups.viewpoint]
+composition = "std:viewpoint"
+at = [1420, 2560]
+heading = "80deg"
+
+# Quay with its cranes and stores.
 [objects.pier_1]
 unit = "std:pier"
 at = [9570, -60]
@@ -139,117 +493,49 @@ unit = "std:fuel_depot"
 at = [9420, -300]
 heading = "90deg"
 
-# Main street of the town, which leads from west to east.
-[objects.town_n1]
-unit = "std:house_3"
-at = [5710, 1322]
-heading = "180deg"
+# Goods and lights at the northern end of the quay.
+[objects.quay_box_1]
+prop = "std:container"
+at = [9515, -40]
 
-[objects.town_n2]
-unit = "std:house_1"
-at = [5738, 1323]
-heading = "180deg"
+[objects.quay_box_2]
+prop = "std:container_blue"
+at = [9512, -40]
 
-[objects.town_n3]
-unit = "std:house_3"
-at = [5764, 1322]
-heading = "180deg"
+[objects.quay_box_3]
+prop = "std:container"
+at = [9509, -39]
+heading = "2deg"
 
-[objects.town_n4]
-unit = "std:house_3"
-at = [5776, 1322]
-heading = "180deg"
+[objects.quay_box_4]
+prop = "std:container_blue"
+at = [9513.5, -40]
+heading = "1deg"
+height = "2.6m"
 
-[objects.town_n5]
-unit = "std:house_2"
-at = [5822, 1324]
-heading = "180deg"
+[objects.quay_light_north]
+prop = "std:floodlight"
+at = [9505, -20]
+heading = "150deg"
 
-[objects.town_n6]
-unit = "std:house_3"
-at = [5848, 1322]
-heading = "180deg"
+[objects.quay_light_south]
+prop = "std:floodlight"
+at = [9505, -400]
+heading = "30deg"
 
-[objects.town_n7]
-unit = "std:house_1"
-at = [5880, 1325]
-heading = "175deg"
+[objects.power_station]
+prop = "std:power_station"
+at = [8660, 1080]
+heading = "200deg"
 
-[objects.town_s1]
-unit = "std:house_1"
-at = [5716, 1277]
-heading = "5deg"
-
-[objects.town_s2]
-unit = "std:house_3"
-at = [5748, 1278]
-
-[objects.town_s3]
-unit = "std:house_3"
-at = [5760, 1278]
-
-[objects.town_s4]
-unit = "std:house_2"
-at = [5786, 1276]
-
-[objects.town_s5]
-unit = "std:house_3"
-at = [5828, 1278]
-
-[objects.town_s6]
-unit = "std:house_1"
-at = [5852, 1276]
-heading = "356deg"
-
-[objects.town_s7]
-unit = "std:house_2"
-at = [5890, 1274]
-
-# Side street toward the north.
-[objects.town_w1]
-unit = "std:house_1"
-at = [5780, 1356]
+[objects.lighthouse_east]
+prop = "std:lighthouse"
+at = [10760, 1580]
 heading = "90deg"
 
-[objects.town_w2]
-unit = "std:house_3"
-at = [5779, 1384]
-heading = "90deg"
-
-[objects.town_e1]
-unit = "std:house_3"
-at = [5821, 1352]
-heading = "270deg"
-
-[objects.town_e2]
-unit = "std:house_1"
-at = [5820, 1380]
-heading = "270deg"
-
-[objects.farm_hill]
-unit = "std:house_2"
-at = [3600, 2500]
-heading = "140deg"
-
-[objects.farm_hill_barn]
-unit = "std:house_1"
-at = [3632, 2478]
-heading = "230deg"
-
-[objects.farm_south]
-unit = "std:house_2"
-at = [4300, -3600]
-heading = "20deg"
-
-[objects.farm_west]
-unit = "std:house_1"
-at = [-3400, -2900]
-heading = "250deg"
-
-[objects.farm_east]
-unit = "std:house_2"
-at = [7600, 200]
-heading = "300deg"
+[objects.lighthouse_north]
+prop = "std:lighthouse"
+at = [7000, 9250]
 
 [objects.hangar_1]
 unit = "std:hangar"
@@ -287,6 +573,11 @@ airfield = "west"
 at = [220, 20]
 heading = "270deg"
 
+[objects.windsock]
+prop = "std:windsock"
+airfield = "west"
+at = [120, 60]
+
 # Two bunkers watch the approach from the east.
 [objects.bunker_north]
 unit = "std:bunker"
@@ -299,35 +590,26 @@ at = [-5200, -600]
 heading = "100deg"
 
 [wild.open]
-trees = { plant = "std:conifer", density = 40 }
+oaks = { plant = "std:oak", density = 10 }
+birches = { plant = "std:birch", density = 14 }
+spruces = { plant = "std:spruce", density = 14 }
+bushes = { plant = "std:bush", density = 40 }
 
 [wild.woods]
-trees = { plant = "std:conifer", density = 380 }
-
-[areas.north_wood]
-cover = "std:conifer_wood"
-at = [-1500, 6200]
-radius = "1500m"
-
-[areas.south_wood]
-cover = "std:conifer_wood"
-at = [1500, -5200]
-radius = "1300m"
-
-[areas.town_wood]
-cover = "std:conifer_wood"
-at = [6500, 2500]
-radius = "700m"
-density = 0.9
-
-[areas.airfield_wood]
-cover = "std:conifer_wood"
-at = [-3900, 1700]
-radius = "600m"
-density = 0.9
+spruces = { plant = "std:spruce", density = 190 }
+birches = { plant = "std:birch", density = 90 }
+oaks = { plant = "std:oak", density = 110 }
 
 [places]
 harbor = [9440, -210]
 berth = [9591, -210]
 roads = [11500, -400]
 town = [5800, 1300]
+eastport = [9150, -1650]
+kelmoor = [7300, -4300]
+sundby = [-900, -8200]
+hollin = [4000, 6900]
+norrvik = [-3900, 8500]
+strandby = [-8650, 2400]
+hill_farms = [4400, -3500]
+marsh_farms = [-6100, -5500]
