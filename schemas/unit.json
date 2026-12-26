@@ -776,6 +776,17 @@
             }
           ],
           "description": "Radar cross section."
+        },
+        "size": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Width of the body that shots and explosions meet. Aircraft and ships take it from the dimensions of their motion."
         }
       },
       "required": [
@@ -1023,6 +1034,13 @@
           "additionalProperties": false,
           "description": "Releases other units: missiles, decoys or anything else.",
           "properties": {
+            "against": {
+              "description": "Classes of targets that automatic pilots and fire control use the launcher against; empty means all.",
+              "items": {
+                "$ref": "#/definitions/Class"
+              },
+              "type": "array"
+            },
             "count": {
               "format": "uint32",
               "minimum": 0,
@@ -1071,6 +1089,17 @@
               ],
               "description": "Speed added along the direction of the mount."
             },
+            "turret": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Turret"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Turns the launcher toward the target before a release. Without it, units leave along their mounts."
+            },
             "type": {
               "const": "launcher",
               "type": "string"
@@ -1090,13 +1119,13 @@
           "additionalProperties": false,
           "description": "Rapid fire at short range.",
           "properties": {
-            "azimuth": {
+            "burst": {
               "allOf": [
                 {
-                  "$ref": "#/definitions/Angle"
+                  "$ref": "#/definitions/Duration"
                 }
               ],
-              "description": "Half of the width of the covered sector around the direction of the mount."
+              "description": "Length of one burst. Bursts follow each other while the target stays in reach."
             },
             "damage": {
               "description": "Damage of one round.",
@@ -1131,6 +1160,9 @@
               ],
               "description": "Standard deviation of the shots around the target."
             },
+            "turret": {
+              "$ref": "#/definitions/Turret"
+            },
             "type": {
               "const": "gun",
               "type": "string"
@@ -1152,10 +1184,26 @@
           "properties": {
             "channels": {
               "default": 1,
-              "description": "Targets that are engaged at the same time.",
+              "description": "Targets that launchers engage at the same time. Every gun takes one more target on its own.",
               "format": "uint32",
               "minimum": 0,
               "type": "integer"
+            },
+            "director_turret": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Turret"
+                }
+              ],
+              "description": "How the directors turn."
+            },
+            "directors": {
+              "default": [],
+              "description": "Radars of the same unit that light up targets. Each serves one channel, points at its target and is on only during that time. If names are given, launchers need a working one.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
             },
             "engages": {
               "description": "Classes of targets, most important first.",
@@ -1210,6 +1258,13 @@
           "additionalProperties": false,
           "description": "Explodes near the target or on impact. Switch: `detonate`.",
           "properties": {
+            "against": {
+              "description": "Classes of units that the fuse reacts to at that distance; empty means all. Others set it off only by touching it.",
+              "items": {
+                "$ref": "#/definitions/Class"
+              },
+              "type": "array"
+            },
             "arming": {
               "allOf": [
                 {
@@ -1219,7 +1274,7 @@
               "description": "Time after the launch before which nothing goes off."
             },
             "damage": {
-              "description": "Damage at the center of the explosion.",
+              "description": "Damage at the center of the explosion, which fades evenly toward `radius`.",
               "format": "double",
               "type": "number"
             },
@@ -1640,6 +1695,20 @@
           "additionalProperties": false,
           "description": "Releases other units: missiles, decoys or anything else.",
           "properties": {
+            "against": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/definitions/Class"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Classes of targets that automatic pilots and fire control use the launcher against; empty means all."
+            },
             "count": {
               "anyOf": [
                 {
@@ -1737,6 +1806,24 @@
               ],
               "description": "Speed added along the direction of the mount."
             },
+            "turret": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/TurretChanges"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Turns the launcher toward the target before a release. Without it, units leave along their mounts."
+            },
             "type": {
               "const": "launcher",
               "type": "string"
@@ -1758,12 +1845,12 @@
           "additionalProperties": false,
           "description": "Rapid fire at short range.",
           "properties": {
-            "azimuth": {
+            "burst": {
               "anyOf": [
                 {
                   "allOf": [
                     {
-                      "$ref": "#/definitions/Angle"
+                      "$ref": "#/definitions/Duration"
                     }
                   ]
                 },
@@ -1771,7 +1858,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Half of the width of the covered sector around the direction of the mount."
+              "description": "Length of one burst. Bursts follow each other while the target stays in reach."
             },
             "damage": {
               "anyOf": [
@@ -1848,6 +1935,16 @@
               ],
               "description": "Standard deviation of the shots around the target."
             },
+            "turret": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/TurretChanges"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
             "type": {
               "const": "gun",
               "type": "string"
@@ -1871,7 +1968,37 @@
                 }
               ],
               "default": 1,
-              "description": "Targets that are engaged at the same time."
+              "description": "Targets that launchers engage at the same time. Every gun takes one more target on its own."
+            },
+            "director_turret": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/TurretChanges"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "How the directors turn."
+            },
+            "directors": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": [],
+              "description": "Radars of the same unit that light up targets. Each serves one channel, points at its target and is on only during that time. If names are given, launchers need a working one."
             },
             "engages": {
               "anyOf": [
@@ -1955,6 +2082,20 @@
           "additionalProperties": false,
           "description": "Explodes near the target or on impact. Switch: `detonate`.",
           "properties": {
+            "against": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/definitions/Class"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Classes of units that the fuse reacts to at that distance; empty means all. Others set it off only by touching it."
+            },
             "arming": {
               "anyOf": [
                 {
@@ -1980,7 +2121,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Damage at the center of the explosion."
+              "description": "Damage at the center of the explosion, which fades evenly toward `radius`."
             },
             "fuse": {
               "anyOf": [
@@ -2390,7 +2531,7 @@
               "$ref": "#/definitions/Length"
             },
             "center": {
-              "description": "Point about which the ship turns.",
+              "description": "Middle of the hull, about which the ship turns and at which weapons aim.",
               "items": {
                 "format": "double",
                 "type": "number"
@@ -2414,7 +2555,7 @@
                   "$ref": "#/definitions/Duration"
                 }
               ],
-              "description": "Time to reach most of the speed from rest."
+              "description": "Time to reach nine tenths of the ordered speed from rest."
             },
             "sinks_in": {
               "allOf": [
@@ -2746,7 +2887,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Point about which the ship turns."
+              "description": "Middle of the hull, about which the ship turns and at which weapons aim."
             },
             "draft": {
               "anyOf": [
@@ -2791,7 +2932,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Time to reach most of the speed from rest."
+              "description": "Time to reach nine tenths of the ordered speed from rest."
             },
             "sinks_in": {
               "anyOf": [
@@ -3514,6 +3655,93 @@
       ],
       "description": "Either plain text or one text per language code, such as `{ ja = \"...\", en = \"...\" }`."
     },
+    "Turret": {
+      "additionalProperties": false,
+      "description": "How a launcher or gun turns, measured from the direction of its mount.",
+      "properties": {
+        "azimuth": {
+          "description": "Limits to the left (negative) and to the right.",
+          "items": {
+            "$ref": "#/definitions/Angle"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "elevation": {
+          "description": "Limits downward (negative) and upward.",
+          "items": {
+            "$ref": "#/definitions/Angle"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "rate": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/AngularRate"
+            }
+          ],
+          "description": "Speed of turning about each of the two axes."
+        }
+      },
+      "type": "object"
+    },
+    "TurretChanges": {
+      "additionalProperties": false,
+      "description": "How a launcher or gun turns, measured from the direction of its mount.",
+      "properties": {
+        "azimuth": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/definitions/Angle"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Limits to the left (negative) and to the right."
+        },
+        "elevation": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/definitions/Angle"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Limits downward (negative) and upward."
+        },
+        "rate": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AngularRate"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Speed of turning about each of the two axes."
+        }
+      },
+      "type": "object"
+    },
     "Wing": {
       "additionalProperties": false,
       "properties": {
@@ -3758,6 +3986,24 @@
         }
       ],
       "description": "Radar cross section."
+    },
+    "size": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Width of the body that shots and explosions meet. Aircraft and ships take it from the dimensions of their motion."
     }
   },
   "title": "unit",

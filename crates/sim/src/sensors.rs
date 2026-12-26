@@ -509,7 +509,8 @@ impl World {
                     unit.equipment[i].scan += TICK / spec.period.max(TICK);
                     continue;
                 }
-                if !turns(&kind, spec) {
+                // Fire control points its directors itself.
+                if !turns(&kind, spec) || crate::weapons::turret(&kind, i).is_some() {
                     continue;
                 }
                 let place = unit.place(e.mounts[0].at);

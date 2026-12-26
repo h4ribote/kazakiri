@@ -90,7 +90,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "Replaces the orders of a unit.",
+          "description": "Replaces the orders of a unit. One that still waits receives them when it appears.",
           "properties": {
             "order": {
               "additionalProperties": false,
@@ -204,6 +204,11 @@
         "player": {
           "description": "Name of the unit that the player controls.",
           "type": "string"
+        },
+        "player_must_survive": {
+          "default": true,
+          "description": "The mission fails when the unit of the player is destroyed.",
+          "type": "boolean"
         },
         "routes": {
           "additionalProperties": {
@@ -384,7 +389,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "A side has detected a unit.",
+          "description": "A side has detected a unit at any time so far.",
           "properties": {
             "detected": {
               "additionalProperties": false,
@@ -436,6 +441,32 @@
         },
         {
           "additionalProperties": false,
+          "description": "A launcher of a unit is empty, and nothing that it released is in the world any more.",
+          "properties": {
+            "spent": {
+              "additionalProperties": false,
+              "properties": {
+                "launcher": {
+                  "type": "string"
+                },
+                "unit": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "unit",
+                "launcher"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "spent"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "An aircraft flies, after having stood on the ground.",
           "properties": {
             "airborne": {
@@ -449,7 +480,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "An aircraft stands still on a runway.",
+          "description": "An aircraft stands still on a runway, after having flown.",
           "properties": {
             "landed": {
               "additionalProperties": false,
@@ -658,7 +689,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "A side has detected a unit.",
+          "description": "A side has detected a unit at any time so far.",
           "properties": {
             "detected": {
               "anyOf": [
@@ -738,6 +769,46 @@
         },
         {
           "additionalProperties": false,
+          "description": "A launcher of a unit is empty, and nothing that it released is in the world any more.",
+          "properties": {
+            "spent": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "launcher": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/definitions/Remove"
+                        }
+                      ]
+                    },
+                    "unit": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/definitions/Remove"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "An aircraft flies, after having stood on the ground.",
           "properties": {
             "airborne": {
@@ -755,7 +826,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "An aircraft stands still on a runway.",
+          "description": "An aircraft stands still on a runway, after having flown.",
           "properties": {
             "landed": {
               "anyOf": [
@@ -1389,7 +1460,7 @@
             "type": "integer"
           },
           "default": {},
-          "description": "Number of loaded units per launcher, where it differs from the definition.",
+          "description": "Number of loaded units per launcher, where it is lower than in the definition.",
           "propertyNames": {
             "description": "lowercase letters, digits, \"_\" and \"-\"",
             "pattern": "^[a-z0-9_-]+$"
@@ -1461,7 +1532,7 @@
             }
           ],
           "default": {},
-          "description": "Number of loaded units per launcher, where it differs from the definition."
+          "description": "Number of loaded units per launcher, where it is lower than in the definition."
         },
         "name": {
           "anyOf": [
@@ -2192,6 +2263,18 @@
         }
       ],
       "description": "Name of the unit that the player controls."
+    },
+    "player_must_survive": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "default": true,
+      "description": "The mission fails when the unit of the player is destroyed."
     },
     "routes": {
       "anyOf": [

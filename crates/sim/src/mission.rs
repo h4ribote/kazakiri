@@ -1,30 +1,197 @@
 //! Course of a mission: triggers, objectives and the outcome.
 
-use crate::event::Status;
+use crate::event::{Event, Status};
+use crate::unit::{SideId, UnitId};
 use crate::world::World;
-use kazakiri_data::{Library, Mission};
+use kazakiri_data::Mission;
+use kazakiri_data::mission::{Action, Condition, Orders};
+use kazakiri_data::unit::{Class, Component};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+
+/// Height above the ground at which an aircraft counts as flying.
+const AIRBORNE_HEIGHT: f64 = 5.0;
+/// Speed below which an aircraft stands still.
+const STANDING: f64 = 0.5;
 
 pub struct Progress {
     pub mission: Arc<Mission>,
     /// State of the objectives in the order of the mission.
     pub objectives: Vec<Status>,
     pub outcome: Option<bool>,
+    /// State of the triggers in the order of the mission.
+    triggers: Vec<TriggerState>,
+    /// Units that have been in the world, by their name in the mission.
+    pub(crate) appeared: BTreeMap<String, UnitId>,
+    /// Orders given to units that still wait.
+    pub(crate) orders: BTreeMap<String, Orders>,
+    /// Classes that each unit has released.
+    pub(crate) launched: BTreeSet<(UnitId, Class)>,
+    detected: BTreeSet<(SideId, UnitId)>,
+    grounded: BTreeSet<UnitId>,
+    flown: BTreeSet<UnitId>,
+}
+
+#[derive(Clone, Debug, Default)]
+struct TriggerState {
+    /// The condition was true at the last look.
+    met: bool,
+    /// Times at which the actions run.
+    due: Vec<f64>,
+    runs: u32,
 }
 
 impl Progress {
     pub fn new(mission: Arc<Mission>) -> Progress {
         let objectives = mission.objectives.values().map(|o| if o.hidden { Status::Hidden } else { Status::Open }).collect();
-        Progress { mission, objectives, outcome: None }
+        let triggers = vec![TriggerState::default(); mission.triggers.len()];
+        Progress {
+            mission,
+            objectives,
+            outcome: None,
+            triggers,
+            appeared: BTreeMap::new(),
+            orders: BTreeMap::new(),
+            launched: BTreeSet::new(),
+            detected: BTreeSet::new(),
+            grounded: BTreeSet::new(),
+            flown: BTreeSet::new(),
+        }
     }
-}
-
-/// Finds names in a mission that refer to nothing.
-pub fn check(_mission: &Mission, _library: &Library) -> anyhow::Result<()> {
-    Ok(())
 }
 
 impl World {
     /// Runs the triggers whose conditions have become true.
-    pub(crate) fn progress(&mut self) {}
+    pub(crate) fn progress(&mut self) {
+        self.remember();
+        let mission = self.progress.mission.clone();
+        for (i, trigger) in mission.triggers.values().enumerate() {
+            let now = self.time();
+            let met = self.holds(&trigger.when);
+            let state = &mut self.progress.triggers[i];
+            if met && !state.met && (trigger.repeat || (state.runs == 0 && state.due.is_empty())) {
+                state.due.push(now + *trigger.delay);
+            }
+            state.met = met;
+            let ready = state.due.iter().filter(|t| **t <= now).count();
+            state.due.retain(|t| *t > now);
+            state.runs += ready as u32;
+            for _ in 0..ready {
+                trigger.actions.iter().for_each(|a| self.act(a));
+            }
+        }
+        self.judge();
+    }
+
+    /// Notes what conditions ask about the past.
+    fn remember(&mut self) {
+        for (i, picture) in self.pictures.iter().enumerate() {
+            self.progress.detected.extend(picture.contacts.iter().map(|c| (SideId(i), c.unit)));
+        }
+        for unit in self.units.iter().filter(|u| u.alive()) {
+            let Some(state) = unit.flight() else { continue };
+            if state.on_wheels {
+                self.progress.grounded.insert(unit.id);
+            } else if state.position.y - self.terrain.surface(state.position.x, state.position.z) > unit.kind.center.y + AIRBORNE_HEIGHT {
+                self.progress.flown.insert(unit.id);
+            }
+        }
+    }
+
+    /// Whether a unit of the mission has been in the world and is destroyed.
+    fn lost(&self, name: &str) -> bool {
+        self.progress.appeared.get(name).is_some_and(|id| self.get(*id).is_none_or(|u| !u.alive()))
+    }
+
+    fn holds(&self, condition: &Condition) -> bool {
+        let progress = &self.progress;
+        let mission = &progress.mission;
+        let id = |name: &String| progress.appeared.get(name).copied();
+        let alive = |name: &String| id(name).and_then(|i| self.get(i)).filter(|u| u.alive());
+        match condition {
+            Condition::Start => true,
+            Condition::All(list) => list.iter().all(|c| self.holds(c)),
+            Condition::Any(list) => list.iter().any(|c| self.holds(c)),
+            Condition::Not(c) => !self.holds(c),
+            Condition::Time(t) => self.time() >= **t,
+            Condition::Destroyed(units) => units.iter().all(|u| self.lost(u)),
+            Condition::SideDestroyed(side) => {
+                let counts = |unit| self.kinds.get(unit).is_ok_and(|k| !matches!(k.def.class, Class::Missile | Class::Decoy));
+                let mut members = progress.appeared.keys().filter(|n| mission.units[n.as_str()].side == *side && counts(&mission.units[n.as_str()].unit)).peekable();
+                members.peek().is_some() && members.all(|n| self.lost(n))
+            }
+            Condition::Inside { unit, zone } => alive(unit).is_some_and(|u| {
+                let zone = &mission.zones[zone];
+                let (x, z) = zone.at.xz();
+                (u.position.x - x).hypot(u.position.z - z) <= *zone.radius && zone.altitude.is_none_or(|[low, high]| (*low..=*high).contains(&u.position.y))
+            }),
+            Condition::Detected { unit, by } => id(unit).zip(self.side(by)).is_some_and(|(u, side)| progress.detected.contains(&(side, u))),
+            Condition::Launched { by, class } => id(by).is_some_and(|u| progress.launched.contains(&(u, *class))),
+            Condition::Spent { unit, launcher } => id(unit).is_some_and(|by| {
+                let Some(Component::Launcher(l)) = self.kinds.get(&mission.units[unit].unit).ok().and_then(|k| k.def.components.get(launcher)) else { return false };
+                let empty = self.get(by).is_none_or(|u| !u.alive() || u.kind.component(launcher).is_none_or(|i| u.equipment[i].count == 0));
+                empty && !self.units.iter().any(|u| u.kind.id == l.unit && u.launch.is_some_and(|launch| launch.by == by))
+            }),
+            Condition::Airborne(unit) => alive(unit).is_some_and(|u| progress.grounded.contains(&u.id) && progress.flown.contains(&u.id) && u.flight().is_some_and(|s| !s.on_wheels)),
+            Condition::Landed { unit, airfield } => alive(unit).is_some_and(|u| {
+                let strip = self.terrain.strip(airfield);
+                progress.flown.contains(&u.id) && u.flight().is_some_and(|s| s.on_wheels && s.velocity.length() < STANDING) && strip.is_some_and(|s| s.on_runway(u.position.x, u.position.z))
+            }),
+            Condition::Done(trigger) => mission.triggers.get_index_of(trigger).is_some_and(|i| progress.triggers[i].runs > 0),
+            Condition::Complete(objective) => mission.objectives.get_index_of(objective).is_some_and(|i| progress.objectives[i] == Status::Complete),
+        }
+    }
+
+    fn act(&mut self, action: &Action) {
+        match action {
+            Action::Message { text, from } => self.events.push(Event::Message { from: from.clone(), text: text.clone() }),
+            Action::Spawn(units) => {
+                let mission = self.progress.mission.clone();
+                for name in units.iter().filter(|n| !self.progress.appeared.contains_key(*n)).collect::<Vec<_>>() {
+                    self.place(name, &mission.units[name]).expect("placements are checked when the mission is loaded");
+                }
+            }
+            Action::Reveal(o) => self.decide(o, Status::Open),
+            Action::Complete(o) => self.decide(o, Status::Complete),
+            Action::Fail(o) => self.decide(o, Status::Failed),
+            Action::Order { unit, orders } => match self.progress.appeared.get(unit) {
+                Some(id) => self.give(*id, orders.clone()),
+                None => {
+                    self.progress.orders.insert(unit.clone(), orders.clone());
+                }
+            },
+            Action::End { success } => self.finish(*success),
+        }
+    }
+
+    /// Changes the state of an objective. Complete and failed ones stay as they are.
+    fn decide(&mut self, name: &str, status: Status) {
+        let Some(i) = self.progress.mission.objectives.get_index_of(name) else { return };
+        let old = self.progress.objectives[i];
+        if old == Status::Hidden || (old == Status::Open && status != Status::Open) {
+            self.progress.objectives[i] = status;
+            self.events.push(Event::Objective { name: name.to_string(), status });
+        }
+    }
+
+    /// Derives the outcome from the objectives and the fate of the player.
+    fn judge(&mut self) {
+        let mission = self.progress.mission.clone();
+        let required: Vec<Status> = mission.objectives.values().zip(&self.progress.objectives).filter(|(o, _)| o.required).map(|(_, s)| *s).collect();
+        if required.contains(&Status::Failed) {
+            self.finish(false);
+        } else if !required.is_empty() && required.iter().all(|s| *s == Status::Complete) {
+            self.finish(true);
+        } else if mission.player_must_survive && self.lost(&mission.player) {
+            self.finish(false);
+        }
+    }
+
+    /// Decides the mission. Only the first decision counts.
+    fn finish(&mut self, success: bool) {
+        if self.progress.outcome.is_none() {
+            self.progress.outcome = Some(success);
+            self.events.push(Event::Ended { success });
+        }
+    }
 }

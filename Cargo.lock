@@ -3127,6 +3127,8 @@ dependencies = [
  "indexmap",
  "kazakiri-data",
  "kazakiri-terrain",
+ "serde",
+ "toml",
 ]
 
 [[package]]

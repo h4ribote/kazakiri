@@ -139,6 +139,12 @@ pub struct Launcher {
     /// Mounts that are used in turn. With `shown`, each carries one of the first units visibly.
     #[serde(default)]
     pub mounts: Vec<String>,
+    /// Classes of targets that automatic pilots and fire control use the launcher against; empty means all.
+    #[serde(default)]
+    pub against: Vec<Class>,
+    /// Turns the launcher toward the target before a release. Without it, units leave along their mounts.
+    #[serde(default)]
+    pub turret: Option<Turret>,
     /// Loaded units are visible on their mounts.
     #[serde(default)]
     pub shown: bool,
@@ -170,9 +176,29 @@ pub struct Gun {
     pub damage: f64,
     /// Standard deviation of the shots around the target.
     pub spread: Angle,
-    /// Half of the width of the covered sector around the direction of the mount.
-    #[serde(default = "all_around")]
-    pub azimuth: Angle,
+    /// Length of one burst. Bursts follow each other while the target stays in reach.
+    #[serde(default = "quick")]
+    pub burst: Duration,
+    #[serde(default)]
+    pub turret: Turret,
+}
+
+/// How a launcher or gun turns, measured from the direction of its mount.
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Turret {
+    /// Speed of turning about each of the two axes.
+    pub rate: AngularRate,
+    /// Limits to the left (negative) and to the right.
+    pub azimuth: [Angle; 2],
+    /// Limits downward (negative) and upward.
+    pub elevation: [Angle; 2],
+}
+
+impl Default for Turret {
+    fn default() -> Self {
+        Turret { rate: AngularRate(1.0), azimuth: [Angle(-std::f64::consts::PI), Angle(std::f64::consts::PI)], elevation: sphere() }
+    }
 }
 
 /// Engages hostile contacts without a human, using what the side knows.
@@ -190,21 +216,30 @@ pub struct FireControl {
     /// Launches at one target before the result is known.
     #[serde(default = "single")]
     pub salvo: u32,
-    /// Targets that are engaged at the same time.
+    /// Targets that launchers engage at the same time. Every gun takes one more target on its own.
     #[serde(default = "single")]
     pub channels: u32,
+    /// Radars of the same unit that light up targets. Each serves one channel, points at its target and is on only during that time. If names are given, launchers need a working one.
+    #[serde(default)]
+    pub directors: Vec<String>,
+    /// How the directors turn.
+    #[serde(default)]
+    pub director_turret: Turret,
 }
 
 /// Explodes near the target or on impact. Switch: `detonate`.
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Warhead {
-    /// Damage at the center of the explosion.
+    /// Damage at the center of the explosion, which fades evenly toward `radius`.
     pub damage: f64,
     /// Distance at which the damage has faded away.
     pub radius: Length,
     /// Distance to a hostile unit at which the warhead goes off.
     pub fuse: Length,
+    /// Classes of units that the fuse reacts to at that distance; empty means all. Others set it off only by touching it.
+    #[serde(default)]
+    pub against: Vec<Class>,
     /// Time after the launch before which nothing goes off.
     #[serde(default = "arming")]
     pub arming: Duration,

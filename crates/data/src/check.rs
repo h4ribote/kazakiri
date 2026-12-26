@@ -4,7 +4,8 @@ use crate::map::Layer;
 use crate::mission::{Action, Condition, Mark, Mission, Orders, Start};
 use crate::pack::{Definition, Entry, Usability};
 use crate::problem::{Item, Problem, hint};
-use crate::unit::{Component, Unit};
+use crate::unit::component::Launcher;
+use crate::unit::{Component, Motion, Unit};
 use crate::{Id, IndexMap, Library, Map, Model, glb};
 use std::path::Path;
 
@@ -85,6 +86,7 @@ impl Library {
                 Component::FireControl(c) => {
                     let mistakes = c.weapons.iter().enumerate().filter_map(|(i, w)| Some((at.key("weapons").index(i), weapon(unit, w)?)));
                     found.extend(mistakes);
+                    found.extend(c.directors.iter().enumerate().filter_map(|(i, d)| Some((at.key("directors").index(i), radar(unit, d)?))));
                 }
                 Component::Radar(_) | Component::Jammer(_) | Component::Warning(_) | Component::Datalink(_) | Component::Gun(_) | Component::Warhead(_) => {}
             }
@@ -145,9 +147,20 @@ impl Library {
             }
             names.orders(&at.key("orders"), name, &placement.orders);
             if let Some(unit) = self.units.get(&placement.unit) {
-                let loads = placement.loads.keys().filter_map(|c| Some((at.key("loads").key(c), weapon(&unit.value, c)?)));
-                names.found.extend(loads);
+                if matches!(placement.start, Start::Runway(_)) && !matches!(unit.value.motion, Motion::Aircraft(_)) {
+                    names.found.push((at.key("start"), "only aircraft can start on a runway".into()));
+                }
+                for (name, count) in &placement.loads {
+                    let mistake = match launcher(&unit.value, name) {
+                        Ok(l) => (*count > l.count).then(|| format!("the launcher \"{name}\" holds only {}", l.count)),
+                        Err(mistake) => Some(mistake),
+                    };
+                    names.add(&at.key("loads").key(name), mistake);
+                }
             }
+        }
+        for (name, route) in &mission.routes {
+            names.add(&top.key("routes").key(name).key("points"), route.points.is_empty().then(|| "a route needs at least one point".into()));
         }
         for (name, objective) in &mission.objectives {
             match &objective.mark {
@@ -183,6 +196,24 @@ fn weapon(unit: &Unit, name: &str) -> Option<String> {
         Some(component) if is_weapon(component) => None,
         Some(_) => Some(format!("the component \"{name}\" is neither a launcher nor a gun")),
         None => Some(format!("the unit has no launcher or gun \"{name}\"; {}", hint(name, unit.components.iter().filter(|(_, c)| is_weapon(c)).map(|(n, _)| n.as_str())))),
+    }
+}
+
+/// Launcher of a unit by its name, or the mistake in the name.
+fn launcher<'a>(unit: &'a Unit, name: &str) -> Result<&'a Launcher, String> {
+    match unit.components.get(name) {
+        Some(Component::Launcher(l)) => Ok(l),
+        Some(_) => Err(format!("the component \"{name}\" is not a launcher")),
+        None => Err(format!("the unit has no launcher \"{name}\"; {}", hint(name, unit.components.iter().filter(|(_, c)| matches!(c, Component::Launcher(_))).map(|(n, _)| n.as_str())))),
+    }
+}
+
+/// Mistake in the name of a radar.
+fn radar(unit: &Unit, name: &str) -> Option<String> {
+    match unit.components.get(name) {
+        Some(Component::Radar(_)) => None,
+        Some(_) => Some(format!("the component \"{name}\" is not a radar")),
+        None => Some(format!("the unit has no radar \"{name}\"; {}", hint(name, unit.components.iter().filter(|(_, c)| matches!(c, Component::Radar(_))).map(|(n, _)| n.as_str())))),
     }
 }
 
@@ -290,6 +321,13 @@ impl Names<'_> {
             }
             Condition::Done(trigger) => self.add(&item.key("done"), missing("the mission has no trigger", trigger, &self.mission.triggers)),
             Condition::Complete(objective) => self.objective(&item.key("complete"), objective),
+            Condition::Spent { unit, launcher: name } => {
+                self.unit(&item.key("spent").key("unit"), unit);
+                let library = self.library;
+                if let Some(unit) = self.mission.units.get(unit).and_then(|p| library.units.get(&p.unit)) {
+                    self.add(&item.key("spent").key("launcher"), launcher(&unit.value, name).err());
+                }
+            }
         }
     }
 

@@ -119,11 +119,11 @@ pub struct Ship {
     pub length: Length,
     pub beam: Length,
     pub draft: Length,
-    /// Point about which the ship turns.
+    /// Middle of the hull, about which the ship turns and at which weapons aim.
     #[schemars(with = "[f64; 3]")]
     pub center: Vec3,
     pub max_speed: Speed,
-    /// Time to reach most of the speed from rest.
+    /// Time to reach nine tenths of the ordered speed from rest.
     pub response: Duration,
     /// Radius of the turning circle at full rudder.
     pub turning_radius: Length,

@@ -22,6 +22,9 @@ pub struct Mission {
     pub environment: EnvironmentChange,
     /// Name of the unit that the player controls.
     pub player: String,
+    /// The mission fails when the unit of the player is destroyed.
+    #[serde(default = "yes")]
+    pub player_must_survive: bool,
     pub sides: IndexMap<String, Side>,
     pub units: IndexMap<String, Placement>,
     #[serde(default)]
@@ -55,7 +58,7 @@ pub struct Placement {
     pub start: Start,
     #[serde(default)]
     pub orders: Orders,
-    /// Number of loaded units per launcher, where it differs from the definition.
+    /// Number of loaded units per launcher, where it is lower than in the definition.
     #[serde(default)]
     pub loads: IndexMap<String, u32>,
     /// The unit appears only when a trigger spawns it.
@@ -179,13 +182,15 @@ pub enum Condition {
     SideDestroyed(String),
     /// A unit is inside a zone.
     Inside { unit: String, zone: String },
-    /// A side has detected a unit.
+    /// A side has detected a unit at any time so far.
     Detected { unit: String, by: String },
     /// A unit has released something of the class.
     Launched { by: String, class: Class },
+    /// A launcher of a unit is empty, and nothing that it released is in the world any more.
+    Spent { unit: String, launcher: String },
     /// An aircraft flies, after having stood on the ground.
     Airborne(String),
-    /// An aircraft stands still on a runway.
+    /// An aircraft stands still on a runway, after having flown.
     Landed { unit: String, airfield: String },
     /// Another trigger has run.
     Done(String),
@@ -207,7 +212,7 @@ pub enum Action {
     Reveal(String),
     Complete(String),
     Fail(String),
-    /// Replaces the orders of a unit.
+    /// Replaces the orders of a unit. One that still waits receives them when it appears.
     Order { unit: String, orders: Orders },
     /// Ends the mission with success or failure regardless of the objectives.
     End { success: bool },

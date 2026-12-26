@@ -40,3 +40,47 @@ landing_speed = "138kt"
 roll_rate = "210deg/s"
 max_load = 8.0
 min_load = -3.0
+
+[components.radar]
+type = "radar"
+mount = "nose"
+band = "X"
+range = "45km"
+azimuth = "60deg"
+elevation = ["-40deg", "40deg"]
+detects = ["ship", "aircraft"]
+
+[components.warning]
+type = "warning"
+bands = ["S", "X"]
+
+# Keeps missiles informed about their target after the launch.
+[components.link]
+type = "datalink"
+net = "tactical"
+range = "100km"
+
+[components.jammer]
+type = "jammer"
+band = "X"
+range = "150km"
+
+[components.gannet]
+type = "launcher"
+unit = "std:gannet"
+count = 4
+mounts = ["pylon_inner_l", "pylon_inner_r", "pylon_outer_l", "pylon_outer_r"]
+shown = true
+against = ["ship"]
+interval = "1.5s"
+range = ["5km", "45km"]
+speed = "10m/s"
+
+[components.chaff]
+type = "launcher"
+unit = "std:chaff"
+count = 40
+mounts = ["dispenser"]
+needs_target = false
+interval = "0.4s"
+speed = "25m/s"

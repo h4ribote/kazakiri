@@ -51,6 +51,8 @@ signature = { front = "1m2", side = "1m2", rear = "1m2" }
 motion = { type = "fixed" }"#),
     ("units/plane.toml", r#"name = "Plane"
 class = "aircraft"
+health = 1000
+size = "0.1m"
 signature = { front = "4m2", side = "16m2", rear = "9m2" }
 motion = { type = "fixed" }
 [components.warning]
@@ -148,6 +150,7 @@ motion = { type = "missile", drag = 0.0, max_load = 0.0, lifetime = "60s" }"#),
 class = "ship"
 model = "test:turret"
 health = 300
+size = "0.1m"
 signature = { front = "1500m2", side = "5000m2", rear = "1500m2" }
 motion = { type = "fixed" }
 [components.search]

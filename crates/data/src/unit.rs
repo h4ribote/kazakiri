@@ -4,7 +4,7 @@ pub mod component;
 pub mod logic;
 pub mod motion;
 
-use crate::quantity::Area;
+use crate::quantity::{Area, Length};
 use crate::{Id, IndexMap, Text};
 pub use component::Component;
 pub use logic::Block;
@@ -25,6 +25,9 @@ pub struct Unit {
     /// Damage that destroys the unit.
     #[serde(default = "one")]
     pub health: f64,
+    /// Width of the body that shots and explosions meet. Aircraft and ships take it from the dimensions of their motion.
+    #[serde(default)]
+    pub size: Option<Length>,
     /// Radar cross section.
     pub signature: Signature,
     pub motion: Motion,

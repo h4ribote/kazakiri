@@ -1,9 +1,11 @@
 //! Unit definitions prepared for the simulation. Preparing them finds the mistakes that only show in the combination of definitions.
 
 use crate::aircraft::Aircraft;
+use crate::flight::facing;
 use crate::logic::Program;
-use anyhow::{Context, Result};
-use glam::DVec3;
+use anyhow::{Context, Result, bail, ensure};
+use glam::{DQuat, DVec3};
+use kazakiri_data::unit::component::Turret;
 use kazakiri_data::unit::{Component, Motion};
 use kazakiri_data::{Id, Library, Model};
 use std::collections::BTreeMap;
@@ -15,9 +17,53 @@ pub struct Kind {
     pub model: Option<Arc<Model>>,
     /// Point of the model that the position of the unit refers to.
     pub center: DVec3,
+    pub hull: Hull,
     pub aircraft: Option<Aircraft>,
     pub equipment: Vec<Equipment>,
     pub program: Program,
+}
+
+/// Box around the body, relative to the center in body axes.
+#[derive(Clone, Copy, Debug)]
+pub struct Hull {
+    pub low: DVec3,
+    pub high: DVec3,
+}
+
+impl Hull {
+    fn new(def: &kazakiri_data::Unit) -> Hull {
+        let cube = |size: f64| Hull { low: DVec3::splat(-size / 2.0), high: DVec3::splat(size / 2.0) };
+        match &def.motion {
+            Motion::Aircraft(m) => {
+                let points = || m.hull.iter().map(|p| *p - m.center);
+                Hull { low: points().fold(DVec3::ZERO, DVec3::min), high: points().fold(DVec3::ZERO, DVec3::max) }
+            }
+            // The superstructure of a ship is about as high as the ship is wide.
+            Motion::Ship(m) => {
+                let (side, end) = (m.beam / 2.0, m.length / 2.0);
+                Hull { low: DVec3::new(-side, -*m.draft - m.center.y, -end), high: DVec3::new(side, m.beam - m.center.y, end) }
+            }
+            Motion::Missile(_) => cube(def.size.map_or(0.5, |s| *s)),
+            Motion::Cloud(_) => cube(def.size.map_or(1.0, |s| *s)),
+            Motion::Fixed(_) => cube(def.size.map_or(10.0, |s| *s)),
+        }
+    }
+
+    /// Distance of a point from the box, which is zero inside.
+    pub fn distance(&self, point: DVec3) -> f64 {
+        point.distance(point.clamp(self.low, self.high))
+    }
+
+    /// Distance from the center to the farthest corner.
+    pub fn reach(&self) -> f64 {
+        self.low.abs().max(self.high.abs()).length()
+    }
+
+    /// Area of the shadow that the box throws along a direction of unit length.
+    pub fn shadow(&self, direction: DVec3) -> f64 {
+        let size = self.high - self.low;
+        direction.abs().dot(DVec3::new(size.y * size.z, size.x * size.z, size.x * size.y))
+    }
 }
 
 /// A component with its place on the unit.
@@ -32,6 +78,27 @@ pub struct Equipment {
 pub struct Place {
     pub at: DVec3,
     pub direction: DVec3,
+}
+
+impl Place {
+    /// Attitude relative to the unit of something on the mount that is turned by the angles, positive to the right and up.
+    pub fn turned(&self, azimuth: f64, elevation: f64) -> DQuat {
+        facing(self.direction) * DQuat::from_rotation_y(-azimuth) * DQuat::from_rotation_x(elevation)
+    }
+
+    /// Azimuth and elevation toward a point relative to the center of the unit.
+    pub fn angles(&self, point: DVec3) -> (f64, f64) {
+        let d = facing(self.direction).inverse() * (point - self.at);
+        (d.x.atan2(-d.z), d.y.atan2(d.x.hypot(d.z)))
+    }
+}
+
+impl Equipment {
+    /// Mount that releases the next of `count` remaining units, or `None` for an empty launcher. The mounts before it are empty as long as every mount carries one unit.
+    pub fn next_mount(&self, count: u32) -> Option<usize> {
+        let Component::Launcher(l) = &self.spec else { return None };
+        (count > 0).then(|| l.count.saturating_sub(count) as usize % self.mounts.len())
+    }
 }
 
 impl Kind {
@@ -73,12 +140,52 @@ impl Kind {
                 Ok(Equipment { name: name.clone(), spec: spec.clone(), mounts })
             })
             .collect::<Result<Vec<_>>>()?;
+        for (name, spec) in &def.components {
+            check_component(spec, &def, library).with_context(|| format!("components.{name}"))?;
+        }
         let program = Program::compile(&def).context("logic")?;
-        Ok(Kind { id: id.clone(), def, model, center, aircraft, equipment, program })
+        Ok(Kind { id: id.clone(), hull: Hull::new(&def), def, model, center, aircraft, equipment, program })
     }
 
     pub fn component(&self, name: &str) -> Option<usize> {
         self.equipment.iter().position(|e| e.name == name)
+    }
+}
+
+/// Checks what a component refers to outside of itself, and its limits.
+fn check_component(spec: &Component, def: &kazakiri_data::Unit, library: &Library) -> Result<()> {
+    let named = |list: &str, name: &String, fits: fn(&Component) -> bool| {
+        if def.components.get(name).is_some_and(fits) {
+            return Ok(());
+        }
+        let known: Vec<&str> = def.components.iter().filter(|(_, c)| fits(c)).map(|(n, _)| n.as_str()).collect();
+        bail!("{list}: \"{name}\" is not suitable or does not exist; possible are {}", known.join(", "))
+    };
+    let turns = |t: &Turret| {
+        ensure!(*t.rate > 0.0, "turret: the rate must be above zero");
+        ensure!(*t.azimuth[0] <= 0.0 && *t.azimuth[1] >= 0.0 && t.elevation[0] <= t.elevation[1], "turret: the limits must rise from left to right and from low to high, with the direction of the mount between them");
+        Ok(())
+    };
+    match spec {
+        Component::Launcher(l) => {
+            ensure!(library.units.contains_key(&l.unit), "unit: \"{}\" does not exist", l.unit);
+            ensure!(l.range[0] <= l.range[1], "range: the shortest distance is above the longest");
+            l.turret.iter().try_for_each(turns)
+        }
+        Component::Gun(g) => {
+            ensure!(g.rate > 0.0 && *g.spread > 0.0 && *g.burst > 0.0, "rate, spread and burst must be above zero");
+            turns(&g.turret)
+        }
+        Component::FireControl(f) => {
+            f.weapons.iter().try_for_each(|w| named("weapons", w, |c| matches!(c, Component::Launcher(_) | Component::Gun(_))))?;
+            f.directors.iter().try_for_each(|d| named("directors", d, |c| matches!(c, Component::Radar(_))))?;
+            turns(&f.director_turret)
+        }
+        Component::Warhead(w) => {
+            ensure!(*w.radius > 0.0, "radius: must be above zero");
+            Ok(())
+        }
+        _ => Ok(()),
     }
 }
 

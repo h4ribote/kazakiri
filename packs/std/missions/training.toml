@@ -2,7 +2,10 @@ name = { ja = "飛行訓練", en = "Flight training" }
 order = 10
 map = "std:archipelago"
 player = "viper"
-briefing = { ja = "本島飛行場から離陸し、西の海上を回って着陸する。", en = "Take off from the main island, circle over the western sea and land." }
+
+[briefing]
+ja = "本島飛行場から北へ離陸し、北水道と西水道の上空を順に通過する。その後、南側から進入して滑走路に着陸し、停止する。進入速度は 270 km/h 前後。脚とフラップを忘れないこと。"
+en = "Take off to the north from the main island, pass over the north channel and then the west channel. Afterwards approach the runway from the south, land and stop. Approach at about 145 knots, and remember gear and flaps."
 
 [sides.blue]
 name = { ja = "青軍", en = "Blue" }
@@ -11,11 +14,72 @@ color = "#4f9dff"
 [units.viper]
 unit = "std:interceptor"
 side = "blue"
+name = { ja = "バイパー", en = "Viper" }
 start = { runway = "home" }
+orders = { route = "circuit" }
+
+[routes.circuit]
+points = [[-3000, 17000], [-18000, 1500], [-3000, -13000]]
+repeat = true
+speed = "200m/s"
+altitude = "900m"
+
+[zones.north]
+at = [-3000, 17000]
+radius = "2500m"
+
+[zones.west]
+at = [-18000, 1500]
+radius = "2500m"
 
 [objectives.takeoff]
 text = { ja = "離陸する", en = "Take off" }
 
+[objectives.north]
+text = { ja = "北水道の上空を通過する", en = "Pass over the north channel" }
+mark = { zone = "north" }
+
+[objectives.west]
+text = { ja = "西水道の上空を通過する", en = "Pass over the west channel" }
+hidden = true
+mark = { zone = "west" }
+
+[objectives.land]
+text = { ja = "本島飛行場に着陸して停止する", en = "Land on the main island and stop" }
+hidden = true
+mark = { at = [0, 0] }
+
+[triggers.welcome]
+when = "start"
+delay = "2s"
+do = [{ message = { from = { ja = "管制塔", en = "Tower" }, text = { ja = "バイパー、離陸を許可する。風は静穏。", en = "Viper, cleared for takeoff. Wind calm." } } }]
+
 [triggers.airborne]
 when = { airborne = "viper" }
-do = [{ complete = "takeoff" }]
+do = [
+    { complete = "takeoff" },
+    { message = { from = { ja = "管制塔", en = "Tower" }, text = { ja = "離陸を確認。脚を上げ、北水道へ向かえ。", en = "Airborne. Raise the gear and head for the north channel." } } },
+]
+
+[triggers.north]
+when = { all = [{ complete = "takeoff" }, { inside = { unit = "viper", zone = "north" } }] }
+do = [
+    { complete = "north" },
+    { reveal = "west" },
+    { message = { from = { ja = "管制塔", en = "Tower" }, text = { ja = "北水道を通過。次は南西の西水道だ。", en = "North channel passed. Next is the west channel, to the southwest." } } },
+]
+
+[triggers.west]
+when = { all = [{ complete = "north" }, { inside = { unit = "viper", zone = "west" } }] }
+do = [
+    { complete = "west" },
+    { reveal = "land" },
+    { message = { from = { ja = "管制塔", en = "Tower" }, text = { ja = "よし。飛行場の南へ回り、北向きに着陸せよ。", en = "Good. Go around to the south of the airfield and land to the north." } } },
+]
+
+[triggers.landed]
+when = { all = [{ complete = "west" }, { landed = { unit = "viper", airfield = "home" } }] }
+do = [
+    { complete = "land" },
+    { message = { from = { ja = "管制塔", en = "Tower" }, text = { ja = "着陸を確認。訓練を終わる。", en = "Welcome back. Training complete." } } },
+]

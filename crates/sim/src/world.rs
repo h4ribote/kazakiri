@@ -5,14 +5,14 @@ use crate::flight::{Controls, STEP, State, facing};
 use crate::kind::{Kind, Kinds};
 use crate::logic::Signal;
 use crate::missile::MissileState;
-use crate::mission::{self, Progress};
-use crate::picture::Picture;
+use crate::mission::Progress;
+use crate::picture::{Contact, ContactId, Estimate, Measurement, Picture, merge};
 use crate::pilot::Orders;
 use crate::random::Random;
 use crate::sensors::{Airwaves, Senses};
 use crate::ship::ShipState;
 use crate::unit::{EquipmentState, MotionState, SideId, Unit, UnitId};
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use glam::{DQuat, DVec3};
 use kazakiri_data::mission::{Placement, Start};
 use kazakiri_data::unit::Motion;
@@ -45,7 +45,8 @@ impl World {
     pub fn new(library: &Library, kinds: &Kinds, mission: &Id, seed: u64) -> Result<World> {
         let id = mission;
         let mission = library.missions.get(id).with_context(|| format!("mission \"{id}\" does not exist"))?.value.clone();
-        mission::check(&mission, library).with_context(|| format!("mission \"{id}\""))?;
+        let mistakes = library.check_mission(&mission);
+        ensure!(mistakes.is_empty(), "mission \"{id}\": {}", mistakes.join("\n"));
         let map = library.maps.get(&mission.map).with_context(|| format!("map \"{}\" does not exist", mission.map))?;
         let terrain = Arc::new(Terrain::new(map).with_context(|| format!("map \"{}\"", mission.map))?);
         let mut world = World {
@@ -111,7 +112,6 @@ impl World {
         if let Some(label) = &p.name {
             unit.label = label.clone();
         }
-        unit.orders = Orders { given: p.orders.clone(), next: 0 };
         for (component, count) in &p.loads {
             let i = unit.kind.component(component).with_context(|| format!("loads: component \"{component}\" does not exist"))?;
             unit.equipment[i].count = *count;
@@ -127,7 +127,21 @@ impl World {
         } else if runway {
             bail!("only aircraft can start on a runway");
         }
+        self.progress.appeared.insert(name.to_string(), id);
+        let orders = self.progress.orders.get(name).unwrap_or(&p.orders).clone();
+        self.give(id, orders);
         Ok(id)
+    }
+
+    /// Replaces the orders of a unit and sets the switches named in them.
+    pub(crate) fn give(&mut self, id: UnitId, orders: kazakiri_data::mission::Orders) {
+        let Some(unit) = self.get_mut(id).filter(|u| u.alive()) else { return };
+        for (component, on) in &orders.switches {
+            if let Some(i) = unit.kind.component(component) {
+                unit.equipment[i].on = *on;
+            }
+        }
+        unit.orders = Orders::new(orders);
     }
 
     pub(crate) fn add(&mut self, kind: Arc<Kind>, name: &str, side: Option<SideId>, position: DVec3, velocity: DVec3, attitude: DQuat) -> UnitId {
@@ -135,7 +149,7 @@ impl World {
         self.next += 1;
         let motion = match &kind.def.motion {
             Motion::Aircraft(_) => MotionState::Aircraft(Box::new(State { attitude, ..State::airborne(kind.aircraft.as_ref().unwrap(), position, velocity) })),
-            Motion::Ship(_) => MotionState::Ship(ShipState::default()),
+            Motion::Ship(spec) => MotionState::Ship(ShipState::new(crate::ship::heading(attitude * DVec3::NEG_Z), velocity.length(), spec)),
             Motion::Missile(_) => MotionState::Missile(MissileState::default()),
             Motion::Cloud(_) => MotionState::Cloud,
             Motion::Fixed(_) => MotionState::Fixed,
@@ -161,6 +175,9 @@ impl World {
             orders: Orders::default(),
             target: None,
             launch: None,
+            noticed: vec![],
+            engagements: vec![],
+            leaves: None,
             kind,
         });
         self.events.push(Event::Appeared(id));
@@ -192,7 +209,8 @@ impl World {
     fn obey(&mut self, command: &Command) {
         let Some(unit) = self.get_mut(command.unit).filter(|u| u.alive()) else { return };
         match &command.order {
-            Order::Fly(controls) => unit.controls = controls.clone(),
+            Order::Fly(controls) => (unit.manned, unit.controls) = (true, controls.clone()),
+            Order::Release => unit.manned = false,
             Order::Target(contact) => unit.target = *contact,
             Order::Switch(name, on) => {
                 if let Some(i) = unit.kind.component(name) {
@@ -211,8 +229,9 @@ impl World {
         }
     }
 
-    fn move_aircraft(&mut self) {
-        for unit in &mut self.units {
+    pub(crate) fn move_aircraft(&mut self) {
+        self.drop_wrecks();
+        for unit in self.units.iter_mut().filter(|u| u.alive()) {
             let MotionState::Aircraft(state) = &mut unit.motion else { continue };
             state.step(unit.kind.aircraft.as_ref().unwrap(), &self.terrain, &unit.controls);
             (unit.position, unit.velocity, unit.attitude) = (state.position, state.velocity, state.attitude);
@@ -232,8 +251,33 @@ impl World {
         self.units.binary_search_by_key(&id, |u| u.id).ok().map(|i| &self.units[i])
     }
 
-    pub(crate) fn get_mut(&mut self, id: UnitId) -> Option<&mut Unit> {
+    /// Direct access for tests and tools that arrange a situation. Players and programs act through commands.
+    pub fn get_mut(&mut self, id: UnitId) -> Option<&mut Unit> {
         self.units.binary_search_by_key(&id, |u| u.id).ok().map(|i| &mut self.units[i])
+    }
+
+    /// Tells all units of a side exactly where a unit is, like an observer that sees everything.
+    pub fn observe(&mut self, side: SideId, unit: UnitId) -> Option<ContactId> {
+        let now = self.time();
+        let seen = self.get(unit)?;
+        let (position, velocity, class, hostile) = (seen.position, seen.velocity, seen.class(), self.hostile(Some(side), seen.side));
+        let (id, new) = self.pictures[side.0].number(unit);
+        let sight = velocity.normalize_or(DVec3::NEG_Z);
+        let estimate = Estimate::new(&Measurement { time: now, position, sight, receding: velocity.length(), error: 0.0 }, class);
+        let contact = Contact { id, position, velocity, seen: now, error: 0.0, class, hostile, unit, estimate, fades: now + 6.0 };
+        merge(&mut self.pictures[side.0].contacts, &contact, now);
+        for member in self.units.iter_mut().filter(|u| u.side == Some(side)) {
+            merge(&mut member.senses.known, &contact, now);
+        }
+        if new {
+            self.events.push(Event::Detected { side, contact: id });
+        }
+        Some(id)
+    }
+
+    /// Index of a side by its name in the mission.
+    pub fn side(&self, name: &str) -> Option<SideId> {
+        self.progress.mission.sides.get_index_of(name).map(SideId)
     }
 
     /// Unit by its name in the mission.

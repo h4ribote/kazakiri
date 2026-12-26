@@ -43,6 +43,7 @@ type = "warhead"
 damage = 400
 radius = "35m"
 fuse = "6m"
+against = ["ship"]
 arming = "3s"
 
 # On the way: the newest known course of the target, from the datalink or from the launch.

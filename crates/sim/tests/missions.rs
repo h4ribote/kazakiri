@@ -1,0 +1,426 @@
+//! Conditions, actions and outcomes of missions, and the missions of the standard pack from start to end.
+
+mod support;
+
+use kazakiri_data::unit::Class;
+use kazakiri_sim::event::Status;
+use kazakiri_sim::glam::DVec3;
+use kazakiri_sim::unit::MotionState;
+use kazakiri_sim::{Command, Controls, Event, Kinds, Order, STEP, UnitId, World};
+use support::*;
+
+fn messages(events: &[(f64, Event)]) -> Vec<(f64, String)> {
+    events.iter().filter_map(|(t, e)| if let Event::Message { text, .. } = e { Some((*t, text.get("en").to_string())) } else { None }).collect()
+}
+
+/// Triggers that say their name when their condition becomes true.
+fn announce(conditions: &[(&str, &str)]) -> String {
+    conditions.iter().map(|(name, when)| format!("[triggers.{name}]\nwhen = {when}\ndo = [{{ message = {{ text = '{name}' }} }}]\n")).collect()
+}
+
+const UNITS: &str = "[units.a]\nunit = 'test:target'\nside = 'red'\nstart = { at = [0, 0] }\n[units.b]\nunit = 'test:target'\nside = 'red'\nstart = { at = [1000, 0] }\n[units.jet]\nunit = 'std:interceptor'\nside = 'blue'\nstart = { at = [0, 20000], altitude = '2km', speed = '200m/s' }\n[zones.box]\nat = [5000, 5000]\nradius = '500m'\naltitude = ['100m', '200m']\n[objectives.one]\ntext = 'One'\n";
+
+fn kill(w: &mut World, name: &str) {
+    let unit = id(w, name);
+    let u = w.get_mut(unit).unwrap();
+    u.health = 1.0;
+    let at = u.position + DVec3::Y * (u.kind.hull.high.y + 8.0);
+    let bomb = w.insert(&"test:bomb".into(), w.side("blue"), at, DVec3::ZERO).unwrap();
+    run(w, 1.2, |w| {
+        if w.get(bomb).is_some() {
+            put(w, bomb, at, DVec3::ZERO);
+        }
+    });
+    assert!(w.find(name).is_none_or(|u| !u.alive()));
+}
+
+#[test]
+fn conditions_about_time_and_logic() {
+    let mut w = world(&format!(
+        "{UNITS}{}",
+        announce(&[
+            ("start", "'start'"),
+            ("late", "{ time = '3s' }"),
+            ("both", "{ all = ['start', { time = '2s' }] }"),
+            ("either", "{ any = [{ time = '60min' }, { time = '1s' }] }"),
+            ("never", "{ all = [{ not = 'start' }, { time = '1s' }] }"),
+            ("after", "{ done = 'late' }"),
+        ])
+    ));
+    let said = messages(&run(&mut w, 5.0, |_| {}));
+    let names: Vec<&str> = said.iter().map(|m| m.1.as_str()).collect();
+    assert_eq!(names, ["start", "either", "both", "late", "after"]);
+    for (i, time) in [(0, 0.05), (1, 1.0), (2, 2.0), (3, 3.0), (4, 3.0)] {
+        assert!((said[i].0 - time).abs() < 0.06, "{said:?}");
+    }
+}
+
+#[test]
+fn conditions_about_destruction() {
+    let mut w = world(&format!("{UNITS}{}", announce(&[("a_gone", "{ destroyed = ['a'] }"), ("both_gone", "{ destroyed = ['a', 'b'] }"), ("side_gone", "{ side_destroyed = 'red' }")])));
+    assert_eq!(messages(&run(&mut w, 1.0, |_| {})).len(), 0);
+    let mut heard = vec![];
+    for name in ["a", "b"] {
+        let unit = id(&w, name);
+        w.get_mut(unit).unwrap().health = 1.0;
+        let at = w.get(unit).unwrap().position + DVec3::Y * 8.0;
+        let bomb = w.insert(&"test:bomb".into(), w.side("blue"), at, DVec3::ZERO).unwrap();
+        // A hostile missile in the air does not keep its side alive.
+        w.insert(&"test:puff".into(), w.side("red"), DVec3::Y * 5000.0, DVec3::ZERO).unwrap();
+        let events = run(&mut w, 1.5, |w| {
+            if w.get(bomb).is_some() {
+                put(w, bomb, at, DVec3::ZERO);
+            }
+        });
+        heard.push(messages(&events).into_iter().map(|m| m.1).collect::<Vec<_>>());
+    }
+    assert_eq!(heard, [vec!["a_gone"], vec!["both_gone", "side_gone"]]);
+}
+
+#[test]
+fn conditions_about_places_detection_and_launches() {
+    let conditions = [("inside", "{ inside = { unit = 'b', zone = 'box' } }"), ("seen", "{ detected = { unit = 'jet', by = 'red' } }"), ("shot", "{ launched = { by = 'jet', class = 'missile' } }"), ("chaff", "{ launched = { by = 'jet', class = 'decoy' } }")];
+    let mut w = world(&format!("{UNITS}{}", announce(&conditions)));
+    let (b, jet) = (id(&w, "b"), id(&w, "jet"));
+    let heard = |w: &mut World| messages(&run(w, 0.2, |_| {})).into_iter().map(|m| m.1).collect::<Vec<_>>();
+    put(&mut w, b, DVec3::new(5000.0, 50.0, -5000.0), DVec3::ZERO);
+    assert_eq!(heard(&mut w), [""; 0], "below the zone");
+    put(&mut w, b, DVec3::new(5400.0, 150.0, -5000.0), DVec3::ZERO);
+    assert_eq!(heard(&mut w), ["inside"]);
+    w.observe(w.side("red").unwrap(), jet);
+    assert_eq!(heard(&mut w), ["seen"]);
+    w.step(&[Command { unit: jet, order: Order::Launch("chaff".into()) }]);
+    assert_eq!(heard(&mut w), ["chaff"]);
+}
+
+#[test]
+fn launcher_is_spent_when_its_last_release_is_gone() {
+    let jet = "[units.jet]\nunit = 'std:interceptor'\nside = 'blue'\nstart = { at = [0, 0], altitude = '2km', speed = '200m/s' }\nloads = { chaff = 1 }\n";
+    let mut w = world(&format!("{jet}{}", announce(&[("spent", "{ spent = { unit = 'jet', launcher = 'chaff' } }")])));
+    let jet = id(&w, "jet");
+    assert_eq!(messages(&run(&mut w, 2.0, |_| {})).len(), 0);
+    w.step(&[Command { unit: jet, order: Order::Launch("chaff".into()) }]);
+    let released = w.time();
+    let events = run(&mut w, 40.0, |_| {});
+    let gone = events.iter().find(|(_, e)| matches!(e, Event::Gone { .. })).expect("the chaff fades").0;
+    let said = messages(&events);
+    assert!(said.len() == 1 && (said[0].0 - gone).abs() < 0.1 && gone > released + 5.0, "{said:?} after {gone:.1} s");
+}
+
+#[test]
+fn conditions_about_flying() {
+    let text = format!(
+        "[units.player]\nunit = 'std:interceptor'\nside = 'blue'\nstart = {{ runway = 'home' }}\n{}",
+        announce(&[("up", "{ airborne = 'player' }"), ("down", "{ landed = { unit = 'player', airfield = 'home' } }")])
+    );
+    let mut w = try_world(library(), "std:archipelago", &text, 1).unwrap();
+    let player = w.player();
+    // Standing on the runway before the flight is not a landing.
+    assert_eq!(messages(&run(&mut w, 2.0, |_| {})).len(), 0);
+    let parked = w.get(player).unwrap().position;
+    let place = |w: &mut World, height: f64| {
+        let unit = w.get_mut(player).unwrap();
+        let MotionState::Aircraft(s) = &mut unit.motion else { panic!() };
+        (s.position, s.velocity, s.spin) = (parked + DVec3::Y * height, DVec3::ZERO, DVec3::ZERO);
+    };
+    place(&mut w, 20.0);
+    let said = messages(&run(&mut w, 0.2, |_| {}));
+    assert_eq!(said[0].1, "up");
+    place(&mut w, 0.0);
+    let said = messages(&run(&mut w, 5.0, |_| {}));
+    assert!(said.len() == 1 && said[0].1 == "down", "{said:?}");
+}
+
+#[test]
+fn delay_and_repeat() {
+    let text = format!("{UNITS}[triggers.often]\nwhen = {{ inside = {{ unit = 'b', zone = 'box' }} }}\nrepeat = true\ndelay = '1s'\ndo = [{{ message = {{ text = 'often' }} }}]\n[triggers.once]\nwhen = {{ inside = {{ unit = 'b', zone = 'box' }} }}\ndo = [{{ message = {{ text = 'once' }} }}]\n");
+    let mut w = world(&text);
+    let b = id(&w, "b");
+    let mut said = vec![];
+    for _ in 0..3 {
+        put(&mut w, b, DVec3::new(5000.0, 150.0, -5000.0), DVec3::ZERO);
+        let start = w.time();
+        said.extend(messages(&run(&mut w, 2.0, |_| {})).into_iter().map(|(t, m)| (t - start, m)));
+        put(&mut w, b, DVec3::ZERO, DVec3::ZERO);
+        run(&mut w, 0.5, |_| {});
+    }
+    let times = |name: &str| said.iter().filter(|m| m.1 == name).map(|m| m.0).collect::<Vec<_>>();
+    assert_eq!((times("often").len(), times("once").len()), (3, 1));
+    assert!(times("often").iter().all(|t| (t - 1.0).abs() < 0.11) && times("once")[0] < 0.1);
+}
+
+#[test]
+fn actions_change_units_and_objectives() {
+    let text = format!(
+        "{UNITS}[units.late]\nunit = 'std:destroyer'\nside = 'red'\nstart = {{ at = [30000, 0] }}\nwaits = true\n[routes.north]\npoints = [[30000, 50000]]\nspeed = '20kt'\n[objectives.two]\ntext = 'Two'\nhidden = true\n[objectives.three]\ntext = 'Three'\nrequired = false\n[triggers.go]\nwhen = {{ time = '1s' }}\ndo = [{{ order = {{ unit = 'late', orders = {{ route = 'north', switches = {{ air_radar = false }} }} }} }}, {{ reveal = 'two' }}, {{ fail = 'three' }}, {{ complete = 'three' }}]\n[triggers.appear]\nwhen = {{ time = '2s' }}\ndo = [{{ spawn = ['late'] }}, {{ complete = 'one' }}]\n[triggers.calm]\nwhen = {{ time = '30s' }}\ndo = [{{ order = {{ unit = 'late', orders = {{ switches = {{ air_radar = true }} }} }} }}, {{ complete = 'two' }}]\n"
+    );
+    let mut w = world(&text);
+    assert_eq!(w.mission().objectives, [Status::Open, Status::Hidden, Status::Open]);
+    let events = run(&mut w, 1.5, |_| {});
+    assert_eq!(w.mission().objectives, [Status::Open, Status::Open, Status::Failed], "a failed objective stays failed");
+    assert!(w.find("late").is_none() && !events.iter().any(|(_, e)| matches!(e, Event::Ended { .. })), "optional objectives do not decide");
+    run(&mut w, 20.0, |_| {});
+    let late = id(&w, "late");
+    let radar = part(&w, late, "air_radar");
+    assert!(!w.get(late).unwrap().equipment[radar].on && w.get(late).unwrap().velocity.length() > 2.0, "follows the orders that it got while waiting");
+    assert_eq!(w.mission().outcome, None);
+    let events = run(&mut w, 10.0, |_| {});
+    assert!(w.get(late).unwrap().equipment[radar].on);
+    assert_eq!(w.mission().outcome, Some(true));
+    assert_eq!(events.iter().filter(|(_, e)| matches!(e, Event::Ended { success: true })).count(), 1);
+}
+
+#[test]
+fn failed_objectives_and_the_end_action_decide() {
+    let mut w = world(&format!("{UNITS}[triggers.x]\nwhen = {{ time = '1s' }}\ndo = [{{ fail = 'one' }}]\n[triggers.y]\nwhen = {{ time = '2s' }}\ndo = [{{ end = {{ success = true }} }}]"));
+    run(&mut w, 3.0, |_| {});
+    assert_eq!(w.mission().outcome, Some(false), "the first decision counts");
+    let mut w = world(&format!("{UNITS}[triggers.y]\nwhen = {{ time = '1s' }}\ndo = [{{ end = {{ success = true }} }}]"));
+    run(&mut w, 2.0, |_| {});
+    assert_eq!((w.mission().outcome, w.mission().objectives[0]), (Some(true), Status::Open));
+}
+
+#[test]
+fn loss_of_the_player_fails_the_mission_unless_the_file_says_otherwise() {
+    let mut w = world(UNITS);
+    kill(&mut w, "player");
+    assert_eq!(w.mission().outcome, Some(false));
+    let mut library = library();
+    let id = mission(&mut library, "test:sea", UNITS);
+    let text = format!("player_must_survive = false\n{}", mission_text("test:sea", UNITS));
+    library.missions.get_mut(&id).unwrap().value = std::sync::Arc::new(toml::from_str(&text).unwrap());
+    let mut w = World::new(&library, &Kinds::new(&library).unwrap(), &id, 1).unwrap();
+    kill(&mut w, "player");
+    assert_eq!(w.mission().outcome, None);
+}
+
+#[test]
+fn unknown_names_are_reported_with_their_place_and_the_known_ones() {
+    let cases = [
+        ("[units.x]\nunit = 'std:interceptor'\nside = 'green'\nstart = { at = [0, 0] }", vec!["units.x", "side \"green\"", "blue, red"]),
+        ("[units.x]\nunit = 'std:zeppelin'\nside = 'red'\nstart = { at = [0, 0] }", vec!["units.x", "\"std:zeppelin\"", "std:interceptor"]),
+        ("[units.x]\nunit = 'std:interceptor'\nside = 'red'\nstart = { runway = 'mars' }", vec!["units.x", "airfield \"mars\""]),
+        ("[units.x]\nunit = 'std:interceptor'\nside = 'red'\nstart = { at = [0, 0] }\norders = { route = 'r', attack = ['q'], switches = { laser = true } }", vec!["route \"r\"", "unit \"q\"", "component \"laser\"", "jammer"]),
+        ("[units.x]\nunit = 'std:interceptor'\nside = 'red'\nstart = { at = [0, 0] }\nloads = { radar = 2 }", vec!["units.x.loads", "launcher \"radar\"", "gannet, chaff"]),
+        ("[units.x]\nunit = 'std:interceptor'\nside = 'red'\nstart = { at = [0, 0] }\nloads = { gannet = 9 }", vec!["holds only 4"]),
+        ("[objectives.o]\ntext = 'O'\nmark = { zone = 'z' }", vec!["objectives.o.mark", "zone \"z\"", "none"]),
+        ("[routes.r]\npoints = []\nspeed = '1m/s'", vec!["routes.r"]),
+        ("[triggers.t]\nwhen = { all = [{ not = { destroyed = ['u1'] } }, { any = [{ side_destroyed = 's' }] }] }\ndo = [{ spawn = ['u2'] }, { spawn = ['player'] }]", vec!["triggers.t.when", "\"u1\"", "side \"s\"", "do[0]", "\"u2\"", "do[1]", "waits = true"]),
+        ("[triggers.t]\nwhen = { inside = { unit = 'u1', zone = 'z' } }\ndo = [{ reveal = 'o1' }, { complete = 'o2' }, { fail = 'o3' }]", vec!["\"u1\"", "zone \"z\"", "\"o1\"", "\"o2\"", "\"o3\""]),
+        ("[triggers.t]\nwhen = { any = [{ done = 't2' }, { complete = 'o' }, { airborne = 'u1' }, { landed = { unit = 'u2', airfield = 'f' } }, { launched = { by = 'u3', class = 'missile' } }, { detected = { unit = 'u4', by = 's' } }] }\ndo = [{ order = { unit = 'u5', orders = { route = 'r' } } }]", vec!["trigger \"t2\"", "objective \"o\"", "\"u1\"", "\"u2\"", "airfield \"f\"", "\"u3\"", "\"u4\"", "side \"s\"", "\"u5\"", "route \"r\""]),
+        ("[units.player]\nunit = 'test:target'\nside = 'blue'\nstart = { at = [0, 0] }\nwaits = true", vec!["player", "waits"]),
+        ("[units.x]\nunit = 'std:interceptor'\nside = 'red'\nstart = { at = [0, 0] }\n[triggers.t]\nwhen = { spent = { unit = 'x', launcher = 'radar' } }\ndo = []", vec!["triggers.t.when", "launcher \"radar\"", "gannet, chaff"]),
+    ];
+    for (text, parts) in cases {
+        let error = try_world(library(), "test:sea", text, 1).err().unwrap_or_else(|| panic!("no error for {text}"));
+        for part in parts {
+            assert!(error.contains(part), "\"{part}\" is missing in:\n{error}");
+        }
+    }
+}
+
+#[test]
+fn components_that_refer_to_nothing_are_reported() {
+    let base = "name = 'X'\nclass = 'structure'\nsignature = { front = '1m2', side = '1m2', rear = '1m2' }\nmotion = { type = 'fixed' }\n";
+    for (text, part) in [
+        ("[components.f]\ntype = 'fire_control'\nweapons = ['cannon']\nengages = []\nreaction = '1s'", "cannon"),
+        ("[components.f]\ntype = 'fire_control'\nweapons = []\nengages = []\nreaction = '1s'\ndirectors = ['f']", "directors"),
+        ("[components.l]\ntype = 'launcher'\nunit = 'test:nothing'\ncount = 1", "test:nothing"),
+    ] {
+        let mut library = library();
+        add_unit(&mut library, "test:x", &format!("{base}{text}"));
+        let error = format!("{:#}", Kinds::new(&library).err().expect("an error"));
+        assert!(error.contains(part) && error.contains("test:x"), "{error}");
+    }
+}
+
+#[test]
+fn missions_of_the_standard_pack_load() {
+    let library = library();
+    let kinds = Kinds::new(&library).unwrap();
+    for id in ["std:training", "std:strike", "std:reinforcement"] {
+        let w = World::new(&library, &kinds, &id.into(), 1).unwrap_or_else(|e| panic!("{e:#}"));
+        assert!(w.get(w.player()).unwrap().manned);
+    }
+}
+
+fn standard(id: &str, seed: u64) -> World {
+    let library = library();
+    World::new(&library, &Kinds::new(&library).unwrap(), &id.into(), seed).unwrap()
+}
+
+/// Hands the unit of the player to the automatic pilot and runs the mission until it is decided.
+fn play(w: &mut World, minutes: f64) -> Vec<(f64, Event)> {
+    let mut all = vec![];
+    w.step(&[Command { unit: w.player(), order: Order::Release }]);
+    while w.time() < minutes * 60.0 && w.mission().outcome.is_none() {
+        all.extend(run(w, 1.0, |_| {}));
+    }
+    all
+}
+
+fn lost(events: &[(f64, Event)], unit: UnitId) -> bool {
+    events.iter().any(|(_, e)| matches!(e, Event::Destroyed { unit: u, .. } if *u == unit))
+}
+
+#[test]
+fn automatic_pilot_completes_the_strike() {
+    let mut won = 0;
+    for seed in 1..=6 {
+        let mut w = standard("std:strike", seed);
+        let (viper, ship) = (w.player(), id(&w, "destroyer"));
+        let events = play(&mut w, 12.0);
+        let shots = events.iter().filter(|(_, e)| matches!(e, Event::Launched { by, .. } if *by == viper)).count();
+        let defence = events.iter().filter(|(_, e)| matches!(e, Event::Launched { by, .. } if *by == ship)).count();
+        assert!(shots >= 4 && defence >= 1, "seed {seed}: {shots} launches against {defence}");
+        assert!(!lost(&events, viper), "seed {seed}: the aircraft was lost");
+        if w.mission().outcome == Some(true) {
+            won += 1;
+            assert!(lost(&events, ship) && w.time() > 150.0, "seed {seed}: after {:.0} s", w.time());
+        }
+        println!("seed {seed}: {:?} after {:.0} s, {shots} launches against {defence}", w.mission().outcome, w.time());
+    }
+    assert!(won >= 3, "{won} of 6 strikes succeed");
+}
+
+#[test]
+fn second_ship_arrives_after_the_first_is_sunk() {
+    let mut w = standard("std:reinforcement", 2);
+    let first = id(&w, "first");
+    assert!(w.find("second").is_none());
+    w.step(&[Command { unit: w.player(), order: Order::Release }]);
+    run(&mut w, 60.0, |_| {});
+    w.get_mut(first).unwrap().health = 1.0;
+    let at = w.get(first).unwrap().position + DVec3::Y * 25.0;
+    let bomb = w.insert(&"test:bomb".into(), w.side("blue"), at, DVec3::ZERO).unwrap();
+    let events = run(&mut w, 30.0, |w| {
+        if w.get(bomb).is_some() {
+            put(w, bomb, at, DVec3::ZERO);
+        }
+    });
+    let sunk = events.iter().find(|(_, e)| matches!(e, Event::Destroyed { unit, .. } if *unit == first)).unwrap().0;
+    let second = id(&w, "second");
+    let appeared = events.iter().find(|(_, e)| matches!(e, Event::Appeared(unit) if *unit == second)).unwrap().0;
+    assert!((appeared - sunk - 15.0).abs() < 0.2, "after {:.1} s", appeared - sunk);
+    let (from, to) = (w.get(first).unwrap().position, w.get(second).unwrap().position);
+    assert!(from.with_y(0.0).angle_between(to.with_y(0.0)).to_degrees() > 60.0, "from another direction");
+    assert_eq!(w.mission().objectives, [Status::Complete, Status::Open]);
+    assert_eq!(w.mission().outcome, None);
+    kill(&mut w, "second");
+    run(&mut w, 1.0, |_| {});
+    assert_eq!(w.mission().outcome, Some(true));
+}
+
+/// Flies the approach from the south and stops on the runway.
+fn land(w: &World, unit: UnitId) -> Controls {
+    let s = w.get(unit).unwrap().flight().unwrap();
+    let strip = &w.terrain.strips[0];
+    let p = strip.local(s.position.x, s.position.z);
+    let height = s.position.y - strip.center.y - w.get(unit).unwrap().kind.center.y;
+    let before = p.y - (strip.half_length - 300.0);
+    let speed = 77.0;
+    let mut c = Controls { gear: true, flaps: true, ..Default::default() };
+    if s.on_wheels {
+        (c.brake, c.aim) = (true, Some(DVec3::NEG_Z));
+    } else if height < 9.0 {
+        (c.lever, c.aim) = (0.15, Some(DVec3::new(0.0, -0.021, -1.0)));
+    } else {
+        c.lever = (0.4 + (speed - s.velocity.length()) * 0.08).clamp(0.0, 1.0);
+        c.brake = s.velocity.length() > speed + 25.0;
+        let wanted = before.min(6000.0) * 0.0524;
+        if before > 6500.0 {
+            // First to a point in front of the runway at the height of the glide path.
+            let join = strip.place(0.0, strip.half_length + 5700.0) + DVec3::Y * 330.0 - s.position;
+            c.aim = Some(join.with_y(0.0).normalize() + DVec3::Y * (join.y / 1500.0).clamp(-0.12, 0.08));
+            return c;
+        }
+        c.aim =Some(DVec3::new((-p.x / 1500.0).clamp(-0.4, 0.4), (-0.0524 + (wanted - height) / 600.0).clamp(-0.12, 0.08), -1.0));
+    }
+    c
+}
+
+#[test]
+fn training_can_be_flown_from_takeoff_to_landing() {
+    let mut w = standard("std:training", 1);
+    let viper = w.player();
+    let mut all = run(&mut w, 1.0, |_| {});
+    w.step(&[Command { unit: viper, order: Order::Release }]);
+    while w.mission().objectives[2] != Status::Complete && w.time() < 600.0 {
+        all.extend(run(&mut w, 1.0, |_| {}));
+        assert!(w.get(viper).is_some_and(|u| u.alive()), "lost after {:.0} s", w.time());
+    }
+    assert_eq!(w.mission().objectives, [Status::Complete, Status::Complete, Status::Complete, Status::Open]);
+    // The route leads to a point south of the field, from which the approach begins.
+    while w.get(viper).unwrap().position.z < 10_500.0 && w.time() < 600.0 {
+        run(&mut w, 1.0, |_| {});
+    }
+    while w.mission().outcome.is_none() && w.time() < 900.0 {
+        let c = land(&w, viper);
+        w.step(&[Command { unit: viper, order: Order::Fly(c) }]);
+    }
+    let u = w.get(viper).expect("the aircraft is still there");
+    assert_eq!(w.mission().outcome, Some(true), "at {:?} with {:.0} m/s after {:.0} s", u.position, u.velocity.length(), w.time());
+    assert!((180.0..900.0).contains(&w.time()), "took {:.0} s", w.time());
+    assert_eq!(messages(&all).first().map(|m| m.1.as_str()), Some("Viper, cleared for takeoff. Wind calm."));
+}
+
+#[test]
+fn automatic_pilot_takes_off_and_keeps_clear_of_mountains() {
+    let route = "[units.player]\nunit = 'std:interceptor'\nside = 'blue'\nstart = { runway = 'home' }\norders = { route = 'over' }\n[routes.over]\npoints = [[0, 9000], [7000, 600], [24000, -6000], [9000, 24000], [-15500, 13000]]\nspeed = '230m/s'\naltitude = '150m'\n";
+    let mut w = try_world(library(), "std:archipelago", route, 1).unwrap();
+    let player = w.player();
+    w.step(&[Command { unit: player, order: Order::Release }]);
+    let (mut lowest, mut highest, mut near) = (f64::MAX, 0.0f64, vec![f64::MAX; 5]);
+    let points = [[0.0, 9000.0], [7000.0, 600.0], [24000.0, -6000.0], [9000.0, 24000.0], [-15500.0, 13000.0]];
+    run(&mut w, 420.0, |w| {
+        let Some(u) = w.get(player) else { return };
+        let height = u.position.y - w.terrain.surface(u.position.x, u.position.z);
+        if w.time() > 60.0 {
+            lowest = lowest.min(height);
+            highest = highest.max(u.position.y);
+        }
+        for (n, p) in near.iter_mut().zip(points) {
+            *n = n.min((u.position.x - p[0]).hypot(u.position.z + p[1]));
+        }
+    });
+    let u = w.get(player).expect("the aircraft hit something");
+    assert!(u.alive() && lowest > 40.0, "came down to {lowest:.0} m above the ground");
+    assert!(highest > 500.0, "the route leads over mountains, but the aircraft stayed below {highest:.0} m");
+    assert!(near.iter().all(|d| *d < 4000.0), "{near:?}");
+    let last = DVec3::new(-15500.0, u.position.y, -13000.0);
+    assert!(u.position.distance(last) < 7000.0, "waits {:.0} m from the last point", u.position.distance(last));
+    assert!(u.flight().unwrap().gear == 0.0);
+}
+
+/// Everything about the units of a world that a difference would show up in.
+fn fingerprint(w: &World) -> Vec<u64> {
+    let bits = |v: DVec3| [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()];
+    w.units().iter().flat_map(|u| [u.id.0 as u64, u.health.to_bits()].into_iter().chain(bits(u.position)).chain(bits(u.velocity)).chain(u.equipment.iter().map(|e| e.count as u64 ^ e.azimuth.to_bits()))).collect()
+}
+
+#[test]
+fn equal_seeds_and_commands_give_identical_worlds() {
+    let go = |seed: u64| {
+        let mut w = standard("std:strike", seed);
+        let viper = w.player();
+        let mut shots = 0;
+        let mut prints = vec![];
+        for i in 0..(330.0 / STEP) as u64 {
+            let commands: &[Command] = match i {
+                0 => &[Command { unit: viper, order: Order::Release }],
+                20_000 => &[Command { unit: viper, order: Order::Launch("chaff".into()) }],
+                _ => &[],
+            };
+            w.step(commands);
+            shots += w.events().iter().filter(|e| matches!(e, Event::Fired { .. })).count();
+            if i % 1200 == 0 {
+                prints.push(fingerprint(&w));
+            }
+        }
+        (prints, shots, w.units().iter().filter(|u| u.class() == Class::Ship).count())
+    };
+    let (a, b) = (go(5), go(5));
+    assert_eq!(a, b);
+    assert!(a.1 > 0, "the guns fired, so that random numbers were involved");
+    assert_ne!(a.0, go(6).0, "another seed gives another course");
+}

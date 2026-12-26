@@ -17,6 +17,8 @@ pub struct Command {
 pub enum Order {
     /// Replaces the controls of an aircraft and takes it from its automatic pilot.
     Fly(Controls),
+    /// Hands the unit to its automatic pilot, which follows the orders of the mission.
+    Release,
     /// Chooses the contact that weapons are launched at.
     Target(Option<ContactId>),
     /// Releases one unit from a launcher, named by its component.

@@ -2,16 +2,22 @@
 # A variant of a weapon states only what differs from its parent. Everything else follows the parent, also when that changes later.
 extends = "std:gannet"
 name = { ja = "対艦ミサイル 射程延長型", en = "Extended range anti-ship missile" }
-description = { ja = "長く飛び続け、発射からしばらく電波を出さずに目標へ近づく対艦ミサイル", en = "Flies longer than the standard missile and approaches without any emission at first" }
+description = { ja = "長く飛び、目標のすぐ近くまで電波を出さない対艦ミサイル", en = "Flies longer than the standard missile and stays silent until it is close to the target" }
 
 [motion]
 max_load = 9
-lifetime = "400s"
+lifetime = "240s"
+# Lists are replaced as a whole. The last stage burns longer than that of the parent.
+stages = [
+    { acceleration = "0g", time = "0.6s" },
+    { acceleration = "4g", time = "4s", speed = "0.85mach" },
+    { acceleration = "0.9g", time = "230s", speed = "0.85mach" },
+]
 
 # The parent has a component with this name, of which only the range changes.
 [components.seeker]
-range = "7km"
+range = "3.2km"
 
-# The seeker stays silent until a fixed time after the launch.
-[logic]
-"seeker.on" = { block = "compare", input = "self.time", above = "35s" }
+# The parent switches the seeker on when this block becomes true.
+[logic.near]
+below = "8km"

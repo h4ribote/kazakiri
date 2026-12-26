@@ -53,6 +53,25 @@ pub struct Unit {
     /// Contact that weapons are launched at.
     pub target: Option<ContactId>,
     pub launch: Option<Launch>,
+    /// Hostile contacts that the fire control has noticed, with the time at which it did.
+    pub(crate) noticed: Vec<(ContactId, f64)>,
+    pub(crate) engagements: Vec<Engagement>,
+    /// Time at which a wreck disappears.
+    pub(crate) leaves: Option<f64>,
+}
+
+/// Target that a fire control attacks with launchers.
+#[derive(Clone, Debug)]
+pub struct Engagement {
+    /// Index of the fire control among the components.
+    pub control: usize,
+    pub contact: ContactId,
+    /// Index of the radar that lights up the target.
+    pub director: Option<usize>,
+    /// Launches of the current salvo.
+    pub shots: u32,
+    /// Time from which the next salvo may start.
+    pub next: f64,
 }
 
 pub enum MotionState {
@@ -85,6 +104,8 @@ pub struct EquipmentState {
     pub elevation: f64,
     /// Turns of a rotating antenna.
     pub scan: f64,
+    /// Contact that a launcher, gun or fire radar turns toward.
+    pub aim: Option<ContactId>,
 }
 
 impl EquipmentState {
@@ -96,7 +117,7 @@ impl EquipmentState {
             Component::Gun(g) => (true, g.rounds),
             _ => (true, 0),
         };
-        EquipmentState { working: true, on, count, ready: 0.0, azimuth: 0.0, elevation: 0.0, scan: 0.0 }
+        EquipmentState { working: true, on, count, ready: 0.0, azimuth: 0.0, elevation: 0.0, scan: 0.0, aim: None }
     }
 
     pub fn active(&self) -> bool {
@@ -120,6 +141,16 @@ impl Unit {
     /// World position of a point relative to the center.
     pub fn place(&self, at: DVec3) -> DVec3 {
         self.position + self.attitude * at
+    }
+
+    /// Position relative to the center in body axes of a point in the world.
+    pub fn local(&self, point: DVec3) -> DVec3 {
+        self.attitude.inverse() * (point - self.position)
+    }
+
+    /// Distance of a point in the world from the hull.
+    pub fn distance(&self, point: DVec3) -> f64 {
+        self.kind.hull.distance(self.local(point))
     }
 
     pub fn flight(&self) -> Option<&State> {

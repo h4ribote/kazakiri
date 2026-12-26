@@ -1,0 +1,115 @@
+# Air defence destroyer with one missile launcher forward, two fire radars and three close-in guns.
+name = { ja = "防空駆逐艦", en = "Air defence destroyer" }
+class = "ship"
+model = "std:destroyer"
+health = 350
+signature = { front = "800m2", side = "6000m2", rear = "1000m2" }
+
+[motion]
+type = "ship"
+length = "149.8m"
+beam = "18m"
+draft = "5.1m"
+center = [0.0, 4.0, 75.0]
+max_speed = "31kt"
+response = "110s"
+turning_radius = "450m"
+sinks_in = "100s"
+
+# Finds everything that flies above a low angle, far beyond the reach of the missiles.
+[components.air_radar]
+type = "radar"
+mount = "air_radar"
+band = "S"
+range = "75km"
+elevation = ["0.2deg", "60deg"]
+period = "3s"
+detects = ["aircraft", "missile"]
+
+# Sees ships and low flying targets, but small ones only when they are close.
+[components.surface_radar]
+type = "radar"
+mount = "surface_radar"
+band = "X"
+range = "14km"
+elevation = ["-5deg", "4deg"]
+period = "1.5s"
+
+# The two dishes that light up targets for the missiles are on only during an engagement.
+[components.director_fore]
+type = "radar"
+mount = "director_fore"
+band = "X"
+range = "30km"
+azimuth = "4deg"
+elevation = ["-4deg", "4deg"]
+role = "fire"
+period = "0.2s"
+on = false
+
+[components.director_aft]
+type = "radar"
+mount = "director_aft"
+band = "X"
+range = "30km"
+azimuth = "4deg"
+elevation = ["-4deg", "4deg"]
+role = "fire"
+period = "0.2s"
+on = false
+
+[components.link]
+type = "datalink"
+net = "tactical"
+range = "100km"
+
+[components.shrike]
+type = "launcher"
+unit = "std:shrike"
+count = 40
+mounts = ["shrike", "shrike_l"]
+shown = true
+against = ["aircraft", "missile"]
+interval = "5s"
+range = ["2.5km", "22km"]
+speed = "30m/s"
+turret = { rate = "60deg/s", azimuth = ["-170deg", "170deg"], elevation = ["5deg", "80deg"] }
+
+[components.gun_l]
+type = "gun"
+mount = "gun_l"
+range = "1800m"
+rate = 50
+rounds = 1500
+damage = 12
+spread = "0.8deg"
+turret = { rate = "115deg/s", azimuth = ["-150deg", "30deg"], elevation = ["-20deg", "80deg"] }
+
+[components.gun_r]
+type = "gun"
+mount = "gun_r"
+range = "1800m"
+rate = 50
+rounds = 1500
+damage = 12
+spread = "0.8deg"
+turret = { rate = "115deg/s", azimuth = ["-30deg", "150deg"], elevation = ["-20deg", "80deg"] }
+
+[components.gun_aft]
+type = "gun"
+mount = "gun_aft"
+range = "1800m"
+rate = 50
+rounds = 1500
+damage = 12
+spread = "0.8deg"
+turret = { rate = "115deg/s", azimuth = ["-140deg", "140deg"], elevation = ["-20deg", "80deg"] }
+
+[components.defence]
+type = "fire_control"
+weapons = ["shrike", "gun_l", "gun_r", "gun_aft"]
+engages = ["missile", "aircraft"]
+reaction = "10s"
+channels = 2
+directors = ["director_fore", "director_aft"]
+director_turret = { rate = "60deg/s", azimuth = ["-170deg", "170deg"], elevation = ["-10deg", "80deg"] }
