@@ -56,7 +56,7 @@ order = 200
 unit = "my_mod:interceptor"
 ```
 
-5. 誤りがないか確かめる。
+5. 誤りがないか確かめる。配布版では、代わりに `check.bat` を実行する。
 
 ```bash
 cargo run -p kazakiri-check
@@ -1474,6 +1474,7 @@ do = [{ fail = "sink" }]
 ## Mod を確かめる
 
 `kazakiri-check` は、`packs/` のすべてのパックを読み込み、見つかった誤りをまとめて報告する。
+配布版には `kazakiri-check.exe` と、それをダブルクリックで使うための `check.bat` が入っている。
 
 ```bash
 cargo run -p kazakiri-check
