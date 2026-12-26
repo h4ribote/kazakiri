@@ -212,6 +212,7 @@ impl Tour {
                 format!("objective {name} is {status:?}")
             }
             Event::Ended { success } => format!("the mission ends with {}", if *success { "success" } else { "failure" }),
+            Event::Boarded(unit) => format!("the player takes over {}", actor(self, unit)?.name),
             Event::Refused { unit, component, reason } => format!("{} cannot launch {component}: {reason:?}", actor(self, unit)?.name),
             Event::Appeared(_) | Event::Exploded { .. } | Event::Gone { .. } => return None,
         })

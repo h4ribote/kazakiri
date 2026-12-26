@@ -119,6 +119,7 @@ pub fn extent(kind: &Kind) -> f64 {
     match &kind.def.motion {
         Motion::Aircraft(a) => *a.length,
         Motion::Ship(s) => *s.length,
+        Motion::Vehicle(v) => *v.length,
         Motion::Missile(_) => 5.0,
         Motion::Cloud(_) | Motion::Fixed(_) => 25.0,
     }

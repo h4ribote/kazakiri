@@ -308,6 +308,7 @@ signature = { front = "1m2", side = "1m2", rear = "1m2" }
 motion = { type = "missile", drag = 0, max_load = 1, lifetime = "1s" }
 [components]
 radar = { type = "radar", band = "X", range = "1km" }
+optic = { type = "optic", range = "1km" }
 jammer = { type = "jammer", band = "X", range = "1km" }
 warning = { type = "warning", bands = ["X"] }
 datalink = { type = "datalink", net = "n", range = "1km" }
@@ -337,6 +338,9 @@ warhead = { type = "warhead", damage = 1, radius = "1m", fuse = "1m" }
 const HOSTS: &[(&str, &str, &str)] = &[
     ("PackInfo", "pack", "name = 'x'\nversion = '1'\n@"),
     ("Unit", "unit", "@\nmotion = { type = 'fixed' }"),
+    ("Armor", "unit", "armor = { @ }\nmotion = { type = 'fixed' }"),
+    ("Motion.vehicle", "unit", "motion = { type = 'vehicle', length = '9m', width = '9m', height = '9m', center = [0, 0, 0], contacts = [], max_speed = '9m/s', reverse_speed = '9m/s', response = '9s', steering = { radius = '9m' }, climb = '9deg', @ }"),
+    ("Component.optic", "component", "type = 'optic', range = '1km', @"),
     ("Leg", "aircraft", "legs = [{ at = [0, 0, 0], @ }]"),
     ("Motion.ship", "unit", "motion = { type = 'ship', length = '9m', beam = '9m', draft = '9m', center = [0, 0, 0], max_speed = '9m/s', response = '9s', turning_radius = '9m', @ }"),
     ("Motion.missile", "unit", "motion = { type = 'missile', drag = 1, max_load = 1, lifetime = '9s', @ }"),

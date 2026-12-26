@@ -93,7 +93,7 @@ fn refers(item: &Item) -> bool {
     starts_with(item, "model") || (starts_with(item, "components") && item.0.len() > 2)
 }
 
-/// Finds ships without enough water under them and ground units in the sea.
+/// Finds ships without enough water under them, and vehicles and ground units in the sea.
 fn check_places(library: &Library, mission: &Mission, terrain: &Terrain) -> Vec<(Item, String)> {
     let mut found = vec![];
     for (name, placement) in &mission.units {
@@ -111,6 +111,11 @@ fn check_places(library: &Library, mission: &Mission, terrain: &Terrain) -> Vec<
                 let (x, z) = start.at.xz();
                 let height = terrain.ground(x, z);
                 (height < 0.0).then(|| format!("the unit stands on the ground, but starts in the sea, which is {:.0}m deep there", (-height).ceil()))
+            }
+            Motion::Vehicle(spec) => {
+                let (x, z) = start.at.xz();
+                let depth = -terrain.ground(x, z);
+                (depth > *spec.ford).then(|| format!("the vehicle starts in water that is {:.1}m deep; it can only wade through {:.1}m", depth, *spec.ford))
             }
             Motion::Aircraft(_) | Motion::Missile(_) | Motion::Cloud(_) => None,
         };

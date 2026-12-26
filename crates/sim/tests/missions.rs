@@ -6,7 +6,7 @@ use kazakiri_data::unit::Class;
 use kazakiri_sim::event::Status;
 use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::unit::MotionState;
-use kazakiri_sim::{Command, Controls, Event, Kinds, Order, STEP, UnitId, World};
+use kazakiri_sim::{Command, Controls, Defence, Event, Kinds, Order, STEP, UnitId, World};
 use support::*;
 
 fn messages(events: &[(f64, Event)]) -> Vec<(f64, String)> {
@@ -245,6 +245,32 @@ fn loss_of_the_player_fails_the_mission_unless_the_file_says_otherwise() {
     let mut w = World::new(&library, &Kinds::new(&library).unwrap(), &id, 1).unwrap();
     kill(&mut w, "player");
     assert_eq!(w.mission().outcome, None);
+}
+
+#[test]
+fn the_player_takes_over_playable_units() {
+    let ship = |name: &str, side: &str, at: i32, more: &str| format!("[units.{name}]\nunit = 'std:destroyer'\nside = '{side}'\nstart = {{ at = [{at}, 0], speed = '10m/s' }}\n{more}\n");
+    let text = ship("player", "blue", 0, "") + &ship("second", "blue", 5000, "playable = true") + &ship("other", "blue", 10000, "") + &ship("foe", "red", 90000, "");
+    let mut w = world(&text);
+    let [first, second, other, foe] = ["player", "second", "other", "foe"].map(|n| id(&w, n));
+    assert_eq!(w.seats(), [first, second]);
+    for unit in [other, foe, first] {
+        w.step(&[Command { unit, order: Order::Board }]);
+        assert!(w.player() == first && w.events().is_empty(), "takes over {unit:?}");
+    }
+    w.step(&[Command { unit: first, order: Order::Defend(Defence::Hold) }, Command { unit: second, order: Order::Board }]);
+    assert!(w.player() == second && matches!(w.events(), [Event::Boarded(u)] if *u == second));
+    let manned = |w: &World| w.units().iter().filter(|u| u.manned).map(|u| u.id).collect::<Vec<_>>();
+    assert_eq!(manned(&w), [second]);
+    assert_eq!(w.get(first).unwrap().defence, Defence::Free, "the automatic pilot may shoot again");
+    assert!((w.get(second).unwrap().drive.throttle - 10.0 / (31.0 * 1852.0 / 3600.0)).abs() < 0.01, "the ship stays at its speed");
+
+    kill(&mut w, "second");
+    assert_eq!((w.mission().outcome, w.seats()), (None, vec![first]), "the mission goes on in the other ship");
+    w.step(&[Command { unit: first, order: Order::Board }]);
+    assert_eq!((w.player(), manned(&w)), (first, vec![first]));
+    kill(&mut w, "player");
+    assert_eq!(w.mission().outcome, Some(false));
 }
 
 #[test]

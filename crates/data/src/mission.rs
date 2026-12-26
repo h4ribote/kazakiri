@@ -21,9 +21,9 @@ pub struct Mission {
     /// Values that replace those of `environment` in the map.
     #[serde(default)]
     pub environment: EnvironmentChange,
-    /// Name of the unit that the player controls.
+    /// Name of the unit that the player controls at first: an aircraft, a ship or a vehicle.
     pub player: String,
-    /// The mission fails when the unit of the player is destroyed.
+    /// The mission fails when the unit of the player and all `playable` ones that have appeared are destroyed.
     #[serde(default = "yes")]
     pub player_must_survive: bool,
     pub sides: IndexMap<String, Side>,
@@ -65,6 +65,9 @@ pub struct Placement {
     /// The unit appears only when a trigger spawns it.
     #[serde(default)]
     pub waits: bool,
+    /// The player may take over the unit, which must be on the side of the unit named by `player`.
+    #[serde(default)]
+    pub playable: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema)]

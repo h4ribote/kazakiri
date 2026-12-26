@@ -202,12 +202,12 @@
           "type": "integer"
         },
         "player": {
-          "description": "Name of the unit that the player controls.",
+          "description": "Name of the unit that the player controls at first: an aircraft, a ship or a vehicle.",
           "type": "string"
         },
         "player_must_survive": {
           "default": true,
-          "description": "The mission fails when the unit of the player is destroyed.",
+          "description": "The mission fails when the unit of the player and all `playable` ones that have appeared are destroyed.",
           "type": "boolean"
         },
         "routes": {
@@ -1500,6 +1500,11 @@
         "orders": {
           "$ref": "#/definitions/Orders"
         },
+        "playable": {
+          "default": false,
+          "description": "The player may take over the unit, which must be on the side of the unit named by `player`.",
+          "type": "boolean"
+        },
         "side": {
           "type": "string"
         },
@@ -1580,6 +1585,18 @@
               "$ref": "#/definitions/Remove"
             }
           ]
+        },
+        "playable": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": false,
+          "description": "The player may take over the unit, which must be on the side of the unit named by `player`."
         },
         "side": {
           "anyOf": [
@@ -2301,7 +2318,7 @@
           "$ref": "#/definitions/Remove"
         }
       ],
-      "description": "Name of the unit that the player controls."
+      "description": "Name of the unit that the player controls at first: an aircraft, a ship or a vehicle."
     },
     "player_must_survive": {
       "anyOf": [
@@ -2313,7 +2330,7 @@
         }
       ],
       "default": true,
-      "description": "The mission fails when the unit of the player is destroyed."
+      "description": "The mission fails when the unit of the player and all `playable` ones that have appeared are destroyed."
     },
     "routes": {
       "anyOf": [

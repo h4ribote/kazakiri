@@ -78,6 +78,10 @@ impl Hull {
                 let (side, end) = (m.beam / 2.0, m.length / 2.0);
                 Hull { low: DVec3::new(-side, -*m.draft - m.center.y, -end), high: DVec3::new(side, m.beam - m.center.y, end) }
             }
+            Motion::Vehicle(m) => {
+                let (side, end) = (m.width / 2.0, m.length / 2.0);
+                Hull { low: DVec3::new(-side, -m.center.y, -end), high: DVec3::new(side, m.height - m.center.y, end) }
+            }
             Motion::Missile(_) => cube(def.size.map_or(0.5, |s| *s)),
             Motion::Cloud(_) => cube(def.size.map_or(1.0, |s| *s)),
             Motion::Fixed(_) => cube(def.size.map_or(10.0, |s| *s)),
@@ -147,6 +151,7 @@ impl Kind {
         let center = match &def.motion {
             Motion::Aircraft(m) => m.center,
             Motion::Ship(m) => m.center,
+            Motion::Vehicle(m) => m.center,
             Motion::Missile(m) => m.center,
             Motion::Cloud(_) | Motion::Fixed(_) => DVec3::ZERO,
         };

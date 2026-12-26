@@ -17,20 +17,53 @@ pub struct Command {
 pub enum Order {
     /// Replaces the controls of an aircraft and takes it from its automatic pilot.
     Fly(Controls),
+    /// Replaces the controls of a ship or a vehicle and takes it from its automatic pilot.
+    Drive(Drive),
     /// Hands the unit to its automatic pilot, which follows the orders of the mission.
     Release,
+    /// Lets the player take over the unit, and hands the one before to its automatic pilot. Only units that `World::seats` lists can be taken.
+    Board,
     /// Chooses the contact that weapons are launched at.
     Target(Option<ContactId>),
+    /// Line of sight along which turrets are pointed while no target is chosen, as a direction in world axes; `None` brings them back to rest.
+    Aim(Option<DVec3>),
     /// Releases one unit from a launcher, named by its component.
     Launch(String),
+    /// Pulls or releases the trigger of a gun, named by its component.
+    Fire(String, bool),
     /// Switches a component on or off.
     Switch(String, bool),
+    /// Tells the automatic fire control of the unit what it may shoot at.
+    Defend(Defence),
+}
+
+/// Controls of ships and vehicles.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Drive {
+    /// Wanted share of the highest speed, from -1 for full astern or reverse to 1.
+    pub throttle: f64,
+    /// Rudder, tracks or front wheels from -1 to 1, positive to the right.
+    pub turn: f64,
+    pub brake: bool,
+}
+
+/// What an automatic fire control may shoot at while a human commands the unit.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Defence {
+    /// Everything hostile that it is made for.
+    #[default]
+    Free,
+    /// Only the chosen target.
+    Target,
+    Hold,
 }
 
 /// Something that happened during a step.
 #[derive(Clone, Debug)]
 pub enum Event {
     Appeared(UnitId),
+    /// The player has taken over a unit.
+    Boarded(UnitId),
     Launched { by: UnitId, component: usize, unit: UnitId },
     /// A launch was ordered but is not possible.
     Refused { unit: UnitId, component: String, reason: Refusal },

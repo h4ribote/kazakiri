@@ -17,11 +17,12 @@ pub mod sensors;
 pub mod ship;
 pub mod trial;
 pub mod unit;
+pub mod vehicle;
 pub mod weapons;
 pub mod world;
 
 pub use aircraft::Aircraft;
-pub use event::{Command, Event, Order};
+pub use event::{Command, Defence, Drive, Event, Order};
 pub use flight::{Controls, Crash, STEP, State};
 pub use glam;
 pub use kind::{Kind, Kinds, Mistakes};

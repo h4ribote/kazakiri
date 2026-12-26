@@ -205,6 +205,7 @@ impl World {
                 s.list = [strong(a), strong(b)];
                 Some(now + *spec.sinks_in)
             }
+            (_, Motion::Vehicle(spec)) => Some(now + *spec.wreck_stays),
             (MotionState::Aircraft(s), _) => {
                 s.spin = DVec3::new(0.6 * b, 0.4 * c, 3.0 * strong(a));
                 None

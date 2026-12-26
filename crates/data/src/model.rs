@@ -18,6 +18,8 @@ pub struct Model {
     #[serde(default)]
     pub animations: IndexMap<String, Animation>,
     #[serde(default)]
+    pub cycles: IndexMap<String, Cycle>,
+    #[serde(default)]
     pub flames: IndexMap<String, Flame>,
     /// Parts that are never shown.
     #[serde(default)]
@@ -48,7 +50,7 @@ fn forward() -> Vec3 {
 
 /// Turns parts about their hinges in proportion to an input. Several animations of one part add up.
 ///
-/// Inputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, and for components `<name>.azimuth`, `<name>.elevation` (radians) and `<name>.scan` (turns).
+/// Inputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, `steer`, `travel_l` and `travel_r` (metres that each side of a vehicle has rolled), and for components `<name>.azimuth`, `<name>.elevation` (radians) and `<name>.scan` (turns).
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Animation {
@@ -62,6 +64,19 @@ pub struct Animation {
 
 fn unit_range() -> [f64; 2] {
     [0.0, 1.0]
+}
+
+/// Shows one of several parts at a time, such as a track whose links are shifted a little further in each part. All others are hidden.
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Cycle {
+    /// Parts in the order in which a rising input shows them.
+    #[schemars(length(min = 1))]
+    pub parts: Vec<String>,
+    pub input: String,
+    /// Change of the input after which the first part is shown again.
+    #[schemars(extend("above" = "0m"))]
+    pub length: Length,
 }
 
 /// Exhaust flame that grows with an input.

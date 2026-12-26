@@ -1,5 +1,6 @@
 //! State of one unit.
 
+use crate::event::{Defence, Drive};
 use crate::flight::{Controls, State};
 use crate::kind::Kind;
 use crate::logic::Signal;
@@ -8,9 +9,10 @@ use crate::picture::ContactId;
 use crate::pilot::Orders;
 use crate::sensors::Senses;
 use crate::ship::ShipState;
+use crate::vehicle::VehicleState;
 use glam::{DQuat, DVec3};
 use kazakiri_data::Text;
-use kazakiri_data::unit::{Class, Component};
+use kazakiri_data::unit::{Class, Component, Motion};
 use std::sync::Arc;
 
 /// Never reused within a world, and rising in the order of appearance.
@@ -47,7 +49,12 @@ pub struct Unit {
     pub senses: Senses,
     /// Controls of aircraft.
     pub controls: Controls,
-    /// A human flies the unit.
+    /// Controls of ships and vehicles.
+    pub drive: Drive,
+    /// Direction in which a human looks for a target.
+    pub sight: Option<DVec3>,
+    pub defence: Defence,
+    /// A human controls the unit.
     pub manned: bool,
     pub orders: Orders,
     /// Contact that weapons are launched at.
@@ -77,6 +84,7 @@ pub struct Engagement {
 pub enum MotionState {
     Aircraft(Box<State>),
     Ship(ShipState),
+    Vehicle(VehicleState),
     Missile(MissileState),
     Cloud,
     Fixed,
@@ -108,18 +116,21 @@ pub struct EquipmentState {
     pub scan: f64,
     /// Contact that a launcher, gun or fire radar turns toward.
     pub aim: Option<ContactId>,
+    /// A human holds the trigger of the gun.
+    pub trigger: bool,
 }
 
 impl EquipmentState {
     pub fn new(spec: &Component) -> EquipmentState {
         let (on, count) = match spec {
             Component::Radar(r) => (r.on, 0),
+            Component::Optic(o) => (o.on, 0),
             Component::Jammer(j) => (j.on, 0),
             Component::Launcher(l) => (true, l.count),
             Component::Gun(g) => (true, g.rounds),
             _ => (true, 0),
         };
-        EquipmentState { working: true, on, count, ready: 0.0, azimuth: 0.0, elevation: 0.0, scan: 0.0, aim: None }
+        EquipmentState { working: true, on, count, ready: 0.0, azimuth: 0.0, elevation: 0.0, scan: 0.0, aim: None, trigger: false }
     }
 
     pub fn active(&self) -> bool {
@@ -167,6 +178,25 @@ impl Unit {
         }
     }
 
+    /// Controls that keep a ship or a vehicle on its present course and speed.
+    pub(crate) fn helm(&self) -> Drive {
+        let throttle = match (&self.motion, &self.kind.def.motion) {
+            (MotionState::Ship(s), Motion::Ship(spec)) => s.speed / *spec.max_speed,
+            (MotionState::Vehicle(s), Motion::Vehicle(spec)) => s.speed / *spec.max_speed,
+            _ => 0.0,
+        };
+        Drive { throttle, ..Drive::default() }
+    }
+
+    /// Hands the unit from a human to its automatic pilot, which finds everything at rest that only a human uses.
+    pub(crate) fn leave(&mut self) {
+        (self.manned, self.sight, self.defence) = (false, None, Defence::Free);
+        self.equipment.iter_mut().for_each(|e| e.trigger = false);
+        if let MotionState::Ship(s) = &mut self.motion {
+            (s.course, s.order) = (s.heading, s.speed);
+        }
+    }
+
     /// Value that animations of the model follow, by the name used in model definitions.
     pub fn input(&self, name: &str) -> Option<f64> {
         if let Some((component, part)) = name.split_once('.') {
@@ -189,6 +219,9 @@ impl Unit {
             (MotionState::Aircraft(s), "reheat") => Some(s.reheat),
             (MotionState::Ship(s), "speed") => Some(s.throttle),
             (MotionState::Ship(s), "helm") => Some(s.helm),
+            (MotionState::Vehicle(s), "steer") => Some(s.steer),
+            (MotionState::Vehicle(s), "travel_l") => Some(s.travel[0]),
+            (MotionState::Vehicle(s), "travel_r") => Some(s.travel[1]),
             (MotionState::Missile(s), "power") => Some(s.burning as u8 as f64),
             _ => None,
         }

@@ -1,6 +1,6 @@
 //! The world and the order of events within a step.
 
-use crate::event::{Command, Event, Order};
+use crate::event::{Command, Defence, Drive, Event, Order};
 use crate::flight::{Controls, STEP, State};
 use crate::kind::{Kind, Kinds};
 use crate::logic::Signal;
@@ -12,6 +12,7 @@ use crate::random::Random;
 use crate::sensors::{Airwaves, Senses};
 use crate::ship::ShipState;
 use crate::unit::{EquipmentState, MotionState, SideId, Unit, UnitId};
+use crate::vehicle::VehicleState;
 use anyhow::{Context, Result, bail, ensure};
 use glam::{DQuat, DVec3};
 use kazakiri_data::mission::{Placement, Start};
@@ -80,7 +81,8 @@ impl World {
             world.place(name, placement).with_context(|| format!("mission \"{id}\": units.{name}"))?;
         }
         world.player = world.find(&mission.player).with_context(|| format!("mission \"{id}\": player: unit \"{}\" does not exist at the start", mission.player))?.id;
-        world.get_mut(world.player).unwrap().manned = true;
+        let player = world.get_mut(world.player).unwrap();
+        (player.manned, player.drive) = (true, player.helm());
         Ok(world)
     }
 
@@ -101,6 +103,7 @@ impl World {
                 let y = match kind.def.motion {
                     Motion::Ship(_) => kind.center.y,
                     Motion::Fixed(_) => self.terrain.surface(x, z),
+                    Motion::Vehicle(ref spec) => crate::vehicle::standing(&self.terrain, spec, x, z).y,
                     _ => *s.altitude,
                 };
                 (DVec3::new(x, y, z), attitude * DVec3::NEG_Z * *s.speed, attitude)
@@ -153,6 +156,7 @@ impl World {
         let motion = match &kind.def.motion {
             Motion::Aircraft(_) => MotionState::Aircraft(Box::new(State { attitude, ..State::airborne(kind.aircraft.as_ref().unwrap(), position, velocity) })),
             Motion::Ship(spec) => MotionState::Ship(ShipState::new(crate::ship::heading(attitude * DVec3::NEG_Z), velocity.length(), spec)),
+            Motion::Vehicle(_) => MotionState::Vehicle(VehicleState::new(attitude, velocity.length())),
             Motion::Missile(_) => MotionState::Missile(MissileState::default()),
             Motion::Cloud(_) => MotionState::Cloud,
             Motion::Fixed(_) => MotionState::Fixed,
@@ -174,6 +178,9 @@ impl World {
             memory: vec![Signal::Empty; kind.program.memory],
             senses: Senses::default(),
             controls: Controls::default(),
+            drive: Drive::default(),
+            sight: None,
+            defence: Defence::default(),
             manned: false,
             orders: Orders::default(),
             target: None,
@@ -201,6 +208,7 @@ impl World {
         }
         self.move_aircraft();
         self.move_ships();
+        self.move_vehicles();
         self.move_missiles();
         self.settle();
         self.steps += 1;
@@ -213,8 +221,17 @@ impl World {
         let Some(unit) = self.get_mut(command.unit).filter(|u| u.alive()) else { return };
         match &command.order {
             Order::Fly(controls) => (unit.manned, unit.controls) = (true, controls.clone()),
-            Order::Release => unit.manned = false,
+            Order::Drive(drive) => (unit.manned, unit.drive) = (true, *drive),
+            Order::Release => unit.leave(),
+            Order::Board => self.board(command.unit),
             Order::Target(contact) => unit.target = *contact,
+            Order::Aim(direction) => unit.sight = *direction,
+            Order::Fire(name, pulled) => {
+                if let Some(i) = unit.kind.component(name) {
+                    unit.equipment[i].trigger = *pulled;
+                }
+            }
+            Order::Defend(defence) => unit.defence = *defence,
             Order::Switch(name, on) => {
                 if let Some(i) = unit.kind.component(name) {
                     unit.equipment[i].on = *on;
@@ -230,6 +247,21 @@ impl World {
                 }
             }
         }
+    }
+
+    /// Gives the player another unit of the own side. The controls of that unit stay as they are until the first order.
+    fn board(&mut self, id: UnitId) {
+        if id == self.player || !self.seats().contains(&id) {
+            return;
+        }
+        if let Some(before) = self.get_mut(self.player) {
+            before.leave();
+        }
+        self.player = id;
+        let unit = self.get_mut(id).unwrap();
+        unit.manned = true;
+        unit.drive = unit.helm();
+        self.events.push(Event::Boarded(id));
     }
 
     pub(crate) fn move_aircraft(&mut self) {
@@ -288,7 +320,7 @@ impl World {
         self.units.iter().find(|u| u.name == name && !name.is_empty())
     }
 
-    /// Id of the unit that the human controls. It stays the same after its destruction.
+    /// Id of the unit that the human controls. It stays the same after its destruction, until the player takes over another one.
     pub fn player(&self) -> UnitId {
         self.player
     }

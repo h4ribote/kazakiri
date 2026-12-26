@@ -106,6 +106,13 @@ impl World {
         }
     }
 
+    /// Units in the world that the player controls or may take over, in the order of the mission.
+    pub fn seats(&self) -> Vec<UnitId> {
+        let mission = &self.progress.mission;
+        let open = mission.units.iter().filter(|(name, p)| p.playable || **name == mission.player);
+        open.filter_map(|(name, _)| self.progress.appeared.get(name).copied()).filter(|id| self.get(*id).is_some_and(|u| u.alive())).collect()
+    }
+
     /// Whether a unit of the mission has been in the world and is destroyed.
     fn lost(&self, name: &str) -> bool {
         self.progress.appeared.get(name).is_some_and(|id| self.get(*id).is_none_or(|u| !u.alive()))
@@ -191,7 +198,7 @@ impl World {
             self.finish(false);
         } else if !required.is_empty() && required.iter().all(|s| *s == Status::Complete) {
             self.finish(true);
-        } else if mission.player_must_survive && self.lost(&mission.player) {
+        } else if mission.player_must_survive && self.seats().is_empty() {
             self.finish(false);
         }
     }

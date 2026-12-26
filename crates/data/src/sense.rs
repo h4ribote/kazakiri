@@ -21,9 +21,7 @@ struct Senses<'a> {
 pub fn check(library: &Library, mission: &Mission) -> Vec<(Item, String)> {
     let top = Item::default();
     let mut senses = Senses { library, mission, found: vec![] };
-    if senses.motion(&mission.player).is_some_and(|m| !matches!(m, Motion::Aircraft(_))) {
-        senses.add(top.key("player"), format!("the player needs an aircraft, but \"{}\" is none", mission.player));
-    }
+    senses.seats();
     for (name, side) in &mission.sides {
         if let Some(i) = side.enemies.iter().position(|e| e == name) {
             senses.add(top.key("sides").key(name).key("enemies").index(i), format!("the side \"{name}\" cannot be its own enemy"));
@@ -46,6 +44,24 @@ impl Senses<'_> {
     fn motion(&self, unit: &str) -> Option<&Motion> {
         let placement = self.mission.units.get(unit)?;
         self.library.units.get(&placement.unit).map(|u| &u.value.motion)
+    }
+
+    /// Units that the player controls or may take over.
+    fn seats(&mut self) {
+        let mission = self.mission;
+        let has_seat = |m: &Motion| matches!(m, Motion::Aircraft(_) | Motion::Ship(_) | Motion::Vehicle(_));
+        if self.motion(&mission.player).is_some_and(|m| !has_seat(m)) {
+            self.add(Item::default().key("player"), format!("the player needs an aircraft, a ship or a vehicle, but \"{}\" is none", mission.player));
+        }
+        let side = mission.units.get(&mission.player).map(|p| &p.side);
+        for (name, placement) in mission.units.iter().filter(|(_, p)| p.playable) {
+            let at = Item::default().key("units").key(name).key("playable");
+            if self.motion(name).is_some_and(|m| !has_seat(m)) {
+                self.add(at, format!("the player can only take over aircraft, ships and vehicles, but \"{name}\" is none"));
+            } else if side.is_some_and(|s| *s != placement.side) {
+                self.add(at, format!("the player can only take over units of the side \"{}\"", side.unwrap()));
+            }
+        }
     }
 
     fn starts(&mut self, map: Option<&Map>) {

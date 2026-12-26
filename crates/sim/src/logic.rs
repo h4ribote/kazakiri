@@ -78,7 +78,7 @@ fn offered(def: &kazakiri_data::Unit) -> Vec<(String, SignalType, Source)> {
             }
             Component::Warning(_) => add("threat", Source::Threat),
             Component::Datalink(_) => add("track", Source::Track(i)),
-            Component::Jammer(_) | Component::Launcher(_) | Component::Gun(_) | Component::FireControl(_) | Component::Warhead(_) => {}
+            Component::Optic(_) | Component::Jammer(_) | Component::Launcher(_) | Component::Gun(_) | Component::FireControl(_) | Component::Warhead(_) => {}
         }
     }
     all
@@ -95,7 +95,7 @@ fn accepted(def: &kazakiri_data::Unit) -> Vec<(String, SignalType, Effect)> {
                 all.push((format!("{name}.on"), SignalType::Flag, Effect::On(i)));
                 all.push((format!("{name}.cue"), SignalType::Target, Effect::Cue(i)));
             }
-            Component::Jammer(_) => all.push((format!("{name}.on"), SignalType::Flag, Effect::On(i))),
+            Component::Optic(_) | Component::Jammer(_) => all.push((format!("{name}.on"), SignalType::Flag, Effect::On(i))),
             Component::Warhead(_) => all.push((format!("{name}.detonate"), SignalType::Flag, Effect::Detonate(i))),
             Component::Warning(_) | Component::Datalink(_) | Component::Launcher(_) | Component::Gun(_) | Component::FireControl(_) => {}
         }

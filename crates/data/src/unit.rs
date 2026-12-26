@@ -26,10 +26,13 @@ pub struct Unit {
     #[serde(default = "one")]
     #[schemars(extend("exclusiveMinimum" = 0))]
     pub health: f64,
-    /// Width of the body that shots and explosions meet. Aircraft and ships take it from the dimensions of their motion.
+    /// Width of the body that shots and explosions meet. Aircraft, ships and vehicles take it from the dimensions of their motion.
     #[serde(default)]
     #[schemars(extend("above" = "0m"))]
     pub size: Option<Length>,
+    /// Protection against shots and warheads.
+    #[serde(default)]
+    pub armor: Armor,
     /// Radar cross section.
     pub signature: Signature,
     pub motion: Motion,
@@ -54,6 +57,20 @@ pub enum Class {
     Structure,
     Missile,
     Decoy,
+}
+
+/// Thickness of steel in millimetres that protects as well as each face of the body. Weapons whose `penetration` is lower do little damage.
+#[derive(Clone, Copy, Debug, Default, Deserialize, JsonSchema, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct Armor {
+    #[schemars(range(min = 0.0))]
+    pub front: f64,
+    #[schemars(range(min = 0.0))]
+    pub side: f64,
+    #[schemars(range(min = 0.0))]
+    pub rear: f64,
+    #[schemars(range(min = 0.0))]
+    pub top: f64,
 }
 
 /// Radar cross section seen from the front, the side and the rear.

@@ -9,7 +9,7 @@
     },
     "Animation": {
       "additionalProperties": false,
-      "description": "Turns parts about their hinges in proportion to an input. Several animations of one part add up.\n\nInputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, and for components `<name>.azimuth`, `<name>.elevation` (radians) and `<name>.scan` (turns).",
+      "description": "Turns parts about their hinges in proportion to an input. Several animations of one part add up.\n\nInputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, `steer`, `travel_l` and `travel_r` (metres that each side of a vehicle has rolled), and for components `<name>.azimuth`, `<name>.elevation` (radians) and `<name>.scan` (turns).",
       "properties": {
         "from": {
           "default": [
@@ -52,7 +52,7 @@
     },
     "AnimationChanges": {
       "additionalProperties": false,
-      "description": "Turns parts about their hinges in proportion to an input. Several animations of one part add up.\n\nInputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, and for components `<name>.azimuth`, `<name>.elevation` (radians) and `<name>.scan` (turns).",
+      "description": "Turns parts about their hinges in proportion to an input. Several animations of one part add up.\n\nInputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, `steer`, `travel_l` and `travel_r` (metres that each side of a vehicle has rolled), and for components `<name>.azimuth`, `<name>.elevation` (radians) and `<name>.scan` (turns).",
       "properties": {
         "from": {
           "anyOf": [
@@ -134,6 +134,16 @@
           },
           "type": "object"
         },
+        "cycles": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Cycle"
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
         "file": {
           "description": "GLB file next to this definition.",
           "type": "string"
@@ -179,6 +189,84 @@
       "required": [
         "file"
       ],
+      "type": "object"
+    },
+    "Cycle": {
+      "additionalProperties": false,
+      "description": "Shows one of several parts at a time, such as a track whose links are shifted a little further in each part. All others are hidden.",
+      "properties": {
+        "input": {
+          "type": "string"
+        },
+        "length": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Change of the input after which the first part is shown again. Must be above 0m."
+        },
+        "parts": {
+          "description": "Parts in the order in which a rising input shows them.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "parts",
+        "input",
+        "length"
+      ],
+      "type": "object"
+    },
+    "CycleChanges": {
+      "additionalProperties": false,
+      "description": "Shows one of several parts at a time, such as a track whose links are shifted a little further in each part. All others are hidden.",
+      "properties": {
+        "input": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "length": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Change of the input after which the first part is shown again. Must be above 0m."
+        },
+        "parts": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Parts in the order in which a rising input shows them."
+        }
+      },
       "type": "object"
     },
     "Flame": {
@@ -414,6 +502,30 @@
             "anyOf": [
               {
                 "$ref": "#/definitions/AnimationChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
+    },
+    "cycles": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/CycleChanges"
               },
               {
                 "$ref": "#/definitions/Remove"

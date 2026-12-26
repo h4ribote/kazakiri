@@ -10,6 +10,7 @@ use serde::Deserialize;
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Component {
     Radar(Radar),
+    Optic(Optic),
     Jammer(Jammer),
     Warning(Warning),
     Datalink(Datalink),
@@ -24,6 +25,7 @@ impl Component {
     pub fn mount(&self) -> Option<&str> {
         match self {
             Component::Radar(c) => c.mount.as_deref(),
+            Component::Optic(c) => c.mount.as_deref(),
             Component::Jammer(c) => c.mount.as_deref(),
             Component::Warning(c) => c.mount.as_deref(),
             Component::Datalink(c) => c.mount.as_deref(),
@@ -89,6 +91,33 @@ pub enum RadarRole {
     Fire,
     /// Guides only the unit that carries it; its detections are not reported to the side.
     Seeker,
+}
+
+/// Finds targets by looking at them, unnoticed by warning receivers and unhindered by jammers. Land hides what lies behind it, and haze limits the view. Switch: `on`.
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Optic {
+    #[serde(default)]
+    pub mount: Option<String>,
+    /// Distance at which a target is recognized that looks 3 m wide and 3 m high. Larger ones are recognized farther away in proportion to their apparent width.
+    #[schemars(extend("above" = "0m"))]
+    pub range: Length,
+    /// Half of the width of the watched sector around the direction of the mount.
+    #[serde(default = "all_around")]
+    #[schemars(extend("above" = "0deg", "most" = "180deg"))]
+    pub azimuth: Angle,
+    /// Lowest and highest watched elevation relative to the direction of the mount.
+    #[serde(default = "sphere")]
+    #[schemars(extend("least" = "-90deg", "most" = "90deg", "rising" = "strictly"))]
+    pub elevation: [Angle; 2],
+    /// Time between two looks at the same target.
+    #[serde(default = "quick")]
+    pub period: Duration,
+    /// Classes of targets that are reported; empty means all except decoys.
+    #[serde(default)]
+    pub detects: Vec<Class>,
+    #[serde(default = "yes")]
+    pub on: bool,
 }
 
 /// Hides targets behind noise. Switch: `on`.
@@ -170,8 +199,14 @@ pub struct Launcher {
     #[schemars(extend("least" = "0m", "rising" = "strictly"))]
     pub range: [Length; 2],
     /// Speed added along the direction of the mount.
+    ///
+    /// A launcher with a turret that releases a missile without stages is a cannon: it is raised and led so that the falling shell meets the target.
     #[serde(default)]
     pub speed: Speed,
+    /// Standard deviation of the direction of a release.
+    #[serde(default)]
+    #[schemars(extend("least" = "0deg"))]
+    pub spread: Angle,
 }
 
 /// Rapid fire at short range.
@@ -189,6 +224,10 @@ pub struct Gun {
     /// Damage of one round.
     #[schemars(range(min = 0.0))]
     pub damage: f64,
+    /// Armor in millimetres that a round goes through.
+    #[serde(default)]
+    #[schemars(range(min = 0.0))]
+    pub penetration: f64,
     /// Standard deviation of the shots around the target.
     #[schemars(extend("above" = "0deg"))]
     pub spread: Angle,
@@ -256,6 +295,10 @@ pub struct Warhead {
     /// Damage at the center of the explosion, which fades evenly toward `radius`.
     #[schemars(range(min = 0.0))]
     pub damage: f64,
+    /// Armor in millimetres that the warhead goes through when it touches the target. An explosion beside the target counts as much less.
+    #[serde(default)]
+    #[schemars(range(min = 0.0))]
+    pub penetration: f64,
     /// Distance at which the damage has faded away.
     #[schemars(extend("above" = "0m"))]
     pub radius: Length,

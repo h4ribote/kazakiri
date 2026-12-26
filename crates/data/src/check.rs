@@ -84,7 +84,7 @@ impl Library {
                     found.extend(mistakes);
                     found.extend(c.directors.iter().enumerate().filter_map(|(i, d)| Some((at.key("directors").index(i), radar(unit, d)?))));
                 }
-                Component::Radar(_) | Component::Jammer(_) | Component::Warning(_) | Component::Datalink(_) | Component::Gun(_) | Component::Warhead(_) => {}
+                Component::Radar(_) | Component::Optic(_) | Component::Jammer(_) | Component::Warning(_) | Component::Datalink(_) | Component::Gun(_) | Component::Warhead(_) => {}
             }
             let mounts: Vec<(Item, &str)> = match component {
                 Component::Launcher(c) => c.mounts.iter().enumerate().map(|(i, m)| (at.key("mounts").index(i), m.as_str())).collect(),
@@ -105,7 +105,14 @@ impl Library {
     fn unseen_targets(&self, mission: &Mission) -> Found {
         let kind = |name: &str| mission.units.get(name).and_then(|p| Some((&p.side, &self.units.get(&p.unit)?.value)));
         let nets = |unit: &Unit| unit.components.values().filter_map(|c| if let Component::Datalink(l) = c { Some(l.net.clone()) } else { None }).collect::<Vec<_>>();
-        let detects = |unit: &Unit, class: Class| unit.components.values().any(|c| matches!(c, Component::Radar(r) if r.role != RadarRole::Seeker && (r.detects.is_empty() || r.detects.contains(&class))));
+        let covers = |classes: &[Class], class: Class| classes.is_empty() || classes.contains(&class);
+        let detects = |unit: &Unit, class: Class| {
+            unit.components.values().any(|c| match c {
+                Component::Radar(r) => r.role != RadarRole::Seeker && covers(&r.detects, class),
+                Component::Optic(o) => covers(&o.detects, class),
+                _ => false,
+            })
+        };
         let top = Item::default();
         let given = mission.units.iter().map(|(name, p)| (top.key("units").key(name).key("orders"), name, &p.orders));
         let later = mission.triggers.iter().flat_map(|(name, t)| {
@@ -123,7 +130,7 @@ impl Library {
                 let Some((_, target)) = kind(target).filter(|(s, _)| *s != side) else { continue };
                 if !helpers.iter().any(|u| detects(u, target.class)) {
                     let class = format!("{:?}", target.class).to_lowercase();
-                    found.push((item.key("attack").index(i), format!("no radar of \"{name}\", or of a unit of its side on the same net, detects the class \"{class}\", so that the order has no effect")));
+                    found.push((item.key("attack").index(i), format!("no radar or optic of \"{name}\", or of a unit of its side on the same net, detects the class \"{class}\", so that the order has no effect")));
                 }
             }
         }
@@ -270,6 +277,9 @@ fn model(model: &Model, folder: &Path) -> Found {
     let mut used = [list(top.key("hidden"), &model.hidden), list(top.key("hidden_from_cockpit"), &model.hidden_from_cockpit)].concat();
     for (name, animation) in &model.animations {
         used.extend(list(top.key("animations").key(name).key("parts"), &animation.parts));
+    }
+    for (name, cycle) in &model.cycles {
+        used.extend(list(top.key("cycles").key(name).key("parts"), &cycle.parts));
     }
     for (name, mount) in &model.mounts {
         used.extend(mount.part.iter().map(|part| (top.key("mounts").key(name).key("part"), part.clone())));

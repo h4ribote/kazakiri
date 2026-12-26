@@ -62,6 +62,7 @@ fn build(library: &Library, kinds: &Kinds, base: &Mission, count: usize, hostile
         orders: Orders { route, hold_fire: !hostile, ..Default::default() },
         loads: IndexMap::new(),
         waits: false,
+        playable: false,
     };
 
     let player = base.units.get(&base.player).with_context(|| format!("unit \"{}\" does not exist", base.player))?;

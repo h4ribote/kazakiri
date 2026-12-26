@@ -376,7 +376,7 @@ fn mistakes_inside_of_components_and_blocks_have_their_place() {
     assert_parts(&mistake_in_heir("[logic]\n\"seeker.on\" = { above = true }"), &["own.toml:3: logic.\"seeker.on\".above: expected a number or", "found true"]);
     assert_parts(&mistake_in_heir("[components.nose]\ntype = \"rader\""), &["own.toml:3: components.nose.type: unknown name \"rader\"; did you mean \"radar\"?"]);
     assert_parts(&mistake_in_heir("[components.nose]\ntpye = \"radar\""), &["own.toml:3: components.nose.tpye: unknown name \"tpye\"; did you mean \"type\"?"]);
-    assert_parts(&mistake_in_heir("[components.nose]\nband = \"x\""), &["own.toml:2: components.nose: \"type\" is missing; known: radar, jammer, "]);
+    assert_parts(&mistake_in_heir("[components.nose]\nband = \"x\""), &["own.toml:2: components.nose: \"type\" is missing; known: radar, optic, jammer, "]);
     assert_parts(&mistake_in_heir("[logic]\nsteer = { block = \"fly\" }"), &["logic.steer.block: unknown name \"fly\"; known: select, range, compare, "]);
     assert_parts(&mistake_in_heir("components.seeker.detects = [\"ship\", \"plane\"]"), &["components.seeker.detects[1]: unknown name \"plane\"; known: aircraft, ship"]);
     assert_parts(&mistake_in_heir("components.seeker.elevation = [\"1deg\"]"), &["components.seeker.elevation: expected 2 values, found 1"]);
@@ -698,7 +698,9 @@ fn other_encodings_are_noticed() {
 fn missions_have_to_work() {
     let plane = "units.wing = { unit = \"a:plane\", side = \"blue\"";
     let cases = [
-        ("units.hero.unit = \"a:missile\"", "player: the player needs an aircraft, but \"hero\" is none"),
+        ("units.hero.unit = \"a:missile\"", "player: the player needs an aircraft, a ship or a vehicle, but \"hero\" is none"),
+        ("units.foe = { unit = \"a:plane\", side = \"red\", start = { at = [0, 0], speed = \"90m/s\" }, playable = true }", "units.foe.playable: the player can only take over units of the side \"blue\""),
+        ("units.late.playable = true", "units.late.playable: the player can only take over aircraft, ships and vehicles, but \"late\" is none"),
         ("sides.red.enemies = [\"blue\", \"red\"]", "sides.red.enemies[1]: the side \"red\" cannot be its own enemy"),
         ("units.hero.start.speed = \"59m/s\"", "units.hero.start.speed: the aircraft starts in the air and needs a speed of at least 60m/s; on the ground it starts with { runway = \"...\" }"),
         ("units.late.start.at = [\"-206km\", 0]", "units.late.start.at: the start is too far away; it must lie within 200km of the edge of the map, which is 5km from its center"),
@@ -862,7 +864,7 @@ fn targets_can_be_detected_by_somebody() {
         packs.write("b/missions/own.toml", &format!("extends = \"a:mission\"\nunits.hunter = {}\nunits.helper = {}\nunits.house = {}\n{order}", unit("b:hunter", "blue"), unit("b:helper", side), unit("a:house", "red")));
         packs.mistakes()
     };
-    let blind = ["b/missions/own.toml:5: triggers.x.do[0].order.orders.attack[0]: no radar of \"hunter\", or of a unit of its side on the same net, detects the class \"structure\", so that the order has no effect"];
+    let blind = ["b/missions/own.toml:5: triggers.x.do[0].order.orders.attack[0]: no radar or optic of \"hunter\", or of a unit of its side on the same net, detects the class \"structure\", so that the order has no effect"];
     let none: [&str; 0] = [];
     let ships = radar("[\"ship\"]", "search") + &link("one");
     assert_eq!(check(&ships, "", "blue"), blind);
