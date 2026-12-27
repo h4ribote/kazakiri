@@ -3,8 +3,9 @@
 use crate::event::{Event, Status};
 use crate::unit::{SideId, UnitId};
 use crate::world::World;
+use glam::DVec3;
 use kazakiri_data::Mission;
-use kazakiri_data::mission::{Action, Condition, Orders};
+use kazakiri_data::mission::{Action, Condition, Orders, Start, Zone};
 use kazakiri_data::unit::{Class, Component};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -63,6 +64,12 @@ impl Progress {
     }
 }
 
+/// Whether a place lies in a zone.
+fn within(zone: &Zone, place: DVec3) -> bool {
+    let (x, z) = zone.at.xz();
+    (place.x - x).hypot(place.z - z) <= *zone.radius && zone.altitude.is_none_or(|[low, high]| (*low..=*high).contains(&place.y))
+}
+
 impl World {
     /// Runs the triggers whose conditions have become true. After the decision the radio is silent, because its messages are about a course that is over, but everything else goes on.
     pub(crate) fn progress(&mut self) {
@@ -109,9 +116,22 @@ impl World {
         open.filter_map(|(name, _)| self.progress.appeared.get(name).copied()).filter(|id| self.get(*id).is_some_and(|u| u.alive())).collect()
     }
 
-    /// Whether a unit of the mission has been in the world and is destroyed.
+    /// Whether a unit of the mission has been in the world or in a carrier and is destroyed.
     fn lost(&self, name: &str) -> bool {
-        self.progress.appeared.get(name).is_some_and(|id| self.get(*id).is_none_or(|u| !u.alive()))
+        self.progress.appeared.get(name).is_some_and(|id| self.get(*id).is_none_or(|u| !u.alive()) && self.carried(*id).is_none())
+    }
+
+    /// Whether the player could take over a unit that is still to be unloaded.
+    fn carries_seats(&self) -> bool {
+        let mission = &self.progress.mission;
+        self.units.iter().flat_map(|u| &u.cargo).any(|c| c.unit.name == mission.player || mission.units.get(&c.unit.name).is_some_and(|p| p.playable))
+    }
+
+    /// Whether a side has a vehicle in a zone and none of its enemies has one.
+    fn held(&self, zone: &Zone, side: Option<SideId>) -> bool {
+        let inside = self.units.iter().filter(|u| u.alive() && u.class() == Class::Vehicle && within(zone, u.position));
+        let (own, hostile) = inside.fold((false, false), |(own, hostile), u| (own || u.side == side, hostile || self.hostile(u.side, side)));
+        own && !hostile
     }
 
     fn holds(&self, condition: &Condition) -> bool {
@@ -128,18 +148,16 @@ impl World {
             Condition::Destroyed(units) => units.iter().all(|u| self.lost(u)),
             Condition::SideDestroyed(side) => {
                 let side = self.side(side);
-                side.is_some_and(|s| progress.fielded.contains(&s)) && !self.units.iter().any(|u| u.alive() && u.side == side && u.class().fights())
+                side.is_some_and(|s| progress.fielded.contains(&s)) && !self.units.iter().filter(|u| u.alive()).flat_map(|u| u.cargo.iter().map(|c| &c.unit).chain([u])).any(|u| u.side == side && u.class().fights())
             }
-            Condition::Inside { unit, zone } => alive(unit).is_some_and(|u| {
-                let zone = &mission.zones[zone];
-                let (x, z) = zone.at.xz();
-                (u.position.x - x).hypot(u.position.z - z) <= *zone.radius && zone.altitude.is_none_or(|[low, high]| (*low..=*high).contains(&u.position.y))
-            }),
+            // A carried unit is where its carrier is.
+            Condition::Inside { unit, zone } => alive(unit).or_else(|| self.carrier_of(id(unit)?)).is_some_and(|u| within(&mission.zones[zone], u.position)),
+            Condition::Held { zone, side } => self.held(&mission.zones[zone], self.side(side)),
             Condition::Detected { unit, by } => id(unit).zip(self.side(by)).is_some_and(|(u, side)| progress.detected.contains(&(side, u))),
             Condition::Launched { by, class } => id(by).is_some_and(|u| progress.launched.contains(&(u, *class))),
             Condition::Spent { unit, launcher } => id(unit).is_some_and(|by| {
                 let Some(Component::Launcher(l)) = self.kinds.get(&mission.units[unit].unit).ok().and_then(|k| k.def.components.get(launcher)) else { return false };
-                let silent = self.get(by).is_none_or(|u| !u.alive() || u.kind.component(launcher).is_none_or(|i| u.equipment[i].count == 0 || !u.equipment[i].working));
+                let silent = self.get(by).or_else(|| self.carried(by)).is_none_or(|u| !u.alive() || u.kind.component(launcher).is_none_or(|i| u.equipment[i].count == 0 || !u.equipment[i].working));
                 silent && !self.units.iter().any(|u| u.kind.id == l.unit && u.launch.is_some_and(|launch| launch.by == by))
             }),
             Condition::Airborne(unit) => alive(unit).is_some_and(|u| progress.grounded.contains(&u.id) && progress.flown.contains(&u.id) && u.flies()),
@@ -158,9 +176,14 @@ impl World {
             Action::Message { text, from } => self.events.push(Event::Message { from: from.clone(), text: text.clone() }),
             Action::Spawn(units) => {
                 let mission = self.progress.mission.clone();
-                for name in units {
-                    if !self.progress.appeared.contains_key(name) {
-                        self.place(name, &mission.units[name]).expect("placements are checked when the mission is loaded");
+                // Carriers appear before what they carry, and nothing appears inside of one that is gone.
+                for inside in [false, true] {
+                    for name in units.iter().filter(|name| matches!(mission.units[*name].start, Start::Aboard(_)) == inside) {
+                        let start = &mission.units[name].start;
+                        let has_place = if let Start::Aboard(carrier) = start { self.find(carrier).is_some_and(|c| c.alive()) } else { true };
+                        if has_place && !self.progress.appeared.contains_key(name) {
+                            self.place(name, &mission.units[name]).expect("placements are checked when the mission is loaded");
+                        }
                     }
                 }
             }
@@ -195,7 +218,7 @@ impl World {
             self.finish(false);
         } else if !required.is_empty() && required.iter().all(|s| *s == Status::Complete) {
             self.finish(true);
-        } else if mission.player_must_survive && self.seats().is_empty() {
+        } else if mission.player_must_survive && self.seats().is_empty() && !self.carries_seats() {
             self.finish(false);
         }
     }

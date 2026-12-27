@@ -7,7 +7,7 @@ use super::tactical::diamond;
 use super::{AMBER, BLUE, Caption, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, cue, right_column};
 use crate::canvas::{Align, Canvas, LINE, rows, width, wrap};
 use crate::combat::{at_places, is_cannon, known, lacks_place, suits, target};
-use crate::hands::Handling;
+use crate::hands::{Handling, Passage, passage};
 use crate::words::{Words, bearing, distance};
 use bevy::prelude::{Alpha, Color, Vec2};
 use kazakiri_data::unit::component::Gun;
@@ -15,7 +15,7 @@ use kazakiri_data::unit::{Class, Component};
 use kazakiri_sim::event::Refusal;
 use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::unit::EquipmentState;
-use kazakiri_sim::{Contact, Kind, Kinds, Unit};
+use kazakiri_sim::{Contact, Kind, Kinds, Unit, UnitId};
 
 /// Age from which a contact counts as stale and is drawn fainter.
 pub const STALE: f64 = 3.0;
@@ -363,6 +363,30 @@ impl Row {
     }
 }
 
+/// Carried units that are listed by name. Further ones are counted.
+const LISTED: usize = 3;
+
+/// Units inside of the own one, and what the key for loading would do now with one of them or with one around.
+fn cargo(frame: &Frame) -> Vec<Row> {
+    let (words, world, unit) = (frame.words, &frame.session.world, frame.unit);
+    let row = |key: &str, name: &str, value: &str, color| Row { key: key.into(), name: name.into(), value: value.into(), color };
+    let label = |id: UnitId| world.get(id).or_else(|| world.carried(id)).map_or("", |u| u.label.get(frame.language));
+    if !frame.roles.carries {
+        return if let Some(Passage::Aboard(carrier)) = passage(frame.session, false) { vec![row("F", label(carrier), words.get_in, GREEN)] } else { vec![] };
+    }
+    // Only what is possible now is offered.
+    let near = world.next_passenger(unit.id).filter(|(_, result)| result.is_ok()).map(|(id, _)| label(id));
+    if unit.cargo.is_empty() {
+        return vec![near.map_or(row("F", words.component(&unit.kind.equipment[unit.kind.def.holds().next().unwrap().0].spec), words.nothing_carried, DIM), |name| row("F", name, words.load, GREEN))];
+    }
+    let leaves = world.can_unload(unit.id, None).is_ok();
+    let mut rows: Vec<Row> = unit.cargo.iter().take(LISTED).enumerate().map(|(i, c)| if i == 0 && leaves { row("F", label(c.unit.id), words.unload, GREEN) } else { row(if i == 0 { "F" } else { "" }, label(c.unit.id), "", DIM) }).collect();
+    let more = unit.cargo.len().saturating_sub(LISTED);
+    rows.extend((more > 0).then(|| row("", &format!("+{more}"), "", DIM)));
+    rows.extend(near.map(|name| row("", &format!("Shift F  {name}"), words.load, GREEN)));
+    rows
+}
+
 /// Weapons, countermeasures and switches with the keys that belong to them, and what else is broken.
 pub fn equipment(frame: &Frame) -> Vec<Row> {
     let words = frame.words;
@@ -388,6 +412,7 @@ pub fn equipment(frame: &Frame) -> Vec<Row> {
         };
         rows.push(Row { key: "G".into(), name: words.setup.into(), value: words.unfolded(share, wanted), color });
     }
+    rows.extend(cargo(frame));
     for i in &roles.countermeasures {
         rows.push(Row { key: "C".into(), name: name(frame, *i), value: count(*i), color: grade(usable(*i)) });
     }

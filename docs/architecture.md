@@ -142,7 +142,8 @@ flowchart LR
 ```mermaid
 flowchart TD
     c[Command を反映] --> u[set_up: 出し入れする部品と車両の展開]
-    u --> s[sense: レーダー、optic、警報、データリンク、陣営の情報]
+    u --> l[move_cargo: 他のユニットの積み降ろし]
+    l --> s[sense: レーダー、optic、警報、データリンク、陣営の情報]
     s --> t[think: 論理ブロック]
     t --> p[steer: 自動操縦]
     p --> d[defend: 射撃管制、人の射撃、砲塔の旋回]
@@ -170,6 +171,8 @@ flowchart TD
 - 部品の状態は `EquipmentState` にあり、`Kind::equipment` と同じ順に並ぶ。`active()` は、壊れておらず、スイッチが入っていること。`works()` は、そのうえで `setup` を終えて出ていて (`out`)、乗員が黙らせていない (`hushed`) こと。電波を出す、見る、聞く、撃つ処理は `works()` を、部品をこれから使えるものとして数える処理は `active()` を見る。
 - 部品の取り付け位置は `Unit::mount`、回る中心は `Unit::pivot` で読む。`Kind::equipment` の `mounts` と `pivot` は定義のままの位置なので、ユニットの状態で動く場所には使わない。車両が展開すると、`raised` の位置に替わる。
 - 車両全体の展開は `setup.rs` にある。`SetupState` は、望み (`wanted`) と、済んだ秒数 (`done`) だけを持ち、段階ごとの値はそこから求める。`Unit::is_packed` が偽の間、`move_vehicle` は操縦をブレーキに置き換える。展開するかどうかは、人なら `Order::SetUp` が、自動操縦なら `driver` が決め、同じ規則が働く。
+- 運ばれるユニットは `cargo.rs` が扱う。載せると `World::units` から抜けて、運ぶユニットの `Unit::cargo` に丸ごと移り、降ろすと番号の順の元の位置に戻る。このため、世界の中のユニットを扱う処理は、運ばれているものを考えなくてよい。`World::get` で見つからないユニットは、消えたか、`World::carried` にいる。
+- 載せ降ろしは、運ぶユニットの `transfer` 1 つで進む。刻みごとに、始めるときと同じ `can_load` か `can_unload` で確かめるので、始められない状態になれば止まる。人の F も `board` と `unload` の指示も、同じ `load` と `unload` を呼ぶ。
 - 展開で出る部品も、`works()` だけを見れば足りる。`needs` の部品の `out` は、展開が終わっている間だけ 1 になる。
 - 放つ相手は `Goal` で、`Contact` の無い場所だけのこともある。味方の何ユニットが同じ相手を攻撃しているかは `World::attackers` が数える。
 - 機体が地上にいるかは `Unit::grounded`、飛んでいるかは `Unit::flies` で読む。`Unit::flight` と `Unit::hover` は、固定翼機とヘリコプターの計算の中身が要る所だけで使う。

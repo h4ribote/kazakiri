@@ -873,6 +873,18 @@
           ],
           "description": "Protection against shots and warheads."
         },
+        "carried": {
+          "description": "Width, height and length while a hold carries the unit. Vehicles have those of their motion without it, and units that stand on the ground can only be carried with it. Must be above 0m and at most 100m.",
+          "items": {
+            "$ref": "#/definitions/Length"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "class": {
           "$ref": "#/definitions/Class"
         },
@@ -1683,6 +1695,95 @@
             "weapons",
             "engages",
             "reaction"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Carries other units of the same side, which are not in the world meanwhile. Switch: `on` opens the doors.",
+          "properties": {
+            "interval": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                }
+              ],
+              "description": "Time to load or to unload one unit. Must be above 0s and at most 10min."
+            },
+            "lanes": {
+              "default": 1,
+              "description": "Rows beside each other in which the units stand.",
+              "format": "uint32",
+              "maximum": 20,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "length": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Length of each row. Every unit takes its own length and half a metre. Must be above 0m and at most 500m."
+            },
+            "mounts": {
+              "description": "Exits. The first one with a free place before it is used, and a unit leaves along the direction of the mount.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "on": {
+              "default": false,
+              "description": "Doors and ramps are open from the start.",
+              "type": "boolean"
+            },
+            "opening": {
+              "description": "Width and height of the way in. Must be above 0m and at most 100m.",
+              "items": {
+                "$ref": "#/definitions/Length"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "ramp": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Length of the lowered ramp ahead of the mount. Must be between 0m and 50m."
+            },
+            "reach": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Distance from the end of the ramp to the farthest place at which a unit is set down. Must be above 0m and at most 200m."
+            },
+            "setup": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Time in which doors and ramps open after the hold has been switched on, and close after it has been switched off. Units pass only while they are all the way open. Must be above 0s and at most 60min."
+            },
+            "type": {
+              "const": "hold",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "mounts",
+            "length",
+            "opening"
           ],
           "type": "object"
         },
@@ -2955,6 +3056,152 @@
                 }
               ],
               "description": "Names of launchers and guns of the same unit."
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Carries other units of the same side, which are not in the world meanwhile. Switch: `on` opens the doors.",
+          "properties": {
+            "interval": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time to load or to unload one unit. Must be above 0s and at most 10min."
+            },
+            "lanes": {
+              "anyOf": [
+                {
+                  "format": "uint32",
+                  "maximum": 20,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": 1,
+              "description": "Rows beside each other in which the units stand."
+            },
+            "length": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Length of each row. Every unit takes its own length and half a metre. Must be above 0m and at most 500m."
+            },
+            "mounts": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Exits. The first one with a free place before it is used, and a unit leaves along the direction of the mount."
+            },
+            "on": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": false,
+              "description": "Doors and ramps are open from the start."
+            },
+            "opening": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/definitions/Length"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Width and height of the way in. Must be above 0m and at most 100m."
+            },
+            "ramp": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Length of the lowered ramp ahead of the mount. Must be between 0m and 50m."
+            },
+            "reach": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Distance from the end of the ramp to the farthest place at which a unit is set down. Must be above 0m and at most 200m."
+            },
+            "setup": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time in which doors and ramps open after the hold has been switched on, and close after it has been switched off. Units pass only while they are all the way open. Must be above 0s and at most 60min."
+            },
+            "type": {
+              "const": "hold",
+              "type": "string"
             }
           },
           "type": "object"
@@ -6216,6 +6463,25 @@
         }
       ],
       "description": "Protection against shots and warheads."
+    },
+    "carried": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/definitions/Length"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Width, height and length while a hold carries the unit. Vehicles have those of their motion without it, and units that stand on the ground can only be carried with it. Must be above 0m and at most 100m."
     },
     "class": {
       "anyOf": [

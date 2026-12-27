@@ -403,7 +403,10 @@ fn draw(
     match frame.handling {
         Handling::Aircraft => flight::draw(canvas, &frame),
         Handling::Helicopter => helicopter::draw(canvas, &frame),
-        Handling::Ship => ship::draw(canvas, &frame),
+        Handling::Ship => {
+            ship::draw(canvas, &frame);
+            vehicle::passing(canvas, &frame);
+        }
         Handling::Vehicle => vehicle::draw(canvas, &frame),
     }
     missile_alarm(canvas, &frame);
@@ -576,9 +579,9 @@ mod tests {
 
     #[test]
     fn help_in_a_cockpit_leaves_the_glass_and_the_panel_visible() {
-        // Only vehicles set up.
+        // Pilots neither load nor set up with keys.
         let mut systems = [true; SPECIAL_KEYS];
-        systems[0] = false;
+        systems[..2].fill(false);
         for size in [Vec2::new(1477.0, 831.0), Vec2::new(1130.0, 850.0)] {
             let helicopter = |piloting| Lesson::Helicopter { piloting, retracts: true };
             let lessons = [Lesson::Aircraft { takeoff: Some(140.0) }, helicopter(Piloting::Keys), helicopter(Piloting::Stick)];

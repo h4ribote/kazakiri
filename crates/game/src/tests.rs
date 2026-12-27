@@ -640,6 +640,40 @@ fn a_scout_sets_up_and_looks_from_its_mast() {
 }
 
 #[test]
+fn a_carrier_takes_a_team_along() {
+    let folder = trial_packs();
+    let mission = "extends = 'extra:patrol'\nunits.tank.unit = 'std:apc'\nunits.mate = { unit = 'std:team_watch', side = 'blue', name = 'Eagle Eye', start = { at = [60, -316] } }";
+    std::fs::write(folder.path().join("extra/missions/lift.toml"), mission).unwrap();
+    let mut game = Game::new(folder.path());
+    game.fly("extra:lift");
+    let mate = game.named("mate").id;
+    let outside = |game: &Game| game.get::<Session>().world.get(mate).is_some();
+    let pass = |game: &mut Game| {
+        game.press(KeyCode::KeyF);
+        game.run(60 * 8);
+    };
+    assert!(game.shows("load, unload") && game.shows("Eagle Eye") && game.shows("LOAD"));
+    pass(&mut game);
+    let share = game.unit().transfer.unwrap().share();
+    assert!(outside(&game) && game.shows("LOADING: Eagle Eye") && (0.45..0.6).contains(&share), "4 s for the ramp and half of the 8 s are over: {share}");
+    game.run(60 * 5);
+    assert!(!outside(&game) && !game.shows("LOADING:") && game.shows("Eagle Eye") && game.shows("UNLOAD"));
+    pass(&mut game);
+    game.run(60 * 2);
+    assert!(outside(&game) && !game.shows("UNLOADING:"));
+
+    // Without anybody around the key says that the hold is empty, and a team that is a little too far away says so.
+    let place = game.named("mate").position;
+    let mut session = game.0.world_mut().resource_mut::<Session>();
+    session.world.get_mut(mate).unwrap().position = place + DVec3::Z * 60.0;
+    game.run(2);
+    assert!(!game.shows("Eagle Eye") && game.shows("EMPTY"));
+    game.press(KeyCode::KeyF);
+    game.run(2);
+    assert!(game.shows("TOO FAR"));
+}
+
+#[test]
 fn the_player_goes_on_in_another_unit() {
     let folder = trial_packs();
     let mut game = Game::new(folder.path());

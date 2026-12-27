@@ -98,7 +98,7 @@ fn named(condition: &Condition, names: &mut BTreeSet<String>) {
         Condition::Not(c) => named(c, names),
         Condition::Destroyed(units) => names.extend(units.iter().cloned()),
         Condition::Inside { unit, .. } | Condition::Detected { unit, .. } | Condition::Spent { unit, .. } | Condition::Landed { unit, .. } | Condition::Airborne(unit) | Condition::SetUp(unit) | Condition::Launched { by: unit, .. } => _ = names.insert(unit.clone()),
-        Condition::Start | Condition::Time(_) | Condition::SideDestroyed(_) | Condition::Done(_) | Condition::Complete(_) => {}
+        Condition::Start | Condition::Time(_) | Condition::SideDestroyed(_) | Condition::Held { .. } | Condition::Done(_) | Condition::Complete(_) => {}
     }
 }
 

@@ -1,0 +1,373 @@
+//! Units that others carry: into a hold, inside of it, and out again.
+
+mod land;
+mod support;
+
+use kazakiri_data::Library;
+use kazakiri_sim::event::Refusal;
+use kazakiri_sim::glam::DVec3;
+use kazakiri_sim::{Command, Drive, Event, Order, UnitId, World};
+use land::*;
+use support::*;
+
+/// Vehicle of the carriers, without its name and its hold.
+const CHASSIS: &str = r#"
+class = "vehicle"
+health = 100
+model = "test:carrier"
+signature = { front = "10m2", side = "20m2", rear = "10m2" }
+[motion]
+type = "vehicle"
+length = "7m"
+width = "3m"
+height = "2.4m"
+center = [0.0, 1.0, 3.5]
+contacts = [[-1.2, 0.0, 0.8], [1.2, 0.0, 0.8], [-1.2, 0.0, 6.2], [1.2, 0.0, 6.2]]
+max_speed = "18m/s"
+reverse_speed = "6m/s"
+response = "14s"
+steering = { pivot = "40deg/s" }
+climb = "30deg"
+"#;
+
+/// Position of a small crew with a launcher.
+const POST: &str = r#"
+name = "Post"
+class = "vehicle"
+health = 35
+signature = { front = "1m2", side = "1m2", rear = "1m2" }
+motion = { type = "fixed", body = ["4m", "1.2m", "4m"] }
+carried = ["1.6m", "1.6m", "2m"]
+[components.rail]
+type = "launcher"
+unit = "test:dart"
+count = 4
+"#;
+
+/// Time in which the doors of the van open, and for one unit after that.
+const DOORS: f64 = 3.0;
+const PASS: f64 = 2.0;
+
+fn depot() -> Library {
+    let mut library = land_library();
+    add_model(&mut library, "test:carrier", "file = 'none.glb'\nmounts.ramp = { at = [0.0, 0.5, 7.2], direction = [0.0, 0.0, 1.0] }");
+    // The van carries two posts, the hauler two cars or one tank, and the barge swims.
+    let van = "type = 'hold'\nmounts = ['ramp']\nlength = '5m'\nopening = ['1.7m', '1.7m']\ninterval = '2s'\nsetup = '3s'";
+    let hauler = "type = 'hold'\nmounts = ['ramp']\nramp = '3m'\nlength = '14m'\nopening = ['4m', '3m']\ninterval = '4s'\nreach = '30m'";
+    for (name, hold) in [("test:van", van), ("test:hauler", hauler)] {
+        add_unit(&mut library, name, &format!("name = 'Carrier'\n{CHASSIS}\n[components.hold]\n{hold}"));
+    }
+    add_unit(&mut library, "test:post", POST);
+    add_unit(&mut library, "test:boat", &format!("name = 'Boat'\n{}", CHASSIS.replace("climb", "swims = { speed = '3m/s', draft = '1m' }\nclimb").replace("width = \"3m\"", "width = \"2.8m\"")));
+    library
+}
+
+fn placed(name: &str, kind: &str, at: [f64; 2], more: &str) -> String {
+    format!("[units.{name}]\nunit = '{kind}'\nside = 'blue'\nstart = {{ at = [{}, {}] }}\n{more}\n", at[0], at[1])
+}
+
+/// World with a carrier of the player, which looks to the north, and other units.
+fn world_with(map: &str, carrier: &str, at: [f64; 2], others: &str) -> (World, UnitId) {
+    let world = try_world(depot(), map, &format!("{}{others}", placed("player", carrier, at, "")), 1).unwrap();
+    let carrier = id(&world, "player");
+    (world, carrier)
+}
+
+const REST: Drive = Drive { throttle: 0.0, turn: 0.0, brake: true };
+const AHEAD: Drive = Drive { throttle: 1.0, turn: 0.0, brake: false };
+
+/// Gives an order in the first step and the controls of a human in all others, and returns what happened.
+fn act(world: &mut World, carrier: UnitId, order: Option<Order>, drive: Drive, seconds: f64) -> Vec<Event> {
+    let end = world.time() + seconds;
+    let mut first = order;
+    let mut events = vec![];
+    while world.time() < end {
+        let orders = [Some(Order::Drive(drive)), first.take()];
+        world.step(&orders.into_iter().flatten().map(|order| Command { unit: carrier, order }).collect::<Vec<_>>());
+        events.extend_from_slice(world.events());
+    }
+    events
+}
+
+fn refusals(events: &[Event]) -> Vec<Refusal> {
+    events.iter().filter_map(|e| if let Event::Refused { reason, .. } = e { Some(*reason) } else { None }).collect()
+}
+
+fn doors(world: &World, carrier: UnitId) -> f64 {
+    world.get(carrier).unwrap().input("hold.out").unwrap()
+}
+
+#[test]
+fn a_carried_unit_keeps_its_state() {
+    let (mut world, van) = world_with("test:meadow", "test:van", [0.0, 0.0], &placed("post", "test:post", [0.0, -12.0], ""));
+    let post = id(&world, "post");
+    let unit = world.get_mut(post).unwrap();
+    (unit.health, unit.equipment[0].count) = (20.0, 3);
+    let events = act(&mut world, van, Some(Order::Load(post)), REST, DOORS + PASS - 0.3);
+    assert!(events.is_empty() && world.get(post).is_some() && doors(&world, van) == 1.0);
+    let share = world.get(van).unwrap().transfer.unwrap().share();
+    assert!((0.7..1.0).contains(&share), "{share}");
+    let events = act(&mut world, van, None, REST, 0.6);
+    assert!(matches!(events[..], [Event::Loaded { unit, by }] if (unit, by) == (post, van)), "{events:?}");
+    assert!(world.get(post).is_none() && world.carried(post).is_some() && world.carrier_of(post).unwrap().id == van);
+    // The doors close on the way.
+    act(&mut world, van, None, AHEAD, 12.0);
+    assert_eq!(doors(&world, van), 0.0);
+    act(&mut world, van, None, REST, 6.0);
+    let events = act(&mut world, van, Some(Order::Unload(None)), REST, DOORS + PASS + 0.3);
+    assert!(matches!(events[..], [Event::Unloaded { unit, by }] if (unit, by) == (post, van)), "{events:?}");
+    let (own, van) = (world.get(post).unwrap(), world.get(van).unwrap());
+    assert_eq!((own.health, own.equipment[0].count, own.name.as_str()), (20.0, 3, "post"));
+    // It stands behind the ramp on the ground and looks away from the carrier.
+    let way = van.local(own.position);
+    assert!(way.x.abs() < 0.1 && (5.7..7.0).contains(&way.z) && own.forward().distance(DVec3::Z) < 1e-6, "{way} {}", own.forward());
+    assert!((own.position.y - world.terrain.ground(own.position.x, own.position.z)).abs() < 0.01 && van.position.z < -50.0);
+    assert!(world.units().is_sorted_by_key(|u| u.id));
+}
+
+#[test]
+fn what_cannot_be_carried_is_refused() {
+    let others = [
+        placed("a", "test:post", [0.0, -12.0], ""),
+        placed("b", "test:post", [6.0, -12.0], ""),
+        placed("c", "test:post", [-6.0, -12.0], ""),
+        placed("far", "test:post", [0.0, -60.0], ""),
+        placed("tank", "test:tank", [12.0, -12.0], ""),
+        placed("foe", "test:post", [-12.0, -12.0], "").replace("side = 'blue'", "side = 'red'"),
+    ];
+    let (mut world, van) = world_with("test:meadow", "test:van", [0.0, 0.0], &others.concat());
+    act(&mut world, van, None, REST, 0.2);
+    let load = |w: &mut World, name: &str| {
+        let unit = id(w, name);
+        refusals(&act(w, van, Some(Order::Load(unit)), REST, DOORS + PASS + 0.3))
+    };
+    assert_eq!(refusals(&act(&mut world, van, Some(Order::Unload(None)), REST, 0.1)), [Refusal::Empty]);
+    assert_eq!([load(&mut world, "tank"), load(&mut world, "foe"), load(&mut world, "far")], [[Refusal::NoRoom], [Refusal::Unknown], [Refusal::TooFar]]);
+    assert!(load(&mut world, "a").is_empty() && load(&mut world, "b").is_empty());
+    assert_eq!(load(&mut world, "c"), [Refusal::NoRoom], "both places are taken");
+    // While one unit passes, there is no way for another one.
+    act(&mut world, van, Some(Order::Unload(None)), REST, 0.5);
+    assert_eq!(refusals(&act(&mut world, van, Some(Order::Unload(None)), REST, 0.1)), [Refusal::NotReady]);
+    // A broken hold keeps what it has.
+    act(&mut world, van, None, REST, DOORS + PASS);
+    let hold = part(&world, van, "hold");
+    world.get_mut(van).unwrap().equipment[hold].working = false;
+    assert_eq!(refusals(&act(&mut world, van, Some(Order::Unload(None)), REST, 0.1)), [Refusal::Broken]);
+    let tank = id(&world, "tank");
+    assert_eq!(world.can_load(tank, van), Err(Refusal::Unknown), "a tank carries nothing");
+}
+
+#[test]
+fn driving_off_ends_the_loading() {
+    let (mut world, van) = world_with("test:meadow", "test:van", [0.0, 0.0], &placed("post", "test:post", [0.0, -12.0], ""));
+    let post = id(&world, "post");
+    act(&mut world, van, Some(Order::Load(post)), REST, DOORS + 0.5);
+    let events = act(&mut world, van, None, AHEAD, 1.5);
+    assert_eq!(refusals(&events), [Refusal::Moving]);
+    assert!(world.get(post).is_some() && world.get(van).unwrap().transfer.is_none());
+    assert_eq!(refusals(&act(&mut world, van, Some(Order::Load(post)), AHEAD, 0.1)), [Refusal::Moving]);
+}
+
+#[test]
+fn only_firm_and_free_ground_is_an_exit() {
+    // The hauler stands on the beach with its ramp toward the sea in the south.
+    let inside = |kind: &str| format!("[units.load]\nunit = '{kind}'\nside = 'blue'\nstart = {{ aboard = 'player' }}\n");
+    let unload = |map: &str, at: [f64; 2], others: &str| {
+        let (mut world, hauler) = world_with(map, "test:hauler", at, others);
+        act(&mut world, hauler, None, REST, 1.0);
+        let events = act(&mut world, hauler, Some(Order::Unload(None)), REST, 5.0);
+        (refusals(&events), world.find("load").map(|u| u.position))
+    };
+    let (sea, land) = ([0.0, -650.0], [0.0, 0.0]);
+    assert_eq!(unload("test:coast", sea, &inside("test:tank")), (vec![Refusal::NoExit], None));
+    let (refused, place) = unload("test:coast", sea, &inside("test:boat"));
+    assert!(refused.is_empty() && place.unwrap().z > 655.0, "a vehicle that swims leaves into the water");
+    // A wall of posts leaves no room until the reach of the hold ends, and a single one is passed.
+    let post = |i: usize, north: f64| placed(&format!("p{i}"), "test:post", [0.0, north], "");
+    let wall: String = (0..5).map(|i| post(i, -11.0 - 7.0 * i as f64)).collect();
+    assert_eq!(unload("test:meadow", land, &(inside("test:tank") + &wall)).0, [Refusal::NoExit]);
+    let (refused, place) = unload("test:meadow", land, &(inside("test:tank") + &post(0, -11.0)));
+    assert!(refused.is_empty() && place.unwrap().z > 16.0, "{place:?}");
+}
+
+#[test]
+fn cargo_is_lost_with_its_carrier() {
+    let text = "[units.load]\nunit = 'test:post'\nside = 'red'\nstart = { aboard = 'van' }\n[units.van]\nunit = 'test:van'\nside = 'red'\nstart = { at = [0, 300] }\n[triggers.gone]\nwhen = { destroyed = ['load'] }\ndo = [{ message = { text = 'gone' } }]\n[triggers.none]\nwhen = { side_destroyed = 'red' }\ndo = [{ message = { text = 'none' } }]\n[triggers.near]\nwhen = { inside = { unit = 'load', zone = 'yard' } }\ndo = [{ message = { text = 'near' } }]\n[zones.yard]\nat = [0, 300]\nradius = '20m'";
+    let (mut world, _) = world_with("test:meadow", "test:tank", [0.0, 0.0], text);
+    let van = id(&world, "van");
+    let load = world.get(van).unwrap().cargo[0].unit.id;
+    let messages = |events: &[(f64, Event)]| events.iter().filter_map(|(_, e)| if let Event::Message { text, .. } = e { Some(text.get("en").to_string()) } else { None }).collect::<Vec<_>>();
+    // A carried unit is where its carrier is, and not lost.
+    assert_eq!(messages(&run(&mut world, 1.0, |_| {})), ["near"]);
+    let place = world.get(van).unwrap().position;
+    world.release(&"test:charge".into(), van, place + DVec3::Y * 4.0, DVec3::NEG_Y * 60.0, None).unwrap();
+    let events = run(&mut world, 1.0, |_| {});
+    let lost: Vec<UnitId> = events.iter().filter_map(|(_, e)| if let Event::Destroyed { unit, .. } = e { Some(*unit) } else { None }).collect();
+    assert_eq!((lost, messages(&events)), (vec![van, load], vec!["gone".into(), "none".into()]));
+    assert!(world.carried(load).is_none());
+}
+
+#[test]
+fn carriers_wait_for_those_who_board_and_unload_at_the_end() {
+    // Two cars get in, ride to the north, and drive on along their own route.
+    let text = [
+        placed("hauler", "test:hauler", [0.0, 0.0], "orders = { route = 'north', unload = true }"),
+        placed("a", "test:car", [60.0, -80.0], "orders = { board = 'hauler', route = 'east' }"),
+        placed("b", "test:car", [-40.0, -120.0], "orders = { board = 'hauler', route = 'east' }"),
+        "[routes.north]\npoints = [[0, 600]]\nspeed = '15m/s'\n[routes.east]\npoints = [[400, 600]]\nspeed = '15m/s'\n".to_string(),
+    ];
+    let (mut world, _) = world_with("test:meadow", "test:tank", [800.0, 0.0], &text.concat());
+    let [hauler, a, b] = ["hauler", "a", "b"].map(|n| id(&world, n));
+    let events = run(&mut world, 200.0, |w| {
+        let north = -w.get(hauler).unwrap().position.z;
+        assert!(north < 5.0 || w.get(hauler).unwrap().cargo.len() == 2 || north > 560.0, "it leaves with {} at {north:.0} m", w.get(hauler).unwrap().cargo.len());
+    });
+    let order: Vec<(bool, UnitId, f64)> = events.iter().filter_map(|(t, e)| match e {
+        Event::Loaded { unit, .. } => Some((true, *unit, *t)),
+        Event::Unloaded { unit, .. } => Some((false, *unit, *t)),
+        _ => None,
+    }).collect();
+    println!("{order:?}");
+    assert!(order.len() == 4 && order[0].0 && order[1].0 && !order[2].0 && !order[3].0 && order[2].1 == order[0].1, "who comes in first leaves first");
+    for car in [a, b] {
+        let at = world.get(car).unwrap().position;
+        assert!(at.distance(DVec3::new(400.0, at.y, -600.0)) < 25.0, "{at}");
+    }
+}
+
+#[test]
+fn carriers_beside_each_other_hand_units_over() {
+    // The craft backs up to the ramp of the ship, which here is a hauler as well.
+    let text = "[units.load]\nunit = 'test:car'\nside = 'blue'\nstart = { aboard = 'ship' }\n[units.ship]\nunit = 'test:hauler'\nside = 'blue'\nstart = { at = [0, -20], heading = '180deg' }\n[units.far]\nunit = 'test:hauler'\nside = 'blue'\nstart = { at = [100, -20], heading = '180deg' }";
+    let (mut world, craft) = world_with("test:meadow", "test:hauler", [0.0, 0.0], text);
+    let (ship, load) = (id(&world, "ship"), world.find("ship").unwrap().cargo[0].unit.id);
+    assert_eq!(world.can_load(id(&world, "far"), load), Err(Refusal::TooFar));
+    let events = act(&mut world, craft, Some(Order::Load(load)), REST, 19.5);
+    assert!(events.is_empty() && world.carrier_of(load).unwrap().id == ship, "{events:?}");
+    act(&mut world, craft, None, REST, 1.0);
+    assert!(world.carrier_of(load).unwrap().id == craft && world.get(ship).unwrap().cargo.is_empty());
+
+    // Without a human the unit gets over by its order.
+    let text = text.replace("start = { aboard = 'ship' }", "start = { aboard = 'ship' }\norders = { board = 'craft' }") + "\n[units.craft]\nunit = 'test:hauler'\nside = 'blue'\nstart = { at = [0, 0] }";
+    let (mut world, _) = world_with("test:meadow", "test:tank", [800.0, 0.0], &text);
+    let (craft, ship) = (id(&world, "craft"), id(&world, "ship"));
+    run(&mut world, 23.0, |_| {});
+    assert!(world.get(craft).unwrap().cargo.len() == 1 && world.get(ship).unwrap().cargo.is_empty());
+}
+
+#[test]
+fn helicopters_load_close_to_the_ground() {
+    let mut library = depot();
+    let mut entry = library.units[&"std:red_helicopter".into()].clone();
+    let mut unit = (*entry.value).clone();
+    unit.components.insert("cabin".into(), toml::from_str("type = 'hold'\nmounts = ['door_l', 'door_r']\nlength = '5m'\nopening = ['1.7m', '1.7m']").unwrap());
+    entry.value = unit.into();
+    library.units.insert("test:lifter".into(), entry);
+    let text = format!("{}{}[units.lifter]\nunit = 'test:lifter'\nside = 'blue'\nstart = {{ at = [0, 0], altitude = '100m' }}\n", placed("player", "test:tank", [90.0, 0.0], ""), placed("post", "test:post", [-12.0, 0.0], ""));
+    let mut world = try_world(library, "test:meadow", &text, 1).unwrap();
+    let (lifter, post) = (id(&world, "lifter"), id(&world, "post"));
+    let on_wheels = world.terrain.ground(0.0, 0.0) + world.get(lifter).unwrap().kind.center.y;
+    let mut at_height = |height: f64, speed: f64| {
+        put(&mut world, lifter, DVec3::Y * (on_wheels + height), DVec3::X * speed);
+        world.can_load(lifter, post)
+    };
+    assert!(at_height(1.5, 0.0).is_ok());
+    assert_eq!([at_height(1.5, 3.0), at_height(8.0, 0.0)], [Err(Refusal::Moving); 2]);
+}
+
+#[test]
+fn the_player_goes_along() {
+    let hauler = |more: &str| placed("hauler", "test:hauler", [0.0, 12.0], more);
+    let (mut world, car) = world_with("test:meadow", "test:car", [0.0, 0.0], &hauler("playable = true"));
+    let hauler_id = id(&world, "hauler");
+    act(&mut world, hauler_id, Some(Order::Load(car)), REST, 4.3);
+    assert!(world.player() == hauler_id && world.carried(car).is_some() && world.get(hauler_id).unwrap().manned);
+    assert!(world.mission().outcome.is_none() && world.seats() == [hauler_id]);
+    // Its seat is free again as soon as it is outside.
+    act(&mut world, hauler_id, Some(Order::Unload(Some(car))), REST, 4.3);
+    assert_eq!(world.seats().len(), 2);
+    // A carrier that the player cannot take over does not take the player either.
+    let (world, car) = world_with("test:meadow", "test:car", [0.0, 0.0], &hauler(""));
+    assert_eq!(world.can_load(id(&world, "hauler"), car), Err(Refusal::Unknown));
+}
+
+#[test]
+fn a_mission_goes_on_while_the_last_seat_is_carried() {
+    let text = [placed("hauler", "test:hauler", [0.0, 12.0], ""), "[units.spare]\nunit = 'test:car'\nside = 'blue'\nplayable = true\nstart = { aboard = 'hauler' }\n".into()];
+    let (mut world, own) = world_with("test:meadow", "test:car", [40.0, 0.0], &text.concat());
+    let place = world.get(own).unwrap().position;
+    world.release(&"test:charge".into(), own, place + DVec3::Y * 4.0, DVec3::NEG_Y * 60.0, None).unwrap();
+    run(&mut world, 1.0, |_| {});
+    assert!(!world.get(own).unwrap().alive() && world.mission().outcome.is_none());
+    let hauler = id(&world, "hauler");
+    let place = world.get(hauler).unwrap().position;
+    world.release(&"test:charge".into(), hauler, place + DVec3::Y * 4.0, DVec3::NEG_Y * 60.0, None).unwrap();
+    run(&mut world, 1.0, |_| {});
+    assert_eq!(world.mission().outcome, Some(false));
+}
+
+#[test]
+fn a_side_holds_a_zone_with_vehicles_alone() {
+    let text = "[units.load]\nunit = 'test:post'\nside = 'blue'\nstart = { aboard = 'player' }\n[units.foe]\nunit = 'test:tank'\nside = 'red'\nstart = { at = [0, 320] }\n[zones.hill]\nat = [0, 300]\nradius = '50m'\n[triggers.taken]\nwhen = { held = { zone = 'hill', side = 'blue' } }\nrepeat = true\ndo = [{ message = { text = 'taken' } }]\n[triggers.theirs]\nwhen = { held = { zone = 'hill', side = 'red' } }\ndo = [{ message = { text = 'theirs' } }]";
+    let (mut world, van) = world_with("test:meadow", "test:van", [0.0, 0.0], text);
+    let told = |events: Vec<(f64, Event)>| events.into_iter().filter_map(|(_, e)| if let Event::Message { text, .. } = e { Some(text.get("en").to_string()) } else { None }).collect::<Vec<_>>();
+    assert_eq!(told(run(&mut world, 0.5, |_| {})), ["theirs"]);
+    // Both sides inside: nobody holds it.
+    put(&mut world, van, DVec3::new(20.0, 51.0, -290.0), DVec3::ZERO);
+    assert!(told(run(&mut world, 0.5, |_| {})).is_empty());
+    let foe = id(&world, "foe");
+    put(&mut world, foe, DVec3::new(0.0, 51.0, -500.0), DVec3::ZERO);
+    assert_eq!(told(run(&mut world, 0.5, |_| {})), ["taken"]);
+    // Whoever leaves with everything on board gives it up, although one unit was inside of another.
+    put(&mut world, van, DVec3::new(0.0, 51.0, 0.0), DVec3::ZERO);
+    run(&mut world, 0.5, |_| {});
+    put(&mut world, van, DVec3::new(20.0, 51.0, -290.0), DVec3::ZERO);
+    assert_eq!(told(run(&mut world, 0.5, |_| {})), ["taken"]);
+}
+
+#[test]
+fn the_carriers_of_the_pack_bring_teams_into_a_fight() {
+    // Each carrier drives two teams within range of a tank, and leaves them there.
+    for (carrier, hunters, watchers) in [("std:apc", "std:team_lance", "std:team_watch"), ("std:red_apc", "std:red_team_lance", "std:red_team_watch")] {
+        let inside = |name: &str, unit: &str| format!("[units.{name}]\nunit = '{unit}'\nside = 'blue'\nstart = {{ aboard = 'carrier' }}\n");
+        let text = [
+            placed("carrier", carrier, [0.0, 0.0], "orders = { route = 'way', unload = true, hold_fire = true }"),
+            inside("hunters", hunters),
+            inside("watchers", watchers),
+            "[units.foe]\nunit = 'test:tank'\nside = 'red'\nstart = { at = [0, 2200] }\n[routes.way]\npoints = [[0, 300]]\nspeed = '12m/s'\n".to_string(),
+        ];
+        let (mut world, _) = world_with("test:meadow", "test:tank", [900.0, -900.0], &text.concat());
+        let foe = id(&world, "foe");
+        let events = run(&mut world, 150.0, |_| {});
+        let first = events.iter().position(|(_, e)| matches!(e, Event::Launched { .. })).expect("nobody fires");
+        let out = events[..first].iter().filter(|(_, e)| matches!(e, Event::Unloaded { .. })).count();
+        assert!(out >= 1 && events.iter().any(|(_, e)| matches!(e, Event::Destroyed { unit, .. } if *unit == foe)), "{carrier}: {out} teams were outside");
+        let [hunters, watchers] = ["hunters", "watchers"].map(|n| world.find(n).unwrap());
+        assert!(hunters.equipment[hunters.kind.component("lance").unwrap()].count < 5 && watchers.position.distance(hunters.position) > 4.0);
+    }
+}
+
+#[test]
+fn units_wait_for_their_carrier_to_appear() {
+    let text = "[units.van]\nunit = 'test:van'\nside = 'blue'\nwaits = true\nstart = { at = [0, 300] }\n[units.first]\nunit = 'test:post'\nside = 'blue'\nwaits = true\nstart = { aboard = 'van' }\n[units.late]\nunit = 'test:post'\nside = 'blue'\nwaits = true\nstart = { aboard = 'van' }\n[triggers.go]\nwhen = { time = '1s' }\ndo = [{ spawn = ['first', 'van'] }]\n[triggers.more]\nwhen = { time = '3s' }\ndo = [{ spawn = ['late'] }]";
+    let (mut world, _) = world_with("test:meadow", "test:tank", [0.0, 0.0], text);
+    run(&mut world, 1.5, |_| {});
+    assert_eq!(world.find("van").unwrap().cargo.len(), 1);
+    let (van, place) = (id(&world, "van"), world.find("van").unwrap().position);
+    world.release(&"test:charge".into(), van, place + DVec3::Y * 4.0, DVec3::NEG_Y * 60.0, None).unwrap();
+    run(&mut world, 2.0, |_| {});
+    assert!(world.find("late").is_none() && world.units().iter().all(|u| u.cargo.is_empty()), "nothing appears inside of a wreck");
+}
+
+#[test]
+fn equal_orders_carry_equally() {
+    let trace = || {
+        let text = [placed("hauler", "test:hauler", [0.0, 0.0], "orders = { route = 'north', unload = true }"), placed("a", "test:car", [60.0, -80.0], "orders = { board = 'hauler' }"), "[routes.north]\npoints = [[0, 200]]\nspeed = '15m/s'\n".into()];
+        let (mut world, _) = world_with("test:meadow", "test:tank", [800.0, 0.0], &text.concat());
+        let events = run(&mut world, 90.0, |_| {});
+        let car = world.find("a").unwrap().position.to_array().map(f64::to_bits);
+        (events.iter().filter(|(_, e)| matches!(e, Event::Loaded { .. } | Event::Unloaded { .. })).map(|(t, _)| t.to_bits()).collect::<Vec<_>>(), car)
+    };
+    let first = trace();
+    assert!(first.0.len() == 2 && first == trace());
+}

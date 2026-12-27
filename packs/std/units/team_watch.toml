@@ -1,0 +1,24 @@
+# Small crew of observers behind sandbags, which reports what it sees. Carriers bring it to its place.
+name = { ja = "観測班", en = "Observation team" }
+description = { ja = "大きな照準器で遠くを見張り、見つけた敵を味方に伝える班。武器は無い。榴弾砲の弾着も見届ける。", en = "Crew that watches over a long distance with a large sight and reports to its side. It has no weapon, but sees where howitzers hit." }
+class = "vehicle"
+model = "std:team_watch"
+health = 35
+armor = { front = 40, side = 40, rear = 40, top = 5 }
+signature = { front = "0.5m2", side = "0.5m2", rear = "0.5m2" }
+carried = ["1.6m", "1.6m", "2m"]
+
+[motion]
+type = "fixed"
+body = ["4.4m", "1.2m", "4.4m"]
+
+[components.lookout]
+type = "optic"
+mount = "sight"
+range = "5km"
+detects = ["vehicle", "aircraft", "ship", "submarine", "structure"]
+
+[components.link]
+type = "datalink"
+net = "tactical"
+range = "40km"

@@ -20,6 +20,8 @@ launcher = { remove = true }
 trim_vane = { parts = ["trim_vane"], input = "swim", to = ["0deg", "-75deg"] }
 propeller_l = { parts = ["propeller_l"], input = "screw", to = ["0rad", "12rad"] }
 propeller_r = { parts = ["propeller_r"], input = "screw", to = ["0rad", "-12rad"] }
+# A component with the name "hold" lowers the ramp.
+ramp = { parts = ["ramp"], input = "hold.out", to = ["0deg", "117deg"] }
 
 [slides]
 gun = { to = ["0m", "0.05m"] }

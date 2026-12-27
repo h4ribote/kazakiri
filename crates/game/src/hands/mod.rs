@@ -1,10 +1,12 @@
 //! Mouse and keyboard for the unit of the player. In an aircraft the mouse is the stick; on a ship and in a vehicle it turns the view, which guns follow; in a helicopter it does what the settings say.
 
 mod aircraft;
+mod cargo;
 mod helicopter;
 mod ship;
 mod vehicle;
 
+pub use cargo::{Passage, passage};
 pub use ship::{TELEGRAPH, notch};
 
 use crate::combat::target;
@@ -178,8 +180,12 @@ fn drive(keys: Res<ButtonInput<KeyCode>>, (settings, view): (Res<Settings>, Res<
     match hands.handling {
         Handling::Aircraft => return,
         Handling::Helicopter => return helicopter::steer(&keys, view.magnified, &settings, &mut hands, &mut session),
-        Handling::Ship => ship::steer(&keys, &mut hands, &mut session, (id, defence), turn),
+        Handling::Ship => {
+            cargo::pass(&keys, &mut session);
+            ship::steer(&keys, &mut hands, &mut session, (id, defence), turn);
+        }
         Handling::Vehicle => {
+            cargo::pass(&keys, &mut session);
             vehicle::unfold(&keys, &mut session);
             vehicle::steer(&keys, &mut hands, turn);
         }

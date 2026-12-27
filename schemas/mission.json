@@ -410,6 +410,32 @@
         },
         {
           "additionalProperties": false,
+          "description": "At least one unit of the class \"vehicle\" of the side is inside a zone, and none of its enemies. Carried units do not count.",
+          "properties": {
+            "held": {
+              "additionalProperties": false,
+              "properties": {
+                "side": {
+                  "type": "string"
+                },
+                "zone": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "zone",
+                "side"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "held"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A side has detected a unit at any time so far.",
           "properties": {
             "detected": {
@@ -691,6 +717,46 @@
                   "additionalProperties": false,
                   "properties": {
                     "unit": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/definitions/Remove"
+                        }
+                      ]
+                    },
+                    "zone": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/definitions/Remove"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "At least one unit of the class \"vehicle\" of the side is inside a zone, and none of its enemies. Carried units do not count.",
+          "properties": {
+            "held": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "side": {
                       "anyOf": [
                         {
                           "type": "string"
@@ -1404,6 +1470,14 @@
           },
           "type": "array"
         },
+        "board": {
+          "default": null,
+          "description": "Name of a unit with a hold that this one goes to and gets into. A vehicle that carries waits for all that have this order.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "bombard": {
           "default": null,
           "description": "Name of a zone at which weapons that release at places fire without a contact, as long as they have no other target.",
@@ -1436,6 +1510,11 @@
             "pattern": "^[a-z0-9_-]+$"
           },
           "type": "object"
+        },
+        "unload": {
+          "default": false,
+          "description": "Unloads everything at the end of the route, or at once without one. The units then follow their own orders.",
+          "type": "boolean"
         }
       },
       "type": "object"
@@ -1458,6 +1537,21 @@
           ],
           "default": [],
           "description": "Names of units to attack with every suitable weapon once they are detected."
+        },
+        "board": {
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": null,
+          "description": "Name of a unit with a hold that this one goes to and gets into. A vehicle that carries waits for all that have this order."
         },
         "bombard": {
           "anyOf": [
@@ -1526,6 +1620,18 @@
           ],
           "default": {},
           "description": "Components that are switched on or off, by name."
+        },
+        "unload": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": false,
+          "description": "Unloads everything at the end of the route, or at once without one. The units then follow their own orders."
         }
       },
       "type": "object"
@@ -1953,6 +2059,19 @@
           "type": "object"
         },
         {
+          "additionalProperties": false,
+          "description": "In a hold of another unit, given by its name. The unit appears in the world when it is unloaded.",
+          "properties": {
+            "aboard": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "aboard"
+          ],
+          "type": "object"
+        },
+        {
           "$ref": "#/definitions/StartPoint"
         }
       ]
@@ -1964,6 +2083,23 @@
           "description": "Standing on the runway of an airfield, ready for takeoff.",
           "properties": {
             "runway": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "In a hold of another unit, given by its name. The unit appears in the world when it is unloaded.",
+          "properties": {
+            "aboard": {
               "anyOf": [
                 {
                   "type": "string"

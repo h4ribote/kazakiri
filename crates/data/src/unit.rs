@@ -8,6 +8,7 @@ mod setup;
 use crate::quantity::{Area, Length};
 use crate::{Id, IndexMap, Text, Vec3};
 pub use component::Component;
+use component::Hold;
 pub use logic::Block;
 pub use motion::Motion;
 pub use setup::Setup;
@@ -49,6 +50,10 @@ pub struct Unit {
     /// Unfolding of a vehicle that some of its components need before they work.
     #[serde(default)]
     pub setup: Option<Setup>,
+    /// Width, height and length while a hold carries the unit. Vehicles have those of their motion without it, and units that stand on the ground can only be carried with it.
+    #[serde(default)]
+    #[schemars(extend("above" = "0m", "most" = "100m"))]
+    pub carried: Option<[Length; 3]>,
     /// Blocks by the name of the signal that each one produces. The order does not matter.
     #[serde(default)]
     #[schemars(extend("propertyNames" = { "pattern": "^[a-z0-9_.-]+$", "description": "lowercase letters, digits, \"_\", \"-\" and \".\"" }))]
@@ -125,6 +130,17 @@ pub struct Signature {
 }
 
 impl Unit {
+    /// Width, height and length in a hold, or `None` for units that cannot be carried.
+    pub fn parcel(&self) -> Option<[f64; 3]> {
+        let driven = || if let Motion::Vehicle(m) = &self.motion { Some([*m.width, *m.height, *m.length]) } else { None };
+        self.carried.map(|size| size.map(|s| *s)).or_else(driven)
+    }
+
+    /// Holds with their names and their places among the components.
+    pub fn holds(&self) -> impl Iterator<Item = (usize, &str, &Hold)> {
+        self.components.iter().enumerate().filter_map(|(i, (name, c))| if let Component::Hold(h) = c { Some((i, name.as_str(), h)) } else { None })
+    }
+
     /// Point of the model that the position of the unit refers to.
     pub fn center(&self) -> Vec3 {
         match &self.motion {

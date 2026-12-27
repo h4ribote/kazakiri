@@ -935,6 +935,46 @@ fn only_vehicles_with_a_setup_stand_set_up() {
 }
 
 #[test]
+fn carriers_carry_what_fits() {
+    let truck = VAN.replace("name = \"Van\"", "name = \"Truck\"") + "[components.bay]\ntype = \"hold\"\nmounts = [\"low\"]\nlength = \"11m\"\nopening = [\"2.5m\", \"2.5m\"]\n";
+    let crate_ = "extends = \"a:post\"\ncarried = [\"1m\", \"1m\", \"2m\"]";
+    let with = |files: &[(&str, &str)]| mistakes_with_van(&[&[("b/units/truck.toml", truck.as_str()), ("b/units/crate.toml", crate_)], files].concat());
+    let own = |change: &str| with(&[("b/units/own.toml", &format!("extends = \"b:truck\"\n{change}"))]);
+    assert_eq!(own(""), Vec::<String>::new());
+    assert_eq!(own("components.bay.mounts = []"), ["b/units/own.toml:2: components.bay.mounts: at least one exit is needed, as in [\"ramp\"]"]);
+    assert_eq!(own("components.bay.mounts = [\"lwo\"]"), ["b/units/own.toml:2: components.bay.mounts[0]: the model has no mount \"lwo\"; did you mean \"low\"?"]);
+    assert_eq!(with(&[("b/units/own.toml", "extends = \"b:boat\"\ncarried = [\"1m\", \"1m\", \"2m\"]")]), ["b/units/own.toml:2: carried: only vehicles and units that stand on the ground, with the motion \"fixed\", can be carried"]);
+
+    // Each mission has a truck, and another unit that starts inside of it.
+    let mission = |unit: &str, more: &str| {
+        let text = format!("extends = \"a:mission\"\nunits.t = {{ unit = \"b:truck\", side = \"blue\", start = {{ at = [0, 0] }} }}\nunits.x = {{ unit = \"{unit}\", side = \"blue\", start = {{ aboard = \"t\" }} }}\n{more}");
+        with(&[("b/missions/own.toml", &text)])
+    };
+    let message = |line: usize, text: &str| vec![format!("b/missions/own.toml:{line}: {text}")];
+    assert_eq!(mission("b:crate", ""), Vec::<String>::new());
+    assert_eq!(mission("b:van", "units.y = { unit = \"b:van\", side = \"blue\", start = { aboard = \"t\" } }"), Vec::<String>::new());
+    assert_eq!(mission("a:post", ""), message(3, "units.x.start.aboard: \"a:post\" cannot be carried; only vehicles can, and units that stand on the ground with an entry \"carried\""));
+    assert_eq!(mission("b:van", "units.x.start.aboard = \"nobody\"").len(), 1);
+    let twice = "units.y = { unit = \"b:van\", side = \"blue\", start = { aboard = \"t\" } }\nunits.z = { unit = \"b:crate\", side = \"blue\", start = { aboard = \"t\" } }";
+    assert_eq!(mission("b:van", twice), message(5, "units.z.start.aboard: \"t\" has no room for this unit beside the others that start inside of it"));
+    assert_eq!(mission("b:truck", "units.y = { unit = \"b:crate\", side = \"blue\", start = { aboard = \"x\" } }"), message(4, "units.y.start.aboard: \"x\" starts inside of another unit itself, and a unit that is carried cannot carry others"));
+    assert_eq!(mission("b:crate", "units.y = { unit = \"b:crate\", side = \"red\", start = { aboard = \"t\" } }"), message(4, "units.y.start.aboard: \"t\" belongs to the other side \"blue\""));
+    assert_eq!(mission("b:crate", "units.y = { unit = \"b:crate\", side = \"blue\", start = { aboard = \"x\" } }"), message(4, "units.y.start.aboard: \"x\" has no component of the type \"hold\", so that it carries nothing"));
+    assert_eq!(mission("b:crate", "units.y = { unit = \"b:van\", side = \"blue\", start = { aboard = \"t\" }, set_up = true }"), message(4, "units.y.set_up: a unit that is carried cannot stand set up"));
+
+    // Orders meet the same rules.
+    let ordered = |unit: &str, orders: &str| mission("b:crate", &format!("units.y = {{ unit = \"{unit}\", side = \"blue\", start = {{ at = [0, 90] }}, orders = {{ {orders} }} }}"));
+    assert_eq!((ordered("b:van", "board = \"t\""), ordered("b:truck", "unload = true")), (vec![], vec![]));
+    assert_eq!(ordered("b:van", "board = \"x\""), message(4, "units.y.orders.board: \"x\" has no component of the type \"hold\", so that it carries nothing"));
+    assert_eq!(ordered("b:truck", "board = \"y\""), message(4, "units.y.orders.board: a unit cannot carry itself"));
+    assert_eq!(ordered("b:van", "unload = true"), message(4, "units.y.orders.unload: \"y\" has no component of the type \"hold\", so that it has nothing to unload"));
+    let held = |zone: &str, side: &str| mission("b:crate", &format!("zones.area = {{ at = [0, 0], radius = \"1km\" }}\ntriggers.t = {{ when = {{ held = {{ zone = \"{zone}\", side = \"{side}\" }} }}, do = [] }}"));
+    assert_eq!(held("area", "blue"), Vec::<String>::new());
+    assert_eq!(held("aera", "blue"), message(5, "triggers.t.when.held.zone: the mission has no zone \"aera\"; did you mean \"area\"?"));
+    assert_eq!(held("area", "bleu"), message(5, "triggers.t.when.held.side: the mission has no side \"bleu\"; did you mean \"blue\"?"));
+}
+
+#[test]
 fn patches_are_blamed_for_contradictions() {
     let found = mistakes_with_boat(&[("a/units/tug.toml", &BOAT.replace("b:shell", "a:missile")), ("b/units/changes.toml", "patch = \"a:tug\"\ncomponents.cannon.against = [\"vehicle\"]")]);
     assert!(found.len() == 1 && found[0].starts_with("b/units/changes.toml:2: components.cannon.against: "), "{found:#?}");

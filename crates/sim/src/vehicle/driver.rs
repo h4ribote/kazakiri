@@ -107,6 +107,8 @@ const SEARCH: f64 = 60.0;
 const SEARCHED: f64 = 60.0;
 /// Time for which a vehicle that is set up for a fight waits there while the target is out of reach.
 const AWAY: f64 = 60.0;
+/// Distance from the place before the exit of a carrier at which a vehicle halts that is to get in.
+const PICKUP: f64 = 12.0;
 /// Missiles that a vehicle sends at a target before the result is known.
 const SALVO: usize = 1;
 /// Distance within which a standing vehicle turns its front toward an enemy, and the angle that it accepts.
@@ -412,17 +414,25 @@ impl World {
         if !driver.awake {
             return Decision { drive: Drive { brake: state.speed.abs() < 1.0, ..Drive::default() }, target: None, launch: None, set_up: None };
         }
+        if now < unit.halts {
+            driver.progress = (flat(unit.position), now);
+            return Decision { drive: HALT, target: None, launch: None, set_up: None };
+        }
         let target = driver.fight.as_ref().map(|f| f.contact);
         let launch = target.and_then(|t| self.launch_at(unit, t));
 
-        let stays = driver.posted || driver.fight.as_ref().is_some_and(|f| f.halted) || self.waits_set_up(unit, driver);
+        let stays = driver.posted || driver.fight.as_ref().is_some_and(|f| f.halted) || self.waits_set_up(unit, driver) || self.awaits(unit);
         let leg = if stays { None } else { self.next_leg(unit, spec, state, orders, driver) };
         driver.going = leg.is_some();
         let Some(leg) = leg else {
             (driver.goal, driver.aim, driver.maneuver) = (None, None, Maneuver::Unnecessary);
             driver.progress = (flat(unit.position), now);
+            // Nothing gets into a carrier that is not packed.
+            if orders.given.board.is_some() && !unit.is_packed() {
+                return Decision { drive: HALT, target, launch, set_up: Some(false) };
+            }
             // A weapon that works while the vehicle is packed fights without delay.
-            let sets_up = looks && unit.is_packed() && state.speed.abs() < CRAWL && driver.fight.as_ref().is_none_or(|f| f.folds || !f.halted) && self.can_set_up(unit);
+            let sets_up = looks && unit.is_packed() && orders.given.board.is_none() && state.speed.abs() < CRAWL && driver.fight.as_ref().is_none_or(|f| f.folds || !f.halted) && self.can_set_up(unit);
             return Decision { drive: self.face(unit, state, spec), target, launch, set_up: sets_up.then_some(true) };
         };
         if !unit.is_packed() {
@@ -569,6 +579,9 @@ impl World {
                 driver.strayed = true;
                 return Some(Leg { to, speed, slack, ends: true });
             }
+        }
+        if orders.given.board.is_some() {
+            return self.pickup(unit).filter(|to| to.distance(at) > PICKUP).map(|to| Leg { to, speed, slack: PICKUP, ends: true });
         }
         let route = route?;
         let place = |i: usize| route.points.get(i).map(|p| DVec2::from(p.xz()));

@@ -1,0 +1,11 @@
+# Small crew of the red side with an anti-tank missile. It carries more missiles, but fires more slowly.
+extends = "std:team_lance"
+name = { ja = "赤軍対戦車班", en = "Red anti-tank team" }
+description = { ja = "土のうの陣地から対戦車ミサイルを撃つ班。弾は多いが、次を撃つまでに時間がかかる。", en = "Crew that fires anti-tank missiles from behind sandbags. It has many of them, but needs time between two." }
+
+[components.lance]
+count = 5
+interval = "18s"
+
+[components.crew]
+reaction = "6s"

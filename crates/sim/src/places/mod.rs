@@ -8,7 +8,7 @@ use crate::kind::{Kind, Kinds};
 use crate::ship::heading;
 use crate::vehicle::block::Block;
 use crate::vehicle::standing;
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use glam::{DQuat, DVec2, DVec3};
 use ground::{described, inside, solid_things};
 use kazakiri_data::map::Object;
@@ -25,9 +25,10 @@ const CONTACT: f64 = 0.2;
 /// Height of the wheels in metres below which a helicopter starts on the ground.
 pub(crate) const STANDING: f64 = 1.0;
 
-/// Position and attitude of a unit of a mission at its start.
+/// Position and attitude in the world of a unit of a mission at its start.
 pub(crate) fn start(terrain: &Terrain, kind: &Kind, start: &Start) -> Result<(DVec3, DQuat)> {
     Ok(match start {
+        Start::Aboard(carrier) => bail!("the unit starts inside of \"{carrier}\" and not in the world"),
         Start::Runway(field) => {
             let strip = terrain.strip(field).with_context(|| format!("airfield \"{field}\" does not exist"))?;
             (strip.start() + DVec3::Y * kind.center.y, strip.attitude())

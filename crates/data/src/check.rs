@@ -8,7 +8,7 @@ use crate::plant::Growths;
 use crate::problem::{Item, Problem, guarded, hint};
 use crate::quantity::{Length, Point};
 use crate::surface::Border;
-use crate::unit::component::{Gun, Launcher, RadarRole};
+use crate::unit::component::{Launcher, RadarRole};
 use crate::unit::{Class, Component, Motion, Unit};
 use crate::{Composition, Id, IndexMap, Library, Map, Model, Plant, Prop, Style, Surface, fit, glb, instrument, model, sense, tint};
 use std::path::Path;
@@ -113,11 +113,13 @@ impl Library {
                 Component::Warning(_) => {}
                 Component::Datalink(_) => {}
                 Component::Gun(_) => {}
+                Component::Hold(c) => found.extend(c.mounts.is_empty().then(|| (at.key("mounts"), "at least one exit is needed, as in [\"ramp\"]".into()))),
                 Component::Warhead(_) => {}
             }
-            let mounts: Vec<(Item, &str)> = match component {
-                Component::Launcher(Launcher { mounts, .. }) | Component::Gun(Gun { mounts, .. }) => mounts.iter().enumerate().map(|(i, m)| (at.key("mounts").index(i), m.as_str())).collect(),
-                other => other.mount().map(|m| (at.key("mount"), m)).into_iter().collect(),
+            let entry = at.key(component.mounting());
+            let mounts: Vec<(Item, &str)> = match component.mounting() {
+                "mounts" => component.mounts().into_iter().enumerate().map(|(i, m)| (entry.index(i), m)).collect(),
+                _ => component.mount().map(|m| (entry, m)).into_iter().collect(),
             };
             for (item, mount) in mounts {
                 match &model {
@@ -429,6 +431,7 @@ impl Library {
             names.side(&at.key("side"), &placement.side);
             match &placement.start {
                 Start::Runway(field) => names.airfield(&at.key("start").key("runway"), field),
+                Start::Aboard(carrier) => names.unit(&at.key("start").key("aboard"), carrier),
                 Start::At(_) => {}
             }
             names.orders(&at.key("orders"), name, &placement.orders);
@@ -679,6 +682,9 @@ impl Names<'_> {
         if let Some(zone) = &orders.bombard {
             self.zone(&item.key("bombard"), zone);
         }
+        if let Some(carrier) = &orders.board {
+            self.unit(&item.key("board"), carrier);
+        }
         let library = self.library;
         if let Some(unit) = self.mission.units.get(unit).and_then(|p| library.units.get(&p.unit)) {
             for name in orders.switches.keys() {
@@ -698,6 +704,10 @@ impl Names<'_> {
             Condition::Inside { unit, zone } => {
                 self.unit(&item.key("inside").key("unit"), unit);
                 self.zone(&item.key("inside").key("zone"), zone);
+            }
+            Condition::Held { zone, side } => {
+                self.zone(&item.key("held").key("zone"), zone);
+                self.side(&item.key("held").key("side"), side);
             }
             Condition::Detected { unit, by } => {
                 self.unit(&item.key("detected").key("unit"), unit);

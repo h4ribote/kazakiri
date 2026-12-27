@@ -192,6 +192,12 @@ impl Tour {
                 let killer = by.and_then(|b| actor(self, &b)).map(|k| format!(" by {}", k.name));
                 format!("{} is destroyed{}", lost.name, killer.unwrap_or_default())
             }
+            Event::Loaded { unit, by } => format!("{} gets into {}", actor(self, unit)?.name, actor(self, by)?.name),
+            Event::Unloaded { unit, by } => {
+                let (cargo, carrier) = (actor(self, unit)?, actor(self, by)?);
+                self.plan(now + 0.5, format!("exit-of-{}", cargo.name), Subject::Unit(*unit));
+                format!("{} gets out of {}", cargo.name, carrier.name)
+            }
             Event::Damaged { unit, damage, .. } => {
                 let hit = actor(self, unit)?;
                 if !matches!(hit.class(), Class::Missile | Class::Shell) && *damage > 1.0 && self.is_new(format!("hit on {}", hit.name)) {

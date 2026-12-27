@@ -26,17 +26,19 @@ pub struct Roles {
     pub radars: Vec<usize>,
     /// The unit is a vehicle that sets up.
     pub sets_up: bool,
+    /// The unit has a hold for others.
+    pub carries: bool,
 }
 
 impl Roles {
     pub fn of(kind: &Kind, kinds: &Kinds) -> Roles {
         let roles = Roles::sort(kind.equipment.iter().map(|e| &e.spec), Handling::of(kind) == Handling::Aircraft, |id| kinds.get(id).is_ok_and(|k| k.def.class == Class::Decoy));
-        Roles { sets_up: kind.def.setup.is_some(), ..roles }
+        Roles { sets_up: kind.def.setup.is_some(), carries: kind.def.holds().next().is_some(), ..roles }
     }
 
     /// Whether there is something for each of the keys that only some units need, in the order of the help.
     pub fn keys(&self) -> [bool; SPECIAL_KEYS] {
-        [self.sets_up, !self.countermeasures.is_empty(), self.jammer.is_some(), !self.radars.is_empty()]
+        [self.carries, self.sets_up, !self.countermeasures.is_empty(), self.jammer.is_some(), !self.radars.is_empty()]
     }
 
     fn sort<'a>(components: impl Iterator<Item = &'a Component>, flies: bool, is_decoy: impl Fn(&Id) -> bool) -> Roles {
@@ -334,7 +336,7 @@ mod tests {
             component("type = 'gun'\nrange = '1km'\nrate = 9\nrounds = 90\nspeed = '900m/s'\ndamage = 1\nspread = '1deg'"),
         ];
         let roles = |flies| Roles::sort(all.iter(), flies, |id| id.0 == "a:smoke");
-        assert_eq!(roles(true), Roles { weapons: vec![2, 4, 6, 9], countermeasures: vec![1], jammer: Some(0), radars: vec![3], sets_up: false }, "bombs need no target, but are no decoys, and pilots only aim guns that are fixed");
+        assert_eq!(roles(true), Roles { weapons: vec![2, 4, 6, 9], countermeasures: vec![1], jammer: Some(0), radars: vec![3], sets_up: false, carries: false }, "bombs need no target, but are no decoys, and pilots only aim guns that are fixed");
         assert_eq!((roles(false).weapons, roles(false).radars), (vec![2, 4, 6, 7, 9], vec![3, 5]), "ships aim their guns and silence every search radar");
         assert_eq!(Roles::sort([&all[8]].into_iter(), true, |_| false).radars, [0], "the radar of an aircraft may guide weapons");
     }

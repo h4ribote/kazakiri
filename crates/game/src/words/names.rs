@@ -43,6 +43,7 @@ impl Words {
             Component::Warning(_) => ["警報装置", "WARNING RECEIVER"],
             Component::Datalink(_) => ["データリンク", "DATALINK"],
             Component::FireControl(_) => ["射撃管制", "FIRE CONTROL"],
+            Component::Hold(_) => ["積載", "HOLD"],
             Component::Warhead(_) => ["弾頭", "WARHEAD"],
         })
     }
@@ -59,7 +60,15 @@ impl Words {
             Refusal::TooFar => ["遠すぎる", "TOO FAR"],
             Refusal::Steep => ["地面の傾きが急すぎる", "THE GROUND IS TOO STEEP"],
             Refusal::Wet => ["水の中では展開できない", "NOT IN WATER"],
+            Refusal::NoRoom => ["載せる場所がない", "NO ROOM FOR IT"],
+            Refusal::NoExit => ["出口の先に降ろせる場所がない", "NO FREE GROUND AT THE EXIT"],
+            Refusal::Moving => ["両方が止まっている必要がある", "BOTH HAVE TO STAND STILL"],
         })
+    }
+
+    /// Loading or unloading of a unit that is under way. Its share stands in a bar below, because names often end with a number.
+    pub fn passing(&self, loads: bool, name: &str) -> String {
+        format!("{}: {name}", self.pick(if loads { ["積み込み中", "LOADING"] } else { ["降ろしている", "UNLOADING"] }))
     }
 
     /// State of a vehicle that sets up, given the share that is done and whether its crew wants it set up.

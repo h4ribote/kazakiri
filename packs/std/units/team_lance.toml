@@ -1,0 +1,42 @@
+# Small crew with an anti-tank missile behind sandbags. Carriers bring it to its place.
+name = { ja = "対戦車班", en = "Anti-tank team" }
+description = { ja = "土のうの陣地から対戦車ミサイルを撃つ班。自分では動けないので、輸送車が運ぶ。機関銃には強いが、砲弾には弱い。", en = "Crew that fires anti-tank missiles from behind sandbags. It cannot move by itself, but carriers bring it anywhere. The bags stop machine guns, but not shells." }
+class = "vehicle"
+model = "std:team_lance"
+health = 35
+armor = { front = 40, side = 40, rear = 40, top = 5 }
+signature = { front = "0.5m2", side = "0.5m2", rear = "0.5m2" }
+carried = ["1.6m", "1.6m", "2m"]
+
+[motion]
+type = "fixed"
+body = ["4.4m", "1.2m", "4.4m"]
+
+[components.lookout]
+type = "optic"
+mount = "sight"
+range = "2.5km"
+detects = ["vehicle", "aircraft", "ship", "submarine", "structure"]
+
+[components.link]
+type = "datalink"
+net = "tactical"
+range = "15km"
+
+[components.lance]
+type = "launcher"
+unit = "std:lance"
+count = 4
+mounts = ["lance"]
+against = ["vehicle", "ship", "submarine", "structure"]
+direct = true
+interval = "15s"
+range = ["150m", "3km"]
+speed = "60m/s"
+turret = { rate = "40deg/s", pivot = [0.0, 1.22, -0.7], elevation = ["-10deg", "25deg"] }
+
+[components.crew]
+type = "fire_control"
+weapons = ["lance"]
+engages = ["vehicle", "ship", "submarine"]
+reaction = "5s"

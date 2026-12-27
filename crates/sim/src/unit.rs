@@ -1,5 +1,6 @@
 //! State of one unit.
 
+use crate::cargo::{Cargo, Transfer};
 use crate::event::{Defence, Drive};
 use crate::flight::{Controls, Crash, State};
 use crate::kind::{Kind, Place};
@@ -88,6 +89,12 @@ pub struct Unit {
     pub(crate) engagements: Vec<Engagement>,
     /// Time at which a wreck disappears.
     pub(crate) leaves: Option<f64>,
+    /// Units inside of this one, in the order in which they came in.
+    pub cargo: Vec<Cargo>,
+    /// Loading or unloading that is under way.
+    pub transfer: Option<Transfer>,
+    /// Time up to which an automatic driver stands still, because units pass.
+    pub(crate) halts: f64,
 }
 
 /// Target that a fire control attacks with launchers.

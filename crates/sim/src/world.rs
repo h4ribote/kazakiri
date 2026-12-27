@@ -96,8 +96,11 @@ impl World {
             let (position, heading) = places::object(&world.terrain, &map.value, object).with_context(context)?;
             world.add(kind, "", None, position, DVec3::ZERO, DQuat::from_rotation_y(-heading));
         }
-        for (name, placement) in mission.units.iter().filter(|(_, p)| !p.waits) {
-            world.place(name, placement).with_context(|| format!("mission \"{id}\": units.{name}"))?;
+        // Carriers appear before what they carry.
+        for inside in [false, true] {
+            for (name, placement) in mission.units.iter().filter(|(_, p)| !p.waits && matches!(p.start, Start::Aboard(_)) == inside) {
+                world.place(name, placement).with_context(|| format!("mission \"{id}\": units.{name}"))?;
+            }
         }
         world.player = world.find(&mission.player).with_context(|| format!("mission \"{id}\": player: unit \"{}\" does not exist at the start", mission.player))?.id;
         let player = world.get_mut(world.player).unwrap();
@@ -105,12 +108,23 @@ impl World {
         Ok(world)
     }
 
-    /// Puts a unit of the mission into the world.
+    /// Puts a unit of the mission into the world, or into its carrier.
     pub(crate) fn place(&mut self, name: &str, p: &Placement) -> Result<UnitId> {
         let mission = self.progress.mission.clone();
         let kind = self.kinds.get(&p.unit)?.clone();
         let side = mission.sides.get_index_of(&p.side).with_context(|| format!("side \"{}\" does not exist", p.side))?;
-        let (position, attitude) = places::start(&self.terrain, &kind, &p.start)?;
+        let carrier = match &p.start {
+            Start::Aboard(name) => {
+                let carrier = self.find(name).with_context(|| format!("start: the carrier \"{name}\" is not in the world"))?;
+                let hold = carrier.kind.def.holds().next().with_context(|| format!("start: \"{name}\" has no hold"))?.0;
+                Some((carrier.id, hold, carrier.position, carrier.attitude))
+            }
+            _ => None,
+        };
+        let (position, attitude) = match carrier {
+            Some((.., position, attitude)) => (position, attitude),
+            None => places::start(&self.terrain, &kind, &p.start)?,
+        };
         let speed = if let Start::At(s) = &p.start { *s.speed } else { 0.0 };
         let id = self.add(kind, name, Some(SideId(side)), position, attitude * DVec3::NEG_Z * speed, attitude);
         let (runway, terrain) = (matches!(p.start, Start::Runway(_)), self.terrain.clone());
@@ -152,12 +166,16 @@ impl World {
         if p.set_up {
             unit.stand_ready();
         }
+        if let Some((carrier, first, ..)) = carrier {
+            let hold = self.stowage(self.get(carrier).unwrap(), self.get(id).unwrap()).unwrap_or(first);
+            self.stow(carrier, hold, id);
+        }
         Ok(id)
     }
 
     /// Replaces the orders of a unit and sets the switches named in them. A human keeps the switches as they are, and those of the orders count after the human has left.
     pub(crate) fn give(&mut self, id: UnitId, orders: kazakiri_data::mission::Orders) {
-        let Some(unit) = self.get_mut(id).filter(|u| u.alive()) else { return };
+        let Some(unit) = self.anywhere(id).filter(|u| u.alive()) else { return };
         for (component, on) in orders.switches.iter().filter(|_| !unit.manned) {
             if let Some(i) = unit.kind.component(component) {
                 unit.equipment[i].on = *on;
@@ -212,6 +230,9 @@ impl World {
             noticed: vec![],
             engagements: vec![],
             leaves: None,
+            cargo: vec![],
+            transfer: None,
+            halts: 0.0,
             kind,
         });
         self.units.last_mut().unwrap().settle_components();
@@ -227,6 +248,7 @@ impl World {
         }
         if self.steps.is_multiple_of(STEPS_PER_TICK) {
             self.set_up();
+            self.move_cargo();
             self.sense();
             self.think();
             self.steer();
@@ -275,6 +297,15 @@ impl World {
                 Some(state) => state.wanted = *wanted,
                 None => self.refuse(command.unit, SETUP, Err(Refusal::Unknown)),
             },
+            Order::Load(_) | Order::Unload(_) => {
+                let hold = unit.kind.def.holds().next().map_or(String::new(), |(_, name, _)| name.to_string());
+                let result = match &command.order {
+                    Order::Load(passenger) => self.load(command.unit, *passenger),
+                    Order::Unload(passenger) => self.unload(command.unit, *passenger),
+                    _ => Ok(()),
+                };
+                self.refuse(command.unit, &hold, result);
+            }
             Order::Switch(name, on) => {
                 if let Some(i) = unit.kind.component(name) {
                     unit.equipment[i].on = *on;
@@ -301,7 +332,7 @@ impl World {
     }
 
     /// Gives the player another unit of the own side. The controls of that unit stay as they are until the first order.
-    fn board(&mut self, id: UnitId) {
+    pub(crate) fn board(&mut self, id: UnitId) {
         if id == self.player || !self.seats().contains(&id) {
             return;
         }

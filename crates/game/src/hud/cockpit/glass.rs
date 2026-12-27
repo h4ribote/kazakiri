@@ -329,6 +329,7 @@ fn hindrance(hindrance: Hindrance) -> &'static str {
             Refusal::NoTarget => "NO TGT",
             Refusal::TooClose => "TOO NEAR",
             Refusal::TooFar => "TOO FAR",
+            Refusal::NoRoom | Refusal::NoExit | Refusal::Moving => "HOLD",
         },
     }
 }

@@ -338,8 +338,11 @@ impl World {
             _ => Some(now),
         };
         unit.leaves = leaves;
+        let cargo = std::mem::take(&mut unit.cargo);
         self.end(id, by);
         self.events.push(Event::Destroyed { unit: id, by });
+        // What it carries is lost with it.
+        self.events.extend(cargo.into_iter().map(|c| Event::Destroyed { unit: c.unit.id, by }));
     }
 
     /// Stops everything that a unit does, which another one may have caused.
@@ -349,7 +352,7 @@ impl World {
         let unit = self.get_mut(id).unwrap();
         unit.destroyed = Some(now);
         unit.engagements.clear();
-        unit.target = None;
+        (unit.target, unit.transfer) = (None, None);
         for e in &mut unit.equipment {
             (e.working, e.on, e.aim) = (false, false, None);
         }

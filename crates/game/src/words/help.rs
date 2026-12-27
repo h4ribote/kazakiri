@@ -211,7 +211,8 @@ const PANEL: [&str; 2] = ["Z M           計器盤に寄る、画面のページ
 /// Number of the keys that only some units need.
 pub const SPECIAL_KEYS: usize = SYSTEMS.len();
 /// Systems that not every unit has, with their keys.
-const SYSTEMS: [(&str, [&str; 2]); 4] = [
+const SYSTEMS: [(&str, [&str; 2]); 5] = [
+    ("F", ["積み降ろし", "load, unload"]),
     ("G", ["展開と撤収", "set up, pack"]),
     ("C", ["チャフなどの囮", "decoys"]),
     ("J", ["電波妨害", "jammer"]),
@@ -279,9 +280,9 @@ mod tests {
     #[test]
     fn help_lists_only_what_a_unit_has() {
         let line = |systems| Words::of("en").help(Lesson::Vehicle, systems, false).lines().find(|l| l.contains("decoys") || l.contains("radar")).map(|l| l.to_string());
-        assert_eq!(line([true; SPECIAL_KEYS]).unwrap(), "G C J R       set up, pack, decoys, jammer, radar");
-        assert_eq!(line([false, true, true, true]).unwrap(), "C J R         decoys, jammer, radar");
-        assert_eq!(line([false, false, false, true]).unwrap(), "R             radar");
+        assert_eq!(line([true; SPECIAL_KEYS]).unwrap(), "F G C J R     load, unload, set up, pack, decoys, jammer, radar");
+        assert_eq!(line([false, false, true, true, true]).unwrap(), "C J R         decoys, jammer, radar");
+        assert_eq!(line([false, false, false, false, true]).unwrap(), "R             radar");
         assert_eq!(line([false; SPECIAL_KEYS]), None);
         assert!(!Words::of("ja").help(Lesson::Vehicle, [false; SPECIAL_KEYS], false).contains('{'));
         let panel = |instruments| Words::of("en").help(Lesson::Aircraft { takeoff: None }, [true; SPECIAL_KEYS], instruments);

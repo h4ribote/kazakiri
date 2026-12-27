@@ -1,7 +1,7 @@
-# Tracked armored personnel carrier of the blue side, which swims.
+# Tracked armored personnel carrier of the blue side, which swims and carries two teams.
 extends = "std:ifv"
 name = { ja = "装甲兵員輸送車", en = "Armored personnel carrier" }
-description = { ja = "水に浮いて川や入り江を渡る輸送車。武器は 12.7 mm 機関銃だけ。", en = "Carrier that floats and crosses rivers and bays. Its only weapon is a 12.7 mm machine gun." }
+description = { ja = "2 つの班を運び、水に浮いて川や入り江を渡る輸送車。武器は 12.7 mm 機関銃だけ。", en = "Carries two teams, and floats across rivers and bays. Its only weapon is a 12.7 mm machine gun." }
 model = "std:apc"
 health = 45
 armor = { front = 28, side = 18, rear = 14, top = 12 }
@@ -41,3 +41,10 @@ remove = true
 
 [components.crew]
 weapons = ["gun"]
+
+[components.hold]
+type = "hold"
+mounts = ["ramp"]
+length = "5m"
+opening = ["1.7m", "1.7m"]
+setup = "4s"

@@ -40,6 +40,10 @@ pub enum Order {
     Defend(Defence),
     /// Lets a vehicle halt and set up, or pack up. Until it is packed, it does not move.
     SetUp(bool),
+    /// Takes another unit into a hold of this one. It stands near an exit, or is in a carrier beside this one.
+    Load(UnitId),
+    /// Sets a carried unit down, or the one that came in first.
+    Unload(Option<UnitId>),
 }
 
 /// Controls of ships and vehicles.
@@ -70,7 +74,10 @@ pub enum Event {
     /// The player has taken over a unit.
     Boarded(UnitId),
     Launched { by: UnitId, component: usize, unit: UnitId },
-    /// A launch was ordered but is not possible, or the setup of the whole vehicle, which goes by the name "setup".
+    /// A unit is now inside of another one and no longer in the world, or came out of it.
+    Loaded { unit: UnitId, by: UnitId },
+    Unloaded { unit: UnitId, by: UnitId },
+    /// A launch was ordered but is not possible, or loading and unloading, or the setup of the whole vehicle, which goes by the name "setup".
     Refused { unit: UnitId, component: String, reason: Refusal },
     /// A round has left a barrel of a gun, whose muzzle and direction are given in world axes.
     Fired { by: UnitId, component: usize, from: DVec3, direction: DVec3 },
@@ -119,6 +126,12 @@ pub enum Refusal {
     Steep,
     /// The vehicle stands in water, where it cannot set up.
     Wet,
+    /// The unit does not fit into a hold, or does not find room there.
+    NoRoom,
+    /// No place before an exit is free and firm enough for the unit.
+    NoExit,
+    /// Units only pass from one to the other while both stand still.
+    Moving,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -83,6 +83,7 @@ fn offered(def: &kazakiri_data::Unit) -> Vec<(String, SignalType, Source)> {
             Component::Launcher(_) => {}
             Component::Gun(_) => {}
             Component::FireControl(_) => {}
+            Component::Hold(_) => {}
             Component::Warhead(_) => {}
         }
     }
@@ -108,6 +109,7 @@ fn accepted(def: &kazakiri_data::Unit) -> Vec<(String, SignalType, Effect)> {
             Component::Launcher(_) => {}
             Component::Gun(_) => {}
             Component::FireControl(_) => {}
+            Component::Hold(_) => {}
         }
     }
     all

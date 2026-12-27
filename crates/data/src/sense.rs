@@ -32,6 +32,7 @@ pub fn check(library: &Library, mission: &Mission) -> Vec<(Item, String)> {
         }
     }
     senses.starts(library.maps.get(&mission.map).map(|m| &*m.value));
+    senses.cargo();
     for (name, unit) in &mission.units {
         senses.orders(&top.key("units").key(name).key("orders"), name, &unit.orders);
     }
@@ -54,6 +55,67 @@ impl Senses<'_> {
     fn sets_up(&self, unit: &str) -> bool {
         let definition = self.mission.units.get(unit).and_then(|p| self.library.units.get(&p.unit));
         definition.is_none_or(|u| u.value.setup.is_some())
+    }
+
+    fn definition(&self, unit: &str) -> Option<&Unit> {
+        let placement = self.mission.units.get(unit)?;
+        self.library.units.get(&placement.unit).map(|u| &*u.value)
+    }
+
+    /// Why a unit can never get into another one, if both and their definitions exist.
+    fn misfit(&self, name: &str, carrier: &str) -> Option<String> {
+        let (unit, other) = (self.definition(name)?, self.definition(carrier)?);
+        let side = |name: &str| &self.mission.units[name].side;
+        if name == carrier {
+            Some("a unit cannot carry itself".into())
+        } else if side(name) != side(carrier) {
+            Some(format!("\"{carrier}\" belongs to the other side \"{}\"", side(carrier)))
+        } else if other.holds().next().is_none() {
+            Some(format!("\"{carrier}\" has no component of the type \"hold\", so that it carries nothing"))
+        } else {
+            let Some(parcel) = unit.parcel() else { return Some(format!("\"{}\" cannot be carried; only vehicles can, and units that stand on the ground with an entry \"carried\"", self.mission.units[name].unit)) };
+            let [width, height, length] = parcel;
+            (!other.holds().any(|(.., h)| h.takes([parcel]))).then(|| format!("the unit is {width:.1}m wide, {height:.1}m high and {length:.1}m long, which fits into no hold of \"{carrier}\""))
+        }
+    }
+
+    /// Units that start inside of other ones.
+    fn cargo(&mut self) {
+        let mission = self.mission;
+        let mut aboard: IndexMap<&str, Vec<&str>> = IndexMap::new();
+        for (name, placement) in &mission.units {
+            let Start::Aboard(carrier) = &placement.start else { continue };
+            let Some(other) = mission.units.get(carrier) else { continue };
+            let at = Item::default().key("units").key(name);
+            let item = at.key("start").key("aboard");
+            if let Some(mistake) = self.misfit(name, carrier) {
+                self.add(item, mistake);
+            } else if matches!(other.start, Start::Aboard(_)) {
+                self.add(item, format!("\"{carrier}\" starts inside of another unit itself, and a unit that is carried cannot carry others"));
+            } else if *name == mission.player {
+                self.add(item, "the player needs a unit that is in the world from the start; let the player begin in the carrier".into());
+            } else if other.waits && !placement.waits {
+                self.add(item, format!("\"{carrier}\" waits to be spawned, so that nobody can be inside from the start; add \"waits = true\" and spawn both together"));
+            } else if placement.set_up {
+                self.add(at.key("set_up"), "a unit that is carried cannot stand set up".into());
+            } else {
+                aboard.entry(carrier).or_default().push(name);
+            }
+        }
+        for (carrier, names) in aboard {
+            // The same rule as in the simulation: every unit takes the first hold with room.
+            let Some(other) = self.definition(carrier) else { continue };
+            let holds: Vec<_> = other.holds().map(|(.., h)| h).collect();
+            let mut stowed: Vec<Vec<[f64; 3]>> = vec![vec![]; holds.len()];
+            let full = names.iter().find(|name| {
+                let Some(parcel) = self.definition(name).and_then(Unit::parcel) else { return false };
+                let place = holds.iter().zip(&mut stowed).find(|(hold, inside)| hold.takes(inside.iter().copied().chain([parcel])));
+                place.map(|(_, inside)| inside.push(parcel)).is_none()
+            });
+            if let Some(name) = full {
+                self.add(Item::default().key("units").key(name).key("start").key("aboard"), format!("\"{carrier}\" has no room for this unit beside the others that start inside of it"));
+            }
+        }
     }
 
     /// Units that the player controls or may take over.
@@ -100,6 +162,7 @@ impl Senses<'_> {
                         runways.insert(field, name);
                     }
                 }
+                Start::Aboard(_) => {}
                 Start::At(start) => {
                     let speed = *start.speed;
                     // Rounding between units is not a mistake.
@@ -135,6 +198,12 @@ impl Senses<'_> {
             && !bombards(&kind.value)
         {
             self.add(item.key("bombard"), format!("\"{unit}\" has no fire control with a launcher that releases at places, which has \"lob\" or \"at_places = true\", so that the order has no effect"));
+        }
+        if let Some(mistake) = orders.board.as_ref().and_then(|carrier| self.misfit(unit, carrier)) {
+            self.add(item.key("board"), mistake);
+        }
+        if orders.unload && self.definition(unit).is_some_and(|u| u.holds().next().is_none()) {
+            self.add(item.key("unload"), format!("\"{unit}\" has no component of the type \"hold\", so that it has nothing to unload"));
         }
     }
 

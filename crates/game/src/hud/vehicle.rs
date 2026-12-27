@@ -7,7 +7,7 @@ use bevy::prelude::{Alpha, Vec2};
 use kazakiri_data::unit::Motion;
 use kazakiri_sim::unit::MotionState;
 
-/// Width of the bar that shows the progress of the setup.
+/// Width of the bar that shows the progress of setting up and of loading.
 const SCALE: f32 = 176.0;
 
 pub fn draw(canvas: &mut Canvas, frame: &Frame) {
@@ -28,24 +28,41 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
         canvas.text(corner - Vec2::Y * row, Align::Left, 16.0, WHITE, note);
     }
     condition(canvas, frame, corner);
-    unfolding(canvas, frame);
+    if !passing(canvas, frame) {
+        unfolding(canvas, frame);
+    }
 }
 
-/// Progress of setting up or packing with a bar, and what keeps a vehicle at rest that its driver wants to move.
-fn unfolding(canvas: &mut Canvas, frame: &Frame) {
-    let Some((share, wanted)) = frame.session.world.setup(frame.unit).filter(|_| !frame.unit.is_packed()) else { return };
-    let (at, drive) = (warning_place(canvas), frame.hands.drive);
-    let held = wanted && (drive.throttle != 0.0 || drive.turn != 0.0);
-    if share >= 1.0 && wanted && !held {
-        return;
-    }
-    let text = if held { frame.words.pack_first.to_string() } else { frame.words.unfolded(share, wanted) };
+/// Text above a bar that is filled to a share.
+fn progress(canvas: &mut Canvas, text: String, share: f64) {
+    let at = warning_place(canvas);
     let half = SCALE.max(width(&text, 20.0) + 12.0) / 2.0;
     canvas.plate(at - Vec2::X * half, at + Vec2::new(half, 32.0), 1.0);
     canvas.text(at, Align::Center, 20.0, AMBER, text);
     let bar = at + Vec2::new(-SCALE / 2.0, 29.0);
     canvas.line(bar, bar + Vec2::X * SCALE, 1.4, DIM.with_alpha(0.3));
     canvas.line(bar, bar + Vec2::X * SCALE * share as f32, 3.0, AMBER);
+}
+
+/// Shows which unit gets into or out of the own one, or the own one into a carrier, and tells whether there is one.
+pub fn passing(canvas: &mut Canvas, frame: &Frame) -> bool {
+    let (world, own) = (&frame.session.world, frame.unit.id);
+    let Some((carrier, transfer)) = world.units().iter().filter_map(|u| Some((u, u.transfer?))).find(|(u, t)| u.id == own || t.unit == own) else { return false };
+    let other = if carrier.id == own { world.get(transfer.unit).or_else(|| world.carried(transfer.unit)) } else { Some(carrier) };
+    let name = other.map_or("", |u| u.label.get(frame.language));
+    progress(canvas, frame.words.passing(transfer.loads, name), transfer.share());
+    true
+}
+
+/// Progress of setting up or packing with a bar, and what keeps a vehicle at rest that its driver wants to move.
+fn unfolding(canvas: &mut Canvas, frame: &Frame) {
+    let Some((share, wanted)) = frame.session.world.setup(frame.unit).filter(|_| !frame.unit.is_packed()) else { return };
+    let drive = frame.hands.drive;
+    let held = wanted && (drive.throttle != 0.0 || drive.turn != 0.0);
+    if share >= 1.0 && wanted && !held {
+        return;
+    }
+    progress(canvas, if held { frame.words.pack_first.to_string() } else { frame.words.unfolded(share, wanted) }, share);
 }
 
 /// The vehicle from above with the direction of the view at the top.

@@ -6,8 +6,9 @@ use crate::canvas::{Align, Canvas, LINE, rows, width, wrap};
 use crate::session::{Content, Session};
 use crate::words::Words;
 use bevy::prelude::{Alpha, Color, Resource, Vec2};
+use kazakiri_data::unit::Component;
 use kazakiri_sim::Event;
-use kazakiri_sim::event::Status;
+use kazakiri_sim::event::{Refusal, Status};
 use kazakiri_sim::setup::SETUP;
 
 const FADING: f64 = 1.5;
@@ -75,7 +76,9 @@ impl Radio {
                     let name = if component == SETUP { words.setup.into() } else { weapon().unwrap_or_default() };
                     // A key that is pressed again replaces its earlier answer.
                     self.lines.retain(|l| l.from != name);
-                    self.add(&name, words.refusal(*reason), AMBER, now - 3.0);
+                    let is_hold = session.player().and_then(|u| u.kind.def.components.get(component)).is_some_and(|c| matches!(c, Component::Hold(_)));
+                    let text = if is_hold && *reason == Refusal::Empty { words.nothing_carried } else { words.refusal(*reason) };
+                    self.add(&name, text, AMBER, now - 3.0);
                 }
                 Event::Destroyed { unit, .. } => {
                     if let Some(member) = session.comrade(*unit).filter(|m| m.matters) {

@@ -36,6 +36,7 @@ pub(crate) fn check(library: &Library, id: &Id, unit: &Unit) -> Vec<(Item, Strin
     fits.cannons();
     fits.fire_controls();
     fits.setup();
+    fits.parcel();
     fits.found
 }
 
@@ -155,6 +156,13 @@ impl Fits<'_> {
             if shell(self.library, l).is_some_and(|shell| !shell.components.values().any(|c| matches!(c, Component::Warhead(_)))) {
                 self.add(&[component(name).key("unit")], format!("the shell \"{}\" has no warhead and does no harm; it needs a component with type = \"warhead\"", l.unit));
             }
+        }
+    }
+
+    /// Checks that a unit with a size in holds can be set down on the ground again.
+    fn parcel(&mut self) {
+        if self.unit.carried.is_some() && !matches!(self.unit.motion, Motion::Vehicle(_) | Motion::Fixed(_)) {
+            self.add(&[Item::default().key("carried"), motion("type")], "only vehicles and units that stand on the ground, with the motion \"fixed\", can be carried".into());
         }
     }
 

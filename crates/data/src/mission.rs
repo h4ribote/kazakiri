@@ -79,6 +79,8 @@ pub struct Placement {
 pub enum Start {
     /// Standing on the runway of an airfield, ready for takeoff.
     Runway(String),
+    /// In a hold of another unit, given by its name. The unit appears in the world when it is unloaded.
+    Aboard(String),
     #[serde(untagged)]
     At(StartPoint),
 }
@@ -112,6 +114,10 @@ pub struct Orders {
     pub hold_fire: bool,
     /// Name of a zone at which weapons that release at places fire without a contact, as long as they have no other target.
     pub bombard: Option<String>,
+    /// Name of a unit with a hold that this one goes to and gets into. A vehicle that carries waits for all that have this order.
+    pub board: Option<String>,
+    /// Unloads everything at the end of the route, or at once without one. The units then follow their own orders.
+    pub unload: bool,
     /// Components that are switched on or off, by name.
     pub switches: IndexMap<String, bool>,
 }
@@ -201,6 +207,8 @@ pub enum Condition {
     SideDestroyed(String),
     /// A unit is inside a zone.
     Inside { unit: String, zone: String },
+    /// At least one unit of the class "vehicle" of the side is inside a zone, and none of its enemies. Carried units do not count.
+    Held { zone: String, side: String },
     /// A side has detected a unit at any time so far.
     Detected { unit: String, by: String },
     /// A unit has released something of the class.

@@ -1,0 +1,6 @@
+# Small crew of observers of the red side.
+extends = "std:team_watch"
+name = { ja = "赤軍観測班", en = "Red observation team" }
+
+[components.lookout]
+range = "4.5km"

@@ -8,7 +8,7 @@ use crate::vehicle::Drivetrain;
 use anyhow::{Context, Result};
 use glam::{DQuat, DVec3};
 use kazakiri_data::problem::{Item, Step, guarded, hint, list};
-use kazakiri_data::unit::component::{Gun, Launcher, Turret};
+use kazakiri_data::unit::component::Turret;
 use kazakiri_data::unit::{Component, Motion};
 use kazakiri_data::{Id, Library, Model};
 use std::collections::BTreeMap;
@@ -161,19 +161,15 @@ impl Kind {
             .components
             .iter()
             .map(|(name, spec)| {
-                let (entry, names): (_, Vec<&str>) = match spec {
-                    Component::Launcher(Launcher { mounts, .. }) | Component::Gun(Gun { mounts, .. }) => ("mounts", mounts.iter().map(|m| m.as_str()).collect()),
-                    other => ("mount", other.mount().into_iter().collect()),
-                };
                 let mut mounts = vec![];
-                for mount in names {
+                for mount in spec.mounts() {
                     match model.as_ref().and_then(|m| m.mounts.get(mount)) {
                         Some(m) => mounts.push(Place { at: m.at - center, direction: m.direction.normalize() }),
                         // The mounts of a missing model are unknown.
                         None if model.is_none() && def.model.is_some() => {}
                         None => {
                             let known = model.iter().flat_map(|m| m.mounts.keys()).map(String::as_str);
-                            mistakes.add(&["components", name, entry], format!("the model has no mount \"{mount}\"; {}", hint(mount, known)));
+                            mistakes.add(&["components", name, spec.mounting()], format!("the model has no mount \"{mount}\"; {}", hint(mount, known)));
                         }
                     }
                 }
