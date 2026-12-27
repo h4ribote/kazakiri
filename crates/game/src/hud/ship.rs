@@ -19,7 +19,9 @@ const SCALE: f32 = 176.0;
 pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     let unit = frame.unit;
     let (MotionState::Ship(state), Motion::Ship(spec)) = (&unit.motion, &unit.kind.def.motion) else { return };
-    sight::draw(canvas, frame);
+    if !frame.show.large_map {
+        sight::draw(canvas, frame);
+    }
     speed(canvas, frame, format!("{:.0} kt", state.speed * KNOTS));
 
     let words = frame.words;

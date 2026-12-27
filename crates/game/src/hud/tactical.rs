@@ -2,12 +2,12 @@
 
 use super::combat::{comrades, paint};
 use super::{AMBER, BLUE, DIM, Frame, GREEN, RED, WHITE};
-use crate::canvas::{Align, Canvas, LINE, area, turned};
+use crate::canvas::{Align, Canvas, LINE, turned};
 use crate::combat::{known, target};
 use crate::hands::Handling;
 use crate::session::Session;
 use crate::words::degrees;
-use bevy::prelude::{Alpha, Color, Rect, Res, ResMut, Resource, Vec2};
+use bevy::prelude::{Alpha, Color, Res, ResMut, Resource, Vec2};
 use kazakiri_data::unit::component::RadarRole;
 use kazakiri_data::unit::{Class, Motion};
 use kazakiri_sim::Unit;
@@ -15,7 +15,7 @@ use kazakiri_sim::glam::{DVec2, DVec3};
 use kazakiri_sim::picture::Threat;
 use kazakiri_terrain::Terrain;
 
-/// Selectable ranges in metres.
+/// Possible ranges in metres.
 const RANGES: [f64; 7] = [2_000.0, 5_000.0, 10_000.0, 20_000.0, 40_000.0, 80_000.0, 160_000.0];
 
 /// Ranges that suit a kind of unit. The smallest one that shows the target and the objective is used.
@@ -54,14 +54,6 @@ pub struct Coast {
     /// Those near the place of the last search, which is kept with its radius.
     near: Vec<[DVec2; 2]>,
     around: (DVec2, f64),
-    /// Range in metres that was drawn last.
-    pub range: f64,
-}
-
-/// Selectable range that lies a number of steps above another one, as far as there are any.
-pub fn step(range: f64, steps: isize) -> f64 {
-    let place = RANGES.iter().position(|r| *r >= range).unwrap_or(RANGES.len() - 1);
-    RANGES[place.saturating_add_signed(steps).min(RANGES.len() - 1)]
 }
 
 impl Coast {
@@ -134,20 +126,15 @@ fn clip(a: Vec2, b: Vec2) -> Option<(Vec2, Vec2)> {
 /// Room for the names of radars between the ring and the edges of the canvas.
 const BORDER: Vec2 = Vec2::new(98.0, 46.0);
 
-/// Range in metres that shows the target and the objective.
+/// Range in metres that shows the target or the chosen place, and the objective.
 pub fn fitting(frame: &Frame) -> f64 {
     let far = |p: DVec3| (p - frame.position).with_y(0.0).length();
-    let chosen = target(frame.session, frame.unit).map(|c| far(c.at(frame.session.time())));
+    let chosen = target(frame.session, frame.unit).map(|c| c.at(frame.session.time())).or(frame.unit.spot).map(far);
     Reach::of(frame.handling).range(chosen, frame.goal.as_ref().map(|g| far(g.at)))
 }
 
 pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
-    // Even the large display leaves the room to the left of it to the systems.
-    let radius = match frame.handling {
-        _ if frame.show.large_map => (canvas.size.y * 0.26).min((canvas.size.x - BORDER.x - 690.0) / 2.0),
-        Handling::Aircraft => 86.0,
-        _ => 104.0,
-    };
+    let radius = if frame.handling == Handling::Aircraft { 86.0 } else { 104.0 };
     let middle = canvas.size - radius - BORDER;
     canvas.reserve(middle - radius - 10.0, middle + radius + 10.0);
     let now = frame.session.time();
@@ -156,8 +143,7 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
     let flat = |p: DVec3| (p - own).with_y(0.0);
 
     let chosen = target(frame.session, frame.unit).map(|c| (c.id, c.at(now)));
-    let range = frame.show.range.unwrap_or_else(|| fitting(frame));
-    coast.range = range;
+    let range = fitting(frame);
     let at = |p: DVec3| plot(flat(p), heading, range);
 
     canvas.disc(middle, radius, Color::srgba(0.01, 0.06, 0.07, 0.45));
@@ -182,6 +168,12 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
     }
     if let Some(goal) = &frame.goal {
         diamond(canvas, middle + at(goal.at).clamp_length_max(1.0) * radius, 6.0, AMBER);
+    }
+    if let Some(place) = frame.unit.spot.map(at) {
+        let p = middle + place.clamp_length_max(1.0) * radius;
+        for d in [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y] {
+            canvas.line(p + d * 3.0, p + d * 9.0, 1.8, AMBER);
+        }
     }
     // Hostile contacts lie on top of the others.
     let mut contacts: Vec<_> = known(frame.session, frame.unit).collect();
@@ -223,10 +215,9 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
     ring(canvas, frame, middle, radius, heading);
 }
 
-/// Marks the units of the own side. Those that the player may take over or on which the mission depends stay at the rim, and have their names on the large display. The next seat has a ring.
+/// Marks the units of the own side. Those that the player may take over or on which the mission depends stay at the rim. The next seat has a ring.
 fn friends(canvas: &mut Canvas, frame: &Frame, middle: Vec2, radius: f32, at: &dyn Fn(DVec3) -> Vec2, heading: f64) {
     let next = frame.session.seat(1);
-    let mut names = vec![];
     // The important ones are drawn last and lie on top.
     for (unit, matters) in comrades(frame).into_iter().rev() {
         let place = at(unit.position);
@@ -240,21 +231,6 @@ fn friends(canvas: &mut Canvas, frame: &Frame, middle: Vec2, radius: f32, at: &d
         if next == Some(unit.id) {
             canvas.circle(p, 10.0, 1.4, color);
         }
-        if frame.show.large_map && matters {
-            let side = if place.x > 0.0 { (-14.0, Align::Right) } else { (14.0, Align::Left) };
-            names.push((next != Some(unit.id), p + Vec2::new(side.0, -8.0), side.1, color, unit.label.get(frame.language)));
-        }
-    }
-    // Where units crowd together, the next seat and then the nearest ones have their names.
-    names.reverse();
-    names.sort_by_key(|n| n.0);
-    let mut taken: Vec<Rect> = vec![];
-    for (_, at, align, color, name) in names {
-        let room = area(at, align, 13.0, name);
-        if taken.iter().all(|t| t.intersect(room).is_empty()) {
-            taken.push(room);
-            canvas.text(at, align, 13.0, color, name);
-        }
     }
 }
 
@@ -263,7 +239,7 @@ pub fn diamond(canvas: &mut Canvas, at: Vec2, r: f32, color: Color) {
 }
 
 /// Shape for the class of a contact, with a line that points along its course.
-fn symbol(canvas: &mut Canvas, at: Vec2, course: Vec2, class: Class, color: Color) {
+pub fn symbol(canvas: &mut Canvas, at: Vec2, course: Vec2, class: Class, color: Color) {
     let along = course.normalize_or_zero();
     let r = 4.5;
     match class {
@@ -393,11 +369,6 @@ mod tests {
         assert_eq!([Handling::Aircraft, Handling::Ship, Handling::Vehicle].map(|h| range(h, None, None)), [40_000.0, 20_000.0, 5_000.0]);
         // A tank keeps its surroundings in view, unless its target lies farther away.
         assert_eq!([(None, Some(30_000.0)), (Some(700.0), None), (Some(700.0), Some(3_000.0)), (Some(8_000.0), Some(30_000.0))].map(|(t, g)| range(Handling::Vehicle, t, g)), [5_000.0, 2_000.0, 5_000.0, 10_000.0]);
-    }
-
-    #[test]
-    fn steps_stay_within_the_selectable_ranges() {
-        assert_eq!([(20_000.0, 1), (20_000.0, -2), (2_000.0, -1), (160_000.0, 3), (40_000.0, -9)].map(|(r, s)| step(r, s)), [40_000.0, 5_000.0, 2_000.0, 160_000.0, 2_000.0]);
     }
 
     #[test]

@@ -3,7 +3,9 @@
 // Release builds for Windows open no console window next to the game.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod atlas;
 mod canvas;
+mod chart;
 mod checks;
 mod clearing;
 mod combat;
@@ -136,7 +138,7 @@ fn start() -> anyhow::Result<AppExit> {
 fn furnish(app: &mut App, content: Content, settings: settings::Settings, menu: Menu) {
     app.insert_resource(content).insert_resource(words::Words::of(&settings.language)).insert_resource(settings).insert_resource(menu);
     app.add_plugins((place::PlacePlugin, session::SessionPlugin, pace::PacePlugin, view::ViewPlugin, clearing::ClearingPlugin, scenery::SceneryPlugin, models::ModelPlugin, veil::VeilPlugin, effects::EffectsPlugin));
-    app.add_plugins((canvas::CanvasPlugin, ink::InkPlugin, hud::HudPlugin, hands::HandsPlugin, combat::CombatPlugin, panels::PanelPlugin, menu::MenuPlugin, checks::ChecksPlugin));
+    app.add_plugins((chart::ChartPlugin, canvas::CanvasPlugin, ink::InkPlugin, hud::HudPlugin, hands::HandsPlugin, combat::CombatPlugin, atlas::AtlasPlugin, panels::PanelPlugin, menu::MenuPlugin, checks::ChecksPlugin));
 }
 
 /// Shows a message in a window of the system, because the Windows program has no console.

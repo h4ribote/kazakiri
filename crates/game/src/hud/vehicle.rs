@@ -10,7 +10,9 @@ use kazakiri_sim::unit::MotionState;
 pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     let unit = frame.unit;
     let (MotionState::Vehicle(state), Motion::Vehicle(spec)) = (&unit.motion, &unit.kind.def.motion) else { return };
-    sight::draw(canvas, frame);
+    if !frame.show.large_map {
+        sight::draw(canvas, frame);
+    }
     speed(canvas, frame, format!("{:.0} km/h", state.speed.abs() * 3.6));
     figure(canvas, frame, (*spec.width / *spec.length) as f32);
 
@@ -26,7 +28,7 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
 /// The vehicle from above with the direction of the view at the top.
 fn figure(canvas: &mut Canvas, frame: &Frame, slenderness: f32) {
     let (radius, length) = (46.0, 27.0);
-    let middle = right_column(canvas, frame.show) + Vec2::new(radius + 2.0, radius - 26.0);
+    let middle = right_column(canvas, frame.handling, frame.show) + Vec2::new(radius + 2.0, radius - 26.0);
     canvas.disc(middle, radius, bevy::prelude::Color::srgba(0.0, 0.05, 0.08, 0.55));
     canvas.reserve(middle - radius, middle + radius);
     canvas.circle(middle, radius, 1.2, DIM.with_alpha(0.4));

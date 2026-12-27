@@ -59,6 +59,8 @@ pub struct Hands {
     pub fires: bool,
     /// The left button has been held since such a press.
     pub holds: bool,
+    /// The same press while the large map is open, which has the button instead of the weapons.
+    pub points: bool,
 }
 
 pub struct HandsPlugin;
@@ -131,21 +133,22 @@ fn take_mouse(mut hands: ResMut<Hands>, mut phase: ResMut<NextState<Phase>>, win
 
 /// Lets go of the mouse. A button that comes up in another window is never reported, so that all of them count as released.
 fn release_mouse(mut hands: ResMut<Hands>, mut buttons: ResMut<ButtonInput<MouseButton>>, cursor: Option<Single<&mut CursorOptions, With<PrimaryWindow>>>) {
-    (hands.captured, hands.fires, hands.holds) = (false, false, false);
+    (hands.captured, hands.fires, hands.holds, hands.points) = (false, false, false, false);
     buttons.release_all();
     if let Some(mut cursor) = cursor {
         grab(&mut cursor, false);
     }
 }
 
-fn capture_mouse(mut hands: ResMut<Hands>, keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>, mut focus: MessageReader<WindowFocused>, mut phase: ResMut<NextState<Phase>>, mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>) {
+fn capture_mouse(mut hands: ResMut<Hands>, show: Res<Show>, keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>, mut focus: MessageReader<WindowFocused>, mut phase: ResMut<NextState<Phase>>, mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>) {
     let left = focus.read().any(|f| !f.focused);
     if keys.just_pressed(KeyCode::Escape) || left {
         phase.set(Phase::Paused);
     }
     let pressed = buttons.just_pressed(MouseButton::Left);
-    hands.fires = pressed && hands.captured;
-    hands.holds = hands.fires || (hands.holds && buttons.pressed(MouseButton::Left));
+    hands.fires = pressed && hands.captured && !show.large_map;
+    hands.points = pressed && hands.captured && show.large_map;
+    hands.holds = hands.fires || (hands.holds && buttons.pressed(MouseButton::Left) && !show.large_map);
     hands.captured |= pressed;
     grab(&mut cursor, hands.captured);
 }
@@ -188,7 +191,7 @@ fn look(
         view.at_panel = !view.at_panel;
     }
     view.bend(time.delta_secs());
-    let magnified = view.free && right && hands.captured;
+    let magnified = view.free && right && hands.captured && !show.large_map;
     if (cockpit, magnified) != (view.cockpit, view.magnified) {
         let opened = magnified && !view.magnified;
         view.move_eye(&session, &posts, |v| (v.cockpit, v.magnified) = (cockpit, magnified));
@@ -197,9 +200,12 @@ fn look(
             view.face(contact.at(session.time()), &session, &posts);
         }
     }
-    // The wheel belongs to the large tactical display while it is open, except in the sight.
-    if view.magnified || !show.large_map {
+    // The wheel belongs to the large map while it is open, and so does the mouse, except as the stick.
+    if !show.large_map {
         view.zoom(lines);
+    }
+    if show.large_map && (view.free || right) {
+        return;
     }
     if view.free {
         let slower = if view.magnified { view.power } else { 1.0 };

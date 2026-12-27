@@ -152,6 +152,12 @@ impl Shapes {
     }
 }
 
+/// Part of the picture of the map, in shares of its sides, with the area that it covers.
+struct Chart {
+    area: Rect,
+    part: Rect,
+}
+
 #[derive(Resource, Default)]
 pub struct Canvas {
     /// Size of the window in units.
@@ -161,9 +167,16 @@ pub struct Canvas {
     /// Dark rims and backgrounds, which lie below all lines.
     below: Shapes,
     above: Shapes,
+    /// Everything that was drawn before the picture of the map, and the picture itself.
+    beneath: Option<([Shapes; 2], Chart)>,
     labels: Vec<Label>,
     /// Areas that captions keep free.
     taken: Vec<Rect>,
+}
+
+/// Corners of a rectangle, clockwise from the upper left.
+fn corners(r: Rect) -> [Vec2; 4] {
+    [r.min, Vec2::new(r.max.x, r.min.y), r.max, Vec2::new(r.min.x, r.max.y)]
 }
 
 fn linear(color: Color) -> [f32; 4] {
@@ -232,7 +245,6 @@ impl Canvas {
     /// Color that comes in from the edges of the picture and fades out over a depth.
     pub fn rim(&mut self, depth: f32, color: Color) {
         let (outer, inner) = (Rect::from_corners(Vec2::ZERO, self.size), Rect::from_corners(Vec2::splat(depth), self.size - depth));
-        let corners = |r: Rect| [r.min, Vec2::new(r.max.x, r.min.y), r.max, Vec2::new(r.min.x, r.max.y)];
         let (full, first) = (linear(color), self.below.points.len() as u32);
         self.below.points.extend(corners(outer).into_iter().chain(corners(inner)));
         self.below.colors.extend((0..8).map(|i| [full[0], full[1], full[2], if i < 4 { full[3] } else { 0.0 }]));
@@ -273,16 +285,33 @@ impl Canvas {
         }
     }
 
+    /// Covers an area and every line in it with a color, and a part of the area with a part of the picture of the map, given in shares of its sides. What is drawn afterwards lies on top.
+    pub fn chart(&mut self, whole: Rect, area: Rect, part: Rect, color: Color) {
+        self.above.area(&corners(whole), linear(color));
+        self.beneath = Some(([std::mem::take(&mut self.below), std::mem::take(&mut self.above)], Chart { area, part }));
+    }
+
     /// Mesh of all lines and areas. It always contains something, which keeps the renderer prepared.
     fn mesh(&self) -> Mesh {
-        let (mut positions, mut colors, mut indices) = (vec![[0.0; 3]; 3], vec![[0.0; 4]; 3], vec![0, 1, 2]);
-        for shapes in [&self.below, &self.above] {
+        /// Place in the picture of the map for shapes that show nothing of it.
+        const PLAIN: Vec2 = Vec2::NEG_ONE;
+        let (mut positions, mut colors, mut parts, mut indices) = (vec![[0.0; 3]; 3], vec![[0.0; 4]; 3], vec![PLAIN.to_array(); 3], vec![0, 1, 2]);
+        let mut add = |shapes: &Shapes, picture: Option<&[Vec2]>| {
             let first = positions.len() as u32;
             positions.extend(shapes.points.iter().map(|p| [p.x / self.size.x * 2.0 - 1.0, 1.0 - p.y / self.size.y * 2.0, 0.0]));
             colors.extend_from_slice(&shapes.colors);
+            parts.extend((0..shapes.points.len()).map(|i| picture.map_or(PLAIN, |p| p[i]).to_array()));
             indices.extend(shapes.indices.iter().map(|i| first + i));
+        };
+        if let Some((shapes, Chart { area, part })) = &self.beneath {
+            shapes.iter().for_each(|s| add(s, None));
+            let mut picture = Shapes::default();
+            picture.area(&corners(*area), [1.0; 4]);
+            add(&picture, Some(&corners(*part)));
         }
-        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD).with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions).with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors).with_inserted_indices(Indices::U32(indices))
+        [&self.below, &self.above].into_iter().for_each(|s| add(s, None));
+        let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD);
+        mesh.with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions).with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors).with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, parts).with_inserted_indices(Indices::U32(indices))
     }
 }
 
@@ -347,7 +376,12 @@ pub fn lens(canvas: &Canvas, viewpoint: &Viewpoint, camera: (&Transform, &Projec
 
 /// Draws colored shapes over the finished picture.
 #[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
-struct Overlay {}
+struct Overlay {
+    /// Picture of the map.
+    #[texture(0)]
+    #[sampler(1)]
+    chart: Handle<Image>,
+}
 
 impl Material for Overlay {
     fn vertex_shader() -> ShaderRef {
@@ -376,7 +410,7 @@ impl Material for Overlay {
     }
 
     fn specialize(_: &MaterialPipeline, descriptor: &mut RenderPipelineDescriptor, layout: &MeshVertexBufferLayoutRef, _: MaterialPipelineKey<Self>) -> Result<(), SpecializedMeshPipelineError> {
-        descriptor.vertex.buffers = vec![layout.0.get_layout(&[Mesh::ATTRIBUTE_POSITION.at_shader_location(0), Mesh::ATTRIBUTE_COLOR.at_shader_location(1)])?];
+        descriptor.vertex.buffers = vec![layout.0.get_layout(&[Mesh::ATTRIBUTE_POSITION.at_shader_location(0), Mesh::ATTRIBUTE_COLOR.at_shader_location(1), Mesh::ATTRIBUTE_UV_0.at_shader_location(2)])?];
         descriptor.primitive.cull_mode = None;
         if let Some(depth) = &mut descriptor.depth_stencil {
             depth.depth_compare = Some(CompareFunction::Always);
@@ -403,7 +437,7 @@ impl Plugin for CanvasPlugin {
         app.add_plugins(MaterialPlugin::<Overlay>::default())
             .init_resource::<Canvas>()
             .add_systems(OnEnter(Screen::Mission), spread_sheet)
-            .add_systems(PreUpdate, fit)
+            .add_systems(PreUpdate, (fit, renew))
             .configure_sets(Update, (Redraw.in_set(Stage::Display).run_if(changes), Draw.in_set(Redraw)))
             .add_systems(Update, (wipe.before(Draw), print.after(Draw)).in_set(Redraw));
     }
@@ -430,9 +464,16 @@ fn fit(camera: Query<&Camera, With<Camera3d>>, mut scale: ResMut<UiScale>) {
     }
 }
 
-fn spread_sheet(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<Overlay>>) {
+fn spread_sheet(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<Overlay>>, chart: Res<crate::chart::Chart>) {
     let mesh = meshes.add(Canvas { size: Vec2::ONE, ..default() }.mesh());
-    commands.spawn((Sheet, Mesh3d(mesh), MeshMaterial3d(materials.add(Overlay {})), NoFrustumCulling, NotShadowCaster, NotShadowReceiver, DespawnOnExit(Screen::Mission)));
+    commands.spawn((Sheet, Mesh3d(mesh), MeshMaterial3d(materials.add(Overlay { chart: chart.image.clone() })), NoFrustumCulling, NotShadowCaster, NotShadowReceiver, DespawnOnExit(Screen::Mission)));
+}
+
+/// Hands a new picture of the map to the renderer, which keeps the one that a material had when it was made.
+fn renew(chart: Res<crate::chart::Chart>, mut materials: ResMut<Assets<Overlay>>, mut painted: Local<bool>) {
+    if std::mem::replace(&mut *painted, chart.is_done()) != chart.is_done() {
+        materials.iter_mut().for_each(drop);
+    }
 }
 
 fn wipe(mut canvas: ResMut<Canvas>, scale: Res<UiScale>, camera: Single<&Camera, With<Camera3d>>) {
@@ -574,6 +615,20 @@ mod tests {
                 assert!(contrast(color.mix(&Color::WHITE, PALE), DARK_PLATE, behind) > 3.5, "{color:?} before {behind:?}");
             }
         }
+    }
+
+    #[test]
+    fn the_map_covers_what_was_drawn_before_and_nothing_that_follows() {
+        let mut canvas = Canvas { size: Vec2::splat(100.0), ..default() };
+        canvas.line(Vec2::ZERO, Vec2::ONE, 1.0, Color::WHITE);
+        let whole = Rect::new(10.0, 10.0, 90.0, 90.0);
+        canvas.chart(whole, Rect::new(20.0, 10.0, 90.0, 90.0), Rect::new(0.0, 0.25, 0.5, 0.75), Color::BLACK);
+        canvas.fill(&[Vec2::ZERO, Vec2::X, Vec2::Y], Color::WHITE);
+        let mesh = canvas.mesh();
+        let Some(bevy::mesh::VertexAttributeValues::Float32x2(parts)) = mesh.attribute(Mesh::ATTRIBUTE_UV_0) else { panic!("no places in the picture") };
+        let shown: Vec<usize> = (0..parts.len()).filter(|i| parts[*i][0] >= 0.0).collect();
+        assert_eq!(shown.iter().map(|i| parts[*i]).collect::<Vec<_>>(), [[0.0, 0.25], [0.5, 0.25], [0.5, 0.75], [0.0, 0.75]]);
+        assert!(shown[0] > 3 + 16 && shown[3] + 3 < parts.len(), "lines lie on both sides of it: {shown:?} of {}", parts.len());
     }
 
     #[test]

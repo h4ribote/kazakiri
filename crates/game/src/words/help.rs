@@ -19,7 +19,7 @@ Space 左      発射
 V 右 ホイール コックピット、見回す、距離か拡大
 {panel}
 N , .         次のユニットに移る、時間の加速
-Tab F3 F12    戦術表示、性能表示、画像を保存
+Tab F3 F12    地図、性能表示、画像を保存
 H Esc         この説明、一時停止",
     "\
 Mouse         stick (pull for nose up)
@@ -35,7 +35,7 @@ Space, left   launch
 V right wheel cockpit, look around, distance or zoom
 {panel}
 N , .         next unit, speed of time
-Tab F3 F12    tactical display, speed, screenshot
+Tab F3 F12    map, frame rate, screenshot
 H Esc         this help, pause",
 ];
 
@@ -53,7 +53,7 @@ Y 中ボタン    中央の目標を選ぶ、もう一度で解除
 {systems}
 V ホイール    艦橋からの視点、艦との距離
 N , .         次のユニットに移る、時間の加速
-Tab F3 F12    戦術表示、性能表示、画像を保存
+Tab F3 F12    地図、性能表示、画像を保存
 H Esc         この説明、一時停止",
     "\
 W S           engine telegraph up, down
@@ -68,7 +68,7 @@ Y, middle     contact in the middle, again: none
 {systems}
 V, wheel      bridge, distance to the ship
 N , .         next unit, speed of time
-Tab F3 F12    tactical display, speed, screenshot
+Tab F3 F12    map, frame rate, screenshot
 H Esc         this help, pause",
 ];
 
@@ -86,7 +86,7 @@ Y 中ボタン    中央の目標を選ぶ、もう一度で解除
 {systems}
 V ホイール    車長の視点、車両との距離
 N , .         次のユニットに移る、時間の加速
-Tab F3 F12    戦術表示、性能表示、画像を保存
+Tab F3 F12    地図で目標や場所を選ぶ、性能、画像
 H Esc         この説明、一時停止",
     "\
 W S           drive forward, backward
@@ -101,10 +101,19 @@ Y, middle     contact in the middle, again: none
 {systems}
 V, wheel      commander's view, distance
 N , .         next unit, speed of time
-Tab F3 F12    tactical display, speed, screenshot
+Tab F3 F12    map, frame rate, screenshot
 H Esc         this help, pause",
 ];
 
+/// Keys of the large map. In an aircraft the mouse is the stick.
+const MAP: [&str; 2] = [
+    "左 Enter: 目標か場所を選ぶ   右 BackSpace: 解除\n矢印: カーソル   ホイール PgUp PgDn: 拡大   Home: 自分   Tab: 閉じる",
+    "Left, Enter: choose target or place   Right, Backspace: clear\nArrows: cursor   Wheel, PgUp, PgDn: zoom   Home: own unit   Tab: close",
+];
+const MAP_IN_THE_AIR: [&str; 2] = [
+    "右 + マウス 矢印: カーソル   左 Enter: 目標か場所を選ぶ\nBackSpace: 解除   ホイール PgUp PgDn: 拡大   Home: 自分   Tab: 閉じる",
+    "Right + mouse, arrows: cursor   Left, Enter: choose target or place\nBackspace: clear   Wheel, PgUp, PgDn: zoom   Home: own unit   Tab: close",
+];
 const PANEL: [&str; 2] = ["Z M           計器盤に寄る、画面のページを替える", "Z M           lean to the panel, turn the page of a screen"];
 /// Systems that not every unit has, with their keys.
 const SYSTEMS: [(&str, [&str; 2]); 3] = [("C", ["チャフなどの囮", "decoys"]), ("J", ["電波妨害", "jammer"]), ("R", ["レーダー", "radar"])];
@@ -113,6 +122,11 @@ const BETWEEN: [&str; 2] = ["、", ", "];
 const TAKEOFF: [&str; 2] = ["離陸: F、Shift を押し続ける、{speed} kt で軽く引く", "Takeoff: F, hold Shift, pull gently at {speed} kt"];
 
 impl Words {
+    /// Meaning of the keys while the large map is open.
+    pub fn map_keys(&self, handling: Handling) -> &'static str {
+        self.pick(if handling == Handling::Aircraft { MAP_IN_THE_AIR } else { MAP })
+    }
+
     /// Meaning of the keys, as far as the unit has decoys, a jammer and a radar, and instruments, and the way to take off with an aircraft that lifts off at a speed in knots.
     pub fn help(&self, handling: Handling, systems: [bool; 3], instruments: bool, takeoff: Option<f64>) -> String {
         let present: Vec<_> = SYSTEMS.into_iter().zip(systems).filter(|(_, present)| *present).map(|(system, _)| system).collect();

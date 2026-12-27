@@ -293,6 +293,7 @@ fn hindrance(hindrance: Hindrance) -> &'static str {
         Hindrance::Loading => "LOADING",
         Hindrance::Outside => "NO ARC",
         Hindrance::Turning => "TURNING",
+        Hindrance::NoPlace => "NO PLACE",
         Hindrance::Refused(reason) => match reason {
             Refusal::Unknown => "---",
             Refusal::Empty => "EMPTY",

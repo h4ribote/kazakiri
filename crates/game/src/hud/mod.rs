@@ -5,15 +5,18 @@ mod cockpit;
 mod combat;
 mod flight;
 pub mod hits;
+mod map;
 mod radio;
+mod shells;
 mod ship;
 mod sight;
 mod tactical;
 mod vehicle;
 
+use crate::atlas::{Atlas, area};
 use crate::canvas::{Align, Canvas, Draw, LINE, Lens, lens, rows, width, wrap};
 use crate::combat::{Roles, Selection};
-use crate::hands::{Handling, Hands, wheel};
+use crate::hands::{Handling, Hands};
 use crate::ink::Ink;
 use crate::models::Posts;
 use crate::pace::Pace;
@@ -24,7 +27,6 @@ use crate::view::{Gaze, Subject, View};
 use crate::words::{Words, bearing};
 use bevy::diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin};
 use bevy::input::common_conditions::input_just_pressed;
-use bevy::input::mouse::AccumulatedMouseScroll;
 use bevy::prelude::*;
 use bevy::render::renderer::RenderAdapterInfo;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
@@ -39,12 +41,13 @@ use kazakiri_terrain::Terrain;
 use blows::Blows;
 use cockpit::Pages;
 use hits::Hits;
-use radio::Radio;
+use shells::Shells;
 use ship::Advice;
 use tactical::Coast;
 
 pub use combat::Hindrance;
 pub use flight::Danger;
+pub use radio::Radio;
 
 pub const GREEN: Color = Color::srgb(0.42, 1.0, 0.52);
 pub const DIM: Color = Color::srgba(0.42, 1.0, 0.52, 0.65);
@@ -63,10 +66,6 @@ pub struct Show {
     /// Frame rate and graphics processor.
     pub details: bool,
     pub large_map: bool,
-    /// Range in metres that the player has set for the large tactical display, until it closes.
-    pub range: Option<f64>,
-    /// Movement of the wheel that has not changed the range yet, in lines.
-    pub scrolled: f32,
     /// Time under way until the first help hides by itself; zero when it has done so.
     pub introduction: f64,
     /// Kinds of controls whose help opens by itself when the player meets them.
@@ -114,19 +113,6 @@ fn seek_seat(keys: Res<ButtonInput<KeyCode>>, session: Res<Session>, words: Res<
     }
 }
 
-/// Lets the wheel change the range of the large tactical display.
-fn scale_map(scroll: Res<AccumulatedMouseScroll>, view: Res<View>, coast: Res<Coast>, mut show: ResMut<Show>) {
-    if !show.large_map || view.magnified {
-        return;
-    }
-    show.scrolled += wheel(&scroll);
-    let steps = show.scrolled.trunc();
-    if steps != 0.0 {
-        show.scrolled -= steps;
-        show.range = Some(tactical::step(coast.range, -steps as isize));
-    }
-}
-
 fn switch(keys: Res<ButtonInput<KeyCode>>, mut show: ResMut<Show>) {
     if keys.just_pressed(KeyCode::KeyH) {
         show.help = !show.help;
@@ -137,7 +123,6 @@ fn switch(keys: Res<ButtonInput<KeyCode>>, mut show: ResMut<Show>) {
     }
     if keys.just_pressed(KeyCode::Tab) {
         show.large_map = !show.large_map;
-        (show.range, show.scrolled) = (None, 0.0);
     }
 }
 
@@ -182,6 +167,8 @@ struct Frame<'a> {
     hits: &'a Hits,
     blows: &'a Blows,
     advice: &'a Advice,
+    atlas: &'a Atlas,
+    shells: &'a Shells,
 }
 
 impl Frame<'_> {
@@ -201,6 +188,8 @@ impl Frame<'_> {
 struct Goal {
     text: String,
     at: DVec3,
+    /// Radius of its area, unless it is a mere place.
+    radius: Option<f64>,
 }
 
 /// Places of the open objectives in the order of the mission.
@@ -209,12 +198,12 @@ fn goals(world: &Sim, language: &str) -> Vec<Goal> {
     let mission = &progress.mission;
     let open = mission.objectives.values().zip(&progress.objectives).filter(|(_, status)| **status == Status::Open);
     open.filter_map(|(o, _)| {
-        let place: Point = match o.mark.as_ref()? {
-            Mark::Zone(name) => mission.zones.get(name)?.at,
-            Mark::At(place) => *place,
+        let (place, radius): (Point, Option<f64>) = match o.mark.as_ref()? {
+            Mark::Zone(name) => mission.zones.get(name).map(|z| (z.at, Some(*z.radius)))?,
+            Mark::At(place) => (*place, None),
         };
         let (x, z) = place.xz();
-        Some(Goal { text: o.text.get(language).to_string(), at: DVec3::new(x, world.terrain.surface(x, z), z) })
+        Some(Goal { text: o.text.get(language).to_string(), at: DVec3::new(x, world.terrain.surface(x, z), z), radius })
     })
     .collect()
 }
@@ -243,12 +232,14 @@ impl Plugin for HudPlugin {
             .init_resource::<Hits>()
             .init_resource::<Blows>()
             .init_resource::<Advice>()
+            .init_resource::<Shells>()
             .init_resource::<Pages>()
-            .add_systems(OnEnter(Screen::Mission), (|mut radio: ResMut<Radio>, mut hits: ResMut<Hits>, mut blows: ResMut<Blows>, mut advice: ResMut<Advice>| (*radio, *hits, *blows, *advice) = default(), (tactical::survey, arrive).run_if(resource_exists::<Session>)).after(begin))
-            .add_systems(Tick, |session: Res<Session>, mut hits: ResMut<Hits>, mut blows: ResMut<Blows>, mut advice: ResMut<Advice>| {
+            .add_systems(OnEnter(Screen::Mission), (|mut radio: ResMut<Radio>, mut hits: ResMut<Hits>, mut blows: ResMut<Blows>, mut advice: ResMut<Advice>, mut shells: ResMut<Shells>| (*radio, *hits, *blows, *advice, *shells) = default(), (tactical::survey, arrive).run_if(resource_exists::<Session>)).after(begin))
+            .add_systems(Tick, |session: Res<Session>, mut hits: ResMut<Hits>, mut blows: ResMut<Blows>, mut advice: ResMut<Advice>, mut shells: ResMut<Shells>| {
                 hits.watch(&session);
                 blows.watch(&session);
                 advice.watch(&session);
+                shells.watch(&session);
             })
             .add_systems(Tick, |session: Res<Session>, settings: Res<Settings>, words: Res<Words>, content: Res<Content>, mut radio: ResMut<Radio>| radio.listen(&session, &content, &settings.language, &words))
             .add_systems(Tick, arrive.run_if(boarded))
@@ -258,7 +249,7 @@ impl Plugin for HudPlugin {
                     show.travel(session.elapsed);
                 }
             })
-            .add_systems(Update, (switch, scale_map, seek_seat, turn_page.run_if(input_just_pressed(KeyCode::KeyM))).chain().in_set(Stage::Input).run_if(not(resource_exists::<Scripted>)))
+            .add_systems(Update, (switch, seek_seat, turn_page.run_if(input_just_pressed(KeyCode::KeyM))).chain().in_set(Stage::Input).run_if(not(resource_exists::<Scripted>)))
             .add_systems(Update, photograph.run_if(input_just_pressed(KeyCode::F12).and_then(not(resource_exists::<Scripted>))))
             .add_systems(Update, draw.in_set(Draw).run_if(not(in_state(Phase::Loading))));
     }
@@ -276,7 +267,7 @@ fn arrive(session: Res<Session>, mut arrival: ResMut<Arrival>, mut show: ResMut<
 fn draw(
     (session, content, words, settings): (Res<Session>, Res<Content>, Res<Words>, Res<Settings>), (hands, selection, show, view, gaze): (Res<Hands>, Res<Selection>, Res<Show>, Res<View>, Res<Gaze>),
     (radio, hits, mut coast, phase, arrival, pace): (Res<Radio>, Res<Hits>, ResMut<Coast>, Res<State<Phase>>, Res<Arrival>, Res<Pace>), (viewpoint, camera): (Res<Viewpoint>, Single<(&Transform, &Projection), With<Camera3d>>), diagnostics: Res<DiagnosticsStore>, adapter: Option<Res<RenderAdapterInfo>>,
-    (pages, posts, blows, advice): (Res<Pages>, Res<Posts>, Res<Blows>, Res<Advice>), (mut canvas, mut ink): (ResMut<Canvas>, ResMut<Ink>),
+    (pages, posts, blows, advice, atlas, shells): (Res<Pages>, Res<Posts>, Res<Blows>, Res<Advice>, Res<Atlas>, Res<Shells>), (mut canvas, mut ink): (ResMut<Canvas>, ResMut<Ink>),
 ) {
     let canvas = &mut *canvas;
     let instruments = view.has_instruments(&session);
@@ -293,11 +284,17 @@ fn draw(
     if arrival.changed && since < OPENING {
         canvas.panel(Vec2::ZERO, size, Color::srgba(0.0, 0.02, 0.03, 1.0 - (since / OPENING) as f32));
     }
+    // The large map takes its part of the picture from everything else.
+    let map = (show.large_map && session.player().is_some_and(|u| u.alive())).then(|| area(size, hands.handling));
+    if let Some(map) = map {
+        canvas.reserve(map.min, map.max);
+    }
     // Ships and vehicles have a compass beside the messages, and a cockpit has its glass there.
-    let room = match hands.handling {
-        Handling::Aircraft if instruments => size.x / 2.0 - 160.0,
-        Handling::Aircraft => f32::INFINITY,
-        _ => sight::compass_edge(canvas),
+    let room = match (map, hands.handling) {
+        (Some(map), _) => map.min.x - 12.0,
+        (None, Handling::Aircraft) if instruments => size.x / 2.0 - 160.0,
+        (None, Handling::Aircraft) => f32::INFINITY,
+        (None, _) => sight::compass_edge(canvas),
     };
     let mut top = 40.0;
     // At the panel, the first help would lie on the instruments.
@@ -312,7 +309,10 @@ fn draw(
         }
     }
     radio.draw(canvas, session.time(), room, top);
-    objectives(canvas, &session, language, &words);
+    // The map names the objectives at their places.
+    if map.is_none() {
+        objectives(canvas, &session, language, &words);
+    }
     // The panel with the result says the same.
     let playing = *phase != Phase::Result;
     if let Some(success) = session.world.mission().outcome.filter(|_| playing) {
@@ -369,12 +369,14 @@ fn draw(
         hits: &hits,
         blows: &blows,
         advice: &advice,
+        atlas: &atlas,
+        shells: &shells,
     };
     blows::draw(canvas, &frame, instruments);
     if instruments {
         cockpit::draw(canvas, &mut ink, &frame, &mut coast, &pages, &posts);
         if show.large_map {
-            tactical::draw(canvas, &frame, &mut coast);
+            map::draw(canvas, &frame, &mut coast);
         }
         return;
     }
@@ -384,9 +386,14 @@ fn draw(
         Handling::Vehicle => vehicle::draw(canvas, &frame),
     }
     missile_alarm(canvas, &frame);
-    tactical::draw(canvas, &frame, &mut coast);
+    if !show.large_map {
+        tactical::draw(canvas, &frame, &mut coast);
+    }
     // Captions of moving things come last and take the room that everything else leaves.
     combat::draw(canvas, &frame);
+    if show.large_map {
+        map::draw(canvas, &frame, &mut coast);
+    }
 }
 
 /// Middle of the upper edge of urgent warnings. The alarm about missiles stands above it.
@@ -436,9 +443,15 @@ fn condition(canvas: &mut Canvas, frame: &Frame, at: Vec2) {
     canvas.line(bar, bar + Vec2::X * 176.0 * share, 2.4, color);
 }
 
-/// Upper left corner of the column with the altitude and the target. It makes room for the large tactical display.
-fn right_column(canvas: &Canvas, show: &Show) -> Vec2 {
-    Vec2::new(canvas.size.x / 2.0 + 345.0, if show.large_map { 148.0 } else { canvas.size.y * 0.42 })
+/// Upper left corner of the column with the state of the turret and the target, which stands beside the large map while that is open.
+fn right_column(canvas: &Canvas, handling: Handling, show: &Show) -> Vec2 {
+    Vec2::new(beside_map(canvas, handling, show, 345.0, 160.0), canvas.size.y * 0.42)
+}
+
+/// Horizontal place at a distance from the middle of the picture, or farther to the left where something of a width still fits beside the large map.
+fn beside_map(canvas: &Canvas, handling: Handling, show: &Show, from_middle: f32, width: f32) -> f32 {
+    let usual = canvas.size.x / 2.0 + from_middle;
+    if show.large_map { usual.min(area(canvas.size, handling).min.x - width) } else { usual }
 }
 
 /// Upper end of the speed and of everything below it on the left.
@@ -551,7 +564,7 @@ mod tests {
         let places = [("sea", DVec3::new(-30_000.0, 0.0, 30_000.0)), ("land", DVec3::new(60.0, 0.0, -300.0)), ("far sea", DVec3::new(-45_000.0, 0.0, 45_000.0))];
         assert!(terrain.ground(places[0].1.x, places[0].1.z) < 0.0 && terrain.ground(places[1].1.x, places[1].1.z) > 0.0);
         let main = |handling, count: usize, from| {
-            let mut goals: Vec<Goal> = places.iter().rev().take(count).map(|(text, at)| Goal { text: text.to_string(), at: *at }).collect();
+            let mut goals: Vec<Goal> = places.iter().rev().take(count).map(|(text, at)| Goal { text: text.to_string(), at: *at, radius: None }).collect();
             let first = nearest(&mut goals, handling, from, terrain).map(|g| g.text);
             (first, goals.len())
         };

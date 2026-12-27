@@ -1,6 +1,7 @@
 //! Targets, weapons and switches of the player's unit. What a key means follows from the types of the components.
 
 use crate::hands::{Handling, Hands, HandsSet};
+use crate::hud::Show;
 use crate::models::{Posts, resting};
 use crate::place::{Phase, Screen, Stage};
 use crate::session::{Content, Scripted, Session, Tick, begin, boarded};
@@ -53,6 +54,16 @@ impl Roles {
 /// Whether a launcher is a cannon, which fires shells without an engine from a turret.
 pub fn is_cannon(launcher: &Launcher, kinds: &Kinds) -> bool {
     launcher.turret.is_some() && *launcher.speed > 0.0 && kinds.get(&launcher.unit).is_ok_and(|k| matches!(&k.def.motion, Motion::Missile(m) if m.stages.is_empty()))
+}
+
+/// Whether a weapon can be fired at a place without a contact, which the player chooses on the large map.
+pub fn at_places(weapon: &Component) -> bool {
+    matches!(weapon, Component::Launcher(l) if l.releases_at_places())
+}
+
+/// Whether a weapon that is fired at places has neither a target nor a place while the large map is open, on which the line of sight of the player does not count.
+pub fn lacks_place(session: &Session, unit: &Unit, weapon: usize, show: &Show) -> bool {
+    show.large_map && at_places(&unit.kind.equipment[weapon].spec) && unit.spot.is_none() && target(session, unit).is_none()
 }
 
 /// Weapon that the launch key releases, as an index into `Roles::weapons`.
@@ -199,10 +210,13 @@ fn lookout(unit: &Unit) -> DVec3 {
     unit.place(sight.or(eye).unwrap_or(DVec3::Y * unit.kind.hull.high.y))
 }
 
-/// Points the turrets of ships and vehicles at the place in the middle of the picture. Its distance is that of the last picture.
-pub fn aim(view: Res<View>, posts: Res<Posts>, gaze: Res<Gaze>, mut session: ResMut<Session>) {
+/// Points the turrets of ships and vehicles at the place in the middle of the picture. Its distance is that of the last picture. While the large map has the mouse, the line of sight stays as it is.
+pub fn aim(view: Res<View>, posts: Res<Posts>, gaze: Res<Gaze>, show: Res<Show>, mut session: ResMut<Session>) {
     let Some(unit) = session.player().filter(|u| u.alive() && view.free) else { return };
     let id = unit.id;
+    if let Some(before) = unit.sight.filter(|_| show.large_map) {
+        return session.order(id, Order::Aim(Some(before)));
+    }
     let pose = view.pose(&session, &posts);
     let place = pose.eye + pose.forward() * gaze.0.distance(pose.eye);
     let direction = (place - lookout(unit)).normalize_or(unit.forward());
@@ -224,7 +238,7 @@ pub const DIGITS: [KeyCode; 9] = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Dig
 /// Largest angle to the middle of the picture at which a target of a ship or a vehicle is picked, without magnification.
 const PICKED: f64 = 0.35;
 
-fn keys(keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>, content: Res<Content>, hands: Res<Hands>, view: Res<View>, posts: Res<Posts>, mut selection: ResMut<Selection>, mut session: ResMut<Session>) {
+fn keys(keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>, content: Res<Content>, hands: Res<Hands>, view: Res<View>, posts: Res<Posts>, show: Res<Show>, mut selection: ResMut<Selection>, mut session: ResMut<Session>) {
     let Some(unit) = session.player().filter(|u| u.alive()) else { return };
     let (id, kind) = (unit.id, unit.kind.clone());
     let roles = Roles::of(&kind, &content.kinds);
@@ -265,10 +279,12 @@ fn keys(keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>,
     if pressed {
         selection.victim = victim;
     }
-    let goes_on = selection.weapon == before && (keys.pressed(KeyCode::Space) || hands.holds) && (selection.victim.is_none() || selection.victim == victim);
+    // A target that is only out of sight leaves its place, at which the fire goes on.
+    let remains = unit.spot.is_some() && weapon.is_some_and(|w| at_places(&kind.equipment[w].spec));
+    let goes_on = selection.weapon == before && (keys.pressed(KeyCode::Space) || hands.holds) && (selection.victim.is_none() || selection.victim == victim || remains);
     selection.firing = pressed || (selection.firing && goes_on);
     let mut pulled = None;
-    if let Some(weapon) = selection.component(&roles).filter(|_| selection.firing) {
+    if let Some(weapon) = selection.component(&roles).filter(|w| selection.firing && !lacks_place(&session, unit, *w, &show)) {
         match &kind.equipment[weapon].spec {
             Component::Gun(_) => pulled = Some(name(weapon)),
             Component::Launcher(l) if pressed || (is_cannon(l, &content.kinds) && session.world.can_launch(id, weapon).is_ok()) => orders.push(Order::Launch(name(weapon))),

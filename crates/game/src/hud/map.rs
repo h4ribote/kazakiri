@@ -1,0 +1,438 @@
+//! Large map with north at the top: the land, contacts and own units, objectives, the reach of the chosen weapon, the place that it fires at and where its shells fall, and a cursor that chooses all of this.
+
+use super::combat::{comrades, paint, state_lines, summary};
+use super::shells::{self, next_impact, under_way};
+use super::tactical::{Coast, bearings, diamond, plot, symbol};
+use super::{AMBER, BLUE, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE};
+use crate::atlas::{area, pointed};
+use crate::canvas::{Align, Canvas, LINE, area as room, turned, width};
+use crate::chart::SEA;
+use crate::combat::{known, target};
+use crate::hands::Handling;
+use crate::words::{bearing, distance};
+use bevy::prelude::{Alpha, Color, Rect, Vec2};
+use kazakiri_data::unit::Component;
+use kazakiri_data::unit::component::{RadarRole, UNLIMITED};
+use kazakiri_data::unit::{Class, Motion};
+use kazakiri_sim::Unit;
+use kazakiri_sim::glam::{DVec2, DVec3};
+use kazakiri_terrain::layout::NameKind;
+
+/// Distances from the middle to the edge of the map up to which roads are drawn as lines, and houses with their outline.
+const ROADS: f64 = 9_000.0;
+const HOUSES: f64 = 4_000.0;
+/// Smallest side in metres of what counts as a house.
+const HOUSE: f64 = 4.0;
+/// Distance from the target within which own units are in danger.
+const DANGER: f64 = 200.0;
+/// Radius in units of the canvas from which a circle on the ground is drawn.
+const NOTICED: f32 = 4.0;
+
+const PAVED: Color = Color::srgb(0.62, 0.59, 0.50);
+const WALLS: Color = Color::srgb(0.78, 0.62, 0.52);
+const SHORE: Color = Color::srgba(0.62, 0.74, 0.58, 0.75);
+
+/// The map as a surface for drawing, on which places in the world have their places.
+struct Sheet<'a, 'f> {
+    canvas: &'a mut Canvas,
+    frame: &'a Frame<'f>,
+    area: Rect,
+    /// Names that are written already.
+    names: Vec<Rect>,
+}
+
+fn flat(p: DVec3) -> DVec2 {
+    DVec2::new(p.x, p.z)
+}
+
+/// Part of a line that lies within an area.
+fn cut(area: Rect, a: Vec2, b: Vec2) -> Option<(Vec2, Vec2)> {
+    let d = b - a;
+    let (mut from, mut to) = (0.0f32, 1.0f32);
+    for (start, way, low, high) in [(a.x, d.x, area.min.x, area.max.x), (a.y, d.y, area.min.y, area.max.y)] {
+        if way.abs() < 1e-6 {
+            if start < low || start > high {
+                return None;
+            }
+            continue;
+        }
+        let (s, t) = ((low - start) / way, (high - start) / way);
+        (from, to) = (from.max(s.min(t)), to.min(s.max(t)));
+    }
+    (from < to).then(|| (a + d * from, a + d * to))
+}
+
+/// Round length for a scale: the largest of 1, 2 and 5 times a power of ten that is not longer than a limit.
+fn rounded(longest: f64) -> f64 {
+    let power = 10f64.powf(longest.log10().floor());
+    [5.0, 2.0, 1.0].into_iter().map(|n| n * power).find(|l| *l <= longest).unwrap_or(power)
+}
+
+impl Sheet<'_, '_> {
+    fn at(&self, place: DVec2) -> Vec2 {
+        self.area.center() + self.frame.atlas.plot(place) * self.area.half_size()
+    }
+
+    /// Units of the canvas per metre.
+    fn scale(&self) -> f32 {
+        self.area.width() / 2.0 / self.frame.atlas.half as f32
+    }
+
+    /// Place on the canvas if it lies on the map.
+    fn inside(&self, place: DVec2) -> Option<Vec2> {
+        Some(self.at(place)).filter(|p| self.area.contains(*p))
+    }
+
+    fn line(&mut self, a: Vec2, b: Vec2, width: f32, color: Color) {
+        if let Some((a, b)) = cut(self.area, a, b) {
+            self.canvas.line(a, b, width, color);
+        }
+    }
+
+    /// Circle around a place with a radius in metres.
+    fn circle(&mut self, place: DVec2, radius: f64, width: f32, color: Color) {
+        let (middle, radius) = (self.at(place), radius as f32 * self.scale());
+        let steps = (radius.sqrt() * 6.0).clamp(16.0, 160.0) as usize;
+        let corner = |i: usize| middle + turned(i as f32 / steps as f32 * std::f32::consts::TAU) * radius;
+        (0..steps).for_each(|i| self.line(corner(i), corner(i + 1), width, color));
+    }
+
+    /// Writes beside a mark, at the side where there is room, unless another name is in the way.
+    fn name(&mut self, at: Vec2, gap: f32, size: f32, color: Color, text: &str) {
+        let high = size * LINE * text.lines().count() as f32;
+        for (place, align) in [(at + Vec2::new(gap, -high / 2.0), Align::Left), (at + Vec2::new(-gap, -high / 2.0), Align::Right), (at + Vec2::new(0.0, gap), Align::Center), (at + Vec2::new(0.0, -gap - high), Align::Center)] {
+            let needed = room(place, align, size, text);
+            if self.area.contains(needed.min) && self.area.contains(needed.max) && self.names.iter().all(|n| n.intersect(needed).is_empty()) {
+                self.names.push(needed);
+                self.canvas.text(place, align, size, color, text);
+                return;
+            }
+        }
+    }
+
+    /// Lines of text on a dark ground at a corner of the map, given by the direction from its middle.
+    fn note(&mut self, corner: Vec2, size: f32, lines: &[(Color, String)]) {
+        let wide = lines.iter().map(|(_, t)| width(t, size)).fold(0.0, f32::max);
+        let extent = Vec2::new(wide, lines.len() as f32 * size * LINE);
+        let gap = Vec2::new(14.0, 11.0);
+        let from = Vec2::new(if corner.x < 0.0 { self.area.min.x + gap.x } else { self.area.max.x - gap.x - extent.x }, if corner.y < 0.0 { self.area.min.y + gap.y } else { self.area.max.y - gap.y - extent.y });
+        self.canvas.panel(from - Vec2::new(8.0, 5.0), from + extent + Vec2::new(8.0, 5.0), Color::srgba(0.0, 0.03, 0.05, 0.72));
+        self.names.push(Rect::from_corners(from - Vec2::new(8.0, 5.0), from + extent + Vec2::new(8.0, 5.0)));
+        for (i, (color, text)) in lines.iter().enumerate() {
+            self.canvas.text(from + Vec2::Y * i as f32 * size * LINE, Align::Left, size, *color, text.clone());
+        }
+    }
+
+    /// The picture of the land, and lines that stay sharp when it is magnified.
+    fn land(&mut self, coast: &mut Coast) {
+        let terrain = &self.frame.session.world.terrain;
+        let [low, high] = self.frame.atlas.bounds();
+        let edge = terrain.half_size;
+        let (from, to) = (low.max(DVec2::splat(-edge)), high.min(DVec2::splat(edge)));
+        let part = |p: DVec2| ((p + edge) / (2.0 * edge)).as_vec2();
+        self.canvas.chart(self.area, Rect::from_corners(self.at(from), self.at(to)), Rect::from_corners(part(from), part(to)), Color::srgb_from_array(SEA[1]));
+
+        let half = self.frame.atlas.half;
+        for line in coast.within((low + high) / 2.0, half * std::f64::consts::SQRT_2).to_vec() {
+            let [a, b] = line.map(|p| self.at(p));
+            self.line(a, b, 1.0, SHORE);
+        }
+        let layout = terrain.layout();
+        if half < ROADS {
+            for (road, piece) in layout.pieces_in(low, high).collect::<Vec<_>>() {
+                let road = &layout.roads[road];
+                let [a, b] = [piece, piece + 1].map(|i| self.at(flat(road.points[i].at)));
+                let wide = (2.0 * road.half) as f32 * self.scale();
+                self.line(a, b, wide.max(1.0), PAVED.with_alpha(if wide < 1.0 { 0.5 } else { 0.8 }));
+            }
+        }
+        if half < HOUSES {
+            let houses = layout.things_near((low + high) / 2.0, half * std::f64::consts::SQRT_2).flat_map(|t| layout.solids(t)).filter(|s| s.half.min_element() * 2.0 >= HOUSE);
+            for solid in houses.collect::<Vec<_>>() {
+                let (ahead, side) = (solid.ahead * solid.half.y, solid.ahead.perp() * solid.half.x);
+                let corners = [ahead + side, ahead - side, -ahead - side, side - ahead].map(|d| self.at(solid.center + d));
+                if corners.iter().all(|c| self.area.contains(*c)) {
+                    self.canvas.fill(&corners, WALLS);
+                }
+            }
+        }
+        for strip in &terrain.strips {
+            let along = DVec2::new(strip.heading.sin(), -strip.heading.cos()) * strip.half_length;
+            let (a, b) = (self.at(flat(strip.center) - along), self.at(flat(strip.center) + along));
+            self.line(a, b, ((2.0 * strip.half_width) as f32 * self.scale()).max(3.0), Color::srgb(0.72, 0.74, 0.76));
+        }
+    }
+
+    /// Names of towns, airfields and places.
+    fn places(&mut self) {
+        let frame = self.frame;
+        for name in &frame.session.world.terrain.layout().names {
+            let Some(at) = self.inside(name.at) else { continue };
+            let (gap, size, color) = match name.kind {
+                NameKind::Town(radius) => ((radius as f32 * self.scale()).clamp(6.0, 40.0), 14.0, WHITE.with_alpha(0.85)),
+                NameKind::Airfield => (12.0, 14.0, WHITE.with_alpha(0.85)),
+                NameKind::Place => (5.0, 13.0, WHITE.with_alpha(0.65)),
+            };
+            self.name(at, gap, size, color, name.text.get(frame.language));
+        }
+    }
+
+    /// Places of the open objectives with their areas. Those beyond the map stay at its edge.
+    fn objectives(&mut self) {
+        let frame = self.frame;
+        let main = frame.goal.iter().map(|g| (g, AMBER, 7.0));
+        let all: Vec<(&Goal, Color, f32)> = frame.others.iter().map(|g| (g, AMBER.with_alpha(0.7), 5.0)).chain(main).collect();
+        for (goal, color, r) in all {
+            if let Some(radius) = goal.radius {
+                self.circle(flat(goal.at), radius, 1.4, color);
+            }
+            let at = self.at(flat(goal.at)).clamp(self.area.min + 12.0, self.area.max - 12.0);
+            if self.names.iter().any(|n| n.contains(at)) {
+                continue;
+            }
+            diamond(self.canvas, at, r, color);
+            self.name(at, r + 5.0, 13.0, color, &summary(&goal.text, 13.0));
+        }
+    }
+
+    fn mark(&mut self, at: Vec2, course: DVec3, class: Class, color: Color) {
+        symbol(self.canvas, at, plot(course.with_y(0.0), 0.0, 1.0), class, color);
+    }
+
+    fn contacts(&mut self) {
+        let (frame, now) = (self.frame, self.frame.session.world.time());
+        let chosen = target(frame.session, frame.unit).map(|c| c.id);
+        let mut all: Vec<_> = known(frame.session, frame.unit).collect();
+        all.sort_by_key(|c| (Some(c.id) == chosen, c.hostile));
+        for c in all {
+            let Some(at) = self.inside(flat(c.at(now))) else { continue };
+            let color = paint(c, now);
+            self.mark(at, c.velocity, c.class, color);
+            if Some(c.id) == chosen {
+                self.canvas.circle(at, 10.0, 1.8, color);
+            }
+        }
+    }
+
+    /// Own units and missiles. The names of those that the player may take over or on which the mission depends are written.
+    fn own(&mut self) {
+        let frame = self.frame;
+        let world = &frame.session.world;
+        let flies = |u: &&Unit| u.alive() && u.side == frame.unit.side && matches!(&u.kind.def.motion, Motion::Missile(m) if !m.stages.is_empty());
+        for m in world.units().iter().filter(flies) {
+            if let Some(at) = self.inside(flat(m.position)) {
+                self.mark(at, m.velocity, Class::Missile, BLUE);
+            }
+        }
+        let next = frame.session.seat(1);
+        for (unit, matters) in comrades(frame).into_iter().rev() {
+            let Some(at) = self.inside(flat(unit.position)) else { continue };
+            let color = if matters { BLUE } else { BLUE.with_alpha(0.65) };
+            self.mark(at, unit.forward() * unit.velocity.length().max(0.01), unit.class(), color);
+            if next == Some(unit.id) {
+                self.canvas.circle(at, 10.0, 1.4, color);
+            }
+            if matters {
+                self.name(at, 13.0, 13.0, color, unit.label.get(frame.language));
+            }
+        }
+        if let Some(at) = self.inside(flat(frame.position)) {
+            if frame.handling != Handling::Aircraft {
+                let view = frame.forward();
+                let (angle, half) = (view.x.atan2(-view.z) as f32, frame.lens.half_width());
+                for side in [-half, half] {
+                    self.line(at + turned(angle + side) * 9.0, at + turned(angle + side) * 46.0, 1.0, WHITE.with_alpha(0.4));
+                }
+            }
+            self.mark(at, frame.unit.forward() * frame.unit.velocity.length().max(2.0), frame.unit.class(), GREEN);
+        }
+    }
+
+    /// Lines toward the radars that the unit hears.
+    fn threats(&mut self) {
+        let frame = self.frame;
+        let from = self.at(flat(frame.position));
+        for (role, degrees) in bearings(&frame.session.world.threats(frame.unit.id), 0.0, 7.0) {
+            let color = match role {
+                RadarRole::Search => GREEN.with_alpha(0.5),
+                RadarRole::Fire => AMBER,
+                RadarRole::Seeker => frame.beat(RED),
+            };
+            let out = turned(degrees.to_radians() as f32);
+            if let Some((a, b)) = cut(self.area, from + out * 16.0, from + out * self.area.width() * 2.0) {
+                self.canvas.line(a, b, if role == RadarRole::Search { 1.0 } else { 2.0 }, color);
+                self.name(b - out * 26.0, 4.0, 12.0, color, frame.words.radar(role));
+            }
+        }
+    }
+
+    /// Reach of the chosen weapon, the place that it is laid on with the spread that is expected there, and own units that are too near to it.
+    fn aim(&mut self) {
+        let frame = self.frame;
+        let Some(weapon) = frame.selection.component(&frame.roles) else { return };
+        let (shortest, longest) = match &frame.unit.kind.equipment[weapon].spec {
+            Component::Launcher(l) => (*l.range[0], *l.range[1]),
+            Component::Gun(g) => (0.0, *g.range),
+            _ => return,
+        };
+        let own = flat(frame.position);
+        if longest < UNLIMITED {
+            self.circle(own, longest, 1.4, GREEN.with_alpha(0.55));
+        }
+        if shortest as f32 * self.scale() > NOTICED {
+            self.circle(own, shortest, 1.2, GREEN.with_alpha(0.4));
+        }
+        if let Some(at) = frame.unit.spot.and_then(|spot| self.inside(flat(spot))) {
+            for d in [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y] {
+                self.canvas.line(at + d * 4.0, at + d * 13.0, 2.2, AMBER);
+            }
+            self.canvas.circle(at, 8.0, 1.8, AMBER);
+        }
+        let Some((goal, arc)) = goal(frame).zip(frame.lay.and_then(|l| l.arc)) else { return };
+        let (from, to) = (self.at(own), self.at(flat(goal)));
+        self.line(from, to, 1.0, AMBER.with_alpha(0.45));
+        if arc.radius as f32 * self.scale() > NOTICED {
+            self.circle(flat(goal), arc.radius, 1.4, AMBER);
+        }
+        for unit in endangered(frame) {
+            if let Some(at) = self.inside(flat(unit.position)) {
+                self.canvas.circle(at, 12.0, 2.4, frame.beat(AMBER));
+            }
+        }
+    }
+
+    /// Own shells on their way and the places where the last ones have come down.
+    fn shells(&mut self) {
+        let (frame, now) = (self.frame, self.frame.session.world.time());
+        for (place, time) in &frame.shells.fallen {
+            let Some(at) = self.inside(flat(*place)) else { continue };
+            let color = WHITE.with_alpha((1.0 - (now - time) / shells::SHOWN).max(0.25) as f32);
+            for arm in [Vec2::new(4.0, 4.0), Vec2::new(4.0, -4.0)] {
+                self.canvas.line(at - arm, at + arm, 1.8, color);
+            }
+        }
+        for shell in under_way(frame.session) {
+            let (at, back) = (self.at(flat(shell.position)), plot(shell.velocity.with_y(0.0), 0.0, 1.0).normalize_or_zero() * 11.0);
+            self.line(at - back, at, 2.0, BLUE);
+        }
+    }
+
+    fn cursor(&mut self) {
+        let at = self.at(self.frame.atlas.point());
+        for d in [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y] {
+            self.line(at + d * 5.0, at + d * 17.0, 1.8, WHITE);
+        }
+    }
+
+    /// Distance, bearing and height of the place under the cursor, and the kind of a contact there.
+    fn readout(&mut self) {
+        let frame = self.frame;
+        let (place, terrain) = (frame.atlas.point(), &frame.session.world.terrain);
+        let at = self.at(place);
+        let height = terrain.ground(place.x, place.y);
+        let way = DVec3::new(place.x, 0.0, place.y) - frame.position.with_y(0.0);
+        let mut text = format!("{}  {}\n{height:.0} m", distance(way.length()), bearing(way));
+        if let Some(contact) = pointed(frame.session, frame.unit, frame.atlas, self.area.width()) {
+            self.canvas.circle(at, 17.0, 1.4, WHITE);
+            text = format!("{}\n{text}", frame.words.class(contact.class));
+        }
+        let size = 13.0;
+        let extent = room(Vec2::ZERO, Align::Left, size, &text).size();
+        // It changes the side before it leaves the map.
+        let side = |place: f32, extent: f32, end: f32| if place + 20.0 + extent > end { place - 20.0 - extent } else { place + 20.0 };
+        let corner = Vec2::new(side(at.x, extent.x, self.area.max.x - 10.0), side(at.y, extent.y, self.area.max.y - 10.0));
+        self.canvas.panel(corner - 5.0, corner + extent + 5.0, Color::srgba(0.0, 0.03, 0.05, 0.78));
+        self.names.push(Rect::from_corners(corner - 5.0, corner + extent + 5.0));
+        self.canvas.text(corner, Align::Left, size, WHITE, text);
+    }
+
+    fn scale_bar(&mut self) {
+        let length = rounded(self.frame.atlas.half * 0.5);
+        let wide = length as f32 * self.scale();
+        let right = self.area.max - Vec2::new(16.0, 16.0);
+        let left = right - Vec2::X * wide;
+        self.canvas.path(&[left - Vec2::Y * 6.0, left, right, right - Vec2::Y * 6.0], 1.8, WHITE);
+        let text = if length < 1000.0 { format!("{length:.0} m") } else { format!("{:.0} km", length / 1000.0) };
+        let at = Vec2::new((left.x + right.x) / 2.0, right.y - 20.0);
+        self.names.push(room(at, Align::Center, 13.0, &text).union(Rect::from_corners(left - 6.0, right + 6.0)));
+        self.canvas.text(at, Align::Center, 13.0, WHITE, text);
+        let north = Vec2::new(self.area.max.x - 18.0, self.area.min.y + 14.0);
+        self.canvas.text(north, Align::Center, 15.0, GREEN, self.frame.words.north);
+        self.canvas.fill(&[north + Vec2::new(-5.0, 28.0), north + Vec2::new(0.0, 18.0), north + Vec2::new(5.0, 28.0)], GREEN);
+    }
+}
+
+/// Place that the chosen weapon is laid on. The line of sight of the player does not count while the map is open.
+fn goal(frame: &Frame) -> Option<DVec3> {
+    let lay = frame.lay?;
+    (!frame.show.large_map || lay.target.is_some() || frame.unit.spot.is_some()).then_some(lay.at?)
+}
+
+/// Own units near the place that a shell in a high arc goes to.
+fn endangered<'a>(frame: &'a Frame) -> Vec<&'a Unit> {
+    let Some(goal) = goal(frame).filter(|_| frame.lay.is_some_and(|l| l.arc.is_some())) else { return vec![] };
+    let own = (frame.position.distance(goal) < DANGER).then_some(frame.unit);
+    comrades(frame).into_iter().map(|(u, _)| u).filter(|u| u.position.distance(goal) < DANGER).chain(own).collect()
+}
+
+/// What the player has to know of fire in high arcs: the time of flight and the spread of the next shot, the shells under way, and own units that are in danger.
+pub fn report(frame: &Frame) -> Vec<(Color, String)> {
+    let mut lines = vec![];
+    if let Some(arc) = goal(frame).and(frame.lay).and_then(|l| l.arc) {
+        lines.push((DIM, frame.words.flight(arc.time, arc.radius)));
+    }
+    if let Some((count, seconds)) = next_impact(frame.session) {
+        lines.push((WHITE, frame.words.volley(seconds, count)));
+    }
+    if !endangered(frame).is_empty() {
+        lines.push((frame.beat(AMBER), frame.words.friends_near.to_string()));
+    }
+    lines
+}
+
+pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
+    let area = area(canvas.size, frame.handling);
+    let mut sheet = Sheet { canvas, frame, area, names: vec![] };
+    sheet.land(coast);
+
+    // What the corners hold keeps its room free of names.
+    let mut lines: Vec<(Color, String)> = frame.selection.component(&frame.roles).map(|w| state_lines(frame, w)).into_iter().flatten().collect();
+    lines.extend(report(frame));
+    if !lines.is_empty() {
+        sheet.note(Vec2::new(-1.0, -1.0), 16.0, &lines);
+    }
+    sheet.scale_bar();
+    sheet.note(Vec2::new(-1.0, 1.0), 12.0, &frame.words.map_keys(frame.handling).lines().map(|l| (GRAY, l.to_string())).collect::<Vec<_>>());
+
+    sheet.readout();
+
+    sheet.aim();
+    sheet.objectives();
+    sheet.threats();
+    sheet.contacts();
+    sheet.own();
+    sheet.places();
+    sheet.shells();
+    sheet.cursor();
+    let corners = [area.min, Vec2::new(area.max.x, area.min.y), area.max, Vec2::new(area.min.x, area.max.y), area.min];
+    canvas.path(&corners, 1.6, DIM);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lines_end_at_the_edge() {
+        let area = Rect::new(10.0, 20.0, 110.0, 120.0);
+        assert_eq!(cut(area, Vec2::new(-50.0, 50.0), Vec2::new(60.0, 50.0)), Some((Vec2::new(10.0, 50.0), Vec2::new(60.0, 50.0))));
+        assert_eq!(cut(area, Vec2::new(30.0, 30.0), Vec2::new(60.0, 50.0)), Some((Vec2::new(30.0, 30.0), Vec2::new(60.0, 50.0))));
+        assert_eq!(cut(area, Vec2::new(0.0, 0.0), Vec2::new(0.0, 200.0)), None);
+        assert_eq!(cut(area, Vec2::new(-90.0, 60.0), Vec2::new(60.0, -90.0)), None, "it passes the corner");
+    }
+
+    #[test]
+    fn scales_have_round_lengths() {
+        assert_eq!([150.0, 700.0, 1000.0, 4999.0, 23_000.0].map(rounded), [100.0, 500.0, 1000.0, 2000.0, 20_000.0]);
+    }
+}

@@ -2,8 +2,9 @@
 
 use super::combat::{ROW, Row, equipment};
 use super::sight::{barrel, gunsight};
-use super::{AMBER, DIM, Frame, GREEN, RED, Show, WHITE, warning_place};
+use super::{AMBER, DIM, Frame, GREEN, RED, Show, WHITE, beside_map, warning_place};
 use crate::canvas::{Align, Canvas, turned, width};
+use crate::hands::Handling;
 use crate::words::bearing;
 use bevy::prelude::{Color, Vec2};
 use kazakiri_sim::glam::{DQuat, DVec3};
@@ -23,11 +24,10 @@ pub fn is_thirsty(state: &State, craft: &Aircraft) -> bool {
     state.fuel < LITTLE_FUEL * *craft.spec.mass.fuel
 }
 
-/// Upper ends of the speed on the left and of the altitude on the right. They stand below the haze of the horizon, and higher while the help or the large tactical display needs the room.
+/// Upper ends of the speed on the left and of the altitude on the right. They stand below the haze of the horizon, and higher while the help needs the room. The altitude stays beside the large map.
 pub fn columns(canvas: &Canvas, show: &Show) -> [Vec2; 2] {
     let y = canvas.size.y * if show.help { 0.35 } else { 0.56 };
-    let middle = canvas.size.x / 2.0;
-    [Vec2::new(middle - 345.0, y), Vec2::new(middle + 345.0, if show.large_map { 126.0 } else { y })]
+    [Vec2::new(canvas.size.x / 2.0 - 345.0, y), Vec2::new(beside_map(canvas, Handling::Aircraft, show, 345.0, 130.0), y)]
 }
 
 pub fn draw(canvas: &mut Canvas, frame: &Frame) {
@@ -256,7 +256,9 @@ mod tests {
             let [left, right] = columns(&canvas, &Show::default());
             assert!(left.x > 100.0 && right.x < size.x - 100.0 && left.y > size.y / 2.0, "below the horizon of a level flight");
             assert!(right.y + 100.0 < size.y - 2.0 * 86.0 - 46.0, "above the tactical display at {size}");
-            assert!(columns(&canvas, &Show { large_map: true, ..Default::default() })[1].y < 200.0);
+            let beside = columns(&canvas, &Show { large_map: true, ..Default::default() });
+            let map = crate::atlas::area(size, Handling::Aircraft);
+            assert!(beside[0] == left && beside[1].x + 120.0 < map.min.x && beside[1].x > left.x + 100.0, "{beside:?} at {size}");
         }
     }
 

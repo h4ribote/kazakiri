@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 const USAGE: &str = "usage: kazakiri [--fullscreen | --size <size>] [--no-vsync]
        kazakiri --bench [--fullscreen | --size <size>]
-       kazakiri --shots <directory> [--size <size>] [--screen mission|cockpit|panel|sight|help|menu|problems|pause|result] [--look <right>,<up>[,<magnification>]] [--after <seconds>] [--camera <east>,<north>,<altitude>,<heading>,<pitch> | --follow <unit>]
+       kazakiri --shots <directory> [--size <size>] [--screen mission|cockpit|panel|sight|map|help|menu|problems|pause|result] [--look <right>,<up>[,<magnification>]] [--after <seconds>] [--camera <east>,<north>,<altitude>,<heading>,<pitch> | --follow <unit>]
        kazakiri --film <directory> [--after <seconds>] [--follow <unit>]
        kazakiri --tour <directory> [--size <size>]
   all of them: [--igpu] [--mission <pack:name>] [--seed <number>]
@@ -60,6 +60,8 @@ pub enum Scene {
     Panel,
     /// Magnified view of a ship or a vehicle.
     Sight,
+    /// The large map.
+    Map,
     Help,
     Menu,
     /// List of the problems in the packs.
@@ -93,7 +95,7 @@ pub struct Options {
     pub task: Task,
     /// Fixed camera of the picture: east, north and altitude in metres, heading and pitch in degrees.
     pub camera: Option<[f64; 5]>,
-    /// Direction in which the pilot looks in the cockpit, in degrees to the right and up, and the magnification.
+    /// Direction in which the pilot looks in the cockpit, in degrees to the right and up, or the place of the cursor on the large map, in kilometres from the unit to the east and north, and the magnification.
     pub look: Option<[f32; 3]>,
     /// Unit that the camera stays near, by its name in the mission.
     pub follow: Option<String>,
@@ -143,6 +145,7 @@ pub fn read(mut args: impl Iterator<Item = String>) -> Result<Options> {
                     "cockpit" => Scene::Cockpit,
                     "panel" => Scene::Panel,
                     "sight" => Scene::Sight,
+                    "map" => Scene::Map,
                     "help" => Scene::Help,
                     "menu" => Scene::Menu,
                     "problems" => Scene::Problems,
@@ -171,7 +174,7 @@ pub fn read(mut args: impl Iterator<Item = String>) -> Result<Options> {
     ensure!(!o.fullscreen || o.size.is_none(), "--fullscreen and --size exclude each other\n{USAGE}");
     let [width, height] = SMALLEST;
     ensure!(o.task != Task::Play || o.size.is_none_or(|s| s.width >= width && s.height >= height), "a window needs at least {width}x{height} pixels, in which the displays have room\n{USAGE}");
-    ensure!(o.look.is_none() || matches!(o.scene, Scene::Cockpit | Scene::Panel), "--look needs --screen cockpit or --screen panel\n{USAGE}");
+    ensure!(o.look.is_none() || matches!(o.scene, Scene::Cockpit | Scene::Panel | Scene::Map), "--look needs --screen cockpit, --screen panel or --screen map\n{USAGE}");
     let in_menu = matches!(o.scene, Scene::Menu | Scene::Problems);
     if let Some(arg) = special.iter().find(|a| in_menu && ["--after", "--camera", "--follow"].contains(&a.as_str())) {
         bail!("{arg} has no effect on the menu\n{USAGE}");
@@ -210,6 +213,8 @@ mod tests {
         assert_eq!((o.mission, o.task, o.camera, o.after), (Some(Id("a:b".into())), Task::Shots("out".into()), Some([1.0, -2.0, 300.0, 90.0, -5.0]), 2.5));
         assert_eq!((o.scene, o.size), (Scene::Pause, Some(Size { width: 2400, height: 1350, scale: Some(1.5) })));
         assert_eq!([parse("--shots x --screen panel --look -30,5").unwrap().look, parse("--shots x --screen cockpit --look 0,-10,2").unwrap().look], [Some([-30.0, 5.0, 1.0]), Some([0.0, -10.0, 2.0])]);
+        let o = parse("--shots x --screen map --look 11.5,-4,8").unwrap();
+        assert_eq!((o.scene, o.look), (Scene::Map, Some([11.5, -4.0, 8.0])));
         assert_eq!(parse("").unwrap().task, Task::Play);
         assert_eq!(parse("--size 960x540 --no-vsync").unwrap().size, Some(Size { width: 960, height: 540, scale: None }));
     }
@@ -226,7 +231,7 @@ mod tests {
 
     #[test]
     fn mistakes_are_refused() {
-        for line in ["--shot x", "--shots", "--camera 1,2", "--size 100", "--size 0x10", "--size 10x10@", "--size 10x10@0", "--size 10x10 --fullscreen", "--size 640x360", "--size 1600x500", "--bench --film x", "--shots x --screen map", "--shots x --follow a --camera 1,2,3,4,5", "--shots x --look 1,2", "--shots x --screen cockpit --look 1", "--shots x --screen cockpit --look 1,2,0"] {
+        for line in ["--shot x", "--shots", "--camera 1,2", "--size 100", "--size 0x10", "--size 10x10@", "--size 10x10@0", "--size 10x10 --fullscreen", "--size 640x360", "--size 1600x500", "--bench --film x", "--shots x --screen radar", "--shots x --screen sight --look 1,2", "--shots x --follow a --camera 1,2,3,4,5", "--shots x --look 1,2", "--shots x --screen cockpit --look 1", "--shots x --screen cockpit --look 1,2,0"] {
             assert!(parse(line).is_err(), "{line}");
         }
     }

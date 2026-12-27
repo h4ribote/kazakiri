@@ -1,5 +1,6 @@
 //! The complete game without a renderer, played with synthetic keys and mouse movements.
 
+use crate::atlas::Atlas;
 use crate::checks::Checks;
 use crate::combat::{DIGITS, Roles};
 use crate::hands::{Handling, Hands};
@@ -30,7 +31,7 @@ use bevy::window::{ExitCondition, PrimaryWindow, WindowResolution};
 use bevy::winit::WinitPlugin;
 use kazakiri_data::Id;
 use kazakiri_data::unit::component::RadarRole;
-use kazakiri_sim::glam::{DQuat, DVec3};
+use kazakiri_sim::glam::{DQuat, DVec2, DVec3};
 use kazakiri_sim::unit::{EquipmentState, MotionState};
 use kazakiri_sim::{Defence, Unit};
 use std::path::Path;
@@ -954,28 +955,133 @@ fn hits_on_the_own_unit_show_their_side_and_heavy_ones_more() {
     assert!(!game.shows("HEAVY DAMAGE"));
 }
 
+impl Game {
+    fn turn_wheel(&mut self, lines: f32) {
+        self.0.world_mut().write_message(MouseWheel { unit: MouseScrollUnit::Line, x: 0.0, y: lines, window: Entity::PLACEHOLDER, phase: bevy::input::touch::TouchPhase::Moved });
+        self.run(2);
+    }
+
+    /// Holds a key for a number of frames.
+    fn lean(&mut self, key: KeyCode, frames: usize) {
+        self.hold(key, ButtonState::Pressed);
+        self.run(frames);
+        self.hold(key, ButtonState::Released);
+    }
+}
+
 #[test]
-fn the_wheel_changes_the_range_of_the_large_map() {
+fn the_large_map_has_the_mouse_while_it_is_open() {
     let folder = trial_packs();
     let mut game = Game::new(folder.path());
     game.fly("extra:patrol");
-    let turn = |game: &mut Game, lines: f32| {
-        game.0.world_mut().write_message(MouseWheel { unit: MouseScrollUnit::Line, x: 0.0, y: lines, window: Entity::PLACEHOLDER, phase: bevy::input::touch::TouchPhase::Moved });
-        game.run(2);
-    };
-    let distance = game.get::<View>().distance;
+    let own = game.unit().position;
+    let at_home = |game: &Game| game.get::<Atlas>().point().distance(DVec2::new(own.x, own.z)) < 10.0;
+    let (distance, sight) = (game.get::<View>().distance, game.unit().sight);
     game.press(KeyCode::Tab);
     game.run(1);
-    assert!(game.shows("5 km"));
-    turn(&mut game, -2.0);
-    assert!(game.shows("20 km") && game.get::<View>().distance == distance);
-    turn(&mut game, 9.0);
-    assert!(game.shows("2 km"));
+    let half = game.get::<Atlas>().half;
+    assert!(at_home(&game) && half >= 5000.0);
+    game.turn_wheel(3.0);
+    assert!(game.get::<Atlas>().half < half * 0.6 && game.get::<View>().distance == distance);
+    game.lean(KeyCode::PageDown, 20);
+    assert!(game.get::<Atlas>().half > half * 0.7);
+    // To the right on the map is the east, whatever the view shows.
+    game.shove(Vec2::new(60.0, 0.0));
+    let east = game.get::<Atlas>().point();
+    assert!(east.x > own.x + 300.0 && (east.y - own.z).abs() < 30.0);
+    game.lean(KeyCode::ArrowUp, 20);
+    let north = game.get::<Atlas>().point();
+    assert!(north.y < east.y - 300.0 && (north.x - east.x).abs() < 1.0);
+    assert_eq!(game.unit().sight, sight, "the view stands still");
+    // The left button chooses, and a tank has no weapon for mere places.
+    let shells = game.equipment("gun").count;
+    game.click();
+    assert!(game.shows("No weapon of this unit fires at places") && game.unit().spot.is_none());
+    game.run(60);
+    assert_eq!(game.equipment("gun").count, shells, "the button of the map does not fire");
+    game.press(KeyCode::Home);
+    assert!(at_home(&game));
+    game.press(KeyCode::Tab);
+    game.turn_wheel(-2.0);
+    game.shove(Vec2::new(60.0, 0.0));
+    assert!(game.get::<View>().distance > distance && game.unit().sight != sight);
+}
+
+#[test]
+fn a_howitzer_is_led_by_the_map() {
+    let folder = packs(&[(
+        "missions/battery.toml",
+        "name = 'Battery'\nmap = 'std:lowlands'\nplayer = 'howitzer'\nsides = { blue = { name = 'Blue', color = '#4f9dff', enemies = ['red'] }, red = { name = 'Red', color = '#ff5a4f' } }
+        units.howitzer = { unit = 'std:howitzer', side = 'blue', start = { at = [-6450, -3300] } }
+        units.scout = { unit = 'std:tank', side = 'blue', start = { at = [-6550, -3300] } }
+        units.foe = { unit = 'std:truck', side = 'red', start = { at = [-5240, -4094] } }",
+    )]);
+    let mut game = Game::new(folder.path());
+    game.fly("extra:battery");
+    assert_eq!(game.unit().kind.id.0, "std:howitzer");
     game.press(KeyCode::Tab);
     game.run(1);
-    assert!(game.shows("5 km"), "the small display chooses its range by itself");
-    turn(&mut game, -2.0);
-    assert!(game.get::<View>().distance > distance);
+    assert!(game.get::<Atlas>().half > 15_000.0, "the map shows all towns within the reach of the gun");
+    assert!(game.shows("CHOOSE A PLACE OR TARGET ON THE MAP"));
+    let shells = game.equipment("gun").count;
+    game.press(KeyCode::Space);
+    game.run(30);
+    assert_eq!(game.equipment("gun").count, shells, "what the player looks at does not count on the map");
+
+    // A place five kilometres to the west.
+    game.lean(KeyCode::PageUp, 50);
+    game.lean(KeyCode::ArrowLeft, 30);
+    let place = game.get::<Atlas>().point();
+    game.press(KeyCode::Enter);
+    game.run(2);
+    let spot = game.unit().spot.expect("a chosen place");
+    assert!(DVec2::new(spot.x, spot.z).distance(place) < 1.0 && game.shows("FLIGHT") && game.shows("SPREAD"));
+    game.hold(KeyCode::Space, ButtonState::Pressed);
+    game.run(60 * 20);
+    game.hold(KeyCode::Space, ButtonState::Released);
+    assert!(game.equipment("gun").count < shells && game.shows("UNDER WAY") && game.shows("IMPACT IN"));
+
+    // The scout is far too near to this place.
+    let near = game.named("scout").position + DVec3::new(-30.0, 0.0, 0.0);
+    let id = game.unit().id;
+    game.0.world_mut().resource_mut::<Session>().order(id, kazakiri_sim::Order::Spot(Some(DVec2::new(near.x, near.z))));
+    game.run(3);
+    assert!(!game.shows("FRIENDLY UNITS NEAR"), "a flat shot is no high arc");
+    game.0.world_mut().resource_mut::<Session>().order(id, kazakiri_sim::Order::Spot(Some(place)));
+    let scout = game.named("scout").id;
+    game.0.world_mut().resource_mut::<Session>().world.get_mut(scout).unwrap().position = spot + DVec3::X * 100.0;
+    game.run(3);
+    assert!(game.shows("FRIENDLY UNITS NEAR"));
+
+    // The cursor on a contact chooses it, and the key for nothing clears it.
+    let (blue, foe) = (game.get::<Session>().world.side("blue").unwrap(), game.named("foe").id);
+    let contact = game.0.world_mut().resource_mut::<Session>().world.observe(blue, foe);
+    game.press(KeyCode::Home);
+    let to = game.named("foe").position - game.unit().position;
+    game.0.world_mut().resource_mut::<Atlas>().look(DVec2::new(to.x, to.z), 1.0);
+    game.press(KeyCode::Enter);
+    game.run(1);
+    assert!(contact.is_some() && game.unit().target == contact && game.unit().spot.is_none() && game.shows("VEHICLE"));
+    game.press(KeyCode::Backspace);
+    game.run(1);
+    assert!(game.unit().target.is_none() && game.unit().spot.is_none());
+}
+
+#[test]
+fn an_aircraft_keeps_its_stick_while_the_map_is_open() {
+    let mut game = Game::standard();
+    game.fly("std:strike");
+    game.lift("viper", DVec3::Y * 900.0);
+    game.press(KeyCode::Tab);
+    game.run(1);
+    let place = game.get::<Atlas>().point();
+    game.shove(Vec2::new(40.0, 0.0));
+    assert!(game.get::<Hands>().stick.x > 0.0 && game.get::<Atlas>().point().distance(place) < 1.0);
+    let stick = game.get::<Hands>().stick;
+    game.button(MouseButton::Right, ButtonState::Pressed);
+    game.shove(Vec2::new(0.0, 40.0));
+    assert!(game.get::<Hands>().stick == stick && game.get::<Atlas>().point().y > place.y + 1000.0);
+    game.button(MouseButton::Right, ButtonState::Released);
 }
 
 /// Texts on the instruments in the last frame.

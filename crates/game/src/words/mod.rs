@@ -95,6 +95,16 @@ pub struct Words {
     pub outside: &'static str,
     /// Land or a building lies on the way to the target.
     pub blocked: &'static str,
+    /// The weapon fires at places, and none is chosen.
+    no_place: &'static str,
+    /// No weapon of the unit fires at places.
+    pub no_place_weapon: &'static str,
+    /// Next shot in a high arc: `{time}` stands for the seconds of its flight, and `{radius}` for the distance within which most shots fall.
+    flight: &'static str,
+    /// Own shells in high arcs: `{time}` stands for the seconds until the first one comes down, and `{count}` for their number.
+    volley: &'static str,
+    /// Own units are too near to the place that a high arc goes to.
+    pub friends_near: &'static str,
     pub target: &'static str,
     pub distance: &'static str,
     pub bearing: &'static str,
@@ -123,6 +133,7 @@ impl Words {
             Hindrance::Loading => self.reloading,
             Hindrance::Outside => self.outside,
             Hindrance::Turning => self.turning,
+            Hindrance::NoPlace => self.no_place,
             Hindrance::Refused(reason) => self.refusal(reason),
         }
     }
@@ -140,6 +151,16 @@ impl Words {
     pub fn clock(&self, hour: u32, above: Option<bool>) -> String {
         let side = above.map_or("", |a| if a { self.above } else { self.under });
         self.clock.replace("{hour}", &hour.to_string()) + side
+    }
+
+    /// Time of flight and precision of the next shot in a high arc.
+    pub fn flight(&self, seconds: f64, radius: f64) -> String {
+        self.flight.replace("{time}", &format!("{seconds:.0}")).replace("{radius}", &distance(radius))
+    }
+
+    /// Own shells in high arcs, with the time until the first one comes down.
+    pub fn volley(&self, seconds: f64, count: usize) -> String {
+        self.volley.replace("{time}", &format!("{:.0}", seconds.ceil())).replace("{count}", &count.to_string())
     }
 
     /// Order of the engine telegraph for a share of the highest speed.
@@ -224,6 +245,11 @@ const JAPANESE: Words = Words {
     turning: "旋回中",
     outside: "射界の外",
     blocked: "手前で遮られる",
+    no_place: "場所か目標を地図で選ぶ (Tab)",
+    no_place_weapon: "場所を撃てる兵装がない",
+    flight: "飛翔 {time} 秒  散布 {radius}",
+    volley: "弾着まで {time} 秒  飛行中 {count} 発",
+    friends_near: "味方が近い",
     target: "攻撃目標",
     distance: "距離",
     bearing: "方位",
@@ -309,6 +335,11 @@ const ENGLISH: Words = Words {
     turning: "TURNING",
     outside: "OUTSIDE THE ARC",
     blocked: "NO CLEAR SHOT",
+    no_place: "CHOOSE A PLACE OR TARGET ON THE MAP (TAB)",
+    no_place_weapon: "No weapon of this unit fires at places",
+    flight: "FLIGHT {time} s  SPREAD {radius}",
+    volley: "IMPACT IN {time} s  {count} UNDER WAY",
+    friends_near: "FRIENDLY UNITS NEAR",
     target: "TARGET",
     distance: "RANGE",
     bearing: "BEARING",

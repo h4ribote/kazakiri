@@ -1,11 +1,12 @@
 //! Boxes around contacts, the selected target, weapons and switches.
 
 use super::flight::grade;
+use super::map::report;
 use super::sight::{is_rapid, loading};
 use super::tactical::diamond;
 use super::{AMBER, BLUE, Caption, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, cue, right_column};
 use crate::canvas::{Align, Canvas, LINE, rows, width, wrap};
-use crate::combat::{is_cannon, known, suits, target};
+use crate::combat::{at_places, is_cannon, known, lacks_place, suits, target};
 use crate::hands::Handling;
 use crate::words::{Words, bearing, distance};
 use bevy::prelude::{Alpha, Color, Vec2};
@@ -21,7 +22,10 @@ pub const STALE: f64 = 3.0;
 
 pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     let chosen = target(frame.session, frame.unit);
-    release(canvas, frame);
+    // The large map says this itself.
+    if !frame.show.large_map {
+        release(canvas, frame);
+    }
     // An aircraft has the data of the target beside its mark, and its systems in the block of its own state.
     if frame.handling != Handling::Aircraft {
         if let Some(contact) = chosen {
@@ -160,7 +164,7 @@ fn around(at: Vec2, radius: f32, size: f32, lines: f32, order: [usize; 4]) -> Ve
 }
 
 /// First line of the text of an objective, whose rest is in the list of objectives.
-fn summary(text: &str, size: f32) -> String {
+pub fn summary(text: &str, size: f32) -> String {
     let lines = wrap(text, size, 280.0);
     lines.split_once('\n').map(|(first, _)| format!("{first} ...")).unwrap_or(lines)
 }
@@ -198,7 +202,7 @@ fn describe(canvas: &mut Canvas, frame: &Frame, contact: &Contact) {
     let place = contact.at(now);
     let words = frame.words;
     // Ships show nothing else in this column.
-    let corner = right_column(canvas, frame.show) + Vec2::Y * if frame.handling == Handling::Ship { -22.0 } else { 92.0 };
+    let corner = right_column(canvas, frame.handling, frame.show) + Vec2::Y * if frame.handling == Handling::Ship { -22.0 } else { 92.0 };
     canvas.plate(corner, corner + Vec2::new(142.0, 102.0), 1.0);
     let color = paint(contact, now);
     canvas.text(corner, Align::Left, 14.0, DIM, words.target);
@@ -258,6 +262,8 @@ pub enum Hindrance {
     /// The turret does not reach the direction, however long it turns.
     Outside,
     Turning,
+    /// The weapon fires at places, and none is chosen on the large map.
+    NoPlace,
     Refused(Refusal),
 }
 
@@ -269,7 +275,10 @@ pub fn readiness(frame: &Frame, weapon: usize) -> Result<(), Hindrance> {
     let kinds = &frame.content.kinds;
     let blocked = frame.lay.is_some_and(|l| l.settled && l.blocked);
     match if matches!(spec, Component::Gun(_)) { can_fire(frame, weapon) } else { frame.session.world.can_launch(frame.unit.id, weapon) } {
-        Err(reason @ (Refusal::Unknown | Refusal::Broken | Refusal::Empty | Refusal::NoTarget)) => Err(Hindrance::Refused(reason)),
+        Err(reason @ (Refusal::Unknown | Refusal::Broken | Refusal::Empty)) => Err(Hindrance::Refused(reason)),
+        Err(Refusal::NoTarget) if at_places(spec) => Err(Hindrance::NoPlace),
+        Err(Refusal::NoTarget) => Err(Hindrance::Refused(Refusal::NoTarget)),
+        _ if lacks_place(frame.session, frame.unit, weapon, frame.show) => Err(Hindrance::NoPlace),
         // The simulation leaves the choice to the player, who should know that it makes no sense.
         _ if !fits => Err(Hindrance::Unsuitable),
         Ok(()) if blocked => Err(Hindrance::Blocked),
@@ -285,26 +294,40 @@ pub fn readiness(frame: &Frame, weapon: usize) -> Result<(), Hindrance> {
     }
 }
 
-/// Selected weapon with its count and whether it could be launched now.
-fn release(canvas: &mut Canvas, frame: &Frame) {
-    let Some(weapon) = frame.selection.component(&frame.roles) else { return };
-    let count = frame.unit.equipment[weapon].count;
-    let at = Vec2::new(canvas.size.x / 2.0, canvas.size.y * 0.69);
-    let name = format!("{}  {count}", name(frame, weapon));
+/// Name of a weapon with its count, and whether it could be launched now, with the text that says so.
+fn state(frame: &Frame, weapon: usize) -> (String, bool, &'static str) {
     let spec = &frame.unit.kind.equipment[weapon].spec;
     let fires = matches!(spec, Component::Gun(_)) || matches!(spec, Component::Launcher(l) if is_cannon(l, &frame.content.kinds));
     let (ready, text) = match readiness(frame, weapon) {
         Ok(()) => (true, if fires { frame.words.ready_to_fire } else { frame.words.ready }),
         Err(hindrance) => (false, frame.words.hindrance(hindrance)),
     };
+    (format!("{}  {}", name(frame, weapon), frame.unit.equipment[weapon].count), ready, text)
+}
+
+/// The same as lines for the large map.
+pub fn state_lines(frame: &Frame, weapon: usize) -> [(Color, String); 2] {
+    let (name, ready, text) = state(frame, weapon);
+    [(WHITE, name), (grade(ready), text.into())]
+}
+
+/// Selected weapon with its count and whether it could be launched now, and below it what is expected of fire in high arcs.
+fn release(canvas: &mut Canvas, frame: &Frame) {
+    let Some(weapon) = frame.selection.component(&frame.roles) else { return };
+    let at = Vec2::new(canvas.size.x / 2.0, canvas.size.y * 0.69);
+    let (name, ready, text) = state(frame, weapon);
     let size = if ready { 20.0 } else { 16.0 };
+    let further = report(frame);
     if frame.handling != Handling::Aircraft {
         // The own hull lies behind the text there.
-        let half = width(&name, 17.0).max(width(text, size)) / 2.0;
-        canvas.plate(at - Vec2::X * half, at + Vec2::new(half, 46.0), 1.0);
+        let half = further.iter().map(|(_, t)| width(t, 15.0)).fold(width(&name, 17.0).max(width(text, size)), f32::max) / 2.0;
+        canvas.plate(at - Vec2::X * half, at + Vec2::new(half, 46.0 + 19.0 * further.len() as f32), 1.0);
     }
     canvas.notice(at, Align::Center, 17.0, WHITE, name);
     canvas.notice(at + Vec2::Y * 23.0, Align::Center, size, grade(ready), text);
+    for (i, (color, line)) in further.into_iter().enumerate() {
+        canvas.notice(at + Vec2::Y * (47.0 + 19.0 * i as f32), Align::Center, 15.0, color, line);
+    }
 }
 
 /// Rows of a column of systems that have room below the help.
