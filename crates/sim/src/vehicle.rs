@@ -8,6 +8,7 @@ pub(crate) mod plane;
 pub(crate) mod way;
 
 use crate::air::GRAVITY;
+use crate::event::Drive;
 use crate::flight::STEP;
 use crate::kind::Kind;
 use crate::ship::{heading, wrap};
@@ -29,7 +30,7 @@ const SAND: f64 = 3.0;
 const NATURAL: f64 = 1.3;
 const SOFT: f64 = 2.0;
 /// Speed below which a vehicle that shall stand is held in place.
-const CRAWL: f64 = 0.3;
+pub(crate) const CRAWL: f64 = 0.3;
 /// Change of the speed per second for every m/s that is missing, as far as the engine is able to.
 const GOVERNOR: f64 = 4.0;
 /// Deceleration by the engine, and that of a wreck.
@@ -379,6 +380,12 @@ pub(crate) fn standing(terrain: &Terrain, kind: &Kind, x: f64, z: f64, heading: 
     Some((DVec3::new(x, poise.now.x, z), poise.attitude(heading)))
 }
 
+/// Depth of the deepest water under a vehicle, negative on land and for everything else.
+pub(crate) fn water_under(terrain: &Terrain, unit: &Unit) -> f64 {
+    let MotionState::Vehicle(state) = &unit.motion else { return -1.0 };
+    unit.kind.drivetrain.as_ref().map_or(-1.0, |train| train.footing(terrain, flat(unit.position), state.heading).water)
+}
+
 /// Angle of the ground at a place, over the length of a vehicle.
 pub fn steepness(terrain: &Terrain, spec: &Vehicle, x: f64, z: f64) -> f64 {
     slope(terrain, *spec.length, x, z)
@@ -456,7 +463,8 @@ impl World {
         let from = DVec3::new(at.x, poise.now.x, at.y);
 
         let before = state.speed;
-        let drive = unit.drive;
+        // A vehicle that is not packed stands on its brakes.
+        let drive = if unit.is_packed() { unit.drive } else { Drive { brake: true, ..Drive::default() } };
         let held = drive.brake && before.abs() < CRAWL && matches!(spec.steering, Steering::Pivot(_));
         let turning = state.turn(train, spec.steering, if held || !unit.alive() { 0.0 } else { drive.turn.clamp(-1.0, 1.0) });
         let throttle = drive.throttle.clamp(-1.0, 1.0);

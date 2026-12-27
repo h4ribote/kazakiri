@@ -269,6 +269,13 @@ impl World {
                 let Component::Radar(spec) = &e.spec else { continue };
                 if !unit.equipment[i].works() || !unit.alive() {
                     unit.senses.radars[i] = Watch::default();
+                    let state = &mut unit.equipment[i];
+                    // An antenna that is stowed goes back to its rest position.
+                    if state.working && state.out < 1.0 && e.turret.is_none() {
+                        let most = *spec.turn_rate * TICK;
+                        state.azimuth -= state.azimuth.clamp(-most, most);
+                        state.elevation -= state.elevation.clamp(-most, most);
+                    }
                     continue;
                 }
                 if rotates(spec) {

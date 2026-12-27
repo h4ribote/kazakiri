@@ -58,6 +58,9 @@ const COMPONENT: &[&str] = &[
 /// Form of the input for a single barrel among several, whose mounts count from 1.
 pub const BARREL_INPUT: &str = "recoil_1";
 
+/// Beginning of the inputs that tell how far a stage of the `setup` of a vehicle has come, before the name of the stage.
+pub const SETUP_INPUT: &str = "setup.";
+
 /// Index of the mount to whose barrel an input of the form `BARREL_INPUT` belongs.
 pub fn barrel(input: &str) -> Option<usize> {
     input.strip_prefix("recoil_")?.parse::<usize>().ok()?.checked_sub(1)
@@ -73,7 +76,7 @@ pub struct Model {
     pub levels: Vec<String>,
     /// Named points for the pilot, equipment, stores and effects.
     ///
-    /// Some names have a meaning of their own: the camera in the cockpit, on the bridge or at the hatch is at `eye`, that of the magnifying sight of a ship or a vehicle at `sight`, the smoke of an engine leaves at `nozzle`, and thin exhaust leaves every mount of a ship whose name begins with `funnel` and every one of a vehicle whose name begins with `exhaust`.
+    /// Some names have a meaning of their own: the camera in the cockpit, on the bridge or at the hatch is at `eye`, that of the magnifying sight of a ship or a vehicle at `sight`, or at `sight_up` while the vehicle is set up, the smoke of an engine leaves at `nozzle`, and thin exhaust leaves every mount of a ship whose name begins with `funnel` and every one of a vehicle whose name begins with `exhaust`.
     #[serde(default)]
     pub mounts: IndexMap<String, Mount>,
     #[serde(default)]
@@ -118,7 +121,7 @@ fn forward() -> Vec3 {
 
 /// Turns parts about their hinges in proportion to an input. Several animations of one part add up.
 ///
-/// Inputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, `steer`, `travel_l` and `travel_r` (metres that each side of a vehicle has rolled), and for components `<name>.azimuth`, `<name>.elevation` (radians), `<name>.scan` (turns), `<name>.count` (what is left), `<name>.recoil` (1 at a shot of a gun or cannon, and back to 0 until the next one), `<name>.recoil_1` and so on (the same for the barrel at a single mount), `<name>.spin` (rounds that a bundle of revolving barrels has moved on by, which starts and stops with the fire) and `<name>.out` (0 while a component with a `setup` is stowed, and 1 while it is ready). The levers of the pilot give `stick_x`, `stick_y` (-1 to 1, to the right and back) and `throttle` (0 to 1, and 1.1 with full reheat). The state of flight gives `airspeed`, `climb` (metres per second), `altitude` (metres), `heading`, `pitch`, `bank`, `alpha` (radians), `mach`, `load`, `fuel` (kilograms) and `health` (0 to 1).
+/// Inputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, `steer`, `travel_l` and `travel_r` (metres that each side of a vehicle has rolled), and for components `<name>.azimuth`, `<name>.elevation` (radians), `<name>.scan` (turns), `<name>.count` (what is left), `<name>.recoil` (1 at a shot of a gun or cannon, and back to 0 until the next one), `<name>.recoil_1` and so on (the same for the barrel at a single mount), `<name>.spin` (rounds that a bundle of revolving barrels has moved on by, which starts and stops with the fire) and `<name>.out` (0 while a component with a `setup` is stowed, and 1 while it is ready). Vehicles with a `setup` give `setup.<stage>` (0 to 1 while the stage moves). The levers of the pilot give `stick_x`, `stick_y` (-1 to 1, to the right and back) and `throttle` (0 to 1, and 1.1 with full reheat). The state of flight gives `airspeed`, `climb` (metres per second), `altitude` (metres), `heading`, `pitch`, `bank`, `alpha` (radians), `mach`, `load`, `fuel` (kilograms) and `health` (0 to 1).
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Animation {

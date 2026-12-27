@@ -38,6 +38,8 @@ pub enum Order {
     Switch(String, bool),
     /// Tells the automatic fire control of the unit what it may shoot at.
     Defend(Defence),
+    /// Lets a vehicle halt and set up, or pack up. Until it is packed, it does not move.
+    SetUp(bool),
 }
 
 /// Controls of ships and vehicles.
@@ -68,7 +70,7 @@ pub enum Event {
     /// The player has taken over a unit.
     Boarded(UnitId),
     Launched { by: UnitId, component: usize, unit: UnitId },
-    /// A launch was ordered but is not possible.
+    /// A launch was ordered but is not possible, or the setup of the whole vehicle, which goes by the name "setup".
     Refused { unit: UnitId, component: String, reason: Refusal },
     /// A round has left a barrel of a gun, whose muzzle and direction are given in world axes.
     Fired { by: UnitId, component: usize, from: DVec3, direction: DVec3 },
@@ -113,6 +115,10 @@ pub enum Refusal {
     NoTarget,
     TooClose,
     TooFar,
+    /// The ground slopes too much for setting up.
+    Steep,
+    /// The vehicle stands in water, where it cannot set up.
+    Wet,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

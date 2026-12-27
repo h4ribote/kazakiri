@@ -1,6 +1,6 @@
 //! Units whose entries contradict each other, or do not go together with the units that they release.
 
-use crate::problem::Item;
+use crate::problem::{Item, list};
 use crate::unit::component::{Launcher, Turret};
 use crate::unit::{Class, Component, Motion, Unit};
 use crate::{Id, Library, Vec3};
@@ -35,6 +35,7 @@ pub(crate) fn check(library: &Library, id: &Id, unit: &Unit) -> Vec<(Item, Strin
     }
     fits.cannons();
     fits.fire_controls();
+    fits.setup();
     fits.found
 }
 
@@ -150,6 +151,23 @@ impl Fits<'_> {
             if shell(self.library, l).is_some_and(|shell| !shell.components.values().any(|c| matches!(c, Component::Warhead(_)))) {
                 self.add(&[component(name).key("unit")], format!("the shell \"{}\" has no warhead and does no harm; it needs a component with type = \"warhead\"", l.unit));
             }
+        }
+    }
+
+    /// Checks that the unit can set up, and that every component has one way of coming out only.
+    fn setup(&mut self) {
+        let Some(setup) = &self.unit.setup else { return };
+        let at = Item::default().key("setup");
+        if !matches!(self.unit.motion, Motion::Vehicle(_)) {
+            self.add(&[at.clone(), motion("type")], "only a vehicle can set up as a whole; components of other units come out by a \"setup\" time of their own".into());
+        }
+        let needed = |name: &String| self.unit.components.get(name);
+        let twice = setup.needs.iter().enumerate().filter(|(_, name)| needed(name).is_some_and(|c| c.setup().is_some()));
+        let twice: Vec<_> = twice.map(|(i, name)| (vec![component(name).key("setup"), at.key("needs").index(i)], format!("the component \"{name}\" comes out with the whole vehicle and cannot have a time of its own; remove one of both"))).collect();
+        twice.into_iter().for_each(|(items, message)| self.add(&items, message));
+        let used: Vec<&str> = setup.needs.iter().filter_map(needed).flat_map(Component::mounts).collect();
+        for low in setup.mounts.keys().filter(|low| !used.contains(&low.as_str())) {
+            self.found.push((at.key("mounts").key(low), format!("no component in \"needs\" sits on the mount \"{low}\", so that it is never raised; {}", list(&used))));
         }
     }
 

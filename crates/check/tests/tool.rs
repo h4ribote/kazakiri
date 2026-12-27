@@ -246,6 +246,16 @@ fn vehicles_start_on_ground_that_they_can_drive_on() {
     // The middle of the slope rises by one and a half times the average.
     assert_eq!(start(300.0), ["missions/own.toml:2: units.x.start.at: the vehicle starts on a slope of 47deg; it can only climb 25deg"]);
     assert_eq!(start(9000.0), ["missions/own.toml:2: units.x.start.at: the vehicle starts in water that is 45.0m deep; it can only wade through 1.0m"]);
+    // One that stands set up needs flatter ground and no water at all.
+    let van = "extends = \"a:car\"\ncomponents.eye = { type = \"optic\", range = \"1km\" }\nsetup = { stages = { mast = \"9s\" }, needs = [\"eye\"], steepest = \"1deg\" }";
+    let stands = |north: f64, set_up: bool| {
+        let mission = format!("extends = \"a:good\"\nunits.x = {{ unit = \"a:van\", side = \"blue\", start = {{ at = [0, {north}] }}, set_up = {set_up} }}");
+        problems(&[("units/car.toml", CAR), ("units/van.toml", van), ("maps/map.toml", map), ("missions/own.toml", &mission)])
+    };
+    assert_eq!((stands(2000.0, true), stands(3300.0, false)), (vec![], vec![]));
+    assert_eq!(stands(3300.0, true), ["missions/own.toml:2: units.x.start.at: the vehicle stands set up on a slope of 6deg, but it only sets up on up to 1deg"]);
+    let wet = (0..40).map(|i| stands(3300.0 + 3.0 * i as f64, true)).find(|l| l[0].contains("water")).unwrap();
+    assert_eq!(wet, ["missions/own.toml:2: units.x.start.at: the vehicle stands set up in water, where it cannot unfold; move it ashore or remove \"set_up\""]);
 }
 
 #[test]

@@ -147,6 +147,7 @@ impl World {
                 let strip = self.terrain.strip(airfield);
                 progress.flown.contains(&u.id) && u.grounded() && u.velocity.length() < STANDING && strip.is_some_and(|s| s.on_runway(u.position.x, u.position.z))
             }),
+            Condition::SetUp(unit) => alive(unit).is_some_and(|u| u.is_set_up()),
             Condition::Done(trigger) => mission.triggers.get_index_of(trigger).is_some_and(|i| progress.triggers[i].runs > 0),
             Condition::Complete(objective) => mission.objectives.get_index_of(objective).is_some_and(|i| progress.objectives[i] == Status::Complete),
         }

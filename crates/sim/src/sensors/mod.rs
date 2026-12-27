@@ -239,7 +239,9 @@ impl<'a> Scene<'a> {
                 continue;
             }
             let body = scene.bodies.len();
-            let mounts = kind.equipment.iter().enumerate().flat_map(|(i, e)| (0..e.mounts.len()).map(move |m| unit.mount(i, m)));
+            // What is stowed does not rise above the hull.
+            let mounted = kind.equipment.iter().enumerate().filter(|(i, _)| unit.equipment[*i].out > 0.0);
+            let mounts = mounted.flat_map(|(i, e)| (0..e.mounts.len()).map(move |m| unit.mount(i, m)));
             let highest = mounts.map(|m| m.at.y).fold(0.0, f64::max);
             let s = &kind.def.signature;
             let size = reflecting(unit, now);

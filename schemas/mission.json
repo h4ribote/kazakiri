@@ -527,6 +527,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "A vehicle with a `setup` is unfolded, and all of its components can work.",
+          "properties": {
+            "set_up": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "set_up"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "Another trigger has run.",
           "properties": {
             "done": {
@@ -876,6 +889,23 @@
                     }
                   },
                   "type": "object"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A vehicle with a `setup` is unfolded, and all of its components can work.",
+          "properties": {
+            "set_up": {
+              "anyOf": [
+                {
+                  "type": "string"
                 },
                 {
                   "$ref": "#/definitions/Remove"
@@ -1549,6 +1579,11 @@
           "description": "The player may take over the unit, which must be on the side of the unit named by `player`.",
           "type": "boolean"
         },
+        "set_up": {
+          "default": false,
+          "description": "A vehicle with a `setup` stands unfolded and ready at the start.",
+          "type": "boolean"
+        },
         "side": {
           "type": "string"
         },
@@ -1641,6 +1676,18 @@
           ],
           "default": false,
           "description": "The player may take over the unit, which must be on the side of the unit named by `player`."
+        },
+        "set_up": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": false,
+          "description": "A vehicle with a `setup` stands unfolded and ready at the start."
         },
         "side": {
           "anyOf": [

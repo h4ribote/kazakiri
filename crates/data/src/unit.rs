@@ -3,12 +3,14 @@
 pub mod component;
 pub mod logic;
 pub mod motion;
+mod setup;
 
 use crate::quantity::{Area, Length};
 use crate::{Id, IndexMap, Text, Vec3};
 pub use component::Component;
 pub use logic::Block;
 pub use motion::Motion;
+pub use setup::Setup;
 use motion::Fixed;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -44,6 +46,9 @@ pub struct Unit {
     pub motion: Motion,
     #[serde(default)]
     pub components: IndexMap<String, Component>,
+    /// Unfolding of a vehicle that some of its components need before they work.
+    #[serde(default)]
+    pub setup: Option<Setup>,
     /// Blocks by the name of the signal that each one produces. The order does not matter.
     #[serde(default)]
     #[schemars(extend("propertyNames" = { "pattern": "^[a-z0-9_.-]+$", "description": "lowercase letters, digits, \"_\", \"-\" and \".\"" }))]

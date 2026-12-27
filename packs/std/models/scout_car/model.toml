@@ -7,8 +7,9 @@ eye = { at = [0.3, 2.74, 2.62], part = "turret" }
 sight = { at = [-0.32, 2.41, 2.16], part = "turret" }
 driver = { at = [0.0, 1.68, 1.4] }
 gun = { at = [0.0, 2.07, -0.28], part = "gun" }
-# Lens of the sensor head on the mast.
+# Lens of the sensor head on the mast, which the model shows raised.
 sensor = { at = [0.72, 4.8, 4.86], part = "mast_tube.sensor" }
+sight_up = { at = [0.72, 4.8, 4.86], part = "mast_tube.sensor" }
 exhaust = { at = [-1.16, 1.5, 5.46], direction = [0.0, 0.1, 1.0] }
 
 [animations]
@@ -19,7 +20,10 @@ sensor_azimuth = { parts = ["mast_tube.sensor_mount"], input = "sensor.azimuth",
 sensor_elevation = { parts = ["mast_tube.sensor"], input = "sensor.elevation", to = ["0rad", "1rad"] }
 steer_l = { to = ["-28deg", "28deg"] }
 steer_r = { to = ["28deg", "-28deg"] }
+# The mast lies beside the turret until the stage "mast" of the setup raises it.
+mast = { parts = ["mast"], input = "setup.mast", to = ["-88deg", "0deg"] }
 
-# The barrel slides back with every shot.
+# The barrel slides back with every shot, and the stage "tube" pushes the head out of the mast.
 [slides]
 gun = { parts = ["gun_recoil"], input = "gun.recoil", to = ["0m", "0.08m"] }
+mast_tube = { parts = ["mast_tube"], input = "setup.tube", to = ["-1m", "0m"], direction = [0.0, 1.0, 0.0] }

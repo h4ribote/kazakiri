@@ -23,7 +23,7 @@ pub mod reach;
 pub mod rotor;
 pub mod rounds;
 pub mod sensors;
-mod setup;
+pub mod setup;
 pub mod ship;
 mod sight;
 pub mod statics;

@@ -63,6 +63,9 @@ pub struct Placement {
     /// Number of loaded units per launcher, where it is lower than in the definition.
     #[serde(default)]
     pub loads: IndexMap<String, u32>,
+    /// A vehicle with a `setup` stands unfolded and ready at the start.
+    #[serde(default)]
+    pub set_up: bool,
     /// The unit appears only when a trigger spawns it.
     #[serde(default)]
     pub waits: bool,
@@ -208,6 +211,8 @@ pub enum Condition {
     Airborne(String),
     /// An aircraft stands still on a runway, after having flown.
     Landed { unit: String, airfield: String },
+    /// A vehicle with a `setup` is unfolded, and all of its components can work.
+    SetUp(String),
     /// Another trigger has run.
     Done(String),
     /// An objective is complete.

@@ -294,11 +294,12 @@ fn hindrance(hindrance: Hindrance) -> &'static str {
         Hindrance::Outside => "NO ARC",
         Hindrance::Turning => "TURNING",
         Hindrance::NoPlace => "NO PLACE",
+        Hindrance::Packed => "SETUP",
         Hindrance::Refused(reason) => match reason {
             Refusal::Unknown => "---",
             Refusal::Empty => "EMPTY",
             Refusal::NotReady => "WAIT",
-            Refusal::Folded => "SETUP",
+            Refusal::Folded | Refusal::Steep | Refusal::Wet => "SETUP",
             Refusal::Broken => "BROKEN",
             Refusal::NoTarget => "NO TGT",
             Refusal::TooClose => "TOO NEAR",

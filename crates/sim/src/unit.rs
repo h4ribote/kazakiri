@@ -10,14 +10,14 @@ use crate::picture::ContactId;
 use crate::pilot::Orders;
 use crate::rounds::Fire;
 use crate::sensors::Senses;
-use crate::setup::settled;
+use crate::setup::{SetupState, settled};
 use crate::ship::ShipState;
 use crate::vehicle::VehicleState;
 use crate::vehicle::driver::Driver;
 use crate::weapons::Noticed;
 use glam::{DQuat, DVec3};
 use kazakiri_data::Text;
-use kazakiri_data::model::barrel;
+use kazakiri_data::model::{SETUP_INPUT, barrel};
 use kazakiri_data::unit::component::{Gun, Launcher};
 use kazakiri_data::unit::{Class, Component, Motion};
 use std::sync::Arc;
@@ -56,6 +56,8 @@ pub struct Unit {
     pub born: f64,
     /// State of every component, in the order of the kind.
     pub equipment: Vec<EquipmentState>,
+    /// Progress of the setup of a vehicle that has one.
+    pub setup: Option<SetupState>,
     /// Values of the signals of the program.
     pub signals: Vec<Signal>,
     /// State of the blocks of the program.
@@ -271,9 +273,24 @@ impl Unit {
         self.flight().is_some_and(|s| !s.on_wheels)
     }
 
-    /// Place of a mount of a component on the unit before its turret turns it.
+    /// Place of a mount of a component on the unit before its turret turns it. The setup of a vehicle may raise it.
     pub fn mount(&self, component: usize, mount: usize) -> &Place {
-        &self.kind.equipment[component].mounts[mount]
+        let e = &self.kind.equipment[component];
+        let raised = e.raised.as_ref().filter(|_| self.is_raised());
+        &raised.map_or(&e.mounts, |(mounts, _)| mounts)[mount]
+    }
+
+    /// Point about which the mounts of a component turn.
+    pub(crate) fn pivot(&self, component: usize) -> DVec3 {
+        let e = &self.kind.equipment[component];
+        e.raised.as_ref().filter(|_| self.is_raised()).map_or(e.pivot, |(_, pivot)| *pivot)
+    }
+
+    /// Place relative to the center at which the line of sight of a human begins: the mount "sight_up" of a vehicle that is set up, else "sight", else "eye", else the top of the body.
+    pub fn lookout(&self) -> DVec3 {
+        let mount = |name: &str| self.kind.model.as_ref()?.mounts.get(name).map(|m| m.at - self.kind.center);
+        let raised = if self.is_set_up() { mount("sight_up") } else { None };
+        raised.or_else(|| mount("sight")).or_else(|| mount("eye")).unwrap_or(DVec3::Y * self.kind.hull.high.y)
     }
 
     /// Controls that keep a ship or a vehicle on its present course and speed.
@@ -296,7 +313,7 @@ impl Unit {
         }
         (self.manned, self.sight, self.focus, self.spot, self.defence) = (false, None, None, None, Defence::Free);
         self.equipment.iter_mut().for_each(|e| (e.trigger, e.claimed) = (false, 0.0));
-        self.orders.driver = Driver::anew();
+        self.orders.driver = Driver::anew(self.setup.is_some_and(|s| s.wanted));
         if let MotionState::Ship(s) = &mut self.motion {
             s.keep_course();
         }
@@ -304,6 +321,9 @@ impl Unit {
 
     /// Value that animations and instruments of the model follow, by the name used in model definitions.
     pub fn input(&self, name: &str) -> Option<f64> {
+        if let Some(stage) = name.strip_prefix(SETUP_INPUT) {
+            return self.kind.def.setup.as_ref()?.stage(stage, self.setup?.done);
+        }
         if let Some((component, part)) = name.split_once('.') {
             let e = &self.equipment[self.kind.component(component)?];
             return match part {

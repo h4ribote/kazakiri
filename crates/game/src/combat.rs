@@ -2,10 +2,11 @@
 
 use crate::hands::{Handling, Hands, HandsSet};
 use crate::hud::Show;
-use crate::models::{Posts, resting};
+use crate::models::Posts;
 use crate::place::{Phase, Screen, Stage};
 use crate::session::{Content, Scripted, Session, Tick, begin, boarded};
 use crate::view::{Gaze, View};
+use crate::words::SPECIAL_KEYS;
 use bevy::prelude::*;
 use kazakiri_data::Id;
 use kazakiri_data::unit::component::{Launcher, RadarRole};
@@ -23,16 +24,19 @@ pub struct Roles {
     pub jammer: Option<usize>,
     /// Radars that are switched together: the first one of an aircraft, and all others search radars, because a ship hides only when all of them are silent.
     pub radars: Vec<usize>,
+    /// The unit is a vehicle that sets up.
+    pub sets_up: bool,
 }
 
 impl Roles {
     pub fn of(kind: &Kind, kinds: &Kinds) -> Roles {
-        Roles::sort(kind.equipment.iter().map(|e| &e.spec), Handling::of(kind) == Handling::Aircraft, |id| kinds.get(id).is_ok_and(|k| k.def.class == Class::Decoy))
+        let roles = Roles::sort(kind.equipment.iter().map(|e| &e.spec), Handling::of(kind) == Handling::Aircraft, |id| kinds.get(id).is_ok_and(|k| k.def.class == Class::Decoy));
+        Roles { sets_up: kind.def.setup.is_some(), ..roles }
     }
 
-    /// Whether there is something for the keys of decoys, of the jammer and of the radar.
-    pub fn keys(&self) -> [bool; 3] {
-        [!self.countermeasures.is_empty(), self.jammer.is_some(), !self.radars.is_empty()]
+    /// Whether there is something for each of the keys that only some units need, in the order of the help.
+    pub fn keys(&self) -> [bool; SPECIAL_KEYS] {
+        [self.sets_up, !self.countermeasures.is_empty(), self.jammer.is_some(), !self.radars.is_empty()]
     }
 
     fn sort<'a>(components: impl Iterator<Item = &'a Component>, flies: bool, is_decoy: impl Fn(&Id) -> bool) -> Roles {
@@ -204,12 +208,6 @@ impl Plugin for CombatPlugin {
     }
 }
 
-/// Place at which the line of sight of a unit begins, which the simulation measures from: the sight, else the seat, else the top of the body, all at rest.
-fn lookout(unit: &Unit) -> DVec3 {
-    let [eye, sight] = resting(&unit.kind);
-    unit.place(sight.or(eye).unwrap_or(DVec3::Y * unit.kind.hull.high.y))
-}
-
 /// Points the turrets of ships and vehicles at the place in the middle of the picture. Its distance is that of the last picture. While the large map has the mouse, the line of sight stays as it is.
 pub fn aim(view: Res<View>, posts: Res<Posts>, gaze: Res<Gaze>, show: Res<Show>, mut session: ResMut<Session>) {
     let Some(unit) = session.player().filter(|u| u.alive() && view.free) else { return };
@@ -219,7 +217,7 @@ pub fn aim(view: Res<View>, posts: Res<Posts>, gaze: Res<Gaze>, show: Res<Show>,
     }
     let pose = view.pose(&session, &posts);
     let place = pose.eye + pose.forward() * gaze.0.distance(pose.eye);
-    let direction = (place - lookout(unit)).normalize_or(unit.forward());
+    let direction = (place - unit.place(unit.lookout())).normalize_or(unit.forward());
     session.order(id, Order::Aim(Some(direction)));
 }
 
@@ -336,7 +334,7 @@ mod tests {
             component("type = 'gun'\nrange = '1km'\nrate = 9\nrounds = 90\nspeed = '900m/s'\ndamage = 1\nspread = '1deg'"),
         ];
         let roles = |flies| Roles::sort(all.iter(), flies, |id| id.0 == "a:smoke");
-        assert_eq!(roles(true), Roles { weapons: vec![2, 4, 6, 9], countermeasures: vec![1], jammer: Some(0), radars: vec![3] }, "bombs need no target, but are no decoys, and pilots only aim guns that are fixed");
+        assert_eq!(roles(true), Roles { weapons: vec![2, 4, 6, 9], countermeasures: vec![1], jammer: Some(0), radars: vec![3], sets_up: false }, "bombs need no target, but are no decoys, and pilots only aim guns that are fixed");
         assert_eq!((roles(false).weapons, roles(false).radars), (vec![2, 4, 6, 7, 9], vec![3, 5]), "ships aim their guns and silence every search radar");
         assert_eq!(Roles::sort([&all[8]].into_iter(), true, |_| false).radars, [0], "the radar of an aircraft may guide weapons");
     }

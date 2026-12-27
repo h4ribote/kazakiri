@@ -12,6 +12,7 @@ use crate::places;
 use crate::random::Random;
 use crate::rounds::Round;
 use crate::sensors::{Airwaves, Senses};
+use crate::setup::{SETUP, SetupState};
 use crate::ship::ShipState;
 use crate::statics::Statics;
 use crate::unit::{EquipmentState, MotionState, SideId, Unit, UnitId};
@@ -134,7 +135,11 @@ impl World {
         self.progress.appeared.insert(name.to_string(), id);
         let orders = self.progress.orders.get(name).unwrap_or(&p.orders).clone();
         self.give(id, orders);
-        self.get_mut(id).unwrap().settle_components();
+        let unit = self.get_mut(id).unwrap();
+        unit.settle_components();
+        if p.set_up {
+            unit.stand_ready();
+        }
         Ok(id)
     }
 
@@ -176,6 +181,7 @@ impl World {
             destroyed: None,
             born: self.time(),
             equipment: kind.equipment.iter().map(|e| EquipmentState::new(&e.spec)).collect(),
+            setup: kind.def.setup.as_ref().map(|_| SetupState::default()),
             signals: vec![Signal::Empty; kind.program.slots],
             memory: vec![Signal::Empty; kind.program.memory],
             senses: Senses::default(),
@@ -195,6 +201,7 @@ impl World {
             leaves: None,
             kind,
         });
+        self.units.last_mut().unwrap().settle_components();
         self.events.push(Event::Appeared(id));
         id
     }
@@ -251,6 +258,10 @@ impl World {
                 self.refuse(command.unit, name, result);
             }
             Order::Defend(defence) => unit.defence = *defence,
+            Order::SetUp(wanted) => match &mut unit.setup {
+                Some(state) => state.wanted = *wanted,
+                None => self.refuse(command.unit, SETUP, Err(Refusal::Unknown)),
+            },
             Order::Switch(name, on) => {
                 if let Some(i) = unit.kind.component(name) {
                     unit.equipment[i].on = *on;

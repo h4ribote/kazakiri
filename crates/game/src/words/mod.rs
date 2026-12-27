@@ -3,6 +3,8 @@
 mod help;
 mod names;
 
+pub use help::SPECIAL_KEYS;
+
 use crate::hands::{TELEGRAPH, notch};
 use crate::hud::{Danger, Hindrance};
 use bevy::prelude::Resource;
@@ -105,6 +107,11 @@ pub struct Words {
     volley: &'static str,
     /// Own units are too near to the place that a high arc goes to.
     pub friends_near: &'static str,
+    /// Setting up of a whole vehicle, a component that works only then, and what the crew has to do before it can use the weapon or drive.
+    pub setup: &'static str,
+    pub folded: &'static str,
+    pub set_up_first: &'static str,
+    pub pack_first: &'static str,
     pub target: &'static str,
     pub distance: &'static str,
     pub bearing: &'static str,
@@ -134,6 +141,7 @@ impl Words {
             Hindrance::Outside => self.outside,
             Hindrance::Turning => self.turning,
             Hindrance::NoPlace => self.no_place,
+            Hindrance::Packed => self.set_up_first,
             Hindrance::Refused(reason) => self.refusal(reason),
         }
     }
@@ -250,6 +258,10 @@ const JAPANESE: Words = Words {
     flight: "飛翔 {time} 秒  散布 {radius}",
     volley: "弾着まで {time} 秒  飛行中 {count} 発",
     friends_near: "味方が近い",
+    setup: "展開",
+    folded: "格納",
+    set_up_first: "展開が必要 (G)",
+    pack_first: "動くには先に撤収する (G)",
     target: "攻撃目標",
     distance: "距離",
     bearing: "方位",
@@ -340,6 +352,10 @@ const ENGLISH: Words = Words {
     flight: "FLIGHT {time} s  SPREAD {radius}",
     volley: "IMPACT IN {time} s  {count} UNDER WAY",
     friends_near: "FRIENDLY UNITS NEAR",
+    setup: "SETUP",
+    folded: "STOWED",
+    set_up_first: "SET UP FIRST (G)",
+    pack_first: "PACK UP BEFORE MOVING (G)",
     target: "TARGET",
     distance: "RANGE",
     bearing: "BEARING",

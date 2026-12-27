@@ -924,6 +924,17 @@
         "name": {
           "$ref": "#/definitions/Text"
         },
+        "setup": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Setup"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Unfolding of a vehicle that some of its components need before they work."
+        },
         "short": {
           "default": null,
           "description": "Up to 10 capitals, digits, spaces and .,:+-/%()<>*#=",
@@ -5037,6 +5048,169 @@
       ],
       "type": "object"
     },
+    "Setup": {
+      "additionalProperties": false,
+      "description": "Unfolding of a vehicle that stands still, which some of its components need before they work.",
+      "properties": {
+        "mounts": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "Mounts of components that are raised, with the mounts at whose places they are while everything is unfolded.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "needs": {
+          "description": "Components that work only while everything is unfolded.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "packing": {
+          "default": 0.7,
+          "description": "Time for packing as a share of that for setting up.",
+          "exclusiveMinimum": 0,
+          "format": "double",
+          "maximum": 10.0,
+          "type": "number"
+        },
+        "stages": {
+          "additionalProperties": {
+            "description": "A number of 0 or more with one of the units s, min, in quotes Must be above 0s and at most 10min.",
+            "pattern": "^\\s*\\+?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(s|min)\\s*$",
+            "type": "string"
+          },
+          "description": "Moving parts by name with the time that each of them takes, in the order in which they move. Packing runs through them backward. Models follow the input `setup.<stage>`.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "steepest": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Angle"
+            }
+          ],
+          "description": "Steepest ground on which the vehicle sets up. Must be above 0deg and at most 45deg."
+        }
+      },
+      "required": [
+        "stages",
+        "needs"
+      ],
+      "type": "object"
+    },
+    "SetupChanges": {
+      "additionalProperties": false,
+      "description": "Unfolding of a vehicle that stands still, which some of its components need before they work.",
+      "properties": {
+        "mounts": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/definitions/Remove"
+                  }
+                ]
+              },
+              "propertyNames": {
+                "description": "lowercase letters, digits, \"_\" and \"-\"",
+                "pattern": "^[a-z0-9_-]+$"
+              },
+              "type": "object"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": {},
+          "description": "Mounts of components that are raised, with the mounts at whose places they are while everything is unfolded."
+        },
+        "needs": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Components that work only while everything is unfolded."
+        },
+        "packing": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "format": "double",
+              "maximum": 10.0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": 0.7,
+          "description": "Time for packing as a share of that for setting up."
+        },
+        "stages": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "pattern": "^\\s*\\+?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(s|min)\\s*$",
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/definitions/Remove"
+                  }
+                ],
+                "description": "A number of 0 or more with one of the units s, min, in quotes Must be above 0s and at most 10min."
+              },
+              "propertyNames": {
+                "description": "lowercase letters, digits, \"_\" and \"-\"",
+                "pattern": "^[a-z0-9_-]+$"
+              },
+              "type": "object"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Moving parts by name with the time that each of them takes, in the order in which they move. Packing runs through them backward. Models follow the input `setup.<stage>`."
+        },
+        "steepest": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Steepest ground on which the vehicle sets up. Must be above 0deg and at most 45deg."
+        }
+      },
+      "type": "object"
+    },
     "Signature": {
       "additionalProperties": false,
       "description": "Radar cross section seen from the front, the side and the rear.",
@@ -5682,6 +5856,24 @@
       "description": "The entries of this file change another definition itself, named as `pack:name`.",
       "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
       "type": "string"
+    },
+    "setup": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/SetupChanges"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Unfolding of a vehicle that some of its components need before they work."
     },
     "short": {
       "anyOf": [

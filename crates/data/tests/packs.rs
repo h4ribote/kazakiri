@@ -890,6 +890,50 @@ fn vehicles_stand_on_their_contacts() {
     assert_eq!(check("[[-1, 0, 0], [1, 0, 0], [0, 0, 6]]"), ["b/units/own.toml:15: motion.contacts[2]: the contact lies outside of the body; expected the first value between -1.4 and 1.4, the third between -0.5 and 5.5"]);
 }
 
+/// Vehicle with a radar on a mount that needs the vehicle set up.
+const VAN: &str = "name = \"Van\"\nclass = \"vehicle\"\nmodel = \"b:van\"\nsignature = { front = \"9m2\", side = \"9m2\", rear = \"9m2\" }\nsetup = { stages = { legs = \"9s\" }, needs = [\"dish\"] }\ncomponents.dish = { type = \"radar\", band = \"x\", range = \"9km\", mount = \"low\" }\ncomponents.eye = { type = \"optic\", range = \"1km\", mount = \"nose\" }\n[motion]\ntype = \"vehicle\"\nlength = \"5m\"\nwidth = \"2.4m\"\nheight = \"2m\"\ncenter = [0, 1, 2.5]\nmax_speed = \"20m/s\"\nreverse_speed = \"5m/s\"\nresponse = \"12s\"\nsteering = { radius = \"7m\" }\nclimb = \"25deg\"\ncontacts = [[-1, 0, 0], [1, 0, 0], [0, 0, 5]]\n";
+
+/// Mistakes of the pack "b" with this vehicle and further files.
+fn mistakes_with_van(files: &[(&str, &str)]) -> Vec<String> {
+    let model = ("b/models/van.toml", "extends = \"a:box\"\nmounts = { low = { at = [0, 1, 1] }, high = { at = [0, 9, 1] } }");
+    mistakes_with_boat(&[&[model, ("b/units/van.toml", VAN)], files].concat())
+}
+
+#[test]
+fn a_setup_fits_its_vehicle() {
+    assert_eq!(mistakes_with_van(&[]), Vec::<String>::new());
+    let cases = [
+        ("setup.needs = [\"dich\"]", "setup.needs[0]: the unit has no component \"dich\"; did you mean \"dish\"?"),
+        ("setup.needs = []", "setup.needs: at least one component is needed that works only while the vehicle is set up; without one, setting up has no use"),
+        ("setup.stages.legs = { remove = true }", "setup.stages: at least one stage with its time is needed, as in { legs = \"20s\" }"),
+        ("setup.stages.legs = \"0s\"", "setup.stages.legs: \"0s\" is out of range; the value must be above 0s and at most 10min"),
+        ("setup.packing = 0", "setup.packing: 0 is out of range; the value must be above 0 and at most 10"),
+        ("setup.mounts = { low = \"hihg\" }", "setup.mounts.low: the model has no mount \"hihg\"; did you mean \"high\"?"),
+        ("setup.mounts = { nose = \"high\" }", "setup.mounts.nose: no component in \"needs\" sits on the mount \"nose\", so that it is never raised; known: low"),
+        ("components.dish.setup = \"3s\"", "components.dish.setup: the component \"dish\" comes out with the whole vehicle and cannot have a time of its own; remove one of both"),
+        ("components.setup = { type = \"optic\", range = \"1km\" }", "components.setup: the name \"setup\" belongs to the setup of the whole vehicle, whose stages are inputs of the model; name the component otherwise"),
+    ];
+    for (change, expected) in cases {
+        let found = mistakes_with_van(&[("b/units/own.toml", &format!("extends = \"b:van\"\n{change}"))]);
+        assert!(found.len() == 1 && found[0].starts_with("b/units/own.toml:2: ") && found[0].ends_with(&format!(": {expected}")), "{change}: {found:#?}");
+    }
+    let boat = mistakes_with_boat(&[("b/units/own.toml", "extends = \"b:boat\"\nsetup = { stages = { legs = \"9s\" }, needs = [\"gun\"] }")]);
+    assert_eq!(boat, ["b/units/own.toml:2: setup: only a vehicle can set up as a whole; components of other units come out by a \"setup\" time of their own"]);
+}
+
+#[test]
+fn only_vehicles_with_a_setup_stand_set_up() {
+    let mission = |text: &str| mistakes_with_van(&[("b/missions/own.toml", &format!("extends = \"a:mission\"\n{text}"))]);
+    let placed = |unit: &str, more: &str| mission(&format!("units.x = {{ unit = \"{unit}\", side = \"blue\", start = {{ at = [0, 0]{more} }}, set_up = true }}"));
+    assert_eq!(placed("b:van", ""), Vec::<String>::new());
+    assert_eq!(placed("a:post", ""), ["b/missions/own.toml:2: units.x.set_up: \"a:post\" has no \"setup\", so that it cannot stand set up"]);
+    assert_eq!(placed("b:van", ", speed = \"5m/s\""), ["b/missions/own.toml:2: units.x.start.speed: a vehicle that is set up stands still; remove the speed or \"set_up\""]);
+    let waits = |unit: &str| mission(&format!("units.x = {{ unit = \"b:van\", side = \"blue\", start = {{ at = [0, 0] }} }}\ntriggers.t = {{ when = {{ set_up = \"{unit}\" }}, do = [] }}"));
+    assert_eq!(waits("x"), Vec::<String>::new());
+    assert_eq!(waits("late"), ["b/missions/own.toml:3: triggers.t.when.set_up: the unit \"late\" has no \"setup\", so that this never becomes true"]);
+    assert_eq!(waits("y").len(), 1);
+}
+
 #[test]
 fn patches_are_blamed_for_contradictions() {
     let found = mistakes_with_boat(&[("a/units/tug.toml", &BOAT.replace("b:shell", "a:missile")), ("b/units/changes.toml", "patch = \"a:tug\"\ncomponents.cannon.against = [\"vehicle\"]")]);
@@ -967,7 +1011,7 @@ fn inputs_of_models_exist() {
         packs.mistakes()
     };
     // Which components a unit has is not known to its model.
-    for input in ["helm", "travel_l", "gun.azimuth", "anything.scan", "gun.recoil", "gun.recoil_1", "gun.recoil_12", "gun.spin", "mast.out"] {
+    for input in ["helm", "travel_l", "gun.azimuth", "anything.scan", "gun.recoil", "gun.recoil_1", "gun.recoil_12", "gun.spin", "mast.out", "setup.legs"] {
         assert_eq!(check(input), Vec::<String>::new(), "{input}");
     }
     let found = check("helmm");

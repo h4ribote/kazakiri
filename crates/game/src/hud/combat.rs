@@ -264,7 +264,14 @@ pub enum Hindrance {
     Turning,
     /// The weapon fires at places, and none is chosen on the large map.
     NoPlace,
+    /// The weapon works only after the vehicle has set up.
+    Packed,
     Refused(Refusal),
+}
+
+/// Whether a component waits for the crew to set the vehicle up.
+fn is_put_away(unit: &Unit, component: usize) -> bool {
+    unit.unfolds(component) && unit.setup.is_some_and(|s| !s.wanted)
 }
 
 /// Whether a weapon of the unit could be used now with a sensible result, or the most fundamental reason against it: first the weapon itself, then the kind of the target, its distance, and at last what only takes time.
@@ -276,6 +283,8 @@ pub fn readiness(frame: &Frame, weapon: usize) -> Result<(), Hindrance> {
     let blocked = frame.lay.is_some_and(|l| l.settled && l.blocked);
     match if matches!(spec, Component::Gun(_)) { can_fire(frame, weapon) } else { frame.session.world.can_launch(frame.unit.id, weapon) } {
         Err(reason @ (Refusal::Unknown | Refusal::Broken | Refusal::Empty)) => Err(Hindrance::Refused(reason)),
+        // Setting up takes long, so that it comes before the choice of a place.
+        Err(_) if is_put_away(frame.unit, weapon) => Err(Hindrance::Packed),
         Err(Refusal::NoTarget) if at_places(spec) => Err(Hindrance::NoPlace),
         Err(Refusal::NoTarget) => Err(Hindrance::Refused(Refusal::NoTarget)),
         _ if lacks_place(frame.session, frame.unit, weapon, frame.show) => Err(Hindrance::NoPlace),
@@ -360,11 +369,24 @@ pub fn equipment(frame: &Frame) -> Vec<Row> {
     let roles = &frame.roles;
     let state = |i: usize| &frame.unit.equipment[i];
     let mut rows: Vec<Row> = vec![];
-    let count = |i: usize| if state(i).working { state(i).count.to_string() } else { words.broken.into() };
+    let stowed = |i: usize| is_put_away(frame.unit, i);
+    let count = |i: usize| match state(i) {
+        s if !s.working => words.broken.to_string(),
+        s if stowed(i) => format!("{} {}", words.folded, s.count),
+        s => s.count.to_string(),
+    };
     let usable = |i: usize| state(i).count > 0 && state(i).working;
     for (n, i) in roles.weapons.iter().enumerate() {
         let color = if n == frame.selection.weapon { GREEN } else { DIM };
         rows.push(Row { key: (n + 1).to_string(), name: name(frame, *i), value: count(*i), color: if usable(*i) { color } else { AMBER } });
+    }
+    if let Some((share, wanted)) = frame.session.world.setup(frame.unit) {
+        let color = match share {
+            1.0 if wanted => GREEN,
+            0.0 if !wanted => DIM,
+            _ => AMBER,
+        };
+        rows.push(Row { key: "G".into(), name: words.setup.into(), value: words.unfolded(share, wanted), color });
     }
     for i in &roles.countermeasures {
         rows.push(Row { key: "C".into(), name: name(frame, *i), value: count(*i), color: grade(usable(*i)) });
@@ -380,6 +402,8 @@ pub fn equipment(frame: &Frame) -> Vec<Row> {
             (words.off, DIM)
         } else if any(|s| s.active() && s.out >= 1.0) {
             (words.on, GREEN)
+        } else if components.iter().all(|i| stowed(*i)) {
+            (words.folded, DIM)
         } else {
             (words.refusal(Refusal::Folded), AMBER)
         };

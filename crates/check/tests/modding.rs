@@ -4,7 +4,7 @@
 //! A comment `<!-- fields: Type -->` or `<!-- variants: Type -->` stands before the table that describes a type; `Type.tag` is one form of a type.
 
 use kazakiri_data::instrument::{COMPONENT_CONDITIONS, CONDITIONS, DisplayUnit, INSTRUMENT_INPUTS, LETTERS};
-use kazakiri_data::model::{BARREL_INPUT, COMPONENT_INPUTS, INPUTS};
+use kazakiri_data::model::{BARREL_INPUT, COMPONENT_INPUTS, INPUTS, SETUP_INPUT};
 use kazakiri_data::pack::PackInfo;
 use kazakiri_data::unit::logic::SignalType;
 use kazakiri_data::unit::{Component, Motion};
@@ -235,7 +235,8 @@ fn inputs_of_models_are_those_of_the_program() {
     let (_, rest) = document.split_once("使える入力:\n").unwrap();
     let described: BTreeSet<&str> = rest.lines().skip(3).take_while(|l| l.starts_with('|')).flat_map(|l| l.split('|').nth(1).unwrap().split(", ")).map(|w| w.trim().trim_matches('`')).collect();
     let components: Vec<String> = COMPONENT_INPUTS.iter().chain([&BARREL_INPUT]).map(|part| format!("<部品>.{part}")).collect();
-    assert_eq!(described, INPUTS.into_iter().chain(components.iter().map(String::as_str)).collect());
+    let stage = format!("{SETUP_INPUT}<段階>");
+    assert_eq!(described, INPUTS.into_iter().chain(components.iter().map(String::as_str)).chain([stage.as_str()]).collect());
 }
 
 #[test]
@@ -447,6 +448,7 @@ const HOSTS: &[(&str, &str, &str)] = &[
     ("Unit", "unit", "@\nmotion = { type = 'fixed' }"),
     ("Armor", "unit", "armor = { @ }\nmotion = { type = 'fixed' }"),
     ("Motion.vehicle", "unit", "motion = { type = 'vehicle', length = '9m', width = '9m', height = '9m', center = [0, 0, 0], contacts = [], max_speed = '9m/s', reverse_speed = '9m/s', response = '9s', steering = { radius = '9m' }, climb = '9deg', @ }"),
+    ("Setup", "unit", "motion = { type = 'fixed' }\nsetup = { stages = {}, needs = [], @ }"),
     ("Component.optic", "component", "type = 'optic', range = '1km', @"),
     ("Leg", "aircraft", "legs = [{ at = [0, 0, 0], @ }]"),
     ("Motion.ship", "unit", "motion = { type = 'ship', length = '9m', beam = '9m', draft = '9m', center = [0, 0, 0], max_speed = '9m/s', response = '9s', turning_radius = '9m', @ }"),

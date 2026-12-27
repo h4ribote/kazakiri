@@ -50,6 +50,12 @@ impl Senses<'_> {
         self.library.units.get(&placement.unit).map(|u| &u.value.motion)
     }
 
+    /// Whether a unit of the mission can set up, as far as its definition is known.
+    fn sets_up(&self, unit: &str) -> bool {
+        let definition = self.mission.units.get(unit).and_then(|p| self.library.units.get(&p.unit));
+        definition.is_none_or(|u| u.value.setup.is_some())
+    }
+
     /// Units that the player controls or may take over.
     fn seats(&mut self) {
         let mission = self.mission;
@@ -80,6 +86,9 @@ impl Senses<'_> {
             if let Some(what) = what {
                 self.add(Item::default().key("units").key(name).key("unit"), format!("\"{}\" is a {what}, which exists only after a launcher has released it", placement.unit));
             }
+            if placement.set_up && !self.sets_up(name) {
+                self.add(Item::default().key("units").key(name).key("set_up"), format!("\"{}\" has no \"setup\", so that it cannot stand set up", placement.unit));
+            }
             let at = Item::default().key("units").key(name).key("start");
             match &placement.start {
                 // Units that wait take the runway later, when the author knows it to be free.
@@ -97,6 +106,7 @@ impl Senses<'_> {
                     let too_fast = |what: &str, highest: f64, unit: &str, factor: f64| (speed > highest * 1.001).then(|| format!("the {what} starts with {:.0}{unit}, faster than its highest speed of {:.0}{unit}", speed * factor, highest * factor));
                     let mistake = match self.motion(name) {
                         Some(Motion::Ship(m)) => too_fast("ship", *m.max_speed, "kt", 3600.0 / 1852.0),
+                        Some(Motion::Vehicle(_)) if placement.set_up && speed > 0.0 => Some("a vehicle that is set up stands still; remove the speed or \"set_up\"".into()),
                         Some(Motion::Vehicle(m)) => too_fast("vehicle", *m.max_speed, "km/h", 3.6),
                         _ => None,
                     };
@@ -163,6 +173,12 @@ impl Senses<'_> {
             Condition::Not(not) => return self.condition(&item.key("not"), not),
             Condition::Airborne(unit) => (item.key("airborne"), unit),
             Condition::Landed { unit, .. } => (item.key("landed").key("unit"), unit),
+            Condition::SetUp(unit) => {
+                if !self.sets_up(unit) {
+                    self.add(item.key("set_up"), format!("the unit \"{unit}\" has no \"setup\", so that this never becomes true"));
+                }
+                return;
+            }
             _ => return,
         };
         if self.motion(unit).is_some_and(|m| !matches!(m, Motion::Aircraft(_))) {

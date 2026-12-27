@@ -11,7 +11,7 @@ use bevy::light::NotShadowCaster;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy::world_serialization::{WorldAsset, WorldInstanceReady};
-use kazakiri_data::model::barrel;
+use kazakiri_data::model::{SETUP_INPUT, barrel};
 use kazakiri_data::unit::{Component as Spec, Motion};
 use kazakiri_data::{Id, Model};
 use kazakiri_sim::flight::facing;
@@ -39,19 +39,19 @@ pub struct Shown {
     flames: Vec<Flame>,
     stores: Vec<Store>,
     /// Moving parts that carry the places in `POSTS`, with these places relative to the parts.
-    posts: [Option<(Entity, Vec3)>; 2],
+    posts: [Option<(Entity, Vec3)>; 3],
     /// Moving parts that carry instruments, with the way back from their place at rest.
     carriers: Vec<(String, Entity, Mat4)>,
 }
 
-/// Mounts from which the player looks: the seat and the sight.
-const POSTS: [&str; 2] = ["eye", "sight"];
+/// Mounts from which the player looks: the seat, the sight, and the sight of a vehicle that is set up.
+const POSTS: [&str; 3] = ["eye", "sight", "sight_up"];
 
 /// Where these mounts of the player's unit are now, relative to its center in body axes.
 #[derive(Resource, Default)]
 pub struct Posts {
     unit: Option<UnitId>,
-    places: [Option<DVec3>; 2],
+    places: [Option<DVec3>; 3],
     /// Movements since the rest of the parts that carry instruments, about the center of the unit.
     carriers: Vec<(String, Mat4)>,
 }
@@ -59,7 +59,13 @@ pub struct Posts {
 impl Posts {
     /// Places of the seat and the sight on a unit. Until its model has moved they are those of the parts at rest.
     pub fn of(&self, unit: &Unit) -> [Option<DVec3>; 2] {
-        if self.unit == Some(unit.id) { self.places } else { resting(&unit.kind) }
+        let [eye, sight, raised] = if self.unit == Some(unit.id) { self.places } else { resting(&unit.kind) };
+        [eye, raised.filter(|_| unit.is_set_up()).or(sight)]
+    }
+
+    /// Whether the sight of a unit stands on something that its setup has raised above the hull.
+    pub fn is_raised(&self, unit: &Unit) -> bool {
+        unit.is_set_up() && resting(&unit.kind)[2].is_some()
     }
 
     /// Movement of a part since its rest, if it carries instruments of a unit.
@@ -68,8 +74,8 @@ impl Posts {
     }
 }
 
-/// Places of the seat and the sight relative to the center while all parts are at rest.
-pub fn resting(kind: &Kind) -> [Option<DVec3>; 2] {
+/// Places of `POSTS` relative to the center while all parts are at rest.
+fn resting(kind: &Kind) -> [Option<DVec3>; 3] {
     POSTS.map(|name| kind.model.as_ref()?.mounts.get(name).map(|m| m.at - kind.center))
 }
 
@@ -267,7 +273,7 @@ fn match_units(mut commands: Commands, wardrobe: Res<Wardrobe>, content: Res<Con
                 stores.push(Store { entity, component, mount });
             }
         }
-        commands.entity(root).insert(Shown { unit: unit.id, kind: kind.clone(), joints: vec![], values: vec![], cycles: vec![], shows: vec![], hidden_inside: vec![], fickle: vec![], flames, stores, posts: [None; 2], carriers: vec![] });
+        commands.entity(root).insert(Shown { unit: unit.id, kind: kind.clone(), joints: vec![], values: vec![], cycles: vec![], shows: vec![], hidden_inside: vec![], fickle: vec![], flames, stores, posts: [None; 3], carriers: vec![] });
         cast.0.insert(unit.id, root);
     }
 }
@@ -377,9 +383,9 @@ fn place_units(session: Res<Session>, origin: Res<Origin>, mut shown: Query<(&Sh
     }
 }
 
-/// Whether an input changes only once per tick, as the directions of components do.
+/// Whether an input changes only once per tick, as the directions of components and the stages of a setup do.
 fn ticks(input: &str) -> bool {
-    input.rsplit_once('.').is_some_and(|(_, part)| !matches!(part, "recoil" | "spin") && barrel(part).is_none())
+    input.starts_with(SETUP_INPUT) || input.rsplit_once('.').is_some_and(|(_, part)| !matches!(part, "recoil" | "spin") && barrel(part).is_none())
 }
 
 /// Value between two ends that belongs to an input between two others.
@@ -414,8 +420,8 @@ fn move_parts(session: Res<Session>, view: Res<View>, posts: Res<Posts>, mut sho
         let Shown { unit, kind, joints, values, cycles, shows, hidden_inside, fickle, .. } = &mut *s;
         let (Some(unit), Some(model)) = (session.world.get(*unit), &kind.model) else { continue };
         let own = inside && unit.id == session.world.player();
-        // The sight of a ship looks past its masts and funnels in every direction.
-        let past = own && view.magnified && matches!(kind.def.motion, Motion::Ship(_));
+        // The sight of a ship looks past its masts and funnels in every direction, and one on a raised mast past its own housing.
+        let past = own && view.magnified && (matches!(kind.def.motion, Motion::Ship(_)) || posts.is_raised(unit));
         if let Ok(mut v) = visible.get_mut(root) {
             v.set_if_neq(if past { Visibility::Hidden } else { Visibility::Inherited });
         }
@@ -557,7 +563,7 @@ mod tests {
 
     #[test]
     fn only_directions_of_components_wait_for_ticks() {
-        assert!(ticks("gun.azimuth") && ticks("radar.scan"));
+        assert!(ticks("gun.azimuth") && ticks("radar.scan") && ticks("setup.spin"));
         assert!(!["gun.recoil", "gun.recoil_2", "gun.spin", "travel_l"].into_iter().any(ticks));
     }
 

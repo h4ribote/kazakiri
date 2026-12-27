@@ -1,0 +1,70 @@
+# Wheeled scout of the blue side. Its mast sees over a crest that hides the vehicle.
+name = { ja = "偵察車", en = "Scout car" }
+description = { ja = "展開すると、伸縮マストの光学照準器が稜線の向こうを見張り、味方に知らせる。25 mm 機関砲を持つが、装甲は薄い。", en = "Once it is set up, the sight on its mast watches the far side of a crest and informs its side. It has a 25 mm automatic gun, but thin armor." }
+class = "vehicle"
+model = "std:scout_car"
+health = 32
+armor = { front = 25, side = 14, rear = 12, top = 10 }
+signature = { front = "5m2", side = "10m2", rear = "6m2" }
+
+[motion]
+type = "vehicle"
+length = "5.5m"
+width = "2.5m"
+height = "2.5m"
+center = [0.0, 1.1, 2.75]
+contacts = [[-1.1, 0.0, 1.1], [1.1, 0.0, 1.1], [-1.1, 0.0, 4.3], [1.1, 0.0, 4.3]]
+max_speed = "100km/h"
+reverse_speed = "25km/h"
+response = "14s"
+steering = { radius = "7m" }
+climb = "30deg"
+ford = "1.1m"
+
+[setup]
+stages = { mast = "7s", tube = "5s" }
+needs = ["sensor"]
+
+[components.sensor]
+type = "optic"
+mount = "sensor"
+range = "7km"
+elevation = ["-25deg", "40deg"]
+detects = ["vehicle", "aircraft", "ship", "submarine", "structure"]
+
+[components.lookout]
+type = "optic"
+mount = "eye"
+range = "2.8km"
+detects = ["vehicle", "aircraft", "ship", "submarine", "structure"]
+
+[components.link]
+type = "datalink"
+net = "tactical"
+range = "40km"
+
+[components.gun]
+type = "gun"
+mounts = ["gun"]
+range = "2km"
+rate = 6
+rounds = 300
+caliber = "25mm"
+speed = "1080m/s"
+drag = 0.0005
+lifetime = "7s"
+tracer = 1
+damage = 3.6
+penetration = 60
+spread = "0.06deg"
+error = "0.15deg"
+burst = "0.6s"
+pause = "0.7s"
+turret = { rate = "60deg/s", pivot = [0.0, 2.07, 1.92], elevation = ["-8deg", "55deg"] }
+
+[components.crew]
+type = "fire_control"
+weapons = ["gun"]
+engages = ["vehicle", "aircraft", "ship", "submarine"]
+reaction = "4s"
+rests_when_manned = true

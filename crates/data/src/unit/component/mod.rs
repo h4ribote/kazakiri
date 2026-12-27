@@ -56,6 +56,14 @@ impl Component {
         }
     }
 
+    /// Mounts that carry the component.
+    pub fn mounts(&self) -> Vec<&str> {
+        match self {
+            Component::Launcher(Launcher { mounts, .. }) | Component::Gun(Gun { mounts, .. }) => mounts.iter().map(String::as_str).collect(),
+            other => other.mount().into_iter().collect(),
+        }
+    }
+
     /// Time in which the component comes out before it works, if it has to.
     pub fn setup(&self) -> Option<Duration> {
         match self {

@@ -83,6 +83,7 @@ fn build(library: &Library, kinds: &Kinds, base: &Mission, count: usize, hostile
         start: Start::At(StartPoint { at: point(at), heading: Angle(0.0), altitude: Length(altitude), speed: Speed(speed) }),
         orders: Orders { route, hold_fire: !hostile, ..Default::default() },
         loads: IndexMap::new(),
+        set_up: false,
         waits: false,
         playable: false,
     };

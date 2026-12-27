@@ -605,6 +605,39 @@ fn barrels_are_drawn_where_the_simulation_shoots() {
 }
 
 #[test]
+fn a_scout_sets_up_and_looks_from_its_mast() {
+    let folder = trial_packs();
+    std::fs::write(folder.path().join("extra/missions/scout.toml"), "extends = 'extra:patrol'\nunits.tank.unit = 'std:scout_car'").unwrap();
+    let mut game = Game::new(folder.path());
+    game.fly("extra:scout");
+    assert!(game.shows("set up, pack") && game.shows("STOWED"));
+    let eye = |game: &mut Game| {
+        game.button(MouseButton::Right, ButtonState::Pressed);
+        game.run(2);
+        let height = game.get::<crate::place::Viewpoint>().0.y;
+        game.button(MouseButton::Right, ButtonState::Released);
+        height
+    };
+    let low = eye(&mut game);
+    game.press(KeyCode::KeyG);
+    game.run(60 * 6);
+    assert!(game.shows("SETTING UP 5"), "half of the 12 s are over");
+    game.hold(KeyCode::KeyW, ButtonState::Pressed);
+    assert!(game.shows("PACK UP BEFORE MOVING"));
+    let place = game.unit().position;
+    game.run(60 * 7);
+    assert!(game.unit().is_set_up() && game.shows("READY") && !game.shows("SETTING UP") && game.unit().position.distance(place) < 0.1);
+    let high = eye(&mut game);
+    assert!((1.5..3.0).contains(&(high - low)), "from {low:.1} m to {high:.1} m");
+    game.press(KeyCode::KeyG);
+    game.run(60);
+    assert!(game.shows("PACKING 1"));
+    game.run(60 * 12);
+    game.hold(KeyCode::KeyW, ButtonState::Released);
+    assert!(game.unit().is_packed() && game.unit().position.distance(place) > 5.0);
+}
+
+#[test]
 fn the_player_goes_on_in_another_unit() {
     let folder = trial_packs();
     let mut game = Game::new(folder.path());

@@ -97,7 +97,10 @@ impl Places<'_> {
             let mistake = match motion {
                 Motion::Ship(spec) => ships::start(terrain, start, spec),
                 Motion::Fixed(_) => ground::building(terrain.ground(x, z)),
-                Motion::Vehicle(spec) => ground::vehicle(terrain, start, spec),
+                Motion::Vehicle(spec) => ground::vehicle(terrain, start, spec).or_else(|| {
+                    let setup = self.library.units[&placement.unit].value.setup.as_ref().filter(|_| placement.set_up)?;
+                    ground::set_up(terrain, start, spec, setup)
+                }),
                 Motion::Aircraft(_) | Motion::Missile(_) | Motion::Cloud(_) => None,
             };
             self.found.extend(mistake.map(|message| (item, message)));

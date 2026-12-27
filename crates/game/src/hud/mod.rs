@@ -528,6 +528,7 @@ fn cue(canvas: &mut Canvas, frame: &Frame, direction: DVec3, color: Color, text:
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::words::SPECIAL_KEYS;
 
     #[test]
     fn help_leaves_the_state_of_the_unit_visible() {
@@ -535,7 +536,7 @@ mod tests {
             for (language, handling, takeoff) in ["ja", "en"].into_iter().flat_map(|l| [(l, Handling::Aircraft, Some(140.0)), (l, Handling::Ship, None), (l, Handling::Vehicle, None)]) {
                 let mut canvas = Canvas::default();
                 canvas.size = size;
-                help(&mut canvas, &Words::of(language).help(handling, [true; 3], true, takeoff), false);
+                help(&mut canvas, &Words::of(language).help(handling, [true; SPECIAL_KEYS], true, takeoff), false);
                 let speed = if handling == Handling::Aircraft { flight::columns(&canvas, &Show { help: true, ..default() })[0] + Vec2::Y * 97.0 } else { left_column(&canvas) + Vec2::Y * 100.0 };
                 assert!(!canvas.is_taken(Rect::from_corners(Vec2::new(0.0, 60.0), speed)), "the speed at {size}");
                 assert!(!canvas.is_taken(Rect::from_corners(status_corner(&canvas) - Vec2::new(8.0, 9.0), canvas.size)), "the state of the unit at {size}");
@@ -545,11 +546,14 @@ mod tests {
 
     #[test]
     fn help_in_a_cockpit_leaves_the_glass_and_the_panel_visible() {
+        // Only vehicles set up.
+        let mut systems = [true; SPECIAL_KEYS];
+        systems[0] = false;
         for size in [Vec2::new(1477.0, 831.0), Vec2::new(1130.0, 850.0)] {
             for language in ["ja", "en"] {
                 let mut canvas = Canvas::default();
                 canvas.size = size;
-                let end = help(&mut canvas, &Words::of(language).help(Handling::Aircraft, [true; 3], true, Some(140.0)), true);
+                let end = help(&mut canvas, &Words::of(language).help(Handling::Aircraft, systems, true, Some(140.0)), true);
                 assert!(end < size.y * 0.42, "the help ends at {end} of {}", size.y);
                 assert!(!canvas.is_taken(Rect::from_corners(Vec2::new(0.0, end), size)), "the panel at {size}");
                 assert!(!canvas.is_taken(Rect::from_corners(Vec2::new(size.x / 2.0 - 160.0, 0.0), size)), "the glass at {size}");

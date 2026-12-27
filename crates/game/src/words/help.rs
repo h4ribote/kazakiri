@@ -115,8 +115,15 @@ const MAP_IN_THE_AIR: [&str; 2] = [
     "Right + mouse, arrows: cursor   Left, Enter: choose target or place\nBackspace: clear   Wheel, PgUp, PgDn: zoom   Home: own unit   Tab: close",
 ];
 const PANEL: [&str; 2] = ["Z M           計器盤に寄る、画面のページを替える", "Z M           lean to the panel, turn the page of a screen"];
+/// Number of the keys that only some units need.
+pub const SPECIAL_KEYS: usize = SYSTEMS.len();
 /// Systems that not every unit has, with their keys.
-const SYSTEMS: [(&str, [&str; 2]); 3] = [("C", ["チャフなどの囮", "decoys"]), ("J", ["電波妨害", "jammer"]), ("R", ["レーダー", "radar"])];
+const SYSTEMS: [(&str, [&str; 2]); 4] = [
+    ("G", ["展開と撤収", "set up, pack"]),
+    ("C", ["チャフなどの囮", "decoys"]),
+    ("J", ["電波妨害", "jammer"]),
+    ("R", ["レーダー", "radar"]),
+];
 const BETWEEN: [&str; 2] = ["、", ", "];
 /// How to take off, with `{speed}` in place of the speed in knots.
 const TAKEOFF: [&str; 2] = ["離陸: F、Shift を押し続ける、{speed} kt で軽く引く", "Takeoff: F, hold Shift, pull gently at {speed} kt"];
@@ -127,8 +134,8 @@ impl Words {
         self.pick(if handling == Handling::Aircraft { MAP_IN_THE_AIR } else { MAP })
     }
 
-    /// Meaning of the keys, as far as the unit has decoys, a jammer and a radar, and instruments, and the way to take off with an aircraft that lifts off at a speed in knots.
-    pub fn help(&self, handling: Handling, systems: [bool; 3], instruments: bool, takeoff: Option<f64>) -> String {
+    /// Meaning of the keys, as far as the unit has the systems and instruments for them, and the way to take off with an aircraft that lifts off at a speed in knots.
+    pub fn help(&self, handling: Handling, systems: [bool; SPECIAL_KEYS], instruments: bool, takeoff: Option<f64>) -> String {
         let present: Vec<_> = SYSTEMS.into_iter().zip(systems).filter(|(_, present)| *present).map(|(system, _)| system).collect();
         let keys: Vec<&str> = present.iter().map(|(key, _)| *key).collect();
         let names: Vec<&str> = present.iter().map(|(_, name)| self.pick(*name)).collect();
@@ -155,7 +162,7 @@ mod tests {
     fn help_names_the_speed_of_the_aircraft() {
         for language in ["ja", "en"] {
             let words = Words::of(language);
-            let help = |takeoff| words.help(Handling::Aircraft, [true; 3], true, takeoff);
+            let help = |takeoff| words.help(Handling::Aircraft, [true; SPECIAL_KEYS], true, takeoff);
             assert!(help(Some(97.8)).lines().last().unwrap().contains("100 kt"));
             assert!(!help(None).contains("kt") && !help(Some(138.0)).contains('{'));
         }
@@ -164,7 +171,7 @@ mod tests {
     #[test]
     fn both_languages_explain_the_same_keys() {
         for handling in [Handling::Aircraft, Handling::Ship, Handling::Vehicle] {
-            let keys = |language: &str| Words::of(language).help(handling, [true; 3], true, None).lines().map(|l| l.split_whitespace().next().unwrap().trim_end_matches(',').to_string()).collect::<Vec<_>>();
+            let keys = |language: &str| Words::of(language).help(handling, [true; SPECIAL_KEYS], true, None).lines().map(|l| l.split_whitespace().next().unwrap().trim_end_matches(',').to_string()).collect::<Vec<_>>();
             let same = |(ja, en): (&String, &String)| ja == en || !ja.is_ascii();
             let (ja, en) = (keys("ja"), keys("en"));
             assert!(ja.len() == en.len() && ja.iter().zip(&en).all(same), "{ja:?} {en:?}");
@@ -174,11 +181,12 @@ mod tests {
     #[test]
     fn help_lists_only_what_a_unit_has() {
         let line = |systems| Words::of("en").help(Handling::Vehicle, systems, false, None).lines().find(|l| l.contains("decoys") || l.contains("radar")).map(|l| l.to_string());
-        assert_eq!(line([true, true, true]).unwrap(), "C J R         decoys, jammer, radar");
-        assert_eq!(line([false, false, true]).unwrap(), "R             radar");
-        assert_eq!(line([false; 3]), None);
-        assert!(!Words::of("ja").help(Handling::Vehicle, [false; 3], false, None).contains('{'));
-        let panel = |instruments| Words::of("en").help(Handling::Aircraft, [true; 3], instruments, None);
+        assert_eq!(line([true; SPECIAL_KEYS]).unwrap(), "G C J R       set up, pack, decoys, jammer, radar");
+        assert_eq!(line([false, true, true, true]).unwrap(), "C J R         decoys, jammer, radar");
+        assert_eq!(line([false, false, false, true]).unwrap(), "R             radar");
+        assert_eq!(line([false; SPECIAL_KEYS]), None);
+        assert!(!Words::of("ja").help(Handling::Vehicle, [false; SPECIAL_KEYS], false, None).contains('{'));
+        let panel = |instruments| Words::of("en").help(Handling::Aircraft, [true; SPECIAL_KEYS], instruments, None);
         assert!(panel(true).contains("Z M  ") && !panel(false).contains("Z M  ") && !panel(false).contains('{'));
     }
 }

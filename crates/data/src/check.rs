@@ -12,6 +12,7 @@ use crate::unit::component::{Gun, Launcher, RadarRole};
 use crate::unit::{Class, Component, Motion, Unit};
 use crate::{Composition, Id, IndexMap, Library, Map, Model, Plant, Prop, Style, Surface, fit, glb, instrument, model, sense, tint};
 use std::path::Path;
+use std::sync::Arc;
 
 /// Mistakes with the entries that contain them.
 type Found = Vec<(Item, String)>;
@@ -126,6 +127,7 @@ impl Library {
                 }
             }
         }
+        found.extend(self::setup(unit, model.flatten()));
         found
     }
 
@@ -503,6 +505,33 @@ fn component<'a, T>(unit: &'a Unit, what: &str, name: &str, view: impl Fn(&'a Co
     })
 }
 
+/// Mistakes in the names with which the setup of a unit refers to its components and to the mounts of its model.
+fn setup(unit: &Unit, model: Option<&Arc<Model>>) -> Found {
+    let top = Item::default();
+    let mut found = vec![];
+    if unit.components.contains_key("setup") {
+        found.push((top.key("components").key("setup"), "the name \"setup\" belongs to the setup of the whole vehicle, whose stages are inputs of the model; name the component otherwise".into()));
+    }
+    let Some(setup) = &unit.setup else { return found };
+    let at = top.key("setup");
+    if setup.stages.is_empty() {
+        found.push((at.key("stages"), "at least one stage with its time is needed, as in { legs = \"20s\" }".into()));
+    }
+    if setup.needs.is_empty() {
+        found.push((at.key("needs"), "at least one component is needed that works only while the vehicle is set up; without one, setting up has no use".into()));
+    }
+    found.extend(setup.needs.iter().enumerate().filter_map(|(i, name)| Some((at.key("needs").index(i), missing("the unit has no component", name, &unit.components)?))));
+    for (low, raised) in &setup.mounts {
+        let item = at.key("mounts").key(low);
+        match model {
+            None if unit.model.is_none() => found.push((item, "the unit has no model, and therefore no mounts".into())),
+            None => {}
+            Some(model) => found.extend([low, raised].into_iter().filter_map(|name| missing("the model has no mount", name, &model.mounts)).map(|message| (item.clone(), message))),
+        }
+    }
+    found
+}
+
 /// Mistake in the name of a launcher or gun.
 fn weapon(unit: &Unit, name: &str) -> Option<String> {
     component(unit, "launcher or gun", name, |c| matches!(c, Component::Launcher(_) | Component::Gun(_)).then_some(())).err()
@@ -518,8 +547,11 @@ fn radar(unit: &Unit, name: &str) -> Option<String> {
     component(unit, "radar", name, |c| matches!(c, Component::Radar(_)).then_some(())).err()
 }
 
-/// Mistake in the name of an input that no unit provides. Components are not known to the model, because many units may use it.
+/// Mistake in the name of an input that no unit provides. Components and stages are not known to the model, because many units may use it.
 pub(crate) fn input_mistake(input: &str) -> Option<String> {
+    if input.strip_prefix(model::SETUP_INPUT).is_some_and(|stage| !stage.is_empty()) {
+        return None;
+    }
     let known = || model::COMPONENT_INPUTS.into_iter().chain([model::BARREL_INPUT]);
     match input.split_once('.') {
         Some((_, part)) => (!model::COMPONENT_INPUTS.contains(&part) && model::barrel(part).is_none()).then(|| format!("components have no input \"{part}\"; {}", hint(part, known()))),
@@ -677,6 +709,7 @@ impl Names<'_> {
                 self.unit(&item.key("landed").key("unit"), unit);
                 self.airfield(&item.key("landed").key("airfield"), airfield);
             }
+            Condition::SetUp(unit) => self.unit(&item.key("set_up"), unit),
             Condition::Done(trigger) => self.add(&item.key("done"), missing("the mission has no trigger", trigger, &self.mission.triggers)),
             Condition::Complete(objective) => self.objective(&item.key("complete"), objective),
             Condition::Spent { unit, launcher: name } => {

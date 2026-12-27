@@ -1,0 +1,40 @@
+# Wheeled scout of the red side with a heavy machine gun, but without a mast.
+extends = "std:scout_car"
+name = { ja = "赤軍偵察車", en = "Red scout car" }
+description = { ja = "軽くて速い偵察車。14.5 mm 機関銃を持つが、装甲は小銃弾しか防がない。", en = "Light and fast scout car with a 14.5 mm machine gun. Its armor only stops rifle bullets." }
+model = "std:red_scout_car"
+health = 26
+armor = { front = 18, side = 10, rear = 9, top = 8 }
+setup = { remove = true }
+
+[motion]
+height = "2.4m"
+center = [0.0, 1.0, 2.7]
+contacts = [[-1.02, 0.0, 1.2], [1.02, 0.0, 1.2], [-1.02, 0.0, 4.15], [1.02, 0.0, 4.15]]
+max_speed = "95km/h"
+reverse_speed = "15km/h"
+
+[components.sensor]
+remove = true
+
+[components.lookout]
+range = "3km"
+
+[components.gun]
+range = "1800m"
+rate = 10
+rounds = 500
+caliber = "14.5mm"
+speed = "1000m/s"
+drag = 0.00075
+lifetime = "5s"
+tracer = 4
+damage = 1.7
+penetration = 32
+spread = "0.1deg"
+error = "0.2deg"
+burst = "0.8s"
+turret = { rate = "50deg/s", pivot = [0.0, 2.08, 2.43], elevation = ["-5deg", "60deg"] }
+
+[components.crew]
+reaction = "5s"

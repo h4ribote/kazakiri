@@ -161,12 +161,6 @@ fn enters(hull: &Hull, from: DVec3, direction: DVec3) -> Option<f64> {
     (near <= far && far > 0.0).then_some(near.max(0.0))
 }
 
-/// Place at which the line of sight of a human in a unit begins: the mount "sight" of the model, else the mount "eye", else the top of the body.
-fn lookout(unit: &Unit) -> DVec3 {
-    let mounts = unit.kind.model.as_ref().map(|m| &m.mounts);
-    unit.place(mounts.and_then(|m| m.get("sight").or_else(|| m.get("eye"))).map_or(DVec3::Y * unit.kind.hull.high.y, |m| m.at - unit.kind.center))
-}
-
 /// Way along a line, up to a limit, at which it meets land.
 fn meets_land(terrain: &Terrain, from: DVec3, direction: DVec3, limit: f64) -> Option<f64> {
     /// Slope of ordinary mountains.
@@ -193,10 +187,10 @@ impl Unit {
     /// A turret turns sideways about the pivot of the turret that carries it, or about its own, and up about its own.
     pub(crate) fn pose(&self, component: usize, mount: usize) -> (DVec3, DQuat) {
         let (e, state) = (&self.kind.equipment[component], &self.equipment[component]);
-        let mount = self.mount(component, mount);
+        let (mount, pivot) = (self.mount(component, mount), self.pivot(component));
         let rest = mount.turned(0.0, 0.0).inverse();
-        let axis = e.base.map_or(e.pivot, |b| self.kind.equipment[b].pivot);
-        let raised = e.pivot + mount.turned(0.0, state.elevation) * rest * (mount.at - e.pivot);
+        let axis = e.base.map_or(pivot, |b| self.pivot(b));
+        let raised = pivot + mount.turned(0.0, state.elevation) * rest * (mount.at - pivot);
         (axis + mount.turned(state.azimuth, 0.0) * rest * (raised - axis), mount.turned(state.azimuth, state.elevation))
     }
 
@@ -219,13 +213,13 @@ impl Unit {
     /// The line of the barrel begins beside the pivot, as far aside as the middle of the mounts lies, because the length of the barrel does not change its direction. How that place turns with the component is solved together with the direction.
     fn aims_from(&self, component: usize, at: DVec3) -> (DVec3, DVec3) {
         let e = &self.kind.equipment[component];
-        let mount = self.mount(component, 0);
+        let (mount, pivot) = (self.mount(component, 0), self.pivot(component));
         let rest = mount.turned(0.0, 0.0).inverse();
         let middle = (0..e.mounts.len()).map(|m| self.mount(component, m).at).sum::<DVec3>() / e.mounts.len() as f64;
-        let aside = (rest * (middle - e.pivot)).with_z(0.0);
-        let axis = e.base.map_or(e.pivot, |b| self.kind.equipment[b].pivot);
+        let aside = (rest * (middle - pivot)).with_z(0.0);
+        let axis = e.base.map_or(pivot, |b| self.pivot(b));
         let origin = self.place(axis);
-        let reach = aside.length() + (e.pivot - axis).length();
+        let reach = aside.length() + (pivot - axis).length();
         if reach < 1e-6 {
             return (origin, at);
         }
@@ -235,7 +229,7 @@ impl Unit {
         let mut from = origin;
         for _ in 0..8 {
             let (azimuth, elevation) = mount.angles(mount.at + into * (at - from));
-            let raised = e.pivot + mount.turned(0.0, elevation) * aside;
+            let raised = pivot + mount.turned(0.0, elevation) * aside;
             let before = std::mem::replace(&mut from, self.place(axis + mount.turned(azimuth, 0.0) * rest * (raised - axis)));
             if before.distance_squared(from) < 1e-8 {
                 break;
@@ -466,7 +460,7 @@ impl World {
     ///
     /// It works like a rangefinder and uses the true positions.
     fn sighted(&self, unit: &Unit, direction: DVec3) -> DVec3 {
-        let from = lookout(unit);
+        let from = unit.place(unit.lookout());
         let sea = if direction.y < 0.0 { (-from.y / direction.y).max(0.0) } else { FAR };
         let mut way = sea.min(FAR);
         way = meets_land(&self.terrain, from, direction, way).unwrap_or(way);
@@ -574,7 +568,7 @@ impl World {
         }
         let (direction, time) = solve(&shell, unit.muzzle(component).0, unit.velocity, &mark)?;
         let at = mark.at + mark.velocity * time;
-        let (eye, mut look) = (lookout(unit), at);
+        let (eye, mut look) = (unit.place(unit.lookout()), at);
         let way = eye.distance(at).max(1.0);
         if unit.kind.equipment[component].turret.is_some() {
             // The barrel is raised for what lies on the line of sight, which can be nearer or farther than the contact.

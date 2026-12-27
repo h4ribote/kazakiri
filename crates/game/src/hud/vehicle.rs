@@ -1,11 +1,14 @@
 //! State of a vehicle: speed and heading, the brake, and a figure that shows how hull, turret and view lie to each other.
 
-use super::{AMBER, DENSE, DIM, Frame, GREEN, WHITE, condition, right_column, sight, speed, status_corner};
-use crate::canvas::{Align, Canvas, turned};
+use super::{AMBER, DENSE, DIM, Frame, GREEN, WHITE, condition, right_column, sight, speed, status_corner, warning_place};
+use crate::canvas::{Align, Canvas, turned, width};
 use crate::words::degrees;
 use bevy::prelude::{Alpha, Vec2};
 use kazakiri_data::unit::Motion;
 use kazakiri_sim::unit::MotionState;
+
+/// Width of the bar that shows the progress of the setup.
+const SCALE: f32 = 176.0;
 
 pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     let unit = frame.unit;
@@ -23,6 +26,24 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
         canvas.text(corner - Vec2::Y * brake, Align::Left, 16.0, WHITE, frame.words.brake);
     }
     condition(canvas, frame, corner);
+    unfolding(canvas, frame);
+}
+
+/// Progress of setting up or packing with a bar, and what keeps a vehicle at rest that its driver wants to move.
+fn unfolding(canvas: &mut Canvas, frame: &Frame) {
+    let Some((share, wanted)) = frame.session.world.setup(frame.unit).filter(|_| !frame.unit.is_packed()) else { return };
+    let (at, drive) = (warning_place(canvas), frame.hands.drive);
+    let held = wanted && (drive.throttle != 0.0 || drive.turn != 0.0);
+    if share >= 1.0 && wanted && !held {
+        return;
+    }
+    let text = if held { frame.words.pack_first.to_string() } else { frame.words.unfolded(share, wanted) };
+    let half = SCALE.max(width(&text, 20.0) + 12.0) / 2.0;
+    canvas.plate(at - Vec2::X * half, at + Vec2::new(half, 32.0), 1.0);
+    canvas.text(at, Align::Center, 20.0, AMBER, text);
+    let bar = at + Vec2::new(-SCALE / 2.0, 29.0);
+    canvas.line(bar, bar + Vec2::X * SCALE, 1.4, DIM.with_alpha(0.3));
+    canvas.line(bar, bar + Vec2::X * SCALE * share as f32, 3.0, AMBER);
 }
 
 /// The vehicle from above with the direction of the view at the top.

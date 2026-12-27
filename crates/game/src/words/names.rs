@@ -57,7 +57,20 @@ impl Words {
             Refusal::NoTarget => ["目標未選択", "NO TARGET"],
             Refusal::TooClose => ["近すぎる", "TOO CLOSE"],
             Refusal::TooFar => ["遠すぎる", "TOO FAR"],
+            Refusal::Steep => ["地面の傾きが急すぎる", "THE GROUND IS TOO STEEP"],
+            Refusal::Wet => ["水の中では展開できない", "NOT IN WATER"],
         })
+    }
+
+    /// State of a vehicle that sets up, given the share that is done and whether its crew wants it set up.
+    pub fn unfolded(&self, share: f64, wanted: bool) -> String {
+        let percent = |share: f64| format!(" {:.0} %", (share * 100.0).floor());
+        match (wanted, share) {
+            (true, 1.0) => self.pick(["完了", "READY"]).into(),
+            (true, _) => self.pick(["展開中", "SETTING UP"]).to_string() + &percent(share),
+            (false, 0.0) => self.folded.into(),
+            (false, _) => self.pick(["撤収中", "PACKING"]).to_string() + &percent(1.0 - share),
+        }
     }
 
     /// Effect of the own shots.

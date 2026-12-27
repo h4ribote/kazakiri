@@ -4,7 +4,7 @@ use super::block::{Block, ahead, flat, right_of};
 use super::lane::Knot;
 use super::maneuver::{Outcome, Place, Pose, Search, Stretch};
 use super::way::{Answer, Gait, Site, Surroundings, WINDOW, Ways};
-use super::{VehicleState, breaking, trunk};
+use super::{CRAWL, VehicleState, breaking, trunk};
 use crate::event::Drive;
 use crate::picture::{Contact, ContactId};
 use crate::pilot::{Orders, launchers};
@@ -105,6 +105,8 @@ const STALE: f64 = 4.0;
 /// Time for which a target that has disappeared is looked for at its last place, and the distance from it at which the search ends.
 const SEARCH: f64 = 60.0;
 const SEARCHED: f64 = 60.0;
+/// Time for which a vehicle that is set up for a fight waits there while the target is out of reach.
+const AWAY: f64 = 60.0;
 /// Missiles that a vehicle sends at a target before the result is known.
 const SALVO: usize = 1;
 /// Distance within which a standing vehicle turns its front toward an enemy, and the angle that it accepts.
@@ -134,6 +136,8 @@ pub(crate) struct Driver {
     arrived: bool,
     /// A fight or a human has led away from the route.
     strayed: bool,
+    /// A human has set the vehicle up here, where it stays until it gets other orders.
+    posted: bool,
     /// The vehicle has somewhere to go.
     going: bool,
     /// Time of the next look, and whether there has been one.
@@ -169,9 +173,9 @@ enum Maneuver {
 }
 
 impl Driver {
-    /// Driver of a vehicle that somebody else has driven until now.
-    pub fn anew() -> Driver {
-        Driver { strayed: true, ..Driver::default() }
+    /// Driver of a vehicle that somebody else has driven until now, and may have left at a place of its own choice.
+    pub fn anew(posted: bool) -> Driver {
+        Driver { strayed: true, posted, ..Driver::default() }
     }
 
     /// Whether others have kept the vehicle from any progress for so long that it no longer waits for them. Vehicles that wait for each other lose their patience one after the other.
@@ -287,6 +291,10 @@ struct Fight {
     halted: bool,
     /// Place of the target to which the vehicle has come as near as it can.
     nearest: Option<DVec2>,
+    /// The weapon against it works only while the vehicle is set up.
+    folds: bool,
+    /// Time from which it has been out of reach of the place at which the vehicle is set up for it.
+    beyond: Option<f64>,
 }
 
 /// Another vehicle as a driver takes notice of it.
@@ -310,6 +318,8 @@ struct Decision {
     drive: Drive,
     target: Option<ContactId>,
     launch: Option<usize>,
+    /// Another wish for the setup of the vehicle.
+    set_up: Option<bool>,
 }
 
 const HALT: Drive = Drive { throttle: 0.0, turn: 0.0, brake: true };
@@ -373,6 +383,9 @@ impl World {
             orders.driver = driver;
             let unit = self.get_mut(id).unwrap();
             (unit.orders, unit.drive, unit.target) = (orders, decision.drive, decision.target);
+            if let (Some(state), Some(wanted)) = (&mut unit.setup, decision.set_up) {
+                state.wanted = wanted;
+            }
             if let Some(launcher) = decision.launch {
                 self.release_from(id, launcher, decision.target).expect("the launch was found possible");
             }
@@ -383,7 +396,7 @@ impl World {
 
     fn decide_drive(&self, unit: &Unit, orders: &mut Orders, driver: &mut Driver, ways: &mut Ways) -> Decision {
         let now = self.time();
-        let (MotionState::Vehicle(state), Motion::Vehicle(spec)) = (&unit.motion, &unit.kind.def.motion) else { return Decision { drive: HALT, target: None, launch: None } };
+        let (MotionState::Vehicle(state), Motion::Vehicle(spec)) = (&unit.motion, &unit.kind.def.motion) else { return Decision { drive: HALT, target: None, launch: None, set_up: None } };
         if driver.look == 0.0 {
             // The looks of units that appear together are spread over the time between two of them.
             driver.look = now + LOOK * unit.id.phase();
@@ -397,28 +410,41 @@ impl World {
             self.judge_fight(unit, driver);
         }
         if !driver.awake {
-            return Decision { drive: Drive { brake: state.speed.abs() < 1.0, ..Drive::default() }, target: None, launch: None };
+            return Decision { drive: Drive { brake: state.speed.abs() < 1.0, ..Drive::default() }, target: None, launch: None, set_up: None };
         }
         let target = driver.fight.as_ref().map(|f| f.contact);
         let launch = target.and_then(|t| self.launch_at(unit, t));
 
-        let leg = if driver.fight.as_ref().is_some_and(|f| f.halted) { None } else { self.next_leg(unit, spec, state, orders, driver) };
+        let stays = driver.posted || driver.fight.as_ref().is_some_and(|f| f.halted) || self.waits_set_up(unit, driver);
+        let leg = if stays { None } else { self.next_leg(unit, spec, state, orders, driver) };
         driver.going = leg.is_some();
         let Some(leg) = leg else {
             (driver.goal, driver.aim, driver.maneuver) = (None, None, Maneuver::Unnecessary);
             driver.progress = (flat(unit.position), now);
-            return Decision { drive: self.face(unit, state, spec), target, launch };
+            // A weapon that works while the vehicle is packed fights without delay.
+            let sets_up = looks && unit.is_packed() && state.speed.abs() < CRAWL && driver.fight.as_ref().is_none_or(|f| f.folds || !f.halted) && self.can_set_up(unit);
+            return Decision { drive: self.face(unit, state, spec), target, launch, set_up: sets_up.then_some(true) };
         };
+        if !unit.is_packed() {
+            driver.progress = (flat(unit.position), now);
+            return Decision { drive: HALT, target, launch, set_up: Some(false) };
+        }
         let new = driver.goal.is_none_or(|g| g.distance(leg.to) > leg.slack);
         if !new && !matches!(driver.maneuver, Maneuver::Unnecessary) {
-            return Decision { drive: self.maneuver(unit, state, spec, driver, ways, &leg), target, launch };
+            return Decision { drive: self.maneuver(unit, state, spec, driver, ways, &leg), target, launch, set_up: None };
         }
         if looks || new {
             driver.maneuver = Maneuver::Unnecessary;
             self.navigate(unit, state, spec, driver, ways, &leg);
             self.make_room(unit, spec, driver);
         }
-        Decision { drive: self.follow(unit, state, spec, driver, &leg), target, launch }
+        Decision { drive: self.follow(unit, state, spec, driver, &leg), target, launch, set_up: None }
+    }
+
+    /// Whether a vehicle that is set up for a fight waits there for a target that is out of reach, because packing and setting up again take longer than most of them stay away.
+    fn waits_set_up(&self, unit: &Unit, driver: &mut Driver) -> bool {
+        let (now, wanted) = (self.time(), unit.setup.is_some_and(|s| s.wanted));
+        driver.fight.as_mut().filter(|f| f.folds && wanted).is_some_and(|f| now - *f.beyond.get_or_insert(now) < AWAY)
     }
 
     /// Plans moves out of a tight place toward the way ahead, and carries them out.
@@ -589,18 +615,20 @@ impl World {
         let Some((contact, (weapon, range))) = prey else {
             driver.fight.take_if(|f| {
                 f.halted = false;
-                now > f.until || unit.senses.lost.contains(&f.target) || f.place.distance(unit.position) < SEARCHED || !launchers_left(unit)
+                f.beyond.is_some_and(|t| now - t >= AWAY) || now > f.until || unit.senses.lost.contains(&f.target) || f.place.distance(unit.position) < SEARCHED || !launchers_left(unit)
             });
             return;
         };
         let place = contact.at(now);
-        let (since, halted, nearest) = driver.fight.as_ref().filter(|f| f.target == contact.unit).map_or((None, false, None), |f| (f.since, f.halted, f.nearest));
+        let (since, halted, nearest, beyond) = driver.fight.as_ref().filter(|f| f.target == contact.unit).map_or((None, false, None, None), |f| (f.since, f.halted, f.nearest, f.beyond));
+        let folds = unit.unfolds(weapon);
         // A target that has moved may be within reach again.
         let nearest = nearest.filter(|p| p.distance(flat(place)) <= shift(flat(unit.position), flat(place)));
-        let share = (FIRING - IMPATIENCE * since.map_or(0.0, |t| now - t)).max(NEAREST);
+        // Setting up elsewhere takes longer than patience lasts.
+        let share = if folds { FIRING } else { (FIRING - IMPATIENCE * since.map_or(0.0, |t| now - t)).max(NEAREST) };
         let near = (range[0] + share * (range[1] - range[0])) * if halted { TOLERANCE } else { 1.0 };
         let halted = distance(contact) < near && now - contact.seen < STALE && self.can_hit(unit, weapon, contact.id);
-        driver.fight = Some(Fight { contact: contact.id, target: contact.unit, place, until: now + SEARCH, since: since.or(halted.then_some(now)), halted, nearest });
+        driver.fight = Some(Fight { contact: contact.id, target: contact.unit, place, until: now + SEARCH, since: since.or(halted.then_some(now)), halted, nearest, folds, beyond: beyond.filter(|_| !halted) });
     }
 
     /// Loaded weapon against a class that shoots the farthest, with its range. Guns need a fire control.

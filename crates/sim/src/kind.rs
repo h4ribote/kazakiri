@@ -100,6 +100,8 @@ pub struct Equipment {
     pub turret: Option<Turret>,
     /// Point relative to the center about which the mounts turn.
     pub pivot: DVec3,
+    /// Places and pivot while the vehicle is set up, if that moves them.
+    pub raised: Option<(Vec<Place>, DVec3)>,
     /// Component whose turret carries this one.
     pub base: Option<usize>,
 }
@@ -178,10 +180,13 @@ impl Kind {
                     mounts.push(Place { at: DVec3::Y * height, direction: DVec3::NEG_Z });
                 }
                 let turret = turret_of(&def, name).cloned();
-                let middle = mounts.iter().map(|m| m.at).sum::<DVec3>() / mounts.len() as f64;
-                let pivot = turret.as_ref().and_then(|t| t.pivot).map_or(middle, |p| p - center);
+                let pivot = |mounts: &[Place]| turret.as_ref().and_then(|t| t.pivot).map_or(mounts.iter().map(|m| m.at).sum::<DVec3>() / mounts.len() as f64, |p| p - center);
                 let base = turret.as_ref().and_then(|t| def.components.get_index_of(t.base.as_ref()?));
-                Equipment { name: name.clone(), spec: spec.clone(), mounts, turret, pivot, base }
+                let raised = raised(&def, name, model.as_deref()).map(|places| {
+                    let pivot = pivot(&places);
+                    (places, pivot)
+                });
+                Equipment { name: name.clone(), spec: spec.clone(), pivot: pivot(&mounts), mounts, turret, raised, base }
             })
             .collect::<Vec<_>>();
         for (name, spec) in &def.components {
@@ -205,6 +210,17 @@ impl Kind {
     pub fn component(&self, name: &str) -> Option<usize> {
         self.equipment.iter().position(|e| e.name == name)
     }
+}
+
+/// Places of the mounts of a component while the vehicle is set up, or `None` if they stay where they are. Unknown names belong to the checks of the definition and leave the mounts as they are.
+fn raised(def: &kazakiri_data::Unit, name: &str, model: Option<&Model>) -> Option<Vec<Place>> {
+    let (setup, model) = (def.setup.as_ref().filter(|s| s.needs.iter().any(|n| n == name))?, model?);
+    let names = def.components[name].mounts();
+    if !names.iter().any(|n| setup.mounts.contains_key(*n)) {
+        return None;
+    }
+    let place = |name: &str| model.mounts.get(name).map(|m| Place { at: m.at - def.center(), direction: m.direction.normalize() });
+    names.into_iter().map(|n| place(setup.mounts.get(n).map_or(n, String::as_str))).collect()
 }
 
 /// Turret of a launcher or a gun, or the one that the fire control gives to a radar.

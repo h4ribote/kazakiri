@@ -8,6 +8,7 @@ use crate::words::Words;
 use bevy::prelude::{Alpha, Color, Resource, Vec2};
 use kazakiri_sim::Event;
 use kazakiri_sim::event::Status;
+use kazakiri_sim::setup::SETUP;
 
 const FADING: f64 = 1.5;
 /// Lines that are shown at the same time.
@@ -70,7 +71,8 @@ impl Radio {
                     self.add(heading, objective.text.get(language), color, now);
                 }
                 Event::Refused { unit, component, reason } if *unit == session.world.player() => {
-                    let name = session.player().and_then(|u| Some(loaded_name(&u.kind, u.kind.component(component)?, &content.kinds, words, language))).unwrap_or_default();
+                    let weapon = || session.player().and_then(|u| Some(loaded_name(&u.kind, u.kind.component(component)?, &content.kinds, words, language)));
+                    let name = if component == SETUP { words.setup.into() } else { weapon().unwrap_or_default() };
                     // A key that is pressed again replaces its earlier answer.
                     self.lines.retain(|l| l.from != name);
                     self.add(&name, words.refusal(*reason), AMBER, now - 3.0);

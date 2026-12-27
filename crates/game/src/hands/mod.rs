@@ -166,7 +166,10 @@ fn drive(keys: Res<ButtonInput<KeyCode>>, mut hands: ResMut<Hands>, mut session:
     match hands.handling {
         Handling::Aircraft => return,
         Handling::Ship => ship::steer(&keys, &mut hands, &mut session, (id, defence), turn),
-        Handling::Vehicle => vehicle::steer(&keys, &mut hands, turn),
+        Handling::Vehicle => {
+            vehicle::unfold(&keys, &mut session);
+            vehicle::steer(&keys, &mut hands, turn);
+        }
     }
     session.order(id, Order::Drive(hands.drive));
 }

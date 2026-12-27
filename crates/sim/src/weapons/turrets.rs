@@ -48,7 +48,11 @@ impl World {
             let after = base.and_then(|b| angles_now.iter().find(|(n, ..)| *n == b)).map_or(before, |(_, azimuth, _)| *azimuth);
             let own = if base.is_some() { wrap(state.azimuth - before) } else { state.azimuth };
             let (mut turn, mut rise) = (0.0, 0.0);
-            if state.working {
+            if state.working && state.out < 1.0 {
+                // What is stowed lies in its rest position, which the limits of its use may exclude.
+                let step = t.rate * TICK;
+                (turn, rise) = ((-own).clamp(-step, step), (-state.elevation).clamp(-step, step));
+            } else if state.working {
                 let step = t.rate * TICK;
                 let (azimuth, elevation) = self.wish(unit, i, served.iter().find(|(s, _)| *s == i).map(|(_, b)| *b)).unwrap_or((after, 0.0));
                 let azimuth = if base.is_some() { wrap(azimuth - after) } else { azimuth };

@@ -7,8 +7,8 @@ use crate::vehicle::steepness;
 use glam::{DVec2, DVec3};
 use kazakiri_data::mission::{Start, StartPoint};
 use kazakiri_data::prop::Obstacle;
-use kazakiri_data::unit::Motion;
 use kazakiri_data::unit::motion::Vehicle;
+use kazakiri_data::unit::{Motion, Setup};
 use kazakiri_terrain::Terrain;
 use kazakiri_terrain::layout::Thing;
 
@@ -39,6 +39,16 @@ pub(super) fn vehicle(terrain: &Terrain, start: &StartPoint, spec: &Vehicle) -> 
     } else {
         (slope > *spec.climb).then(|| format!("the vehicle starts on a slope of {:.0}deg; it can only climb {:.0}deg", slope.to_degrees().ceil(), spec.climb.to_degrees()))
     }
+}
+
+/// Mistake in the place where a vehicle stands set up from the start.
+pub(super) fn set_up(terrain: &Terrain, start: &StartPoint, spec: &Vehicle, setup: &Setup) -> Option<String> {
+    let (x, z) = start.at.xz();
+    if terrain.ground(x, z) < 0.0 {
+        return Some("the vehicle stands set up in water, where it cannot unfold; move it ashore or remove \"set_up\"".into());
+    }
+    let slope = steepness(terrain, spec, x, z);
+    (slope > *setup.steepest).then(|| format!("the vehicle stands set up on a slope of {:.0}deg, but it only sets up on up to {:.0}deg", slope.to_degrees().ceil(), setup.steepest.to_degrees()))
 }
 
 /// Mistake in a point of the route of a vehicle above ground with a given height.
