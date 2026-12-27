@@ -1,10 +1,11 @@
 # Nuclear submarine of the blue side.
 name = { ja = "潜水艦", en = "Submarine" }
-description = { ja = "潜ったまま速く静かに動く潜水艦。潜望鏡深度ではマストだけを水面に出し、敵を見つけ、味方の情報を受け取る。", en = "Fast and quiet under water. At periscope depth only its masts break the surface, find the enemy and receive the reports of the own side." }
+description = { ja = "潜ったまま速く静かに動く潜水艦。ソナーで遠くの船の音を聞く。潜望鏡深度ではマストだけを水面に出し、敵を見つけ、味方の情報を受け取る。", en = "Fast and quiet under water, where its sonars hear ships far away. At periscope depth only its masts break the surface, find the enemy and receive the reports of the own side." }
 class = "submarine"
 model = "std:submarine"
 health = 140
 signature = { front = "60m2", side = "900m2", rear = "60m2" }
+noise = { quiet = 1, full = 60 }
 
 [motion]
 type = "ship"
@@ -51,6 +52,21 @@ period = "2s"
 detects = ["ship", "submarine"]
 on = false
 setup = "5s"
+
+[components.sonar]
+type = "sonar"
+mount = "sonar"
+range = "4km"
+ping = "5km"
+
+# Hears farther than the bow and in all directions, as long as the boat goes slowly.
+[components.towed_sonar]
+type = "sonar"
+mount = "towed_sonar"
+range = "6km"
+deaf_at = "16kt"
+setup = "60s"
+towed = { speed = ["2kt", "18kt"] }
 
 [components.warning]
 type = "warning"

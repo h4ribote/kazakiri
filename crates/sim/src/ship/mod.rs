@@ -246,9 +246,9 @@ struct Neighbor {
 }
 
 impl ShipState {
-    /// Ship under way with a heading and a speed. A submarine lies at a depth and stays there.
-    pub fn new(heading: f64, speed: f64, sunk: f64, spec: &Ship) -> ShipState {
-        let dive = spec.dive.as_ref().map(|_| Dive::new(sunk));
+    /// Ship under way with a heading and a speed. A submarine lies at a depth and stays there, and knows the depth of the layer in the water.
+    pub fn new(heading: f64, speed: f64, sunk: f64, layer: Option<f64>, spec: &Ship) -> ShipState {
+        let dive = spec.dive.as_ref().map(|_| Dive::new(sunk, layer));
         let state = ShipState { course: heading, order: speed, goal: f64::INFINITY, heading, speed, clear: (heading, speed), dive, ..ShipState::default() };
         ShipState { throttle: speed / state.fastest(spec), ..state }
     }

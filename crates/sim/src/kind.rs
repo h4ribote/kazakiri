@@ -4,6 +4,7 @@ use crate::aircraft::Aircraft;
 use crate::flight::facing;
 use crate::logic::Program;
 use crate::rotor::Helicopter;
+use crate::setup::dives;
 use crate::vehicle::Drivetrain;
 use anyhow::{Context, Result};
 use glam::{DQuat, DVec2, DVec3};
@@ -184,6 +185,7 @@ impl Kind {
                 }
                 if let Motion::Ship(Ship { dive: Some(dive), .. }) = &def.motion
                     && spec.setup().is_some()
+                    && !dives(spec)
                     && let Some(mast) = mounts.first().map(|m| m.at.y + center.y).filter(|height| *height <= *dive.periscope)
                 {
                     mistakes.add(&["components", name, spec.mounting()], format!("the mount lies {mast:.1}m above the waterline and stays under water at the periscope depth of {:.1}m; a component with \"setup\" on a submarine needs a mount on a mast that is high enough", *dive.periscope));

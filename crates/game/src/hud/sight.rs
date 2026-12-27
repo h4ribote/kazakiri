@@ -143,11 +143,11 @@ fn reticle(canvas: &mut Canvas, frame: &Frame, middle: Vec2) {
     }
 }
 
-/// Contact for which a gun or a cannon in the hands of the player would have to be aimed ahead: the chosen target, or else the hostile one nearest to the middle of the picture within its reach.
+/// Contact for which a gun or a cannon in the hands of the player would have to be aimed ahead: the chosen target, or else the hostile one nearest to the middle of the picture within its reach. Nothing under water is one.
 fn prey<'a>(frame: &'a Frame, reach: f64) -> Option<&'a Contact> {
     let now = frame.session.time();
     let away = |c: &Contact| (c.at(now) - frame.lens.eye).angle_between(frame.forward());
-    let suits = |c: &&Contact| can_be_target(c) && c.class != Class::Structure && c.at(now).distance(frame.position) < reach;
+    let suits = |c: &&Contact| can_be_target(c) && !c.under && c.class != Class::Structure && c.at(now).distance(frame.position) < reach;
     target(frame.session, frame.unit).filter(suits).or_else(|| known(frame.session, frame.unit).filter(suits).min_by(|a, b| away(a).total_cmp(&away(b))))
 }
 

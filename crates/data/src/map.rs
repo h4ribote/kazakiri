@@ -431,6 +431,9 @@ environment! {
     #[schemars(extend("above" = "0m"))]
     cloud_base: Length = Length(1300.0),
     cloud_top: Length = Length(2600.0),
+    /// Depth of the border between warm and cold water, which hides what is below from sonars above and the other way round. At 0 there is none.
+    #[schemars(extend("least" = "0m", "most" = "1km"))]
+    layer: Length = Length(0.0),
 }
 
 impl Environment {

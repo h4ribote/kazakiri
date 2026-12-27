@@ -44,6 +44,9 @@ pub struct Unit {
     pub armor: Armor,
     /// Radar cross section.
     pub signature: Signature,
+    /// Noise that a ship makes in the water. Without it nobody hears the ship.
+    #[serde(default)]
+    pub noise: Option<Noise>,
     pub motion: Motion,
     #[serde(default)]
     pub components: IndexMap<String, Component>,
@@ -127,6 +130,16 @@ pub struct Signature {
     pub front: Area,
     pub side: Area,
     pub rear: Area,
+}
+
+/// Noise at rest and at the highest speed. A sonar hears four times as much noise twice as far away.
+#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Noise {
+    #[schemars(range(min = 0.0, max = 10000.0))]
+    pub quiet: f64,
+    #[schemars(range(min = 0.0, max = 10000.0))]
+    pub full: f64,
 }
 
 impl Unit {

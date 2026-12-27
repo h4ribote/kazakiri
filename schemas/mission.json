@@ -510,6 +510,32 @@
         },
         {
           "additionalProperties": false,
+          "description": "A unit has heard another one with its sonar at any time so far, whether or not it knows its place.",
+          "properties": {
+            "heard": {
+              "additionalProperties": false,
+              "properties": {
+                "by": {
+                  "type": "string"
+                },
+                "unit": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "unit",
+                "by"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "heard"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A unit has released something of the class.",
           "properties": {
             "launched": {
@@ -929,6 +955,46 @@
         },
         {
           "additionalProperties": false,
+          "description": "A unit has heard another one with its sonar at any time so far, whether or not it knows its place.",
+          "properties": {
+            "heard": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "by": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/definitions/Remove"
+                        }
+                      ]
+                    },
+                    "unit": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/definitions/Remove"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A unit has released something of the class.",
           "properties": {
             "launched": {
@@ -1243,6 +1309,17 @@
           ],
           "description": "Color of distant things and of the sky at the horizon."
         },
+        "layer": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Depth of the border between warm and cold water, which hides what is below from sonars above and the other way round. At 0 there is none. Must be between 0m and 1km."
+        },
         "sky": {
           "anyOf": [
             {
@@ -1374,6 +1451,24 @@
             }
           ],
           "description": "Color of distant things and of the sky at the horizon."
+        },
+        "layer": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Depth of the border between warm and cold water, which hides what is below from sonars above and the other way round. At 0 there is none. Must be between 0m and 1km."
         },
         "sky": {
           "anyOf": [
@@ -1681,6 +1776,11 @@
             "null"
           ]
         },
+        "ping": {
+          "default": false,
+          "description": "Pings as often as a sonar of the unit allows.",
+          "type": "boolean"
+        },
         "positions": {
           "default": [],
           "description": "Names of zones in which a vehicle takes a firing position, one after the other. It then neither follows its route nor closes in on what it shall attack.",
@@ -1807,6 +1907,18 @@
           ],
           "default": null,
           "description": "Name of a zone along whose edge an aircraft circles as soon as it has no route or has reached the end of it."
+        },
+        "ping": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": false,
+          "description": "Pings as often as a sonar of the unit allows."
         },
         "positions": {
           "anyOf": [

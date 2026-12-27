@@ -154,6 +154,8 @@ pub struct Orders {
     pub land: Option<String>,
     /// Names of zones in which a vehicle takes a firing position, one after the other. It then neither follows its route nor closes in on what it shall attack.
     pub positions: Vec<String>,
+    /// Pings as often as a sonar of the unit allows.
+    pub ping: bool,
     /// Components that are switched on or off, by name.
     pub switches: IndexMap<String, bool>,
 }
@@ -247,6 +249,8 @@ pub enum Condition {
     Held { zone: String, side: String },
     /// A side has detected a unit at any time so far.
     Detected { unit: String, by: String },
+    /// A unit has heard another one with its sonar at any time so far, whether or not it knows its place.
+    Heard { unit: String, by: String },
     /// A unit has released something of the class.
     Launched { by: String, class: Class },
     /// A launcher of a unit is empty, and nothing that it released is in the world any more.

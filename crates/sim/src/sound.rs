@@ -50,13 +50,12 @@ pub fn echo_reach(ping: f64, side: f64) -> f64 {
     ping * (side / USUAL_SIDE).powf(0.25)
 }
 
-/// Share of its reach that a listener has for a source at another place: less through the layer, whose depth is given if there is one, and in shallow water, and nothing behind land.
+/// Share of its reach that a listener has for a source at another place with no land between them: less through the layer, whose depth is given if there is one, and in shallow water.
 pub fn passage(terrain: &Terrain, layer: Option<f64>, a: DVec3, b: DVec3) -> f64 {
     let below = |p: DVec3| layer.map_or(0.0, |depth| smooth((-p.y - depth) / LAYER_THICKNESS + 0.5));
     let water = |p: DVec3| -terrain.ground(p.x, p.z);
     let shallow = smooth((SHALLOW[1] - water(a).min(water(b))) / (SHALLOW[1] - SHALLOW[0]));
-    let open = THROUGH_LAYER.powf((below(a) - below(b)).abs()) * IN_SHALLOWS.powf(shallow);
-    if terrain.blocks(a, b) { 0.0 } else { open }
+    THROUGH_LAYER.powf((below(a) - below(b)).abs()) * IN_SHALLOWS.powf(shallow)
 }
 
 #[cfg(test)]
@@ -104,7 +103,7 @@ mod tests {
     }
 
     #[test]
-    fn layer_shallows_and_land_hinder_sound() {
+    fn layer_and_shallows_hinder_sound() {
         let sea = |layer: Option<f64>, a: f64, b: f64| passage(&Terrain::sea(), layer, DVec3::new(0.0, a, 0.0), DVec3::new(5000.0, b, 0.0));
         let open = sea(None, -10.0, -10.0);
         assert!((open - IN_SHALLOWS).abs() < 1e-9, "the usual sea is shallow: {open}");
@@ -113,15 +112,6 @@ mod tests {
         assert!((sea(Some(25.0), -5.0, -40.0) - open * THROUGH_LAYER).abs() < 1e-9);
         let half = sea(Some(25.0), -5.0, -25.0);
         assert!(half < 0.7 * open && half > 1.5 * open * THROUGH_LAYER, "{half} in the middle of the layer");
-
-        let library = kazakiri_testing::library();
-        let terrain = Terrain::new(&library.maps[&"test:archipelago".into()], &library).unwrap();
-        let place = |east: f64, north: f64, depth: f64| DVec3::new(east, -depth, -north);
-        // The main island lies between the first two places, and nothing between the other two.
-        let (west, east, south) = (place(-5000.0, 0.0, 20.0), place(18_000.0, 0.0, 20.0), place(-5000.0, -8000.0, 20.0));
-        assert!([west, east, south].iter().all(|p| terrain.ground(p.x, p.z) < -25.0));
-        assert_eq!(passage(&terrain, None, west, east), 0.0);
-        assert!(passage(&terrain, None, west, south) > 0.5);
-        assert_eq!(passage(&terrain, None, west, south), passage(&terrain, None, south, west), "both ends hear each other equally well");
+        assert_eq!(sea(Some(25.0), -40.0, -5.0), sea(Some(25.0), -5.0, -40.0), "both ends hear each other equally well");
     }
 }

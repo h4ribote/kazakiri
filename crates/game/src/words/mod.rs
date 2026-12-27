@@ -2,8 +2,10 @@
 
 mod help;
 mod names;
+mod sonar;
 
 pub use help::{Lesson, SPECIAL_KEYS};
+pub use sonar::Hearing;
 
 use crate::hands::{TELEGRAPH, notch};
 use crate::hud::{Danger, Hindrance};
@@ -134,6 +136,8 @@ pub struct Words {
     pub friends_near: &'static str,
     /// Follows the distance of a contact that only its shots have betrayed.
     pub traced: &'static str,
+    /// The same for one whose place comes from listening.
+    pub heard: &'static str,
     /// Setting up of a whole vehicle, a component that works only then, and what the crew has to do before it can use the weapon or drive.
     pub setup: &'static str,
     pub folded: &'static str,
@@ -317,6 +321,7 @@ const JAPANESE: Words = Words {
     volley: "弾着まで {time} 秒  飛行中 {count} 発",
     friends_near: "味方が近い",
     traced: " (発射地点)",
+    heard: " (音)",
     setup: "展開",
     folded: "格納",
     set_up_first: "展開が必要 (G)",
@@ -439,6 +444,7 @@ const ENGLISH: Words = Words {
     volley: "IMPACT IN {time} s  {count} UNDER WAY",
     friends_near: "FRIENDLY UNITS NEAR",
     traced: " (FIRED HERE)",
+    heard: " (HEARD)",
     setup: "SETUP",
     folded: "STOWED",
     set_up_first: "SET UP FIRST (G)",

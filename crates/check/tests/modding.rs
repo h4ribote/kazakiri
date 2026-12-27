@@ -418,6 +418,7 @@ motion = { type = "missile", drag = 0, max_load = 1, lifetime = "1s" }
 [components]
 radar = { type = "radar", band = "X", range = "1km" }
 optic = { type = "optic", range = "1km" }
+sonar = { type = "sonar", range = "1km" }
 jammer = { type = "jammer", band = "X", range = "1km" }
 warning = { type = "warning", bands = ["X"] }
 datalink = { type = "datalink", net = "n", range = "1km" }
@@ -451,6 +452,8 @@ const HOSTS: &[(&str, &str, &str)] = &[
     ("Motion.vehicle", "unit", "motion = { type = 'vehicle', length = '9m', width = '9m', height = '9m', center = [0, 0, 0], contacts = [], max_speed = '9m/s', reverse_speed = '9m/s', response = '9s', steering = { radius = '9m' }, climb = '9deg', @ }"),
     ("Setup", "unit", "motion = { type = 'fixed' }\nsetup = { stages = {}, needs = [], @ }"),
     ("Component.optic", "component", "type = 'optic', range = '1km', @"),
+    ("Component.sonar", "component", "type = 'sonar', range = '1km', @"),
+    ("Towed", "component", "type = 'sonar', range = '1km', towed = { speed = ['1kt', '2kt'], @ }"),
     ("Motion.aircraft", "aircraft", "legs = [], @"),
     ("Leg", "aircraft", "legs = [{ at = [0, 0, 0], @ }]"),
     ("Motion.ship", "unit", "motion = { type = 'ship', length = '9m', beam = '9m', draft = '9m', center = [0, 0, 0], max_speed = '9m/s', response = '9s', turning_radius = '9m', @ }"),

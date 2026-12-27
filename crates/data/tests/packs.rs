@@ -462,7 +462,7 @@ fn mistakes_inside_of_components_and_blocks_have_their_place() {
     assert_parts(&mistake_in_heir("[logic]\n\"seeker.on\" = { above = true }"), &["own.toml:3: logic.\"seeker.on\".above: expected a number or", "found true"]);
     assert_parts(&mistake_in_heir("[components.nose]\ntype = \"rader\""), &["own.toml:3: components.nose.type: unknown name \"rader\"; did you mean \"radar\"?"]);
     assert_parts(&mistake_in_heir("[components.nose]\ntpye = \"radar\""), &["own.toml:3: components.nose.tpye: unknown name \"tpye\"; did you mean \"type\"?"]);
-    assert_parts(&mistake_in_heir("[components.nose]\nband = \"x\""), &["own.toml:2: components.nose: \"type\" is missing; known: radar, optic, jammer, "]);
+    assert_parts(&mistake_in_heir("[components.nose]\nband = \"x\""), &["own.toml:2: components.nose: \"type\" is missing; known: radar, optic, sonar, jammer, "]);
     assert_parts(&mistake_in_heir("[logic]\nsteer = { block = \"fly\" }"), &["logic.steer.block: unknown name \"fly\"; known: select, range, compare, "]);
     assert_parts(&mistake_in_heir("components.seeker.detects = [\"ship\", \"plane\"]"), &["components.seeker.detects[1]: unknown name \"plane\"; known: aircraft, ship"]);
     assert_parts(&mistake_in_heir("components.seeker.elevation = [\"1deg\"]"), &["components.seeker.elevation: expected 2 values, found 1"]);

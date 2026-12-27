@@ -1,7 +1,7 @@
 //! Round map around the player's unit with its heading at the top, and the ring that shows where radars look from.
 
 use super::combat::{comrades, paint};
-use super::{AMBER, BLUE, DIM, Frame, GREEN, RED, WHITE};
+use super::{AMBER, BLUE, DIM, Frame, GREEN, RED, WHITE, sonar};
 use crate::canvas::{Align, Canvas, LINE, turned};
 use crate::combat::{known, target};
 use crate::hands::Handling;
@@ -176,6 +176,7 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
             canvas.line(p + d * 3.0, p + d * 9.0, 1.8, AMBER);
         }
     }
+    sounds(canvas, frame, middle, radius, &at, range);
     // Hostile contacts lie on top of the others.
     let mut contacts: Vec<_> = known(frame.session, frame.unit).collect();
     contacts.sort_by_key(|c| c.hostile);
@@ -214,6 +215,29 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
         symbol(canvas, middle, Vec2::NEG_Y, frame.unit.class(), GREEN);
     }
     ring(canvas, frame, middle, radius, heading);
+}
+
+/// What the unit hears in the water: lines up to the rim, which are thick where the source probably is, and ellipses around known places. The names stand on the lines near the rim.
+fn sounds(canvas: &mut Canvas, frame: &Frame, middle: Vec2, radius: f32, at: &dyn Fn(DVec3) -> Vec2, range: f64) {
+    let place = |p: DVec2| at(DVec3::new(p.x, 0.0, p.y));
+    let mut named: Vec<Vec2> = vec![];
+    for mark in sonar::marks(frame, 2.0 * range) {
+        for ([a, b], wide) in mark.line.into_iter().map(|l| (l, 1.2)).chain(mark.likely.map(|l| (l, 3.0))) {
+            if let Some((a, b)) = clip(place(a), place(b)) {
+                canvas.line(middle + a * radius, middle + b * radius, wide, mark.color);
+            }
+        }
+        for pair in mark.ellipse.windows(2) {
+            if let Some((a, b)) = clip(place(pair[0]), place(pair[1])) {
+                canvas.line(middle + a * radius, middle + b * radius, 1.2, mark.color);
+            }
+        }
+        let rim = mark.line.and_then(|[a, b]| clip(place(a), place(b))).map(|(_, b)| b * 0.74);
+        if let Some(p) = rim.filter(|p| named.iter().all(|n| n.distance(*p) > 0.3)) {
+            named.push(p);
+            canvas.text(middle + p * radius - Vec2::Y * NAME * LINE / 2.0, Align::Center, NAME, mark.color.with_alpha(1.0), mark.name);
+        }
+    }
 }
 
 /// Marks the units of the own side. Those that the player may take over or on which the mission depends stay at the rim. The next seat has a ring.

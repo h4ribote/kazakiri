@@ -12,6 +12,7 @@ use crate::places;
 use crate::random::Random;
 use crate::rotor;
 use crate::rounds::Round;
+use crate::sensors::sonar::PING;
 use crate::sensors::{Airwaves, Senses};
 use crate::setup::{SETUP, SetupState};
 use crate::ship::ShipState;
@@ -44,6 +45,8 @@ pub struct World {
     pub(crate) airwaves: Airwaves,
     /// Distance at which haze hides everything.
     pub(crate) visibility: f64,
+    /// Depth of the border between warm and cold water, if there is one.
+    pub(crate) layer: Option<f64>,
     /// Ways over land that automatic drivers have looked for.
     pub(crate) ways: Ways,
     /// Trees that vehicles have run over.
@@ -72,6 +75,7 @@ impl World {
         let mistakes = library.check_mission(&mission);
         ensure!(mistakes.is_empty(), "mission \"{id}\": {}", mistakes.join("\n"));
         let map = library.maps.get(&mission.map).with_context(|| format!("map \"{}\" does not exist", mission.map))?;
+        let environment = map.value.environment.changed(&mission.environment);
         let mut world = World {
             kinds: kinds.clone(),
             statics: Statics::new(terrain.clone(), library),
@@ -80,7 +84,8 @@ impl World {
             rounds: vec![],
             pictures: mission.sides.iter().map(|_| Picture::default()).collect(),
             airwaves: Airwaves::default(),
-            visibility: *map.value.environment.changed(&mission.environment).visibility,
+            visibility: *environment.visibility,
+            layer: Some(*environment.layer).filter(|depth| *depth > 0.0),
             ways: Ways::default(),
             felled: Felled::default(),
             progress: Progress::new(mission.clone()),
@@ -202,7 +207,7 @@ impl World {
         let motion = match &kind.def.motion {
             Motion::Aircraft(_) => MotionState::Aircraft(Box::new(State { attitude, ..State::airborne(kind.aircraft.as_ref().unwrap(), position, velocity) })),
             Motion::Helicopter(_) => MotionState::Helicopter(Box::new(rotor::State::airborne(kind.helicopter.as_ref().unwrap(), position, velocity, attitude))),
-            Motion::Ship(spec) => MotionState::Ship(ShipState::new(crate::ship::heading(attitude * DVec3::NEG_Z), velocity.length(), (kind.center.y - position.y).max(0.0), spec)),
+            Motion::Ship(spec) => MotionState::Ship(ShipState::new(crate::ship::heading(attitude * DVec3::NEG_Z), velocity.length(), (kind.center.y - position.y).max(0.0), self.layer, spec)),
             Motion::Vehicle(_) => MotionState::Vehicle(VehicleState::new(attitude, velocity.length())),
             Motion::Missile(_) => MotionState::Missile(MissileState::default()),
             Motion::Cloud(_) => MotionState::Cloud,
@@ -294,6 +299,10 @@ impl World {
                 if let MotionState::Ship(ShipState { dive: Some(dive), .. }) = &mut unit.motion {
                     dive.ordered = depth.max(0.0);
                 }
+            }
+            Order::Ping => {
+                let result = self.ping(command.unit);
+                self.refuse(command.unit, PING, result);
             }
             Order::Release => unit.leave(),
             Order::Board => self.board(command.unit),

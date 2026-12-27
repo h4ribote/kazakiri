@@ -26,6 +26,11 @@ pub(crate) fn settled(spec: &Component, on: bool) -> f64 {
     if on || spec.setup().is_none() { 1.0 } else { 0.0 }
 }
 
+/// Whether a component of a submarine works at any depth, and not only while it stands out of the water.
+pub(crate) fn dives(spec: &Component) -> bool {
+    matches!(spec, Component::Sonar(_))
+}
+
 /// Why a vehicle cannot set up at the place at which it stands.
 pub(crate) fn site(terrain: &Terrain, unit: &Unit) -> Result<(), Refusal> {
     let (Some(setup), Motion::Vehicle(spec)) = (&unit.kind.def.setup, &unit.kind.def.motion) else { return Err(Refusal::Unknown) };
@@ -44,7 +49,7 @@ impl World {
             for (state, e) in unit.equipment.iter_mut().zip(&unit.kind.equipment).filter(|(state, _)| state.working) {
                 if let Some(time) = e.spec.setup() {
                     let step = TICK / *time;
-                    state.out = (state.out + if state.on && high { step } else { -step }).clamp(0.0, 1.0);
+                    state.out = (state.out + if state.on && (high || dives(&e.spec)) { step } else { -step }).clamp(0.0, 1.0);
                 }
             }
             if let Some(Err(reason)) = unit.unfold(terrain)
@@ -71,7 +76,7 @@ impl Unit {
     pub(crate) fn settle_components(&mut self) {
         let high = self.raises_masts();
         for (state, e) in self.equipment.iter_mut().zip(&self.kind.equipment) {
-            state.out = settled(&e.spec, state.on && high);
+            state.out = settled(&e.spec, state.on && (high || dives(&e.spec)));
         }
         self.join_setup();
     }

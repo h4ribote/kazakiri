@@ -537,6 +537,9 @@ impl World {
             return if ready { Ok(()) } else { Err(Refusal::NotReady) };
         }
         let mark = self.mark(unit, component, unit.target).ok_or(Refusal::NoTarget)?;
+        if mark.contact.and_then(|c| self.contact(unit, c)).is_some_and(|c| c.under) {
+            return Err(Refusal::UnderWater);
+        }
         if mark.contact.is_some() && unit.position.distance(mark.at) > *gun.range {
             return Err(Refusal::TooFar);
         }

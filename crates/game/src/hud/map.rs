@@ -5,7 +5,7 @@ use super::shells::{self, next_impact, under_way};
 use super::supply::hint;
 use super::tactical::{Coast, bearings, diamond, plot, symbol};
 use super::vehicle::progress_line;
-use super::{AMBER, BLUE, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE};
+use super::{AMBER, BLUE, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, sonar};
 use crate::atlas::{area, pointed};
 use crate::canvas::{Align, Canvas, LINE, area as room, turned, width};
 use crate::chart::SEA;
@@ -285,6 +285,19 @@ impl Sheet<'_, '_> {
         }
     }
 
+    /// What the unit hears in the water: lines to the edge, which are thick where the source probably is, and ellipses around known places.
+    fn sounds(&mut self) {
+        for mark in sonar::marks(self.frame, self.frame.atlas.half * 8.0) {
+            for ([a, b], wide) in mark.line.into_iter().map(|l| (l, 1.4)).chain(mark.likely.map(|l| (l, 3.4))) {
+                self.line(self.at(a), self.at(b), wide, mark.color);
+            }
+            mark.ellipse.windows(2).for_each(|pair| self.line(self.at(pair[0]), self.at(pair[1]), 1.4, mark.color));
+            if let Some((a, b)) = mark.line.and_then(|[a, b]| cut(self.area, self.at(a), self.at(b))) {
+                self.name(b - (b - a).normalize_or_zero() * 26.0, 5.0, 12.0, mark.color.with_alpha(1.0), mark.name);
+            }
+        }
+    }
+
     /// Reach of the chosen weapon, the place that it is laid on with the spread that is expected there, and own units that are too near to it.
     fn aim(&mut self) {
         let frame = self.frame;
@@ -430,6 +443,7 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
     sheet.aim();
     sheet.objectives();
     sheet.threats();
+    sheet.sounds();
     sheet.contacts();
     sheet.own();
     sheet.places();

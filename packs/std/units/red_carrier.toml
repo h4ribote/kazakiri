@@ -6,6 +6,7 @@ model = "std:red_carrier"
 health = 1100
 armor = { front = 40, side = 40, rear = 40, top = 40 }
 signature = { front = "5000m2", side = "32000m2", rear = "6000m2" }
+noise = { quiet = 40, full = 400 }
 
 [motion]
 type = "ship"

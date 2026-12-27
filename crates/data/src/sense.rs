@@ -237,6 +237,9 @@ impl Senses<'_> {
         {
             self.add(item.key("bombard"), format!("\"{unit}\" has no fire control with a launcher that releases at places, which has \"lob\" or \"at_places = true\", so that the order has no effect"));
         }
+        if orders.ping && self.definition(unit).is_some_and(|u| !u.components.values().any(|c| matches!(c, Component::Sonar(s) if s.ping.is_some()))) {
+            self.add(item.key("ping"), format!("\"{unit}\" has no sonar with an entry \"ping\", so that the order has no effect"));
+        }
         if let Some(mistake) = orders.board.as_ref().and_then(|carrier| self.misfit(unit, carrier)) {
             self.add(item.key("board"), mistake);
         }

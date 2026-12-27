@@ -227,6 +227,8 @@ impl Tour {
                 }
                 format!("{} detects contact {} ({:?}), {:.0} m from the player", world.side_name(*side).get("en"), contact.0, c.class, player.map_or(f64::NAN, |u| u.position.distance(c.position)))
             }
+            Event::Heard { side, contact } => format!("{} hears contact {} in the water", world.side_name(*side).get("en"), contact.0),
+            Event::PingHeard { unit, contact } => format!("{} hears a ping of contact {}", actor(self, unit)?.name, contact.0),
             Event::Message { text, .. } => {
                 self.plan(now + 0.5, "message".into(), Subject::Player);
                 format!("message: {}", text.get("en"))

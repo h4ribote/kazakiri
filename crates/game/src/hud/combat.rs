@@ -16,7 +16,7 @@ use kazakiri_data::unit::{Class, Component};
 use kazakiri_sim::event::Refusal;
 use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::unit::EquipmentState;
-use kazakiri_sim::{Contact, Kind, Kinds, Unit, UnitId};
+use kazakiri_sim::{Contact, ContactId, Kind, Kinds, Unit, UnitId};
 
 /// Age from which a contact counts as stale and is drawn fainter.
 pub const STALE: f64 = 3.0;
@@ -103,10 +103,10 @@ fn friends(canvas: &mut Canvas, frame: &Frame) -> Vec<(u8, Caption)> {
     captions
 }
 
-/// Color of a contact, which fades when it has not been seen for a while, or when only its shots have betrayed it.
+/// Color of a contact, which fades when it has not been seen for a while, or when only its shots or its noise have betrayed it.
 pub fn paint(contact: &Contact, now: f64) -> Color {
     let color = if contact.hostile { RED } else { GRAY };
-    if now - contact.seen > STALE || contact.is_traced() { color.with_alpha(0.5) } else { color }
+    if now - contact.seen > STALE || contact.is_traced() || contact.is_heard() { color.with_alpha(0.5) } else { color }
 }
 
 /// Speed at which the distance shrinks.
@@ -135,8 +135,12 @@ fn designate(canvas: &mut Canvas, frame: &Frame, contact: &Contact, chosen: bool
     let place = contact.at(now);
     let (metres, closing) = approach(frame, contact);
     let color = paint(contact, now);
-    let traced = if contact.is_traced() { frame.words.traced } else { "" };
-    let kind = format!("{} {}{traced}", frame.words.class(contact.class), distance(metres));
+    let source = match contact {
+        c if c.is_traced() => frame.words.traced,
+        c if c.is_heard() => frame.words.heard,
+        _ => "",
+    };
+    let kind = format!("{} {}{source}", frame.words.class(contact.class), distance(metres));
     let Some(at) = frame.lens.inside(place - frame.lens.eye, 6.0) else {
         return chosen.then(|| cue(canvas, frame, place - frame.lens.eye, color, kind, 0.36));
     };
@@ -241,11 +245,13 @@ fn can_fire(frame: &Frame, component: usize) -> Result<(), Refusal> {
     let Component::Gun(gun) = &frame.unit.kind.equipment[component].spec else { return Err(Refusal::Unknown) };
     let lay = frame.lay;
     let far = |at: DVec3| at.distance(frame.unit.position) > *gun.range;
+    let sunk = |id: ContactId| known(frame.session, frame.unit).any(|c| c.id == id && c.under);
     match &frame.unit.equipment[component] {
         e if !e.active() => Err(Refusal::Broken),
         e if e.count == 0 => Err(Refusal::Empty),
         e if e.out < 1.0 => Err(Refusal::Folded),
         e if e.works() && !frame.unit.works(component) => Err(Refusal::UnderWater),
+        _ if lay.and_then(|l| l.target).is_some_and(sunk) => Err(Refusal::UnderWater),
         _ if lay.is_some_and(|l| l.target.is_some() && l.at.is_some_and(far)) => Err(Refusal::TooFar),
         _ if lay.is_some_and(|l| !l.settled) => Err(Refusal::NotReady),
         _ => Ok(()),
@@ -454,8 +460,9 @@ pub fn equipment(frame: &Frame) -> Vec<Row> {
         };
         rows.push(Row { key: key.into(), name: name.into(), value: text.into(), color });
     }
-    // Weapons and countermeasures tell their loss in their own row, and so does the last jammer or radar.
-    let told = |i: &usize| roles.weapons.contains(i) || roles.countermeasures.contains(i) || (roles.jammer == Some(*i)) || (roles.radars.contains(i) && roles.radars.iter().all(|r| !state(*r).working)) || (roles.masts.contains(i) && roles.masts.iter().all(|m| !state(*m).working));
+    rows.extend(super::sonar::rows(frame));
+    // Weapons, countermeasures and towed sonars tell their loss in their own row, and so does the last jammer or radar.
+    let told = |i: &usize| roles.weapons.contains(i) || roles.tails.contains(i) || roles.countermeasures.contains(i) || (roles.jammer == Some(*i)) || (roles.radars.contains(i) && roles.radars.iter().all(|r| !state(*r).working)) || (roles.masts.contains(i) && roles.masts.iter().all(|m| !state(*m).working));
     for i in (0..frame.unit.equipment.len()).filter(|i| !state(*i).working && !told(i)) {
         rows.push(Row { key: String::new(), name: words.component(&frame.unit.kind.equipment[i].spec).into(), value: words.broken.into(), color: AMBER });
     }

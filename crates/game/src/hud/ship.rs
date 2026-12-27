@@ -1,13 +1,13 @@
 //! State of a ship: speed and heading, engines and rudder with their orders, the automatic defence, the depth of a submarine, and warnings about shallow water.
 
 use super::flight::KNOTS;
-use super::{AMBER, DENSE, DIM, Frame, GRAY, GREEN, RED, condition, right_column, sight, speed, status_corner, warning_place};
+use super::{AMBER, BLUE, DENSE, DIM, Frame, GRAY, GREEN, RED, condition, right_column, sight, speed, status_corner, warning_place};
 use crate::canvas::{Align, Canvas};
 use crate::combat::known;
 use crate::hands::{TELEGRAPH, notch};
 use crate::session::Session;
 use crate::words::distance;
-use bevy::prelude::{Resource, Vec2};
+use bevy::prelude::{Alpha, Resource, Vec2};
 use kazakiri_data::unit::{Class, Component, Motion};
 use kazakiri_sim::ship::Stage;
 use kazakiri_sim::unit::MotionState;
@@ -97,7 +97,7 @@ fn apart(mut places: Vec<f32>, gap: f32, last: f32) -> Vec<f32> {
     places
 }
 
-/// Scale of the depth of a submarine below the data of the target: the stages, of which the ordered one is thick, the ground, and the present depth.
+/// Scale of the depth of a submarine below the data of the target: the stages, of which the ordered one is thick, the layer, the ground, and the present depth.
 fn depth(canvas: &mut Canvas, frame: &Frame) {
     let Some((dive, spec)) = frame.unit.dive() else { return };
     let words = frame.words;
@@ -116,6 +116,9 @@ fn depth(canvas: &mut Canvas, frame: &Frame) {
     if grounded {
         let ground = top + Vec2::Y * WATER;
         canvas.line(ground - Vec2::X * 8.0, ground + Vec2::X * 8.0, 3.0, GRAY);
+    }
+    if let Some(layer) = dive.layer.filter(|depth| *depth < deepest) {
+        canvas.line(at(layer) - Vec2::X * 12.0, at(layer) + Vec2::X * 126.0, 1.2, BLUE.with_alpha(0.8));
     }
     let names = apart(stages.iter().map(|(_, depth)| at(*depth).y).collect(), NAMES, top.y + WATER);
     for ((stage, depth), name) in stages.into_iter().zip(names) {

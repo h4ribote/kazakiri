@@ -89,6 +89,8 @@ fn matters(session: &Session, event: &Event) -> bool {
         Event::Damaged { unit, .. } | Event::ComponentLost { unit, .. } => *unit == own,
         Event::Destroyed { unit, .. } => *unit == own || session.comrade(*unit).is_some(),
         Event::Detected { side, contact } => session.player().is_some_and(|u| u.side == Some(*side)) && session.world.picture(*side).get(*contact).is_some_and(|c| c.hostile && !matches!(c.class, Class::Shell | Class::Decoy)),
+        Event::Heard { contact, .. } => session.world.sounds(own).iter().any(|s| s.id == *contact),
+        Event::PingHeard { unit, .. } => *unit == own,
         Event::Boarded(_) | Event::Message { .. } | Event::Ended { .. } => true,
         _ => false,
     }

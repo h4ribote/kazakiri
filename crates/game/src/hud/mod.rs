@@ -11,6 +11,7 @@ mod map;
 mod radio;
 mod shells;
 mod ship;
+mod sonar;
 mod sight;
 mod supply;
 mod tactical;
@@ -417,6 +418,7 @@ fn draw(
         }
         Handling::Ship => {
             ship::draw(canvas, &frame);
+            sonar::notices(canvas, &frame);
             vehicle::progress(canvas, &frame);
         }
         Handling::Vehicle => vehicle::draw(canvas, &frame),
@@ -602,11 +604,12 @@ mod tests {
             for (language, lesson) in ["ja", "en"].into_iter().flat_map(|l| lessons.map(|lesson| (l, lesson))) {
                 let mut canvas = Canvas::default();
                 canvas.size = size;
-                // Aircraft and drones do not load with keys, only vehicles set up, and only submarines have masts.
+                // Aircraft and drones do not load with keys, only vehicles set up, only submarines have masts, and only they and ships have sonars.
                 let mut systems = [true; SPECIAL_KEYS];
                 systems[0] = matches!(lesson, Lesson::Helicopter { .. } | Lesson::Ship | Lesson::Vehicle);
                 systems[1] = matches!(lesson, Lesson::Vehicle);
-                systems[SPECIAL_KEYS - 1] = matches!(lesson, Lesson::Submarine);
+                systems[5] = matches!(lesson, Lesson::Submarine);
+                systems[6..].fill(matches!(lesson, Lesson::Ship | Lesson::Submarine));
                 help(&mut canvas, &Words::of(language).help(lesson, systems, true), false);
                 let speed = match lesson {
                     Lesson::Aircraft { .. } => flight::columns(&canvas, &Show { help: true, ..default() })[0] + Vec2::Y * 97.0,
@@ -628,9 +631,10 @@ mod tests {
             for (language, lesson) in ["ja", "en"].into_iter().flat_map(|l| lessons.map(|lesson| (l, lesson))) {
                 let mut canvas = Canvas::default();
                 canvas.size = size;
-                // Only helicopters load, and nothing that flies sets up or has masts.
+                // Only helicopters load, and nothing that flies sets up or has masts or sonars.
                 let mut systems = [true; SPECIAL_KEYS];
-                (systems[0], systems[1], systems[SPECIAL_KEYS - 1]) = (matches!(lesson, Lesson::Helicopter { .. }), false, false);
+                (systems[0], systems[1]) = (matches!(lesson, Lesson::Helicopter { .. }), false);
+                systems[5..].fill(false);
                 let end = help(&mut canvas, &Words::of(language).help(lesson, systems, true), true);
                 assert!(end < size.y * 0.42, "the help ends at {end} of {}", size.y);
                 assert!(!canvas.is_taken(Rect::from_corners(Vec2::new(0.0, end), size)), "the panel at {size}");

@@ -15,7 +15,7 @@ pub enum Lesson {
     Vehicle,
 }
 
-/// The keys of an aircraft in both languages. In every such text, the line `{systems}` stands for the keys of decoys, jammer, radar and masts, and `{panel}` for those of the instruments.
+/// The keys of an aircraft in both languages. In every such text, the line `{systems}` stands for the keys of decoys, jammer, radar, masts and sonars, and `{panel}` for those of the instruments.
 const AIRCRAFT: [&str; 2] = [
     "\
 マウス        操縦桿 (手前で機首上げ)
@@ -318,13 +318,15 @@ const PANEL: [&str; 2] = ["Z M           計器盤に寄る、画面のページ
 /// Number of the keys that only some units need.
 pub const SPECIAL_KEYS: usize = SYSTEMS.len();
 /// Systems that not every unit has, with their keys.
-const SYSTEMS: [(&str, [&str; 2]); 6] = [
+const SYSTEMS: [(&str, [&str; 2]); 8] = [
     ("F", ["積み降ろし", "load, unload"]),
     ("G", ["展開と撤収", "set up, pack"]),
     ("C", ["チャフ、囮", "decoys"]),
     ("J", ["電波妨害", "jammer"]),
     ("R", ["レーダー", "radar"]),
-    ("Z", ["潜望鏡などのマスト", "masts"]),
+    ("Z", ["マスト", "masts"]),
+    ("G", ["曳航ソナー", "towed sonar"]),
+    ("P", ["探信音", "ping"]),
 ];
 const BETWEEN: [&str; 2] = ["、", ", "];
 /// How to take off, with `{speed}` in place of the speed in knots.
@@ -391,9 +393,9 @@ mod tests {
     #[test]
     fn help_lists_only_what_a_unit_has() {
         let line = |systems| Words::of("en").help(Lesson::Vehicle, systems, false).lines().find(|l| l.contains("decoys") || l.contains("radar")).map(|l| l.to_string());
-        assert_eq!(line([true, true, true, true, true, false]).unwrap(), "F G C J R     load, unload, set up, pack, decoys, jammer, radar");
-        assert_eq!(line([false, false, true, true, true, false]).unwrap(), "C J R         decoys, jammer, radar");
-        assert_eq!(line([false, false, false, false, true, true]).unwrap(), "R Z           radar, masts");
+        assert_eq!(line([true, true, true, true, true, false, false, false]).unwrap(), "F G C J R     load, unload, set up, pack, decoys, jammer, radar");
+        assert_eq!(line([false, false, true, true, true, false, false, false]).unwrap(), "C J R         decoys, jammer, radar");
+        assert_eq!(line([false, false, false, false, true, true, true, true]).unwrap(), "R Z G P       radar, masts, towed sonar, ping");
         assert_eq!(line([false; SPECIAL_KEYS]), None);
         let bare = |language: &str, lesson| Words::of(language).help(lesson, [false; SPECIAL_KEYS], false);
         assert!([Lesson::Vehicle, Lesson::Ship, Lesson::Submarine].into_iter().all(|lesson| !bare("ja", lesson).contains('{')));

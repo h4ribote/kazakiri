@@ -1,4 +1,4 @@
-//! Radars, optics, jammers, warning receivers and datalinks.
+//! Radars, optics, sonars, jammers, warning receivers and datalinks.
 //!
 //! A radar sees a target when the echo is stronger than the noise of its receiver and of the jammers, and an optic when it looks large enough. Optics, search radars and fire control radars report to their unit and over its datalinks; each unit keeps its own list of contacts, and the picture of the side collects all of them.
 
@@ -8,10 +8,12 @@ mod link;
 mod observe;
 mod optic;
 mod radar;
+pub mod sonar;
 mod trace;
 mod warning;
 
 pub(crate) use radar::cross_section;
+pub use sonar::Sound;
 
 use crate::event::Event;
 use crate::flight::facing;
@@ -31,6 +33,7 @@ use kazakiri_terrain::Terrain;
 use link::{Arrival, Report};
 use optic::View;
 use radar::Watch;
+use sonar::Water;
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::sync::Arc;
 use trace::Origin;
@@ -65,6 +68,10 @@ pub struct Senses {
     radars: Vec<Watch>,
     /// Time at which a target was last so near that the quiet radars of the unit are needed.
     needed: Option<f64>,
+    /// What the sonars hear, sorted by id.
+    pub(crate) sounds: Vec<Sound>,
+    /// Time of the last ping of the unit.
+    pub(crate) pinged: Option<f64>,
     /// Newest report about the target of a launched unit.
     assigned: Option<(DVec3, DVec3, f64)>,
 }
@@ -72,7 +79,8 @@ pub struct Senses {
 impl Senses {
     /// Drops the contacts of units whose end is known, but keeps those of missiles aside.
     fn forget_lost(&mut self) {
-        let Senses { known, lost, fallen, .. } = self;
+        let Senses { known, lost, fallen, sounds, .. } = self;
+        sounds.retain(|s| !lost.contains(&s.unit));
         for contact in known.extract_if(.., |c| lost.contains(&c.unit)).filter(|c| c.class == Class::Missile) {
             // A late report brings a contact back that is already here.
             if !fallen.iter().any(|f| f.unit == contact.unit) {
@@ -89,6 +97,8 @@ pub(crate) struct Airwaves {
     sights: HashMap<(UnitId, UnitId), Sight>,
     /// What optics, given by their unit and component, see of a target.
     views: HashMap<(UnitId, usize, UnitId), View>,
+    /// What lies in the water between pairs of units, the older one first.
+    waters: HashMap<(UnitId, UnitId), Water>,
     relief: Relief,
     reports: Vec<Report>,
     /// What has arrived in the last ticks.
@@ -342,6 +352,7 @@ impl World {
         for optic in &scene.optics {
             self.watch(&scene, optic, now);
         }
+        self.listen_in_water(now);
         self.deliver(&scene, now);
         for unit in &mut self.units {
             if let Some(target) = unit.launch.and_then(|l| l.target?.contact)
@@ -355,6 +366,7 @@ impl World {
         if (self.steps / STEPS_PER_TICK).is_multiple_of(TIDYING) {
             self.airwaves.sights.retain(|_, s| now - s.used < SIGHT_MEMORY);
             self.airwaves.views.retain(|_, v| now - v.used < SIGHT_MEMORY);
+            self.airwaves.waters.retain(|_, w| now - w.used < SIGHT_MEMORY);
         }
     }
 
@@ -399,7 +411,7 @@ impl World {
                     None => continue,
                 },
                 None if traced => Estimate::at_rest(&m),
-                Some(c) if !c.estimate.is_traced() => {
+                Some(c) if c.estimate.is_look() => {
                     tells |= now - c.seen > RESTING;
                     let mut e = c.estimate;
                     e.measure(&m);
@@ -435,7 +447,7 @@ impl World {
             if let Component::Datalink(link) = &e.spec {
                 // Reports count as fresh from their arrival.
                 let contacts = contacts.iter().map(|c| Contact { times: c.times.reported(*link.delay), ..c.clone() }).collect();
-                self.airwaves.reports.push(Report { due: now + *link.delay, from: unit.id, component, relayed: false, contacts, lost: BTreeSet::new() });
+                self.airwaves.reports.push(Report { due: now + *link.delay, from: unit.id, component, relayed: false, contacts, bearings: vec![], lost: BTreeSet::new() });
             }
         }
     }

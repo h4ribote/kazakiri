@@ -1,0 +1,100 @@
+# Small warship that looks for submarines.
+name = { ja = "コルベット", en = "Corvette" }
+description = { ja = "潜水艦を探す小さな艦。艦首と曳航のソナーで聞き、探信音で場所を突き止める。自分を守る兵器は砲だけ。", en = "Small ship that looks for submarines. It listens with a sonar in the bow and another one on a cable, and finds places with pings. A gun is all that protects it." }
+class = "ship"
+model = "std:corvette"
+health = 160
+signature = { front = "400m2", side = "2500m2", rear = "500m2" }
+noise = { quiet = 10, full = 150 }
+
+[motion]
+type = "ship"
+length = "100m"
+beam = "13.4m"
+draft = "4.2m"
+center = [0.0, 3.0, 49.0]
+max_speed = "27kt"
+response = "60s"
+turning_radius = "330m"
+sinks_in = "80s"
+
+[components.air_radar]
+type = "radar"
+mount = "air_radar"
+band = "S"
+range = "45km"
+elevation = ["0.2deg", "60deg"]
+period = "3s"
+detects = ["aircraft", "missile"]
+minimum_speed = "60m/s"
+
+[components.surface_radar]
+type = "radar"
+mount = "surface_radar"
+band = "X"
+range = "14km"
+elevation = ["-5deg", "10deg"]
+period = "2s"
+detects = ["ship", "submarine", "aircraft", "missile"]
+
+[components.lookout]
+type = "optic"
+mount = "eye"
+range = "2km"
+period = "1s"
+detects = ["ship", "submarine", "aircraft", "vehicle", "structure"]
+
+[components.sonar]
+type = "sonar"
+mount = "sonar"
+range = "2.5km"
+deaf_at = "10kt"
+ping = "4km"
+
+[components.towed_sonar]
+type = "sonar"
+mount = "towed_sonar"
+range = "5km"
+deaf_at = "16kt"
+setup = "40s"
+towed = { depth = "80m", speed = ["3kt", "18kt"] }
+
+[components.warning]
+type = "warning"
+bands = ["S", "X"]
+
+[components.link]
+type = "datalink"
+net = "tactical"
+range = "100km"
+
+# The player chooses the weapons by numbers in this order.
+[components.gun]
+type = "launcher"
+unit = "std:shell_76"
+count = 240
+refill = "6min"
+mounts = ["gun"]
+against = ["ship", "submarine", "vehicle", "structure"]
+interval = "0.8s"
+range = ["100m", "11km"]
+speed = "880m/s"
+spread = "0.12deg"
+turret = { rate = "60deg/s", pivot = [0.0, 8.6, 15.15], azimuth = ["-145deg", "145deg"], elevation = ["-4deg", "70deg"] }
+
+[components.decoy]
+type = "launcher"
+unit = "std:ship_chaff"
+count = 18
+refill = "4min"
+mounts = ["decoy_1", "decoy_2", "decoy_3", "decoy_4", "decoy_5", "decoy_6"]
+needs_target = false
+interval = "0.5s"
+speed = "45m/s"
+
+[components.gunnery]
+type = "fire_control"
+weapons = ["gun"]
+engages = ["ship", "vehicle", "submarine"]
+reaction = "5s"
+rests_when_manned = true

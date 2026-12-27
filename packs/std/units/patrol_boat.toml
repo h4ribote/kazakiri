@@ -5,6 +5,7 @@ class = "ship"
 model = "std:patrol_boat"
 health = 45
 signature = { front = "30m2", side = "150m2", rear = "40m2" }
+noise = { quiet = 8, full = 120 }
 
 [motion]
 type = "ship"

@@ -5,6 +5,7 @@ class = "ship"
 model = "std:ferry"
 health = 90
 signature = { front = "500m2", side = "2200m2", rear = "500m2" }
+noise = { quiet = 20, full = 80 }
 
 [motion]
 type = "ship"

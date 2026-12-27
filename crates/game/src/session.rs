@@ -99,6 +99,7 @@ fn named(condition: &Condition, names: &mut BTreeSet<String>) {
         Condition::Destroyed(units) => names.extend(units.iter().cloned()),
         Condition::Inside { unit, .. } | Condition::Detected { unit, .. } | Condition::Spent { unit, .. } | Condition::Landed { unit, .. } | Condition::Airborne(unit) | Condition::SetUp(unit) | Condition::Manned(unit) | Condition::Carried(unit) | Condition::Launched { by: unit, .. } => _ = names.insert(unit.clone()),
         Condition::OnDeck { unit, ship } => names.extend([unit.clone(), ship.clone()]),
+        Condition::Heard { unit, by } => names.extend([unit.clone(), by.clone()]),
         Condition::Start | Condition::Time(_) | Condition::SideDestroyed(_) | Condition::Held { .. } | Condition::Done(_) | Condition::Complete(_) => {}
     }
 }
@@ -248,8 +249,8 @@ pub mod tests {
         Session::new(Sim::new(&library, &kinds, &scenario::id(0), 1).unwrap())
     }
 
-    /// A mission of the pack for the tests.
-    fn trial(mission: &str) -> Session {
+    /// A mission of the packs for the tests.
+    pub fn trial(mission: &str) -> Session {
         let content = kazakiri_check::load(crate::tests::trial_packs().path());
         assert!(content.problems.is_empty(), "{:?}", content.problems.iter().map(|p| p.to_string()).collect::<Vec<_>>());
         Session::new(Sim::new(&content.library, &content.kinds, &mission.into(), 1).unwrap())

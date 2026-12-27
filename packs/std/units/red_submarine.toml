@@ -5,6 +5,7 @@ class = "submarine"
 model = "std:red_submarine"
 health = 170
 signature = { front = "80m2", side = "1200m2", rear = "80m2" }
+noise = { quiet = 2, full = 90 }
 
 [motion]
 type = "ship"
@@ -51,6 +52,20 @@ period = "2s"
 detects = ["ship", "submarine"]
 on = false
 setup = "5s"
+
+[components.sonar]
+type = "sonar"
+mount = "sonar"
+range = "3.5km"
+ping = "5km"
+
+[components.towed_sonar]
+type = "sonar"
+mount = "towed_sonar"
+range = "5km"
+deaf_at = "16kt"
+setup = "60s"
+towed = { speed = ["2kt", "16kt"] }
 
 [components.warning]
 type = "warning"

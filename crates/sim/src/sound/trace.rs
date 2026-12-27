@@ -18,6 +18,8 @@ const FORGOTTEN: [f64; 3] = [60.0, 60.0, 900.0];
 const DOUBT: [f64; 3] = [0.1, 0.1, 0.0];
 /// Distances in metres between which the variance of the velocity grows with the square of the distance up to its full value, so that turns of the source look equally likely at all of them and tell nothing about the distance.
 const TURNS: [f64; 2] = [100.0, 8000.0];
+/// Distance from an echo at which an expected place counts as wrong, as a multiple of the error of the echo.
+const REFUTED: f64 = 2.5;
 /// Share by which the distance may have been wrong when the source seems to have turned.
 const MISJUDGED: f64 = 0.2;
 /// Behavior that is expected of a source which nobody hears any more.
@@ -152,15 +154,28 @@ impl Estimate {
 
     /// Takes in a direction and then a loudness, and returns how likely both were.
     fn hear(&mut self, heard: &Heard) -> f64 {
-        let square = |line: DVec2| line.length_squared().max(NEAREST * NEAREST);
+        self.turn(heard) * self.range(heard, 1.0)
+    }
+
+    /// Takes in a direction.
+    fn turn(&mut self, heard: &Heard) -> f64 {
         let line = self.at() - heard.from;
         let turn = line.perp() / square(line);
-        let direction = self.learn([turn.x, turn.y, 0.0, 0.0, 0.0], wrap(heard.direction.to_angle() - line.to_angle()), heard.error * heard.error);
+        self.learn([turn.x, turn.y, 0.0, 0.0, 0.0], wrap(heard.direction.to_angle() - line.to_angle()), heard.error * heard.error)
+    }
+
+    /// Takes in a distance, which the loudness of the source misleads fully at 1 and not at all at 0.
+    fn range(&mut self, heard: &Heard, misled: f64) -> f64 {
         let line = self.at() - heard.from;
         let fading = line / square(line);
-        let miss = heard.distance.ln() - square(line).ln() / 2.0 - self.state[4];
-        direction * self.learn([fading.x, fading.y, 0.0, 0.0, 1.0], miss, heard.flutter * heard.flutter)
+        let miss = heard.distance.ln() - square(line).ln() / 2.0 - self.state[4] * misled;
+        self.learn([fading.x, fading.y, 0.0, 0.0, misled], miss, heard.flutter * heard.flutter)
     }
+}
+
+/// Square of the length of a line, or of the shortest one with which angles are calculated.
+fn square(line: DVec2) -> f64 {
+    line.length_squared().max(NEAREST * NEAREST)
 }
 
 /// Estimates that begin at different distances and share one opinion about the behavior of the source.
@@ -252,6 +267,22 @@ impl Trace {
         }
     }
 
+    /// Takes in an echo, whose distance is measured and has nothing to do with the noise of the source. What is known of its movement stays if the echo comes from about where it was expected.
+    pub fn locate(&mut self, echo: &Heard) {
+        let seconds = (echo.time - self.time).max(0.0);
+        self.time = self.time.max(echo.time);
+        let place = echo.from + echo.direction * echo.distance;
+        let error = echo.distance * echo.error.hypot(echo.flutter);
+        for e in &mut self.steady {
+            e.pass(seconds, STEADY);
+            e.weight *= e.turn(echo) * e.range(echo, 0.0);
+        }
+        let best = self.steady.iter().max_by(|a, b| a.weight.total_cmp(&b.weight)).copied().filter(|e| e.at().distance(place) < REFUTED * error);
+        let known = best.unwrap_or_else(|| Estimate::new(echo, &self.expected, echo.distance, echo.distance * echo.flutter));
+        self.steady = [Estimate { weight: 1.0 / COUNT as f64, ..known }; COUNT];
+        self.suspicions = std::array::from_fn(|_| Suspicion { all: self.steady, lead: 0.0, since: self.time });
+    }
+
     /// Where the source is expected at a time that does not lie before the last sound.
     pub fn plot(&self, time: f64) -> Plot {
         let seconds = (time - self.time).max(0.0);
@@ -284,6 +315,11 @@ impl Trace {
         let limit = FIX[0].max(FIX[1] * plot.at.distance(from)) * if self.fixed { KEEP } else { 1.0 };
         self.fixed = plot.ellipse().0[0] < limit;
         self.fixed.then_some(plot)
+    }
+
+    /// Whether the last call of `fix` found the plot good enough.
+    pub fn is_fixed(&self) -> bool {
+        self.fixed
     }
 }
 
@@ -328,12 +364,14 @@ mod tests {
         expected: Expected,
         /// Minute from which the source is louder by a factor.
         louder: (f64, f64),
+        /// Standard deviation of the directions in degrees.
+        error: f64,
         minutes: f64,
     }
 
     impl Case {
         fn new(listeners: Vec<Way>, source: Way, minutes: f64) -> Case {
-            Case { listeners, source, expected: SHIP, louder: (0.0, 1.0), minutes }
+            Case { listeners, source, expected: SHIP, louder: (0.0, 1.0), error: 1.5, minutes }
         }
     }
 
@@ -363,7 +401,7 @@ mod tests {
                 for listener in &case.listeners {
                     let from = listener.at(time);
                     let line = source - from;
-                    let error = 1.5f64.to_radians();
+                    let error = case.error.to_radians();
                     let direction = DVec2::from_angle(line.to_angle() + error * random.normal());
                     let heard = Heard { time, from, velocity: listener.at(time + 1.0) - from, direction, error, distance: line.length() * strange * (0.2 * random.normal()).exp() / f64::sqrt(louder), flutter: 0.2 };
                     match &mut trace {
@@ -425,6 +463,17 @@ mod tests {
             assert!(middle(found.clone()) < latest, "{north} km: after {:.1} min", middle(found));
             assert!(end(&all) < 0.1, "{north} km: {:.2} of the distance", end(&all));
             assert!(honest(&all, 0.0) > 0.9, "{north} km: {:.2} inside of the ellipse", honest(&all, 0.0));
+        }
+    }
+
+    #[test]
+    fn precise_directions_tell_the_distance_no_later() {
+        for error in [0.2, 0.5, 1.0] {
+            let listener = Way(DVec2::ZERO, vec![(0.0, 90.0, 10.0), (3.0, 270.0, 10.0)]);
+            let all = runs(&Case { error, ..Case::new(vec![listener], Way::straight(0.0, 7.0, 120.0, 9.0), 12.0) });
+            let found = fixes(&all);
+            assert!(found.len() as u64 == SEEDS && middle(found.clone()) < 4.5, "{error} degrees: {} of {SEEDS} fixes after {:.1} min", found.len(), middle(found));
+            assert!(end(&all) < 0.05 && honest(&all, 0.0) > 0.9, "{error} degrees: {:.2} of the distance, {:.2} inside of the ellipse", end(&all), honest(&all, 0.0));
         }
     }
 
@@ -522,6 +571,34 @@ mod tests {
         assert!(axis(&trace, 300.0) > 1.5 * axis(&trace, 0.0), "{:.0} m and {:.0} m", axis(&trace, 0.0), axis(&trace, 300.0));
         assert!(trace.plot(now + 300.0).at.distance(case.source.at(900.0)) < 3.0 * axis(&trace, 300.0), "it goes on along its course");
         assert!(trace.fix(own, now + 1800.0).is_none(), "nobody acts on a place that is half an hour old");
+    }
+
+    #[test]
+    fn an_echo_tells_the_place_at_once() {
+        for north in [2.0, 4.0, 12.0] {
+            let (listener, source) = (Way::straight(0.0, 0.0, 90.0, 6.0), Way::straight(0.0, north, 120.0, 10.0));
+            for seed in 0..20 {
+                let mut random = Random::new(seed);
+                let mut listen = |time: f64, distance: f64, flutter: f64| {
+                    let (from, error) = (listener.at(time), 0.02);
+                    let line = source.at(time) - from;
+                    Heard { time, from, velocity: DVec2::ZERO, direction: DVec2::from_angle(line.to_angle() + error * random.normal()), error, distance: line.length() * distance * (flutter * random.normal()).exp(), flutter }
+                };
+                // The source is far louder than expected and seems to be near.
+                let mut trace = Trace::new(&listen(0.0, 0.3, 0.2), &SHIP);
+                (1..30).for_each(|i| trace.hear(&listen(i as f64 * 2.0, 0.3, 0.2)));
+                assert!(trace.fix(listener.at(60.0), 60.0).is_none());
+                for time in [60.0, 70.0, 80.0] {
+                    trace.locate(&listen(time, 1.0, 0.02));
+                    let plot = trace.fix(listener.at(time), time).expect("an echo is a fix");
+                    let miss = plot.at.distance(source.at(time));
+                    assert!(miss < 0.12 * north * 1000.0, "{miss:.0} m at {north} km");
+                }
+                // Several echoes also tell the course, and listening goes on from there.
+                (41..100).for_each(|i| trace.hear(&listen(i as f64 * 2.0, 0.3, 0.2)));
+                assert!(trace.plot(200.0).at.distance(source.at(200.0)) < 0.3 * north * 1000.0 + 300.0);
+            }
+        }
     }
 
     #[test]

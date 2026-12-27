@@ -1,0 +1,122 @@
+//! What the sonars of the unit tell: directions as lines, places with the ellipse of their error, the state of the sonars, and how to make a place of a direction.
+
+use super::combat::Row;
+use super::{AMBER, DIM, Frame, GRAY, GREEN, RED, WHITE, warning_place};
+use crate::canvas::{Align, Canvas};
+use crate::words::{Hearing, bearing, distance};
+use bevy::prelude::{Alpha, Color, Vec2};
+use kazakiri_data::unit::component::Sonar;
+use kazakiri_sim::event::Refusal;
+use kazakiri_sim::glam::{DVec2, DVec3};
+use kazakiri_sim::sensors::Sound;
+use kazakiri_sim::sound;
+use std::f64::consts::TAU;
+
+/// Range in metres of the ordinary sonar that the distance of the own noise refers to.
+const ORDINARY: f64 = 4000.0;
+/// Share of the hearing below which the unit counts as too fast, and distance of the own noise from which it counts as loud.
+const DEAF: f64 = 0.35;
+const LOUD: f64 = 10_000.0;
+/// Seconds after the last sound over which a line fades, and the share of its strength that stays.
+const FADING: f64 = 45.0;
+const FAINT: f32 = 0.25;
+/// Corners of an ellipse.
+const CORNERS: usize = 28;
+/// Time after the first sound in seconds between which the player is told how to find a place, and time for which a ping is announced.
+const TEACHING: [f64; 2] = [20.0, 50.0];
+const ANNOUNCED: f64 = 5.0;
+
+/// Something that is heard, as both displays draw it.
+pub struct Mark {
+    pub color: Color,
+    /// Line from the listener toward the source and beyond, as far as the display reaches. The place is not known.
+    pub line: Option<[DVec2; 2]>,
+    /// Part of the line where the source probably is.
+    pub likely: Option<[DVec2; 2]>,
+    /// Edge of the area that contains the source with a probability of 95 %. The place is known.
+    pub ellipse: Vec<DVec2>,
+    pub name: &'static str,
+}
+
+fn flat(p: DVec3) -> DVec2 {
+    DVec2::new(p.x, p.z)
+}
+
+/// Marks for everything that the unit hears, with lines of a length in metres.
+pub fn marks(frame: &Frame, length: f64) -> Vec<Mark> {
+    let world = &frame.session.world;
+    let now = world.time();
+    let look = |s: &Sound| world.known(frame.unit.id).iter().any(|c| c.id == s.id && !c.is_heard());
+    world.sounds(frame.unit.id).iter().filter(|s| !look(s)).map(|s| mark(s, now, length, frame.words.source(s.class))).collect()
+}
+
+fn mark(sound: &Sound, now: f64, length: f64, name: &'static str) -> Mark {
+    let hue = match sound.hostile {
+        Some(true) => RED,
+        Some(false) => GRAY,
+        None => WHITE,
+    };
+    let left = (1.0 - (now - sound.time) / FADING) as f32;
+    let color = hue.with_alpha(left.clamp(FAINT, 0.9));
+    let plot = sound.plot(now);
+    let ([long, short], along) = plot.ellipse();
+    if sound.is_fixed() {
+        // The ellipse of the standard deviation is that much smaller than the one with 95 % of all places.
+        const WIDER: f64 = 2.45;
+        let corner = |i: usize| plot.at + (along * long * (i as f64 / CORNERS as f64 * TAU).cos() + along.perp() * short * (i as f64 / CORNERS as f64 * TAU).sin()) * WIDER;
+        return Mark { color, line: None, likely: None, ellipse: (0..=CORNERS).map(corner).collect(), name };
+    }
+    let (from, way) = (flat(sound.from), flat(sound.direction).normalize_or(DVec2::NEG_Y));
+    let middle = (plot.at - from).dot(way);
+    let ends = [middle - long, middle + long].map(|d| d.clamp(0.0, length));
+    Mark { color, line: Some([from, from + way * length]), likely: (ends[1] > ends[0]).then(|| ends.map(|d| from + way * d)), ellipse: vec![], name }
+}
+
+/// State of the towed sonar and of the pings with their keys, how well the unit hears, and how far it is heard.
+pub fn rows(frame: &Frame) -> Vec<Row> {
+    let (unit, words) = (frame.unit, frame.words);
+    let row = |key: &str, name: Hearing, value: String, color: Color| Row { key: key.into(), name: words.hearing(name).into(), value, color };
+    let text = |text: Hearing| words.hearing(text).to_string();
+    let mut rows = vec![];
+    for (i, sonar) in unit.sonars().filter(|(_, s)| s.towed.is_some()) {
+        let state = &unit.equipment[i];
+        let (value, color) = match state {
+            s if !s.working => (words.broken.into(), AMBER),
+            s if !s.on && s.out == 0.0 => (words.folded.into(), DIM),
+            s if s.out < 1.0 => (words.refusal(Refusal::Folded).into(), AMBER),
+            _ if unit.trails(sonar) => (text(Hearing::Listens), GREEN),
+            _ => (text(if is_slow(sonar, unit.velocity.length()) { Hearing::TooSlow } else { Hearing::TooFast }), AMBER),
+        };
+        rows.push(row("G", Hearing::Towed, value, color));
+    }
+    if unit.sonars().any(|(_, s)| s.ping.is_some()) {
+        let (value, color) = match frame.session.world.can_ping(unit) {
+            Ok(_) => (text(Hearing::Ready), GREEN),
+            Err(reason) => (words.refusal(reason).to_string(), if reason == Refusal::NotReady { DIM } else { AMBER }),
+        };
+        rows.push(row("P", Hearing::Ping, value, color));
+    }
+    if unit.sonars().next().is_some() {
+        let best = unit.sonars().filter(|(i, _)| unit.listens(*i)).map(|(_, s)| unit.hearing(s)).fold(0.0, f64::max);
+        let reach = sound::distance(unit.noise(), ORDINARY, 1.0);
+        rows.push(row("", Hearing::Ears, format!("{:.0} %  {}", best * 100.0, distance(reach)), if best < DEAF || reach > LOUD { AMBER } else { GREEN }));
+    }
+    rows
+}
+
+/// Whether a ship is too slow for the cable of a sonar.
+fn is_slow(sonar: &Sonar, speed: f64) -> bool {
+    sonar.towed.is_some_and(|t| speed < *t.speed[0])
+}
+
+/// Announces pings of others, and tells once for every sound how its place is found.
+pub fn notices(canvas: &mut Canvas, frame: &Frame) {
+    let world = &frame.session.world;
+    let (now, sounds) = (world.time(), world.sounds(frame.unit.id));
+    let below = warning_place(canvas) - Vec2::Y * 42.0;
+    if let Some(s) = sounds.iter().filter(|s| s.pinged.is_some_and(|t| now - t < ANNOUNCED)).max_by(|a, b| a.pinged.partial_cmp(&b.pinged).unwrap()) {
+        canvas.notice(below, Align::Center, 24.0, frame.beat(AMBER), format!("{} {}", frame.words.hearing(Hearing::Pinged), bearing(s.direction)));
+    } else if sounds.iter().any(|s| !s.is_fixed() && (TEACHING[0]..TEACHING[1]).contains(&(now - s.since))) {
+        canvas.notice(below, Align::Center, 16.0, WHITE, frame.words.hearing(Hearing::TurnToFind));
+    }
+}

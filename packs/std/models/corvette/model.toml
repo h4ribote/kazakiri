@@ -51,3 +51,7 @@ torpedo_l_azimuth = { parts = ["torpedo.torpedo_azimuth_l"], input = "torpedo_l.
 torpedo_r_azimuth = { parts = ["torpedo.torpedo_azimuth_r"], input = "torpedo_r.azimuth", to = ["0rad", "-1rad"] }
 rudder_l = { parts = ["rudder_l"], input = "helm", from = [-1, 1], to = ["-25deg", "25deg"] }
 rudder_r = { parts = ["rudder_r"], input = "helm", from = [-1, 1], to = ["25deg", "-25deg"] }
+
+[shows]
+# The sonar leaves the stern as soon as its cable runs out.
+fish = { parts = ["sonar_fish"], input = "towed_sonar.out", from = [0, 0.05] }

@@ -25,6 +25,8 @@ pub enum Order {
     Drive(Drive),
     /// Depth that a submarine goes to and keeps, in metres below that afloat. The boat keeps off the ground by itself, and at an infinite depth it follows the ground and rests on it when it stops. The automatic pilot leaves the depth as it is.
     Dive(f64),
+    /// Sends a ping into the water with the first sonar that can do so.
+    Ping,
     /// Hands the unit to its automatic pilot, which follows the orders of the mission.
     Release,
     /// Lets the player take over the unit, and hands the one before to its automatic pilot. Only units that `World::seats` lists can be taken.
@@ -84,7 +86,7 @@ pub enum Event {
     Unloaded { unit: UnitId, by: UnitId },
     /// A supplier or an airfield begins to give something to a unit, or the unit has everything of this kind.
     Served { unit: UnitId, goods: Goods, done: bool },
-    /// A launch was ordered but is not possible, or loading and unloading, or the setup of the whole vehicle, which goes by the name "setup".
+    /// A launch was ordered but is not possible, or loading and unloading, or the setup of the whole vehicle, which goes by the name "setup", or a ping, which goes by the name "ping".
     Refused { unit: UnitId, component: String, reason: Refusal },
     /// A round has left a barrel of a gun, whose muzzle and direction are given in world axes.
     Fired { by: UnitId, component: usize, from: DVec3, direction: DVec3 },
@@ -99,6 +101,10 @@ pub enum Event {
     Gone { unit: UnitId, at: DVec3 },
     /// A side sees something for the first time.
     Detected { side: SideId, contact: ContactId },
+    /// A side hears something in the water of which it knew nothing. The number is that of a later contact.
+    Heard { side: SideId, contact: ContactId },
+    /// A unit has heard the ping of another one, after a while without a ping from there.
+    PingHeard { unit: UnitId, contact: ContactId },
     Message { from: Option<Text>, text: Text },
     Objective { name: String, status: Status },
     /// The mission is decided. The world goes on.

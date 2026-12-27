@@ -9,6 +9,7 @@ mod jammer;
 mod launcher;
 mod optic;
 mod radar;
+mod sonar;
 mod supply;
 mod turret;
 mod warhead;
@@ -23,6 +24,7 @@ pub use jammer::Jammer;
 pub use launcher::{Launcher, Lob, UNLIMITED};
 pub use optic::Optic;
 pub use radar::{Radar, RadarRole};
+pub use sonar::{Sonar, Towed};
 pub use supply::{Goods, Supply};
 pub use turret::Turret;
 pub use warhead::Warhead;
@@ -37,6 +39,7 @@ use serde::Deserialize;
 pub enum Component {
     Radar(Radar),
     Optic(Optic),
+    Sonar(Sonar),
     Jammer(Jammer),
     Warning(Warning),
     Datalink(Datalink),
@@ -55,6 +58,7 @@ impl Component {
         match self {
             Component::Radar(c) => c.mount.as_deref(),
             Component::Optic(c) => c.mount.as_deref(),
+            Component::Sonar(c) => c.mount.as_deref(),
             Component::Jammer(c) => c.mount.as_deref(),
             Component::Warning(c) => c.mount.as_deref(),
             Component::Datalink(c) => c.mount.as_deref(),
@@ -86,6 +90,7 @@ impl Component {
         match self {
             Component::Radar(c) => c.setup,
             Component::Optic(c) => c.setup,
+            Component::Sonar(c) => c.setup,
             Component::Jammer(c) => c.setup,
             Component::Warning(c) => c.setup,
             Component::Datalink(c) => c.setup,
@@ -99,6 +104,7 @@ impl Component {
         match self {
             Component::Radar(c) => c.on,
             Component::Optic(c) => c.on,
+            Component::Sonar(c) => c.on,
             Component::Jammer(c) => c.on,
             Component::Hold(c) => c.on,
             _ => true,

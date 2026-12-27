@@ -4,11 +4,12 @@ use super::combat::loaded_name;
 use super::{AMBER, GREEN, RED, WHITE};
 use crate::canvas::{Align, Canvas, LINE, rows, width, wrap};
 use crate::session::{Content, Session};
-use crate::words::Words;
+use crate::words::{Hearing, Words};
 use bevy::prelude::{Alpha, Color, Resource, Vec2};
 use kazakiri_data::unit::Component;
 use kazakiri_sim::Event;
 use kazakiri_sim::event::{Refusal, Status};
+use kazakiri_sim::sensors::sonar::PING;
 use kazakiri_sim::setup::SETUP;
 
 const FADING: f64 = 1.5;
@@ -73,7 +74,11 @@ impl Radio {
                 }
                 Event::Refused { unit, component, reason } if *unit == session.world.player() => {
                     let weapon = || session.player().and_then(|u| Some(loaded_name(&u.kind, u.kind.component(component)?, &content.kinds, words, language)));
-                    let name = if component == SETUP { words.setup.into() } else { weapon().unwrap_or_default() };
+                    let name = match component.as_str() {
+                        SETUP => words.setup.into(),
+                        PING => words.hearing(Hearing::Ping).into(),
+                        _ => weapon().unwrap_or_default(),
+                    };
                     // A key that is pressed again replaces its earlier answer.
                     self.lines.retain(|l| l.from != name);
                     let is_hold = session.player().and_then(|u| u.kind.def.components.get(component)).is_some_and(|c| matches!(c, Component::Hold(_)));

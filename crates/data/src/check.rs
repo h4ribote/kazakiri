@@ -109,6 +109,7 @@ impl Library {
                 }
                 Component::Radar(_) => {}
                 Component::Optic(_) => {}
+                Component::Sonar(_) => {}
                 Component::Jammer(_) => {}
                 Component::Warning(_) => {}
                 Component::Datalink(_) => {}
@@ -744,6 +745,10 @@ impl Names<'_> {
             Condition::Detected { unit, by } => {
                 self.unit(&item.key("detected").key("unit"), unit);
                 self.side(&item.key("detected").key("by"), by);
+            }
+            Condition::Heard { unit, by } => {
+                self.unit(&item.key("heard").key("unit"), unit);
+                self.unit(&item.key("heard").key("by"), by);
             }
             Condition::Launched { by, class: _ } => self.unit(&item.key("launched").key("by"), by),
             Condition::Airborne(unit) => self.unit(&item.key("airborne"), unit),

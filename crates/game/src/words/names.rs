@@ -41,6 +41,7 @@ impl Words {
             Component::Launcher(_) => ["発射装置", "LAUNCHER"],
             Component::Gun(_) => ["機関砲", "GUN"],
             Component::Optic(_) => ["光学照準", "SIGHT"],
+            Component::Sonar(_) => ["ソナー", "SONAR"],
             Component::Warning(_) => ["警報装置", "WARNING RECEIVER"],
             Component::Datalink(_) => ["データリンク", "DATALINK"],
             Component::FireControl(_) => ["射撃管制", "FIRE CONTROL"],
@@ -94,6 +95,8 @@ impl Words {
         self.pick(match stage {
             Stage::Surface => ["水上", "SURFACE"],
             Stage::Periscope => ["潜望鏡深度", "PERISCOPE"],
+            Stage::AboveLayer => ["水温層の上", "ABOVE LAYER"],
+            Stage::BelowLayer => ["水温層の下", "BELOW LAYER"],
             Stage::Deep => ["深深度", "DEEP"],
             Stage::Bottom => ["海底", "BOTTOM"],
         })

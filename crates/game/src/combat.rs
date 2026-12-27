@@ -26,6 +26,10 @@ pub struct Roles {
     pub radars: Vec<usize>,
     /// Masts of a submarine except those of its radars, which are raised and lowered together.
     pub masts: Vec<usize>,
+    /// Sonars on cables, which run out and come in together.
+    pub tails: Vec<usize>,
+    /// The unit has a sonar that pings.
+    pub pings: bool,
     /// The unit is a vehicle that sets up.
     pub sets_up: bool,
     /// The unit has a hold for others.
@@ -37,14 +41,14 @@ impl Roles {
         let directors: Vec<&String> = kind.equipment.iter().filter_map(|e| if let Component::FireControl(f) = &e.spec { Some(&f.directors) } else { None }).flatten().collect();
         let mut roles = Roles::sort(kind.equipment.iter().map(|e| (directors.contains(&&e.name), &e.spec)), Handling::of(kind) == Handling::Aircraft, |id| kinds.get(id).is_ok_and(|k| k.def.class == Class::Decoy));
         if matches!(&kind.def.motion, Motion::Ship(s) if s.dive.is_some()) {
-            roles.masts = (0..kind.equipment.len()).filter(|i| kind.equipment[*i].spec.setup().is_some() && !roles.radars.contains(i)).collect();
+            roles.masts = (0..kind.equipment.len()).filter(|i| kind.equipment[*i].spec.setup().is_some() && !roles.radars.contains(i) && !roles.tails.contains(i)).collect();
         }
         Roles { sets_up: kind.def.setup.is_some(), carries: kind.def.holds().next().is_some(), ..roles }
     }
 
     /// Whether there is something for each of the keys that only some units need, in the order of the help.
     pub fn keys(&self) -> [bool; SPECIAL_KEYS] {
-        [self.carries, self.sets_up, !self.countermeasures.is_empty(), self.jammer.is_some(), !self.radars.is_empty(), !self.masts.is_empty()]
+        [self.carries, self.sets_up, !self.countermeasures.is_empty(), self.jammer.is_some(), !self.radars.is_empty(), !self.masts.is_empty(), !self.tails.is_empty(), self.pings]
     }
 
     /// Sorts components, each given with whether a fire control points it as a director.
@@ -56,6 +60,10 @@ impl Roles {
                 Component::Launcher(_) => roles.weapons.push(i),
                 Component::Gun(g) if !flies || g.turret.is_none() => roles.weapons.push(i),
                 Component::Jammer(_) => _ = roles.jammer.get_or_insert(i),
+                Component::Sonar(s) => {
+                    roles.tails.extend(s.towed.map(|_| i));
+                    roles.pings |= s.ping.is_some();
+                }
                 Component::Radar(_) if if flies { roles.radars.is_empty() } else { !directs } => roles.radars.push(i),
                 _ => {}
             }
@@ -318,11 +326,14 @@ fn keys(keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>,
     {
         orders.push(Order::Launch(name(*i)));
     }
-    for (key, components) in [(KeyCode::KeyJ, roles.jammer.as_slice()), (KeyCode::KeyR, &roles.radars), (KeyCode::KeyZ, &roles.masts)] {
+    for (key, components) in [(KeyCode::KeyJ, roles.jammer.as_slice()), (KeyCode::KeyR, &roles.radars), (KeyCode::KeyZ, &roles.masts), (KeyCode::KeyG, &roles.tails)] {
         if keys.just_pressed(key) {
             let on = components.iter().any(|i| unit.equipment[*i].on);
             orders.extend(components.iter().map(|i| Order::Switch(name(*i), !on)));
         }
+    }
+    if roles.pings && keys.just_pressed(KeyCode::KeyP) {
+        orders.push(Order::Ping);
     }
     orders.into_iter().for_each(|order| session.order(id, order));
 }

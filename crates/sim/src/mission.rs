@@ -31,6 +31,8 @@ pub struct Progress {
     /// Sides of which a unit that counts for `side_destroyed` has been in the world.
     pub(crate) fielded: BTreeSet<SideId>,
     detected: BTreeSet<(SideId, UnitId)>,
+    /// Pairs of a listener and a unit that it has heard in the water.
+    pub(crate) heard: BTreeSet<(UnitId, UnitId)>,
     grounded: BTreeSet<UnitId>,
     flown: BTreeSet<UnitId>,
 }
@@ -58,6 +60,7 @@ impl Progress {
             launched: BTreeSet::new(),
             fielded: BTreeSet::new(),
             detected: BTreeSet::new(),
+            heard: BTreeSet::new(),
             grounded: BTreeSet::new(),
             flown: BTreeSet::new(),
         }
@@ -154,6 +157,7 @@ impl World {
             Condition::Inside { unit, zone } => alive(unit).or_else(|| self.carrier_of(id(unit)?)).is_some_and(|u| within(&mission.zones[zone], u.position)),
             Condition::Held { zone, side } => self.held(&mission.zones[zone], self.side(side)),
             Condition::Detected { unit, by } => id(unit).zip(self.side(by)).is_some_and(|(u, side)| progress.detected.contains(&(side, u))),
+            Condition::Heard { unit, by } => id(by).zip(id(unit)).is_some_and(|pair| progress.heard.contains(&pair)),
             Condition::Launched { by, class } => id(by).is_some_and(|u| progress.launched.contains(&(u, *class))),
             Condition::Spent { unit, launcher } => id(unit).is_some_and(|by| {
                 let Some(Component::Launcher(l)) = self.kinds.get(&mission.units[unit].unit).ok().and_then(|k| k.def.components.get(launcher)) else { return false };

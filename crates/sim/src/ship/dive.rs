@@ -4,6 +4,7 @@
 
 use super::{CLEARANCE, FREEBOARD, ShipState, along, below, outline};
 use crate::flight::STEP;
+use crate::setup::dives;
 use crate::unit::{MotionState, Unit};
 use glam::DVec3;
 use kazakiri_data::unit::Motion;
@@ -15,6 +16,9 @@ const KEPT: f64 = 8.0;
 const DEEP: f64 = 15.0;
 /// Least difference between the stages below periscope depth.
 const APART: f64 = 8.0;
+/// Distances from the layer to the stages above and below it, at which the whole hull lies on one side.
+const ABOVE: f64 = 20.0;
+const BELOW: f64 = 25.0;
 /// Time constant with which the vertical speed changes, and time to the ordered depth from which the boat slows down.
 const LAG: f64 = 4.0;
 const EASING: f64 = 14.0;
@@ -45,6 +49,9 @@ pub enum Stage {
     Surface,
     /// Only the masts reach out of the water.
     Periscope,
+    /// In the warm water above the layer, and in the cold water below it.
+    AboveLayer,
+    BelowLayer,
     /// Far below the surface and well above the ground.
     Deep,
     /// The boat follows the ground closely, and rests on it when it stops.
@@ -70,11 +77,13 @@ pub struct Dive {
     /// Depth at which the keel touches the ground below, and greatest one that the ground below and ahead allows under way.
     ground: f64,
     allowed: f64,
+    /// Depth of the border between warm and cold water, if there is one.
+    pub layer: Option<f64>,
 }
 
 impl Dive {
-    pub(crate) fn new(sunk: f64) -> Dive {
-        Dive { sunk, ordered: sunk, bottomed: false, planes: 0.0, sinking: 0.0, under_way: false, freeing: 0.0, ground: f64::INFINITY, allowed: f64::INFINITY }
+    pub(crate) fn new(sunk: f64, layer: Option<f64>) -> Dive {
+        Dive { sunk, ordered: sunk, bottomed: false, planes: 0.0, sinking: 0.0, under_way: false, freeing: 0.0, ground: f64::INFINITY, allowed: f64::INFINITY, layer }
     }
 
     /// Stages that the water here is deep enough for, from the surface down, each with the depth to order.
@@ -83,8 +92,11 @@ impl Dive {
         if self.ground - CLEARANCE >= *spec.periscope {
             stages.push((Stage::Periscope, *spec.periscope));
             let deep = spec.limit.min(self.ground - DEEP);
-            if deep >= *spec.periscope + APART {
-                stages.push((Stage::Deep, deep));
+            let beside = self.layer.map_or(vec![], |layer| vec![(Stage::AboveLayer, layer - ABOVE), (Stage::BelowLayer, layer + BELOW)]);
+            for (stage, depth) in beside.into_iter().chain([(Stage::Deep, deep)]) {
+                if depth <= deep && depth >= stages.last().unwrap().1 + APART {
+                    stages.push((stage, depth));
+                }
             }
             if self.ground <= *spec.limit {
                 stages.push((Stage::Bottom, f64::INFINITY));
@@ -104,7 +116,11 @@ impl Dive {
     pub fn stage(&self, spec: &Spec) -> Stage {
         match self.ordered {
             d if d.is_infinite() => Stage::Bottom,
-            d if d > *spec.periscope + APART / 2.0 => Stage::Deep,
+            d if d > *spec.periscope + APART / 2.0 => match self.layer {
+                Some(layer) if d < layer => Stage::AboveLayer,
+                Some(layer) if d < layer + BELOW + APART / 2.0 => Stage::BelowLayer,
+                _ => Stage::Deep,
+            },
             d if d > *spec.periscope / 2.0 => Stage::Periscope,
             _ => Stage::Surface,
         }
@@ -256,15 +272,18 @@ impl Unit {
         self.dive().is_some() && if mounted { self.place(self.mount(component, 0).at).y <= 0.0 } else { self.submerged() }
     }
 
-    /// Whether a component does its work now, which nothing on a submarine does under water.
+    /// Whether a component does its work now, which on a submarine only sonars do under water.
     pub fn works(&self, component: usize) -> bool {
-        self.equipment[component].works() && !self.is_flooded(component)
+        self.equipment[component].works() && (dives(&self.kind.equipment[component].spec) || !self.is_flooded(component))
     }
 
     /// Places of the masts and other equipment of a submarine that stand out of the water.
     pub fn masts(&self) -> impl Iterator<Item = DVec3> {
         let components = if self.dive().is_some() { 0..self.equipment.len() } else { 0..0 };
-        let raised = |i: &usize| self.kind.equipment[*i].spec.mount().is_some() && self.equipment[*i].out > 0.5;
+        let raised = |i: &usize| {
+            let spec = &self.kind.equipment[*i].spec;
+            spec.mount().is_some() && !dives(spec) && self.equipment[*i].out > 0.5
+        };
         components.filter(raised).map(|i| self.place(self.mount(i, 0).at)).filter(|p| p.y > 0.0)
     }
 }

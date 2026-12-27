@@ -641,6 +641,14 @@
           ],
           "description": "Color of distant things and of the sky at the horizon."
         },
+        "layer": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Depth of the border between warm and cold water, which hides what is below from sonars above and the other way round. At 0 there is none. Must be between 0m and 1km."
+        },
         "sky": {
           "allOf": [
             {
@@ -737,6 +745,21 @@
             }
           ],
           "description": "Color of distant things and of the sky at the horizon."
+        },
+        "layer": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Depth of the border between warm and cold water, which hides what is below from sonars above and the other way round. At 0 there is none. Must be between 0m and 1km."
         },
         "sky": {
           "anyOf": [

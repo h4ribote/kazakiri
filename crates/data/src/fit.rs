@@ -38,6 +38,7 @@ pub(crate) fn check(library: &Library, id: &Id, unit: &Unit) -> Vec<(Item, Strin
     fits.nets();
     fits.fire_controls();
     fits.setup();
+    fits.sounds();
     fits.parcel();
     fits.found
 }
@@ -200,6 +201,28 @@ impl Fits<'_> {
         let used: Vec<&str> = setup.needs.iter().filter_map(needed).flat_map(Component::mounts).collect();
         for low in setup.mounts.keys().filter(|low| !used.contains(&low.as_str())) {
             self.found.push((at.key("mounts").key(low), format!("no component in \"needs\" sits on the mount \"{low}\", so that it is never raised; {}", list(&used))));
+        }
+    }
+
+    /// Checks that only ships hear and are heard in the water, and what their sonars can do.
+    fn sounds(&mut self) {
+        let afloat = matches!(self.unit.motion, Motion::Ship(_));
+        let noise = Item::default().key("noise");
+        if self.unit.noise.is_some() && !afloat {
+            self.add(&[noise.clone(), motion("type")], "only units with the motion \"ship\" make noise in the water".into());
+        }
+        if let Some(n) = self.unit.noise.filter(|n| n.full < n.quiet) {
+            self.add(&[noise.key("full"), noise.key("quiet")], format!("the noise of {} at the highest speed is below that of {} at rest", n.full, n.quiet));
+        }
+        for (name, c) in &self.unit.components {
+            let Component::Sonar(sonar) = c else { continue };
+            let at = component(name);
+            if !afloat {
+                self.add(&[at.clone(), motion("type")], "only units with the motion \"ship\" can carry a sonar".into());
+            }
+            if let Some(ping) = sonar.ping.filter(|p| **p < *sonar.range) {
+                self.add(&[at.key("ping"), at.key("range")], format!("the ping reaches {:.0}m, less than the {:.0}m at which the noise 1 is heard; it must reach at least as far", *ping, *sonar.range));
+            }
         }
     }
 

@@ -936,6 +936,17 @@
         "name": {
           "$ref": "#/definitions/Text"
         },
+        "noise": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Noise"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Noise that a ship makes in the water. Without it nobody hears the ship."
+        },
         "setup": {
           "anyOf": [
             {
@@ -1187,6 +1198,120 @@
             },
             "type": {
               "const": "optic",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "range"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Hears what makes noise in the water, and finds what is silent by its echo.",
+          "properties": {
+            "azimuth": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                }
+              ],
+              "description": "Half of the width of the sector around the bow in which it hears. The rest lies behind the noise of the own screws. Must be above 0deg and at most 180deg."
+            },
+            "deaf_at": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Speed"
+                }
+              ],
+              "description": "Own speed that halves the range. Must be above 0m/s and at most 100m/s."
+            },
+            "detects": {
+              "description": "Classes that the sonar looks for; empty means ships, submarines, torpedoes, mines and decoys.",
+              "items": {
+                "$ref": "#/definitions/Class"
+              },
+              "type": "array"
+            },
+            "error": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                }
+              ],
+              "description": "Standard deviation of the direction of a sound that is just heard. Must be above 0deg and at most 30deg."
+            },
+            "interval": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                }
+              ],
+              "description": "Shortest time between two pings. Must be above 0s and at most 60min."
+            },
+            "mount": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "on": {
+              "default": true,
+              "type": "boolean"
+            },
+            "period": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                }
+              ],
+              "description": "Time between two measurements. Must be above 0s and at most 60s."
+            },
+            "ping": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Distance at which a ping finds a side of 500 m2. Without it the sonar only listens. Must be above 0m and at most 100km."
+            },
+            "range": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Distance at which a unit at rest just hears the noise 1. Must be above 0m and at most 100km."
+            },
+            "setup": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Time in which the sonar comes out after it has been switched on, and goes back after it has been switched off. Must be above 0s and at most 60min."
+            },
+            "towed": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Towed"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Hangs on a cable behind the ship and hears in all directions."
+            },
+            "type": {
+              "const": "sonar",
               "type": "string"
             }
           },
@@ -2369,6 +2494,200 @@
             },
             "type": {
               "const": "optic",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Hears what makes noise in the water, and finds what is silent by its echo.",
+          "properties": {
+            "azimuth": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Angle"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Half of the width of the sector around the bow in which it hears. The rest lies behind the noise of the own screws. Must be above 0deg and at most 180deg."
+            },
+            "deaf_at": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Speed"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Own speed that halves the range. Must be above 0m/s and at most 100m/s."
+            },
+            "detects": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/definitions/Class"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Classes that the sonar looks for; empty means ships, submarines, torpedoes, mines and decoys."
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Angle"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Standard deviation of the direction of a sound that is just heard. Must be above 0deg and at most 30deg."
+            },
+            "interval": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Shortest time between two pings. Must be above 0s and at most 60min."
+            },
+            "mount": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": null
+            },
+            "on": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": true
+            },
+            "period": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time between two measurements. Must be above 0s and at most 60s."
+            },
+            "ping": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Distance at which a ping finds a side of 500 m2. Without it the sonar only listens. Must be above 0m and at most 100km."
+            },
+            "range": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Distance at which a unit at rest just hears the noise 1. Must be above 0m and at most 100km."
+            },
+            "setup": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time in which the sonar comes out after it has been switched on, and goes back after it has been switched off. Must be above 0s and at most 60min."
+            },
+            "towed": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/TowedChanges"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Hangs on a cable behind the ship and hears in all directions."
+            },
+            "type": {
+              "const": "sonar",
               "type": "string"
             }
           },
@@ -5940,6 +6259,62 @@
         }
       ]
     },
+    "Noise": {
+      "additionalProperties": false,
+      "description": "Noise at rest and at the highest speed. A sonar hears four times as much noise twice as far away.",
+      "properties": {
+        "full": {
+          "format": "double",
+          "maximum": 10000.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "quiet": {
+          "format": "double",
+          "maximum": 10000.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "quiet",
+        "full"
+      ],
+      "type": "object"
+    },
+    "NoiseChanges": {
+      "additionalProperties": false,
+      "description": "Noise at rest and at the highest speed. A sonar hears four times as much noise twice as far away.",
+      "properties": {
+        "full": {
+          "anyOf": [
+            {
+              "format": "double",
+              "maximum": 10000.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "quiet": {
+          "anyOf": [
+            {
+              "format": "double",
+              "maximum": 10000.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
     "Number": {
       "anyOf": [
         {
@@ -6837,6 +7212,71 @@
       ],
       "description": "Either plain text or one text per language code, such as `{ ja = \"...\", en = \"...\" }`."
     },
+    "Towed": {
+      "additionalProperties": false,
+      "description": "Cable of a sonar behind a ship.",
+      "properties": {
+        "depth": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "How much deeper than the ship the sonar hangs. Must be between 0m and 1km."
+        },
+        "speed": {
+          "description": "Slowest and fastest speed at which it works. The cable sinks when the ship is slower, and shakes when it is faster. Must be between 0m/s and 100m/s. The second value must be above the first.",
+          "items": {
+            "$ref": "#/definitions/Speed"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "speed"
+      ],
+      "type": "object"
+    },
+    "TowedChanges": {
+      "additionalProperties": false,
+      "description": "Cable of a sonar behind a ship.",
+      "properties": {
+        "depth": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "How much deeper than the ship the sonar hangs. Must be between 0m and 1km."
+        },
+        "speed": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/definitions/Speed"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Slowest and fastest speed at which it works. The cable sinks when the ship is slower, and shakes when it is faster. Must be between 0m/s and 100m/s. The second value must be above the first."
+        }
+      },
+      "type": "object"
+    },
     "Turret": {
       "additionalProperties": false,
       "description": "How a launcher or gun turns, measured from the direction of its mount.",
@@ -7263,6 +7703,24 @@
           "$ref": "#/definitions/Remove"
         }
       ]
+    },
+    "noise": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/NoiseChanges"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "Noise that a ship makes in the water. Without it nobody hears the ship."
     },
     "patch": {
       "description": "The entries of this file change another definition itself, named as `pack:name`.",

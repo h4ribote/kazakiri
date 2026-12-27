@@ -1,5 +1,6 @@
 //! Datalinks: reports about contacts and about the end of units, on their way to the members of a net.
 
+use super::sonar::Bearing;
 use super::{Airwaves, Antenna, Scene, above_horizon};
 use crate::picture::{Contact, Times, find, flies, merge, merge_all};
 use crate::statics::Statics;
@@ -25,6 +26,8 @@ pub(super) struct Report {
     pub relayed: bool,
     /// Sorted by id.
     pub contacts: Vec<Contact>,
+    /// Directions in which something is heard in the water.
+    pub bearings: Vec<Bearing>,
     pub lost: BTreeSet<UnitId>,
 }
 
@@ -32,12 +35,14 @@ pub(super) struct Report {
 #[derive(Default)]
 struct News {
     contacts: Vec<Contact>,
+    bearings: Vec<Bearing>,
     lost: BTreeSet<UnitId>,
 }
 
 impl News {
-    fn add(&mut self, contacts: &[Contact], lost: &BTreeSet<UnitId>, now: f64) {
+    fn add(&mut self, contacts: &[Contact], bearings: &[Bearing], lost: &BTreeSet<UnitId>, now: f64) {
         merge_all(&mut self.contacts, contacts, now);
+        self.bearings.extend_from_slice(bearings);
         self.lost.extend(lost);
     }
 }
@@ -61,7 +66,7 @@ impl Arrival {
                 news.push((from, News::default()));
                 news.len() - 1
             });
-            news[i].1.add(&report.contacts, &report.lost, now);
+            news[i].1.add(&report.contacts, &report.bearings, &report.lost, now);
         }
         Arrival { news, bundles: vec![] }
     }
@@ -74,7 +79,7 @@ impl Arrival {
         }
         Some(self.bundles.iter().position(|(from, _)| *from == heard).unwrap_or_else(|| {
             let mut bundle = News::default();
-            heard.iter().map(|i| &self.news[*i].1).for_each(|n| bundle.add(&n.contacts, &n.lost, now));
+            heard.iter().map(|i| &self.news[*i].1).for_each(|n| bundle.add(&n.contacts, &n.bearings, &n.lost, now));
             self.bundles.push((heard, bundle));
             self.bundles.len() - 1
         }))
@@ -106,7 +111,7 @@ impl World {
             }
             for (component, e) in unit.kind.equipment.iter().enumerate() {
                 if let Component::Datalink(link) = &e.spec {
-                    airwaves.reports.push(Report { due: now + *link.delay, from: unit.id, component, relayed: false, contacts: vec![], lost: BTreeSet::from([gone]) });
+                    airwaves.reports.push(Report { due: now + *link.delay, from: unit.id, component, relayed: false, contacts: vec![], bearings: vec![], lost: BTreeSet::from([gone]) });
                 }
             }
         }
@@ -164,15 +169,16 @@ impl World {
             }
             let i = bundles.iter().position(|(from, _)| *from == heard).unwrap_or_else(|| {
                 let mut bundle = News::default();
-                arrivals.iter().zip(&heard).filter_map(|(a, h)| Some(&a.bundles[(*h)?].1)).for_each(|n| bundle.add(&n.contacts, &n.lost, now));
+                arrivals.iter().zip(&heard).filter_map(|(a, h)| Some(&a.bundles[(*h)?].1)).for_each(|n| bundle.add(&n.contacts, &n.bearings, &n.lost, now));
                 bundles.push((heard, bundle));
                 bundles.len() - 1
             });
-            let senses = &mut units[receiver].senses;
-            merge_all(&mut senses.known, &bundles[i].1.contacts, now);
-            senses.lost.extend(&bundles[i].1.lost);
+            let unit = &mut units[receiver];
+            unit.join(&bundles[i].1.bearings);
+            merge_all(&mut unit.senses.known, &bundles[i].1.contacts, now);
+            unit.senses.lost.extend(&bundles[i].1.lost);
             // Some reports about them may still have been on their way.
-            senses.forget_lost();
+            unit.senses.forget_lost();
         }
         self.airwaves.arrivals = arrivals;
         self.airwaves.reports.extend(relayed);
@@ -201,15 +207,15 @@ fn relay(scene: &Scene, arrival: &Arrival, mut hears: impl FnMut(usize, Origin) 
         let mut heard = News::default();
         for (origin, news) in arrival.news.iter().filter(|((sender, _, relayed), _)| !relayed && *sender != me) {
             if from.iter().any(|k| hears(*k, *origin)) {
-                heard.add(&news.contacts, &news.lost, now);
+                heard.add(&news.contacts, &news.bearings, &news.lost, now);
             }
         }
-        if heard.contacts.is_empty() && heard.lost.is_empty() {
+        if heard.contacts.is_empty() && heard.bearings.is_empty() && heard.lost.is_empty() {
             continue;
         }
         let delay = *over.spec.delay;
         heard.contacts.iter_mut().for_each(|c| c.times = Times { lit: f64::NEG_INFINITY, ..c.times.reported(delay) });
-        reports.push(Report { due: now + delay, from: me, component: over.component, relayed: true, contacts: heard.contacts, lost: heard.lost });
+        reports.push(Report { due: now + delay, from: me, component: over.component, relayed: true, contacts: heard.contacts, bearings: heard.bearings, lost: heard.lost });
     }
     reports
 }
