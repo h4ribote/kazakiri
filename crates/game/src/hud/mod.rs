@@ -325,7 +325,8 @@ fn draw(
             Handling::Aircraft => Lesson::Aircraft { takeoff },
             Handling::Drone => Lesson::Drone { piloting: settings.helicopter },
             Handling::Helicopter => Lesson::Helicopter { piloting: settings.helicopter, retracts: unit.and_then(|u| u.kind.helicopter.as_ref()).is_some_and(|h| h.spec.gear.is_some()) },
-            Handling::Ship => Lesson::Ship { dives: unit.is_some_and(|u| u.dive().is_some()) },
+            Handling::Ship if unit.is_some_and(|u| u.dive().is_some()) => Lesson::Submarine,
+            Handling::Ship => Lesson::Ship,
             Handling::Vehicle => Lesson::Vehicle,
         };
         let end = help(canvas, &words.help(lesson, roles.keys(), equipped), instruments);
@@ -597,15 +598,15 @@ mod tests {
     fn help_leaves_the_state_of_the_unit_visible() {
         for size in [Vec2::new(1477.0, 831.0), Vec2::new(1506.0, 847.0), Vec2::new(1130.0, 850.0)] {
             let helicopter = |piloting| Lesson::Helicopter { piloting, retracts: true };
-            let lessons = [Lesson::Aircraft { takeoff: Some(140.0) }, helicopter(Piloting::Keys), helicopter(Piloting::Stick), Lesson::Drone { piloting: Piloting::Keys }, Lesson::Drone { piloting: Piloting::Stick }, Lesson::Ship { dives: true }, Lesson::Vehicle];
+            let lessons = [Lesson::Aircraft { takeoff: Some(140.0) }, helicopter(Piloting::Keys), helicopter(Piloting::Stick), Lesson::Drone { piloting: Piloting::Keys }, Lesson::Drone { piloting: Piloting::Stick }, Lesson::Ship, Lesson::Submarine, Lesson::Vehicle];
             for (language, lesson) in ["ja", "en"].into_iter().flat_map(|l| lessons.map(|lesson| (l, lesson))) {
                 let mut canvas = Canvas::default();
                 canvas.size = size;
                 // Aircraft and drones do not load with keys, only vehicles set up, and only submarines have masts.
                 let mut systems = [true; SPECIAL_KEYS];
-                systems[0] = matches!(lesson, Lesson::Helicopter { .. } | Lesson::Ship { .. } | Lesson::Vehicle);
+                systems[0] = matches!(lesson, Lesson::Helicopter { .. } | Lesson::Ship | Lesson::Vehicle);
                 systems[1] = matches!(lesson, Lesson::Vehicle);
-                systems[SPECIAL_KEYS - 1] = matches!(lesson, Lesson::Ship { .. });
+                systems[SPECIAL_KEYS - 1] = matches!(lesson, Lesson::Submarine);
                 help(&mut canvas, &Words::of(language).help(lesson, systems, true), false);
                 let speed = match lesson {
                     Lesson::Aircraft { .. } => flight::columns(&canvas, &Show { help: true, ..default() })[0] + Vec2::Y * 97.0,

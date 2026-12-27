@@ -10,11 +10,12 @@ pub enum Lesson {
     Aircraft { takeoff: Option<f64> },
     Drone { piloting: Piloting },
     Helicopter { piloting: Piloting, retracts: bool },
-    Ship { dives: bool },
+    Ship,
+    Submarine,
     Vehicle,
 }
 
-/// The keys of an aircraft in both languages. In every such text, the line `{systems}` stands for the keys of decoys, jammer, radar and masts, `{panel}` for those of the instruments, and `{dive}` for those of the depth.
+/// The keys of an aircraft in both languages. In every such text, the line `{systems}` stands for the keys of decoys, jammer, radar and masts, and `{panel}` for those of the instruments.
 const AIRCRAFT: [&str; 2] = [
     "\
 マウス        操縦桿 (手前で機首上げ)
@@ -213,7 +214,6 @@ const SHIP: [&str; 2] = [
     "\
 W S           機関の段階を上げる、下げる
 A D           舵 (離すと中央に戻る)
-{dive}
 マウス        見回す。砲は画面の中央を狙う
 Space 左      発射 (砲は押している間続く)
 右ボタン      照準器で拡大 (ホイールで倍率)
@@ -229,7 +229,6 @@ H Esc         この説明、一時停止",
     "\
 W S           engine telegraph up, down
 A D           rudder (returns to the middle)
-{dive}
 Mouse         look; guns aim at the middle
 Space, left   fire (guns go on while held)
 Right button  magnify (wheel: strength)
@@ -239,6 +238,35 @@ Y, middle     contact in the middle, again: none
 1 2 ... X     select weapon
 {systems}
 V, wheel      bridge, distance to the ship
+N , .         next unit, speed of time
+Tab F3 F12    map, frame rate, screenshot
+H Esc         this help, pause",
+];
+
+const SUBMARINE: [&str; 2] = [
+    "\
+W S           機関の段階を上げる、下げる
+A D           舵 (離すと中央に戻る)
+Q E           一段深く、一段浅く
+マウス        見回す
+V 右ボタン    水上では艦橋、水中では潜望鏡から見る
+T             次の探知目標を選ぶ
+Y 中ボタン    中央の目標を選ぶ、もう一度で解除
+{systems}
+ホイール      艦との距離、照準器の倍率
+N , .         次のユニットに移る、時間の加速
+Tab F3 F12    地図、性能表示、画像を保存
+H Esc         この説明、一時停止",
+    "\
+W S           engine telegraph up, down
+A D           rudder (returns to the middle)
+Q E           one stage deeper, higher
+Mouse         look around
+V, right      bridge, or the periscope under water
+T             next contact
+Y, middle     contact in the middle, again: none
+{systems}
+Wheel         distance to the boat, magnification
 N , .         next unit, speed of time
 Tab F3 F12    map, frame rate, screenshot
 H Esc         this help, pause",
@@ -287,7 +315,6 @@ const MAP_BESIDE_THE_STICK: [&str; 2] = [
     "Right + mouse, arrows: cursor   Left, Enter: choose target or place\nBackspace: clear   Wheel, PgUp, PgDn: zoom   Home: own unit   Tab: close",
 ];
 const PANEL: [&str; 2] = ["Z M           計器盤に寄る、画面のページを替える", "Z M           lean to the panel, turn the page of a screen"];
-const DIVE: [&str; 2] = ["Q E           一段深く、一段浅く (水中では V が潜望鏡)", "Q E           one stage deeper, higher (V: periscope)"];
 /// Number of the keys that only some units need.
 pub const SPECIAL_KEYS: usize = SYSTEMS.len();
 /// Systems that not every unit has, with their keys.
@@ -317,7 +344,8 @@ impl Words {
             Lesson::Drone { piloting: Piloting::Stick } => DRONE_STICK,
             Lesson::Helicopter { piloting: Piloting::Keys, .. } => HELICOPTER,
             Lesson::Helicopter { piloting: Piloting::Stick, .. } => HELICOPTER_STICK,
-            Lesson::Ship { .. } => SHIP,
+            Lesson::Ship => SHIP,
+            Lesson::Submarine => SUBMARINE,
             Lesson::Vehicle => VEHICLE,
         };
         let present: Vec<_> = SYSTEMS.into_iter().zip(systems).filter(|(_, present)| *present).map(|(system, _)| system).collect();
@@ -330,7 +358,6 @@ impl Words {
             // The pilot only needs the speed to the nearest 5 knots.
             Lesson::Aircraft { takeoff: Some(knots) } => format!("{keys}\n\n{}", self.pick(TAKEOFF).replace("{speed}", &format!("{:.0}", (knots / 5.0).round() * 5.0))),
             Lesson::Helicopter { retracts, .. } => keys.replace("{gear}\n", &if retracts { format!("{}\n", self.pick(GEAR)) } else { String::new() }),
-            Lesson::Ship { dives } => keys.replace("{dive}\n", &if dives { format!("{}\n", self.pick(DIVE)) } else { String::new() }),
             _ => keys,
         }
     }
@@ -353,7 +380,7 @@ mod tests {
     #[test]
     fn both_languages_explain_the_same_keys() {
         let helicopter = |piloting| Lesson::Helicopter { piloting, retracts: true };
-        for lesson in [Lesson::Aircraft { takeoff: None }, helicopter(Piloting::Keys), helicopter(Piloting::Stick), Lesson::Drone { piloting: Piloting::Keys }, Lesson::Drone { piloting: Piloting::Stick }, Lesson::Ship { dives: true }, Lesson::Vehicle] {
+        for lesson in [Lesson::Aircraft { takeoff: None }, helicopter(Piloting::Keys), helicopter(Piloting::Stick), Lesson::Drone { piloting: Piloting::Keys }, Lesson::Drone { piloting: Piloting::Stick }, Lesson::Ship, Lesson::Submarine, Lesson::Vehicle] {
             let keys = |language: &str| Words::of(language).help(lesson, [true; SPECIAL_KEYS], true).lines().map(|l| l.split_whitespace().next().unwrap().trim_end_matches(',').to_string()).collect::<Vec<_>>();
             let same = |(ja, en): (&String, &String)| ja == en || !ja.is_ascii();
             let (ja, en) = (keys("ja"), keys("en"));
@@ -368,11 +395,11 @@ mod tests {
         assert_eq!(line([false, false, true, true, true, false]).unwrap(), "C J R         decoys, jammer, radar");
         assert_eq!(line([false, false, false, false, true, true]).unwrap(), "R Z           radar, masts");
         assert_eq!(line([false; SPECIAL_KEYS]), None);
-        for lesson in [Lesson::Vehicle, Lesson::Ship { dives: true }, Lesson::Ship { dives: false }] {
-            assert!(!Words::of("ja").help(lesson, [false; SPECIAL_KEYS], false).contains('{'));
-        }
-        let depth = |dives| Words::of("en").help(Lesson::Ship { dives }, [false; SPECIAL_KEYS], false).contains("Q E ");
-        assert!(depth(true) && !depth(false));
+        let bare = |language: &str, lesson| Words::of(language).help(lesson, [false; SPECIAL_KEYS], false);
+        assert!([Lesson::Vehicle, Lesson::Ship, Lesson::Submarine].into_iter().all(|lesson| !bare("ja", lesson).contains('{')));
+        let [ship, boat] = [Lesson::Ship, Lesson::Submarine].map(|lesson| bare("en", lesson));
+        assert!(["guns", "defence", "fire", "weapon"].iter().all(|word| ship.contains(word) && !boat.contains(word)));
+        assert!(boat.contains("Q E ") && !ship.contains("Q E "));
         let panel = |instruments| Words::of("en").help(Lesson::Aircraft { takeoff: None }, [true; SPECIAL_KEYS], instruments);
         assert!(panel(true).contains("Z M  ") && !panel(false).contains("Z M  ") && !panel(false).contains('{'));
         for piloting in [Piloting::Keys, Piloting::Stick] {
