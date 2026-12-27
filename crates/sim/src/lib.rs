@@ -26,6 +26,7 @@ pub mod sensors;
 pub mod setup;
 pub mod ship;
 mod sight;
+pub mod sound;
 pub mod statics;
 pub mod trial;
 pub mod unit;
