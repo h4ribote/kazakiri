@@ -54,7 +54,7 @@ use tactical::Coast;
 
 pub use combat::Hindrance;
 pub use flight::Danger;
-pub use radio::Radio;
+pub use radio::{Radio, Said};
 
 pub const GREEN: Color = Color::srgb(0.42, 1.0, 0.52);
 pub const DIM: Color = Color::srgba(0.42, 1.0, 0.52, 0.65);

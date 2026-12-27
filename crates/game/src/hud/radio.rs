@@ -29,9 +29,21 @@ struct Line {
     until: f64,
 }
 
+/// Message as the pause shows it again, with its sender, which may be empty.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Said {
+    pub from: String,
+    pub text: String,
+}
+
+/// Messages that are kept for the pause.
+const KEPT: usize = 10;
+
 #[derive(Resource, Default)]
 pub struct Radio {
     lines: Vec<Line>,
+    /// The last messages, the newest at the end.
+    pub said: Vec<Said>,
 }
 
 /// Time to read a text; Japanese characters say more than letters.
@@ -62,7 +74,13 @@ impl Radio {
         self.lines.retain(|l| l.until > now);
         for event in &session.events {
             match event {
-                Event::Message { from, text } => self.add(from.as_ref().map_or("", |f| f.get(language)), text.get(language), WHITE, now),
+                Event::Message { from, text } => {
+                    let (from, text) = (from.as_ref().map_or("", |f| f.get(language)), text.get(language));
+                    self.add(from, text, WHITE, now);
+                    self.said.push(Said { from: from.into(), text: text.into() });
+                    let excess = self.said.len().saturating_sub(KEPT);
+                    self.said.drain(..excess);
+                }
                 Event::Objective { name, status } => {
                     let Some(objective) = session.world.mission().mission.objectives.get(name) else { continue };
                     let color = match status {

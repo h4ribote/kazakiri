@@ -3,6 +3,7 @@
 use super::*;
 use crate::canvas::Canvas;
 use crate::hud;
+use crate::panels::Log;
 use crate::words::Words;
 use bevy::window::WindowResized;
 use kazakiri_sim::Event;
@@ -108,6 +109,48 @@ fn messages_end_above_the_speed() {
         }
         game.press(KeyCode::KeyN);
         game.run(2);
+    }
+}
+
+/// Area of an entity in the window.
+fn place_of(game: &Game, entity: Entity) -> Rect {
+    let entity = game.0.world().entity(entity);
+    Rect::from_center_size(entity.get::<UiGlobalTransform>().unwrap().translation, entity.get::<ComputedNode>().unwrap().size)
+}
+
+#[test]
+fn the_pause_shows_the_last_messages_beside_its_buttons() {
+    let mut game = Game::standard();
+    game.fly("std:training");
+    game.0.world_mut().resource_mut::<hud::Radio>().said.clear();
+    game.press(KeyCode::Escape);
+    let logs = |game: &mut Game| game.0.world_mut().query::<(&Log, &Children)>().iter(game.0.world()).map(|(_, c)| c[0]).collect::<Vec<_>>();
+    assert!(logs(&mut game).is_empty(), "nothing was said yet");
+    game.press(KeyCode::Escape);
+    for (language, text) in [("ja", "ケストレルは遠くから操る無人機だ。V でカメラからの景色になる。A と D で曲がり、城跡の円へ向かえ。"), ("en", "Kestrel is a drone that you steer from afar. V shows what its camera sees. Turn with A and D, and head for the castle.")] {
+        game.speak(language);
+        for batch in ["first", "second", "third"] {
+            game.call(&format!("{batch} {text}"));
+        }
+        assert_eq!(game.get::<hud::Radio>().said.len(), 10);
+        game.press(KeyCode::Escape);
+        assert_eq!(game.phase(), Some(Phase::Paused));
+        // The window can change its size meanwhile.
+        for size in [Vec2::new(960.0, 540.0), Vec2::new(1130.0, 850.0), Vec2::new(1920.0, 1080.0)] {
+            game.resize(size);
+            let place = format!("{language} at {size}");
+            assert!(game.shows(Words::of(language).last_messages) && game.shows("HQ") && game.shows("M4 third") && game.shows("M0 third") && !game.shows("first"), "{place}");
+            let log = logs(&mut game);
+            assert_eq!(log.len(), 1, "{place}");
+            let log = place_of(&game, log[0]);
+            let button = game.0.world_mut().query::<(&Button, &ChildOf)>().iter(game.0.world()).find(|b| b.0.0 == Act::Resume).unwrap().1.parent();
+            assert!(log.min.cmpge(Vec2::ZERO).all() && log.max.y <= size.y && log.max.x < place_of(&game, button).min.x, "{log:?} for {place}");
+            // Its texts lie in it, with the newest at the bottom.
+            let newest = game.0.world_mut().query::<(Entity, &Text)>().iter(game.0.world()).filter(|(_, t)| t.0.starts_with("M4 third")).map(|(e, _)| e).collect::<Vec<_>>();
+            assert!(newest.iter().any(|e| { let text = place_of(&game, *e); log.contains(text.min) && log.contains(text.max) && log.max.y - text.max.y < 30.0 * game.get::<UiScale>().0 }), "{place}");
+        }
+        game.press(KeyCode::Escape);
+        assert!(logs(&mut game).is_empty());
     }
 }
 

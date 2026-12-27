@@ -1,7 +1,7 @@
 //! Buttons that work with mouse and keyboard, and the panels over a mission: loading, pause and result.
 
-use crate::canvas::{HINTING, SHADOW};
-use crate::hud::{AMBER, GREEN, RED, WHITE};
+use crate::canvas::{Canvas, HINTING, LINE, SHADOW, rows, wrap};
+use crate::hud::{AMBER, GREEN, RED, Radio, Said, WHITE};
 use crate::menu::Menu;
 use crate::models::Wardrobe;
 use crate::place::{Phase, Screen, Stage};
@@ -110,6 +110,7 @@ impl Plugin for PanelPlugin {
             .add_systems(OnEnter(Phase::Loading), veil)
             .add_systems(Update, wait.after(Stage::Display).run_if(in_state(Phase::Loading)))
             .add_systems(OnEnter(Phase::Paused), pause)
+            .add_systems(Update, recall.after(Stage::Display).run_if(in_state(Phase::Paused)))
             .add_systems(Update, escape.before(perform).run_if(input_just_pressed(KeyCode::Escape)))
             .add_systems(OnEnter(Phase::Result), result.run_if(resource_exists::<Session>))
             .add_systems(Tick, finish.run_if(not(resource_exists::<Scripted>)));
@@ -247,8 +248,11 @@ fn wait(mut calm: Local<u32>, assets: Res<AssetServer>, wardrobe: Res<Wardrobe>,
     }
 }
 
+/// Least width of a box with buttons.
+const BOX: f32 = 430.0;
+
 fn boxed() -> impl Bundle {
-    (Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(34)), row_gap: px(12), min_width: px(430), max_width: px(760), border: UiRect::top(px(3)), ..default() }, BackgroundColor(PANEL), BorderColor::all(AMBER))
+    (Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(34)), row_gap: px(12), min_width: px(BOX), max_width: px(760), border: UiRect::top(px(3)), ..default() }, BackgroundColor(PANEL), BorderColor::all(AMBER))
 }
 
 /// Opens the panel of the pause. It lies low enough for the first button to be in the middle of the window, where the pointer is released.
@@ -261,6 +265,63 @@ fn pause(mut commands: Commands, words: Res<Words>, mut focus: ResMut<Focus>) {
                 c.spawn(button(label, act, i, true));
             }
             c.spawn(text(words.panel_keys, 13.0, FAINT));
+        });
+    });
+}
+
+/// Panel with the last messages, and the size of the interface for which it was made.
+#[derive(Component)]
+pub struct Log(Vec2);
+
+/// Space around that panel, and between its edge and its texts.
+const MARGIN: f32 = 14.0;
+const INSET: f32 = 16.0;
+/// Size of the letters of its heading, of a sender and of a message, and the space above each message.
+const HEADING: f32 = 16.0;
+const SENDER: f32 = 13.0;
+const MESSAGE: f32 = 16.0;
+const APART: f32 = 9.0;
+
+/// Room for the texts of the panel in an interface of a size, to the left of the box with the buttons and below the heading.
+fn log_room(size: Vec2) -> Vec2 {
+    Vec2::new((size.x - BOX) / 2.0, size.y) - 2.0 * (MARGIN + INSET) - Vec2::Y * HEADING * LINE
+}
+
+/// The newest messages that fit into a room, divided into lines, with the oldest first.
+fn recalled(said: &[Said], room: Vec2) -> Vec<Said> {
+    let mut left = room.y;
+    let height = |text: &str, size: f32| if text.is_empty() { 0.0 } else { rows(text) * size * LINE };
+    let broken = said.iter().rev().map(|s| Said { from: wrap(&s.from, SENDER, room.x), text: wrap(&s.text, MESSAGE, room.x) });
+    let mut shown: Vec<Said> = broken
+        .take_while(|s| {
+            left -= APART + height(&s.from, SENDER) + height(&s.text, MESSAGE);
+            left >= 0.0
+        })
+        .collect();
+    shown.reverse();
+    shown
+}
+
+/// Shows the last messages beside the pause, and again after the window has changed its size.
+fn recall(mut commands: Commands, canvas: Res<Canvas>, radio: Res<Radio>, words: Res<Words>, logs: Query<(Entity, &Log)>) {
+    if radio.said.is_empty() || logs.iter().any(|(_, log)| log.0 == canvas.size) {
+        return;
+    }
+    logs.iter().for_each(|(log, _)| commands.entity(log).despawn());
+    let room = log_room(canvas.size);
+    let line = |content: String, size: f32, color: Color| (text(content, size, color), TextLayout::default().with_no_wrap());
+    let column = Node { position_type: PositionType::Absolute, left: px(MARGIN), height: percent(100), flex_direction: FlexDirection::Column, justify_content: JustifyContent::Center, ..default() };
+    commands.spawn((Log(canvas.size), column, GlobalZIndex(11), DespawnOnExit(Phase::Paused))).with_children(|c| {
+        c.spawn((Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(INSET)), width: px(room.x + 2.0 * INSET), ..default() }, BackgroundColor(PANEL.with_alpha(0.99)))).with_children(|c| {
+            c.spawn(line(words.last_messages.into(), HEADING, FAINT));
+            for s in recalled(&radio.said, room) {
+                c.spawn(Node { flex_direction: FlexDirection::Column, margin: UiRect::top(px(APART)), ..default() }).with_children(|c| {
+                    if !s.from.is_empty() {
+                        c.spawn(line(s.from, SENDER, AMBER));
+                    }
+                    c.spawn(line(s.text, MESSAGE, WHITE));
+                });
+            }
         });
     });
 }
@@ -334,6 +395,16 @@ mod tests {
     #[test]
     fn focus_wraps_around() {
         assert_eq!((moved(0, -1, 3), moved(2, 1, 3), moved(1, 0, 3), moved(0, 1, 0)), (2, 0, 1, 0));
+    }
+
+    #[test]
+    fn the_newest_messages_come_back_as_far_as_they_fit() {
+        let said: Vec<Said> = (0..10).map(|i| Said { from: "HQ".into(), text: format!("{i} {}", "word ".repeat(if i == 9 { 60 } else { 10 })) }).collect();
+        let first = |room: Vec2| recalled(&said, room).iter().map(|s| s.text.chars().next().unwrap()).collect::<String>();
+        assert_eq!(first(Vec2::new(500.0, 900.0)), "0123456789");
+        let few = first(Vec2::new(300.0, 400.0));
+        assert!((2..9).contains(&few.len()) && "0123456789".ends_with(&few), "{few}");
+        assert!(recalled(&said, Vec2::new(300.0, 400.0)).iter().all(|s| s.text.lines().all(|l| crate::canvas::width(l, MESSAGE) <= 300.0)));
     }
 
     #[test]
