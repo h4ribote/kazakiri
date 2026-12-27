@@ -3,7 +3,7 @@ hidden_from_cockpit = ["pilot"]
 
 [mounts]
 # The front seat is the one of the attack aircraft on whose airframe this model builds.
-eye = { at = [0.0, 3.48, 3.2] }
+eye = { at = [0.0, 3.51, 3.2] }
 eye_rear = { at = [0.0, 3.58, 4.93] }
 nose = { at = [0.0, 2.43, -0.7] }
 nozzle_l = { at = [-2.0, 2.93, 8.9], direction = [0.0, 0.0, 1.0] }
@@ -51,7 +51,7 @@ main_doors_inner = { parts = ["main_door_inner_l", "main_door_inner_r"], input =
 
 # Each face lies slightly in front of the floor of its recess and behind the front edge of the bezel.
 [instruments]
-head_up = { type = "head_up", at = [0.0, 3.455, 2.421], facing = [0.0, -0.296, 0.955], size = ["0.232m", "0.286m"] }
+head_up = { type = "head_up", at = [0.0, 3.475, 2.4272], facing = [0.0, -0.296, 0.955], size = ["0.232m", "0.326m"] }
 course = { type = "digits", at = [-0.038, 3.2936, 2.4327], facing = [0.0, 0.4423, 0.8969], size = ["0.075m", "0.0175m"], input = "course", unit = "deg", label = "COURSE" }
 chaff = { type = "digits", at = [0.038, 3.2936, 2.4327], facing = [0.0, 0.4423, 0.8969], size = ["0.075m", "0.0175m"], input = "chaff.count", label = "CHAFF" }
 attitude = { type = "attitude", at = [-0.006, 3.15, 2.4035], size = "0.098m" }

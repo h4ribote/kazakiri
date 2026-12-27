@@ -221,7 +221,7 @@
         Block(name: "beacon_low", color: "redlamp", at: (0.0, 1.70, 8.1), size: (0.09, 0.13, 0.14)),
         Tube(name: "tail_light", color: "lamp", sides: 6, from: (0.0, 3.40, 14.0), to: (0.0, 3.40, 14.28), r: (0.04, 0.025)),
         Group(name: "flare_box", mirror: true, offset: (0.34, 3.16, 11.7), rot: (0.0, 0.0, -28.0), parts: [Block(name: "box", color: "metal", at: (0.0, 0.0, 0.0), size: (0.16, 0.17, 0.95), top: (0.9, 0.96))]),
-        // Cockpit; the group is the same as in the other single seat aircraft, with the eye at (0, 3.03, 5.25)
+        // Cockpit; the group is the same as in the other single seat aircraft, with the eye at (0, 3.06, 5.25)
         Group(offset: (0.0, 0.35, -2.25), parts: [
             Extrude(name: "tub", color: "pit", ends: "pitdark", axis: Y, from: 2.735, to: 2.0, hollow: 0.03, outline: [(-0.33, 4.15), (0.33, 4.15), (0.42, 4.5), (0.43, 6.15), (-0.43, 6.15), (-0.42, 4.5)]),
             Loft(name: "sill", color: "frame", mirror: true, sections: [
@@ -281,8 +281,8 @@
                 (z: 4.495, y: 2.785, pts: [(0.414, -0.010), (0.35, 0.014), (0.18, 0.027), (-0.18, 0.027), (-0.35, 0.014), (-0.414, -0.010), (-0.35, 0.001), (0.35, 0.001)]),
             ]),
             Block(name: "hud_base", color: "black", at: (0.0, 2.832, 4.405), size: (0.216, 0.056, 0.13), top: (0.985, 0.72)),
-            Block(name: "hud_glass", color: "hudglass", at: (0.0, 2.985, 4.42), size: (0.20, 0.25, 0.004), shift: 0.08),
-            Block(name: "hud_post", color: "black", mirror: true, at: (0.102, 2.97, 4.4175), size: (0.005, 0.26, 0.011), shift: 0.083),
+            Block(name: "hud_glass", color: "hudglass", at: (0.0, 3.005, 4.42), size: (0.20, 0.29, 0.004), shift: 0.0928),
+            Block(name: "hud_post", color: "black", mirror: true, at: (0.102, 2.99, 4.4175), size: (0.005, 0.30, 0.011), shift: 0.0958),
             // Stick with a long grip and a guard for the hand; its boot stays in place
             Tube(name: "stick_boot", color: "knob", sides: 8, from: (0.0, 1.98, 4.86), to: (0.0, 2.075, 4.86), r: (0.085, 0.035)),
             Group(name: "stick_roll", hinge: (at: (0.0, 2.05, 4.86), axis: (0.0, 0.0, 1.0), range: (-12.0, 12.0)), parts: [
@@ -469,7 +469,7 @@
         (name: "tail", eye: (-5.0, 4.2, 18.0), at: (0.0, 3.2, 12.2), fov: 38.0),
         (name: "gun", eye: (-1.9, 0.9, 0.9), at: (0.0, 1.7, 4.2), fov: 40.0),
         (name: "canopy", eye: (-1.9, 4.5, 1.2), at: (0.0, 3.0, 3.0), fov: 38.0, posed: true),
-        (name: "cockpit", eye: (0.0, 3.38, 3.0), at: (0.0, 3.11, 2.15), fov: 72.0),
+        (name: "cockpit", eye: (0.0, 3.41, 3.0), at: (0.0, 3.14, 2.15), fov: 72.0),
         (name: "panel", eye: (0.0, 3.35, 2.95), at: (0.0, 3.03, 2.15), fov: 42.0),
         (name: "cockpit_left", eye: (0.0, 3.38, 3.0), at: (-0.42, 2.95, 2.55), fov: 60.0),
         (name: "cockpit_right", eye: (0.0, 3.38, 3.0), at: (0.42, 2.85, 2.65), fov: 60.0),
