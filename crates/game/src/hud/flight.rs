@@ -140,7 +140,7 @@ fn symbols(canvas: &mut Canvas, frame: &Frame, state: &State, attitude: DQuat) {
 }
 
 /// Position of the stick within its travel, at the lower edge.
-fn stick(canvas: &mut Canvas, stick: Vec2) {
+pub fn stick(canvas: &mut Canvas, stick: Vec2) {
     let (middle, radius) = (Vec2::new(canvas.size.x / 2.0, canvas.size.y - 38.0), 24.0);
     canvas.reserve(middle - radius, middle + radius);
     canvas.circle(middle, radius, 1.4, DIM);

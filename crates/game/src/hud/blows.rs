@@ -110,7 +110,7 @@ fn report(words: &Words, unit: &Unit, handling: Handling, blows: &Blows, heavy: 
     }
     let mut parts = vec![if heavy { words.heavy_damage } else { words.struck }.to_string()];
     let latest = blows.recent.iter().filter(|b| b.from.is_some()).max_by(|a, b| a.last.total_cmp(&b.last));
-    if let Some(from) = latest.and_then(|b| b.from).filter(|_| matches!(handling, Handling::Aircraft | Handling::Helicopter)) {
+    if let Some(from) = latest.and_then(|b| b.from).filter(|_| handling.is_in_the_air()) {
         let (hour, above) = clock(unit, from);
         parts.push(words.clock(hour, above));
     }

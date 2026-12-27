@@ -33,7 +33,7 @@ const HEIGHT: f32 = 0.84;
 
 /// Area of the large map on the canvas, a square at the upper right. Whoever flies keeps the view ahead beside it.
 pub fn area(size: Vec2, handling: Handling) -> Rect {
-    let widest = if matches!(handling, Handling::Aircraft | Handling::Helicopter) { size.x / 2.0 - NOSE } else { size.x - LEFT - MARGIN };
+    let widest = if handling.is_in_the_air() { size.x / 2.0 - NOSE } else { size.x - LEFT - MARGIN };
     let side = (size.y * HEIGHT).min(widest);
     Rect::new(size.x - MARGIN - side, MARGIN, size.x - MARGIN, MARGIN + side)
 }
@@ -101,7 +101,7 @@ impl Atlas {
 fn first_look(session: &Session, unit: &Unit, weapon: Option<usize>) -> f64 {
     let usual: f64 = match Handling::of(&unit.kind) {
         Handling::Aircraft => 40_000.0,
-        Handling::Helicopter => 10_000.0,
+        Handling::Drone | Handling::Helicopter => 10_000.0,
         Handling::Ship => 20_000.0,
         Handling::Vehicle => 5_000.0,
     };

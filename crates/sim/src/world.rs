@@ -270,6 +270,8 @@ impl World {
     fn obey(&mut self, command: &Command) {
         let Some(unit) = self.get_mut(command.unit).filter(|u| u.alive()) else { return };
         match &command.order {
+            // The automatic pilot goes on with its own controls while the course changes.
+            Order::Fly(Controls { course: Some(course), .. }) => (unit.manned, unit.controls.course) = (true, Some(*course)),
             Order::Fly(controls) => (unit.manned, unit.controls) = (true, controls.clone()),
             Order::Drive(drive) => (unit.manned, unit.drive) = (true, *drive),
             Order::Release => unit.leave(),

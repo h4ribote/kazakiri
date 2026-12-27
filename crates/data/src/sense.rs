@@ -205,6 +205,15 @@ impl Senses<'_> {
         if orders.unload && self.definition(unit).is_some_and(|u| u.holds().next().is_none()) {
             self.add(item.key("unload"), format!("\"{unit}\" has no component of the type \"hold\", so that it has nothing to unload"));
         }
+        if orders.orbit.is_some() {
+            let endless = orders.route.as_ref().filter(|r| self.mission.routes.get(*r).is_some_and(|r| r.repeat));
+            let mistake = match self.motion(unit) {
+                Some(Motion::Aircraft(_)) => endless.map(|route| format!("the route \"{route}\" repeats, so that \"{unit}\" never comes to circle around the zone")),
+                Some(_) => Some(format!("\"{unit}\" is no aircraft with wings, and only these circle around a zone")),
+                None => None,
+            };
+            mistake.into_iter().for_each(|message| self.add(item.key("orbit"), message));
+        }
     }
 
     fn triggers(&mut self) {

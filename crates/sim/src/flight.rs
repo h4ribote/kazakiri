@@ -7,7 +7,7 @@ use crate::air::{self, GRAVITY};
 use crate::aircraft::{Aircraft, ROLL_DAMPING};
 use crate::assist;
 use crate::rotor::Wish;
-use glam::{DQuat, DVec3};
+use glam::{DQuat, DVec2, DVec3};
 use kazakiri_terrain::{Strip, Terrain};
 
 /// Length of one simulation step in seconds.
@@ -33,13 +33,32 @@ pub struct Controls {
     pub flaps: bool,
     pub gear: bool,
     pub brake: bool,
+    /// Flight that a human gives to the automatic pilot, which then uses all of the above by itself.
+    pub course: Option<Course>,
     /// Everything that the pilot of a helicopter asks for, who uses none of the others.
     pub wish: Wish,
 }
 
+/// Flight of an aircraft that a human guides instead of holding the stick.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Course {
+    pub way: Way,
+    /// Altitude above the sea and speed, which the automatic pilot leaves where land or the wing demand it.
+    pub altitude: f64,
+    pub speed: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Way {
+    /// Clockwise angle from north.
+    Heading(f64),
+    /// Circle around a place, given by its way to the east and to the south.
+    Around { center: DVec2, radius: f64 },
+}
+
 impl Default for Controls {
     fn default() -> Self {
-        Controls { aim: None, pitch: None, roll: None, yaw: 0.0, lever: 0.0, flaps: false, gear: true, brake: false, wish: Wish::HOVER }
+        Controls { aim: None, pitch: None, roll: None, yaw: 0.0, lever: 0.0, flaps: false, gear: true, brake: false, course: None, wish: Wish::HOVER }
     }
 }
 

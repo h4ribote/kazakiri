@@ -2,9 +2,11 @@
 
 mod attack;
 mod evade;
+mod guide;
 mod hover;
 mod route;
 
+pub use guide::orbit_radius;
 pub(crate) use attack::{LAUNCH_SHARE, STALE};
 pub(crate) use route::circle;
 
@@ -12,7 +14,6 @@ use crate::air;
 use crate::evasion::Alarm;
 use crate::flight::Controls;
 use crate::picture::{Contact, ContactId, Threat};
-use crate::ship::heading;
 use crate::unit::{MotionState, Unit, UnitId};
 use crate::vehicle::driver::Driver;
 use crate::world::World;
@@ -107,6 +108,8 @@ pub(crate) fn launchers(unit: &Unit) -> impl Iterator<Item = (usize, &Launcher)>
 impl World {
     /// Decides about course, speed and attacks of every unit without a human.
     pub(crate) fn steer(&mut self) {
+        let guided: Vec<UnitId> = self.units.iter().filter(|u| u.alive() && u.manned && u.controls.course.is_some()).map(|u| u.id).collect();
+        guided.into_iter().for_each(|id| self.guide(id));
         let ids: Vec<UnitId> = self.units.iter().filter(|u| u.alive() && !u.manned).map(|u| u.id).collect();
         for id in ids {
             match self.get(id).unwrap().motion {
@@ -180,15 +183,11 @@ impl World {
         let orders = &mut d.orders;
 
         if state.on_wheels && !matches!(orders.phase, Phase::Takeoff { .. }) {
-            if orders.given.route.is_none() && orders.given.attack.is_empty() {
+            if orders.given.route.is_none() && orders.given.orbit.is_none() && orders.given.attack.is_empty() {
                 (d.controls.lever, d.controls.brake, d.controls.aim) = (0.0, true, None);
                 return d;
             }
-            // Aircraft at rest start along the runway, or straight ahead anywhere else.
-            let strip = self.terrain.strips.iter().find(|s| s.on_runway(position.x, position.z));
-            let ahead = state.forward();
-            let heading = strip.map(|s| s.attitude() * DVec3::NEG_Z).map_or(heading(ahead), |r| heading(if r.dot(ahead) < 0.0 { -r } else { r }));
-            orders.phase = Phase::Takeoff { heading };
+            orders.phase = Phase::Takeoff { heading: self.runway_heading(position, state.forward()) };
         }
         if let Phase::Takeoff { heading } = orders.phase {
             let height = position.y - self.terrain.surface(position.x, position.z);

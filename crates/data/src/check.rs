@@ -685,6 +685,9 @@ impl Names<'_> {
         if let Some(carrier) = &orders.board {
             self.unit(&item.key("board"), carrier);
         }
+        if let Some(zone) = &orders.orbit {
+            self.zone(&item.key("orbit"), zone);
+        }
         let library = self.library;
         if let Some(unit) = self.mission.units.get(unit).and_then(|p| library.units.get(&p.unit)) {
             for name in orders.switches.keys() {

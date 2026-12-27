@@ -20,6 +20,9 @@ pub struct Aircraft {
     /// Outermost points of the airframe, which scrape over the ground or break.
     #[schemars(with = "Vec<ModelPoint>", length(min = 1))]
     pub hull: Vec<Vec3>,
+    /// A human flies it from afar, and gives course, height and speed while looking through its camera.
+    #[serde(default)]
+    pub remote: bool,
     #[serde(default)]
     pub overrides: Overrides,
 }

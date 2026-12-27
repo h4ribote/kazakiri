@@ -1,8 +1,8 @@
 //! State of a helicopter: speed, height, power and fuel, a figure that shows the drift over the ground, and what the pilot must act on.
 
-use super::flight::{Danger, KNOTS, grade};
-use super::{AMBER, DENSE, DIM, Frame, GREEN, RED, WHITE, condition, left_column, right_column, sight, status_corner, warning_place};
-use crate::canvas::{Align, Canvas, turned, width};
+use super::flight::{Danger, KNOTS, grade, stick};
+use super::{AMBER, DENSE, DIM, Frame, GREEN, RED, WHITE, by_itself, left_column, right_column, sight, state_rows, warning_place};
+use crate::canvas::{Align, Canvas, turned};
 use crate::settings::Piloting;
 use crate::words::degrees;
 use bevy::prelude::{Alpha, Color, Vec2};
@@ -56,18 +56,21 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     let (Some(state), Some(craft)) = (unit.hover(), &unit.kind.helicopter) else { return };
     let terrain = &frame.session.world.terrain;
     sight::draw(canvas, frame);
-    path(canvas, frame, state);
+    path(canvas, frame, state.velocity);
     numbers(canvas, frame, state, height(terrain, frame.position, craft));
     figure(canvas, frame, state);
     block(canvas, frame, state, craft);
+    if frame.piloting == Piloting::Stick {
+        stick(canvas, frame.hands.stick);
+    }
     if let Some(danger) = dangers(state, craft, terrain, unit.controls.wish.gear).first() {
         canvas.notice(warning_place(canvas), Align::Center, 32.0, AMBER, frame.words.danger(*danger));
     }
 }
 
-/// Mark in the picture toward which the helicopter moves, as soon as it is under way.
-fn path(canvas: &mut Canvas, frame: &Frame, state: &State) {
-    let Some(at) = frame.lens.direction(state.velocity).filter(|_| state.velocity.length() > SLOW) else { return };
+/// Mark in the picture toward which the unit moves, as soon as it is under way.
+pub fn path(canvas: &mut Canvas, frame: &Frame, velocity: DVec3) {
+    let Some(at) = frame.lens.direction(velocity).filter(|_| velocity.length() > SLOW) else { return };
     let size = 7.0;
     canvas.reserve(at - size * 2.0, at + size * 2.0);
     canvas.circle(at, size, 1.6, GREEN);
@@ -130,8 +133,13 @@ fn figure(canvas: &mut Canvas, frame: &Frame, state: &State) {
 /// Power, fuel, the gear and what the helicopter does by itself, above the condition at the lower left.
 fn block(canvas: &mut Canvas, frame: &Frame, state: &State, craft: &Helicopter) {
     let words = frame.words;
-    let (across, row) = (176.0, 22.0);
-    let power = if state.on_ground && state.rotor < 0.95 { (words.starting.to_string(), AMBER) } else { (format!("{:.0} %", state.effort * state.power * 100.0), grade(state.effort < STRAINED && state.driven())) };
+    let power = if state.broken {
+        (words.broken.to_string(), RED)
+    } else if state.on_ground && state.rotor < 0.95 {
+        (words.starting.to_string(), AMBER)
+    } else {
+        (format!("{:.0} %", state.effort * state.power * 100.0), grade(state.effort < STRAINED && state.driven()))
+    };
     let mut rows = vec![(words.torque, power), (words.fuel, (format!("{:.0} kg", state.fuel), grade(!is_thirsty(state, craft))))];
     if craft.spec.gear.is_some() {
         let (text, color) = match state.gear {
@@ -141,19 +149,9 @@ fn block(canvas: &mut Canvas, frame: &Frame, state: &State, craft: &Helicopter) 
         };
         rows.push((words.gear, (text.into(), color)));
     }
-    let corner = status_corner(canvas) + Vec2::Y * 79.0;
-    let top = corner.y - 8.0 - rows.len() as f32 * row;
-    canvas.plate(Vec2::new(corner.x, top), corner + Vec2::new(across, 19.0), DENSE);
-    for (i, (name, (value, color))) in rows.into_iter().enumerate() {
-        let y = top + i as f32 * row;
-        canvas.text(Vec2::new(corner.x, y + 1.0), Align::Left, 14.0, DIM, name);
-        canvas.text(Vec2::new(corner.x + across, y), Align::Right, 16.0, if state.broken && i == 0 { RED } else { color }, value);
-    }
-    condition(canvas, frame, corner);
+    state_rows(canvas, frame, &rows);
     if let Some(text) = doing(frame) {
-        let (at, half) = (Vec2::new(canvas.size.x / 2.0, canvas.size.y * 0.63), width(text, 18.0) / 2.0);
-        canvas.plate(at - Vec2::X * half, at + Vec2::new(half, 18.0), 1.0);
-        canvas.text(at, Align::Center, 18.0, AMBER, text);
+        by_itself(canvas, text);
     }
 }
 

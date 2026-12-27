@@ -1,15 +1,16 @@
 file = "drone.glb"
-# The disc shows the propeller when it turns too fast for the eye, in place of prop_blades.
-hidden = ["prop_disc"]
 
 [mounts]
 eye = { at = [0.0, 0.9, 0.66], part = "sensor_elevation" }
 sight = { at = [0.0, 0.9, 0.66], part = "sensor_elevation" }
 nozzle = { at = [0.38, 1.24, 4.5] }
 
+[shows]
+# The disc takes the place of the blades as soon as the engine runs, because they turn too fast for the eye.
+blades = { parts = ["prop_blades"], input = "power", from = [0.0, 0.03] }
+disc = { parts = ["prop_disc"], input = "power", from = [0.03, 2.0] }
+
 [animations]
-# A component with the name "propeller" counts the turns.
-propeller = { parts = ["propeller"], input = "propeller.scan", to = ["0deg", "-360deg"] }
 # A component with the name "sight" aims the camera ball.
 sight_azimuth = { parts = ["sensor_azimuth"], input = "sight.azimuth", to = ["0rad", "-1rad"] }
 sight_elevation = { parts = ["sensor_elevation"], input = "sight.elevation", to = ["0rad", "1rad"] }

@@ -37,7 +37,7 @@ impl Game {
     }
 
     /// Lets time pass until something is true, for at most a number of seconds.
-    fn until(&mut self, what: &str, seconds: usize, holds: impl Fn(&mut Game) -> bool) {
+    pub(super) fn until(&mut self, what: &str, seconds: usize, holds: impl Fn(&mut Game) -> bool) {
         for _ in 0..60 * seconds {
             if holds(self) {
                 return;
@@ -49,7 +49,7 @@ impl Game {
     }
 
     /// Holds a key until something is true.
-    fn keep(&mut self, key: KeyCode, what: &str, seconds: usize, holds: impl Fn(&mut Game) -> bool) {
+    pub(super) fn keep(&mut self, key: KeyCode, what: &str, seconds: usize, holds: impl Fn(&mut Game) -> bool) {
         self.hold(key, ButtonState::Pressed);
         self.until(what, seconds, holds);
         self.hold(key, ButtonState::Released);

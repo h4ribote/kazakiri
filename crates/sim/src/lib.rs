@@ -37,7 +37,7 @@ pub mod world;
 
 pub use aircraft::Aircraft;
 pub use event::{Command, Defence, Drive, Event, Order, Struck};
-pub use flight::{Controls, Crash, STEP, State};
+pub use flight::{Controls, Course, Crash, STEP, State, Way};
 pub use glam;
 pub use gunnery::{Arc, Lay, Lead};
 pub use kind::{Kind, Kinds, Mistakes};

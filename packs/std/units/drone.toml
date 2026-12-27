@@ -1,0 +1,40 @@
+# Slow reconnaissance drone of the blue side, which stays over an area for hours.
+name = { ja = "偵察無人機", en = "Reconnaissance drone" }
+description = { ja = "遠隔操縦で上空を回り、カメラで見つけた車両や艦船を味方に知らせる。遅く、武装も装甲もない。", en = "Circles overhead by remote control, and its camera tells friends about the vehicles and ships that it finds. It is slow and has neither weapons nor armor." }
+class = "aircraft"
+model = "std:drone"
+health = 20
+signature = { front = "0.3m2", side = "1m2", rear = "0.4m2" }
+
+[motion]
+type = "aircraft"
+remote = true
+center = [0.0, 1.1, 3.2]
+length = "7.5m"
+mass = { empty = "550kg", fuel = "230kg" }
+wing = { area = "10.6m2", span = "13.3m", stall = "15deg" }
+engine = { dry = "2kN", dry_flow = "0.008kg/s", spool = "1s" }
+legs = [
+    { at = [0.0, 0.0, 1.69], steers = true },
+    { at = [-0.87, 0.0, 3.42], brakes = true },
+    { at = [0.87, 0.0, 3.42], brakes = true },
+]
+hull = [[0.0, 0.9, 0.0], [0.0, 0.65, 2.5], [-6.65, 1.3, 3.2], [6.65, 1.3, 3.2], [0.0, 1.1, 4.6], [0.0, 2.4, 7.4]]
+
+[motion.performance]
+dry_speed = "220km/h"
+landing_speed = "55kt"
+roll_rate = "60deg/s"
+max_load = 3.5
+min_load = -1.5
+
+[components.sight]
+type = "optic"
+mount = "sight"
+range = "8km"
+detects = ["vehicle", "ship", "submarine", "structure"]
+
+[components.link]
+type = "datalink"
+net = "tactical"
+range = "80km"

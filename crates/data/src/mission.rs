@@ -118,6 +118,8 @@ pub struct Orders {
     pub board: Option<String>,
     /// Unloads everything at the end of the route, or at once without one. The units then follow their own orders.
     pub unload: bool,
+    /// Name of a zone along whose edge an aircraft circles as soon as it has no route or has reached the end of it.
+    pub orbit: Option<String>,
     /// Components that are switched on or off, by name.
     pub switches: IndexMap<String, bool>,
 }

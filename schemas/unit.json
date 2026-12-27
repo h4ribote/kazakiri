@@ -3805,6 +3805,11 @@
             "performance": {
               "$ref": "#/definitions/Performance"
             },
+            "remote": {
+              "default": false,
+              "description": "A human flies it from afar, and gives course, height and speed while looking through its camera.",
+              "type": "boolean"
+            },
             "type": {
               "const": "aircraft",
               "type": "string"
@@ -4465,6 +4470,18 @@
                   "$ref": "#/definitions/Remove"
                 }
               ]
+            },
+            "remote": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": false,
+              "description": "A human flies it from afar, and gives course, height and speed while looking through its camera."
             },
             "type": {
               "const": "aircraft",

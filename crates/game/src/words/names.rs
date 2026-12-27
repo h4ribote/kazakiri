@@ -93,7 +93,7 @@ impl Words {
 
     pub fn hull(&self, handling: Handling) -> &'static str {
         self.pick(match handling {
-            Handling::Aircraft | Handling::Helicopter => ["機体", "HULL"],
+            Handling::Aircraft | Handling::Drone | Handling::Helicopter => ["機体", "HULL"],
             Handling::Ship => ["船体", "HULL"],
             Handling::Vehicle => ["車体", "HULL"],
         })
@@ -102,6 +102,7 @@ impl Words {
     pub fn lost(&self, handling: Handling) -> &'static str {
         self.pick(match handling {
             Handling::Aircraft => ["機体を失った", "AIRCRAFT LOST"],
+            Handling::Drone => ["無人機を失った", "DRONE LOST"],
             Handling::Helicopter => ["機体を失った", "HELICOPTER LOST"],
             Handling::Ship => ["艦を失った", "SHIP LOST"],
             Handling::Vehicle => ["車両を失った", "VEHICLE LOST"],

@@ -1,4 +1,6 @@
 file = "red_drone.glb"
+# The booster falls off right after the launch.
+hidden = ["booster"]
 
 [mounts]
 eye = { at = [0.0, 0.28, -2.35] }

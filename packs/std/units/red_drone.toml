@@ -1,0 +1,36 @@
+# Fast reconnaissance drone of the red side, which a launcher on the ground throws into the air and which has no wheels.
+name = { ja = "高速偵察無人機", en = "Fast reconnaissance drone" }
+description = { ja = "高速で上空を通り過ぎ、カメラで見つけた車両や艦船を味方に知らせる。車輪がないので、空中からだけ始まる。", en = "Passes overhead at high speed, and its camera tells friends about the vehicles and ships that it finds. It has no wheels, so that it only starts in the air." }
+class = "aircraft"
+model = "std:red_drone"
+health = 25
+signature = { front = "0.3m2", side = "1.5m2", rear = "0.4m2" }
+
+[motion]
+type = "aircraft"
+remote = true
+center = [0.0, 0.4, 1.2]
+length = "8.7m"
+mass = { empty = "950kg", fuel = "300kg" }
+wing = { area = "5.5m2", span = "3.1m", stall = "22deg" }
+engine = { dry = "9kN", dry_flow = "0.25kg/s", spool = "1.5s" }
+legs = []
+hull = [[0.0, 0.2, -4.0], [0.0, 0.0, 1.0], [0.0, 0.0, 3.0], [-1.55, 0.3, 2.5], [1.55, 0.3, 2.5], [0.0, 2.0, 4.0]]
+
+[motion.performance]
+dry_speed = "950km/h"
+landing_speed = "140kt"
+roll_rate = "150deg/s"
+max_load = 5.0
+min_load = -2.0
+
+[components.sight]
+type = "optic"
+mount = "sight"
+range = "6km"
+detects = ["vehicle", "ship", "submarine", "structure"]
+
+[components.link]
+type = "datalink"
+net = "tactical"
+range = "80km"

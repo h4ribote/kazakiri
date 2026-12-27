@@ -29,7 +29,7 @@ max_speed = "330km/h"
 climb_rate = "12m/s"
 turn_rate = "45deg/s"
 
-[components.lookout]
+[components.sight]
 range = "4km"
 
 [components.gun]

@@ -333,6 +333,7 @@ impl Unit {
             }
         }
         (self.manned, self.sight, self.focus, self.spot, self.defence) = (false, None, None, None, Defence::Free);
+        self.controls.course = None;
         self.equipment.iter_mut().for_each(|e| (e.trigger, e.claimed) = (false, 0.0));
         self.orders.driver = Driver::anew(self.setup.is_some_and(|s| s.wanted));
         if let MotionState::Ship(s) = &mut self.motion {
@@ -346,7 +347,13 @@ impl Unit {
             return self.kind.def.setup.as_ref()?.stage(stage, self.setup?.done);
         }
         if let Some((component, part)) = name.split_once('.') {
-            let e = &self.equipment[self.kind.component(component)?];
+            let i = self.kind.component(component)?;
+            let e = &self.equipment[i];
+            // A camera has no turret of its own and looks where the human looks.
+            if matches!(self.kind.equipment[i].spec, Component::Optic(_)) && matches!(part, "azimuth" | "elevation") {
+                let look = self.attitude.inverse() * self.sight.filter(|_| e.works()).unwrap_or(self.forward());
+                return Some(if part == "azimuth" { look.x.atan2(-look.z) } else { look.y.clamp(-1.0, 1.0).asin() });
+            }
             return match part {
                 "azimuth" => Some(e.azimuth),
                 "elevation" => Some(e.elevation),

@@ -3,12 +3,12 @@
 use super::{Handling, Hands, axis};
 use crate::session::Session;
 use bevy::prelude::*;
-use kazakiri_sim::Order;
 use kazakiri_sim::glam::DVec3;
+use kazakiri_sim::{Controls, Order};
 use kazakiri_terrain::Terrain;
 
-/// Part of the travel of the stick that ends the automatic flight after a change of the seat.
-const NUDGE: f32 = 0.06;
+/// Part of the travel of the stick that ends an automatic flight.
+pub(super) const NUDGE: f32 = 0.06;
 /// Height in metres above the ground that the automatic flight keeps, and time in seconds that it looks ahead.
 const CLEARANCE: f64 = 250.0;
 const FORESIGHT: usize = 30;
@@ -61,23 +61,10 @@ pub(super) fn fly(keys: Res<ButtonInput<KeyCode>>, time: Res<Time>, mut session:
     hands.held = hands.held.filter(|_| !steers && !on_wheels);
     let aim = hands.held.map(|course| level_flight(&session.world.terrain, unit.position, course, unit.velocity.length()));
     let Some((state, craft)) = unit.flight().zip(unit.kind.aircraft.as_ref()) else { return };
-    let (slow, full) = (state.indicated_speed() < SAFE * craft.approach_speed(state.mass(craft)), craft.full_power());
-    let (pitch, roll) = stick_commands(hands.stick);
+    let slow = state.indicated_speed() < SAFE * craft.approach_speed(state.mass(craft));
+    let stick = hands.stick;
     let c = &mut hands.controls;
-    if keys.just_pressed(KeyCode::KeyG) {
-        c.gear = !c.gear;
-    }
-    if keys.just_pressed(KeyCode::KeyF) {
-        c.flaps = !c.flaps;
-    }
-    c.brake = keys.pressed(KeyCode::KeyB) || (on_wheels && c.lever < 0.02);
-    const MORE: [KeyCode; 2] = [KeyCode::ShiftLeft, KeyCode::ShiftRight];
-    const LESS: [KeyCode; 2] = [KeyCode::ControlLeft, KeyCode::ControlRight];
-    let push = keys.any_pressed(MORE) as i8 - keys.any_pressed(LESS) as i8;
-    c.lever = move_lever(c.lever, push as f64, keys.any_just_pressed(MORE) || keys.any_just_pressed(LESS), time.delta_secs_f64()).min(full);
-    c.pitch = axis(&keys, KeyCode::KeyS, KeyCode::KeyW).or(Some(pitch));
-    c.roll = axis(&keys, KeyCode::KeyD, KeyCode::KeyA).or(Some(roll));
-    c.yaw = axis(&keys, KeyCode::KeyE, KeyCode::KeyQ).unwrap_or(0.0);
+    by_hand(&keys, time.delta_secs_f64(), stick, on_wheels, craft.full_power(), c);
     c.aim = aim;
     if aim.is_some() {
         (c.pitch, c.roll) = (None, None);
@@ -89,11 +76,30 @@ pub(super) fn fly(keys: Res<ButtonInput<KeyCode>>, time: Res<Time>, mut session:
     session.order(player, Order::Fly(hands.controls.clone()));
 }
 
+/// Moves the controls by the stick and the keys during a time in seconds, with the lever up to full power.
+pub(super) fn by_hand(keys: &ButtonInput<KeyCode>, seconds: f64, stick: Vec2, on_wheels: bool, full: f64, c: &mut Controls) {
+    let (pitch, roll) = stick_commands(stick);
+    if keys.just_pressed(KeyCode::KeyG) {
+        c.gear = !c.gear;
+    }
+    if keys.just_pressed(KeyCode::KeyF) {
+        c.flaps = !c.flaps;
+    }
+    c.brake = keys.pressed(KeyCode::KeyB) || (on_wheels && c.lever < 0.02);
+    const MORE: [KeyCode; 2] = [KeyCode::ShiftLeft, KeyCode::ShiftRight];
+    const LESS: [KeyCode; 2] = [KeyCode::ControlLeft, KeyCode::ControlRight];
+    let push = keys.any_pressed(MORE) as i8 - keys.any_pressed(LESS) as i8;
+    c.lever = move_lever(c.lever, push as f64, keys.any_just_pressed(MORE) || keys.any_just_pressed(LESS), seconds).min(full);
+    c.pitch = axis(keys, KeyCode::KeyS, KeyCode::KeyW).or(Some(pitch));
+    c.roll = axis(keys, KeyCode::KeyD, KeyCode::KeyA).or(Some(roll));
+    c.yaw = axis(keys, KeyCode::KeyE, KeyCode::KeyQ).unwrap_or(0.0);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use kazakiri_data::Library;
-    use kazakiri_sim::{Controls, Kinds, State, trial};
+    use kazakiri_sim::{Kinds, State, trial};
 
     #[test]
     fn lever_stops_at_dry_power() {

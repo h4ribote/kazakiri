@@ -1491,6 +1491,14 @@
           "description": "Weapons stay silent except in orders to attack.",
           "type": "boolean"
         },
+        "orbit": {
+          "default": null,
+          "description": "Name of a zone along whose edge an aircraft circles as soon as it has no route or has reached the end of it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "route": {
           "default": null,
           "description": "Name of a route to follow.",
@@ -1579,6 +1587,21 @@
           ],
           "default": false,
           "description": "Weapons stay silent except in orders to attack."
+        },
+        "orbit": {
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": null,
+          "description": "Name of a zone along whose edge an aircraft circles as soon as it has no route or has reached the end of it."
         },
         "route": {
           "anyOf": [

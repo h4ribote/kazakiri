@@ -1,6 +1,6 @@
 //! Flight along legs: takeoffs, routes, waiting circles, and the way over land.
 
-use super::{DIVE, GENTLE, Leg, Orders, launchers};
+use super::{DIVE, GENTLE, Leg, Orders, launchers, orbit_radius};
 use crate::air::GRAVITY;
 use crate::aircraft::Aircraft;
 use crate::flight::{Controls, State};
@@ -10,12 +10,15 @@ use crate::unit::Unit;
 use crate::world::World;
 use glam::{DQuat, DVec3};
 use kazakiri_terrain::Terrain;
+use std::f64::consts::PI;
 
 /// Lowest speed without flaps relative to that of the approach, and time in seconds in which a climb may use up the speed above it.
 const SAFE_SPEED: f64 = 1.25;
 const SPEED_CHANGE: f64 = 20.0;
-/// Altitude of aircraft whose route states none.
+/// Altitude of aircraft whose route states none, and speed in m/s of those without a route, which is at most a share of the highest speed without reheat.
 const CRUISE: f64 = 1000.0;
+const USUAL: f64 = 200.0;
+const SLOW: f64 = 0.75;
 /// Distance to the ground that is kept on a route.
 const ROUTE_CLEARANCE: f64 = 150.0;
 /// Distance that is kept to the tops of houses, chimneys and masts.
@@ -63,17 +66,46 @@ fn swiftness(craft: &Aircraft, state: &State) -> f64 {
     state.indicated_speed() / (SAFE_SPEED * craft.approach_speed(state.mass(craft)))
 }
 
+/// Highest thrust relative to the weight with full tanks below which an aircraft flies around hills, and share of its climb that it uses up on the way past them.
+const WEAK: f64 = 0.35;
+const EASY: f64 = 0.8;
+/// Angle between two directions that are tried on the way around, and how many of them on each side.
+const TRIED: f64 = PI / 12.0;
+const TRIES: usize = 11;
+
+/// Direction that is nearest to a wanted one and leads over the ground with a possible climb, or the one with the least climb. The side to which the aircraft already flies comes first.
+fn way_around(wanted: DVec3, path: DVec3, climb: f64, over: impl Fn(DVec3) -> f64) -> DVec3 {
+    let first = if wanted.cross(path).y < 0.0 { -TRIED } else { TRIED };
+    let tried = (1..=TRIES).flat_map(|i| [first, -first].map(|side| DQuat::from_rotation_y(side * i as f64) * wanted));
+    let mut least = (over(wanted), wanted);
+    for direction in tried {
+        let slope = over(direction);
+        if slope <= EASY * climb {
+            return direction;
+        }
+        if slope < least.0 {
+            least = (slope, direction);
+        }
+    }
+    least.1
+}
+
 /// Sets the autopilot for a leg while keeping clear of the ground.
 pub(super) fn navigate(craft: &Aircraft, state: &State, terrain: &Terrain, statics: &Statics, leg: &Leg, controls: &mut Controls) {
     let v = state.velocity.length().max(50.0);
     let path = state.velocity.with_y(0.0).normalize_or(leg.direction);
+    let over = |direction: DVec3| slope_over(terrain, statics, state.position, direction, v, leg.clearance);
+    let climb = steepest_climb(craft, state).clamp(0.0, 0.7);
+    let (engine, mass) = (&craft.spec.engine, &craft.spec.mass);
+    let weak = *engine.reheat.unwrap_or(engine.dry) < WEAK * GRAVITY * (*mass.empty + *mass.fuel);
+    let direction = if weak && over(leg.direction) > climb { way_around(leg.direction, path, climb, over) } else { leg.direction };
     // Turns sweep over the ground between the present and the wanted direction.
-    let middle = (path + leg.direction).normalize_or(path);
-    let over = [path, middle, leg.direction].iter().map(|d| slope_over(terrain, statics, state.position, *d, v, leg.clearance)).fold(-1.0, f64::max);
+    let middle = (path + direction).normalize_or(path);
+    let over = [path, middle, direction].into_iter().map(over).fold(-1.0, f64::max);
     // Lost altitude is regained more quickly than excess is given up.
     let rise = leg.altitude - state.position.y;
-    let slope = (rise / (v * if rise > 0.0 { 1.2 } else { 3.5 })).clamp(-leg.dive, 0.25).max(over).min(steepest_climb(craft, state).clamp(0.0, 0.7));
-    let turn = wrap(heading(leg.direction) - heading(path)).clamp(-leg.turn, leg.turn);
+    let slope = (rise / (v * if rise > 0.0 { 1.2 } else { 3.5 })).clamp(-leg.dive, 0.25).max(over).min(climb);
+    let turn = wrap(heading(direction) - heading(path)).clamp(-leg.turn, leg.turn);
     controls.aim = Some((DQuat::from_rotation_y(-turn) * path + DVec3::Y * slope).normalize());
     controls.lever = lever(craft, state, ((leg.speed - state.velocity.length()) * 0.3).clamp(-4.0, 4.0));
     // The flaps of a takeoff stay out until the wing carries the aircraft without them.
@@ -101,7 +133,8 @@ impl World {
 
     pub(super) fn follow_route(&self, unit: &Unit, orders: &mut Orders) -> Leg {
         let route = orders.given.route.as_ref().and_then(|r| self.progress.mission.routes.get(r));
-        let speed = route.map_or(200.0, |r| *r.speed);
+        let usual = unit.kind.aircraft.as_ref().map_or(USUAL, |a| USUAL.min(SLOW * a.spec.performance.dry_speed.at(crate::air::at(0.0).sound)));
+        let speed = route.map_or(usual, |r| *r.speed);
         let altitude = route.and_then(|r| r.altitude).map_or(CRUISE, |a| *a);
         // After an attack without weapons left, a route that ends somewhere is only the way to its last point.
         if let Some(r) = route.filter(|r| !r.repeat && !orders.given.attack.is_empty() && !launchers(unit).any(|(_, l)| l.needs_target)) {
@@ -112,8 +145,12 @@ impl World {
         let point = self.next_point(orders, |p| p.distance(unit.position.with_y(0.0)) < reach);
         let direction = match point {
             Some(p) => (p - unit.position).with_y(0.0).normalize_or(unit.forward()),
+            None if let Some(zone) = orders.given.orbit.as_ref().and_then(|z| self.progress.mission.zones.get(z)) => {
+                let (x, z) = zone.at.xz();
+                circle(unit.position, DVec3::new(x, 0.0, z), orbit_radius(*zone.radius, speed))
+            }
             None => {
-                let last = route.and_then(|r| r.points.last()).map(|p| DVec3::new(p.xz().0, 0.0, p.xz().1));
+                let last =route.and_then(|r| r.points.last()).map(|p| DVec3::new(p.xz().0, 0.0, p.xz().1));
                 circle(unit.position, *orders.waiting.get_or_insert(last.unwrap_or(unit.position)), WAITING_RADIUS)
             }
         };

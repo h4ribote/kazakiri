@@ -58,13 +58,15 @@ pub struct View {
     /// The pilot looks at the instrument panel, and how far the head has come from its rest at 0 to there at 1.
     pub at_panel: bool,
     pub bent: f32,
-    /// Heading of a helicopter up to which a free view has gone along with its turns, as a yaw like that of `look`. Its seat is fixed to the airframe, as in an aircraft.
+    /// Heading of a helicopter or a drone up to which a free view has gone along with its turns, as a yaw like that of `look`. A seat before instruments is fixed to the airframe, as in an aircraft.
     pub heading: Option<f32>,
+    /// Place on which a stabilized camera stays.
+    pub anchor: Option<DVec3>,
 }
 
 impl Default for View {
     fn default() -> Self {
-        View { subject: Subject::Player, cockpit: false, chase: DQuat::IDENTITY, free: false, look: Vec2::ZERO, magnified: false, power: 6.0, distance: 27.0, reach: [14.0, 160.0], lift: 0.0, last: (DVec3::ZERO, DQuat::IDENTITY), lean: 0.0, closeness: 1.0, at_panel: false, bent: 0.0, heading: None }
+        View { subject: Subject::Player, cockpit: false, chase: DQuat::IDENTITY, free: false, look: Vec2::ZERO, magnified: false, power: 6.0, distance: 27.0, reach: [14.0, 160.0], lift: 0.0, last: (DVec3::ZERO, DQuat::IDENTITY), lean: 0.0, closeness: 1.0, at_panel: false, bent: 0.0, heading: None, anchor: None }
     }
 }
 
@@ -85,7 +87,9 @@ const SIDESTEP: f64 = 0.08;
 const BEND: f32 = 0.12;
 /// Weakest and strongest magnification of the sight.
 const POWERS: [f32; 2] = [4.0, 8.0];
-/// Pitch of the view that flies along behind a helicopter.
+/// Pitch of a free view at first, of the same with a drone, which looks for something on the ground, and of the view that flies along behind a unit with a stick.
+const LEVEL: f32 = -0.02;
+const SCOUTS: f32 = -0.2;
 const AHEAD: f32 = -0.06;
 /// Distance to which the line of sight is followed.
 const FARTHEST: f64 = 30_000.0;
@@ -162,23 +166,31 @@ impl View {
         let ahead = angles(unit.forward().with_y(0.0));
         // The highest equipment tells how far masts rise above the hull.
         let top = unit.kind.model.iter().flat_map(|m| m.mounts.values()).map(|m| m.at.y - unit.kind.center.y).fold(unit.kind.hull.high.y, f64::max);
-        let heading = unit.hover().map(|_| ahead.x);
-        // The player looks over the rotor of a helicopter at what lies on the ground ahead.
-        let top = if heading.is_some() { top + size * 0.15 } else { top };
-        View { free: true, look: Vec2::new(ahead.x, -0.02), distance: size as f32 * 1.1 + 7.0, reach: [size as f32 * 0.6 + 4.0, size as f32 * 4.0 + 30.0], lift: top * 1.1 + size * 0.06, last, heading, ..default() }
+        let handling = Handling::of(&unit.kind);
+        let (flies, down) = (handling.is_in_the_air(), if handling == Handling::Drone { SCOUTS } else { LEVEL });
+        let heading = flies.then_some(ahead.x);
+        // The player looks over the rotor or the wings at what lies on the ground ahead.
+        let top = if flies { top + size * 0.15 } else { top };
+        View { free: true, look: Vec2::new(ahead.x, down), distance: size as f32 * 1.1 + 7.0, reach: [size as f32 * 0.6 + 4.0, size as f32 * 4.0 + 30.0], lift: top * 1.1 + size * 0.06, last, heading, ..default() }
     }
 
-    /// Turns the free view together with the helicopter. The sight stays on what it shows.
-    pub fn go_along(&mut self, session: &Session) {
+    /// Follows the heading of the unit, and turns the free view with it if wanted. The sight never turns.
+    pub fn go_along(&mut self, session: &Session, turns: bool) {
         let Some((before, unit)) = self.heading.zip(session.player().filter(|u| u.alive())) else { return };
         let now = angles((session.shown(unit).1 * DVec3::NEG_Z).with_y(0.0)).x;
-        if !self.magnified {
+        if turns && !self.magnified {
             self.turn(Vec2::new(before - now, 0.0));
         }
         self.heading = Some(now);
     }
 
-    /// Brings the free view back behind the nose of the helicopter during a time in seconds.
+    /// Keeps the free view from now on at the place in its middle, while the unit moves. The sky gives only a direction.
+    pub fn stay(&mut self, session: &Session, posts: &Posts) {
+        let place = self.gaze(session, posts);
+        self.anchor = Some(place).filter(|p| p.distance(self.pose(session, posts).eye) < FARTHEST - 1.0);
+    }
+
+    /// Brings the free view back behind the nose of the unit during a time in seconds.
     pub fn look_ahead(&mut self, seconds: f32) {
         let Some(heading) = self.heading else { return };
         let off = (self.look.x - heading + PI).rem_euclid(TAU) - PI;
@@ -266,7 +278,7 @@ impl View {
         let magnified = |fov: f32| if self.magnified { 2.0 * ((fov / 2.0).to_radians().tan() / self.power).atan().to_degrees() } else { fov };
         if let Some(post) = self.post(session, posts) {
             let mut eye = position + attitude * post;
-            let seated = self.heading.filter(|_| !self.magnified);
+            let seated = self.heading.filter(|_| self.has_instruments(session));
             if !self.free || seated.is_some() {
                 let aside = (self.look.x - seated.unwrap_or(0.0)) as f64;
                 let look = DQuat::from_rotation_y(aside) * DQuat::from_rotation_x(self.look.y as f64);
@@ -281,7 +293,7 @@ impl View {
             }
             eye.y = eye.y.max(surface(eye) + 0.4);
             let lean = if self.magnified { 0.0 } else { self.lean };
-            return Pose { eye, turn: look * DQuat::from_rotation_z(lean), fov: if self.magnified { magnified(OUTSIDE) } else { INSIDE }, bow: 0.0 };
+            return Pose { eye, turn: look * DQuat::from_rotation_z(lean), fov: if self.magnified { magnified(OUTSIDE) } else { INSIDE / self.closeness }, bow: 0.0 };
         }
         let turn = self.chase * look;
         let distance = self.distance as f64;
@@ -431,7 +443,10 @@ pub fn camera() -> impl Bundle {
 pub struct Gaze(pub DVec3);
 
 /// Places the camera and settles the origin of this frame. A sight also tells the scenery at what it looks, unless that is the sky.
-fn show(session: Res<Session>, view: Res<View>, posts: Res<Posts>, mut viewpoint: ResMut<Viewpoint>, (mut gaze, mut aimed): (ResMut<Gaze>, ResMut<Aimed>), mut origin: ResMut<Origin>, camera: Single<(&mut Transform, &mut Projection), With<Camera3d>>) {
+fn show(session: Res<Session>, mut view: ResMut<View>, posts: Res<Posts>, mut viewpoint: ResMut<Viewpoint>, (mut gaze, mut aimed): (ResMut<Gaze>, ResMut<Aimed>), mut origin: ResMut<Origin>, camera: Single<(&mut Transform, &mut Projection), With<Camera3d>>) {
+    if let Some(place) = view.anchor {
+        view.face(place, &session, &posts);
+    }
     let Pose { eye, turn, fov, .. } = view.pose(&session, &posts);
     if view.free {
         gaze.0 = view.gaze(&session, &posts);

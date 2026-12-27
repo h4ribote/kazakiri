@@ -8,6 +8,7 @@ use crate::settings::Piloting;
 pub enum Lesson {
     /// One that takes off learns how, for the speed in knots at which it lifts off.
     Aircraft { takeoff: Option<f64> },
+    Drone { piloting: Piloting },
     Helicopter { piloting: Piloting, retracts: bool },
     Ship,
     Vehicle,
@@ -44,6 +45,72 @@ Space, left   launch
 {systems}
 V right wheel cockpit, look around, distance or zoom
 {panel}
+N , .         next unit, speed of time
+Tab F3 F12    map, frame rate, screenshot
+H Esc         this help, pause",
+];
+
+/// The keys of a drone whose automatic pilot follows them.
+const DRONE: [&str; 2] = [
+    "\
+A D           針路を左右に変える
+Shift Ctrl    高度を上げる、下げる
+W S           速度を上げる、下げる
+B             見ている場所の周りを回る、直進に戻る
+マウス        カメラを動かす
+右ボタン      拡大 (ホイールで倍率)
+T             次の探知目標を選ぶ
+Y 中ボタン    中央の目標を選ぶ、もう一度で解除
+{systems}
+V ホイール    カメラの視点、機体との距離
+N , .         次のユニットに移る、時間の加速
+Tab F3 F12    地図で目標や場所を選ぶ、性能、画像
+H Esc         この説明、一時停止",
+    "\
+A D           change the course to the left, right
+Shift Ctrl    go higher, lower
+W S           fly faster, slower
+B             circle around what you see, go straight on
+Mouse         move the camera
+Right button  magnify (wheel: strength)
+T             next contact
+Y, middle     contact in the middle, again: none
+{systems}
+V, wheel      view of the camera, distance
+N , .         next unit, speed of time
+Tab F3 F12    map, frame rate, screenshot
+H Esc         this help, pause",
+];
+
+/// The same for one that the mouse flies.
+const DRONE_STICK: [&str; 2] = [
+    "\
+マウス        操縦桿 (手前で機首上げ)
+W S A D       機首下げ 上げ 左右の傾き
+Q E           方向舵、地上では前輪
+Shift Ctrl    推力
+G F           脚、フラップ
+B             見ている場所の周りを回る、直進に戻る
+右ボタン      水平に飛ばし、カメラを動かす
+T             次の探知目標を選ぶ
+Y 中ボタン    中央の目標を選ぶ、もう一度で解除
+{systems}
+V ホイール    カメラの視点、機体との距離
+N , .         次のユニットに移る、時間の加速
+Tab F3 F12    地図で目標や場所を選ぶ、性能、画像
+H Esc         この説明、一時停止",
+    "\
+Mouse         stick (pull: nose up)
+W S A D       nose down, up, roll left, right
+Q E           rudder, on the ground front wheel
+Shift Ctrl    power
+G F           gear, flaps
+B             circle around what you see, go straight on
+Right button  fly level, move the camera
+T             next contact
+Y, middle     contact in the middle, again: none
+{systems}
+V, wheel      view of the camera, distance
 N , .         next unit, speed of time
 Tab F3 F12    map, frame rate, screenshot
 H Esc         this help, pause",
@@ -232,6 +299,8 @@ impl Words {
     pub fn help(&self, lesson: Lesson, systems: [bool; SPECIAL_KEYS], instruments: bool) -> String {
         let all = match lesson {
             Lesson::Aircraft { .. } => AIRCRAFT,
+            Lesson::Drone { piloting: Piloting::Keys } => DRONE,
+            Lesson::Drone { piloting: Piloting::Stick } => DRONE_STICK,
             Lesson::Helicopter { piloting: Piloting::Keys, .. } => HELICOPTER,
             Lesson::Helicopter { piloting: Piloting::Stick, .. } => HELICOPTER_STICK,
             Lesson::Ship => SHIP,
@@ -269,7 +338,7 @@ mod tests {
     #[test]
     fn both_languages_explain_the_same_keys() {
         let helicopter = |piloting| Lesson::Helicopter { piloting, retracts: true };
-        for lesson in [Lesson::Aircraft { takeoff: None }, helicopter(Piloting::Keys), helicopter(Piloting::Stick), Lesson::Ship, Lesson::Vehicle] {
+        for lesson in [Lesson::Aircraft { takeoff: None }, helicopter(Piloting::Keys), helicopter(Piloting::Stick), Lesson::Drone { piloting: Piloting::Keys }, Lesson::Drone { piloting: Piloting::Stick }, Lesson::Ship, Lesson::Vehicle] {
             let keys = |language: &str| Words::of(language).help(lesson, [true; SPECIAL_KEYS], true).lines().map(|l| l.split_whitespace().next().unwrap().trim_end_matches(',').to_string()).collect::<Vec<_>>();
             let same = |(ja, en): (&String, &String)| ja == en || !ja.is_ascii();
             let (ja, en) = (keys("ja"), keys("en"));

@@ -31,7 +31,7 @@ ceiling = "4500m"
 turn_rate = "60deg/s"
 max_load = 2.5
 
-[components.lookout]
+[components.sight]
 type = "optic"
 mount = "sight"
 range = "5km"

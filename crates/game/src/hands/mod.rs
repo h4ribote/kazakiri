@@ -1,7 +1,8 @@
-//! Mouse and keyboard for the unit of the player. In an aircraft the mouse is the stick; on a ship and in a vehicle it turns the view, which guns follow; in a helicopter it does what the settings say.
+//! Mouse and keyboard for the unit of the player. In an aircraft the mouse is the stick; on a ship and in a vehicle it turns the view, which guns follow; in a helicopter and with a drone it does what the settings say.
 
 mod aircraft;
 mod cargo;
+mod drone;
 mod helicopter;
 mod ship;
 mod vehicle;
@@ -15,7 +16,7 @@ use crate::models::Posts;
 use crate::place::{Phase, Screen, Stage};
 use crate::session::{Scripted, Session, Tick, begin, boarded};
 use crate::settings::{Piloting, Settings};
-use crate::view::View;
+use crate::view::{Gaze, View};
 use aircraft::{fly, push_stick};
 use helicopter::Grip;
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit};
@@ -23,13 +24,15 @@ use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow, WindowFocused};
 use kazakiri_data::unit::Motion;
 use kazakiri_sim::glam::DVec3;
-use kazakiri_sim::{Controls, Defence, Drive, Kind, Order};
+use kazakiri_sim::{Controls, Course, Defence, Drive, Kind, Order};
 
 /// Kind of controls and displays that a unit has.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Handling {
     #[default]
     Aircraft,
+    /// An aircraft that a human guides from afar.
+    Drone,
     Helicopter,
     Ship,
     Vehicle,
@@ -37,7 +40,8 @@ pub enum Handling {
 
 impl Handling {
     pub fn of(kind: &Kind) -> Handling {
-        match kind.def.motion {
+        match &kind.def.motion {
+            Motion::Aircraft(a) if a.remote => Handling::Drone,
             Motion::Ship(_) => Handling::Ship,
             Motion::Vehicle(_) => Handling::Vehicle,
             Motion::Helicopter(_) => Handling::Helicopter,
@@ -45,9 +49,14 @@ impl Handling {
         }
     }
 
-    /// Whether the mouse is the stick, if helicopters are flown in a certain way.
-    pub fn has_stick(self, helicopters: Piloting) -> bool {
-        self == Handling::Aircraft || (self == Handling::Helicopter && helicopters == Piloting::Stick)
+    /// Whether the mouse is the stick, if helicopters and drones are flown in a certain way.
+    pub fn has_stick(self, piloting: Piloting) -> bool {
+        self == Handling::Aircraft || (matches!(self, Handling::Helicopter | Handling::Drone) && piloting == Piloting::Stick)
+    }
+
+    /// Whether the unit moves through the air, so that the player needs the view ahead.
+    pub fn is_in_the_air(self) -> bool {
+        matches!(self, Handling::Aircraft | Handling::Drone | Handling::Helicopter)
     }
 }
 
@@ -60,6 +69,8 @@ pub struct Hands {
     pub stick: Vec2,
     /// What the pilot of a helicopter goes on doing without a key.
     pub grip: Grip,
+    /// Course on which the automatic pilot flies a drone, unless the player has the stick.
+    pub course: Option<Course>,
     /// Controls of a ship or a vehicle.
     pub drive: Drive,
     /// A vehicle keeps the speed that it had before the player came, until a key moves it.
@@ -103,12 +114,13 @@ fn take_seat(mut hands: ResMut<Hands>, mut session: Option<ResMut<Session>>) {
     };
     let id = unit.id;
     // The direction in which an automatic pilot was flying ends with it.
-    let controls = Controls { aim: None, ..unit.controls.clone() };
+    let controls = Controls { aim: None, course: None, ..unit.controls.clone() };
     // At the start of a mission an aircraft flies straight anyway.
     let handling = Handling::of(&unit.kind);
     let flies = session.as_ref().is_some_and(|s| s.time() > 0.0) && unit.flies() && handling == Handling::Aircraft;
     let held = flies.then(|| unit.forward().with_y(0.0).normalize_or(DVec3::NEG_Z));
-    *hands = Hands { handling, controls, grip: Grip::of(unit), drive: unit.drive, rolls_on: true, held, captured, ..default() };
+    let course = drone::present(unit).filter(|_| handling == Handling::Drone);
+    *hands = Hands { handling, controls, grip: Grip::of(unit), course, drive: unit.drive, rolls_on: true, held, captured, ..default() };
     if hands.handling == Handling::Vehicle
         && let Some(session) = &mut session
     {
@@ -173,12 +185,13 @@ fn axis(keys: &ButtonInput<KeyCode>, plus: KeyCode, minus: KeyCode) -> Option<f6
     keys.any_pressed([plus, minus]).then_some(held(plus) - held(minus))
 }
 
-fn drive(keys: Res<ButtonInput<KeyCode>>, (settings, view): (Res<Settings>, Res<View>), mut hands: ResMut<Hands>, mut session: ResMut<Session>) {
+fn drive(keys: Res<ButtonInput<KeyCode>>, time: Res<Time>, (settings, view, gaze): (Res<Settings>, Res<View>, Res<Gaze>), mut hands: ResMut<Hands>, mut session: ResMut<Session>) {
     let Some(unit) = session.player().filter(|u| u.alive()) else { return };
     let (id, defence) = (unit.id, unit.defence);
     let turn = axis(&keys, KeyCode::KeyD, KeyCode::KeyA).unwrap_or(0.0);
     match hands.handling {
         Handling::Aircraft => return,
+        Handling::Drone => return drone::steer(&keys, time.delta_secs_f64(), (view.magnified, gaze.0), &settings, &mut hands, &mut session),
         Handling::Helicopter => return helicopter::steer(&keys, view.magnified, &settings, &mut hands, &mut session),
         Handling::Ship => {
             cargo::pass(&keys, &mut session);
@@ -227,7 +240,12 @@ fn look(
         view.zoom(lines);
     }
     let by_stick = hands.handling.has_stick(settings.helicopter);
-    view.go_along(&session);
+    // The camera of a drone stays on the place that it shows until the mouse moves it, and any other view turns with the unit.
+    let stays = hands.handling == Handling::Drone && (view.magnified || (view.cockpit && !by_stick));
+    view.go_along(&session, !stays);
+    if !stays || delta != Vec2::ZERO && !show.large_map {
+        view.anchor = None;
+    }
     if show.large_map && (right || !by_stick) {
         return;
     }
@@ -238,6 +256,9 @@ fn look(
     } else if view.free {
         let slower = if view.magnified { view.power } else { 1.0 };
         view.turn(delta * settings.aim_speed / slower);
+        if stays && view.anchor.is_none() {
+            view.stay(&session, &posts);
+        }
     } else if right {
         view.turn(delta * settings.look_speed);
     } else {
