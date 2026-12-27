@@ -38,6 +38,28 @@ pub fn add(library: &mut Library, kinds: &Kinds, model: &Id) -> Result<()> {
     Ok(())
 }
 
+/// The mission of `add_town`.
+pub fn town() -> Id {
+    Id(format!("{PACK}:town"))
+}
+
+/// Adds a mission on the map with the largest town, and returns the crossing nearest to the middle of that town, or `None` if no map has a town with a crossing. The aircraft and the weather are those of an existing mission.
+pub fn add_town(library: &mut Library, kinds: &Kinds, model: &Id) -> Result<Option<DVec3>> {
+    let base = library.missions.get(model).with_context(|| format!("mission \"{model}\" does not exist"))?.value.clone();
+    let mut towns: Vec<_> = library.maps.iter().flat_map(|(id, map)| map.value.towns.values().map(move |t| (t.houses, id.clone(), DVec2::new(t.at.east, -t.at.north)))).collect();
+    towns.sort_by_key(|(houses, ..)| std::cmp::Reverse(*houses));
+    for (_, map, middle) in towns {
+        // Maps with mistakes are left out.
+        let Ok(terrain) = Terrain::new(&library.maps[&map], library) else { continue };
+        let away = |p: &DVec3| DVec2::new(p.x, p.z).distance(middle);
+        let Some(crossing) = terrain.layout().crossings.iter().map(|c| c.at).min_by(|a, b| away(a).total_cmp(&away(b))) else { continue };
+        let mission = build(library, kinds, &Mission { map, ..(*base).clone() }, 0, false)?;
+        library.missions.insert(town(), Entry { value: Arc::new(mission), folder: PathBuf::new() });
+        return Ok(Some(crossing));
+    }
+    Ok(None)
+}
+
 fn point(p: DVec2) -> Point {
     Point { east: p.x, north: p.y }
 }
@@ -140,6 +162,21 @@ mod tests {
             let world = World::new(&library, &kinds, &id(0), 1).unwrap();
             assert!(world.get(world.player()).unwrap().flight().is_some(), "{mission}");
         }
+    }
+
+    #[test]
+    fn the_town_is_the_largest_of_all_maps() {
+        let kazakiri_check::Content { mut library, kinds, .. } = kazakiri_check::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs"));
+        let library = Arc::make_mut(&mut library);
+        let crossing = add_town(library, &kinds, &"std:training".into()).unwrap().unwrap();
+        let most = library.maps.values().flat_map(|m| m.value.towns.values()).map(|t| t.houses).max().unwrap();
+        let map = &library.maps[&library.missions[&town()].value.map];
+        let place = DVec2::new(crossing.x, -crossing.z);
+        assert!(map.value.towns.values().any(|t| t.houses == most && DVec2::new(t.at.east, t.at.north).distance(place) < *t.radius), "{crossing} lies outside of the town");
+        for map in library.maps.values_mut() {
+            Arc::make_mut(&mut map.value).towns.clear();
+        }
+        assert_eq!(add_town(library, &kinds, &"std:training".into()).unwrap(), None);
     }
 
     #[test]

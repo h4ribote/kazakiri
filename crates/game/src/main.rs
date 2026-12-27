@@ -74,8 +74,13 @@ fn start() -> anyhow::Result<AppExit> {
         let possible = menu.missions.iter().filter(|id| menu.playable.contains(*id) || menu.awaited.contains(*id));
         anyhow::bail!("mission \"{chosen}\" cannot be started; possible are {}\n{}", possible.map(|m| m.0.as_str()).collect::<Vec<_>>().join(", "), problems());
     }
+    let mut town = None;
     if options.task == Task::Bench || (matches!(options.task, Task::Film(_)) && options.mission.is_none()) {
-        script::scenario::add(Arc::make_mut(&mut content.library), &content.kinds, &chosen)?;
+        let library = Arc::make_mut(&mut content.library);
+        script::scenario::add(library, &content.kinds, &chosen)?;
+        if options.task == Task::Bench {
+            town = script::scenario::add_town(library, &content.kinds, &chosen)?;
+        }
         chosen = script::scenario::id(if options.task == Task::Bench { 0 } else { 1 });
     }
     let in_menu = if options.task == Task::Play { options.mission.is_none() } else { matches!(options.scene, Scene::Menu | Scene::Problems) };
@@ -114,7 +119,7 @@ fn start() -> anyhow::Result<AppExit> {
     let size = options.size.unwrap_or(Size { width: 1280, height: 720, scale: None });
     match options.task {
         Task::Play => _ = app.insert_resource(hud::Show::at_first()),
-        Task::Bench => _ = app.add_plugins(script::BenchPlugin),
+        Task::Bench => _ = app.add_plugins(script::BenchPlugin { town }),
         Task::Shots(folder) => _ = app.add_plugins(script::ShotPlugin { folder, camera: options.camera, look: options.look, follow: options.follow, after: options.after, scene: options.scene, size }),
         Task::Film(folder) => _ = app.add_plugins(script::FilmPlugin { folder, follow: options.follow, after: options.after }),
         Task::Tour(folder) => _ = app.add_plugins(script::TourPlugin { folder, size }),
