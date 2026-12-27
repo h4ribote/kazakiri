@@ -1,0 +1,6 @@
+# The origin is the middle of the ring on the ground and the lower part is in front.
+file = "team_watch.glb"
+levels = ["team_watch_1.glb", "team_watch_2.glb"]
+
+[mounts]
+sight = { at = [0.0, 1.32, -1.32] }

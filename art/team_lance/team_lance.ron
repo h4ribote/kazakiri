@@ -1,0 +1,41 @@
+// Position of a small crew with an anti-tank missile: the post of sandbags with a launch tube on a tripod, which turns and rises above the bags.
+(
+    name: "team_lance",
+    extends: "sandbag_post",
+    palette: {"tube": (88, 94, 66), "ring": (58, 62, 48), "metal": (70, 72, 70), "sight": (52, 56, 50), "glass": (32, 40, 48)},
+    parts: [
+        Tube(name: "leg", color: "metal", sides: 5, from: (0.0, 1.02, -0.7), to: (0.0, 0.0, -1.32), r: (0.03, 0.022)),
+        Tube(name: "leg", color: "metal", mirror: true, sides: 5, from: (0.0, 1.02, -0.7), to: (0.54, 0.0, -0.32), r: (0.03, 0.022)),
+        Group(name: "mounting", hinge: (at: (0.0, 1.0, -0.7), axis: (0.0, 1.0, 0.0), range: (-180.0, 180.0)), parts: [
+            Tube(name: "head", color: "metal", sides: 8, from: (0.0, 0.98, -0.7), to: (0.0, 1.13, -0.7), r: (0.065, 0.05)),
+            Group(name: "tube", hinge: (at: (0.0, 1.22, -0.7), axis: (1.0, 0.0, 0.0), range: (-10.0, 30.0)), parts: [
+                Block(name: "cradle", color: "ring", at: (0.0, 1.13, -0.7), size: (0.13, 0.08, 0.46)),
+                Tube(name: "launch_tube", color: "tube", sides: 10, from: (0.0, 1.22, -1.42), to: (0.0, 1.22, 0.02), r: (0.085, 0.085)),
+                Tube(name: "front_ring", color: "ring", sides: 10, from: (0.0, 1.22, -1.46), to: (0.0, 1.22, -1.36), r: (0.1, 0.1)),
+                Tube(name: "rear_ring", color: "ring", sides: 10, from: (0.0, 1.22, -0.04), to: (0.0, 1.22, 0.06), r: (0.1, 0.1)),
+                Block(name: "sight", color: "sight", at: (-0.15, 1.27, -0.72), size: (0.17, 0.2, 0.36)),
+                Block(name: "sight_glass", color: "glass", at: (-0.15, 1.3, -0.905), size: (0.11, 0.1, 0.02)),
+                Block(name: "eyepiece", color: "sight", at: (-0.15, 1.3, -0.49), size: (0.07, 0.06, 0.12)),
+            ]),
+        ]),
+        // Two spare missiles in their tubes beside the ammunition boxes.
+        Group(name: "spare", repeat: (2, (0.0, 0.155, 0.0)), offset: (-1.2, 0.46, 0.42), parts: [Tube(name: "spare_tube", color: "tube", sides: 8, from: (0.0, 0.0, -0.62), to: (0.0, 0.0, 0.62), r: (0.085, 0.085))]),
+    ],
+    far: [
+        [
+            Hull(name: "front", color: "bag", sym: true, points: [(1.05, -0.5, -2.5), (1.05, -0.5, -1.7), (1.05, 0.66, -2.36), (1.05, 0.66, -1.8)]),
+            Hull(name: "side", color: "bag", mirror: true, points: [(0.9, -0.5, -2.45), (0.9, -0.5, -1.8), (2.5, -0.5, -0.6), (1.85, -0.5, -0.4), (1.1, 0.94, -2.1), (1.1, 0.94, -1.7), (2.3, 0.94, -0.5), (1.95, 0.94, -0.4)]),
+            Hull(name: "wing", color: "bag2", mirror: true, points: [(2.5, -0.5, -0.7), (1.9, -0.5, -0.6), (1.6, -0.5, 1.8), (1.2, -0.5, 1.4), (2.3, 0.94, -0.6), (1.95, 0.94, -0.5), (2.35, 0.94, 0.4), (1.95, 0.94, 0.4), (2.4, 0.1, 0.9)]),
+            Tube(name: "launch_tube", color: "tube", sides: 5, from: (0.0, 1.24, -1.46), to: (0.0, 1.24, 0.06), r: (0.11, 0.11)),
+            Tube(name: "tripod", color: "metal", sides: 3, from: (0.0, 1.2, -0.7), to: (0.0, -0.3, -0.7), r: (0.05, 0.25)),
+        ],
+        [
+            Hull(name: "wall", color: "bag", mirror: true, points: [(0.0, -0.5, -2.5), (2.5, -0.5, 0.0), (1.4, -0.5, 1.7), (1.6, 0.94, -1.2), (2.2, 0.94, 0.0), (0.0, 0.6, -2.1)]),
+            Tube(name: "launch_tube", color: "tube", sides: 3, from: (0.0, 1.22, -1.46), to: (0.0, 1.22, 0.06), r: (0.13, 0.13)),
+        ],
+    ],
+    views: [
+        (name: "aimed", eye: (-4.2, 2.6, -4.6), at: (0.0, 0.7, -0.4), fov: 38.0, pose: {"mounting": 30.0, "tube": 12.0}),
+        (name: "inside", eye: (1.6, 2.4, 4.4), at: (0.0, 0.7, -0.6), fov: 34.0),
+    ],
+)

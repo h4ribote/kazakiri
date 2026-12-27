@@ -1,0 +1,36 @@
+// Position of observers: the post of sandbags with a large sight on a tripod and a radio with its antenna.
+(
+    name: "team_watch",
+    extends: "sandbag_post",
+    palette: {"metal": (70, 72, 70), "sight": (74, 80, 60), "dark": (40, 43, 40), "glass": (30, 38, 48)},
+    parts: [
+        Tube(name: "leg", color: "metal", sides: 5, from: (0.0, 1.1, -1.0), to: (0.0, 0.0, -1.55), r: (0.03, 0.022)),
+        Tube(name: "leg", color: "metal", mirror: true, sides: 5, from: (0.0, 1.1, -1.0), to: (0.48, 0.0, -0.66), r: (0.03, 0.022)),
+        Tube(name: "head", color: "metal", sides: 8, from: (0.0, 1.05, -1.0), to: (0.0, 1.21, -1.0), r: (0.06, 0.05)),
+        Block(name: "sight", color: "sight", at: (0.0, 1.31, -1.0), size: (0.4, 0.22, 0.42)),
+        Tube(name: "barrel", color: "dark", mirror: true, sides: 8, from: (0.11, 1.32, -1.14), to: (0.11, 1.32, -1.3), r: (0.075, 0.08)),
+        Tube(name: "lens", color: "glass", mirror: true, sides: 8, from: (0.11, 1.32, -1.29), to: (0.11, 1.32, -1.31), r: (0.06, 0.06)),
+        Block(name: "eyepiece", color: "dark", at: (0.0, 1.3, -0.74), size: (0.2, 0.08, 0.14)),
+        Block(name: "radio", color: "dark", at: (1.22, 0.46, -0.3), size: (0.3, 0.3, 0.42)),
+        Tube(name: "antenna", color: "dark", sides: 4, from: (1.3, 0.55, -0.18), to: (1.36, 2.7, -0.18), r: (0.014, 0.006)),
+    ],
+    far: [
+        [
+            Hull(name: "front", color: "bag", sym: true, points: [(1.05, -0.5, -2.5), (1.05, -0.5, -1.7), (1.05, 0.66, -2.36), (1.05, 0.66, -1.8)]),
+            Hull(name: "side", color: "bag", mirror: true, points: [(0.9, -0.5, -2.45), (0.9, -0.5, -1.8), (2.5, -0.5, -0.6), (1.85, -0.5, -0.4), (1.1, 0.94, -2.1), (1.1, 0.94, -1.7), (2.3, 0.94, -0.5), (1.95, 0.94, -0.4)]),
+            Hull(name: "wing", color: "bag2", mirror: true, points: [(2.5, -0.5, -0.7), (1.9, -0.5, -0.6), (1.6, -0.5, 1.8), (1.2, -0.5, 1.4), (2.3, 0.94, -0.6), (1.95, 0.94, -0.5), (2.35, 0.94, 0.4), (1.95, 0.94, 0.4), (2.4, 0.1, 0.9)]),
+            Block(name: "sight", color: "sight", at: (0.0, 1.31, -1.03), size: (0.4, 0.24, 0.54)),
+            Tube(name: "tripod", color: "metal", sides: 3, from: (0.0, 1.25, -1.0), to: (0.0, -0.3, -1.0), r: (0.05, 0.25)),
+            Tube(name: "antenna", color: "dark", sides: 3, from: (1.3, -0.3, -0.18), to: (1.36, 2.7, -0.18), r: (0.02, 0.012)),
+        ],
+        [
+            Hull(name: "wall", color: "bag", mirror: true, points: [(0.0, -0.5, -2.5), (2.5, -0.5, 0.0), (1.4, -0.5, 1.7), (1.6, 0.94, -1.2), (2.2, 0.94, 0.0), (0.0, 0.6, -2.1)]),
+            Block(name: "sight", color: "sight", at: (0.0, 1.29, -1.03), size: (0.42, 0.3, 0.54)),
+            Tube(name: "antenna", color: "dark", sides: 3, from: (1.3, -0.3, -0.18), to: (1.36, 2.7, -0.18), r: (0.025, 0.015)),
+        ],
+    ],
+    views: [
+        (name: "front", eye: (-4.0, 2.6, -5.0), at: (0.1, 0.9, -0.4), fov: 38.0),
+        (name: "inside", eye: (-1.6, 2.6, 4.6), at: (0.1, 0.9, -0.6), fov: 36.0),
+    ],
+)
