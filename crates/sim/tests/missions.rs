@@ -446,6 +446,28 @@ fn ship_training_does_not_name_targets_that_are_gone() {
 }
 
 #[test]
+fn the_guards_of_the_diving_practice_find_only_a_boat_that_comes_up() {
+    for (depth, unseen) in [(100.0, Status::Complete), (9.6, Status::Failed)] {
+        let mut w = standard("std:submarine_training", 1);
+        let own = w.player();
+        let dive = |w: &mut World, depth: f64| w.step(&[Command { unit: own, order: Order::Dive(depth) }]);
+        run(&mut w, 3.0, |_| {});
+        dive(&mut w, 9.6);
+        let mut events = run(&mut w, 60.0, |_| {});
+        assert_eq!(said(&events, "Look around through the periscope"), 1);
+        dive(&mut w, 100.0);
+        events = run(&mut w, 120.0, |_| {});
+        assert!(said(&events, "Two patrol boats") == 1 && w.find("guard_2").is_some());
+        dive(&mut w, depth);
+        events = play(&mut w, 20.0);
+        let progress = w.mission();
+        let status = progress.mission.objectives.get_index_of("unseen").map(|i| progress.objectives[i]);
+        assert_eq!((progress.outcome, status), (Some(true), Some(unseen)), "at {depth} m after {:.0} s", w.time());
+        assert_eq!(said(&events, "Submarine sighted"), (unseen == Status::Failed) as usize);
+    }
+}
+
+#[test]
 fn a_crash_is_no_failed_attack() {
     let mut w = standard("std:strike", 1);
     let mut events = run(&mut w, 1.0, |_| {});

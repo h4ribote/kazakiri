@@ -12,7 +12,7 @@ use crate::menu::Menu;
 use crate::models::Shown;
 use crate::pace::Pace;
 use crate::panels::{Act, Button};
-use crate::place::{Phase, Screen};
+use crate::place::{Phase, Screen, Viewpoint};
 use crate::scenery::Aimed;
 use crate::session::{Chosen, Content, Notice, Seed, Session};
 use crate::settings::Settings;
@@ -451,6 +451,54 @@ fn a_ship_is_steered_and_fires() {
     assert!((3..=4).contains(&(count - left)), "{} shots in 8 s with 2.5 s between them", count - left);
     game.run(200);
     assert_eq!(game.equipment("cannon").count, left, "the released key stops the fire");
+}
+
+#[test]
+fn a_submarine_dives_by_keys_and_looks_through_its_periscope() {
+    let mut game = Game::standard();
+    game.fly("std:submarine_training");
+    let ordered = |game: &Game| game.unit().dive().unwrap().0.ordered;
+    // Puts the boat at a depth at once.
+    let sink = |game: &mut Game, depth: f64| {
+        let mut session = game.0.world_mut().resource_mut::<Session>();
+        let own = session.world.player();
+        let MotionState::Ship(state) = &mut session.world.get_mut(own).unwrap().motion else { panic!("not a ship") };
+        state.dive.as_mut().unwrap().sunk = depth;
+        game.run(10);
+    };
+    let inside = |game: &Game| game.get::<View>().inside(game.get::<Session>(), game.get::<Posts>());
+    let eye = |game: &Game| game.get::<Viewpoint>().0.y;
+    let periscope = *game.unit().dive().unwrap().1.periscope;
+    game.run(5);
+    assert!(game.shows("one stage deeper") && game.shows("SURFACE") && ordered(&game) == 0.0);
+
+    game.press(KeyCode::KeyQ);
+    assert_eq!(ordered(&game), periscope);
+    sink(&mut game, periscope);
+    assert!(eye(&game) > 1.0, "the camera outside stays above the water");
+    game.press(KeyCode::KeyV);
+    game.run(5);
+    assert!(inside(&game) && (1.5..4.0).contains(&eye(&game)), "the lens is {:.1} m above the water", eye(&game));
+    // Without the periscope nobody sees anything from inside.
+    game.press(KeyCode::KeyZ);
+    game.run(60 * 5);
+    assert!(!inside(&game) && game.equipment("periscope").out == 0.0 && game.equipment("link").out == 0.0 && !game.equipment("surface_radar").on);
+    game.press(KeyCode::KeyZ);
+    game.run(60 * 5);
+    assert!(inside(&game) && game.equipment("periscope").out == 1.0);
+
+    game.press(KeyCode::KeyQ);
+    let deep = ordered(&game);
+    assert!(deep > 100.0);
+    sink(&mut game, 60.0);
+    assert!(!inside(&game) && eye(&game) < -30.0, "the camera goes down with the boat: {:.0} m", eye(&game));
+    assert!(game.shows("TOO DEEP") && game.shows("60 m"));
+    game.press(KeyCode::KeyE);
+    assert_eq!(ordered(&game), periscope);
+    game.press(KeyCode::KeyE);
+    assert_eq!(ordered(&game), 0.0);
+    sink(&mut game, 2.0);
+    assert!(inside(&game) && eye(&game) > 1.0, "the bridge is above the water again");
 }
 
 #[test]

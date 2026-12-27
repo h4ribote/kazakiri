@@ -1,0 +1,128 @@
+name = { ja = "潜航の訓練", en = "Diving practice" }
+order = 16
+map = "std:archipelago"
+player = "manta"
+
+[briefing]
+ja = """
+潜水艦で島の間の深い海に潜り、見張りの哨戒艇の下を通り抜ける。
+Q で一段深く、E で一段浅く。W と S で速力、A と D で舵。潜望鏡深度ではマストだけが水面に出て、V か右ボタンで潜望鏡をのぞける。Z でマストを下ろすと、見つかりにくくなる。
+深く潜ると外は見えない。右の深度計と、円の戦術表示を頼りに進む。海底が近づくと、艦は自分で浮き上がって避ける。時間がかかるときは . で時間を加速できる。
+"""
+en = """
+Take a submarine down into the deep water between the islands, and pass below the patrol boats on guard.
+Q leads one stage deeper and E one stage higher. W and S order the speed, A and D move the rudder. At periscope depth only the masts break the surface, and V or the right button looks through the periscope. Z lowers the masts, which makes the boat harder to find.
+Deep down nothing can be seen outside. The depth scale on the right and the round tactical display lead the way. The boat climbs over rising ground by itself. The key . speeds up time on long ways.
+"""
+
+[sides.blue]
+name = { ja = "青軍", en = "Blue" }
+color = "#4f9dff"
+enemies = ["red"]
+
+[sides.red]
+name = { ja = "見張り役", en = "Guards" }
+color = "#ff5a4f"
+
+[units.manta]
+unit = "std:submarine"
+side = "blue"
+name = { ja = "マンタ", en = "Manta" }
+start = { at = [-14000, -3000], heading = "40deg", speed = "8kt" }
+orders = { route = "passage" }
+
+[units.guard_1]
+unit = "std:patrol_boat"
+side = "red"
+start = { at = [-13200, 0], heading = "130deg", speed = "8kt" }
+orders = { route = "watch", hold_fire = true }
+waits = true
+
+[units.guard_2]
+unit = "std:patrol_boat"
+side = "red"
+start = { at = [-10800, -2000], heading = "310deg", speed = "8kt" }
+orders = { route = "watch_back", hold_fire = true }
+waits = true
+
+[routes.passage]
+points = [[-12000, -1000], [-10400, 1100]]
+speed = "14kt"
+
+[routes.watch]
+points = [[-10700, -2200], [-13300, 100]]
+repeat = true
+speed = "8kt"
+
+[routes.watch_back]
+points = [[-13500, -100], [-10900, -2400]]
+repeat = true
+speed = "8kt"
+
+# The altitudes are those of the middle of the hull, which lies 3.5 m below the surface when the boat is afloat.
+[zones.periscope_depth]
+at = [-12000, -1000]
+radius = "30km"
+altitude = ["-14.5m", "-12m"]
+
+[zones.depths]
+at = [-12000, -1000]
+radius = "30km"
+altitude = ["-400m", "-83.5m"]
+
+[zones.open_water]
+at = [-10400, 1100]
+radius = "700m"
+
+[objectives.periscope]
+text = { ja = "潜望鏡深度に潜る (Q)", en = "Dive to periscope depth (Q)" }
+
+[objectives.deep]
+text = { ja = "80 m より深く潜る (もう一度 Q)", en = "Go deeper than 80 m (Q again)" }
+
+[objectives.passage]
+text = { ja = "哨戒艇の下を通り抜ける", en = "Pass below the patrol boats" }
+mark = { zone = "open_water" }
+
+[objectives.unseen]
+text = { ja = "哨戒艇に見つからない", en = "Stay undetected" }
+required = false
+hidden = true
+
+[triggers.welcome]
+when = "start"
+delay = "2s"
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "マンタ、潜航を始めよう。Q で潜望鏡深度へ。右の深度計で確かめろ。", en = "Manta, let us begin. Press Q for periscope depth, and watch the depth scale on the right." } } }]
+
+[triggers.at_periscope_depth]
+when = { inside = { unit = "manta", zone = "periscope_depth" } }
+delay = "5s"
+do = [{ complete = "periscope" }]
+
+[triggers.next_stage]
+when = { all = [{ done = "at_periscope_depth" }, { not = { complete = "deep" } }] }
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "よし。V で潜望鏡をのぞき、周りを見渡せ。済んだら、もう一度 Q で深く潜れ。", en = "Good. Look around through the periscope with V. Then press Q again and go deep." } } }]
+
+[triggers.in_the_depths]
+when = { inside = { unit = "manta", zone = "depths" } }
+do = [
+    { complete = "deep" },
+    { reveal = "unseen" },
+    { spawn = ["guard_1", "guard_2"] },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "いい深さだ。上に哨戒艇を 2 隻出した。下を通り抜けて、北東の目標地点へ向かえ。", en = "That is deep enough. Two patrol boats are on guard above you now. Pass below them to the mark in the northeast." } } },
+]
+
+[triggers.seen]
+when = { all = [{ done = "in_the_depths" }, { detected = { unit = "manta", by = "red" } }] }
+do = [
+    { fail = "unseen" },
+    { message = { from = { ja = "哨戒艇", en = "Patrol boat" }, text = { ja = "潜水艦を発見!", en = "Submarine sighted!" } } },
+]
+
+[triggers.through]
+when = { all = [{ done = "in_the_depths" }, { inside = { unit = "manta", zone = "open_water" } }] }
+do = [{ complete = "passage" }]
+
+[triggers.unnoticed]
+when = { all = [{ done = "through" }, { not = { done = "seen" } }] }
+do = [{ complete = "unseen" }]
