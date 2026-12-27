@@ -1,4 +1,4 @@
-//! Lets whole models dissolve while they stand between the outside camera and its unit. Their shadows stay.
+//! Lets whole models dissolve while they stand between the outside camera and its unit. Of ships with a deck only what stands in the way dissolves, so that the deck stays below the unit. The shadows stay.
 
 use crate::clearing::Clearing;
 use crate::models::{Cast, Posts, Rehearsal};
@@ -12,7 +12,7 @@ use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy::render::render_resource::AsBindGroup;
 use bevy::shader::ShaderRef;
-use kazakiri_sim::UnitId;
+use kazakiri_sim::{Unit, UnitId};
 
 const SHADER: Handle<Shader> = uuid_handle!("c2a7c1de-8b0f-4a55-9b1f-3a3f6d0f7e21");
 /// Time in seconds in which a model dissolves or returns.
@@ -23,7 +23,11 @@ const LIMITS: [f32; 2] = [0.4, 0.9];
 type VeilMaterial = ExtendedMaterial<StandardMaterial, Thinned>;
 
 #[derive(Asset, AsBindGroup, TypePath, Clone, Debug, Default)]
-struct Thinned {}
+struct Thinned {
+    /// Room in which every pixel dissolves by itself. The default has none.
+    #[uniform(100)]
+    clearing: Clearing,
+}
 
 impl MaterialExtension for Thinned {
     fn fragment_shader() -> ShaderRef {
@@ -47,22 +51,28 @@ impl Share {
     }
 }
 
-/// Models that are not whole, and the dissolving versions of the materials that were needed so far.
+/// Models that are not whole, and the dissolving versions of the materials that were needed so far, each for whole models and for those in which only the room is cleared.
 #[derive(Resource, Default)]
 struct Veils {
     shares: HashMap<UnitId, Share>,
-    materials: HashMap<AssetId<StandardMaterial>, Handle<VeilMaterial>>,
+    materials: [HashMap<AssetId<StandardMaterial>, Handle<VeilMaterial>>; 2],
 }
 
 impl Veils {
-    fn material(&mut self, solid: &Handle<StandardMaterial>, solids: &Assets<StandardMaterial>, veiled: &mut Assets<VeilMaterial>) -> Option<Handle<VeilMaterial>> {
-        if let Some(known) = self.materials.get(&solid.id()) {
+    fn material(&mut self, solid: &Handle<StandardMaterial>, in_room: bool, solids: &Assets<StandardMaterial>, veiled: &mut Assets<VeilMaterial>) -> Option<Handle<VeilMaterial>> {
+        let materials = &mut self.materials[in_room as usize];
+        if let Some(known) = materials.get(&solid.id()) {
             return Some(known.clone());
         }
-        let made = veiled.add(VeilMaterial { base: solids.get(solid)?.clone(), extension: Thinned {} });
-        self.materials.insert(solid.id(), made.clone());
+        let made = veiled.add(VeilMaterial { base: solids.get(solid)?.clone(), extension: Thinned::default() });
+        materials.insert(solid.id(), made.clone());
         Some(made)
     }
+}
+
+/// Whether only the parts of a unit that stand in the way dissolve.
+fn is_cut(unit: &Unit) -> bool {
+    unit.kind.def.deck().is_some()
 }
 
 /// The usual material of a part that dissolves.
@@ -77,7 +87,7 @@ impl Plugin for VeilPlugin {
         app.add_plugins(MaterialPlugin::<VeilMaterial>::default())
             .init_resource::<Veils>()
             .add_systems(OnExit(Screen::Mission), |mut veils: ResMut<Veils>| *veils = Veils::default())
-            .add_systems(Update, (step, dress).chain().in_set(Stage::Place).run_if(in_state(Screen::Mission).and_then(resource_exists::<Session>)))
+            .add_systems(Update, (step, dress, clear).chain().in_set(Stage::Place).run_if(in_state(Screen::Mission).and_then(resource_exists::<Session>)))
             .add_systems(Update, rehearse.in_set(Stage::Place).run_if(in_state(Phase::Loading)));
     }
 }
@@ -91,7 +101,11 @@ fn step(session: Res<Session>, view: Res<View>, posts: Res<Posts>, clearing: Res
         let left = if Some(unit.id) == own { 1.0 } else { clearing.left_of(unit, session.shown(unit), &pose) };
         let whole = Share { now: 1.0, leaves: false };
         let mut share = veils.shares.get(&unit.id).copied().unwrap_or(whole);
-        share.step(left, time.delta_secs());
+        if is_cut(unit) {
+            share.leaves = left < 1.0;
+        } else {
+            share.step(left, time.delta_secs());
+        }
         if share != whole {
             veils.shares.insert(unit.id, share);
         } else if veils.shares.contains_key(&unit.id) {
@@ -101,15 +115,27 @@ fn step(session: Res<Session>, view: Res<View>, posts: Res<Posts>, clearing: Res
     }
 }
 
+/// Clears the same room in all ships whose parts dissolve by themselves.
+fn clear(clearing: Res<Clearing>, veils: Res<Veils>, mut veiled: ResMut<Assets<VeilMaterial>>) {
+    for id in veils.materials[1].values() {
+        if veiled.get(id).is_some_and(|m| m.extension.clearing != *clearing)
+            && let Some(mut material) = veiled.get_mut(id)
+        {
+            material.extension.clearing = *clearing;
+        }
+    }
+}
+
 /// Gives the parts of these models their materials and tags.
 fn dress(
-    mut commands: Commands, mut veils: ResMut<Veils>, cast: Res<Cast>, children: Query<&Children>, mut parts: Query<(Option<&MeshMaterial3d<StandardMaterial>>, Option<&Solid>, Option<&mut MeshTag>), With<Mesh3d>>, solids: Res<Assets<StandardMaterial>>,
+    mut commands: Commands, session: Res<Session>, mut veils: ResMut<Veils>, cast: Res<Cast>, children: Query<&Children>, mut parts: Query<(Option<&MeshMaterial3d<StandardMaterial>>, Option<&Solid>, Option<&mut MeshTag>), With<Mesh3d>>, solids: Res<Assets<StandardMaterial>>,
     mut veiled: ResMut<Assets<VeilMaterial>>,
 ) {
     let shares: Vec<(UnitId, Share)> = veils.shares.iter().map(|(id, s)| (*id, *s)).collect();
     for (id, share) in shares {
         let Some(root) = cast.0.get(&id) else { continue };
         let whole = share.now >= 1.0 && !share.leaves;
+        let in_room = session.world.get(id).is_some_and(is_cut);
         for part in children.iter_descendants(*root) {
             let Ok((usual, solid, tag)) = parts.get_mut(part) else { continue };
             let left = MeshTag::new((share.now * 255.0).round() as u32);
@@ -121,7 +147,7 @@ fn dress(
                     }
                 }
                 (Some(usual), None) if !whole => {
-                    if let Some(material) = veils.material(&usual.0, &solids, &mut veiled) {
+                    if let Some(material) = veils.material(&usual.0, in_room, &solids, &mut veiled) {
                         commands.entity(part).insert((MeshMaterial3d(material), left, Solid(usual.0.clone()))).remove::<MeshMaterial3d<StandardMaterial>>();
                     }
                 }
@@ -138,7 +164,7 @@ fn dress(
 fn rehearse(mut commands: Commands, mut veils: ResMut<Veils>, parts: Query<(Entity, &Mesh3d, &MeshMaterial3d<StandardMaterial>), Added<MeshMaterial3d<StandardMaterial>>>, parents: Query<&ChildOf>, actors: Query<(), With<Rehearsal>>, solids: Res<Assets<StandardMaterial>>, mut veiled: ResMut<Assets<VeilMaterial>>) {
     for (part, mesh, usual) in &parts {
         if [part].into_iter().chain(parents.iter_ancestors(part)).any(|e| actors.contains(e))
-            && let Some(material) = veils.material(&usual.0, &solids, &mut veiled)
+            && let Some(material) = veils.material(&usual.0, false, &solids, &mut veiled)
         {
             commands.spawn((mesh.clone(), MeshMaterial3d(material), MeshTag::new(128), Transform::default(), ChildOf(part)));
         }
