@@ -16,6 +16,9 @@ pub struct Datalink {
     /// Time from a measurement of this unit until the others receive it.
     #[serde(default)]
     pub delay: Duration,
+    /// Passes on what this link hears over the other links of the unit, and what those hear over this one. What was passed on once is not passed on again.
+    #[serde(default)]
+    pub relays: bool,
     /// Time in which the antenna comes out after it has been switched on, and goes back after it has been switched off. It works only while it is all the way out.
     #[serde(default)]
     #[schemars(extend("above" = "0s", "most" = "60min"))]

@@ -128,6 +128,8 @@ pub enum Refusal {
     TooFar,
     /// The weapon or its target is under water.
     UnderWater,
+    /// No fire radar on a net of the unit measures the target.
+    Unlit,
     /// The ground slopes too much for setting up.
     Steep,
     /// The vehicle stands in water, where it cannot set up.

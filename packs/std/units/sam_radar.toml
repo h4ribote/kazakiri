@@ -1,0 +1,39 @@
+# Radar vehicle of the long range air defence, whose panel measures all targets in its sector at the same time.
+extends = "std:sam_launcher"
+name = { ja = "対空レーダー車", en = "Air defence radar" }
+description = { ja = "発射車の目となる大きな平面アンテナ。前方 90 度の目標をまとめて捉える。指令車から知らせが届く間は、敵が近づくまで電波を出さない。", en = "Large flat antenna that sees for the launchers and holds all targets in the 90 degrees before it. While the command vehicle brings news, it stays silent until an enemy comes near." }
+model = "std:sam_radar"
+
+[motion]
+height = "3.3m"
+
+[setup]
+stages = { legs = "20s", panel = "25s" }
+needs = ["radar"]
+mounts = { radar = "radar_up" }
+
+[components.launcher]
+remove = true
+
+[components.crew]
+remove = true
+
+# It also guides the missiles on their way, which hear it far away.
+[components.battery]
+range = "100km"
+
+# The standing panel leans back by 15 degrees, from where the elevation counts.
+[components.radar]
+type = "radar"
+mount = "radar"
+band = "X"
+role = "fire"
+range = "90km"
+azimuth = "45deg"
+elevation = ["-15deg", "65deg"]
+beam = "1deg"
+period = "0.5s"
+turn_rate = "15deg/s"
+detects = ["aircraft", "missile"]
+minimum_speed = "40m/s"
+quiet_beyond = "100km"

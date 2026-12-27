@@ -82,9 +82,11 @@ impl<'a> Aims<'a> {
             }
             let input = format!("{}.{part}", e.name);
             let index = |name: &String| self.outline.parts.iter().position(|p| p.name == *name);
-            let mounted = names.iter().zip(&e.mounts).filter_map(|(name, place)| Some((index(self.model.mounts.get(*name)?.part.as_ref()?)?, place)));
-            let animated = self.animations(&input).flat_map(|(_, a)| &a.parts).filter_map(index).map(|part| (part, &e.mounts[0]));
-            for (part, place) in mounted.chain(animated) {
+            let mounted: Vec<(usize, &Place)> = names.iter().zip(&e.mounts).filter_map(|(name, place)| Some((index(self.model.mounts.get(*name)?.part.as_ref()?)?, place))).collect();
+            // A part beside those that carry the mounts, like the ram that raises them, turns by an angle of its own.
+            let carries = |part: &usize| mounted.is_empty() || mounted.iter().any(|(m, _)| self.outline.chain(*m).any(|p| p == *part));
+            let animated = self.animations(&input).flat_map(|(_, a)| &a.parts).filter_map(index).filter(carries).map(|part| (part, &e.mounts[0]));
+            for (part, place) in mounted.iter().copied().chain(animated) {
                 let aimed = |angle: f64| {
                     let (azimuth, elevation) = if way == Way::Azimuth { (angle, 0.0) } else { (0.0, angle) };
                     place.turned(azimuth, elevation) * Vec3::NEG_Z

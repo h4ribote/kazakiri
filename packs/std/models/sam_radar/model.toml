@@ -4,6 +4,8 @@ file = "sam_radar.glb"
 [mounts]
 # Middle of the large antenna on the panel, which lies face down during the march.
 radar = { at = [0.0, 1.65, 7.1], part = "panel" }
+# The same place while the panel stands. It leans back by 15 degrees.
+radar_up = { at = [0.0, 3.67, 9.39], direction = [0.0, 0.259, -0.966], part = "radar_base" }
 condor_1 = { remove = true }
 condor_2 = { remove = true }
 condor_3 = { remove = true }
@@ -12,5 +14,13 @@ condor_4 = { remove = true }
 [animations]
 # The component "radar" turns the turntable.
 radar_azimuth = { parts = ["radar_base"], input = "radar.azimuth", to = ["0rad", "-1rad"] }
+panel = { parts = ["panel"], input = "setup.panel", to = ["0deg", "105deg"] }
 launcher_azimuth = { remove = true }
 launcher_elevation = { remove = true }
+ram = { remove = true }
+
+[shows]
+cover_1 = { remove = true }
+cover_2 = { remove = true }
+cover_3 = { remove = true }
+cover_4 = { remove = true }

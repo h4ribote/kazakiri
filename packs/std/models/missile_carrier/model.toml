@@ -13,3 +13,9 @@ condor_4 = { remove = true }
 [animations]
 # The component "launcher" raises the cradle.
 launcher_azimuth = { remove = true }
+
+[shows]
+cover_1 = { remove = true }
+cover_2 = { remove = true }
+cover_3 = { remove = true }
+cover_4 = { remove = true }

@@ -58,7 +58,9 @@ pub(super) struct Candidate {
     pub urgency: f64,
     /// The measurement is fresh, which every weapon needs except those with a high arc.
     pub fresh: bool,
-    /// The same, and the reaction time is over.
+    /// A fire radar measures it now, which guided launchers need.
+    lit: bool,
+    /// The measurement is fresh, and the reaction time is over.
     pub ready: bool,
     /// The reaction time is over, and it was at rest at a measurement that is not too old for fire in a high arc.
     pub stays: bool,
@@ -178,7 +180,7 @@ impl World {
                 let mark = Mark { contact: Some(c.id), at, velocity };
                 let reacts = |since: f64| now - since >= *control.reaction;
                 let (fresh, stays) = (c.is_fresh(now, STALE), reacts(n.since) && now - c.seen < REMEMBERED && c.velocity.length() < RESTING);
-                Some(Candidate { contact: c.id, class: c.class, mark, distance: line.length(), urgency, fresh, ready: fresh && reacts(n.fresh), stays })
+                Some(Candidate { contact: c.id, class: c.class, mark, distance: line.length(), urgency, fresh, lit: c.is_lit(now), ready: fresh && reacts(n.fresh), stays })
             })
             .collect();
         all.sort_by(|a, b| a.urgency.total_cmp(&b.urgency).then(a.contact.cmp(&b.contact)));
@@ -196,7 +198,7 @@ impl World {
             let farthest = c.distance.max(unit.position.distance(later));
             // A launcher that is not out leaves the target to others.
             let loaded = state.active() && state.out >= 1.0 && state.count > 0 && !state.held(self.time());
-            c.fresh && loaded && self.open(unit, *i, c.contact) && suits(l, c.class) && c.distance >= *l.range[0] && farthest <= *l.range[1] && self.shell(spec).is_none() && self.can_point(unit, *i, &c.mark)
+            c.fresh && (c.lit || !l.guided) && loaded && self.open(unit, *i, c.contact) && suits(l, c.class) && c.distance >= *l.range[0] && farthest <= *l.range[1] && self.shell(spec).is_none() && self.can_point(unit, *i, &c.mark)
         })
     }
 

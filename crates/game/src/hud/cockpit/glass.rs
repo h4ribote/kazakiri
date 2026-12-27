@@ -330,6 +330,7 @@ fn hindrance(hindrance: Hindrance) -> &'static str {
             Refusal::TooClose => "TOO NEAR",
             Refusal::TooFar => "TOO FAR",
             Refusal::UnderWater => "SUBMERGED",
+            Refusal::Unlit => "NO LOCK",
             Refusal::NoRoom | Refusal::NoExit | Refusal::Moving => "HOLD",
         },
     }

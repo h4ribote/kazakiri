@@ -16,6 +16,11 @@ condor_4 = { at = [0.512, 2.245, 6.72], part = "launcher" }
 # The component "launcher" turns the turntable and raises the canisters.
 launcher_azimuth = { parts = ["launcher_base"], input = "launcher.azimuth", to = ["0rad", "-1rad"] }
 launcher_elevation = { parts = ["launcher"], input = "launcher.elevation", to = ["0rad", "1rad"] }
+# The ram follows the canisters, which stand at 60 degrees in the end.
+ram = { parts = ["ram"], input = "launcher.elevation", from = [0, 1.047], to = ["0deg", "94deg"] }
+# Four legs swing out and down, and their feet turn flat onto the ground.
+legs = { parts = ["front.leg_l", "front.leg_r", "rear.leg_l", "rear.leg_r"], input = "setup.legs", to = ["0deg", "-145deg"] }
+feet = { parts = ["front.foot_l", "front.foot_r", "rear.foot_l", "rear.foot_r"], input = "setup.legs", to = ["0deg", "-35deg"] }
 steer_l = { to = ["-30deg", "30deg"] }
 steer_r = { to = ["30deg", "-30deg"] }
 # The second axle turns less than the first one.
@@ -24,3 +29,10 @@ second_steer_r = { parts = ["second.steer_r"], input = "steer", from = [-1, 1], 
 # Angles after one metre of travel.
 wheel_l = { parts = ["front_wheel_l", "second.front_wheel_l", "third.wheel_l", "fourth.wheel_l"], to = ["0rad", "-1.667rad"] }
 wheel_r = { parts = ["front_wheel_r", "second.front_wheel_r", "third.wheel_r", "fourth.wheel_r"], to = ["0rad", "-1.667rad"] }
+
+# Every missile takes the cover of its canister with it.
+[shows]
+cover_1 = { parts = ["cover_1"], input = "launcher.count", from = [4, 4] }
+cover_2 = { parts = ["cover_2"], input = "launcher.count", from = [3, 4] }
+cover_3 = { parts = ["cover_3"], input = "launcher.count", from = [2, 4] }
+cover_4 = { parts = ["cover_4"], input = "launcher.count", from = [1, 4] }

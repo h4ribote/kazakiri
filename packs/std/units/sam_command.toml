@@ -1,0 +1,31 @@
+# Command vehicle of the long range air defence, which joins the battery to the net of its side.
+extends = "std:sam_launcher"
+name = { ja = "対空指令車", en = "Air defence command vehicle" }
+description = { ja = "2 本のマストで、外の味方が見つけた敵を部隊に、部隊が見つけた敵を外の味方に伝える。武器は無い。", en = "Its two masts pass on to the battery what others find, and to the others what the battery finds. It has no weapon." }
+model = "std:sam_command"
+
+[motion]
+height = "3.4m"
+center = [0.0, 1.7, 5.2]
+
+[setup]
+stages = { legs = "15s", mast = "20s", tube = "10s" }
+needs = ["link"]
+mounts = { relay_r = "relay_up" }
+
+[components.launcher]
+remove = true
+
+[components.crew]
+remove = true
+
+[components.battery]
+delay = "1s"
+
+[components.link]
+type = "datalink"
+mount = "relay_r"
+net = "tactical"
+range = "120km"
+delay = "1s"
+relays = true

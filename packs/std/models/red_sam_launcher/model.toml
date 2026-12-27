@@ -20,7 +20,8 @@ roof_gun_azimuth = { remove = true }
 roof_gun_base = { remove = true }
 roof_gun_elevation = { remove = true }
 lock_clamp = { remove = true }
-travel_lock = { remove = true }
+# The lock lets the rails go before they turn.
+travel_lock = { parts = ["travel_lock"], input = "setup.lock", to = ["0deg", "-88deg"] }
 spade = { remove = true }
 
 [slides]

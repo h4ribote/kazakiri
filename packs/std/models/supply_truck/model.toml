@@ -12,3 +12,12 @@ condor_4 = { remove = true }
 [animations]
 launcher_azimuth = { remove = true }
 launcher_elevation = { remove = true }
+ram = { remove = true }
+legs = { remove = true }
+feet = { remove = true }
+
+[shows]
+cover_1 = { remove = true }
+cover_2 = { remove = true }
+cover_3 = { remove = true }
+cover_4 = { remove = true }

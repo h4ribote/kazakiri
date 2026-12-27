@@ -60,6 +60,7 @@ impl Words {
             Refusal::TooClose => ["近すぎる", "TOO CLOSE"],
             Refusal::TooFar => ["遠すぎる", "TOO FAR"],
             Refusal::UnderWater => ["水中では使えない", "NOT UNDER WATER"],
+            Refusal::Unlit => ["射撃レーダーの捕捉なし", "NO FIRE RADAR ON IT"],
             Refusal::Steep => ["地面の傾きが急すぎる", "THE GROUND IS TOO STEEP"],
             Refusal::Wet => ["水の中では展開できない", "NOT IN WATER"],
             Refusal::NoRoom => ["載せる場所がない", "NO ROOM FOR IT"],

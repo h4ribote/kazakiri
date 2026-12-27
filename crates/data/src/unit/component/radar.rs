@@ -49,6 +49,10 @@ pub struct Radar {
     /// A radar that guides weapons makes warning receivers report a threat.
     #[serde(default)]
     pub role: RadarRole,
+    /// An automatic crew keeps the radar silent until a hostile target comes nearer than this, as long as a relay tells it what a search radar elsewhere sees.
+    #[serde(default)]
+    #[schemars(extend("above" = "0m"))]
+    pub quiet_beyond: Option<Length>,
     #[serde(default = "yes")]
     pub on: bool,
     /// Time in which the antenna comes out after it has been switched on, and goes back after it has been switched off. It works only while it is all the way out.

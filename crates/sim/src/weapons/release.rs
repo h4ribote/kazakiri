@@ -54,6 +54,9 @@ impl World {
         if distance > *launcher.range[1] {
             return Err(Refusal::TooFar);
         }
+        if launcher.guided && !target.and_then(|t| self.contact(unit, t)).is_some_and(|c| c.is_lit(self.time())) {
+            return Err(Refusal::Unlit);
+        }
         if launcher.turret.is_some() {
             let bearing = self.bearing(unit, component, &mark).ok_or(Refusal::TooFar)?;
             if !self.settled(unit, component, &bearing) {

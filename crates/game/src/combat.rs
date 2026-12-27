@@ -9,7 +9,7 @@ use crate::view::{Gaze, View};
 use crate::words::SPECIAL_KEYS;
 use bevy::prelude::*;
 use kazakiri_data::Id;
-use kazakiri_data::unit::component::{Launcher, RadarRole};
+use kazakiri_data::unit::component::Launcher;
 use kazakiri_data::unit::{Class, Component, Motion};
 use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::{Contact, ContactId, Kind, Kinds, Order, Unit};
@@ -22,7 +22,7 @@ pub struct Roles {
     /// Launchers of decoys.
     pub countermeasures: Vec<usize>,
     pub jammer: Option<usize>,
-    /// Radars that are switched together: the first one of an aircraft, and all others search radars, because a ship hides only when all of them are silent.
+    /// Radars that are switched together: the first one of an aircraft, and all of other units except those that a fire control points, because a ship hides only when all of them are silent.
     pub radars: Vec<usize>,
     /// Masts of a submarine except those of its radars, which are raised and lowered together.
     pub masts: Vec<usize>,
@@ -34,7 +34,8 @@ pub struct Roles {
 
 impl Roles {
     pub fn of(kind: &Kind, kinds: &Kinds) -> Roles {
-        let mut roles = Roles::sort(kind.equipment.iter().map(|e| &e.spec), Handling::of(kind) == Handling::Aircraft, |id| kinds.get(id).is_ok_and(|k| k.def.class == Class::Decoy));
+        let directors: Vec<&String> = kind.equipment.iter().filter_map(|e| if let Component::FireControl(f) = &e.spec { Some(&f.directors) } else { None }).flatten().collect();
+        let mut roles = Roles::sort(kind.equipment.iter().map(|e| (directors.contains(&&e.name), &e.spec)), Handling::of(kind) == Handling::Aircraft, |id| kinds.get(id).is_ok_and(|k| k.def.class == Class::Decoy));
         if matches!(&kind.def.motion, Motion::Ship(s) if s.dive.is_some()) {
             roles.masts = (0..kind.equipment.len()).filter(|i| kind.equipment[*i].spec.setup().is_some() && !roles.radars.contains(i)).collect();
         }
@@ -46,15 +47,16 @@ impl Roles {
         [self.carries, self.sets_up, !self.countermeasures.is_empty(), self.jammer.is_some(), !self.radars.is_empty(), !self.masts.is_empty()]
     }
 
-    fn sort<'a>(components: impl Iterator<Item = &'a Component>, flies: bool, is_decoy: impl Fn(&Id) -> bool) -> Roles {
+    /// Sorts components, each given with whether a fire control points it as a director.
+    fn sort<'a>(components: impl Iterator<Item = (bool, &'a Component)>, flies: bool, is_decoy: impl Fn(&Id) -> bool) -> Roles {
         let mut roles = Roles::default();
-        for (i, c) in components.enumerate() {
+        for (i, (directs, c)) in components.enumerate() {
             match c {
                 Component::Launcher(l) if is_decoy(&l.unit) => roles.countermeasures.push(i),
                 Component::Launcher(_) => roles.weapons.push(i),
                 Component::Gun(g) if !flies || g.turret.is_none() => roles.weapons.push(i),
                 Component::Jammer(_) => _ = roles.jammer.get_or_insert(i),
-                Component::Radar(r) if if flies { roles.radars.is_empty() } else { r.role == RadarRole::Search } => roles.radars.push(i),
+                Component::Radar(_) if if flies { roles.radars.is_empty() } else { !directs } => roles.radars.push(i),
                 _ => {}
             }
         }
@@ -70,6 +72,11 @@ pub fn is_cannon(launcher: &Launcher, kinds: &Kinds) -> bool {
 /// Whether a weapon can be fired at a place without a contact, which the player chooses on the large map.
 pub fn at_places(weapon: &Component) -> bool {
     matches!(weapon, Component::Launcher(l) if l.releases_at_places())
+}
+
+/// Whether a weapon needs a target that a fire radar measures.
+fn is_guided(weapon: &Component) -> bool {
+    matches!(weapon, Component::Launcher(l) if l.guided)
 }
 
 /// Whether a weapon that is fired at places has neither a target nor a place while the large map is open, on which the line of sight of the player does not count.
@@ -141,8 +148,8 @@ fn is_made_for(weapon: &Component, class: Class) -> bool {
 fn choices(session: &Session, unit: &Unit, weapon: Option<usize>) -> Vec<Choice> {
     let now = session.world.time();
     let worth = |c: &Contact| match weapon.filter(|w| is_made_for(&unit.kind.equipment[*w].spec, c.class)) {
-        // Only what is fired at places also serves against a target that is no longer seen.
-        Some(w) if session.world.within_reach(unit.id, w, c) && (now - c.seen < REMEMBERED || at_places(&unit.kind.equipment[w].spec)) => Use::Now,
+        // Only what is fired at places also serves against a target that is no longer seen, and a guided launcher needs one that a fire radar measures.
+        Some(w) if session.world.within_reach(unit.id, w, c) && (now - c.seen < REMEMBERED || at_places(&unit.kind.equipment[w].spec)) && (c.is_lit(now) || !is_guided(&unit.kind.equipment[w].spec)) => Use::Now,
         Some(_) => Use::Later,
         None => Use::Other,
     };
@@ -344,10 +351,10 @@ mod tests {
             component("type = 'radar'\nband = 'x'\nrange = '30km'\nrole = 'fire'"),
             component("type = 'gun'\nrange = '1km'\nrate = 9\nrounds = 90\nspeed = '900m/s'\ndamage = 1\nspread = '1deg'"),
         ];
-        let roles = |flies| Roles::sort(all.iter(), flies, |id| id.0 == "a:smoke");
+        let roles = |flies| Roles::sort(all.iter().enumerate().map(|(i, c)| (i == 8, c)), flies, |id| id.0 == "a:smoke");
         assert_eq!(roles(true), Roles { weapons: vec![2, 4, 6, 9], countermeasures: vec![1], jammer: Some(0), radars: vec![3], ..Roles::default() }, "bombs need no target, but are no decoys, and pilots only aim guns that are fixed");
-        assert_eq!((roles(false).weapons, roles(false).radars), (vec![2, 4, 6, 7, 9], vec![3, 5]), "ships aim their guns and silence every search radar");
-        assert_eq!(Roles::sort([&all[8]].into_iter(), true, |_| false).radars, [0], "the radar of an aircraft may guide weapons");
+        assert_eq!((roles(false).weapons, roles(false).radars), (vec![2, 4, 6, 7, 9], vec![3, 5]), "ships aim their guns and silence every radar that no fire control points");
+        assert_eq!([true, false].map(|flies| Roles::sort([(false, &all[8])].into_iter(), flies, |_| false).radars), [[0], [0]], "the radar of an aircraft and of a battery may guide weapons");
     }
 
     #[test]

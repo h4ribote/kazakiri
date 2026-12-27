@@ -1,12 +1,14 @@
 //! Datalinks: reports about contacts and about the end of units, on their way to the members of a net.
 
-use super::{Scene, above_horizon};
-use crate::picture::{Contact, find, flies, merge, merge_all};
+use super::{Airwaves, Antenna, Scene, above_horizon};
+use crate::picture::{Contact, Times, find, flies, merge, merge_all};
+use crate::statics::Statics;
 use crate::unit::{SideId, UnitId};
 use crate::world::{STEPS_PER_TICK, TICK, World};
 use glam::DVec3;
 use kazakiri_data::unit::Class;
-use kazakiri_data::unit::component::Component;
+use kazakiri_data::unit::component::{Component, Datalink};
+use kazakiri_terrain::Terrain;
 use std::collections::BTreeSet;
 
 /// Distance in metres from which the crew of a unit sees by itself that another one burns, sinks or falls.
@@ -14,14 +16,16 @@ const SMOKE: f64 = 4000.0;
 /// Ticks between two times at which a member of a net gets its reports.
 const HEARING: u64 = 4;
 
-/// Contacts of one look, or the end of a unit, that a datalink sends.
+/// Contacts and ends of units that a datalink sends.
 pub(super) struct Report {
     pub due: f64,
     pub from: UnitId,
     pub component: usize,
+    /// It passes on what the unit has heard on another net.
+    pub relayed: bool,
     /// Sorted by id.
     pub contacts: Vec<Contact>,
-    pub lost: Option<UnitId>,
+    pub lost: BTreeSet<UnitId>,
 }
 
 /// Reports put together: the best contacts, sorted by id, and units that have come to their end.
@@ -32,43 +36,45 @@ struct News {
 }
 
 impl News {
-    fn add(&mut self, contacts: &[Contact], lost: impl IntoIterator<Item = UnitId>, now: f64) {
+    fn add(&mut self, contacts: &[Contact], lost: &BTreeSet<UnitId>, now: f64) {
         merge_all(&mut self.contacts, contacts, now);
         self.lost.extend(lost);
     }
 }
 
+/// Origin of news: the unit and the component of the antenna, and whether it passes on what the unit has heard on another net.
+type Origin = (UnitId, usize, bool);
+
 /// Everything that arrives in one tick.
 pub(super) struct Arrival {
-    /// What each antenna has sent, given by its unit and component.
-    news: Vec<((UnitId, usize), News)>,
+    news: Vec<(Origin, News)>,
     /// The same put together for members of a net that hear the senders with the given indices.
     bundles: Vec<(Vec<usize>, News)>,
 }
 
 impl Arrival {
     fn new(reports: Vec<Report>, now: f64) -> Arrival {
-        let mut news: Vec<((UnitId, usize), News)> = vec![];
+        let mut news: Vec<(Origin, News)> = vec![];
         for report in reports {
-            let from = (report.from, report.component);
+            let from = (report.from, report.component, report.relayed);
             let i = news.iter().position(|(f, _)| *f == from).unwrap_or_else(|| {
                 news.push((from, News::default()));
                 news.len() - 1
             });
-            news[i].1.add(&report.contacts, report.lost, now);
+            news[i].1.add(&report.contacts, &report.lost, now);
         }
         Arrival { news, bundles: vec![] }
     }
 
     /// Index of the bundle for a unit, or `None` if it hears nobody else. Its own reports may be among the others, because they tell it nothing new.
-    fn heard_by(&mut self, unit: UnitId, mut hears: impl FnMut((UnitId, usize)) -> bool, now: f64) -> Option<usize> {
+    fn heard_by(&mut self, unit: UnitId, mut hears: impl FnMut(Origin) -> bool, now: f64) -> Option<usize> {
         let heard: Vec<usize> = (0..self.news.len()).filter(|i| hears(self.news[*i].0)).collect();
         if heard.iter().all(|i| self.news[*i].0.0 == unit) {
             return None;
         }
         Some(self.bundles.iter().position(|(from, _)| *from == heard).unwrap_or_else(|| {
             let mut bundle = News::default();
-            heard.iter().map(|i| &self.news[*i].1).for_each(|n| bundle.add(&n.contacts, n.lost.iter().copied(), now));
+            heard.iter().map(|i| &self.news[*i].1).for_each(|n| bundle.add(&n.contacts, &n.lost, now));
             self.bundles.push((heard, bundle));
             self.bundles.len() - 1
         }))
@@ -100,7 +106,7 @@ impl World {
             }
             for (component, e) in unit.kind.equipment.iter().enumerate() {
                 if let Component::Datalink(link) = &e.spec {
-                    airwaves.reports.push(Report { due: now + *link.delay, from: unit.id, component, contacts: vec![], lost: Some(gone) });
+                    airwaves.reports.push(Report { due: now + *link.delay, from: unit.id, component, relayed: false, contacts: vec![], lost: BTreeSet::from([gone]) });
                 }
             }
         }
@@ -131,25 +137,25 @@ impl World {
                 })
             })
             .collect();
-        for (link, net) in scene.links.iter().zip(&nets) {
+        let World { airwaves, terrain, statics, units, .. } = &mut *self;
+        let mut hears = |receiver: usize, (from, component, _): Origin| {
+            // The antennas are in the order of the units and their components.
+            let Ok(i) = scene.links.binary_search_by_key(&(from, component), |l| (scene.bodies[l.body].id, l.component)) else { return false };
+            nets[i] == nets[receiver] && airwaves.joins(terrain, statics, scene, [&scene.links[i], &scene.links[receiver]], now)
+        };
+        let relayed = arrivals.back().map_or(vec![], |newest| relay(scene, newest, &mut hears, now));
+        for (l, link) in scene.links.iter().enumerate() {
             let to = &scene.bodies[link.body];
             if !(tick + to.id.0 as u64).is_multiple_of(HEARING) {
                 continue;
             }
-            let mut hears = |(from, component): (UnitId, usize)| {
-                // The antennas are in the order of the units and their components.
-                let Ok(i) = scene.links.binary_search_by_key(&(from, component), |l| (scene.bodies[l.body].id, l.component)) else { return false };
-                let sender = &scene.links[i];
-                let range = link.spec.range.min(*sender.spec.range);
-                let connected = nets[i] == *net && sender.place.distance_squared(link.place) <= range * range;
-                connected && above_horizon(sender.place, link.place) && self.airwaves.line(&self.terrain, &self.statics, (from, sender.place), (to.id, link.place), now).0
-            };
-            let receiver = self.units.binary_search_by_key(&to.id, |u| u.id).unwrap();
-            if let Some(target) = self.units[receiver].quarry() {
-                // A missile in flight listens for news about its target only.
-                let news = arrivals.iter().flat_map(|a| &a.news).filter_map(|(from, n)| Some((*from, find(&n.contacts, target)?)));
+            let mut hears = |from: Origin| hears(l, from);
+            let receiver = units.binary_search_by_key(&to.id, |u| u.id).unwrap();
+            if let Some(target) = units[receiver].quarry() {
+                // A missile in flight listens for news about its target only, and what comes over a relay is too old to steer by.
+                let news = arrivals.iter().flat_map(|a| &a.news).filter(|((.., relayed), _)| !relayed).filter_map(|(from, n)| Some((*from, find(&n.contacts, target)?)));
                 let heard: Vec<&Contact> = news.filter(|(from, _)| hears(*from)).map(|(_, c)| c).collect();
-                heard.into_iter().for_each(|c| merge(&mut self.units[receiver].senses.known, c, now));
+                heard.into_iter().for_each(|c| merge(&mut units[receiver].senses.known, c, now));
                 continue;
             }
             let heard: Vec<Option<usize>> = arrivals.iter_mut().map(|a| a.heard_by(to.id, &mut hears, now)).collect();
@@ -158,16 +164,52 @@ impl World {
             }
             let i = bundles.iter().position(|(from, _)| *from == heard).unwrap_or_else(|| {
                 let mut bundle = News::default();
-                arrivals.iter().zip(&heard).filter_map(|(a, h)| Some(&a.bundles[(*h)?].1)).for_each(|n| bundle.add(&n.contacts, n.lost.iter().copied(), now));
+                arrivals.iter().zip(&heard).filter_map(|(a, h)| Some(&a.bundles[(*h)?].1)).for_each(|n| bundle.add(&n.contacts, &n.lost, now));
                 bundles.push((heard, bundle));
                 bundles.len() - 1
             });
-            let senses = &mut self.units[receiver].senses;
+            let senses = &mut units[receiver].senses;
             merge_all(&mut senses.known, &bundles[i].1.contacts, now);
             senses.lost.extend(&bundles[i].1.lost);
             // Some reports about them may still have been on their way.
             senses.forget_lost();
         }
         self.airwaves.arrivals = arrivals;
+        self.airwaves.reports.extend(relayed);
     }
+}
+
+impl Airwaves {
+    /// Whether two antennas on the same net are near enough and nothing lies between them.
+    pub(super) fn joins(&mut self, terrain: &Terrain, statics: &Statics, scene: &Scene, [a, b]: [&Antenna<Datalink>; 2], now: f64) -> bool {
+        let range = a.spec.range.min(*b.spec.range);
+        let id = |l: &Antenna<Datalink>| scene.bodies[l.body].id;
+        a.place.distance_squared(b.place) <= range * range && above_horizon(a.place, b.place) && self.line(terrain, statics, (id(a), a.place), (id(b), b.place), now).0
+    }
+}
+
+/// What the units with a relay pass on of the news of a tick. Nobody may fire by it, because a relay does not tell what a fire radar measures at the moment.
+fn relay(scene: &Scene, arrival: &Arrival, mut hears: impl FnMut(usize, Origin) -> bool, now: f64) -> Vec<Report> {
+    let mut reports = vec![];
+    for (i, over) in scene.links.iter().enumerate() {
+        let others = scene.links.iter().enumerate().filter(|(k, l)| l.body == over.body && *k != i);
+        let from: Vec<usize> = others.filter(|(_, l)| l.spec.relays || over.spec.relays).map(|(k, _)| k).collect();
+        if from.is_empty() {
+            continue;
+        }
+        let me = scene.bodies[over.body].id;
+        let mut heard = News::default();
+        for (origin, news) in arrival.news.iter().filter(|((sender, _, relayed), _)| !relayed && *sender != me) {
+            if from.iter().any(|k| hears(*k, *origin)) {
+                heard.add(&news.contacts, &news.lost, now);
+            }
+        }
+        if heard.contacts.is_empty() && heard.lost.is_empty() {
+            continue;
+        }
+        let delay = *over.spec.delay;
+        heard.contacts.iter_mut().for_each(|c| c.times = Times { lit: f64::NEG_INFINITY, ..c.times.reported(delay) });
+        reports.push(Report { due: now + delay, from: me, component: over.component, relayed: true, contacts: heard.contacts, lost: heard.lost });
+    }
+    reports
 }

@@ -39,13 +39,20 @@ pub(crate) struct Times {
     /// Times up to which any sensor of the unit itself keeps an eye on the contact, and up to which an optic does, so that it notices the end of the unit behind it.
     pub watched: f64,
     pub viewed: f64,
+    /// Time up to which it counts as measured by a fire radar that the unit hears without a relay between.
+    pub lit: f64,
 }
 
 impl Times {
     fn extend(&mut self, other: &Times) {
-        for (own, new) in [(&mut self.steady, other.steady), (&mut self.fades, other.fades), (&mut self.watched, other.watched), (&mut self.viewed, other.viewed)] {
+        for (own, new) in [(&mut self.steady, other.steady), (&mut self.fades, other.fades), (&mut self.watched, other.watched), (&mut self.viewed, other.viewed), (&mut self.lit, other.lit)] {
             *own = own.max(new);
         }
+    }
+
+    /// The same for a member of a net that hears of it after a delay. It does not watch the contact itself.
+    pub fn reported(&self, delay: f64) -> Times {
+        Times { steady: self.steady + delay, fades: self.fades + delay, watched: f64::NEG_INFINITY, viewed: f64::NEG_INFINITY, lit: self.lit + delay }
     }
 }
 
@@ -101,6 +108,11 @@ impl Contact {
     /// Whether only the shots of the unit have betrayed its place, so that it is roughly known.
     pub fn is_traced(&self) -> bool {
         self.estimate.is_traced()
+    }
+
+    /// Whether a fire radar of the unit that knows the contact, or of another one on its nets, measures it now.
+    pub fn is_lit(&self, now: f64) -> bool {
+        now <= self.times.lit
     }
 
     /// Whether the unit itself was measured within the last seconds.

@@ -403,7 +403,7 @@ impl World {
         let (id, new) = self.pictures[side.0].number(unit);
         let sight = velocity.normalize_or(DVec3::NEG_Z);
         let estimate = Estimate::new(&Measurement { time: now, position, sight, receding: velocity.length(), error: 0.0 }, class);
-        let times = Times { steady: now + 6.0, fades: now + memory(class), watched: now + TICK, viewed: now + TICK };
+        let times = Times { steady: now + 6.0, fades: now + memory(class), watched: now + TICK, viewed: now + TICK, lit: f64::NEG_INFINITY };
         let contact = Contact { id, position, velocity, seen: now, error: 0.0, class, hostile, under, unit, estimate, times };
         merge(&mut self.pictures[side.0].contacts, &contact, now);
         for member in self.units.iter_mut().filter(|u| u.side == Some(side)) {

@@ -13,6 +13,10 @@ relay = { at = [0.55, 5.0, 5.4] }
 
 [animations]
 search_radar = { parts = ["search_radar"], input = "radar.scan", to = ["0deg", "-360deg"] }
+# On the march both wings of the dish are folded.
+wings = { parts = ["dish_wing_l", "dish_wing_r"], input = "setup.wings", to = ["125deg", "0deg"] }
+legs = { parts = ["front.leg_l", "front.leg_r", "back.leg_l", "back.leg_r"], input = "setup.legs", to = ["0deg", "-145deg"] }
+feet = { parts = ["front.foot_l", "front.foot_r", "back.foot_l", "back.foot_r"], input = "setup.legs", to = ["0deg", "-35deg"] }
 steer_l = { to = ["-30deg", "30deg"] }
 steer_r = { to = ["30deg", "-30deg"] }
 wheel_l = { parts = ["front_wheel_l", "middle.wheel_l", "rear.wheel_l", "fourth.wheel_l", "fifth.wheel_l"], to = ["0rad", "-1.667rad"] }

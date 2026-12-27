@@ -1,0 +1,36 @@
+# Launch vehicle of the long range air defence of the red side, with three missiles on open rails.
+extends = "std:sam_launcher"
+name = { ja = "赤軍長距離対空ミサイル発射車", en = "Red long range missile launcher" }
+description = { ja = "3 発の長距離対空ミサイルをレールに載せた装軌車。同じ網のレーダー車が追っている目標だけを撃つ。", en = "Tracked vehicle with three long range surface-to-air missiles on rails. It fires only at the target that the radar vehicle on its net follows." }
+model = "std:red_sam_launcher"
+health = 35
+armor = { front = 12, side = 10, rear = 8, top = 8 }
+signature = { front = "9m2", side = "18m2", rear = "10m2" }
+
+[motion]
+length = "7.0m"
+width = "3.5m"
+height = "3.1m"
+center = [0.0, 1.1, 3.5]
+contacts = [[-1.3, 0.0, 1.42], [1.3, 0.0, 1.42], [-1.3, 0.0, 5.52], [1.3, 0.0, 5.52]]
+max_speed = "55km/h"
+reverse_speed = "10km/h"
+response = "13s"
+steering = { pivot = "35deg/s" }
+climb = "30deg"
+
+[setup]
+stages = { lock = "20s" }
+
+[components.launcher]
+unit = "std:red_condor"
+count = 3
+mounts = ["red_condor_1", "red_condor_2", "red_condor_3"]
+shown = true
+interval = "5s"
+range = ["3km", "60km"]
+speed = "25m/s"
+turret = { rate = "12deg/s", pivot = [0.0, 2.04, 5.88], azimuth = ["-180deg", "180deg"], elevation = ["45deg", "45deg"] }
+
+[components.crew]
+channels = 1

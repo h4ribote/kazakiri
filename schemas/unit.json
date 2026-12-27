@@ -1056,6 +1056,17 @@
               ],
               "description": "Time between two looks at the same target."
             },
+            "quiet_beyond": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "An automatic crew keeps the radar silent until a hostile target comes nearer than this, as long as a relay tells it what a search radar elsewhere sees. Must be above 0m."
+            },
             "range": {
               "allOf": [
                 {
@@ -1321,6 +1332,11 @@
               ],
               "description": "Longest distance to another member; the shorter one of both members counts. Must be above 0m."
             },
+            "relays": {
+              "default": false,
+              "description": "Passes on what this link hears over the other links of the unit, and what those hear over this one. What was passed on once is not passed on again.",
+              "type": "boolean"
+            },
             "setup": {
               "anyOf": [
                 {
@@ -1369,6 +1385,11 @@
             "direct": {
               "default": false,
               "description": "The missile flies straight at its target, so that automatic pilots and fire control only release it while no land lies between the mount and the target. Shells of cannons are always tested along their path.",
+              "type": "boolean"
+            },
+            "guided": {
+              "default": false,
+              "description": "The target must be measured right now by a radar with the role \"fire\", which belongs to the unit itself or to another one on a net of its datalinks.",
               "type": "boolean"
             },
             "interval": {
@@ -2001,6 +2022,24 @@
               ],
               "description": "Time between two looks at the same target."
             },
+            "quiet_beyond": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "An automatic crew keeps the radar silent until a hostile target comes nearer than this, as long as a relay tells it what a search radar elsewhere sees. Must be above 0m."
+            },
             "range": {
               "anyOf": [
                 {
@@ -2437,6 +2476,18 @@
               ],
               "description": "Longest distance to another member; the shorter one of both members counts. Must be above 0m."
             },
+            "relays": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": false,
+              "description": "Passes on what this link hears over the other links of the unit, and what those hear over this one. What was passed on once is not passed on again."
+            },
             "setup": {
               "anyOf": [
                 {
@@ -2516,6 +2567,18 @@
               ],
               "default": false,
               "description": "The missile flies straight at its target, so that automatic pilots and fire control only release it while no land lies between the mount and the target. Shells of cannons are always tested along their path."
+            },
+            "guided": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": false,
+              "description": "The target must be measured right now by a radar with the role \"fire\", which belongs to the unit itself or to another one on a net of its datalinks."
             },
             "interval": {
               "anyOf": [

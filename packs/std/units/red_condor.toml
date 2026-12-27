@@ -1,0 +1,19 @@
+# Long range surface-to-air missile of the red side, slower than its counterpart.
+extends = "std:condor"
+description = { ja = "レーダー車の皿形アンテナが追う目標へ飛ぶミサイル。青軍のものより遅く、届く距離も短い。", en = "Flies to the target that the dish of the radar vehicle follows. It is slower than the missile of the blue side and reaches less far." }
+model = "std:red_condor"
+
+[motion]
+center = [0.0, 0.26, 0.0]
+stages = [
+    { acceleration = "22g", time = "4.5s" },
+    { acceleration = "13g", time = "11s", speed = "3.6mach" },
+]
+drag = 0.00006
+max_load = 18.0
+lifetime = "95s"
+
+[components.warhead]
+damage = 180
+radius = "30m"
+fuse = "14m"

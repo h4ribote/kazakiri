@@ -1,0 +1,53 @@
+# Launch vehicle of the long range air defence. It sees nothing itself and fires only at what the radar vehicle on its net measures.
+extends = "std:truck"
+name = { ja = "長距離対空ミサイル発射車", en = "Long range missile launcher" }
+description = { ja = "4 発の長距離対空ミサイルを積む。自分では何も見えず、同じ網のレーダー車が捉えている目標だけを撃つ。", en = "Carries four long range surface-to-air missiles. It sees nothing itself and fires only at targets that the radar vehicle on its net holds." }
+model = "std:sam_launcher"
+health = 24
+signature = { front = "9m2", side = "20m2", rear = "10m2" }
+
+[motion]
+length = "9.9m"
+width = "2.6m"
+height = "3.7m"
+center = [0.0, 1.7, 5.0]
+contacts = [[-1.05, 0.0, 2.05], [1.05, 0.0, 2.05], [-1.05, 0.0, 8.6], [1.05, 0.0, 8.6]]
+max_speed = "80km/h"
+reverse_speed = "12km/h"
+response = "20s"
+steering = { radius = "13m" }
+ford = "1.0m"
+
+[setup]
+stages = { legs = "20s" }
+needs = ["launcher"]
+
+[components.link]
+remove = true
+
+# Launchers, radar and command vehicle of a battery share this net.
+[components.battery]
+type = "datalink"
+net = "battery"
+range = "15km"
+
+[components.launcher]
+type = "launcher"
+unit = "std:condor"
+count = 4
+mounts = ["condor_1", "condor_2", "condor_3", "condor_4"]
+against = ["aircraft", "missile"]
+guided = true
+interval = "4s"
+range = ["3km", "80km"]
+speed = "30m/s"
+turret = { rate = "8deg/s", pivot = [0.0, 1.67, 9.06], azimuth = ["-110deg", "110deg"], elevation = ["60deg", "60deg"] }
+
+[components.crew]
+type = "fire_control"
+weapons = ["launcher"]
+engages = ["aircraft", "missile"]
+reaction = "8s"
+salvo = 2
+channels = 2
+rests_when_manned = true

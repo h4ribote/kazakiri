@@ -3,6 +3,7 @@
 //! A radar sees a target when the echo is stronger than the noise of its receiver and of the jammers, and an optic when it looks large enough. Optics, search radars and fire control radars report to their unit and over its datalinks; each unit keeps its own list of contacts, and the picture of the side collects all of them.
 
 mod emerged;
+mod hush;
 mod link;
 mod observe;
 mod optic;
@@ -24,7 +25,7 @@ use crate::world::{STEPS_PER_TICK, TICK, World};
 use emerged::Emerged;
 use glam::{DQuat, DVec3};
 use kazakiri_data::quantity::Angle;
-use kazakiri_data::unit::component::{Component, Datalink, Jammer, Optic, Radar};
+use kazakiri_data::unit::component::{Component, Datalink, Jammer, Optic, Radar, RadarRole};
 use kazakiri_data::unit::{Class, Motion};
 use kazakiri_terrain::Terrain;
 use link::{Arrival, Report};
@@ -45,6 +46,8 @@ const SIGHT_MEMORY: f64 = 5.0;
 const TIDYING: u64 = 40;
 /// Shortest time after which the movement of a contact without a measurement is no longer trusted. Targets disappear for shorter times behind trees and houses.
 const TRUST: f64 = 3.0;
+/// Shortest time for which a measurement of a fire radar lets others fire at the target.
+const LIT: f64 = 1.5;
 /// Time between two reports over a datalink about a target that stands still.
 const RESTING: f64 = 3.0;
 
@@ -60,6 +63,8 @@ pub struct Senses {
     pub(crate) threats: Vec<Threat>,
     /// State of the radars by the index of the component.
     radars: Vec<Watch>,
+    /// Time at which a target was last so near that the quiet radars of the unit are needed.
+    needed: Option<f64>,
     /// Newest report about the target of a launched unit.
     assigned: Option<(DVec3, DVec3, f64)>,
 }
@@ -320,6 +325,7 @@ impl World {
     /// Looks with every radar and optic whose turn it is, updates what the units and the sides know, and listens for hostile radars.
     pub(crate) fn sense(&mut self) {
         let now = self.time();
+        self.hush(now);
         self.turn_antennas(now);
         let kinds: Vec<Arc<Kind>> = self.units.iter().map(|u| u.kind.clone()).collect();
         let scene = Scene::new(&self.units, &kinds, self.pictures.len(), |a, b| self.hostile(Some(a), Some(b)), now);
@@ -369,18 +375,19 @@ impl World {
         let Some(side) = me.side else { return };
         let unit = &mut self.units[i];
         let picture = &mut self.pictures[side.0];
-        let (period, optical) = match &unit.kind.equipment[component].spec {
-            Component::Optic(o) => (*o.period, true),
-            Component::Radar(r) => (*r.period, false),
+        let (period, optical, guides) = match &unit.kind.equipment[component].spec {
+            Component::Optic(o) => (*o.period, true, false),
+            Component::Radar(r) => (*r.period, false, r.role == RadarRole::Fire),
             _ => unreachable!("only radars and optics report"),
         };
         let watched = now + period + TICK;
-        let times = |class: Class| Times { steady: now + TRUST.max(2.0 * period), fades: now + memory(class).max(3.0 * period), watched, viewed: if optical { watched } else { f64::NEG_INFINITY } };
+        let only = |applies: bool, time: f64| if applies { time } else { f64::NEG_INFINITY };
+        let times = |class: Class| Times { steady: now + TRUST.max(2.0 * period), fades: now + memory(class).max(3.0 * period), watched, viewed: only(optical, watched), lit: only(guides, now + LIT.max(2.0 * period)) };
         let mut contacts = vec![];
         for Sighting { unit: target, moves, under, traced, hostile, class, measurement: m } in found {
             let mut times = times(class);
             if traced {
-                (times.watched, times.viewed) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+                (times.watched, times.viewed, times.lit) = (f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
             }
             let (id, new) = picture.number(target);
             // Others hear rarely about what stands still, but at once about what comes into sight, also when the unit remembers it.
@@ -426,10 +433,9 @@ impl World {
         contacts.sort_by_key(|c| c.id);
         for (component, e) in unit.kind.equipment.iter().enumerate() {
             if let Component::Datalink(link) = &e.spec {
-                // Reports count as fresh from their arrival, and their receivers do not watch the target themselves.
-                let later = |t: &Times| Times { steady: t.steady + *link.delay, fades: t.fades + *link.delay, watched: f64::NEG_INFINITY, viewed: f64::NEG_INFINITY };
-                let contacts = contacts.iter().map(|c| Contact { times: later(&c.times), ..c.clone() }).collect();
-                self.airwaves.reports.push(Report { due: now + *link.delay, from: unit.id, component, contacts, lost: None });
+                // Reports count as fresh from their arrival.
+                let contacts = contacts.iter().map(|c| Contact { times: c.times.reported(*link.delay), ..c.clone() }).collect();
+                self.airwaves.reports.push(Report { due: now + *link.delay, from: unit.id, component, relayed: false, contacts, lost: BTreeSet::new() });
             }
         }
     }

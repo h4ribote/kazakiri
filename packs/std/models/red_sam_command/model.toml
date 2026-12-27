@@ -6,6 +6,8 @@ eye = { at = [-0.78, 3.4, 3.4], part = "red_sam_command" }
 roof_gun = { at = [-0.78, 3.24, 1.8], part = "roof_gun" }
 # Cross of antennas at the head of the mast, which lies on the roof during the march.
 relay = { at = [0.0, 3.0, 2.5], part = "mast_tube" }
+# The same while the mast stands.
+relay_up = { at = [0.0, 7.4, 5.9] }
 red_condor_1 = { remove = true }
 red_condor_2 = { remove = true }
 red_condor_3 = { remove = true }
@@ -13,9 +15,12 @@ red_condor_3 = { remove = true }
 [animations]
 turret = { remove = true }
 gun = { remove = true }
+travel_lock = { remove = true }
+mast = { parts = ["mast"], input = "setup.mast", to = ["0deg", "90deg"] }
 roof_gun_azimuth = { parts = ["roof_gun_mount"], input = "roof_gun.azimuth", to = ["0rad", "-1rad"] }
 roof_gun_elevation = { parts = ["roof_gun"], input = "roof_gun.elevation", to = ["0rad", "1rad"] }
 
 # The barrel slides back with every shot.
 [slides]
 roof_gun = { parts = ["roof_gun_recoil"], input = "roof_gun.recoil", to = ["0m", "0.04m"] }
+mast_tube = { parts = ["mast_tube"], input = "setup.tube", to = ["0m", "1m"], direction = [0.0, 0.0, -1.0] }

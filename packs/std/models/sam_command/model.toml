@@ -5,6 +5,8 @@ file = "sam_command.glb"
 # Relay antennas at the heads of the masts, which lie on the roof during the march.
 relay_l = { at = [-0.84, 3.2, 3.7], part = "mast_tube_l" }
 relay_r = { at = [0.84, 3.2, 3.7], part = "mast_tube_r" }
+# The right one while its mast stands.
+relay_up = { at = [0.84, 8.5, 7.69] }
 exhaust_generator_l = { at = [-0.3, 2.4, 9.24], direction = [0.0, 0.3, 1.0] }
 exhaust_generator_r = { at = [0.78, 2.4, 9.24], direction = [0.0, 0.3, 1.0] }
 condor_1 = { remove = true }
@@ -13,5 +15,17 @@ condor_3 = { remove = true }
 condor_4 = { remove = true }
 
 [animations]
+# Both masts rise from the roof, and then their tubes slide out.
+masts = { parts = ["mast_l", "mast_r"], input = "setup.mast", to = ["0deg", "90deg"] }
 launcher_azimuth = { remove = true }
 launcher_elevation = { remove = true }
+ram = { remove = true }
+
+[slides]
+tubes = { parts = ["mast_tube_l", "mast_tube_r"], input = "setup.tube", to = ["0m", "1.1m"], direction = [0.0, 0.0, -1.0] }
+
+[shows]
+cover_1 = { remove = true }
+cover_2 = { remove = true }
+cover_3 = { remove = true }
+cover_4 = { remove = true }

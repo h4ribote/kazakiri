@@ -1,0 +1,50 @@
+# Radar vehicle of the long range air defence of the red side. It searches all around by itself, but its dish follows one target at a time.
+extends = "std:red_sam_launcher"
+name = { ja = "赤軍対空レーダー車", en = "Red air defence radar" }
+description = { ja = "マストの捜索レーダーが全周を見張り、皿形アンテナが 1 つの目標を追う。発射車はその目標だけを撃てる。", en = "The search radar on its mast watches all around, and its dish follows one target, which is the only one that the launchers can fire at." }
+model = "std:red_sam_radar"
+
+[motion]
+height = "2.9m"
+center = [0.0, 1.3, 3.5]
+max_speed = "50km/h"
+
+[setup]
+stages = { lock = { remove = true }, mast = "40s" }
+needs = ["radar", "director"]
+
+[components.launcher]
+remove = true
+
+[components.crew]
+remove = true
+
+# It also guides the missiles on their way, which hear it far away.
+[components.battery]
+range = "100km"
+
+[components.radar]
+type = "radar"
+mount = "radar"
+band = "S"
+range = "60km"
+elevation = ["-2deg", "50deg"]
+period = "3s"
+detects = ["aircraft", "missile"]
+minimum_speed = "40m/s"
+quiet_beyond = "80km"
+
+[components.director]
+type = "radar"
+mount = "director"
+band = "X"
+role = "fire"
+range = "75km"
+azimuth = "4deg"
+elevation = ["-4deg", "4deg"]
+beam = "1.2deg"
+period = "0.5s"
+turn_rate = "20deg/s"
+detects = ["aircraft", "missile"]
+minimum_speed = "40m/s"
+quiet_beyond = "80km"

@@ -36,6 +36,8 @@ const CUE_GATE: f64 = 3000.0;
 const DISTRACTION: f64 = 4.0;
 /// Shortest time for which a followed target is expected to reappear.
 const COAST: f64 = 1.0;
+/// Time in seconds for which the dish of a fire radar points at a contact that it does not find.
+const PATIENCE: f64 = 15.0;
 /// Radars that may all look in the same ticks. The looks of more than these are spread over their periods.
 const CROWD: usize = 64;
 
@@ -46,8 +48,8 @@ pub(super) struct Watch {
     /// The last look found the followed target.
     pub found: bool,
     pub jam: Option<DVec3>,
-    /// Contact to which the antenna turns without an assignment.
-    guarded: Option<ContactId>,
+    /// Contact to which the antenna turns without an assignment, and the time since when.
+    guarded: Option<(ContactId, f64)>,
     /// Shells that lead to those who have fired them.
     traces: Traces,
 }
@@ -321,12 +323,20 @@ impl Unit {
         if let Some(c) = self.target.and_then(|t| find(known, t)).filter(suits) {
             return Some(c.at(now));
         }
-        let current = self.senses.radars[component].guarded.and_then(|id| find(known, id));
-        let taken = |c: &Contact| self.senses.radars.iter().enumerate().any(|(i, w)| i != component && w.guarded == Some(c.id));
+        let current = self.senses.radars[component].guarded.and_then(|(id, since)| Some((find(known, id)?, since)));
+        let taken = |c: &Contact| self.senses.radars.iter().enumerate().any(|(i, w)| i != component && w.guarded.is_some_and(|(id, _)| id == c.id));
         let distance = |c: &Contact| c.at(now).distance_squared(self.position);
-        let chosen = current.or_else(|| known.iter().filter(|c| c.hostile && !taken(c)).filter(suits).min_by(|a, b| distance(a).total_cmp(&distance(b))));
-        let (id, place) = (chosen.map(|c| c.id), chosen.map(|c| c.at(now)));
-        self.senses.radars[component].guarded = id;
+        // The dish of a fire radar gives up what it does not find, because others may tell of targets that it cannot see.
+        let guides = spec.role == RadarRole::Fire;
+        let failed = current.filter(|(c, since)| guides && now > c.times.lit.max(*since) + PATIENCE).map(|(c, _)| c.id);
+        let near = |c: &&Contact| !guides || distance(c) < spec.range.powi(2);
+        let nearest = || known.iter().filter(|c| c.hostile && !taken(c) && Some(c.id) != failed).filter(suits).filter(near).min_by(|a, b| distance(a).total_cmp(&distance(b)));
+        let chosen = match current.filter(|(c, _)| Some(c.id) != failed) {
+            Some(same) => Some(same),
+            None => nearest().map(|c| (c, now)).or(current),
+        };
+        let (guarded, place) = (chosen.map(|(c, since)| (c.id, since)), chosen.map(|(c, _)| c.at(now)));
+        self.senses.radars[component].guarded = guarded;
         place
     }
 }

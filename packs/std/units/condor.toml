@@ -1,0 +1,48 @@
+# Long range surface-to-air missile without a radar of its own. It steers by what the radar vehicle on its net measures.
+name = { ja = "長距離対空ミサイル", en = "Long range surface-to-air missile" }
+description = { ja = "レーダー車が目標を捉えている間だけ誘導される、大型で速いミサイル。", en = "Large and fast missile that is guided only while the radar vehicle holds the target." }
+class = "missile"
+model = "std:condor"
+health = 8
+signature = { front = "0.06m2", side = "0.6m2", rear = "0.3m2" }
+
+[motion]
+type = "missile"
+center = [0.0, 0.0, 0.0]
+stages = [
+    { acceleration = "25g", time = "5s" },
+    { acceleration = "16g", time = "12s", speed = "5mach" },
+]
+drag = 0.00005
+max_load = 22.0
+corner_speed = "650m/s"
+stall_speed = "40m/s"
+response = "0.35s"
+lifetime = "110s"
+
+[components.uplink]
+type = "datalink"
+net = "battery"
+range = "100km"
+
+[components.warhead]
+type = "warhead"
+damage = 220
+radius = "35m"
+fuse = "15m"
+arming = "2s"
+
+# The target as the radar vehicle measures it, or its last known course.
+[logic.expected]
+block = "select"
+first = ["uplink.track", "launch.track"]
+
+[logic.attack]
+block = "guide"
+input = "expected"
+law = { pro_nav = 4.0 }
+
+[logic.steer]
+block = "clear"
+input = "attack"
+height = "5m"
