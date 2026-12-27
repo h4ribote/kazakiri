@@ -1,4 +1,8 @@
+# Dense wood with undergrowth, whose edge stands like a wall.
 name = { ja = "針葉樹の森", en = "Conifer wood" }
 colors = ["#465639"]
-fade = "60m"
-growth.trees = { plant = "std:conifer", density = 700 }
+dust = 0.25
+fade = "20m"
+growth.trees = { plant = "std:conifer", density = 2400 }
+growth.spruces = { plant = "std:spruce", density = 1500 }
+growth.bushes = { plant = "std:bush", density = 1200 }
