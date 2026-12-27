@@ -3,7 +3,7 @@ name = { ja = "自走榴弾砲", en = "Self-propelled howitzer" }
 description = { ja = "丘の向こうの目標を高い弾道で撃つ 155 mm 砲。目標は味方が見つけるか、地図の上で選ぶ。装甲は薄い。", en = "155 mm gun that fires over hills in a high arc. Others find its targets, or they are chosen on the map. Its armor is thin." }
 class = "vehicle"
 model = "std:howitzer"
-health = 80
+health = 60
 armor = { front = 30, side = 22, rear = 18, top = 12 }
 signature = { front = "9m2", side = "18m2", rear = "11m2" }
 

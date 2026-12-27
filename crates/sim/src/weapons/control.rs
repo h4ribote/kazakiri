@@ -127,7 +127,7 @@ impl World {
             while before.next_if(|n| n.contact < c.id).is_some() {}
             let mut n = before.next_if(|n| n.contact == c.id).unwrap_or(Noticed { contact: c.id, since: now, fresh: now, exposed: vec![], look: now, ordered: false });
             n.ordered = targets.contains(&c.unit);
-            if now >= c.times.steady + MISSED {
+            if c.is_traced() || now >= c.times.steady + MISSED {
                 n.fresh = now;
             }
             if now >= n.look {
@@ -176,8 +176,8 @@ impl World {
                 let closing = (unit.velocity - velocity).dot(line.normalize_or_zero());
                 let urgency = line.length() / closing.max(30.0) * (1 + rank) as f64;
                 let mark = Mark { contact: Some(c.id), at, velocity };
-                let (age, reacts) = (now - c.seen, |since: f64| now - since >= *control.reaction);
-                let (fresh, stays) = (age < STALE, reacts(n.since) && age < REMEMBERED && c.velocity.length() < RESTING);
+                let reacts = |since: f64| now - since >= *control.reaction;
+                let (fresh, stays) = (c.is_fresh(now, STALE), reacts(n.since) && now - c.seen < REMEMBERED && c.velocity.length() < RESTING);
                 Some(Candidate { contact: c.id, class: c.class, mark, distance: line.length(), urgency, fresh, ready: fresh && reacts(n.fresh), stays })
             })
             .collect();

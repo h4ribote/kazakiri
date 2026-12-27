@@ -1,0 +1,12 @@
+# Radar truck of the blue side that finds the guns behind falling shells.
+extends = "std:radar_truck"
+name = { ja = "対砲兵レーダー車", en = "Artillery radar" }
+description = { ja = "飛んでくる砲弾を捉え、撃った砲のおよその場所を味方に知らせる。砲が動いた後なら、そこには誰もいない。", en = "Catches shells in the air and tells its side about where the gun stood that fired them. If the gun has moved since then, nobody is there." }
+
+[components.air_radar]
+band = "X"
+range = "80km"
+elevation = ["0deg", "60deg"]
+period = "2s"
+detects = ["shell", "missile"]
+traces = true

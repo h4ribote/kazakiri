@@ -52,6 +52,9 @@ hail_40 = { at = [0.095, 2.095, 4.95], part = "launcher" }
 # The component "launcher" turns the turntable and raises the tubes.
 launcher_azimuth = { parts = ["launcher_base"], input = "launcher.azimuth", to = ["0rad", "-1rad"] }
 launcher_elevation = { parts = ["launcher"], input = "launcher.elevation", to = ["0rad", "1rad"] }
+# Two legs swing down behind the hull, and their feet turn flat onto the ground.
+legs = { parts = ["leg_l", "leg_r"], input = "setup.legs", to = ["0deg", "-160deg"] }
+feet = { parts = ["foot_l", "foot_r"], input = "setup.legs", to = ["0deg", "-20deg"] }
 steer_l = { to = ["-30deg", "30deg"] }
 steer_r = { to = ["30deg", "-30deg"] }
 wheel_l = { to = ["0rad", "-1.667rad"] }

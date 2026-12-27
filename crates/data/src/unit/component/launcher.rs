@@ -1,7 +1,8 @@
 use super::{Turret, quick, yes};
 use crate::Id;
 use crate::quantity::*;
-use crate::unit::Class;
+use crate::unit::motion::Missile;
+use crate::unit::{Class, Motion, Unit};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -39,7 +40,7 @@ pub struct Launcher {
     pub range: [Length; 2],
     /// Speed added along the direction of the mount.
     ///
-    /// A launcher with a turret that releases a missile without stages is a cannon: it is raised and led so that the falling shell meets the target.
+    /// A launcher with a turret that releases a missile without stages is a cannon: it is raised and led so that the falling shell meets the target. With `lob` the missile may have stages, and is then a rocket.
     #[serde(default)]
     #[schemars(extend("most" = "3000m/s"))]
     pub speed: Speed,
@@ -59,14 +60,14 @@ pub struct Launcher {
     pub moves_after: Option<u32>,
 }
 
-/// High arc of the shells of a cannon. The barrel is raised, and the charge is chosen so that the shell comes down on the target.
+/// High arc of the shells of a cannon or of rockets. The barrel is raised, and the charge or the time for which the engine burns is chosen so that the shot comes down on the target.
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Lob {
     /// Angle of the barrel above the horizon. It is raised further for targets that are too near for the smallest charge.
     #[schemars(extend("least" = "45deg", "most" = "85deg"))]
     pub elevation: Angle,
-    /// Smallest charge, as a share of the `speed` of the launcher.
+    /// Smallest charge, as a share of the `speed` of the launcher, or for a rocket of the time for which its stages burn.
     #[schemars(range(min = 0.05, max = 1))]
     pub least: f64,
     /// Standard deviation of the place of impact, along the line of fire and across it, as a share of the distance.
@@ -80,6 +81,13 @@ pub struct Lob {
 }
 
 impl Launcher {
+    /// What the launcher fires if it is a cannon and releases a unit: a shell without an engine, or with `lob` also a rocket that nothing steers and no throttle holds back.
+    pub fn fires<'a>(&self, unit: &'a Unit) -> Option<&'a Missile> {
+        let Motion::Missile(missile) = &unit.motion else { return None };
+        let rocket = || self.lob.is_some() && !unit.logic.contains_key("steer") && missile.stages.iter().all(|s| s.speed.is_none());
+        (self.turret.is_some() && *self.speed > 0.0 && (missile.stages.is_empty() || rocket())).then_some(missile)
+    }
+
     /// Whether the launcher releases at a place without a contact.
     pub fn releases_at_places(&self) -> bool {
         self.lob.is_some() || self.at_places

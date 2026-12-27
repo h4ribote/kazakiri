@@ -102,10 +102,10 @@ fn friends(canvas: &mut Canvas, frame: &Frame) -> Vec<(u8, Caption)> {
     captions
 }
 
-/// Color of a contact, which fades when it has not been seen for a while.
+/// Color of a contact, which fades when it has not been seen for a while, or when only its shots have betrayed it.
 pub fn paint(contact: &Contact, now: f64) -> Color {
     let color = if contact.hostile { RED } else { GRAY };
-    if now - contact.seen > STALE { color.with_alpha(0.5) } else { color }
+    if now - contact.seen > STALE || contact.is_traced() { color.with_alpha(0.5) } else { color }
 }
 
 /// Speed at which the distance shrinks.
@@ -134,7 +134,8 @@ fn designate(canvas: &mut Canvas, frame: &Frame, contact: &Contact, chosen: bool
     let place = contact.at(now);
     let (metres, closing) = approach(frame, contact);
     let color = paint(contact, now);
-    let kind = format!("{} {}", frame.words.class(contact.class), distance(metres));
+    let traced = if contact.is_traced() { frame.words.traced } else { "" };
+    let kind = format!("{} {}{traced}", frame.words.class(contact.class), distance(metres));
     let Some(at) = frame.lens.inside(place - frame.lens.eye, 6.0) else {
         return chosen.then(|| cue(canvas, frame, place - frame.lens.eye, color, kind, 0.36));
     };

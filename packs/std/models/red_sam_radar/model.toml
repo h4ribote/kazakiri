@@ -15,3 +15,5 @@ red_condor_3 = { remove = true }
 turret = { parts = ["radar_base"], input = "director.azimuth" }
 gun = { parts = ["dish_elevation"], input = "director.elevation" }
 search_radar = { parts = ["search_radar"], input = "radar.scan", to = ["0deg", "-360deg"] }
+# The mast with that antenna lies back until the stage "mast" of the setup raises it.
+mast = { parts = ["radar_mast"], input = "setup.mast", to = ["90deg", "0deg"] }

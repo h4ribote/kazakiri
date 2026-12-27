@@ -1,5 +1,6 @@
 //! Radars: what stands out of the noise, the target that each of them follows, and where their antennas point.
 
+use super::trace::Traces;
 use super::{Airwaves, Antenna, Body, SPEED_ERROR, Scene, Sighting, above_horizon, angles, within};
 use crate::flight::facing;
 use crate::kind::Kind;
@@ -47,6 +48,8 @@ pub(super) struct Watch {
     pub jam: Option<DVec3>,
     /// Contact to which the antenna turns without an assignment.
     guarded: Option<ContactId>,
+    /// Shells that lead to those who have fired them.
+    traces: Traces,
 }
 
 /// Target that stands out of the noise during a look.
@@ -253,10 +256,16 @@ impl World {
         });
         watch.follow(scene, radar, &echoes, |e| reports || open(e), cue, &mut self.random, now);
         if reports {
-            let sighting = |e: &Echo| Sighting { body: e.body, hostile: e.hostile, class: e.class, measurement: scene.measure(radar, &[e], &mut self.random, now) };
+            let sighting = |e: &Echo| {
+                let target = &scene.bodies[e.body];
+                Sighting { unit: target.id, moves: target.moves(), traced: false, hostile: e.hostile, class: e.class, measurement: scene.measure(radar, &[e], &mut self.random, now) }
+            };
             let matters = |e: &&Echo| !scene.bodies[e.body].is_scenery() || e.wanted;
-            let found = echoes.iter().filter(matters).map(sighting).collect();
-            self.report(scene, me, i, radar.component, found, now);
+            let mut found: Vec<Sighting> = echoes.iter().filter(matters).map(sighting).collect();
+            if radar.spec.traces {
+                found.extend(watch.traces.follow(scene, radar, echoes.iter().map(|e| e.body), &unit.senses.lost, &self.terrain, &mut self.random, now));
+            }
+            self.report(me, i, radar.component, found, now);
         }
     }
 

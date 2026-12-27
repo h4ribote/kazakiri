@@ -193,8 +193,8 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
             canvas.circle(p, 10.0, 1.6, color);
         }
     }
-    // Shells and bombs, which have no engine, would only cover the other marks.
-    let flies = |u: &Unit| matches!(&u.kind.def.motion, Motion::Missile(m) if !m.stages.is_empty());
+    // Shells and bombs, which have no engine, and rockets in high arcs would only cover the other marks.
+    let flies = |u: &Unit| u.launch.is_none_or(|l| l.lobbed.is_none()) && matches!(&u.kind.def.motion, Motion::Missile(m) if !m.stages.is_empty());
     for m in frame.session.world.units().iter().filter(|u| u.alive() && flies(u) && u.side == frame.unit.side) {
         let place = at(m.position);
         if place.length() <= 1.0 {

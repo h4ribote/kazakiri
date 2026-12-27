@@ -1,0 +1,21 @@
+# Rocket of the launchers of both sides. Nothing steers it, and the launcher chooses for how long its engine burns.
+name = { ja = "ロケット弾", en = "Artillery rocket" }
+description = { ja = "ロケット砲の無誘導弾。1 発の狙いは粗いが、何十発も続けて落ちる。", en = "Unguided rocket of the rocket launchers. A single one is imprecise, but dozens come down one after the other." }
+class = "shell"
+model = "std:hail"
+signature = { front = "0.01m2", side = "0.05m2", rear = "0.01m2" }
+
+[motion]
+type = "missile"
+drag = 0.00011
+max_load = 0
+lifetime = "120s"
+stages = [{ acceleration = "30g", time = "2.8s" }]
+
+[components.warhead]
+type = "warhead"
+damage = 40
+penetration = 130
+radius = "20m"
+fuse = "0m"
+arming = "1s"

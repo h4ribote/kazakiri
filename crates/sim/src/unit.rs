@@ -132,9 +132,11 @@ pub struct Goal {
     pub velocity: DVec3,
 }
 
-/// High arc of a shell.
+/// High arc of a shell or rocket.
 #[derive(Clone, Copy, Debug)]
 pub struct Lobbed {
+    /// Share of the full charge, which for a rocket is that of the time for which its engine burns.
+    pub(crate) charge: f64,
     /// Index of the cannon among the components of the unit that has fired it.
     pub component: usize,
     /// Time at which it is expected to come down.
@@ -147,12 +149,14 @@ pub struct Launch {
     pub by: UnitId,
     /// Class of that unit, which may be gone.
     pub(crate) carrier: Class,
+    /// Where that unit was then.
+    pub(crate) from: DVec3,
     pub time: f64,
     /// The assigned target as known at the launch.
     pub target: Option<Goal>,
-    /// Flight of a shell in a high arc.
+    /// Flight in a high arc.
     pub lobbed: Option<Lobbed>,
-    /// It left a cannon. Nobody waits for the result of a shell, and it hits everything in its way that does not belong to the own side.
+    /// It is a shell or a rocket that left a cannon. Nobody waits for its result, and it hits everything in its way that does not belong to the own side.
     pub shell: bool,
     /// The unit behind that contact, which only seekers and fuses use.
     pub(crate) prey: Option<UnitId>,

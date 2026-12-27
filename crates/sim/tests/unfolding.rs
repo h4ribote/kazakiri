@@ -329,17 +329,18 @@ fn a_folded_launcher_leaves_the_target_to_others() {
 }
 
 #[test]
-fn howitzers_fire_only_after_they_have_set_up() {
-    for kind in ["std:howitzer", "std:red_howitzer"] {
-        // The gun is folded away while the machine gun on the roof always works.
+fn artillery_fires_only_after_it_has_set_up() {
+    // The machine gun on the roof of the howitzers always works.
+    for (kind, weapon, far, always) in [("std:howitzer", "gun", 3000.0, Some("roof_gun")), ("std:red_howitzer", "gun", 3000.0, Some("roof_gun")), ("std:red_rocket_launcher", "launcher", 6000.0, None)] {
         let (mut world, unit) = alone("test:meadow", kind, [0.0, 0.0], "");
         drive(&mut world, unit, REST, 1.0);
-        assert_eq!((out(&world, unit, "gun"), out(&world, unit, "roof_gun")), (0.0, 1.0));
-        order(&mut world, unit, Order::Spot(Some(DVec2::new(0.0, -3500.0))));
-        let events = order(&mut world, unit, Order::Launch("gun".into()));
+        assert_eq!(out(&world, unit, weapon), 0.0);
+        assert!(always.is_none_or(|name| out(&world, unit, name) == 1.0));
+        order(&mut world, unit, Order::Spot(Some(DVec2::new(0.0, -far - 500.0))));
+        let events = order(&mut world, unit, Order::Launch(weapon.into()));
         assert!(events.iter().any(|e| matches!(e, Event::Refused { reason: Refusal::Folded, .. })), "{events:?}");
         // An automatic crew that is to bombard a zone sets up by itself.
-        let text = format!("[units.battery]\nunit = '{kind}'\nside = 'blue'\nstart = {{ at = [0, 0] }}\norders = {{ bombard = 'woods' }}\n[zones.woods]\nat = [0, 3000]\nradius = '300m'");
+        let text = format!("[units.battery]\nunit = '{kind}'\nside = 'blue'\nstart = {{ at = [0, 0] }}\norders = {{ bombard = 'woods' }}\n[zones.woods]\nat = [0, {far}]\nradius = '300m'");
         let mut world = try_world(armory(), "test:meadow", &text, 1).unwrap();
         let battery = id(&world, "battery");
         let mut raised = None;

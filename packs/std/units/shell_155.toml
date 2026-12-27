@@ -14,7 +14,7 @@ lifetime = "120s"
 [components.warhead]
 type = "warhead"
 damage = 70
-penetration = 90
+penetration = 200
 radius = "28m"
 fuse = "0m"
 arming = "0.3s"

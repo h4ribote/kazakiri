@@ -641,7 +641,7 @@ impl World {
         // Weapons deal with aircraft from wherever the vehicle is.
         let on_ground = |c: &&Contact| matches!(c.class, Class::Vehicle | Class::Ship | Class::Submarine | Class::Structure);
         // A target in sight goes before one that is only remembered. Where a remembered one is not found, it is no longer there.
-        let old = |c: &Contact| now - c.seen >= STALE;
+        let old = |c: &Contact| !c.is_fresh(now, STALE);
         let prey = self.attackable(unit).filter(on_ground).filter(|c| !old(c) || distance(c) >= SEARCHED).filter_map(|c| Some((c, self.longest_weapon(unit, c.class)?)));
         let prey = prey.min_by(|a, b| old(a.0).cmp(&old(b.0)).then(distance(a.0).total_cmp(&distance(b.0))));
         let Some((contact, (weapon, range))) = prey else {
@@ -659,7 +659,10 @@ impl World {
         // Setting up elsewhere takes longer than patience lasts.
         let share = if folds { FIRING } else { (FIRING - IMPATIENCE * since.map_or(0.0, |t| now - t)).max(NEAREST) };
         let near = (range[0] + share * (range[1] - range[0])) * if halted { TOLERANCE } else { 1.0 };
-        let halted = distance(contact) < near && now - contact.seen < STALE && self.can_hit(unit, weapon, contact.id);
+        // Fire in a high arc goes on for a while at a place that nobody sees.
+        let lobs = matches!(&unit.kind.equipment[weapon].spec, Component::Launcher(l) if l.lob.is_some());
+        let known = if lobs { now - contact.seen < SEARCH } else { !old(contact) };
+        let halted = distance(contact) < near && known && self.can_hit(unit, weapon, contact.id);
         driver.fight = Some(Fight { contact: contact.id, target: contact.unit, place, until: now + SEARCH, since: since.or(halted.then_some(now)), halted, nearest, folds, beyond: beyond.filter(|_| !halted) });
     }
 
@@ -677,7 +680,7 @@ impl World {
 
     /// Launcher without fire control that can release at a contact now.
     fn launch_at(&self, unit: &Unit, contact: ContactId) -> Option<usize> {
-        let contact = self.contact(unit, contact).filter(|c| self.time() - c.seen < STALE)?;
+        let contact = self.contact(unit, contact).filter(|c| c.is_fresh(self.time(), STALE))?;
         let controlled = |i: usize| unit.kind.equipment.iter().any(|e| matches!(&e.spec, Component::FireControl(f) if f.weapons.contains(&unit.kind.equipment[i].name)));
         let mut free = launchers(unit).map(|(i, _)| i).filter(|i| !controlled(*i) && self.open(unit, *i, contact.id) && self.reaches(unit, *i, contact) && self.can_release(unit, *i, Some(contact.id)).is_ok());
         free.next().filter(|_| self.in_flight(unit.id, contact.id) < SALVO)

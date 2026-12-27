@@ -175,6 +175,9 @@ fn an_observed_impact_halves_the_error() {
         assert!((flat(pair[1] - pair[0] / 2.0)) < 10.0, "{misses:?}");
     }
     assert!((radius - 0.02 * 10_000.0 / 16.0).abs() < 1.0, "{radius}");
+    // A radar that traces shells hears where the own ones come down, although nobody sees the place.
+    let (_, radius) = error(&unit("scout", "std:counter_radar", "blue", [300.0, 200.0]));
+    assert!((radius - 0.02 * 10_000.0 / 16.0).abs() < 1.0, "{radius}");
     let (misses, radius) = error(&blind);
     assert!(misses.iter().all(|m| flat(*m - misses[0]) < 5.0) && (radius - 200.0).abs() < 1.0, "nobody sees where they fall: {misses:?}, {radius}");
     // Another place has an error of its own.
@@ -237,6 +240,88 @@ fn automatic_fire_in_an_arc_waits_for_targets_at_rest_away_from_friends() {
         put(w, foe, w.get(foe).unwrap().position, DVec3::X * 8.0);
     };
     assert_eq!(automatic(&foe, [500.0, 9000.0], drives), 0, "it would be gone when the shell arrives");
+}
+
+/// The standard rocket launcher with a scatter, taken by a human.
+fn rockets(scatter: f64, others: &str, seed: u64) -> (World, UnitId) {
+    let mut library = arsenal(0.0, 0.0);
+    let mut entry = library.units[&"std:rocket_launcher".into()].clone();
+    let mut unit = (*entry.value).clone();
+    let Component::Launcher(launcher) = &mut unit.components["launcher"] else { panic!("no launcher") };
+    launcher.lob.as_mut().unwrap().scatter = scatter;
+    entry.value = unit.into();
+    library.units.insert("test:rockets".into(), entry);
+    let w = try_world(library, "test:wide", &format!("[units.rockets]\nunit = 'test:rockets'\nside = 'blue'\nstart = {{ at = [0, 0] }}\n{others}"), seed).unwrap();
+    let own = id(&w, "rockets");
+    (w, own)
+}
+
+/// Fires a number of rockets as quickly as possible. Returns their impacts and the time between the first and the last launch.
+fn volley(w: &mut World, own: UnitId, count: usize) -> (Vec<DVec3>, f64) {
+    let launcher = part(w, own, "launcher");
+    let (mut impacts, mut launches, end) = (vec![], vec![], w.time() + 150.0);
+    while w.time() < end && impacts.len() < count {
+        let ready = launches.len() < count && w.can_launch(own, launcher).is_ok();
+        let orders: Vec<Order> = ready.then(|| Order::Launch("launcher".into())).into_iter().collect();
+        for e in order(w, own, &orders) {
+            match e {
+                Event::Exploded { at, .. } => impacts.push(at),
+                Event::Launched { .. } => launches.push(w.time()),
+                _ => {}
+            }
+        }
+    }
+    (impacts, launches.last().unwrap() - launches[0])
+}
+
+#[test]
+fn rockets_come_down_on_places_and_need_their_distance() {
+    for (east, north) in [(0.0, 6000.0), (0.0, 20_000.0), (15_000.0, 0.0), (0.0, 25_900.0)] {
+        let (mut w, own) = rockets(0.0, "", 1);
+        let launcher = part(&w, own, "launcher");
+        take(&mut w, own);
+        let (choose, place) = spot(&w, east, north);
+        order(&mut w, own, &[choose]);
+        run(&mut w, 25.0, |_| {});
+        let arc = w.lay(own, launcher).unwrap().arc.expect("a high arc");
+        let before = w.time();
+        let (impacts, _) = volley(&mut w, own, 1);
+        assert!(flat(impacts[0] - place) < 25.0, "misses [{east}, {north}] by {:.1} m", flat(impacts[0] - place));
+        assert!((w.time() - before - arc.time).abs() < 1.0, "{} instead of {}", w.time() - before, arc.time);
+    }
+    let (mut w, own) = rockets(0.0, "", 1);
+    let launcher = part(&w, own, "launcher");
+    take(&mut w, own);
+    for (north, reason) in [(4500.0, Refusal::TooClose), (26_100.0, Refusal::TooFar)] {
+        let (choose, _) = spot(&w, 0.0, north);
+        order(&mut w, own, &[choose]);
+        assert_eq!(w.can_launch(own, launcher), Err(reason));
+    }
+}
+
+#[test]
+fn a_volley_of_rockets_covers_an_area_within_seconds() {
+    let (mut w, own) = rockets(0.01, "", 2);
+    take(&mut w, own);
+    let (choose, place) = spot(&w, 0.0, 12_000.0);
+    order(&mut w, own, &[choose]);
+    run(&mut w, 25.0, |_| {});
+    let (impacts, time) = volley(&mut w, own, 32);
+    assert!(impacts.len() == 32 && time < 21.0, "{} rockets in {time:.0} s", impacts.len());
+    let share = pattern(&impacts) / 12_000.0 / 2.0f64.sqrt();
+    assert!((0.007..0.013).contains(&share), "{share}");
+    let middle = impacts.iter().sum::<DVec3>() / 32.0;
+    assert!(flat(middle - place) < 70.0);
+}
+
+#[test]
+fn an_automatic_volley_goes_on_when_the_scout_looks_away() {
+    let foe = unit("foe", "test:strong_tank", "red", [0.0, 9000.0]);
+    let (mut w, own) = rockets(0.01, &foe, 1);
+    let (blue, foe) = (w.side("blue").unwrap(), id(&w, "foe"));
+    w.observe(blue, foe);
+    run(&mut w, 55.0, |_| {});
+    assert_eq!(w.get(own).unwrap().equipment[part(&w, own, "launcher")].count, 0);
 }
 
 #[test]

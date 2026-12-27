@@ -40,7 +40,7 @@ impl World {
         let cannon = |launcher: usize| self.shell(&unit.kind.equipment[launcher].spec).is_some();
         // Cannons go on firing while their shells are on the way.
         let due = |launcher: usize, c: &Contact| cannon(launcher) || self.in_flight(id, c.id) < SALVO;
-        let fresh: Vec<&Contact> = self.attackable(unit).filter(|c| now - c.seen < STALE).collect();
+        let fresh: Vec<&Contact> = self.attackable(unit).filter(|c| c.is_fresh(now, STALE)).collect();
         let pairs: Vec<(usize, ContactId)> = fresh.iter().flat_map(|c| free.iter().filter(|i| due(**i, c) && self.reaches(unit, **i, c)).map(|i| (*i, c.id))).collect();
         let ready = pairs.iter().copied().find(|(launcher, target)| self.open(unit, *launcher, *target) && self.can_release(unit, *launcher, Some(*target)).is_ok());
         // Launchers that have to turn follow the first target that one of them can hit.

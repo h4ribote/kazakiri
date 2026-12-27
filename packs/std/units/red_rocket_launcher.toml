@@ -1,0 +1,29 @@
+# Rocket launcher of the red side on a truck.
+extends = "std:rocket_launcher"
+description = { ja = "40 発のロケット弾を積む装輪車。道では速いが、相手のロケット砲より射程が短く、装甲が無い。", en = "Truck with 40 rockets. It is fast on roads, but reaches less far than the launcher of its enemy and has no armor." }
+model = "std:red_rocket_launcher"
+health = 45
+armor = { front = 0, side = 0, rear = 0, top = 0 }
+
+# Two legs steady the truck before it fires, which the heavy launcher of the blue side does not need.
+[setup]
+stages = { legs = "20s" }
+needs = ["launcher"]
+
+[motion]
+length = "7.5m"
+width = "2.55m"
+center = [0.0, 1.4, 3.8]
+contacts = [[-1.04, 0.0, 1.3], [1.04, 0.0, 1.3], [-1.04, 0.0, 6.25], [1.04, 0.0, 6.25]]
+max_speed = "80km/h"
+response = "13s"
+steering = { radius = "10m" }
+climb = "25deg"
+
+[components.launcher]
+count = 40
+mounts = ["hail_1", "hail_2", "hail_3", "hail_4", "hail_5", "hail_6", "hail_7", "hail_8", "hail_9", "hail_10", "hail_11", "hail_12", "hail_13", "hail_14", "hail_15", "hail_16", "hail_17", "hail_18", "hail_19", "hail_20", "hail_21", "hail_22", "hail_23", "hail_24", "hail_25", "hail_26", "hail_27", "hail_28", "hail_29", "hail_30", "hail_31", "hail_32", "hail_33", "hail_34", "hail_35", "hail_36", "hail_37", "hail_38", "hail_39", "hail_40"]
+interval = "0.5s"
+range = ["5km", "22km"]
+moves_after = 40
+turret = { rate = "7deg/s", pivot = [0.0, 1.8, 5.68], azimuth = ["-110deg", "110deg"], elevation = ["0deg", "55deg"] }

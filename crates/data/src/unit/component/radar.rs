@@ -43,6 +43,9 @@ pub struct Radar {
     /// 0 suppresses nothing, like leaving the entry out.
     #[serde(default)]
     pub minimum_speed: Option<Speed>,
+    /// Follows shells and missiles back along their path and reports the vehicle or building that has fired them at its place. Each of them is worth one measurement from the second look at it on.
+    #[serde(default)]
+    pub traces: bool,
     /// A radar that guides weapons makes warning receivers report a threat.
     #[serde(default)]
     pub role: RadarRole,

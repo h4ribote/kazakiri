@@ -1,0 +1,53 @@
+# Tracked rocket launcher of the blue side.
+name = { ja = "ロケット砲", en = "Rocket launcher" }
+description = { ja = "32 発のロケット弾を 20 秒ほどで撃ち尽くし、広い範囲を一度に叩く。撃った後は弾が無く、装甲も薄い。", en = "Fires its 32 rockets within about 20 seconds and covers a wide area at once. After that it is empty, and its armor is thin." }
+class = "vehicle"
+model = "std:rocket_launcher"
+health = 70
+armor = { front = 18, side = 12, rear = 10, top = 8 }
+signature = { front = "9m2", side = "18m2", rear = "11m2" }
+
+[motion]
+type = "vehicle"
+length = "6.6m"
+width = "3.3m"
+height = "2.9m"
+center = [0.0, 1.2, 3.4]
+contacts = [[-1.24, 0.0, 1.3], [1.24, 0.0, 1.3], [-1.24, 0.0, 5.2], [1.24, 0.0, 5.2]]
+max_speed = "64km/h"
+reverse_speed = "15km/h"
+response = "10s"
+steering = { pivot = "38deg/s" }
+climb = "30deg"
+ford = "1.0m"
+
+[components.lookout]
+type = "optic"
+mount = "eye"
+range = "2500m"
+detects = ["vehicle", "aircraft", "ship", "submarine", "structure"]
+
+[components.link]
+type = "datalink"
+net = "tactical"
+range = "25km"
+
+[components.launcher]
+type = "launcher"
+unit = "std:hail"
+count = 32
+mounts = ["hail_1", "hail_2", "hail_3", "hail_4", "hail_5", "hail_6", "hail_7", "hail_8", "hail_9", "hail_10", "hail_11", "hail_12", "hail_13", "hail_14", "hail_15", "hail_16", "hail_17", "hail_18", "hail_19", "hail_20", "hail_21", "hail_22", "hail_23", "hail_24", "hail_25", "hail_26", "hail_27", "hail_28", "hail_29", "hail_30", "hail_31", "hail_32"]
+against = ["vehicle", "structure", "ship", "submarine"]
+interval = "0.6s"
+range = ["5km", "26km"]
+speed = "50m/s"
+lob = { elevation = "50deg", least = 0.18, scatter = 0.01 }
+moves_after = 32
+turret = { rate = "8deg/s", pivot = [0.0, 1.68, 6.08], elevation = ["0deg", "60deg"] }
+
+[components.crew]
+type = "fire_control"
+weapons = ["launcher"]
+engages = ["vehicle", "ship", "submarine"]
+reaction = "8s"
+rests_when_manned = true

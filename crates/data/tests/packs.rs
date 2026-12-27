@@ -841,6 +841,7 @@ fn mistakes_with_boat(files: &[(&str, &str)]) -> Vec<String> {
     let packs = Packs::full();
     packs.write("b/units/boat.toml", BOAT);
     packs.write("b/units/shell.toml", "extends = \"a:missile\"\nmotion.stages = []");
+    packs.write("b/units/rocket.toml", "extends = \"b:shell\"\nmotion.stages = [{ acceleration = \"30g\", time = \"2s\" }]\nlogic = { steer = { remove = true } }");
     packs.write("b/units/brick.toml", "extends = \"b:shell\"\nmotion.drag = 0.05");
     files.iter().for_each(|(path, text)| packs.write(path, text));
     packs.mistakes()
@@ -856,7 +857,9 @@ fn entries_of_units_fit_together() {
         ("motion.length = \"8m\"\nmotion.center = [0, 1, 4]\ncomponents.cannon.turret.pivot = [0, 5, 4]", "motion.length: the beam of 9.0m is larger than the length of 8.0m"),
         ("components.cannon.unit = \"b:brick\"", "components.cannon.unit: with a drag of 0.05 and a speed of 800m/s, what is fired stops in front of the muzzle; both multiplied must be at most 10"),
         ("components.cannon.lob = { elevation = \"50deg\", least = 0.2 }\ncomponents.cannon.turret.elevation = [\"-5deg\", \"45deg\"]", "components.cannon.lob.elevation: the \"elevation\" of the turret ends at 45deg, so that the barrel never reaches the 50deg of its \"lob\""),
-        ("components.cannon.lob = { elevation = \"50deg\", least = 0.2 }\ncomponents.cannon.unit = \"a:missile\"", "components.cannon.lob: \"lob\" belongs to cannons, which have a \"turret\" and a \"speed\" and release a missile without \"stages\"; \"cannon\" is none"),
+        ("components.cannon.lob = { elevation = \"50deg\", least = 0.2 }\ncomponents.cannon.unit = \"a:missile\"", "components.cannon.lob: \"lob\" belongs to launchers with a \"turret\" and a \"speed\" whose missile has no \"stages\", or only such without a \"speed\" and no \"steer\" in its logic; \"cannon\" is none"),
+        ("components.ears = { type = \"radar\", band = \"X\", range = \"9km\", detects = [\"ship\"], traces = true }", "components.ears.traces: \"traces\" follows shells and missiles, but \"detects\" lists neither"),
+        ("components.ears = { type = \"radar\", band = \"X\", range = \"9km\", role = \"seeker\", traces = true }", "components.ears.traces: \"traces\" has no effect with the role \"seeker\", whose detections are reported to nobody"),
         ("motion.center = [0, 1, 300]", "motion.center: the center [0, 1, 300] lies outside of the body; expected the first value between -5.4 and 5.4, the second between -3.0 and 9.0, the third between -36.0 and 36.0"),
         ("components.cannon.turret.pivot = [0, 5, 900]", "components.cannon.turret.pivot: the pivot lies 840m outside of the body, which reaches from [-4.5, -3.0, 0.0] to [4.5, 9.0, 60.0] in the model"),
         ("components.two.weapons = [\"gun\", \"cannon\"]\ncomponents.two.engages = [\"ship\"]", "components.two.weapons[1]: the weapon \"cannon\" belongs to both \"one\" and \"two\"; only one fire control can use it"),
@@ -876,6 +879,8 @@ fn entries_of_units_fit_together() {
         // Without a speed, the launcher is no cannon.
         "components.cannon = { speed = \"0m/s\", unit = \"a:post\" }",
         "components.cannon.turret.pivot = [0, 25, 10]",
+        // The rocket needs a high arc.
+        "components.cannon = { unit = \"b:rocket\", lob = { elevation = \"50deg\", least = 0.2 } }",
     ];
     for change in fine {
         assert_eq!(mistakes_with_boat(&[("b/units/own.toml", &format!("extends = \"b:boat\"\n{change}"))]), Vec::<String>::new(), "{change}");

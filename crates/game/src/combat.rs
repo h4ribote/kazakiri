@@ -10,7 +10,7 @@ use crate::words::SPECIAL_KEYS;
 use bevy::prelude::*;
 use kazakiri_data::Id;
 use kazakiri_data::unit::component::{Launcher, RadarRole};
-use kazakiri_data::unit::{Class, Component, Motion};
+use kazakiri_data::unit::{Class, Component};
 use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::{Contact, ContactId, Kind, Kinds, Order, Unit};
 
@@ -57,9 +57,9 @@ impl Roles {
     }
 }
 
-/// Whether a launcher is a cannon, which fires shells without an engine from a turret.
+/// Whether a launcher is a cannon, which fires shells or rockets from a turret.
 pub fn is_cannon(launcher: &Launcher, kinds: &Kinds) -> bool {
-    launcher.turret.is_some() && *launcher.speed > 0.0 && kinds.get(&launcher.unit).is_ok_and(|k| matches!(&k.def.motion, Motion::Missile(m) if m.stages.is_empty()))
+    kinds.get(&launcher.unit).is_ok_and(|k| launcher.fires(&k.def).is_some())
 }
 
 /// Whether a weapon can be fired at a place without a contact, which the player chooses on the large map.

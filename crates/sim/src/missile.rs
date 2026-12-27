@@ -1,6 +1,7 @@
 //! Motion of missiles and clouds, and the logic that steers them.
 
 use crate::air::{self, GRAVITY, SEA_DENSITY};
+use crate::ballistics::{burning, stage_at};
 use crate::flight::STEP;
 use crate::logic::{Effect, Here, Signal};
 use crate::unit::{MotionState, Unit};
@@ -57,16 +58,10 @@ impl World {
     }
 }
 
-/// Thrust per mass of the stage that burns at an age, with the speed that it holds.
-fn thrust(spec: &Missile, age: f64, sound: f64) -> (f64, Option<f64>) {
-    let mut end = 0.0;
-    for stage in &spec.stages {
-        end += *stage.time;
-        if age < end {
-            return (*stage.acceleration, stage.speed.map(|s| s.at(sound)));
-        }
-    }
-    (0.0, None)
+/// Thrust per mass of the stage that burns at an age, with the speed that it holds. A rocket in a high arc has to fly as calculated: its engine may burn for a part of a step only, and the stage at the middle of the step counts, which no rounding changes.
+fn thrust(spec: &Missile, age: f64, charge: Option<f64>, sound: f64) -> (f64, Option<f64>) {
+    let (share, moment) = charge.map_or((1.0, age), |c| (((c * burning(&spec.stages) - age) / STEP).clamp(0.0, 1.0), age + STEP / 2.0));
+    stage_at(&spec.stages, moment).map_or((0.0, None), |(stage, _)| (*stage.acceleration * share, stage.speed.map(|s| s.at(sound))))
 }
 
 /// Sideways acceleration that the air allows. The airframe may bear less.
@@ -87,7 +82,7 @@ fn limited(holding: DVec3, turn: DVec3, limit: f64) -> DVec3 {
 
 fn fly(unit: &mut Unit, spec: &Missile, time: f64) {
     let steering = unit.steering();
-    let age = time - unit.born;
+    let (age, charge) = (time - unit.born, unit.launch.and_then(|l| l.lobbed).map(|l| l.charge));
     let MotionState::Missile(state) = &mut unit.motion else { return };
     let air = air::at(unit.position.y);
     let speed = unit.velocity.length();
@@ -102,7 +97,7 @@ fn fly(unit: &mut Unit, spec: &Missile, time: f64) {
 
     // Drag takes at most the whole speed within a step.
     let drag = (0.5 * air.density * speed * speed * spec.drag + lift * attack.sin()).min(speed / STEP);
-    let (strongest, held) = thrust(spec, age, air.sound);
+    let (strongest, held) = thrust(spec, age, charge, air.sound);
     let push = held.map_or(strongest, |v| (drag + GRAVITY * along.y + 2.0 * (v - speed)).clamp(0.0, strongest));
     state.burning = strongest > 0.0;
 

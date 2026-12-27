@@ -1083,6 +1083,11 @@
               ],
               "description": "Time in which the antenna comes out after it has been switched on, and goes back after it has been switched off. It works only while it is all the way out. Must be above 0s and at most 60min."
             },
+            "traces": {
+              "default": false,
+              "description": "Follows shells and missiles back along their path and reports the vehicle or building that has fired them at its place. Each of them is worth one measurement from the second look at it on.",
+              "type": "boolean"
+            },
             "turn_rate": {
               "allOf": [
                 {
@@ -1429,7 +1434,7 @@
                   "$ref": "#/definitions/Speed"
                 }
               ],
-              "description": "Speed added along the direction of the mount.\n\nA launcher with a turret that releases a missile without stages is a cannon: it is raised and led so that the falling shell meets the target. Must be at most 3000m/s."
+              "description": "Speed added along the direction of the mount.\n\nA launcher with a turret that releases a missile without stages is a cannon: it is raised and led so that the falling shell meets the target. With `lob` the missile may have stages, and is then a rocket. Must be at most 3000m/s."
             },
             "spread": {
               "allOf": [
@@ -2044,6 +2049,18 @@
               ],
               "description": "Time in which the antenna comes out after it has been switched on, and goes back after it has been switched off. It works only while it is all the way out. Must be above 0s and at most 60min."
             },
+            "traces": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": false,
+              "description": "Follows shells and missiles back along their path and reports the vehicle or building that has fired them at its place. Each of them is worth one measurement from the second look at it on."
+            },
             "turn_rate": {
               "anyOf": [
                 {
@@ -2619,7 +2636,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Speed added along the direction of the mount.\n\nA launcher with a turret that releases a missile without stages is a cannon: it is raised and led so that the falling shell meets the target. Must be at most 3000m/s."
+              "description": "Speed added along the direction of the mount.\n\nA launcher with a turret that releases a missile without stages is a cannon: it is raised and led so that the falling shell meets the target. With `lob` the missile may have stages, and is then a rocket. Must be at most 3000m/s."
             },
             "spread": {
               "anyOf": [
@@ -3597,7 +3614,7 @@
     },
     "Lob": {
       "additionalProperties": false,
-      "description": "High arc of the shells of a cannon. The barrel is raised, and the charge is chosen so that the shell comes down on the target.",
+      "description": "High arc of the shells of a cannon or of rockets. The barrel is raised, and the charge or the time for which the engine burns is chosen so that the shot comes down on the target.",
       "properties": {
         "elevation": {
           "allOf": [
@@ -3616,7 +3633,7 @@
           "type": "number"
         },
         "least": {
-          "description": "Smallest charge, as a share of the `speed` of the launcher.",
+          "description": "Smallest charge, as a share of the `speed` of the launcher, or for a rocket of the time for which its stages burn.",
           "format": "double",
           "maximum": 1,
           "minimum": 0.05,
@@ -3639,7 +3656,7 @@
     },
     "LobChanges": {
       "additionalProperties": false,
-      "description": "High arc of the shells of a cannon. The barrel is raised, and the charge is chosen so that the shell comes down on the target.",
+      "description": "High arc of the shells of a cannon or of rockets. The barrel is raised, and the charge or the time for which the engine burns is chosen so that the shot comes down on the target.",
       "properties": {
         "elevation": {
           "anyOf": [
@@ -3683,7 +3700,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Smallest charge, as a share of the `speed` of the launcher."
+          "description": "Smallest charge, as a share of the `speed` of the launcher, or for a rocket of the time for which its stages burn."
         },
         "scatter": {
           "anyOf": [

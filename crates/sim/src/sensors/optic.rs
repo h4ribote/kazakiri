@@ -91,7 +91,7 @@ impl Scene<'_> {
             if !within(spec.azimuth, spec.elevation, optic.into * direction) {
                 continue;
             }
-            let (body, target) = (blip.body, &self.bodies[blip.body]);
+            let target = &self.bodies[blip.body];
             // The area that is seen has to grow with the square of the distance.
             let needed = (RECOGNIZED * distance / *spec.range).powi(2);
             let area = target.hull.shadow(target.into * direction);
@@ -103,7 +103,7 @@ impl Scene<'_> {
             let position = target.position + (right * random.normal() + up * random.normal()) * across + direction * LASER_ERROR * random.normal();
             let receding = target.velocity.dot(direction) + SPEED_ERROR * random.normal();
             let measurement = Measurement { time: now, position, sight: direction, receding, error: across.hypot(LASER_ERROR) };
-            found.push(Sighting { body, hostile: self.hostile(me.side, target.side), class: target.class, measurement });
+            found.push(Sighting { unit: target.id, moves: target.moves(), traced: false, hostile: self.hostile(me.side, target.side), class: target.class, measurement });
         }
         found
     }
@@ -116,7 +116,7 @@ impl World {
         let period = *optic.spec.period;
         if me.side.is_some() && self.begins(i, optic.component, period, true, now) {
             let found = scene.watch(optic, self.visibility, &mut self.airwaves, &self.terrain, &self.statics, &mut self.random, now);
-            self.report(scene, me, i, optic.component, found, now);
+            self.report(me, i, optic.component, found, now);
         }
     }
 }

@@ -160,7 +160,7 @@ flowchart TD
 | --- | --- |
 | `crates/data/src/unit/component/` | 部品の種類ごとの型。種類によらない問い (取り付け位置、最初に動いているか、弾数) は `mod.rs` の `Component` が答える |
 | `crates/data/src/unit/motion/` | 動き方の種類ごとの型 |
-| `crates/sim/src/sensors/` | `radar`、`optic`、`link` (データリンクの報告と、ユニットの終わりに気づくこと)、`warning`、`observe` (ある場所を味方の誰かが見ているか) |
+| `crates/sim/src/sensors/` | `radar`、`optic`、`link` (データリンクの報告と、ユニットの終わりに気づくこと)、`warning`、`observe` (ある場所を味方の誰かが見ているか)、`trace` (砲弾から、撃った砲の場所をたどること) |
 | `crates/sim/src/weapons/` | `release` (放つ条件と、飛んでいるミサイル)、`control` (射撃管制の目標とチャンネル)、`barrels` (機関砲と大砲の自動射撃)、`places` (目標の無い場所への射撃)、`turrets` (旋回) |
 | `crates/sim/src/pilot/` | 機体の自動操縦。固定翼機の `route`、`attack`、`evade`、人の指示する針路を飛ぶ `guide` と、ヘリコプターの `hover`。どの動き方にも共通の指示 (`Orders`) は `mod.rs` |
 | `crates/sim/src/rotor/` | ヘリコプターの運動。運動の計算は `mod.rs` に、ユニットとしての動きと損傷は `world` にある |

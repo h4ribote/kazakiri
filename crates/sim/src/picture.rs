@@ -95,9 +95,20 @@ impl Contact {
         self.times.extend(times);
     }
 
-    /// Takes over a report about the same contact as far as it is more precise.
+    /// Whether only the shots of the unit have betrayed its place, so that it is roughly known.
+    pub fn is_traced(&self) -> bool {
+        self.estimate.is_traced()
+    }
+
+    /// Whether the unit itself was measured within the last seconds.
+    pub(crate) fn is_fresh(&self, now: f64, seconds: f64) -> bool {
+        now - self.seen < seconds && !self.is_traced()
+    }
+
+    /// Takes over a report about the same contact as far as it is more precise. Between a look at a unit and what its shots tell, the later one counts.
     fn improve(&mut self, report: &Contact, now: f64) {
-        if report.estimate.spread_at(now)[0] <= self.estimate.spread_at(now)[0] {
+        let better = if self.is_traced() == report.is_traced() { report.estimate.spread_at(now)[0] <= self.estimate.spread_at(now)[0] } else { report.seen > self.seen };
+        if better {
             self.update(report.estimate, &report.times);
         } else {
             self.times.extend(&report.times);
@@ -130,6 +141,10 @@ pub(crate) struct Estimate {
     agility: f64,
 }
 
+/// Time in seconds after a look at a shooter for which its shots tell nothing new, and the measured speed up to which it may have stayed.
+const WATCHED: f64 = 4.0;
+const RESTING: f64 = 3.0;
+
 /// Standard deviation of the velocity across the line of sight before the second look.
 const UNKNOWN_SPEED: f64 = 250.0;
 
@@ -148,6 +163,28 @@ impl Estimate {
     pub fn new(m: &Measurement, class: Class) -> Estimate {
         let speed = if flies(class) { UNKNOWN_SPEED } else { UNKNOWN_SPEED / 10.0 };
         Estimate { position: m.position, velocity: m.sight * m.receding, time: m.time, spread: [m.error * m.error, 0.0, speed * speed], agility: agility(class) }
+    }
+
+    /// Place of a shooter that only its shots betray, which counts as at rest there.
+    pub fn at_rest(m: &Measurement) -> Estimate {
+        Estimate { position: m.position, velocity: DVec3::ZERO, time: m.time, spread: [m.error * m.error, 0.0, 0.0], agility: 0.0 }
+    }
+
+    pub fn is_traced(&self) -> bool {
+        self.agility == 0.0
+    }
+
+    /// The same after another shot, whose origin makes a place near it more precise and replaces any other. `None` while the shooter itself is seen.
+    pub fn traced(&self, m: &Measurement) -> Option<Estimate> {
+        if !self.is_traced() && m.time - self.time < WATCHED {
+            return None;
+        }
+        let mut same = Estimate { velocity: DVec3::ZERO, spread: [self.spread[0], 0.0, 0.0], agility: 0.0, ..*self };
+        if self.velocity.length() > RESTING || (m.position - self.position).with_y(0.0).length() > 3.0 * self.spread[0].sqrt().hypot(m.error) {
+            return Some(Estimate::at_rest(m));
+        }
+        same.measure(m);
+        Some(same)
     }
 
     pub fn at(&self, time: f64) -> DVec3 {

@@ -6,6 +6,7 @@ mod link;
 mod observe;
 mod optic;
 mod radar;
+mod trace;
 mod warning;
 
 pub(crate) use radar::cross_section;
@@ -29,6 +30,7 @@ use optic::View;
 use radar::Watch;
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::sync::Arc;
+use trace::Origin;
 
 /// Distance to the radio horizon in metres for a height of one metre; it grows with the square root of the height.
 const HORIZON: f64 = 4120.0;
@@ -118,9 +120,14 @@ struct Body {
     prey: Option<UnitId>,
     /// Class of the unit that has released a decoy.
     imitates: Option<Class>,
+    origin: Option<Origin>,
 }
 
 impl Body {
+    fn moves(&self) -> bool {
+        self.velocity.length() > 0.1
+    }
+
     /// Whether it is a building of the map, which belongs to nobody and is no news for anybody.
     fn is_scenery(&self) -> bool {
         self.side.is_none() && self.class == Class::Structure
@@ -162,7 +169,10 @@ struct Scene<'a> {
 
 /// Target that a sensor reports.
 struct Sighting {
-    body: usize,
+    unit: UnitId,
+    moves: bool,
+    /// Only what it has fired was seen.
+    traced: bool,
     hostile: bool,
     class: Class,
     measurement: Measurement,
@@ -261,6 +271,7 @@ impl<'a> Scene<'a> {
                 echo: [*s.front * size, *s.side * size, *s.rear * size],
                 prey: unit.prey(),
                 imitates: unit.launch.map(|l| l.carrier).filter(|_| kind.def.class == Class::Decoy),
+                origin: Origin::of(unit),
             });
             for (i, (e, state)) in kind.equipment.iter().zip(&unit.equipment).enumerate() {
                 if !state.works() {
@@ -354,7 +365,7 @@ impl World {
     }
 
     /// Adds what a sensor of a unit has found to the knowledge of the unit and of its side, and sends it over the datalinks.
-    fn report(&mut self, scene: &Scene, me: &Body, i: usize, component: usize, found: Vec<Sighting>, now: f64) {
+    fn report(&mut self, me: &Body, i: usize, component: usize, found: Vec<Sighting>, now: f64) {
         let Some(side) = me.side else { return };
         let unit = &mut self.units[i];
         let picture = &mut self.pictures[side.0];
@@ -366,25 +377,33 @@ impl World {
         let watched = now + period + TICK;
         let times = |class: Class| Times { steady: now + TRUST.max(2.0 * period), fades: now + memory(class).max(3.0 * period), watched, viewed: if optical { watched } else { f64::NEG_INFINITY } };
         let mut contacts = vec![];
-        for Sighting { body, hostile, class, measurement: m } in found {
-            let (target, times) = (&scene.bodies[body], times(class));
-            let (id, new) = picture.number(target.id);
+        for Sighting { unit: target, moves, traced, hostile, class, measurement: m } in found {
+            let mut times = times(class);
+            if traced {
+                (times.watched, times.viewed) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+            }
+            let (id, new) = picture.number(target);
             // Others hear rarely about what stands still, but at once about what comes into sight, also when the unit remembers it.
-            let turn = |time: f64| (time / RESTING + target.id.phase()).floor();
-            let mut tells = target.velocity.length() > 0.1 || turn(now) > turn(now - period);
+            let turn = |time: f64| (time / RESTING + target.phase()).floor();
+            let mut tells = moves || traced || turn(now) > turn(now - period);
             let estimate = match find(&unit.senses.known, id) {
-                Some(c) => {
+                Some(c) if traced => match c.estimate.traced(&m) {
+                    Some(e) => e,
+                    None => continue,
+                },
+                None if traced => Estimate::at_rest(&m),
+                Some(c) if !c.estimate.is_traced() => {
                     tells |= now - c.seen > RESTING;
                     let mut e = c.estimate;
                     e.measure(&m);
                     e
                 }
-                None => {
+                _ => {
                     tells = true;
                     Estimate::new(&m, class)
                 }
             };
-            let mut contact = Contact { id, position: DVec3::ZERO, velocity: DVec3::ZERO, seen: now, error: 0.0, class, hostile, unit: target.id, estimate, times };
+            let mut contact = Contact { id, position: DVec3::ZERO, velocity: DVec3::ZERO, seen: now, error: 0.0, class, hostile, unit: target, estimate, times };
             contact.update(estimate, &times);
             match unit.senses.known.binary_search_by_key(&id, |c| c.id) {
                 Ok(k) => unit.senses.known[k].update(estimate, &times),

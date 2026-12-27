@@ -29,6 +29,8 @@ const MOST_PUFFS: usize = 1900;
 const MOST_GUNFIRE: usize = 700;
 
 const ROCKET: TrailStyle = TrailStyle { interval: 0.07, life: 14.0, radius: 0.6, growth: 1.0, tint: [Tint::new(0.86, 0.86, 0.87, 0.75), Tint::new(0.72, 0.75, 0.79, 0.4)], flat: false };
+/// Thin smoke of rockets, of which dozens follow the same path.
+const SALVO: TrailStyle = TrailStyle { interval: 0.06, life: 5.0, radius: 0.35, growth: 0.45, tint: [Tint::new(0.86, 0.86, 0.87, 0.35), Tint::new(0.76, 0.78, 0.81, 0.12)], flat: false };
 const JET: TrailStyle = TrailStyle { interval: 0.1, life: 2.5, radius: 0.3, growth: 0.5, tint: [Tint::new(0.55, 0.55, 0.57, 0.22), Tint::new(0.6, 0.62, 0.65, 0.1)], flat: false };
 const LEAK: TrailStyle = TrailStyle { interval: 0.1, life: 7.0, radius: 0.6, growth: 1.3, tint: [Tint::new(0.34, 0.34, 0.36, 0.45), Tint::new(0.5, 0.5, 0.53, 0.3)], flat: false };
 const FALL: TrailStyle = TrailStyle { interval: 0.1, life: 18.0, radius: 1.8, growth: 2.2, tint: [Tint::new(0.03, 0.03, 0.03, 0.85), Tint::new(0.16, 0.16, 0.17, 0.6)], flat: false };
@@ -107,7 +109,7 @@ impl Effects {
             Event::Launched { by, component, unit } => {
                 let (Some(shooter), Some(launched)) = (world.get(*by), world.get(*unit)) else { return };
                 let first = self.puffs.len();
-                if matches!(&shooter.kind.equipment[*component].spec, Spec::Launcher(l) if is_cannon(l, &world.kinds)) {
+                if !has_engine(launched) && matches!(&shooter.kind.equipment[*component].spec, Spec::Launcher(l) if is_cannon(l, &world.kinds)) {
                     self.shells.insert(*unit);
                     let (muzzle, along) = shooter.muzzle(*component);
                     self.blast(shooter, (muzzle, along), caliber(&launched.kind), world.terrain.ground(muzzle.x, muzzle.z));
@@ -160,12 +162,13 @@ impl Effects {
     /// Smoke at the launcher, blown against the direction of the launch.
     fn launch(&mut self, shooter: &Unit, launched: &Unit) {
         let at = launched.position;
-        if launched.class() != Class::Missile {
+        if launched.class() != Class::Missile && !has_engine(launched) {
             self.puffs.push(Puff { at, velocity: shooter.velocity * 0.6, drag: 3.0, life: 0.25, radius: [0.4, 1.2], tint: [Tint::glowing(1.0, 0.8, 0.5, 0.8), FIRE.faded(0.0)], ..default() });
             return;
         }
         let flying = shooter.flies();
-        let (count, spread, life, alpha) = if flying { (5, 0.7, 0.8, 0.25) } else { (18, 3.4, 5.0, 0.7) };
+        // Rockets leave in quick succession, and each adds a little to the same cloud.
+        let (count, spread, life, alpha) = if flying { (5, 0.7, 0.8, 0.25) } else if launched.class() == Class::Shell { (4, 2.2, 3.0, 0.25) } else { (18, 3.4, 5.0, 0.7) };
         for i in 0..count {
             // In flight the smoke is drawn out along the path.
             let at = at - launched.forward() * if flying { i as f64 * 0.6 } else { 0.0 };
@@ -267,7 +270,11 @@ impl Effects {
                     left -= *s.time;
                     left < 0.0
                 });
-                let style = if stage.or(m.stages.last()).is_some_and(|s| s.speed.is_some()) { JET } else { ROCKET };
+                let style = match stage.or(m.stages.last()) {
+                    Some(s) if s.speed.is_some() => JET,
+                    _ if unit.class() == Class::Shell => SALVO,
+                    _ => ROCKET,
+                };
                 self.feed(unit.id, style, place(nozzle(unit)), now);
             }
             Motion::Helicopter(h) if unit.alive() => {
@@ -494,6 +501,10 @@ fn caliber(shell: &Kind) -> f64 {
     let warhead = shell.equipment.iter().find_map(|e| if let Spec::Warhead(w) = &e.spec { Some(w) } else { None });
     let guess = || warhead.map_or(0.0, |w| (w.damage / 70.0).cbrt().max(*w.radius / 14.0));
     shell.def.size.map_or_else(guess, |s| *s / 0.12).clamp(0.2, 2.5)
+}
+
+fn has_engine(unit: &Unit) -> bool {
+    matches!(&unit.kind.def.motion, Motion::Missile(m) if !m.stages.is_empty())
 }
 
 /// Where the smoke of an engine leaves a unit, relative to its center: the mount `nozzle`, or the first flame.

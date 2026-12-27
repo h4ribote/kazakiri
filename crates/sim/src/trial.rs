@@ -26,10 +26,10 @@ impl World {
         let contact = target.and_then(|t| find(self.known(by), t));
         let (known, prey) = (contact.map(|c| Goal { contact: Some(c.id), at: c.at(time), velocity: c.velocity_at(time) }), contact.map(|c| c.unit));
         let carrier = self.get(by).context("the releasing unit does not exist")?;
-        let (side, carrier) = (carrier.side, carrier.class());
+        let (side, from, carrier) = (carrier.side, carrier.position, carrier.class());
         let id = self.insert(kind, side, position, velocity)?;
         let unit = self.get_mut(id).unwrap();
-        (unit.target, unit.launch) = (target, Some(Launch { by, carrier, time, target: known, lobbed: None, shell: false, prey }));
+        (unit.target, unit.launch) = (target, Some(Launch { by, carrier, from, time, target: known, lobbed: None, shell: false, prey }));
         Ok(id)
     }
 

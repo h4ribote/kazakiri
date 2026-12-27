@@ -37,6 +37,9 @@ impl World {
             }
             // What does not get to the target yet is no reason to look away from it.
             let aims = |c: &Candidate, hits: bool| {
+                if hits && !(c.fresh || c.stays) {
+                    return None;
+                }
                 let mark = self.aim(unit, i, Some(c.contact))?;
                 let bearing = self.bearing(unit, i, &mark).or_else(|| (!hits).then(|| self.straight(unit, i, &mark)));
                 // The long flight of a high arc only suits targets that stay where they are, away from the own side. A flat shot needs to know where the target is now.

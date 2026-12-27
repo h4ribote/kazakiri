@@ -1,6 +1,6 @@
-//! High arcs: the charge with which a raised barrel drops its shell on a mark, and how fire at a place becomes more precise.
+//! High arcs: the charge with which a raised barrel drops its shell or rocket on a mark, and how fire at a place becomes more precise.
 
-use crate::ballistics::{Fall, Path, Shell};
+use crate::ballistics::{Flight, Path, Shell};
 use crate::flight::STEP;
 use crate::gunnery::{Bearing, Mark};
 use crate::random::Random;
@@ -27,7 +27,7 @@ const SAME_PLACE: f64 = 300.0;
 pub(crate) struct Throw {
     /// Direction of the barrel in world axes.
     pub direction: DVec3,
-    /// Share of the full speed that the charge gives.
+    /// Share of the full speed that the charge gives, or of the time for which the engine of a rocket burns.
     pub charge: f64,
     /// Time of flight.
     pub time: f64,
@@ -80,12 +80,11 @@ impl Correction {
 }
 
 /// Horizontal way and time after which a shell falls through a height above its origin, or `None` if it never rises that far or destroys itself before.
-fn lands(shell: &Shell, altitude: f64, velocity: DVec2, rise: f64) -> Option<(f64, f64)> {
-    let fall = Fall { altitude, up: DVec2::Y, drag: shell.drag };
+fn lands(shell: &Shell, flight: &Flight, velocity: DVec2, rise: f64) -> Option<(f64, f64)> {
     let mut path = Path::new(velocity);
     while path.time < shell.lifetime {
         let before = path;
-        fall.advance(&mut path, STRIDE);
+        flight.advance(&mut path, STRIDE);
         if path.velocity.y >= 0.0 || path.at.y > rise {
             continue;
         }
@@ -94,7 +93,7 @@ fn lands(shell: &Shell, altitude: f64, velocity: DVec2, rise: f64) -> Option<(f6
         }
         let share = (before.at.y - rise) / (before.at.y - path.at.y);
         path = before;
-        fall.advance(&mut path, share * STRIDE);
+        flight.advance(&mut path, share * STRIDE);
         // The world moves shells in steps that use the speed at the end of each.
         let at = path.at + (path.velocity - velocity) * (STEP / 2.0);
         let rest = (at.y - rise) / -path.velocity.y;
@@ -136,12 +135,12 @@ fn throw(shell: &Shell, least: f64, elevation: f64, from: DVec3, carrier: DVec3,
         let (along, across) = (flat(carrier).dot(ahead), flat(carrier).perp_dot(ahead));
         // The barrel points a little aside, so that the shell, which keeps the velocity of the unit, flies toward the goal.
         let start = |charge: f64| {
-            let speed = shell.speed * charge;
+            let speed = shell.leaves(charge);
             let level = (speed * elevation.cos()).powi(2) - across * across;
             (level > 0.0).then(|| DVec2::new(level.sqrt() + along, speed * elevation.sin() + carrier.y))
         };
         // What does not rise to the goal falls short of it.
-        let flight = |charge: f64| start(charge).and_then(|v| lands(shell, from.y, v, goal.y)).unwrap_or((0.0, 0.0));
+        let flight = |charge: f64| start(charge).and_then(|v| lands(shell, &shell.flight(from.y, charge), v, goal.y)).unwrap_or((0.0, 0.0));
         let exact = EXACT[0] + EXACT[1] * way;
         // The way grows about with the square of the charge, so that the search takes that for its measure.
         let (mut low, mut high) = (least * least, 1.0);
@@ -179,7 +178,7 @@ fn throw(shell: &Shell, least: f64, elevation: f64, from: DVec3, carrier: DVec3,
         if late.abs() < TIMELY || mark.velocity.length() * late.abs() < exact {
             let v = start(charge).ok_or(Miss::Short)?;
             let total = DVec3::new(ahead.x * v.x, v.y, ahead.y * v.x);
-            return Ok(Throw { direction: ((total - carrier) / (shell.speed * charge)).normalize(), charge, time });
+            return Ok(Throw { direction: ((total - carrier) / shell.leaves(charge)).normalize(), charge, time });
         }
     }
     Err(Miss::Short)
@@ -211,18 +210,22 @@ impl World {
 mod tests {
     use super::*;
     use crate::air::{self, GRAVITY};
-    use kazakiri_data::quantity::Angle;
+    use crate::ballistics::{burning, stage_at};
+    use kazakiri_data::quantity::{Acceleration, Angle, Duration};
+    use kazakiri_data::unit::motion::Stage;
 
     /// Moves a shell like the world does until it falls through the height of a mark that moves, and returns the distance between both then.
     fn miss(shell: &Shell, thrown: &Throw, from: DVec3, carrier: DVec3, mark: &Mark) -> f64 {
-        let (mut p, mut v, mut time) = (from, carrier + thrown.direction * shell.speed * thrown.charge, 0.0);
+        let (mut p, mut v, mut time) = (from, carrier + thrown.direction * shell.leaves(thrown.charge), 0.0);
         loop {
-            v -= (v * (0.5 * air::at(p.y).density * shell.drag * v.length()) + DVec3::Y * GRAVITY) * STEP;
+            let share = ((burning(shell.stages) * thrown.charge - time) / STEP).clamp(0.0, 1.0);
+            v += v.normalize() * stage_at(shell.stages, time + STEP / 2.0).map_or(0.0, |(s, _)| *s.acceleration * share) * STEP;
+            v -=(v * (0.5 * air::at(p.y).density * shell.drag * v.length()) + DVec3::Y * GRAVITY) * STEP;
             p += v * STEP;
             time += STEP;
             let goal = mark.at + mark.velocity * time;
             if v.y < 0.0 && p.y <= goal.y {
-                assert!((time - thrown.time).abs() < 0.1, "{time} instead of {}", thrown.time);
+                assert!((time - thrown.time).abs() < 0.05 + 2e-3 * time,"{time} instead of {}", thrown.time);
                 let over = (goal.y - p.y) / v.y;
                 return flat(p + v * over - goal).length();
             }
@@ -231,9 +234,9 @@ mod tests {
 
     #[test]
     fn shells_fall_on_marks_from_moving_carriers() {
-        let shell = Shell { speed: 800.0, drag: 1e-4, lifetime: 120.0 };
+        let shell = Shell { speed: 800.0, drag: 1e-4, lifetime: 120.0, stages: &[] };
         let arc = Lob { elevation: Angle(50f64.to_radians()), least: 0.18, scatter: 0.0, error: 0.0 };
-        let mark = |at: [f64; 3], velocity: [f64; 3]| Mark { contact: None, at: at.into(), velocity: velocity.into() };
+        let mark =|at: [f64; 3], velocity: [f64; 3]| Mark { contact: None, at: at.into(), velocity: velocity.into() };
         for (carrier, m) in [
             ([0.0; 3], mark([0.0, 300.0, -2000.0], [0.0; 3])),
             ([0.0; 3], mark([3000.0, 800.0, 4000.0], [0.0; 3])),
@@ -250,8 +253,26 @@ mod tests {
     }
 
     #[test]
+    fn rockets_fall_on_marks_when_their_engine_stops_early() {
+        // The second stage begins with a jump that no step may smear.
+        let stage = |acceleration: f64, time: f64| Stage { acceleration: Acceleration(acceleration), time: Duration(time), speed: None };
+        let engine = [stage(300.0, 1.5), stage(150.0, 2.03)];
+        let rocket = Shell { speed: 50.0, drag: 1.1e-4, lifetime: 120.0, stages: &engine };
+        let arc = Lob { elevation: Angle(50f64.to_radians()), least: 0.18, scatter: 0.0, error: 0.0 };
+        let mut charges = vec![];
+        for (way, rise) in [(4000.0, 100.0), (9000.0, -200.0), (16_000.0, 0.0), (19_000.0, 300.0)] {
+            let (from, m) = (DVec3::Y * 300.0, Mark::place(DVec3::new(way, 300.0 + rise, 0.0)));
+            let thrown = lob(&rocket, &arc, 1.2, from, DVec3::ZERO, &m).expect("a solution");
+            let miss = miss(&rocket, &thrown, from, DVec3::ZERO, &m);
+            assert!(miss < 5.0 + 1e-3 * way, "misses {way} m by {miss:.1} m");
+            charges.push(thrown.charge);
+        }
+        assert!(charges.is_sorted() && charges[0] < 0.5 && charges[3] > 0.5, "{charges:?}");
+    }
+
+    #[test]
     fn the_barrel_rises_only_for_marks_that_are_too_near() {
-        let shell = Shell { speed: 800.0, drag: 1e-4, lifetime: 120.0 };
+        let shell = Shell { speed: 800.0, drag: 1e-4, lifetime: 120.0, stages: &[] };
         let arc = Lob { elevation: Angle(50f64.to_radians()), least: 0.18, scatter: 0.0, error: 0.0 };
         let elevation = |way: f64, highest: f64| lob(&shell, &arc, highest.to_radians(), DVec3::ZERO, DVec3::ZERO, &Mark::place(DVec3::NEG_Z * way)).map(|t| t.direction.y.asin().to_degrees().round());
         assert_eq!([elevation(3000.0, 70.0), elevation(1500.0, 70.0), elevation(1500.0, 50.0), elevation(300.0, 70.0), elevation(30_000.0, 70.0)], [Some(50.0), Some(65.0), None, None, None]);

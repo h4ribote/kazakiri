@@ -1,7 +1,7 @@
 //! Units whose entries contradict each other, or do not go together with the units that they release.
 
 use crate::problem::{Item, list};
-use crate::unit::component::{Launcher, Turret};
+use crate::unit::component::{Launcher, RadarRole, Turret};
 use crate::unit::{Class, Component, Motion, Unit};
 use crate::{Id, Library, Vec3};
 
@@ -12,11 +12,10 @@ const SLACK: f64 = 0.1;
 /// Highest product of the drag of a round or shell and its speed at the muzzle in metres per second.
 const MOST_DRAG: f64 = 10.0;
 
-/// Shell of a cannon: a launcher with a turret and a speed whose unit is a missile without an engine.
+/// Shell or rocket of a launcher that is a cannon.
 pub fn shell<'a>(library: &'a Library, launcher: &Launcher) -> Option<&'a Unit> {
-    let unit = &library.units.get(&launcher.unit)?.value;
-    let falls = matches!(&unit.motion, Motion::Missile(m) if m.stages.is_empty());
-    (falls && launcher.turret.is_some() && *launcher.speed > 0.0).then_some(unit)
+    let unit: &Unit = &library.units.get(&launcher.unit)?.value;
+    launcher.fires(unit).map(|_| unit)
 }
 
 struct Fits<'a> {
@@ -34,6 +33,7 @@ pub(crate) fn check(library: &Library, id: &Id, unit: &Unit) -> Vec<(Item, Strin
         fits.pivots();
     }
     fits.cannons();
+    fits.traces();
     fits.fire_controls();
     fits.setup();
     fits.parcel();
@@ -147,7 +147,7 @@ impl Fits<'_> {
             if let Some(lob) = &l.lob {
                 let highest = l.turret.as_ref().map(|t| *t.elevation[1]);
                 if self.library.units.contains_key(&l.unit) && shell(self.library, l).is_none() {
-                    self.add(&[component(name).key("lob"), component(name).key("unit"), component(name).key("speed")], format!("\"lob\" belongs to cannons, which have a \"turret\" and a \"speed\" and release a missile without \"stages\"; \"{name}\" is none"));
+                    self.add(&[component(name).key("lob"), component(name).key("unit"), component(name).key("speed")], format!("\"lob\" belongs to launchers with a \"turret\" and a \"speed\" whose missile has no \"stages\", or only such without a \"speed\" and no \"steer\" in its logic; \"{name}\" is none"));
                 } else if let Some(highest) = highest.filter(|h| *h < *lob.elevation) {
                     let message = format!("the \"elevation\" of the turret ends at {:.0}deg, so that the barrel never reaches the {:.0}deg of its \"lob\"", highest.to_degrees(), lob.elevation.to_degrees());
                     self.add(&[component(name).key("lob").key("elevation"), component(name).key("turret").key("elevation")], message);
@@ -180,6 +180,19 @@ impl Fits<'_> {
         let used: Vec<&str> = setup.needs.iter().filter_map(needed).flat_map(Component::mounts).collect();
         for low in setup.mounts.keys().filter(|low| !used.contains(&low.as_str())) {
             self.found.push((at.key("mounts").key(low), format!("no component in \"needs\" sits on the mount \"{low}\", so that it is never raised; {}", list(&used))));
+        }
+    }
+
+    /// Finds radars that shall trace shots, but see none or tell nobody.
+    fn traces(&mut self) {
+        for (name, c) in &self.unit.components {
+            let Component::Radar(radar) = c else { continue };
+            let sees = [Class::Shell, Class::Missile].iter().any(|class| class.sought(&radar.detects));
+            if radar.traces && !sees {
+                self.add(&[component(name).key("traces"), component(name).key("detects")], "\"traces\" follows shells and missiles, but \"detects\" lists neither".into());
+            } else if radar.traces && radar.role == RadarRole::Seeker {
+                self.add(&[component(name).key("traces"), component(name).key("role")], "\"traces\" has no effect with the role \"seeker\", whose detections are reported to nobody".into());
+            }
         }
     }
 

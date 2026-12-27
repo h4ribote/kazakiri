@@ -208,17 +208,21 @@ impl Sheet<'_, '_> {
             let Some(at) = self.inside(flat(c.at(now))) else { continue };
             let color = paint(c, now);
             self.mark(at, c.velocity, c.class, color);
+            // The unit is somewhere within the circle, or was when it fired.
+            if c.is_traced() {
+                self.circle(flat(c.at(now)), 2.0 * c.error, 1.2, color);
+            }
             if Some(c.id) == chosen {
                 self.canvas.circle(at, 10.0, 1.8, color);
             }
         }
     }
 
-    /// Own units and missiles. The names of those that the player may take over or on which the mission depends are written.
+    /// Own units and missiles, without those in high arcs, which have lines of their own. The names of those that the player may take over or on which the mission depends are written.
     fn own(&mut self) {
         let frame = self.frame;
         let world = &frame.session.world;
-        let flies = |u: &&Unit| u.alive() && u.side == frame.unit.side && matches!(&u.kind.def.motion, Motion::Missile(m) if !m.stages.is_empty());
+        let flies = |u: &&Unit| u.alive() && u.side == frame.unit.side && u.launch.is_none_or(|l| l.lobbed.is_none()) && matches!(&u.kind.def.motion, Motion::Missile(m) if !m.stages.is_empty());
         for m in world.units().iter().filter(flies) {
             if let Some(at) = self.inside(flat(m.position)) {
                 self.mark(at, m.velocity, Class::Missile, BLUE);

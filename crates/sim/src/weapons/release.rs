@@ -82,14 +82,17 @@ impl World {
         let (place, turn) = unit.pose(component, mount);
         let place = unit.place(place);
         let mut attitude: DQuat = unit.attitude * turn;
-        let shell = self.shell(&equipment.spec).is_some();
+        let shell = self.shell(&equipment.spec);
         // A cannon fires at the moment at which the barrel passes the calculated direction.
-        if shell && let Some(b) = thrown.or_else(|| self.bearing(unit, component, &mark?)) {
+        if shell.is_some()
+            && let Some(b) = thrown.or_else(|| self.bearing(unit, component, &mark?))
+        {
             attitude = DQuat::from_rotation_arc(attitude * DVec3::NEG_Z, b.direction) * attitude;
         }
         let charge = thrown.and_then(|b| b.charge).unwrap_or(1.0);
-        let lobbed = thrown.map(|b| Lobbed { component, lands: now + b.time });
-        let (speed, spread, carried, forward) = (*launcher.speed * charge, *launcher.spread, unit.velocity, unit.forward());
+        let lobbed = thrown.map(|b| Lobbed { charge, component, lands: now + b.time });
+        let (speed, shell) = (shell.map_or(*launcher.speed, |s| s.leaves(charge)), shell.is_some());
+        let (spread, from, carried, forward) = (*launcher.spread, unit.position, unit.velocity, unit.forward());
         let contact = target.and_then(|t| self.contact(unit, t));
         let spot = mark.filter(|_| lobbed.is_some() || unit.spot_for(component).is_some()).map(|m| Goal { contact: None, at: m.at, velocity: DVec3::ZERO });
         let (known, prey) = (contact.map(|c| Goal { contact: Some(c.id), at: c.at(now), velocity: c.velocity_at(now) }).or(spot), contact.map(|c| c.unit));
@@ -108,7 +111,7 @@ impl World {
         let id = self.add(kind, "", side, position, velocity, attitude);
         let released = self.get_mut(id).unwrap();
         released.target = known.and_then(|k| k.contact);
-        released.launch = Some(Launch { by, carrier, time: now, target: known, lobbed, shell, prey });
+        released.launch = Some(Launch { by, carrier, from, time: now, target: known, lobbed, shell, prey });
         let state = &mut self.get_mut(by).unwrap().equipment[component];
         state.count -= 1;
         state.ready = ready;
