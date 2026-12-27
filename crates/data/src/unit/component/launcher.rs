@@ -53,6 +53,10 @@ pub struct Launcher {
     /// The launcher also releases at a place without a contact. Cannons with `lob` always do.
     #[serde(default)]
     pub at_places: bool,
+    /// Releases from one position after which an automatic crew with orders to take several goes on to the next one.
+    #[serde(default)]
+    #[schemars(range(min = 1, max = 5000))]
+    pub moves_after: Option<u32>,
 }
 
 /// High arc of the shells of a cannon. The barrel is raised, and the charge is chosen so that the shell comes down on the target.

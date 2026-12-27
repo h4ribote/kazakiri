@@ -1393,6 +1393,17 @@
               },
               "type": "array"
             },
+            "moves_after": {
+              "default": null,
+              "description": "Releases from one position after which an automatic crew with orders to take several goes on to the next one.",
+              "format": "uint32",
+              "maximum": 5000,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
             "needs_target": {
               "default": true,
               "description": "The release needs a target.",
@@ -2536,6 +2547,24 @@
               ],
               "default": [],
               "description": "Mounts that are used in turn. With `shown`, each carries one of the first units visibly."
+            },
+            "moves_after": {
+              "anyOf": [
+                {
+                  "format": "uint32",
+                  "maximum": 5000,
+                  "minimum": 1,
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": null,
+              "description": "Releases from one position after which an automatic crew with orders to take several goes on to the next one."
             },
             "needs_target": {
               "anyOf": [

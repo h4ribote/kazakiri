@@ -56,7 +56,7 @@ impl World {
             let waits = || first(longest, &|c| c.fresh, false).or_else(|| first(longest * AHEAD, &|c| c.fresh, false)).or_else(|| first(longest, &|_| true, false)).filter(|_| !bombards);
             let Some((c, (mark, bearing))) = target.or_else(waits) else { continue };
             let place = mark.at + mark.velocity * bearing.time;
-            let ready = if bearing.charge.is_some() { c.stays } else { c.ready };
+            let ready = if bearing.charge.is_some() { c.stays && unit.is_steady() } else { c.ready };
             let fires = within && ready && state.works() && now >= state.ready && self.settled(unit, i, &bearing) && !self.endangers(unit, i, place, c.contact);
             served.push(Served { component: i, contact: Some(c.contact), bearing, fires });
             self.get_mut(id).unwrap().equipment[i].aim = Some(c.contact);

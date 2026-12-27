@@ -214,6 +214,9 @@ impl Senses<'_> {
             };
             mistake.into_iter().for_each(|message| self.add(item.key("orbit"), message));
         }
+        if !orders.positions.is_empty() && self.motion(unit).is_some_and(|m| !matches!(m, Motion::Vehicle(_))) {
+            self.add(item.key("positions"), format!("\"{unit}\" is no vehicle, so that the order has no effect"));
+        }
     }
 
     fn triggers(&mut self) {

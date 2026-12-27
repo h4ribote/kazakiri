@@ -225,6 +225,7 @@ impl World {
             orders: Orders::default(),
             target: None,
             spot: None,
+            shelled: f64::NEG_INFINITY,
             aimed: None,
             launch: None,
             noticed: vec![],

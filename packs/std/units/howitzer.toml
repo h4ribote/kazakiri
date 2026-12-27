@@ -48,6 +48,7 @@ range = ["300m", "24km"]
 speed = "800m/s"
 spread = "0.03deg"
 lob = { elevation = "50deg", least = 0.18, scatter = 0.003, error = 0.015 }
+moves_after = 6
 turret = { rate = "15deg/s", pivot = [0.0, 2.3, 3.1], elevation = ["-3deg", "70deg"] }
 
 [components.roof_gun]

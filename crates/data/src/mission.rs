@@ -120,6 +120,8 @@ pub struct Orders {
     pub unload: bool,
     /// Name of a zone along whose edge an aircraft circles as soon as it has no route or has reached the end of it.
     pub orbit: Option<String>,
+    /// Names of zones in which a vehicle takes a firing position, one after the other. It then neither follows its route nor closes in on what it shall attack.
+    pub positions: Vec<String>,
     /// Components that are switched on or off, by name.
     pub switches: IndexMap<String, bool>,
 }

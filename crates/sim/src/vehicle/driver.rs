@@ -1,6 +1,7 @@
 //! Automatic drivers: they follow routes, close in on ordered targets and halt to shoot, with the same controls that a human has.
 
 use super::block::{Block, ahead, flat, right_of};
+use super::duty::{Duty, Post};
 use super::lane::Knot;
 use super::maneuver::{Outcome, Place, Pose, Search, Stretch};
 use super::way::{Answer, Gait, Site, Surroundings, WINDOW, Ways};
@@ -152,6 +153,7 @@ pub(crate) struct Driver {
     maneuver: Maneuver,
     trouble: Trouble,
     fight: Option<Fight>,
+    pub(super) post: Post,
 }
 
 /// What a vehicle has tried in vain in the surroundings of a place.
@@ -178,6 +180,11 @@ impl Driver {
     /// Driver of a vehicle that somebody else has driven until now, and may have left at a place of its own choice.
     pub fn anew(posted: bool) -> Driver {
         Driver { strayed: true, posted, ..Driver::default() }
+    }
+
+    /// Goal that the vehicle has reached, or to which it cannot come nearer.
+    pub(super) fn has_arrived(&self) -> Option<DVec2> {
+        self.goal.filter(|_| self.arrived)
     }
 
     /// Whether others have kept the vehicle from any progress for so long that it no longer waits for them. Vehicles that wait for each other lose their patience one after the other.
@@ -409,7 +416,11 @@ impl World {
             if !std::mem::replace(&mut driver.awake, true) {
                 driver.progress = (flat(unit.position), now);
             }
-            self.judge_fight(unit, driver);
+            if orders.given.positions.is_empty() {
+                self.judge_fight(unit, driver);
+            } else {
+                driver.fight = None;
+            }
         }
         if !driver.awake {
             return Decision { drive: Drive { brake: state.speed.abs() < 1.0, ..Drive::default() }, target: None, launch: None, set_up: None };
@@ -422,7 +433,12 @@ impl World {
         let launch = target.and_then(|t| self.launch_at(unit, t));
 
         let stays = driver.posted || driver.fight.as_ref().is_some_and(|f| f.halted) || self.waits_set_up(unit, driver) || self.awaits(unit);
-        let leg = if stays { None } else { self.next_leg(unit, spec, state, orders, driver) };
+        let duty = if stays { Some(Duty::Stay) } else { self.duty(unit, spec, orders, driver) };
+        let leg = match duty {
+            Some(Duty::Go(to)) => Some(Leg { to, speed: *spec.max_speed, slack: 0.0, ends: true }),
+            Some(Duty::Stay) => None,
+            None => self.next_leg(unit, spec, state, orders, driver),
+        };
         driver.going = leg.is_some();
         let Some(leg) = leg else {
             (driver.goal, driver.aim, driver.maneuver) = (None, None, Maneuver::Unnecessary);

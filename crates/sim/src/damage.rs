@@ -15,6 +15,8 @@ use kazakiri_terrain::Terrain;
 const COMPONENT_TOUGHNESS: f64 = 60.0;
 /// Time for which the wreck of an aircraft lies on land.
 const WRECK_STAYS: f64 = 20.0;
+/// Distance from an explosion within which the crew of a vehicle takes it for fire at its position.
+const SHELLED: f64 = 300.0;
 /// Radius of the fireball of an aircraft that hits the ground.
 const CRASH_RADIUS: f64 = 15.0;
 /// Highest speed of a falling wreck near the sea.
@@ -251,7 +253,11 @@ impl World {
     /// Damages everything around a point, as far as armor and the things in between let it. A unit that the warhead touches meets its full penetration.
     pub(crate) fn explode(&mut self, warhead: &Warhead, at: DVec3, by: Option<UnitId>, on_water: bool, touched: Option<(UnitId, DVec3)>) {
         self.events.push(Event::Exploded { at, radius: *warhead.radius, on_water });
-        let strength = |distance: f64| warhead.damage * (1.0 - distance / *warhead.radius).max(0.0);
+        let (now, side) = (self.time(), by.and_then(|b| self.get(b)).and_then(|u| u.side));
+        for u in self.units.iter_mut().filter(|u| matches!(u.motion, MotionState::Vehicle(_)) && u.side != side && u.position.distance(at) < SHELLED) {
+            u.shelled = now;
+        }
+        let strength =|distance: f64| warhead.damage * (1.0 - distance / *warhead.radius).max(0.0);
         let share = |u: &Unit| {
             let (armor, hull, local) = (&u.kind.def.armor, &u.kind.hull, u.local(at));
             match touched.filter(|(id, _)| *id == u.id) {

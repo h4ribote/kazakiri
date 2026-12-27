@@ -1499,6 +1499,14 @@
             "null"
           ]
         },
+        "positions": {
+          "default": [],
+          "description": "Names of zones in which a vehicle takes a firing position, one after the other. It then neither follows its route nor closes in on what it shall attack.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "route": {
           "default": null,
           "description": "Name of a route to follow.",
@@ -1602,6 +1610,21 @@
           ],
           "default": null,
           "description": "Name of a zone along whose edge an aircraft circles as soon as it has no route or has reached the end of it."
+        },
+        "positions": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": [],
+          "description": "Names of zones in which a vehicle takes a firing position, one after the other. It then neither follows its route nor closes in on what it shall attack."
         },
         "route": {
           "anyOf": [

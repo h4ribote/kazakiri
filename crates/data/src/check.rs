@@ -688,6 +688,9 @@ impl Names<'_> {
         if let Some(zone) = &orders.orbit {
             self.zone(&item.key("orbit"), zone);
         }
+        for (i, zone) in orders.positions.iter().enumerate() {
+            self.zone(&item.key("positions").index(i), zone);
+        }
         let library = self.library;
         if let Some(unit) = self.mission.units.get(unit).and_then(|p| library.units.get(&p.unit)) {
             for name in orders.switches.keys() {

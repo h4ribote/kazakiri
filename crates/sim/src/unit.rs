@@ -83,6 +83,8 @@ pub struct Unit {
     pub spot: Option<DVec3>,
     /// The unit behind the chosen contact and its last known place.
     pub(crate) aimed: Option<(UnitId, DVec3)>,
+    /// Time at which a warhead of another side last went off around a vehicle.
+    pub(crate) shelled: f64,
     pub launch: Option<Launch>,
     /// Hostile and ordered contacts that the fire control has noticed, sorted by contact.
     pub(crate) noticed: Vec<Noticed>,
@@ -282,6 +284,11 @@ impl Unit {
     /// Whether an aircraft or a helicopter stands or rolls on the ground.
     pub fn grounded(&self) -> bool {
         self.flight().is_some_and(|s| s.on_wheels) || self.hover().is_some_and(|s| s.on_ground)
+    }
+
+    /// Whether the unit is steady enough for the crew to fire in a high arc, for which vehicles stop.
+    pub(crate) fn is_steady(&self) -> bool {
+        !matches!(&self.motion, MotionState::Vehicle(s) if s.speed.abs() > 0.5)
     }
 
     /// Whether an aircraft or a helicopter is in the air.

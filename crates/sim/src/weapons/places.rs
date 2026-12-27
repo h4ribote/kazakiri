@@ -72,7 +72,7 @@ impl World {
             }
             // The way of a shell is only calculated for a shot that could leave now. A place that it does not reach gives way to another one.
             let unit = self.get(id).unwrap();
-            if self.can_release(unit, i, None).is_ok() {
+            if (launcher.lob.is_none() || unit.is_steady()) && self.can_release(unit, i, None).is_ok() {
                 if !cannon || self.clears(unit, i, spot) {
                     _ = self.release_from(id, i, None);
                 }
