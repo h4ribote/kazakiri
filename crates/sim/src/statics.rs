@@ -29,8 +29,6 @@ const LARGE: [f64; 3] = [8.0, 8.0, 4.0];
 /// Height above the foot of a thing up to which vehicles drive over it, and from which they drive below it.
 pub(crate) const CURB: f64 = 0.35;
 const HEADROOM: f64 = 3.2;
-/// Height for lines on the map that meet everything whatever its height.
-const FLAT: f64 = -1e6;
 /// Thickness from which a body shelters from a blast, and the share of the damage that reaches what stands behind it.
 const THICK: f64 = 0.05;
 const SHELTER: f64 = 0.25;
@@ -346,17 +344,6 @@ impl Statics {
         let length = blast.distance(point);
         let covered = self.first(blast, point, 0.0, |t, s| s.does & SHOTS != 0 && Some(t) != own, |span| (span[1] - span[0]) * length > THICK);
         if covered.is_some() { SHELTER } else { 1.0 }
-    }
-
-    /// Whether a thing whose definition is wanted stands on the straight line between two places on the ground.
-    pub(crate) fn hinders(&self, from: DVec2, to: DVec2, wants: impl Fn(&Prop) -> bool) -> bool {
-        let (mut found, up) = (false, |p: DVec2| DVec3::new(p.x, FLAT, p.y));
-        self.follow(up(from), up(to), |items, _| {
-            let near = |s: &Stand| s.count > 0 && beside(s.at(), from, to - from) <= (s.reach as f64).powi(2);
-            found = items.iter().filter(|i| near(&self.stands[**i as usize])).map(|i| ThingId(*i)).any(|t| self.prop(t).is_some_and(&wants) && self.obstacles(t).any(|b| b.crosses(from, to, 0.0)));
-            !found
-        });
-        found
     }
 
     /// Standing things with a body within a distance of a place, whatever their height, in the order of their ids.

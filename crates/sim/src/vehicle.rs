@@ -4,6 +4,7 @@ pub(crate) mod block;
 pub(crate) mod driver;
 pub(crate) mod lane;
 pub(crate) mod maneuver;
+pub(crate) mod plane;
 pub(crate) mod way;
 
 use crate::air::GRAVITY;

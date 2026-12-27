@@ -156,6 +156,8 @@ pub(crate) struct Search {
     boxes: Vec<(Block, f64, f64)>,
     /// Wanted places, each with the free part of the line across the way there.
     places: Vec<(Place, [f64; 2])>,
+    /// Their different headings with the angle beside them that will do, and the shortest rest of the way after them.
+    headings: Vec<(f64, f64, f64)>,
     /// Estimated costs from the places around the start to the end of the way, one per metre and row by row.
     rest: Vec<u32>,
     /// Attempt that goes on, and its visits.
@@ -179,7 +181,7 @@ impl Search {
         let near = around.filter(|b| b.center.distance(start.at) < REACH + b.reach() + own.reach());
         let boxes = near.map(|b| (b, b.reach() + own.reach(), own.gap(&b))).collect();
         let places = places.into_iter().map(|p| (p, [-p.beside, p.beside])).collect();
-        Search { hull, steering, gait, start, boxes, places, rest: vec![], attempt: 0, visits: 0, nodes: vec![], known: Table::default(), open: BinaryHeap::new(), ground: Table::default(), end: None, used: now }
+        Search { hull, steering, gait, start, boxes, places, headings: vec![], rest: vec![], attempt: 0, visits: 0, nodes: vec![], known: Table::default(), open: BinaryHeap::new(), ground: Table::default(), end: None, used: now }
     }
 
     /// Cell of the table of the estimated costs, or `None` outside of it.
@@ -220,6 +222,12 @@ impl Search {
             places.push((*p, [low as f64 - 0.5, high as f64 + 0.5]));
         }
         self.places = places;
+        for (p, _) in &self.places {
+            match self.headings.iter_mut().find(|(h, slack, _)| wrap(h - p.heading).abs() < 0.02 && *slack == p.slack) {
+                Some(known) => known.2 = known.2.min(p.left),
+                None => self.headings.push((p.heading, p.slack, p.left)),
+            }
+        }
         while let Some((Reverse(cost), i)) = open.pop() {
             if cost > rest[i] {
                 continue;
@@ -282,15 +290,9 @@ impl Search {
     /// Estimated cost from a place to the end of the way, or `None` if no wanted place can be reached from it.
     fn estimate(&self, pose: Pose) -> Option<f64> {
         let around = self.index(pose.at).map(|i| self.rest[i]).filter(|r| *r < u32::MAX)? as f64 / UNIT;
-        let cost = |(p, free): &(Place, [f64; 2])| {
-            let (way, angle) = p.missing(pose, *free);
-            let way = match self.steering {
-                Steering::Radius(radius) => way.max(*radius * angle),
-                Steering::Pivot(_) => way + SPINNING * angle,
-            };
-            GREED * way + LATER * p.left
-        };
-        Some(self.places.iter().map(cost).fold(f64::INFINITY, f64::min).max(around))
+        let turning = if let Steering::Radius(radius) = self.steering { *radius } else { SPINNING };
+        let turn = |(heading, slack, left): &(f64, f64, f64)| GREED * turning * (wrap(heading - pose.heading).abs() - slack).max(0.0) + LATER * left;
+        Some(self.headings.iter().map(turn).fold(f64::INFINITY, f64::min).max(around))
     }
 
     /// Notes a better way to a place.

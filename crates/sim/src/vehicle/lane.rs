@@ -6,7 +6,7 @@ use kazakiri_terrain::Layout;
 use kazakiri_terrain::layout::Road;
 
 /// Distance beyond the shoulders of a road within which a place belongs to it.
-pub(super) const VERGE: f64 = 10.0;
+const VERGE: f64 = 10.0;
 /// Shortest way along a road that counts as driving on it instead of crossing it.
 const SHORTEST: f64 = 30.0;
 /// Largest way along a road between two cells of a way that follows it.
@@ -56,9 +56,14 @@ fn point(road: &Road, way: f64, aside: f64) -> DVec2 {
     flat(a.at).lerp(flat(b.at), share) + a.right.lerp(b.right, share) * aside
 }
 
-/// Middle of the road at a place that belongs to one, or else the place itself.
+/// Middle of the road at a place that belongs to one.
+pub(super) fn paved(layout: &Layout, p: DVec2) -> Option<DVec2> {
+    on_road(layout, p).map(|(road, way)| point(&layout.roads[road], way, 0.0))
+}
+
+/// The same, or else the place itself.
 pub(super) fn spot(layout: &Layout, p: DVec2) -> DVec2 {
-    on_road(layout, p).map_or(p, |(road, way)| point(&layout.roads[road], way, 0.0))
+    paved(layout, p).unwrap_or(p)
 }
 
 /// Parts of a way with the roads that they follow.

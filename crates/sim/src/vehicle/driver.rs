@@ -3,7 +3,7 @@
 use super::block::{Block, ahead, flat, right_of};
 use super::lane::Knot;
 use super::maneuver::{Outcome, Place, Pose, Search, Stretch};
-use super::way::{Answer, Gait, Site, Surroundings, WINDOW, Ways, detour};
+use super::way::{Answer, Gait, Site, Surroundings, WINDOW, Ways};
 use super::{VehicleState, breaking, trunk};
 use crate::event::Drive;
 use crate::picture::{Contact, ContactId};
@@ -365,7 +365,6 @@ impl World {
             return;
         }
         let mut ways = std::mem::take(&mut self.ways);
-        ways.work(Site::of(&self.statics), self.time());
         for id in ids {
             let mut driver = std::mem::take(&mut self.get_mut(id).unwrap().orders.driver);
             let unit = self.get(id).unwrap();
@@ -378,6 +377,7 @@ impl World {
                 self.release_from(id, launcher, decision.target).expect("the launch was found possible");
             }
         }
+        ways.work(Site::of(&self.statics), self.time());
         self.ways = ways;
     }
 
@@ -791,10 +791,11 @@ impl World {
         let next: Vec<DVec2> = driver.way.iter().skip(1).take(count).map(|k| k.at).collect();
         let near = |p: &&DVec2| p.distance(at) < WINDOW;
         let to = next.iter().rfind(|p| near(p) && around.holds(**p, gait.room + CLOSE)).or(next.iter().rfind(near)).copied().unwrap_or(end);
-        let (mut way, mut reached) = detour(&self.terrain, gait, gait.room, &around, at, to);
-        if !reached {
-            (way, reached) = detour(&self.terrain, gait, gait.width, &around, at, to);
-        }
+        let Some((mut way, reached)) = ways.detour(&self.terrain, gait, &around, [at, to]) else {
+            // The next tick has room for it.
+            driver.look = now;
+            return;
+        };
         // A way that does not come nearer to its end is none, and a long way back is left to the search for ways, which remembers why.
         let length: f64 = [at].iter().chain(&way).zip(&way).map(|(a, b)| a.distance(*b)).sum();
         let short = way.last().is_some_and(|p| length < BYPASS[0] * p.distance(at) + BYPASS[1]);

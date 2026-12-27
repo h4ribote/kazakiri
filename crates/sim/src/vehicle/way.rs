@@ -5,9 +5,10 @@
 use super::block::Block;
 use super::lane::{self, Knot};
 use super::maneuver::{Outcome, Search};
+use super::plane::Plane;
 use crate::statics::Statics;
 use crate::unit::UnitId;
-use glam::DVec2;
+use glam::{DVec2, Vec2};
 use kazakiri_data::Prop;
 use kazakiri_data::prop::Obstacle;
 use kazakiri_data::unit::motion::{Steering, Vehicle};
@@ -21,11 +22,14 @@ const COARSE: f64 = 20.0;
 const FINE: f64 = 4.0;
 /// Distance from the vehicle to the edge of the fine grid.
 pub(crate) const WINDOW: f64 = 96.0;
-/// Work of the searches per tick, counted in visited cells, and that of a cell whose ground is looked at for the first time.
-const BUDGET: usize = 7500;
+/// Work of all searches per tick, counted in visited cells, and the additional work of looking at the ground of a cell for the first time.
+const BUDGET: usize = 3800;
 const FRESH: usize = 4;
-/// Cells whose ground is remembered for one kind of vehicle.
-const REMEMBERED: usize = 1_000_000;
+/// Cells that are sorted again within the work of a visit, and cells by which a vehicle may move before the search follows it.
+const SORTED: usize = 8;
+const ASIDE: u32 = 5;
+/// Cells whose ground is remembered.
+const REMEMBERED: usize = 2_000_000;
 /// Cells that are visited to find a way out of impassable ground, and the cost of such ground relative to level ground.
 const ESCAPE: usize = 3000;
 const RISKY: f64 = 3.0;
@@ -41,7 +45,7 @@ const WOODS: [f64; 2] = [0.6, 2.0];
 const ROAD: f64 = 0.4;
 /// Places along the side of a cell that are looked at for houses, the share of them from which a cell is closed, and the additional cost for that of every open one.
 const LOOKS: i32 = 4;
-const FULL: f64 = 0.5;
+const FULL: f32 = 0.5;
 const CROWDED: f64 = 3.0;
 /// Additional way in metres that a vehicle goes to pass beside something that stops it, and beside something that it would run over.
 const HURDLE: f64 = 1000.0;
@@ -60,9 +64,13 @@ const NEARBY: i32 = 4;
 const HOLLOW: usize = 300;
 /// Time after which a search that nobody asks for is forgotten.
 const FORGOTTEN: f64 = 60.0;
-/// Work per tick of the searches for moves in tight places, counted in visited places, and the time after which one that nobody asks for ends.
-const MOVES: usize = 600;
+/// Most places per tick that the searches for moves in tight places visit, of which the oldest one takes what it needs, the work of such a visit, and the time after which a search that nobody asks for ends.
+const MOVES: usize = 400;
+const MOVE: usize = 4;
 const DROPPED: f64 = 1.0;
+/// Ways around boxes that are looked for per tick, and the work of one.
+const DETOURS: usize = 1;
+const DETOUR: usize = 1500;
 
 pub(super) type Cell = (i32, i32);
 
@@ -104,7 +112,7 @@ impl<'a> Site<'a> {
     }
 
     /// Share of a cell that is taken by houses and other things that no vehicle passes.
-    fn taken(&self, cell: Cell) -> f64 {
+    fn taken(&self, cell: Cell) -> f32 {
         let at = middle(cell);
         let things = self.statics.near(at, COARSE * std::f64::consts::FRAC_1_SQRT_2);
         let blocks: Vec<&Block> = things.into_iter().filter(|t| self.statics.prop(*t).is_some_and(|p| p.vehicles == Obstacle::Stops)).flat_map(|t| self.statics.obstacles(t)).collect();
@@ -112,7 +120,7 @@ impl<'a> Site<'a> {
             return 0.0;
         }
         let place = |i: i32| at + (DVec2::new((i % LOOKS) as f64, (i / LOOKS) as f64) + 0.5 - LOOKS as f64 / 2.0) * COARSE / LOOKS as f64;
-        (0..LOOKS * LOOKS).filter(|i| blocks.iter().any(|b| b.margin(place(*i)) == 0.0)).count() as f64 / (LOOKS * LOOKS) as f64
+        (0..LOOKS * LOOKS).filter(|i| blocks.iter().any(|b| b.margin(place(*i)) == 0.0)).count() as f32 / (LOOKS * LOOKS) as f32
     }
 
     /// Lowest cost of a way relative to open level ground.
@@ -152,23 +160,21 @@ impl Gait {
     }
 
     /// Cost of a way over a cell relative to open level ground, or `None` where the vehicle cannot go.
-    fn price(&self, site: &Site, cell: Cell) -> Option<f64> {
-        let (place, layout) = (middle(cell), site.terrain.layout());
-        let on_road = layout.road_at(place, lane::VERGE).is_some();
-        let effort = self.effort(site.terrain, if on_road { site.spot(cell) } else { place })?;
+    fn price(&self, lot: &Lot) -> Option<f64> {
+        let effort = self.strain(lot.height as f64, lot.slope as f64)?;
         let slope = 1.0 + EFFORT * effort * effort;
-        if on_road {
+        if lot.road {
             return Some(ROAD * slope);
         }
-        let taken = site.taken(cell);
-        (taken < FULL).then(|| slope + self.woods * site.terrain.woods(place) + CROWDED * taken)
+        (lot.taken < FULL).then_some(slope + self.woods * lot.woods as f64 + CROWDED * lot.taken as f64)
     }
 
-    /// Additional way in metres that a straight step from one place to another is worth because of the things that it meets.
-    fn hurdle(&self, statics: &Statics, from: DVec2, to: DVec2) -> f64 {
-        if statics.hinders(from, to, |p| self.avoids(p)) {
+    /// Additional way in metres that a step to a cell beside is worth because of the things that it meets.
+    fn hurdle(&self, lot: &Lot, direction: usize) -> f64 {
+        let meets = |steps: u8| steps >> direction & 1 == 1;
+        if meets(lot.stops) || !self.tracks && meets(lot.falls) {
             HURDLE
-        } else if self.tracks && statics.hinders(from, to, |p| p.vehicles == Obstacle::Falls) {
+        } else if meets(lot.falls) {
             NUISANCE
         } else {
             0.0
@@ -183,10 +189,11 @@ impl Gait {
     /// Slope at a place as a share of the steepest passable one, or `None` where the vehicle cannot go.
     fn effort(&self, terrain: &Terrain, p: DVec2) -> Option<f64> {
         let height = terrain.ground(p.x, p.y);
-        if height < -self.ford {
-            return None;
-        }
-        let slope = (terrain.ground(p.x + BASE, p.y) - height).hypot(terrain.ground(p.x, p.y + BASE) - height) / BASE;
+        if height < -self.ford { None } else { self.strain(height, steepness(terrain, p, height)) }
+    }
+
+    /// The same for ground of a height and a slope.
+    fn strain(&self, height: f64, slope: f64) -> Option<f64> {
         (slope <= self.slope && height - slope * self.half > -self.ford).then_some(slope / self.slope)
     }
 
@@ -197,6 +204,11 @@ impl Gait {
     }
 }
 
+/// Rise per metre of the ground at a place with a height.
+fn steepness(terrain: &Terrain, p: DVec2, height: f64) -> f64 {
+    (terrain.ground(p.x + BASE, p.y) - height).hypot(terrain.ground(p.x, p.y + BASE) - height) / BASE
+}
+
 /// Smallest cost of a way between two cells, with the costs of a step to the side and across on the cheapest ground.
 fn least(a: Cell, b: Cell, [side, across]: [u32; 2]) -> u32 {
     let (x, y) = (a.0.abs_diff(b.0), a.1.abs_diff(b.1));
@@ -205,6 +217,11 @@ fn least(a: Cell, b: Cell, [side, across]: [u32; 2]) -> u32 {
 
 /// The eight neighbors of a cell and whether they lie across.
 const AROUND: [(Cell, usize); 8] = [((0, -1), 0), ((1, 0), 0), ((0, 1), 0), ((-1, 0), 0), ((1, -1), 1), ((1, 1), 1), ((-1, 1), 1), ((-1, -1), 1)];
+
+/// Place in it of the step back, which lies on the other side of the circle.
+fn back(step: usize) -> usize {
+    (step + 2) % 4 + step / 4 * 4
+}
 
 fn steps(cell: f64) -> [u32; 2] {
     [(cell * UNIT) as u32, (cell * UNIT * std::f64::consts::SQRT_2) as u32]
@@ -225,6 +242,23 @@ struct Node {
 /// Cell that waits to be visited: the cost of a way through it to the wanted cell, and the part of it that is only estimated. The best one compares highest.
 type Open = (Reverse<u32>, Reverse<u32>, Cell);
 
+/// What a search over the coarse grid knows about a cell.
+#[derive(Clone, Copy, Default)]
+struct Mark {
+    cost: u32,
+    /// Next cell on the way to the goal, as its place in `AROUND`. The goal itself has none.
+    next: Option<u8>,
+    stage: Stage,
+}
+
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Stage {
+    #[default]
+    Unknown,
+    Open,
+    Closed,
+}
+
 /// Cells in which vehicles have not got through, with the number of failures and the time of the last one.
 type Barred = Table<(u32, f64)>;
 
@@ -236,10 +270,11 @@ struct Field {
     goal: Cell,
     /// Costs of a step to the side and across on the cheapest ground of the map.
     cheapest: [u32; 2],
-    nodes: Table<Node>,
+    marks: Plane<Mark>,
     open: BinaryHeap<Open>,
-    /// Cells from which vehicles want a way. The first one directs the search.
+    /// Cells from which vehicles want a way, and the cell to which the search is directed, which follows the first of them.
     wanted: Vec<(UnitId, Cell)>,
+    toward: Cell,
     barred: Barred,
     /// Time of the last question.
     used: f64,
@@ -257,13 +292,103 @@ pub(crate) enum Answer {
     Never,
 }
 
-/// Cost of the ground of cells for one kind of vehicle, or nothing where it cannot go.
-type Prices = Table<Option<f64>>;
+/// Ground of a cell, whatever drives there.
+#[derive(Clone, Copy, Default)]
+struct Lot {
+    /// The values below are known, and those of the steps as well.
+    known: bool,
+    walked: bool,
+    height: f32,
+    slope: f32,
+    /// Density of the wood, and the share that is taken by things that no vehicle passes.
+    woods: f32,
+    taken: f32,
+    road: bool,
+    /// Place that stands for the cell, relative to its middle.
+    spot: Vec2,
+    /// Steps to the cells around that meet a thing that stops everything, and those that only meet things that fall to tracks, as bits in the order of `AROUND`.
+    stops: u8,
+    falls: u8,
+}
 
-/// What is known about the ground for one kind of vehicle.
+impl Lot {
+    fn new(site: &Site, cell: Cell) -> Lot {
+        let place = middle(cell);
+        let road = lane::paved(site.terrain.layout(), place);
+        let spot = road.unwrap_or(place);
+        let height = site.terrain.ground(spot.x, spot.y);
+        let lot = Lot { known: true, height: height as f32, slope: steepness(site.terrain, spot, height) as f32, road: road.is_some(), spot: (spot - place).as_vec2(), ..Lot::default() };
+        if lot.road { lot } else { Lot { woods: site.terrain.woods(place) as f32, taken: site.taken(cell), ..lot } }
+    }
+
+    /// Looks for things on the steps to the cells around, whose own steps may be known already.
+    fn walk(&mut self, site: &Site, cell: Cell, around: [Lot; 8]) {
+        self.walked = true;
+        let mut met = [0; 2];
+        let place = |lot: &Lot, cell: Cell| middle(cell) + lot.spot.as_dvec2();
+        let from = place(self, cell);
+        for thing in site.statics.near(middle(cell), 2.0 * COARSE) {
+            let kind = match site.statics.prop(thing).map(|p| p.vehicles) {
+                Some(Obstacle::Stops) => 0,
+                Some(Obstacle::Falls) => 1,
+                _ => continue,
+            };
+            for (i, (offset, _)) in AROUND.into_iter().enumerate() {
+                if !around[i].walked && met[kind] >> i & 1 == 0 {
+                    let to = place(&around[i], beside(cell, offset));
+                    met[kind] |= u8::from(site.statics.obstacles(thing).any(|b| b.crosses(from, to, 0.0))) << i;
+                }
+            }
+        }
+        for (i, there) in around.iter().enumerate().filter(|(_, there)| there.walked) {
+            met[0] |= (there.stops >> back(i) & 1) << i;
+            met[1] |= (there.falls >> back(i) & 1) << i;
+        }
+        (self.stops, self.falls) = (met[0], met[1] & !met[0]);
+    }
+}
+
+/// Ground that has been looked at.
+#[derive(Default)]
+struct Lots {
+    lots: Plane<Lot>,
+    /// Work of the present tick.
+    work: usize,
+}
+
+impl Lots {
+    /// Ground of a cell.
+    fn at(&mut self, site: &Site, cell: Cell) -> Lot {
+        let lot = self.lots.slot(cell);
+        if !lot.known {
+            self.work += FRESH;
+            *lot = Lot::new(site, cell);
+        }
+        *lot
+    }
+
+    /// The same with the things on the steps from it.
+    fn walked(&mut self, site: &Site, cell: Cell) -> Lot {
+        let mut lot = self.at(site, cell);
+        if !lot.walked {
+            self.work += 1;
+            let around = AROUND.map(|(offset, _)| self.at(site, beside(cell, offset)));
+            lot.walk(site, cell, around);
+            *self.lots.slot(cell) = lot;
+        }
+        lot
+    }
+
+    /// Whether the ground of a cell carries a kind of vehicle.
+    fn carries(&mut self, site: &Site, gait: Gait, cell: Cell) -> bool {
+        let lot = self.at(site, cell);
+        gait.strain(lot.height as f64, lot.slope as f64).is_some()
+    }
+}
+
+/// What is known about the land for one kind of vehicle.
 struct Land {
     gait: Gait,
-    prices: Prices,
     /// Cells that are known to lie in a hollow or on open land.
     hollows: Table<bool>,
 }
@@ -271,12 +396,14 @@ struct Land {
 /// Searches for ways, which all vehicles share.
 #[derive(Default)]
 pub(crate) struct Ways {
+    /// Searches in the order of the first questions.
     fields: Vec<Field>,
-    /// Field that is continued first in the next tick.
-    turn: usize,
+    lots: Lots,
     lands: Vec<Land>,
     /// Searches for moves in tight places.
     maneuvers: Vec<(UnitId, Search)>,
+    /// Ways around boxes that may still be looked for in this tick.
+    detours: usize,
 }
 
 fn cell(p: DVec2) -> Cell {
@@ -287,16 +414,16 @@ fn middle(cell: Cell) -> DVec2 {
     (DVec2::new(cell.0 as f64, cell.1 as f64) + 0.5) * COARSE
 }
 
-/// Passable cells around a place, the nearest one first.
-fn passable(site: Site, gait: Gait, p: DVec2) -> impl Iterator<Item = Cell> {
+/// Cells around a place, the nearest one first.
+fn nearby(p: DVec2) -> Vec<Cell> {
     let own = cell(p);
     let mut cells: Vec<Cell> = (-NEARBY..=NEARBY).flat_map(|x| (-NEARBY..=NEARBY).map(move |y| beside(own, (x, y)))).collect();
     cells.sort_by(|a, b| middle(*a).distance_squared(p).total_cmp(&middle(*b).distance_squared(p)).then(a.cmp(b)));
-    cells.into_iter().filter(move |c| gait.price(&site, *c).is_some())
+    cells
 }
 
 /// Whether a cell lies in a hollow, which is a small area without a way out of it. All visited cells are noted.
-fn is_hollow(site: &Site, gait: Gait, land: &mut Table<bool>, start: Cell) -> bool {
+fn is_hollow(site: &Site, lots: &mut Lots, Land { gait, hollows: land }: &mut Land, start: Cell) -> bool {
     if let Some(hollow) = land.get(&start) {
         return *hollow;
     }
@@ -310,7 +437,7 @@ fn is_hollow(site: &Site, gait: Gait, land: &mut Table<bool>, start: Cell) -> bo
                 hollow = false;
                 break 'spread;
             }
-            if seen.insert(there) && gait.effort(site.terrain, site.spot(there)).is_some() {
+            if seen.insert(there) && lots.carries(site, *gait, there) {
                 visited.push(there);
             }
         }
@@ -321,10 +448,8 @@ fn is_hollow(site: &Site, gait: Gait, land: &mut Table<bool>, start: Cell) -> bo
 }
 
 /// Way out of ground on which a vehicle cannot go everywhere: downhill on slopes, toward the shore in water, and over passable ground wherever that is. It ends at a passable cell outside of hollows.
-fn escape(site: &Site, land: &mut Land, from: DVec2) -> Option<Vec<Cell>> {
-    let (gait, terrain) = (land.gait, site.terrain);
-    let height = |c: Cell| terrain.ground(site.spot(c).x, site.spot(c).y);
-    let start = cell(from);
+fn escape(site: &Site, lots: &mut Lots, land: &mut Land, from: DVec2) -> Option<Vec<Cell>> {
+    let (gait, start) = (land.gait, cell(from));
     let mut nodes: Table<(u32, Cell, bool)> = [(start, (0, start, false))].into_iter().collect();
     let mut open: BinaryHeap<(Reverse<u32>, Cell)> = [(Reverse(0), start)].into();
     for _ in 0..ESCAPE {
@@ -334,7 +459,7 @@ fn escape(site: &Site, land: &mut Land, from: DVec2) -> Option<Vec<Cell>> {
             continue;
         }
         let cost = *cost;
-        if here != start && gait.effort(terrain, site.spot(here)).is_some() && !is_hollow(site, gait, &mut land.hollows, here) {
+        if here != start && lots.carries(site, gait, here) && !is_hollow(site, lots, land, here) {
             let mut way = vec![here];
             while way[way.len() - 1] != start {
                 way.push(nodes[&way[way.len() - 1]].1);
@@ -343,12 +468,13 @@ fn escape(site: &Site, land: &mut Land, from: DVec2) -> Option<Vec<Cell>> {
             way.reverse();
             return Some(way);
         }
-        let own = if here == start { terrain.ground(from.x, from.y) } else { height(here) };
+        lots.work += 1;
+        let own = if here == start { site.terrain.ground(from.x, from.y) } else { lots.at(site, here).height as f64 };
         for (offset, across) in AROUND {
             let there = beside(here, offset);
             let length = COARSE * if across == 1 { std::f64::consts::SQRT_2 } else { 1.0 };
-            let (rise, passable) = (height(there) - own, gait.effort(terrain, site.spot(there)).is_some());
-            let drowned = height(there) < -gait.ford;
+            let (height, passable) = (lots.at(site, there).height as f64, lots.carries(site, gait, there));
+            let (rise, drowned) = (height - own, height < -gait.ford);
             let allowed = if passable { rise <= gait.slope * length } else if drowned { rise >= 0.0 } else { rise <= 0.0 };
             let cost = cost + (length * UNIT * if passable { 1.0 } else { RISKY }) as u32;
             if allowed && nodes.get(&there).is_none_or(|n| !n.2 && n.0 > cost) {
@@ -363,8 +489,9 @@ fn escape(site: &Site, land: &mut Land, from: DVec2) -> Option<Vec<Cell>> {
 impl Field {
     /// Search for ways to a cell near the wanted one.
     fn new(gait: Gait, to: Cell, goal: Cell, cheapest: [u32; 2], barred: Barred, now: f64) -> Field {
-        let nodes = [(goal, Node { cost: 0, next: goal, closed: false })].into_iter().collect();
-        Field { gait, to, goal, cheapest, nodes, open: vec![(Reverse(0), Reverse(0), goal)].into(), wanted: vec![], barred, used: now }
+        let mut marks = Plane::default();
+        *marks.slot(goal) = Mark { stage: Stage::Open, ..Mark::default() };
+        Field { gait, to, goal, cheapest, marks, open: vec![(Reverse(0), Reverse(0), goal)].into(), wanted: vec![], toward: goal, barred, used: now }
     }
 
     /// Barred cells that count at a time, because vehicles that stood in the way may have gone on.
@@ -372,82 +499,77 @@ impl Field {
         self.barred.iter().filter(|(_, (_, last))| now - last < FADING).map(|(c, b)| (*c, *b)).collect()
     }
 
-    /// Directs the search toward the first wanted cell.
-    fn turn(&mut self) {
-        let Some((_, wanted)) = self.wanted.first() else { return };
-        let (nodes, cheapest) = (&self.nodes, self.cheapest);
-        self.open = self.open.drain().filter(|(.., c)| !nodes[c].closed).map(|(.., c)| (Reverse(nodes[&c].cost + least(c, *wanted, cheapest)), Reverse(least(c, *wanted, cheapest)), c)).collect();
+    /// Directs the search toward another cell, and returns the number of open cells before.
+    fn turn(&mut self, toward: Cell) -> usize {
+        let (marks, cheapest, count) = (&self.marks, self.cheapest, self.open.len());
+        let open = self.open.drain().filter_map(|(.., c)| {
+            let (mark, left) = (marks.get(c), least(c, toward, cheapest));
+            (mark.stage == Stage::Open).then_some((Reverse(mark.cost + left), Reverse(left), c))
+        });
+        self.open = open.collect();
+        self.toward = toward;
+        count
     }
 
     fn closed(&self, cell: Cell) -> bool {
-        self.nodes.get(&cell).is_some_and(|n| n.closed)
+        self.marks.get(cell).stage == Stage::Closed
     }
 
-    /// Visits the most promising cell, and returns the work that it took.
-    fn visit(&mut self, site: &Site, prices: &mut Prices) -> usize {
-        let Some((.., here)) = self.open.pop() else { return 0 };
-        let node = self.nodes.get_mut(&here).unwrap();
-        if std::mem::replace(&mut node.closed, true) {
-            return 0;
+    /// Visits the most promising cell.
+    fn visit(&mut self, site: &Site, lots: &mut Lots) {
+        let Some((.., here)) = self.open.pop() else { return };
+        let mark = self.marks.slot(here);
+        if std::mem::replace(&mut mark.stage, Stage::Closed) == Stage::Closed {
+            return;
         }
-        let (cost, gait, steps, (_, wanted)) = (node.cost, self.gait, steps(COARSE), self.wanted[0]);
-        let mut work = 1;
-        let mut price = |c: Cell| {
-            *prices.entry(c).or_insert_with(|| {
-                work += FRESH;
-                gait.price(site, c)
-            })
-        };
-        let own = price(here).unwrap_or(1.0);
-        // A look for things on a step takes about as long as a visit.
-        let (furnished, mut hurdled) = (!site.statics.near(middle(here), 2.0 * COARSE).is_empty(), 0);
-        for (offset, across) in AROUND {
+        lots.work += 1;
+        let (cost, steps, gait, lot) = (mark.cost, steps(COARSE), self.gait, lots.walked(site, here));
+        let own = gait.price(&lot).unwrap_or(1.0);
+        for (i, (offset, across)) in AROUND.into_iter().enumerate() {
             let there = beside(here, offset);
-            let Some(its) = price(there) else { continue };
-            let mut cost = cost + (steps[across] as f64 * (own + its) / 2.0).ceil() as u32 + self.barred.get(&there).map_or(0, |(times, _)| times * (BARRED * UNIT) as u32);
-            let known = |cost: u32| self.nodes.get(&there).is_some_and(|n| n.closed || n.cost <= cost);
+            let mark = self.marks.slot(there);
+            let known = |cost: u32| mark.stage == Stage::Closed || mark.stage == Stage::Open && mark.cost <= cost;
+            // Most cells around are known at a cost that even the best ground cannot beat.
+            if known(cost + self.cheapest[across]) {
+                continue;
+            }
+            let Some(its) = gait.price(&lots.at(site, there)) else { continue };
+            let bar = self.barred.get(&there).map_or(0, |(times, _)| times * (BARRED * UNIT) as u32);
+            let cost = cost + (steps[across] as f64 * (own + its) / 2.0).ceil() as u32 + bar + (gait.hurdle(&lot, i) * UNIT) as u32;
             if known(cost) {
                 continue;
             }
-            if furnished {
-                hurdled += 1;
-                cost += (gait.hurdle(site.statics, site.spot(here), site.spot(there)) * UNIT) as u32;
-                if known(cost) {
-                    continue;
-                }
-            }
-            self.nodes.insert(there, Node { cost, next: here, closed: false });
-            let left = least(there, wanted, self.cheapest);
+            *mark = Mark { cost, next: Some(back(i) as u8), stage: Stage::Open };
+            let left = least(there, self.toward, self.cheapest);
             self.open.push((Reverse(cost + left), Reverse(left), there));
         }
-        work + hurdled
     }
 
-    /// Searches for the wanted ways until a share of work is used up, and returns how much it was.
-    fn advance(&mut self, site: &Site, prices: &mut Prices, share: usize) -> usize {
-        let mut work = 0;
-        while let Some((_, wanted)) = self.wanted.first() {
+    /// Searches for the wanted ways until the work of the tick has grown to a limit.
+    fn advance(&mut self, site: &Site, lots: &mut Lots, limit: usize) {
+        while let Some((_, wanted)) = self.wanted.first().copied() {
             if self.open.is_empty() {
                 self.wanted.clear();
-            } else if self.closed(*wanted) {
-                let nodes = &self.nodes;
-                self.wanted.retain(|(_, c)| !nodes.get(c).is_some_and(|n| n.closed));
-                self.turn();
-            } else if work >= share {
+            } else if self.closed(wanted) {
+                let marks = &self.marks;
+                self.wanted.retain(|(_, c)| marks.get(*c).stage != Stage::Closed);
+            } else if lots.work >= limit {
                 break;
+            } else if self.closed(self.toward) || least(wanted, self.toward, [1, 1]) > ASIDE {
+                // The estimates hold for any direction, so that a vehicle that moves on a little is still found.
+                lots.work += 1 + self.turn(wanted) / SORTED;
             } else {
-                work += self.visit(site, prices);
+                self.visit(site, lots);
             }
         }
-        work
     }
 
     /// Middles of the cells on the way from a cell to the goal.
     fn way(&self, from: Cell) -> Vec<DVec2> {
         let mut way = vec![middle(from)];
         let mut at = from;
-        while at != self.goal {
-            at = self.nodes[&at].next;
+        while let Some(next) = self.marks.get(at).next {
+            at = beside(at, AROUND[next as usize].0);
             way.push(middle(at));
         }
         way
@@ -457,6 +579,10 @@ impl Field {
 impl Ways {
     /// Way from one place to another for a vehicle. The answer may take several ticks, during which the question has to be repeated. The way may end within a distance of the wanted place if another one is known that does.
     pub fn ask(&mut self, site: Site, gait: Gait, who: UnitId, from: DVec2, to: DVec2, slack: f64, now: f64) -> Answer {
+        // The questions of a tick may take half of its work.
+        if self.lots.work >= BUDGET / 2 {
+            return Answer::Pending;
+        }
         let Some((lead, start)) = self.leave(site, gait, from) else { return Answer::Trapped };
         let gait = gait.careful();
         let Some(i) = self.find(gait, to, slack).or_else(|| {
@@ -484,19 +610,8 @@ impl Ways {
         }
         // A vehicle that moves on while it waits wants the way from its new place only.
         match field.wanted.iter().position(|(w, _)| *w == who) {
-            Some(i) if field.wanted[i].1 == start => {}
-            Some(i) => {
-                field.wanted[i].1 = start;
-                if i == 0 {
-                    field.turn();
-                }
-            }
-            None => {
-                field.wanted.push((who, start));
-                if field.wanted.len() == 1 {
-                    field.turn();
-                }
-            }
+            Some(i) => field.wanted[i].1 = start,
+            None => field.wanted.push((who, start)),
         }
         Answer::Pending
     }
@@ -505,23 +620,24 @@ impl Ways {
     fn leave(&mut self, site: Site, gait: Gait, from: DVec2) -> Option<(Vec<Cell>, Cell)> {
         let careful = gait.careful();
         let near = self.stand(site, careful, from);
-        let land = self.land(careful);
+        let (lots, land) = self.land(careful);
         if let Some(near) = near
             && gait.passes(site.terrain, from, site.spot(near))
-            && !is_hollow(&site, careful, &mut land.hollows, near)
+            && !is_hollow(&site, lots, land, near)
         {
             return Some((vec![], near));
         }
-        let way = escape(&site, land, from);
+        let way = escape(&site, lots, land, from);
         way.and_then(|way| Some((way.last().copied()?, way))).map(|(end, way)| (way, end)).or(near.map(|near| (vec![], near)))
     }
 
-    fn land(&mut self, gait: Gait) -> &mut Land {
+    /// What is known about the ground, and about the land for one kind of vehicle.
+    fn land(&mut self, gait: Gait) -> (&mut Lots, &mut Land) {
         let i = self.lands.iter().position(|l| l.gait == gait).unwrap_or_else(|| {
-            self.lands.push(Land { gait, prices: Table::default(), hollows: Table::default() });
+            self.lands.push(Land { gait, hollows: Table::default() });
             self.lands.len() - 1
         });
-        &mut self.lands[i]
+        (&mut self.lots, &mut self.lands[i])
     }
 
     /// Makes a place worth a long way around for the ways to a goal, after a vehicle has not got through. It stays the best way if there is no other one.
@@ -547,8 +663,26 @@ impl Ways {
 
     /// Passable cell nearest to a place, outside of hollows if there is one.
     fn stand(&mut self, site: Site, gait: Gait, p: DVec2) -> Option<Cell> {
-        let hollows = &mut self.land(gait).hollows;
-        passable(site, gait, p).find(|c| !is_hollow(&site, gait, hollows, *c)).or_else(|| passable(site, gait, p).next())
+        let ((lots, land), mut nearest) = (self.land(gait), None);
+        for c in nearby(p) {
+            if gait.price(&lots.at(&site, c)).is_none() {
+                continue;
+            }
+            if !is_hollow(&site, lots, land, c) {
+                return Some(c);
+            }
+            nearest = nearest.or(Some(c));
+        }
+        nearest
+    }
+
+    /// Corners of a way around the boxes to a place in the surroundings, with room to turn if possible, and whether it gets there. `None` if other vehicles have used up the searches of this tick.
+    pub fn detour(&mut self, terrain: &Terrain, gait: Gait, around: &Surroundings, ends: [DVec2; 2]) -> Option<(Vec<DVec2>, bool)> {
+        self.detours = self.detours.checked_sub(1)?;
+        self.lots.work += DETOUR;
+        let mut efforts = vec![];
+        let (way, reached) = detour(terrain, gait, gait.room, around, ends, &mut efforts);
+        Some(if reached { (way, true) } else { detour(terrain, gait, gait.width, around, ends, &mut efforts) })
     }
 
     /// Begins a search for the moves of a vehicle, in place of an earlier one.
@@ -568,35 +702,35 @@ impl Ways {
         outcome
     }
 
-    /// Continues the searches for one tick. Those of one kind get equal shares of the work.
+    /// Continues the searches after the questions of a tick, and makes ready for the next one.
     pub fn work(&mut self, site: Site, now: f64) {
+        self.detours = DETOURS;
         self.maneuvers.retain(|(_, s)| now - s.used < DROPPED);
-        let mut left = self.maneuvers.iter().filter(|(_, s)| s.pending()).count();
         let mut moves = MOVES;
         for (_, search) in self.maneuvers.iter_mut().filter(|(_, s)| s.pending()) {
-            moves = moves.saturating_sub(search.advance(site.terrain, moves.div_ceil(left)));
-            left -= 1;
+            if moves > 0 {
+                moves = moves.saturating_sub(search.advance(site.terrain, moves));
+            }
         }
+        self.lots.work += MOVE * (MOVES - moves);
         self.fields.retain(|f| now - f.used < FORGOTTEN);
-        let count = self.fields.len();
-        let mut left = self.fields.iter().filter(|f| !f.wanted.is_empty()).count();
-        let mut budget = BUDGET;
-        for n in 0..count {
-            let i = (self.turn + n) % count;
-            if self.fields[i].wanted.is_empty() {
-                continue;
-            }
-            let gait = self.fields[i].gait;
-            self.land(gait);
-            let land = self.lands.iter_mut().find(|l| l.gait == gait).unwrap();
-            if land.prices.len() > REMEMBERED {
-                land.prices.clear();
-            }
-            let share = budget.div_ceil(left);
-            budget = budget.saturating_sub(self.fields[i].advance(&site, &mut land.prices, share));
-            left -= 1;
+        self.search(site);
+        self.lots.work = 0;
+        if self.lots.lots.len() > REMEMBERED {
+            self.lots = Lots::default();
         }
-        self.turn = if count > 0 { (self.turn + 1) % count } else { 0 };
+    }
+
+    /// Continues the searches for ways. Half of the work that the questions have left goes to the oldest search, and the rest to the shortest ones.
+    fn search(&mut self, site: Site) {
+        let mut order: Vec<(u32, usize)> = self.fields.iter().enumerate().filter_map(|(i, f)| Some((least(f.goal, f.wanted.first()?.1, [1, 1]), i))).collect();
+        let Some(oldest) = order.first().map(|(_, i)| *i) else { return };
+        order.sort_unstable();
+        let half = (self.lots.work + BUDGET) / 2;
+        self.fields[oldest].advance(&site, &mut self.lots, half);
+        for (_, i) in order {
+            self.fields[i].advance(&site, &mut self.lots, BUDGET);
+        }
     }
 }
 
@@ -641,8 +775,11 @@ impl Surroundings {
     }
 }
 
+/// Efforts of the ground at the cells of a fine grid, as far as they are known.
+type Efforts = Vec<Option<Option<f64>>>;
+
 /// Corners of a way to a place in the surroundings that keeps a space from the boxes. If there is none, it leads to the reachable place nearest to it, and the second value is false.
-pub(crate) fn detour(terrain: &Terrain, gait: Gait, space: f64, around: &Surroundings, from: DVec2, to: DVec2) -> (Vec<DVec2>, bool) {
+fn detour(terrain: &Terrain, gait: Gait, space: f64, around: &Surroundings, [from, to]: [DVec2; 2], efforts: &mut Efforts) -> (Vec<DVec2>, bool) {
     const EDGE: i32 = (WINDOW / FINE) as i32;
     const SIDE: i32 = 2 * EDGE + 1;
     let place = |c: Cell| from + DVec2::new(c.0 as f64, c.1 as f64) * FINE;
@@ -653,11 +790,11 @@ pub(crate) fn detour(terrain: &Terrain, gait: Gait, space: f64, around: &Surroun
     let steps = steps(FINE);
 
     // Cost of a cell relative to free level ground, or nothing where the vehicle cannot go.
-    let mut costs: Vec<Option<Option<f64>>> = vec![None; (SIDE * SIDE) as usize];
+    efforts.resize((SIDE * SIDE) as usize, None);
     let held = around.shade(from, EDGE, [space, space + COMFORT]);
-    let price = |c: Cell| {
+    let mut price = |c: Cell| {
         let [passable, comfortable] = held[index(c)];
-        let effort = if passable { gait.effort(terrain, place(c))? } else { return None };
+        let effort = if passable { (*efforts[index(c)].get_or_insert_with(|| gait.effort(terrain, place(c))))? } else { return None };
         Some(1.0 + EFFORT * effort * effort + if comfortable { 0.0 } else { 1.0 })
     };
     let mut nodes: Vec<Option<Node>> = vec![None; (SIDE * SIDE) as usize];
@@ -681,7 +818,7 @@ pub(crate) fn detour(terrain: &Terrain, gait: Gait, space: f64, around: &Surroun
             if !inside(there) || nodes[index(there)].is_some_and(|n| n.closed) {
                 continue;
             }
-            let Some(price) = *costs[index(there)].get_or_insert_with(|| price(there)) else { continue };
+            let Some(price) = price(there) else { continue };
             let cost = cost + (steps[across] as f64 * price).ceil() as u32;
             if nodes[index(there)].is_some_and(|n| n.cost <= cost) {
                 continue;
@@ -798,10 +935,10 @@ mod tests {
         for (from, to) in [([-1000.0, 0.0], [1000.0, 0.0]), ([-900.0, 1200.0], [500.0, -900.0]), ([0.0, 0.0], [0.0, -1500.0]), ([-500.0, -200.0], [600.0, -500.0])] {
             let (from, to) = (DVec2::from(from), DVec2::from(to));
             let best = |cheapest: [u32; 2]| {
-                let (mut field, mut prices) = (Field::new(TANK, cell(to), cell(to), cheapest, Table::default(), 0.0), Prices::default());
+                let (mut field, mut lots) = (Field::new(TANK, cell(to), cell(to), cheapest, Table::default(), 0.0), Lots::default());
                 field.wanted.push((UnitId(0), cell(from)));
-                field.advance(&site, &mut prices, usize::MAX);
-                (field.nodes[&cell(from)].cost, field.nodes.len())
+                field.advance(&site, &mut lots, usize::MAX);
+                (field.marks.get(cell(from)).cost, lots.work)
             };
             let (fast, full) = (best(steps(COARSE * site.cheapest())), best([0, 0]));
             assert!(fast.0 == full.0 && fast.1 < full.1, "{fast:?} instead of {full:?} from {from} to {to}");
@@ -826,6 +963,34 @@ mod tests {
     }
 
     #[test]
+    fn many_searches_share_the_work_of_a_tick() {
+        let statics = land("test:archipelago", "");
+        let (site, mut ways) = (Site::of(&statics), Ways::default());
+        let from = DVec2::new(400.0, 500.0);
+        let ends: Vec<DVec2> = (0..20).map(|i| DVec2::new(14_800.0 - 700.0 * i as f64, 400.0)).collect();
+        let ask = |ways: &mut Ways| ends.iter().enumerate().filter(|(i, to)| matches!(ways.ask(site, TANK, UnitId(*i as u32), from, **to, 0.0, 0.0), Answer::Pending)).count();
+        let (mut ticks, mut most, mut half) = (0, 0, None);
+        loop {
+            let left = ask(&mut ways);
+            if left <= ends.len() / 2 {
+                half.get_or_insert(ticks);
+            }
+            if left == 0 {
+                break;
+            }
+            ways.search(site);
+            (most, ticks) = (most.max(std::mem::take(&mut ways.lots.work)), ticks + 1);
+        }
+        // The last visit may look at the ground of the cells around, and the short ways come before the long ones.
+        assert!(most < BUDGET + 100 && half.unwrap() * 2 < ticks, "{most} visits in a tick, half of the ways after {half:?} of {ticks} ticks");
+        // Only one vehicle per tick looks for a way around boxes.
+        ways.work(site, 0.0);
+        let around = Surroundings::new([], from);
+        let mut look = || ways.detour(site.terrain, TANK, &around, [from, from + 40.0]).is_some();
+        assert!(look() && !look());
+    }
+
+    #[test]
     fn a_barred_place_is_avoided() {
         let statics = land("test:archipelago", "");
         let (site, mut ways) = (Site::of(&statics), Ways::default());
@@ -846,7 +1011,7 @@ mod tests {
         let (from, to) = (DVec2::new(130.0, 40.0), DVec2::new(130.0, -40.0));
         let around = |gap: f64| Surroundings::new([wall(130.0, 25.0), wall(155.0 + gap + 60.0, 60.0), wall(30.0, 75.0)].map(|w| (w, f64::INFINITY)), from);
         for (gap, space, passes) in [(16.0, TANK.room, true), (10.0, TANK.width, true), (7.0, TANK.room, false), (3.0, TANK.width, false)] {
-            let (way, reached) = detour(terrain, TANK, space, &around(gap), from, to);
+            let (way, reached) = detour(terrain, TANK, space, &around(gap), [from, to], &mut vec![]);
             assert_eq!(reached, passes, "gap of {gap} m for a half width of {space} m");
             if passes {
                 assert!(way[way.len() - 1] == to && [from].iter().chain(&way).zip(&way).all(|(a, b)| around(gap).free(*a, *b, space)));
