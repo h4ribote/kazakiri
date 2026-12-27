@@ -19,6 +19,7 @@ pub mod pilot;
 pub mod places;
 pub mod random;
 pub mod reach;
+pub mod rotor;
 pub mod rounds;
 pub mod sensors;
 mod setup;
