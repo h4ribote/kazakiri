@@ -425,6 +425,21 @@ fn ships_stop_at_a_mole_and_run_over_a_buoy() {
 }
 
 #[test]
+fn things_far_beyond_the_map_leave_the_others_as_they_are() {
+    // A tank behind a house, first alone and then with two buoys at the ends of the world.
+    let house = "objects.a = { prop = 'test:hut', at = [0, 100] }\n";
+    let far = "objects.b = { prop = 'std:buoy', at = [4e14, -3e11] }\nobjects.c = { prop = 'std:buoy', at = [-900000, 0] }\n";
+    let units = unit("a", "test:tank", "blue", [0.0, 0.0], 0.0, "") + &unit("b", "test:tank", "red", [0.0, 200.0], 0.0, "");
+    let states = [house.to_string(), format!("{house}{far}")].map(|things| {
+        let mut w = site(&things, &units);
+        run(&mut w, 20.0, |_| {});
+        let units = ["a", "b"].map(|name| w.get(id(&w, name)).map(|u| (u.position, u.health)));
+        (units, w.statics().losses().len())
+    });
+    assert_eq!(states[0], states[1]);
+}
+
+#[test]
 fn starts_and_routes_inside_of_things_are_mistakes() {
     let things = "objects.a = { prop = 'test:hut', at = [100, 200] }\nobjects.b = { prop = 'test:net', at = [300, 200] }\nlines.a = { prop = 'test:garden_wall', points = [[-20, 500], [20, 500]] }\n";
     let mistakes = |units: &str| {

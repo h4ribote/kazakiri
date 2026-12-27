@@ -28,7 +28,8 @@ fn way(shot: Shot, height: f64, elevation: f64) -> Option<f64> {
     let (mut at, mut velocity) = (DVec2::new(0.0, height), DVec2::from_angle(elevation) * shot.speed);
     for _ in 0..(shot.lifetime / STEP).ceil() as usize {
         let before = at;
-        let change = (velocity * (0.5 * air::at(at.y).density * shot.drag * velocity.length()) + DVec2::Y * GRAVITY) * STEP;
+        // Drag takes at most the whole speed within a step.
+        let change = (velocity * (0.5 * air::at(at.y).density * shot.drag * velocity.length()).min(1.0 / STEP) + DVec2::Y * GRAVITY) * STEP;
         at += (velocity - change / 2.0) * STEP;
         velocity -= change;
         if at.y <= 0.0 {

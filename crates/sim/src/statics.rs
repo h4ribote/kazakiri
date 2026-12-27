@@ -218,13 +218,16 @@ impl Statics {
         if !low.is_finite() {
             return;
         }
+        // What a mistake in the map puts far beyond it takes the squares at the rim.
+        let rim = DVec2::splat(self.terrain.limit());
+        let [low, high] = [low, high].map(|p| p.clamp(-rim, rim));
         let size = ((high - low) / SQUARE).floor().as_usizevec2() + 1;
         (self.corner, self.columns) = (low, size.x);
         self.squares = vec![Square { first: NONE, top: f32::NEG_INFINITY }; size.x * size.y];
         // Every thing with the square and the cell that it reaches into.
         let mut entries: Vec<(u32, u32, u32)> = vec![];
         for (thing, from, to, top) in boxes() {
-            let [from, to] = [from, to].map(|p| ((p - low) / (SQUARE / CELLS as f64)).floor().as_usizevec2());
+            let [from, to] = [from, to].map(|p| ((p.clamp(low, high) - low) / (SQUARE / CELLS as f64)).floor().as_usizevec2());
             for (x, z) in (from.x..=to.x).flat_map(|x| (from.y..=to.y).map(move |z| (x, z))) {
                 let square = z / CELLS * size.x + x / CELLS;
                 entries.push((square as u32, (z % CELLS * CELLS + x % CELLS) as u32, thing));
@@ -252,7 +255,8 @@ impl Statics {
 
     /// Hands the things near a line to a function, cell by cell, with the share of the line at which it leaves the cell. The function returns whether it wants more. A thing may appear more than once.
     fn follow(&self, from: DVec3, to: DVec3, mut each: impl FnMut(&[u32], f64) -> bool) {
-        if from.y.min(to.y) > self.top + GRACE {
+        // A map without things has no squares.
+        if self.squares.is_empty() || from.y.min(to.y) > self.top + GRACE {
             return;
         }
         let rows = self.squares.len() / self.columns.max(1);

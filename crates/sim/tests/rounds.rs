@@ -86,6 +86,23 @@ fn rounds_follow_each_other_at_even_distances() {
 }
 
 #[test]
+fn drag_stops_a_round_and_never_turns_it_back() {
+    // The loader refuses such a gun, whose rounds lose more than their speed within a step.
+    let post = POST.replace("1000m/s", "500000m/s").replace("0.0004", "0.05");
+    let (mut w, post) = range(&post, "", 1);
+    order(&mut w, post, &[Order::Drive(Drive::default()), Order::Fire("gun".into(), false)]);
+    look(&mut w, post, DVec3::new(0.0, 900.0, -9000.0));
+    run(&mut w, 1.0, |_| {});
+    order(&mut w, post, &[Order::Fire("gun".into(), true)]);
+    let muzzle = w.get(post).unwrap().muzzle(part(&w, post, "gun")).0;
+    for _ in 0..240 {
+        w.step(&[]);
+        assert!(w.rounds().iter().all(|r| r.position.distance(muzzle) < 9000.0 && r.velocity.length() < 5001.0), "a round has left the world");
+    }
+    assert!(!w.rounds().is_empty());
+}
+
+#[test]
 fn rounds_strike_where_the_display_says() {
     let (mut w, post) = range(POST, "", 1);
     order(&mut w, post, &[Order::Drive(Drive::default())]);

@@ -201,7 +201,8 @@ impl Round {
         if (self.position.y - self.height).abs() > LAYER {
             (self.slowing, self.height) = (slowing(self.gun(), self.position.y), self.position.y);
         }
-        self.velocity -= (self.velocity * (self.slowing * self.velocity.length()) + DVec3::Y * GRAVITY) * STEP;
+        // Drag takes at most the whole speed within a step.
+        self.velocity -= (self.velocity * (self.slowing * self.velocity.length()).min(1.0 / STEP) + DVec3::Y * GRAVITY) * STEP;
         self.position += self.velocity * STEP;
     }
 
