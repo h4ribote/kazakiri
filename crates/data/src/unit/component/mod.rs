@@ -15,7 +15,7 @@ pub use datalink::Datalink;
 pub use fire_control::FireControl;
 pub use gun::Gun;
 pub use jammer::Jammer;
-pub use launcher::{Launcher, UNLIMITED};
+pub use launcher::{Launcher, Lob, UNLIMITED};
 pub use optic::Optic;
 pub use radar::{Radar, RadarRole};
 pub use turret::Turret;

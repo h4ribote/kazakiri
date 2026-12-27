@@ -644,6 +644,9 @@ impl Names<'_> {
         for (i, target) in orders.attack.iter().enumerate() {
             self.unit(&item.key("attack").index(i), target);
         }
+        if let Some(zone) = &orders.bombard {
+            self.zone(&item.key("bombard"), zone);
+        }
         let library = self.library;
         if let Some(unit) = self.mission.units.get(unit).and_then(|p| library.units.get(&p.unit)) {
             for name in orders.switches.keys() {

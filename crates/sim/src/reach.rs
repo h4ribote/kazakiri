@@ -66,17 +66,18 @@ pub fn check(library: &Library, kind: &Kind) -> Vec<(Item, String)> {
     let mistake = |i: usize| {
         let e = &kind.equipment[i];
         let turret: &Turret = e.turret.as_ref()?;
-        let (shot, wanted, name) = match &e.spec {
+        let (shot, wanted, name, lob) = match &e.spec {
             Component::Launcher(l) => {
                 let Motion::Missile(m) = &fit::shell(library, l)?.motion else { return None };
-                (Shot { speed: *l.speed, drag: m.drag, lifetime: *m.lifetime }, *l.range[1], format!("the shell \"{}\"", l.unit))
+                (Shot { speed: *l.speed, drag: m.drag, lifetime: *m.lifetime }, *l.range[1], format!("the shell \"{}\"", l.unit), l.lob.as_ref())
             }
-            Component::Gun(g) => (Shot { speed: *g.speed, drag: g.drag, lifetime: *g.lifetime }, *g.range, "a round".into()),
+            Component::Gun(g) => (Shot { speed: *g.speed, drag: g.drag, lifetime: *g.lifetime }, *g.range, "a round".into(), None),
             _ => return None,
         };
         let reaches = e.mounts.iter().map(|m| {
-            let tilt = m.direction.y.asin();
-            reach(shot, (m.at + kind.center).y.max(0.0), [tilt + *turret.elevation[0], tilt + *turret.elevation[1]])
+            let (tilt, height) = (m.direction.y.asin(), (m.at + kind.center).y.max(0.0));
+            let flat = reach(shot, height, [tilt + *turret.elevation[0], tilt + *turret.elevation[1]]);
+            flat.max(lob.and_then(|l| way(shot, height, *l.elevation)).unwrap_or(0.0))
         });
         let farthest = reaches.fold(0.0, f64::max);
         let at = Item::default().key("components").key(&e.name);
@@ -92,6 +93,11 @@ pub fn check(library: &Library, kind: &Kind) -> Vec<(Item, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::gunnery::Mark;
+    use crate::lob::lob;
+    use glam::DVec3;
+    use kazakiri_data::quantity::Angle;
+    use kazakiri_data::unit::component::Lob;
 
     #[test]
     fn reach_without_drag_is_that_of_the_parabola() {
@@ -99,6 +105,17 @@ mod tests {
         for angle in [0.1, 0.3, std::f64::consts::FRAC_PI_4] {
             let way = reach(Shot { speed: 200.0, drag: 0.0, lifetime: 90.0 }, 0.0, [-0.1, angle]);
             assert!((way / ideal(angle) - 1.0).abs() < 0.01, "{way} instead of {}", ideal(angle));
+        }
+    }
+
+    #[test]
+    fn the_reach_of_a_high_arc_is_that_with_which_cannons_are_laid() {
+        for (elevation, drag) in [(50f64, 1e-4), (45.0, 0.0), (65.0, 2e-4)] {
+            let shell = crate::ballistics::Shell { speed: 800.0, drag, lifetime: 200.0 };
+            let arc = Lob { elevation: Angle(elevation.to_radians()), least: 0.2, scatter: 0.0, error: 0.0 };
+            let lands = |way: f64| lob(&shell, &arc, 1.4, DVec3::Y * 5.0, DVec3::ZERO, &Mark::place(DVec3::NEG_Z * way)).is_some();
+            let farthest = way(Shot { speed: 800.0, drag, lifetime: 200.0 }, 5.0, elevation.to_radians()).unwrap();
+            assert!(lands(farthest * 0.995) && !lands(farthest * 1.005), "{farthest} at {elevation} degrees");
         }
     }
 

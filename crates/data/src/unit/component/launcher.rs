@@ -47,6 +47,39 @@ pub struct Launcher {
     #[serde(default)]
     #[schemars(extend("least" = "0deg"))]
     pub spread: Angle,
+    /// Lets a cannon fire in a high arc over land and buildings.
+    #[serde(default)]
+    pub lob: Option<Lob>,
+    /// The launcher also releases at a place without a contact. Cannons with `lob` always do.
+    #[serde(default)]
+    pub at_places: bool,
+}
+
+/// High arc of the shells of a cannon. The barrel is raised, and the charge is chosen so that the shell comes down on the target.
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Lob {
+    /// Angle of the barrel above the horizon. It is raised further for targets that are too near for the smallest charge.
+    #[schemars(extend("least" = "45deg", "most" = "85deg"))]
+    pub elevation: Angle,
+    /// Smallest charge, as a share of the `speed` of the launcher.
+    #[schemars(range(min = 0.05, max = 1))]
+    pub least: f64,
+    /// Standard deviation of the place of impact, along the line of fire and across it, as a share of the distance.
+    #[serde(default)]
+    #[schemars(range(min = 0, max = 0.1))]
+    pub scatter: f64,
+    /// Standard deviation of the common error of all shots at a new place, as a share of the distance. Every impact that somebody of the side observes halves it.
+    #[serde(default)]
+    #[schemars(range(min = 0, max = 0.1))]
+    pub error: f64,
+}
+
+impl Launcher {
+    /// Whether the launcher releases at a place without a contact.
+    pub fn releases_at_places(&self) -> bool {
+        self.lob.is_some() || self.at_places
+    }
 }
 
 /// End in metres of the range of launchers that do not limit it.

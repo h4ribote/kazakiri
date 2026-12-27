@@ -4,12 +4,14 @@ use crate::ballistics::{Fall, Path, Shell, solve};
 use crate::damage::first;
 use crate::event::Refusal;
 use crate::kind::Hull;
+use crate::lob::lob;
 use crate::picture::{Contact, ContactId};
 use crate::unit::{EquipmentState, MotionState, Unit, UnitId};
 use crate::vehicle::block::{Block, flat};
-use crate::weapons::{GUN_ERROR, LAUNCHER_ERROR, points_at};
+use crate::weapons::{GUN_ERROR, LAUNCHER_ERROR, points_at, turret};
 use crate::world::World;
 use glam::{DQuat, DVec2, DVec3};
+use kazakiri_data::unit::component::Lob;
 use kazakiri_data::unit::{Class, Component, Motion};
 use kazakiri_terrain::Terrain;
 
@@ -23,6 +25,8 @@ const FAR: f64 = 30_000.0;
 const NEAREST: f64 = 3.0;
 /// Time of flight for which the path of a shell counts as straight.
 const SAMPLE: f64 = 0.1;
+/// Height above the highest land of the map that nothing on the ground reaches.
+const TALLEST: f64 = 400.0;
 /// Lowest height above the surface at which weapons aim at a contact.
 const LOWEST: f64 = 0.8;
 /// Distance before a contact at which its hull begins.
@@ -45,6 +49,13 @@ pub(crate) struct Mark {
     pub velocity: DVec3,
 }
 
+impl Mark {
+    /// A place without a contact.
+    pub fn place(at: DVec3) -> Mark {
+        Mark { contact: None, at, velocity: DVec3::ZERO }
+    }
+}
+
 /// How a weapon has to point to hit a mark.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Bearing {
@@ -56,6 +67,8 @@ pub(crate) struct Bearing {
     pub direction: DVec3,
     /// Time of flight of a shell or round.
     pub time: f64,
+    /// Share of its speed with which a shell leaves in a high arc, or `None` on a flat path.
+    pub charge: Option<f64>,
 }
 
 /// Where a gun or launcher points, for the display.
@@ -78,6 +91,17 @@ pub struct Lay {
     pub settled: bool,
     /// The turret cannot turn or rise as far as that direction.
     pub outside: bool,
+    /// Expected time of flight and precision of a shell in a high arc.
+    pub arc: Option<Arc>,
+}
+
+/// What is expected of a shot in a high arc.
+#[derive(Clone, Copy, Debug)]
+pub struct Arc {
+    /// Time of flight in seconds.
+    pub time: f64,
+    /// Radius around the target within which about two thirds of the shots fall, as far as they miss in one direction.
+    pub radius: f64,
 }
 
 /// Where a gun or a cannon has to be aimed at a moving contact.
@@ -176,6 +200,11 @@ impl Unit {
         (axis + mount.turned(state.azimuth, 0.0) * rest * (raised - axis), mount.turned(state.azimuth, state.elevation))
     }
 
+    /// Place that is chosen without a contact, for a launcher that releases at places.
+    pub(crate) fn spot_for(&self, component: usize) -> Option<DVec3> {
+        self.spot.filter(|_| matches!(&self.kind.equipment[component].spec, Component::Launcher(l) if l.releases_at_places()))
+    }
+
     /// Place and direction in the world of a component now: of the mount that a launcher uses next, of the middle between the barrels of a gun, or of an antenna.
     pub fn muzzle(&self, component: usize) -> (DVec3, DVec3) {
         let e = &self.kind.equipment[component];
@@ -225,8 +254,13 @@ impl Unit {
     fn bearing_along(&self, component: usize, from: DVec3, direction: DVec3, time: f64) -> Bearing {
         let mount = self.mount(component, 0);
         let (azimuth, elevation) = mount.angles(mount.at + self.attitude.inverse() * direction);
-        Bearing { azimuth, elevation, from, direction, time }
+        Bearing { azimuth, elevation, from, direction, time, charge: None }
     }
+}
+
+/// High arc of a component, if it has one.
+fn arc(spec: &Component) -> Option<&Lob> {
+    if let Component::Launcher(l) = spec { l.lob.as_ref() } else { None }
 }
 
 impl EquipmentState {
@@ -254,16 +288,17 @@ impl World {
         if let Component::Gun(g) = spec { Some(Shell { speed: *g.speed, drag: g.drag, lifetime: *g.lifetime }) } else { self.shell(spec) }
     }
 
-    /// Place of a contact as a unit knows it, or else the place that the human in the unit looks at.
-    pub(crate) fn mark(&self, unit: &Unit, target: Option<ContactId>) -> Option<Mark> {
+    /// Place of a contact as a unit knows it, or else the chosen place for components that use it, or else the place that the human in the unit looks at.
+    fn mark(&self, unit: &Unit, component: usize, target: Option<ContactId>) -> Option<Mark> {
         let now = self.time();
         let contact = target.and_then(|t| self.contact(unit, t)).map(|c| Mark { contact: Some(c.id), at: c.at(now), velocity: c.velocity_at(now) });
-        contact.or_else(|| unit.focus.filter(|_| unit.manned).map(|at| Mark { contact: None, at, velocity: DVec3::ZERO }))
+        let place = || unit.spot_for(component).or(unit.focus.filter(|_| unit.manned));
+        contact.or_else(|| place().map(Mark::place))
     }
 
-    /// The same for one component, which aims at the part of the contact that it can hit.
+    /// The same with the part of the contact that a component can hit.
     pub(crate) fn aim(&self, unit: &Unit, component: usize, target: Option<ContactId>) -> Option<Mark> {
-        let mark = self.mark(unit, target)?;
+        let mark = self.mark(unit, component, target)?;
         let lift = mark.contact.and_then(|c| unit.exposure(component, c)).unwrap_or(0.0);
         Some(Mark { at: mark.at + DVec3::Y * lift, ..mark })
     }
@@ -273,11 +308,15 @@ impl World {
         !self.needs_free_way(&unit.kind.equipment[component].spec) || unit.exposure(component, contact).is_some()
     }
 
-    /// How a component has to point at a mark, or `None` if its shells or rounds do not reach it. A human may fire a gun at a place that they do not reach, such as the sky.
+    /// How a component has to point at a mark, or `None` if its shells or rounds do not reach it. A cannon with a high arc uses it wherever its smallest charge allows, and fires flat at what is nearer. A human may fire a gun at a place that they do not reach, such as the sky.
     pub(crate) fn bearing(&self, unit: &Unit, component: usize, mark: &Mark) -> Option<Bearing> {
         let spec = &unit.kind.equipment[component].spec;
         let Some(shell) = self.projectile(spec) else { return Some(self.straight(unit, component, mark)) };
         let (from, at) = unit.aims_from(component, mark.at);
+        let throw = arc(spec).zip(turret(&unit.kind, component)).and_then(|(a, t)| lob(&shell, a, *t.elevation[1], from, unit.velocity, &Mark { at, ..*mark }));
+        if let Some(throw) = throw {
+            return Some(Bearing { charge: Some(throw.charge), ..unit.bearing_along(component, from, throw.direction, throw.time) });
+        }
         match solve(&shell, from, unit.velocity, &Mark { at, ..*mark }) {
             Some((direction, time)) => Some(unit.bearing_along(component, from, direction, time)),
             None => (matches!(spec, Component::Gun(_)) && mark.contact.is_none()).then(|| self.straight(unit, component, mark)),
@@ -367,6 +406,11 @@ impl World {
         comrades.into_iter().any(own) || others.into_iter().any(|c| self.get(c.unit).is_some_and(|o| moves(o) && near(c.at(self.time()), o.kind.hull.reach())))
     }
 
+    /// Whether what a component fires gets to a place past land and the things of the map.
+    pub(crate) fn clears(&self, unit: &Unit, component: usize, place: DVec3) -> bool {
+        self.has_free_way(unit, component, &Mark::place(place), &Walls::default())
+    }
+
     /// Whether nothing solid lies between a component and a mark, on the path of a shell or round or on the straight line.
     fn has_free_way(&self, unit: &Unit, component: usize, mark: &Mark, walls: &Walls) -> bool {
         let Some(b) = self.bearing(unit, component, mark) else { return false };
@@ -379,7 +423,7 @@ impl World {
             return free(from, low) && free(low, mark.at);
         };
         let way = (mark.at + mark.velocity * b.time - from).with_y(0.0).length() - BESIDE;
-        self.strike(from, unit.velocity + b.direction * shell.speed, &shell, way, walls).1 == End::Arrived
+        self.strike(from, unit.velocity + b.direction * shell.speed * b.charge.unwrap_or(1.0), &shell, way, walls).1 == End::Arrived
     }
 
     /// Follows a shell or round until it has gone a horizontal way, or meets the surface, a building or a thing of the map before, or destroys itself.
@@ -396,6 +440,12 @@ impl World {
             let arrives = path.at.x >= way;
             if arrives {
                 b = a.lerp(b, (way - before.at.x) / (path.at.x - before.at.x));
+            }
+            if a.y.min(b.y) > self.terrain.top + TALLEST {
+                if arrives {
+                    return (b, End::Arrived);
+                }
+                continue;
             }
             let thing = self.statics.meet(a, b - a, [0.0, 1.0]).map(|m| m.share);
             let wall = walls.iter().filter_map(|w| w.entry(a, b)).chain(thing).min_by(f64::total_cmp);
@@ -488,7 +538,7 @@ impl World {
         if gun.turret.is_none() {
             return if ready { Ok(()) } else { Err(Refusal::NotReady) };
         }
-        let mark = self.mark(unit, unit.target).ok_or(Refusal::NoTarget)?;
+        let mark = self.mark(unit, component, unit.target).ok_or(Refusal::NoTarget)?;
         if mark.contact.is_some() && unit.position.distance(mark.at) > *gun.range {
             return Err(Refusal::TooFar);
         }
@@ -517,6 +567,11 @@ impl World {
         let unit = self.get(unit)?;
         let shell = self.projectile(&unit.kind.equipment.get(component)?.spec)?;
         let mark = Mark { contact: Some(contact.id), at: contact.at(self.time()), velocity: contact.velocity_at(self.time()) };
+        if let Some(b) = self.bearing(unit, component, &mark).filter(|b| b.charge.is_some()) {
+            // The barrel points far above the place that a human looks at.
+            let at = mark.at + mark.velocity * b.time;
+            return Some(Lead { at, look: at, direction: b.direction, time: b.time });
+        }
         let (direction, time) = solve(&shell, unit.muzzle(component).0, unit.velocity, &mark)?;
         let at = mark.at + mark.velocity * time;
         let (eye, mut look) = (lookout(unit), at);
@@ -553,13 +608,16 @@ impl World {
         let (impact, blocked) = match (&e.spec, self.projectile(&e.spec)) {
             (_, Some(shell)) => {
                 let whole = mark.map_or(f64::INFINITY, way);
-                let (impact, end) = self.strike(from, unit.velocity + direction * shell.speed, &shell, whole, walls.against(&e.spec));
+                let speed = shell.speed * bearing.and_then(|b| b.charge).unwrap_or(1.0);
+                let (impact, end) = self.strike(from, unit.velocity + direction * speed, &shell, whole, walls.against(&e.spec));
                 ((mark.is_some() || end != End::Spent).then_some(impact), short((impact - from).with_y(0.0).length(), whole))
             }
             (Component::Launcher(l), None) if l.direct => (None, mark.is_some_and(|m| m.contact.is_some() && !self.has_free_way(unit, component, &m, &walls))),
             _ => (None, false),
         };
+        let expected = bearing.filter(|b| b.charge.is_some()).zip(mark).zip(arc(&e.spec));
         Some(Lay {
+            arc: expected.map(|((b, m), lob)| Arc { time: b.time, radius: state.correction.radius(lob, m.at, flat(m.at - from).length()) }),
             from,
             direction,
             target: mark.and_then(|m| m.contact),

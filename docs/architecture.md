@@ -159,8 +159,8 @@ flowchart TD
 | --- | --- |
 | `crates/data/src/unit/component/` | 部品の種類ごとの型。種類によらない問い (取り付け位置、最初に動いているか、弾数) は `mod.rs` の `Component` が答える |
 | `crates/data/src/unit/motion/` | 動き方の種類ごとの型 |
-| `crates/sim/src/sensors/` | `radar`、`optic`、`link` (データリンクの報告と、ユニットの終わりに気づくこと)、`warning` |
-| `crates/sim/src/weapons/` | `release` (放つ条件と、飛んでいるミサイル)、`control` (射撃管制の目標とチャンネル)、`barrels` (機関砲と大砲の自動射撃)、`turrets` (旋回) |
+| `crates/sim/src/sensors/` | `radar`、`optic`、`link` (データリンクの報告と、ユニットの終わりに気づくこと)、`warning`、`observe` (ある場所を味方の誰かが見ているか) |
+| `crates/sim/src/weapons/` | `release` (放つ条件と、飛んでいるミサイル)、`control` (射撃管制の目標とチャンネル)、`barrels` (機関砲と大砲の自動射撃)、`places` (目標の無い場所への射撃)、`turrets` (旋回) |
 | `crates/sim/src/pilot/` | 機体の自動操縦。`route`、`attack`、`evade`。どの動き方にも共通の指示 (`Orders`) は `mod.rs` |
 | `crates/sim/src/ship/` | 艦船の運動と、自動の艦長 (`captain`) |
 | `crates/sim/src/places/` | 開始位置と経路の点の検査。`ships`、`ground` |
@@ -174,7 +174,9 @@ flowchart TD
 - `Picture` は陣営が探知した情報、`Contact` はその 1 件。今の場所と速さは `Contact::at` と `Contact::velocity_at` で読む。`Times::steady` までに次の測定が無ければ、艦船と車両の動きは止まっていく。
 - ユニットの終わりは `World::witness` が、気づいたユニット (倒した本人、`optic`、近くの乗員、飛ぶものを見ていたレーダー) の `Senses::lost` に加え、その `Contact` をユニットと陣営の情報から消し、データリンクで伝える。気づかなかったユニットには、測られない `Contact` が消えるまで残る。
 - おとりは、放ったユニットの分類 (`Launch::carrier`) を装う (`Body::imitates`)。
-- 兵装は `Mark` (目標か、人の視線が当たる点) に向けられ、そこへ当てるための向きは `Bearing` で表す。`World::bearing` がこの向きを決める唯一の場所で、大砲と機関砲では弾の落下と目標の動きを含む (`ballistics.rs` の `solve`)。砲塔の旋回、射程の判定、発射、`World::lay` が同じ結果を使う。
+- 高い弾道 (`lob`) は `lob.rs` にまとまる。`lob` が砲身の角度を保って装薬の強さ (`Bearing::charge`) を求め、`World::bearing` は、それで届かない近い目標だけを `solve` に渡す。`World::throw` は撃つ直前に、狙う場所を散らばりと共通のずれ (`Correction`) の分だけ動かす。弾着は `settle` が `World::learn` に渡し、誰かが見ていれば (`World::observes`) ずれを半分にする。
+- 目標の無い場所は `Unit::spot` にあり、`Unit::spot_for` がそこへ放てる発射装置にだけ渡す。人は `Order::Spot` で選び、自動の射撃は `bombard` の区域から選ぶ。`World::lay` の `arc` は、弾の飛ぶ時間と、落ちる場所の広がりを画面に渡す。
+- 兵装は `Mark` (目標か、選ばれた場所か、人の視線が当たる点) に向けられ、そこへ当てるための向きは `Bearing` で表す。`World::bearing` がこの向きを決める唯一の場所で、大砲と機関砲では弾の落下と目標の動きを含む (`ballistics.rs` の `solve`)。砲塔の旋回、射程の判定、発射、`World::lay` が同じ結果を使う。
 - 陸と建物と物に遮られずに当てられるかは、`World::exposed` が兵装と `Contact` の組ごとに一定の間隔で調べ、狙う高さとともに `Noticed::exposed` に残す。射撃管制、艦船と機体の自動操縦、車両の `driver` は `World::open` か `World::can_hit` でこれを読み、`World::aim` がその高さを `Mark` に加える。弾の道筋を調べ直さない。建物と物は、陸と同じように実際の位置で数える。砲弾は味方の建物を通り抜けるので、味方の建物は機関砲でだけ数える。
 - 動く味方と、敵でないと知っているユニットが射線にいるかは、機関砲が撃つ直前に `World::endangers` が調べる。動くものの答えは、すぐに古くなるため。
 - 大砲は独立した部品ではなく、砲塔と `speed` のある発射装置が、段のないミサイルを放つもの (`World::shell`)。放たれた弾は `Launch::shell` で見分ける。

@@ -187,6 +187,8 @@ impl World {
             manned: false,
             orders: Orders::default(),
             target: None,
+            spot: None,
+            aimed: None,
             launch: None,
             noticed: vec![],
             engagements: vec![],
@@ -230,7 +232,16 @@ impl World {
             Order::Drive(drive) => (unit.manned, unit.drive) = (true, *drive),
             Order::Release => unit.leave(),
             Order::Board => self.board(command.unit),
-            Order::Target(contact) => unit.target = *contact,
+            Order::Target(contact) => {
+                unit.target = *contact;
+                unit.spot = unit.spot.filter(|_| contact.is_none());
+            }
+            Order::Spot(place) => {
+                let spot = place.map(|p| DVec3::new(p.x, self.terrain.surface(p.x, p.y), p.y));
+                let unit = self.get_mut(command.unit).unwrap();
+                unit.spot = spot;
+                unit.target = unit.target.filter(|_| spot.is_none());
+            }
             Order::Aim(direction) => self.look_along(command.unit, *direction),
             Order::Fire(name, pulled) => {
                 let result = match unit.kind.component(name) {

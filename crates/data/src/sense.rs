@@ -2,12 +2,18 @@
 
 use crate::mission::{Action, Condition, Mission, Orders, Start};
 use crate::problem::Item;
-use crate::unit::Motion;
+use crate::unit::{Component, Motion, Unit};
 use crate::{IndexMap, Library, Map};
 use std::collections::BTreeSet;
 
 /// Farthest start beyond the edge of the map in metres.
 const OUTSKIRTS: f64 = 200_000.0;
+
+/// Whether a fire control of a unit has a launcher that releases at places.
+fn bombards(unit: &Unit) -> bool {
+    let at_places = |name: &String| matches!(unit.components.get(name), Some(Component::Launcher(l)) if l.releases_at_places());
+    unit.components.values().any(|c| matches!(c, Component::FireControl(f) if f.weapons.iter().any(at_places)))
+}
 
 struct Senses<'a> {
     library: &'a Library,
@@ -112,6 +118,12 @@ impl Senses<'_> {
         let friends: Vec<_> = orders.attack.iter().enumerate().filter(|(_, target)| side(target) == Some(own)).collect();
         for (i, target) in friends {
             self.add(item.key("attack").index(i), format!("the unit \"{target}\" is on the same side \"{own}\""));
+        }
+        if orders.bombard.as_ref().is_some_and(|zone| self.mission.zones.contains_key(zone))
+            && let Some(kind) = self.mission.units.get(unit).and_then(|p| self.library.units.get(&p.unit))
+            && !bombards(&kind.value)
+        {
+            self.add(item.key("bombard"), format!("\"{unit}\" has no fire control with a launcher that releases at places, which has \"lob\" or \"at_places = true\", so that the order has no effect"));
         }
     }
 

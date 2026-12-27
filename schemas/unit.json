@@ -1327,6 +1327,11 @@
               },
               "type": "array"
             },
+            "at_places": {
+              "default": false,
+              "description": "The launcher also releases at a place without a contact. Cannons with `lob` always do.",
+              "type": "boolean"
+            },
             "count": {
               "format": "uint32",
               "maximum": 5000,
@@ -1345,6 +1350,17 @@
                 }
               ],
               "description": "Shortest time between two releases."
+            },
+            "lob": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Lob"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Lets a cannon fire in a high arc over land and buildings."
             },
             "mounts": {
               "default": [],
@@ -2324,6 +2340,18 @@
               ],
               "description": "Classes of targets that automatic pilots and fire control use the launcher against; empty means all except torpedoes and mines."
             },
+            "at_places": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": false,
+              "description": "The launcher also releases at a place without a contact. Cannons with `lob` always do."
+            },
             "count": {
               "anyOf": [
                 {
@@ -2363,6 +2391,24 @@
                 }
               ],
               "description": "Shortest time between two releases."
+            },
+            "lob": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/LobChanges"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Lets a cannon fire in a high arc over land and buildings."
             },
             "mounts": {
               "anyOf": [
@@ -3261,6 +3307,114 @@
       "description": "A number with one of the units m, km, mm, ft, nm, in quotes",
       "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m|km|mm|ft|nm)\\s*$",
       "type": "string"
+    },
+    "Lob": {
+      "additionalProperties": false,
+      "description": "High arc of the shells of a cannon. The barrel is raised, and the charge is chosen so that the shell comes down on the target.",
+      "properties": {
+        "elevation": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Angle"
+            }
+          ],
+          "description": "Angle of the barrel above the horizon. It is raised further for targets that are too near for the smallest charge. Must be between 45deg and 85deg."
+        },
+        "error": {
+          "default": 0.0,
+          "description": "Standard deviation of the common error of all shots at a new place, as a share of the distance. Every impact that somebody of the side observes halves it.",
+          "format": "double",
+          "maximum": 0.1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "least": {
+          "description": "Smallest charge, as a share of the `speed` of the launcher.",
+          "format": "double",
+          "maximum": 1,
+          "minimum": 0.05,
+          "type": "number"
+        },
+        "scatter": {
+          "default": 0.0,
+          "description": "Standard deviation of the place of impact, along the line of fire and across it, as a share of the distance.",
+          "format": "double",
+          "maximum": 0.1,
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "elevation",
+        "least"
+      ],
+      "type": "object"
+    },
+    "LobChanges": {
+      "additionalProperties": false,
+      "description": "High arc of the shells of a cannon. The barrel is raised, and the charge is chosen so that the shell comes down on the target.",
+      "properties": {
+        "elevation": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Angle of the barrel above the horizon. It is raised further for targets that are too near for the smallest charge. Must be between 45deg and 85deg."
+        },
+        "error": {
+          "anyOf": [
+            {
+              "format": "double",
+              "maximum": 0.1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": 0.0,
+          "description": "Standard deviation of the common error of all shots at a new place, as a share of the distance. Every impact that somebody of the side observes halves it."
+        },
+        "least": {
+          "anyOf": [
+            {
+              "format": "double",
+              "maximum": 1,
+              "minimum": 0.05,
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Smallest charge, as a share of the `speed` of the launcher."
+        },
+        "scatter": {
+          "anyOf": [
+            {
+              "format": "double",
+              "maximum": 0.1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": 0.0,
+          "description": "Standard deviation of the place of impact, along the line of fire and across it, as a share of the distance."
+        }
+      },
+      "type": "object"
     },
     "Mass": {
       "description": "A number of 0 or more with one of the units kg, t, lb, in quotes",

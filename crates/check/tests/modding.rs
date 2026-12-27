@@ -458,6 +458,7 @@ const HOSTS: &[(&str, &str, &str)] = &[
     ("Component.warning", "component", "type = 'warning', bands = [], @"),
     ("Component.datalink", "component", "type = 'datalink', net = 'n', range = '1km', @"),
     ("Component.launcher", "component", "type = 'launcher', unit = 'a:b', count = 1, @"),
+    ("Lob", "component", "type = 'launcher', unit = 'a:b', count = 1, lob = { elevation = '50deg', least = 1, @ }"),
     ("Component.gun", "component", "type = 'gun', range = '1km', rate = 1, rounds = 1, speed = '1m/s', damage = 1, spread = '1deg', @"),
     ("Turret", "component", "type = 'gun', range = '1km', rate = 1, rounds = 1, speed = '1m/s', damage = 1, spread = '1deg', turret = { @ }"),
     ("Component.fire_control", "component", "type = 'fire_control', weapons = [], engages = [], reaction = '1s', @"),

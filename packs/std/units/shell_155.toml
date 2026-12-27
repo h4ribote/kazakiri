@@ -1,0 +1,20 @@
+# Shell of the howitzer of the blue side.
+name = { ja = "155 mm 榴弾", en = "155 mm shell" }
+description = { ja = "自走榴弾砲の榴弾。爆風は広く届くが、直撃でなければ戦車の装甲には効かない。", en = "High explosive shell of the self-propelled howitzer. Its blast reaches far, but only a direct hit harms a tank." }
+class = "shell"
+model = "std:shell"
+signature = { front = "0.006m2", side = "0.025m2", rear = "0.006m2" }
+
+[motion]
+type = "missile"
+drag = 0.0001
+max_load = 0
+lifetime = "120s"
+
+[components.warhead]
+type = "warhead"
+damage = 70
+penetration = 90
+radius = "28m"
+fuse = "0m"
+arming = "0.3s"

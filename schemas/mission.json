@@ -1374,6 +1374,14 @@
           },
           "type": "array"
         },
+        "bombard": {
+          "default": null,
+          "description": "Name of a zone at which weapons that release at places fire without a contact, as long as they have no other target.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "hold_fire": {
           "default": false,
           "description": "Weapons stay silent except in orders to attack.",
@@ -1420,6 +1428,21 @@
           ],
           "default": [],
           "description": "Names of units to attack with every suitable weapon once they are detected."
+        },
+        "bombard": {
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": null,
+          "description": "Name of a zone at which weapons that release at places fire without a contact, as long as they have no other target."
         },
         "hold_fire": {
           "anyOf": [

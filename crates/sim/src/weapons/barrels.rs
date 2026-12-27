@@ -12,7 +12,8 @@ use kazakiri_data::unit::component::FireControl;
 /// Gun or cannon for which a fire control has found a target.
 pub(super) struct Served {
     pub component: usize,
-    pub contact: ContactId,
+    /// The target, or `None` for a mere place.
+    pub contact: Option<ContactId>,
     pub bearing: Bearing,
     /// Nothing keeps the weapon from firing at it.
     pub fires: bool,
@@ -38,7 +39,9 @@ impl World {
             let aims = |c: &Candidate, hits: bool| {
                 let mark = self.aim(unit, i, Some(c.contact))?;
                 let bearing = self.bearing(unit, i, &mark).or_else(|| (!hits).then(|| self.straight(unit, i, &mark)));
-                bearing.filter(|b| self.allows(unit, i, b)).map(|b| (mark, b))
+                // The long flight of a high arc only suits targets that stay where they are, away from the own side.
+                let lands = |b: &Bearing| b.charge.is_none() || !hits || (c.stays && !self.spares(unit, mark.at));
+                bearing.filter(|b| self.allows(unit, i, b) && lands(b)).map(|b| (mark, b))
             };
             let suitable = |c: &Candidate, reach: f64| (shortest..=reach).contains(&c.distance) && launcher.is_none_or(|l| suits(l, c.class));
             let first = |reach: f64, wanted: &dyn Fn(&Candidate) -> bool, hits: bool| candidates.iter().filter(|c| suitable(c, reach) && wanted(c)).find_map(|c| Some((c, aims(c, hits)?)));
@@ -48,11 +51,14 @@ impl World {
             let stays = |u: &Candidate| first(longest, &|c| Some(c.contact) == state.aim && open(c), true).filter(|(c, _)| c.urgency <= u.urgency * REPLACE_IDLE);
             let target = urgent.map(|(u, aim)| if Some(u.contact) == state.aim { (u, aim) } else { stays(u).unwrap_or((u, aim)) });
             let within = target.is_some();
-            // Without anything to shoot at, barrels turn toward targets behind land, or a little before they come into range.
-            let Some((c, (mark, bearing))) = target.or_else(|| first(longest, &|_| true, false)).or_else(|| first(longest * AHEAD, &|_| true, false)) else { continue };
+            // Without anything to shoot at, barrels turn toward targets behind land, or a little before they come into range. An order to bombard leaves them something to shoot at.
+            let bombards = launcher.is_some_and(|l| l.releases_at_places()) && unit.orders.given.bombard.is_some() && !unit.manned;
+            let waits = || first(longest, &|_| true, false).or_else(|| first(longest * AHEAD, &|_| true, false)).filter(|_| !bombards);
+            let Some((c, (mark, bearing))) = target.or_else(waits) else { continue };
             let place = mark.at + mark.velocity * bearing.time;
-            let fires = within && c.ready && state.works() && now >= state.ready && self.settled(unit, i, &bearing) && !self.endangers(unit, i, place, c.contact);
-            served.push(Served { component: i, contact: c.contact, bearing, fires });
+            let ready = if bearing.charge.is_some() { c.stays } else { c.ready };
+            let fires = within && ready && state.works() && now >= state.ready && self.settled(unit, i, &bearing) && !self.endangers(unit, i, place, c.contact);
+            served.push(Served { component: i, contact: Some(c.contact), bearing, fires });
             self.get_mut(id).unwrap().equipment[i].aim = Some(c.contact);
             if fires && launcher.is_some() {
                 _ = self.release_from(id, i, Some(c.contact));

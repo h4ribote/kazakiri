@@ -4,7 +4,7 @@ use super::suits;
 use crate::event::{Event, Refusal};
 use crate::picture::{Contact, ContactId};
 use crate::ship::heading;
-use crate::unit::{Goal, Launch, Unit, UnitId};
+use crate::unit::{Goal, Launch, Lobbed, Unit, UnitId};
 use crate::world::World;
 use glam::{DQuat, DVec3};
 use kazakiri_data::unit::{Component, Motion};
@@ -41,7 +41,7 @@ impl World {
         if !launcher.needs_target && !cannon {
             return Ok(());
         }
-        let Some(mark) = self.aim(unit, component, target).filter(|m| cannon || m.contact.is_some()) else {
+        let Some(mark) = self.aim(unit, component, target).filter(|m| cannon || m.contact.is_some() || unit.spot_for(component).is_some()) else {
             return if launcher.needs_target { Err(Refusal::NoTarget) } else { Ok(()) };
         };
         let distance = unit.position.distance(mark.at);
@@ -66,11 +66,14 @@ impl World {
         self.release_from(unit, component, target)
     }
 
-    /// Releases one unit from a launcher at a contact, or a shell at the place that the cannon is laid on.
+    /// Releases one unit from a launcher at a contact, at the chosen place, or a shell at the place that the cannon is laid on.
     pub(crate) fn release_from(&mut self, by: UnitId, component: usize, target: Option<ContactId>) -> Result<UnitId, Refusal> {
         let now = self.time();
         let unit = self.get(by).ok_or(Refusal::Unknown)?;
         self.can_release(unit, component, target)?;
+        let mark = self.aim(unit, component, target);
+        let thrown = mark.and_then(|m| self.throw(by, component, &m));
+        let unit = self.get(by).unwrap();
         let equipment = &unit.kind.equipment[component];
         let state = &unit.equipment[component];
         let (Component::Launcher(launcher), Some(mount)) = (&equipment.spec, equipment.next_mount(state.count)) else { return Err(Refusal::Empty) };
@@ -81,12 +84,15 @@ impl World {
         let mut attitude: DQuat = unit.attitude * turn;
         let shell = self.shell(&equipment.spec).is_some();
         // A cannon fires at the moment at which the barrel passes the calculated direction.
-        if shell && let Some(b) = self.aim(unit, component, target).and_then(|m| self.bearing(unit, component, &m)) {
+        if shell && let Some(b) = thrown.or_else(|| self.bearing(unit, component, &mark?)) {
             attitude = DQuat::from_rotation_arc(attitude * DVec3::NEG_Z, b.direction) * attitude;
         }
-        let (speed, spread, carried, forward) = (*launcher.speed, *launcher.spread, unit.velocity, unit.forward());
+        let charge = thrown.and_then(|b| b.charge).unwrap_or(1.0);
+        let lobbed = thrown.map(|b| Lobbed { component, lands: now + b.time });
+        let (speed, spread, carried, forward) = (*launcher.speed * charge, *launcher.spread, unit.velocity, unit.forward());
         let contact = target.and_then(|t| self.contact(unit, t));
-        let (known, prey) = (contact.map(|c| Goal { contact: Some(c.id), at: c.at(now), velocity: c.velocity_at(now) }), contact.map(|c| c.unit));
+        let spot = mark.filter(|_| lobbed.is_some() || unit.spot_for(component).is_some()).map(|m| Goal { contact: None, at: m.at, velocity: DVec3::ZERO });
+        let (known, prey) = (contact.map(|c| Goal { contact: Some(c.id), at: c.at(now), velocity: c.velocity_at(now) }).or(spot), contact.map(|c| c.unit));
         let (side, carrier, ready, class) = (unit.side, unit.class(), now + *launcher.interval, kind.def.class);
         if spread > 0.0 {
             attitude *= DQuat::from_rotation_y(spread * self.random.normal()) * DQuat::from_rotation_x(spread * self.random.normal());
@@ -102,7 +108,7 @@ impl World {
         let id = self.add(kind, "", side, position, velocity, attitude);
         let released = self.get_mut(id).unwrap();
         released.target = known.and_then(|k| k.contact);
-        released.launch = Some(Launch { by, carrier, time: now, target: known, shell, prey });
+        released.launch = Some(Launch { by, carrier, time: now, target: known, lobbed, shell, prey });
         let state = &mut self.get_mut(by).unwrap().equipment[component];
         state.count -= 1;
         state.ready = ready;

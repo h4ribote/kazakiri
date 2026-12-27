@@ -29,7 +29,7 @@ impl World {
         let (side, carrier) = (carrier.side, carrier.class());
         let id = self.insert(kind, side, position, velocity)?;
         let unit = self.get_mut(id).unwrap();
-        (unit.target, unit.launch) = (target, Some(Launch { by, carrier, time, target: known, shell: false, prey }));
+        (unit.target, unit.launch) = (target, Some(Launch { by, carrier, time, target: known, lobbed: None, shell: false, prey }));
         Ok(id)
     }
 

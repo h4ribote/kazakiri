@@ -2,6 +2,7 @@
 
 mod barrels;
 mod control;
+mod places;
 mod release;
 mod turrets;
 
@@ -106,6 +107,7 @@ impl World {
         let armed = |u: &&Unit| u.alive() && (0..u.kind.equipment.len()).any(|i| acts(&u.kind, i));
         let ids: Vec<UnitId> = self.units.iter().filter(armed).map(|u| u.id).collect();
         for id in ids {
+            self.keep_place(id);
             self.notice(id);
             self.refocus(id);
             let unit = self.get(id).unwrap();
@@ -134,6 +136,9 @@ impl World {
                     self.assign(id, i, control, &candidates, work);
                     self.shoot(id, i, control, &candidates, work);
                     self.fire_barrels(id, control, &candidates, &mut served);
+                    if works {
+                        self.bombard(id, control, &mut served);
+                    }
                 }
             }
             let unit = self.get_mut(id).unwrap();
@@ -145,7 +150,7 @@ impl World {
             self.turn_turrets(id, &served.iter().map(|s| (s.component, s.bearing)).collect::<Vec<_>>());
             // Rounds leave along the barrels, which have followed their targets now.
             for s in served.iter().filter(|s| s.fires && matches!(kind.equipment[s.component].spec, Component::Gun(_))) {
-                self.open_fire(id, s.component, Some(s.contact));
+                self.open_fire(id, s.component, s.contact);
             }
             if manned {
                 self.fire_by_hand(id);

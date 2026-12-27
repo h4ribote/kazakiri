@@ -107,6 +107,8 @@ pub struct Orders {
     pub attack: Vec<String>,
     /// Weapons stay silent except in orders to attack.
     pub hold_fire: bool,
+    /// Name of a zone at which weapons that release at places fire without a contact, as long as they have no other target.
+    pub bombard: Option<String>,
     /// Components that are switched on or off, by name.
     pub switches: IndexMap<String, bool>,
 }

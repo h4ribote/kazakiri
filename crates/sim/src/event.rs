@@ -3,7 +3,7 @@
 use crate::flight::Controls;
 use crate::picture::ContactId;
 use crate::unit::{SideId, UnitId};
-use glam::DVec3;
+use glam::{DVec2, DVec3};
 use kazakiri_data::{Color, Text};
 use kazakiri_terrain::layout::ThingId;
 
@@ -24,8 +24,10 @@ pub enum Order {
     Release,
     /// Lets the player take over the unit, and hands the one before to its automatic pilot. Only units that `World::seats` lists can be taken.
     Board,
-    /// Chooses the contact that weapons are launched at.
+    /// Chooses the contact that weapons are launched at. It replaces a chosen place.
     Target(Option<ContactId>),
+    /// Chooses a place on the ground, given by its way to the east and to the south in world axes, for weapons that release at places. It replaces a chosen contact.
+    Spot(Option<DVec2>),
     /// Line of sight along which turrets are pointed while no target is chosen, as a direction in world axes; `None` brings them back to rest.
     Aim(Option<DVec3>),
     /// Releases one unit from a launcher, named by its component.

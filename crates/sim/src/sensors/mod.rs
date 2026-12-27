@@ -3,6 +3,7 @@
 //! A radar sees a target when the echo is stronger than the noise of its receiver and of the jammers, and an optic when it looks large enough. Optics, search radars and fire control radars report to their unit and over its datalinks; each unit keeps its own list of contacts, and the picture of the side collects all of them.
 
 mod link;
+mod observe;
 mod optic;
 mod radar;
 mod warning;

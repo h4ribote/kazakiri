@@ -3,6 +3,7 @@
 use crate::event::{Defence, Drive};
 use crate::flight::{Controls, State};
 use crate::kind::{Kind, Place};
+use crate::lob::Correction;
 use crate::logic::Signal;
 use crate::missile::MissileState;
 use crate::picture::ContactId;
@@ -74,6 +75,10 @@ pub struct Unit {
     pub orders: Orders,
     /// Contact that weapons are launched at.
     pub target: Option<ContactId>,
+    /// Place on the ground at which weapons that release at places are fired without a contact.
+    pub spot: Option<DVec3>,
+    /// The unit behind the chosen contact and its last known place.
+    pub(crate) aimed: Option<(UnitId, DVec3)>,
     pub launch: Option<Launch>,
     /// Hostile and ordered contacts that the fire control has noticed, sorted by contact.
     pub(crate) noticed: Vec<Noticed>,
@@ -114,6 +119,15 @@ pub struct Goal {
     pub velocity: DVec3,
 }
 
+/// High arc of a shell.
+#[derive(Clone, Copy, Debug)]
+pub struct Lobbed {
+    /// Index of the cannon among the components of the unit that has fired it.
+    pub component: usize,
+    /// Time at which it is expected to come down.
+    pub lands: f64,
+}
+
 /// How a unit left its launcher.
 #[derive(Clone, Copy, Debug)]
 pub struct Launch {
@@ -123,6 +137,8 @@ pub struct Launch {
     pub time: f64,
     /// The assigned target as known at the launch.
     pub target: Option<Goal>,
+    /// Flight of a shell in a high arc.
+    pub lobbed: Option<Lobbed>,
     /// It left a cannon. Nobody waits for the result of a shell, and it hits everything in its way that does not belong to the own side.
     pub shell: bool,
     /// The unit behind that contact, which only seekers and fuses use.
@@ -158,6 +174,8 @@ pub struct EquipmentState {
     pub spin: f64,
     /// The present fire of a gun.
     pub(crate) fire: Fire,
+    /// What a cannon with a high arc has learned about the place that it fires at.
+    pub(crate) correction: Correction,
 }
 
 impl EquipmentState {
@@ -183,6 +201,7 @@ impl EquipmentState {
             recoil: vec![0.0; barrels],
             spin: 0.0,
             fire: Fire::default(),
+            correction: Correction::default(),
         }
     }
 
@@ -275,7 +294,7 @@ impl Unit {
                 state.on = self.orders.given.switches.get(&kind.equipment[i].name).copied().unwrap_or(EquipmentState::new(&e.spec).on);
             }
         }
-        (self.manned, self.sight, self.focus, self.defence) = (false, None, None, Defence::Free);
+        (self.manned, self.sight, self.focus, self.spot, self.defence) = (false, None, None, None, Defence::Free);
         self.equipment.iter_mut().for_each(|e| (e.trigger, e.claimed) = (false, 0.0));
         self.orders.driver = Driver::anew();
         if let MotionState::Ship(s) = &mut self.motion {

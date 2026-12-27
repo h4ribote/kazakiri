@@ -138,6 +138,15 @@ impl Fits<'_> {
                 self.add(&items, format!("with a drag of {drag} and a speed of {speed}m/s, what is fired stops in front of the muzzle; both multiplied must be at most {MOST_DRAG}"));
             }
             let Component::Launcher(l) = c else { continue };
+            if let Some(lob) = &l.lob {
+                let highest = l.turret.as_ref().map(|t| *t.elevation[1]);
+                if self.library.units.contains_key(&l.unit) && shell(self.library, l).is_none() {
+                    self.add(&[component(name).key("lob"), component(name).key("unit"), component(name).key("speed")], format!("\"lob\" belongs to cannons, which have a \"turret\" and a \"speed\" and release a missile without \"stages\"; \"{name}\" is none"));
+                } else if let Some(highest) = highest.filter(|h| *h < *lob.elevation) {
+                    let message = format!("the \"elevation\" of the turret ends at {:.0}deg, so that the barrel never reaches the {:.0}deg of its \"lob\"", highest.to_degrees(), lob.elevation.to_degrees());
+                    self.add(&[component(name).key("lob").key("elevation"), component(name).key("turret").key("elevation")], message);
+                }
+            }
             if shell(self.library, l).is_some_and(|shell| !shell.components.values().any(|c| matches!(c, Component::Warhead(_)))) {
                 self.add(&[component(name).key("unit")], format!("the shell \"{}\" has no warhead and does no harm; it needs a component with type = \"warhead\"", l.unit));
             }

@@ -1,0 +1,24 @@
+# Self-propelled howitzer of the red side.
+extends = "std:howitzer"
+description = { ja = "丘の向こうの目標を高い弾道で撃つ 152 mm 砲。相手の榴弾砲より射程が短いが、弾を多く積む。", en = "152 mm gun that fires over hills in a high arc. It reaches less far than the howitzer of its enemy, but carries more shells." }
+model = "std:red_howitzer"
+armor = { front = 32, side = 20, rear = 16, top = 12 }
+
+[motion]
+length = "7.0m"
+width = "3.5m"
+height = "2.95m"
+center = [0.0, 1.1, 3.5]
+contacts = [[-1.3, 0.0, 1.42], [1.3, 0.0, 1.42], [-1.3, 0.0, 5.52], [1.3, 0.0, 5.52]]
+max_speed = "60km/h"
+
+[components.gun]
+unit = "std:shell_152"
+count = 40
+range = ["300m", "20km"]
+speed = "750m/s"
+lob = { least = 0.2 }
+turret = { rate = "14deg/s", pivot = [0.0, 2.05, 3.6], elevation = ["-4deg", "60deg"] }
+
+[components.roof_gun]
+turret = { elevation = ["-8deg", "60deg"] }

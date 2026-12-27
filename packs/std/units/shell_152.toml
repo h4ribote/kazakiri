@@ -1,0 +1,9 @@
+# Shell of the howitzer of the red side.
+extends = "std:shell_155"
+name = { ja = "152 mm 榴弾", en = "152 mm shell" }
+
+[motion]
+drag = 0.00012
+
+[components.warhead]
+damage = 68

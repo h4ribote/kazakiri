@@ -188,9 +188,12 @@ impl World {
             self.end(impact.missile, None);
         }
         for impact in impacts {
-            let by = self.get(impact.missile).unwrap().launch.map(|l| l.by);
+            let launch = self.get(impact.missile).unwrap().launch;
             if let Some(w) = impact.warhead {
-                self.explode(&w, impact.at, by, impact.on_water, impact.touched);
+                self.explode(&w, impact.at, launch.map(|l| l.by), impact.on_water, impact.touched);
+            }
+            if let Some(launch) = launch {
+                self.learn(&launch, impact.at);
             }
         }
         self.crash();

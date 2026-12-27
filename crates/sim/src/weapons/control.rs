@@ -12,6 +12,9 @@ use std::collections::BTreeSet;
 
 /// Age of a measurement beyond which automatic fire control does not shoot at a contact.
 const STALE: f64 = 8.0;
+/// The same for fire in a high arc at targets at rest, and the measured speed up to which they count as such.
+const REMEMBERED: f64 = 60.0;
+const RESTING: f64 = 3.0;
 /// Time between the end of a salvo and the next one at the same target.
 const ASSESSMENT: f64 = 1.5;
 /// Largest error of direction with which fire radars light up a target.
@@ -52,6 +55,8 @@ pub(super) struct Candidate {
     pub urgency: f64,
     /// The reaction time is over and the measurement is fresh.
     pub ready: bool,
+    /// The reaction time is over, and it was at rest at a measurement that is not too old for fire in a high arc.
+    pub stays: bool,
 }
 
 /// Contacts that are under attack already.
@@ -163,7 +168,9 @@ impl World {
                 let closing = (unit.velocity - velocity).dot(line.normalize_or_zero());
                 let urgency = line.length() / closing.max(30.0) * (1 + rank) as f64;
                 let mark = Mark { contact: Some(c.id), at, velocity };
-                Some(Candidate { contact: c.id, class: c.class, mark, distance: line.length(), urgency, ready: now - n.since >= *control.reaction && now - c.seen < STALE })
+                let (reacts, age) = (now - n.since >= *control.reaction, now - c.seen);
+                let stays = reacts && age < REMEMBERED && c.velocity.length() < RESTING;
+                Some(Candidate { contact: c.id, class: c.class, mark, distance: line.length(), urgency, ready: reacts && age < STALE, stays })
             })
             .collect();
         all.sort_by(|a, b| a.urgency.total_cmp(&b.urgency).then(a.contact.cmp(&b.contact)));
