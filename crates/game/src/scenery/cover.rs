@@ -145,6 +145,9 @@ impl Stock {
             }
             part = (part * 4.0f64).min(1.0);
         };
+        if trees.len() as f64 <= crowd {
+            return trees.into_iter().map(|t| (t, 1.0)).collect();
+        }
         let mut kinds: BTreeMap<usize, (Vec<Tree>, f64)> = BTreeMap::new();
         for tree in trees {
             let kind = kinds.entry(tree.plant).or_default();

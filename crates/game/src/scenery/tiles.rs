@@ -953,18 +953,17 @@ mod tests {
         }
     }
 
-    #[test]
-    #[ignore = "takes minutes without optimization"]
-    fn the_largest_map_keeps_to_the_budget() {
-        let mission = "name = 'Look'\nmap = 'std:kalvessa'\nplayer = 'own'\nsides.blue = { name = 'Blue', color = '#0000ff' }\nunits.own = { unit = 'std:interceptor', side = 'blue', start = { at = [0, 0], altitude = '2km', speed = '200m/s' } }";
+    /// Names of the places on a map, given by east, north and height above the ground, from which too much is seen.
+    fn too_costly(map: &str, places: &[(&'static str, f64, f64, f64)]) -> Vec<&'static str> {
+        let mission = format!("name = 'Look'\nmap = '{map}'\nplayer = 'own'\nsides.blue = {{ name = 'Blue', color = '#0000ff' }}\nunits.own = {{ unit = 'std:interceptor', side = 'blue', start = {{ at = [0, 0], altitude = '2km', speed = '200m/s' }} }}");
         let mut app = game_with(|library| {
-            library.missions.insert("test:look".into(), kazakiri_testing::entry(mission));
+            library.missions.insert("test:look".into(), kazakiri_testing::entry(&mission));
         });
         app.insert_resource(Settings::default());
         app.update();
         enter(&mut app, "test:look");
         let mut excess = vec![];
-        for (name, east, north, height) in [("street in the port", 5905.0, 712.0, 2.0), ("over the port", 5900.0, 300.0, 150.0), ("market town", -3900.0, 700.0, 2.0), ("farmland", -4500.0, -300.0, 2.0), ("over the farmland", -4000.0, -500.0, 150.0), ("macchia", 4500.0, 400.0, 2.0), ("over the pines", -1000.0, 5200.0, 300.0), ("high", 0.0, -3000.0, 3000.0)] {
+        for &(name, east, north, height) in places {
             let start = std::time::Instant::now();
             let view = look_from(&mut app, east, height, -north);
             settle(&mut app);
@@ -975,7 +974,21 @@ mod tests {
                 excess.push(name);
             }
         }
-        assert_eq!(excess, Vec::<&str>::new());
+        excess
+    }
+
+    #[test]
+    #[ignore = "takes minutes without optimization"]
+    fn the_largest_map_keeps_to_the_budget() {
+        let places = [("street in the port", 5905.0, 712.0, 2.0), ("over the port", 5900.0, 300.0, 150.0), ("market town", -3900.0, 700.0, 2.0), ("farmland", -4500.0, -300.0, 2.0), ("over the farmland", -4000.0, -500.0, 150.0), ("macchia", 4500.0, 400.0, 2.0), ("over the pines", -1000.0, 5200.0, 300.0), ("high", 0.0, -3000.0, 3000.0)];
+        assert_eq!(too_costly("std:kalvessa", &places), Vec::<&str>::new());
+    }
+
+    #[test]
+    #[ignore = "takes minutes without optimization"]
+    fn the_northern_woods_keep_to_the_budget() {
+        let places = [("in the wood", -1500.0, 6100.0, 2.0), ("edge of the wood", -1500.0, 4650.0, 2.0), ("over the wood", -1500.0, 5000.0, 150.0), ("mixed wood", 1500.0, -5200.0, 2.0), ("wood beside the town", 6000.0, 2300.0, 60.0), ("high", 0.0, 0.0, 3000.0)];
+        assert_eq!(too_costly("std:lowlands", &places), Vec::<&str>::new());
     }
 
     #[test]
