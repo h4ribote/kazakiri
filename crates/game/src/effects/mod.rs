@@ -6,7 +6,7 @@ mod sprites;
 use crate::combat::is_cannon;
 use crate::models::Posts;
 use crate::place::{Origin, Screen, Stage, Viewpoint};
-use crate::scenery::{ChangedThings, FallenTrees, is_paved};
+use crate::scenery::{ChangedThings, FallenTrees, Hour, is_paved, lamps};
 use crate::session::{Session, Tick, begin};
 use crate::view::{Subject, View, extent};
 use bevy::camera::visibility::NoFrustumCulling;
@@ -35,6 +35,7 @@ const WAKE: TrailStyle = TrailStyle { interval: 0.8, life: 40.0, radius: 1.0, gr
 
 const FOAM: Tint = Tint::new(0.80, 0.90, 0.93, 0.75);
 const FIRE: Tint = Tint::glowing(1.0, 0.42, 0.10, 0.9);
+const RUNWAY_LAMP: Tint = Tint::glowing(1.0, 0.82, 0.50, 0.9);
 /// Dust that rises from the ground, and what is left of it in the air.
 const DUST: [Tint; 2] = [Tint::new(0.36, 0.31, 0.23, 0.5), Tint::new(0.47, 0.43, 0.36, 0.0)];
 
@@ -500,7 +501,7 @@ fn prepare(mut commands: Commands, mut effects: ResMut<Effects>, mut meshes: Res
     commands.spawn((Smoke, Mesh3d(meshes.add(empty)), MeshMaterial3d(materials.add(SpriteMaterial {})), NoFrustumCulling, NotShadowCaster, NotShadowReceiver, DespawnOnExit(Screen::Mission)));
 }
 
-fn draw(session: Res<Session>, effects: Res<Effects>, origin: Res<Origin>, (viewpoint, view, posts): (Res<Viewpoint>, Res<View>, Res<Posts>), sun: Query<&Transform, With<DirectionalLight>>, camera: Single<(&Camera, &Projection), With<Camera3d>>, smoke: Single<&Mesh3d, With<Smoke>>, mut meshes: ResMut<Assets<Mesh>>) {
+fn draw(session: Res<Session>, effects: Res<Effects>, (origin, hour): (Res<Origin>, Res<Hour>), (viewpoint, view, posts): (Res<Viewpoint>, Res<View>, Res<Posts>), sun: Query<&Transform, With<DirectionalLight>>, camera: Single<(&Camera, &Projection), With<Camera3d>>, smoke: Single<&Mesh3d, With<Smoke>>, mut meshes: ResMut<Assets<Mesh>>) {
     let sun = sun.iter().next().map_or(Vec3::Y, |t| t.back().as_vec3());
     let mut batch = Batch::new(&origin, viewpoint.0, sun);
     if let (Projection::Perspective(p), Some(size)) = (camera.1, camera.0.physical_viewport_size()) {
@@ -513,6 +514,12 @@ fn draw(session: Res<Session>, effects: Res<Effects>, origin: Res<Origin>, (view
         Subject::Place { .. } => None,
     };
     batch.carried = shown.map_or(DVec3::ZERO, |u| u.velocity);
+    batch.light = hour.light;
+    if let Some(visibility) = hour.lamps {
+        for strip in &session.world.terrain.strips {
+            lamps(strip).for_each(|[x, z]| batch.lamp(strip.place(x, z) + DVec3::Y * 0.6, RUNWAY_LAMP, visibility));
+        }
+    }
     effects.draw(&mut batch, &session);
     let _ = meshes.insert(smoke.0.id(), batch.mesh());
 }

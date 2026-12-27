@@ -27,8 +27,9 @@ use fade::{CoverMaterial, Paints};
 use kazakiri_data::map::{Environment, Ground};
 use kazakiri_sim::glam::DVec3;
 use kazakiri_terrain::Felled;
-pub use airfield::is_paved;
+pub use airfield::{is_paved, lamps};
 pub use lost::Changes;
+pub use sky::Hour;
 use std::sync::Arc;
 pub use tiles::Pending;
 use tiles::{Dress, Extent, Surface, Surfaces, stream, turn};
@@ -68,6 +69,7 @@ impl Plugin for SceneryPlugin {
             .init_resource::<Aimed>()
             .init_resource::<Settings>()
             .init_resource::<Clearing>()
+            .init_resource::<Hour>()
             .insert_resource(DirectionalLightShadowMap { size: 2048 })
             .add_systems(OnEnter(Screen::Mission), (look, (sky::light, sky::dome, sky::clouds, airfield::spawn, surfaces)).chain().after(begin).run_if(resource_exists::<Session>))
             .add_systems(OnExit(Screen::Mission), |mut commands: Commands| {

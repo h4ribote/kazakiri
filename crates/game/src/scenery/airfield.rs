@@ -142,15 +142,17 @@ fn markings(slabs: &mut Slabs, pixel: f64) {
     }
 }
 
-fn lights(strip: &Strip) -> Mesh {
-    let (length, width) = (strip.half_length as f32, strip.half_width as f32);
-    let mut lamps = Facets::default();
+/// Places of the lamps along both edges of a runway, to the right of its middle and against the takeoff direction.
+pub fn lamps(strip: &Strip) -> impl Iterator<Item = [f64; 2]> {
+    let (length, width) = (strip.half_length, strip.half_width);
     let count = (length * 2.0 / 100.0).round() as i32;
-    for i in 0..=count {
-        let z = length * (2.0 * i as f32 / count as f32 - 1.0);
-        for side in [-1.0, 1.0] {
-            lamps.cuboid(Vec3::new(side * (width + 2.5), 0.3, z), Vec3::splat(0.3), linear(LAMP));
-        }
+    (0..=count).map(move |i| length * (2.0 * i as f64 / count as f64 - 1.0)).flat_map(move |z| [-1.0, 1.0].map(|side| [side * (width + 2.5), z]))
+}
+
+fn lights(strip: &Strip) -> Mesh {
+    let mut mesh = Facets::default();
+    for [x, z] in lamps(strip) {
+        mesh.cuboid(Vec3::new(x as f32, 0.3, z as f32), Vec3::splat(0.3), linear(LAMP));
     }
-    lamps.mesh()
+    mesh.mesh()
 }

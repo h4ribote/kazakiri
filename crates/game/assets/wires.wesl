@@ -8,6 +8,8 @@ import bevy_pbr::render::view_transformations::{position_world_to_clip, position
 import package::kazakiri::clearing::{Clearing, left};
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> clearing: Clearing;
+// Brightness relative to the day.
+@group(constants::MATERIAL_BIND_GROUP) @binding(1) var<uniform> light: f32;
 
 const RADIUS: f32 = 0.018;
 const COLOR: vec3<f32> = vec3(0.022, 0.022, 0.024);
@@ -41,7 +43,7 @@ fn vertex(in: Vertex) -> Point {
 
 @fragment
 fn fragment(in: Point) -> @location(0) vec4<f32> {
-    var color = vec4(COLOR, 1.0);
+    var color = vec4(COLOR * light, 1.0);
     @if(DISTANCE_FOG) {
         color = apply_fog(fog, color, in.world, view.world_position.xyz, in.position.xy);
     }

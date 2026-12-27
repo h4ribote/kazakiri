@@ -2,6 +2,7 @@
 
 use super::facets::Piece;
 use super::lost::{Loss, Lost};
+use super::sky::Hour;
 use super::tiles::{Builder, Square};
 use super::trees::local;
 use crate::clearing::Clearing;
@@ -117,13 +118,16 @@ pub struct WireMaterial {
     /// Room in which wires vanish.
     #[uniform(0)]
     clearing: Clearing,
+    /// Brightness relative to the day.
+    #[uniform(1)]
+    light: f32,
 }
 
-pub fn clear(clearing: Res<Clearing>, mut materials: ResMut<Assets<WireMaterial>>) {
-    let old: Vec<_> = materials.iter().filter(|(_, m)| m.clearing != *clearing).map(|(id, _)| id).collect();
+pub fn clear(clearing: Res<Clearing>, hour: Res<Hour>, mut materials: ResMut<Assets<WireMaterial>>) {
+    let old: Vec<_> = materials.iter().filter(|(_, m)| m.clearing != *clearing || m.light != hour.light).map(|(id, _)| id).collect();
     for id in old {
         if let Some(mut material) = materials.get_mut(id) {
-            material.clearing = *clearing;
+            (material.clearing, material.light) = (*clearing, hour.light);
         }
     }
 }

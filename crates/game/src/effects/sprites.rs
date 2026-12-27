@@ -160,6 +160,8 @@ pub struct Batch<'a> {
     pub eye: DVec3,
     /// Direction toward the sun, from which sprites are lit.
     sun: Vec3,
+    /// Brightness relative to the day of what does not glow.
+    pub light: f32,
     /// Size of a pixel relative to its distance.
     pub pixel: f32,
     /// Unit from whose inside the viewer looks. The smoke of its own weapons is thin, so that it does not hide what they hit.
@@ -174,6 +176,8 @@ const NEARER: f64 = 0.996;
 /// Smallest radius of a sprite, and that of a tracer, in pixels.
 const THINNEST: f32 = 0.75;
 const TRACE: f32 = 1.7;
+/// The same for the lamp of a runway.
+const LAMP: f32 = 2.2;
 /// Distance in metres from which the bright head of a tracer is not seen apart from its tail.
 const HEADLESS: f32 = 1500.0;
 /// Time in seconds for which the eye keeps the light of a tracer.
@@ -187,7 +191,7 @@ const OWN: f32 = 0.04;
 
 impl<'a> Batch<'a> {
     pub fn new(origin: &'a Origin, eye: DVec3, sun: Vec3) -> Batch<'a> {
-        Batch { origin, eye, sun, pixel: 0.001, inside: None, carried: DVec3::ZERO, quads: vec![] }
+        Batch { origin, eye, sun, light: 1.0, pixel: 0.001, inside: None, carried: DVec3::ZERO, quads: vec![] }
     }
 
     /// Stretched sprite from `a` to `b` with radii and colors at both ends, which moves toward or away from the viewer at a speed. Without `joined` the ends are round.
@@ -211,7 +215,7 @@ impl<'a> Batch<'a> {
             let offset = side * across * r + along * sign * r;
             quad.corners[i] = place + offset;
             // Smoke is brighter on the side of the sun; glowing parts are not lit.
-            let light = 1.0 + (1.0 - tint[end].glow) * 0.22 * (offset / r).dot(self.sun);
+            let light = 1.0 + (1.0 - tint[end].glow) * (self.light * (1.0 + 0.22 * (offset / r).dot(self.sun)) - 1.0);
             // What faces the viewer fades before it could fill the picture, and what is fast begins farther away, so that it never vanishes at once.
             let (gone, full) = (NEAREST[0] * r, (NEAREST[1] * r).max((speed * PASSING) as f32));
             let clear = if flat { 1.0 } else { ((place.distance(eye) - gone) / (full - gone)).clamp(0.0, 1.0) };
@@ -255,6 +259,13 @@ impl<'a> Batch<'a> {
     /// Round sprite at rest.
     pub fn dot(&mut self, at: DVec3, radius: f32, tint: Tint) {
         self.capsule([at, at], [radius; 2], [tint; 2], self.carried.length(), false, false);
+    }
+
+    /// Lamp that shines in the dark. It is never smaller than some pixels, and haze dims it over the given distance.
+    pub fn lamp(&mut self, at: DVec3, tint: Tint, visibility: f64) {
+        let far = at.distance(self.eye);
+        let radius = (far as f32 * self.pixel * LAMP).max(0.35);
+        self.capsule([at, at], [radius; 2], [tint.faded((-1.5 * far / visibility).exp() as f32); 2], 0.0, false, false);
     }
 
     pub fn trail(&mut self, t: &Trail, now: f64) {

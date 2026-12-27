@@ -46,15 +46,86 @@ fn glow(look: &Look, direction: Vec3) -> Rgb {
 }
 
 fn glow_strength(look: &Look) -> f32 {
-    let degrees = look.environment.sun_elevation.to_degrees() as f32;
-    0.45 * (1.0 - (degrees - 4.0).abs() / 14.0).clamp(0.0, 1.0)
+    0.45 * (1.0 - (degrees(look) - 4.0).abs() / 14.0).clamp(0.0, 1.0)
+}
+
+/// Height of the sun in degrees.
+fn degrees(look: &Look) -> f32 {
+    look.environment.sun_elevation.to_degrees() as f32
+}
+
+/// Heights of the sun in degrees with the brightness of the sky relative to the day.
+const TWILIGHT: [[f32; 2]; 4] = [[-14.0, 0.02], [-6.0, 0.10], [0.0, 0.5], [8.0, 1.0]];
+/// Color of the night sky relative to that of the day.
+const NIGHT: Rgb = [0.62, 0.85, 1.35];
+/// Brightness of the moon relative to the sun, its color and its height in the sky opposite to the sun.
+const MOONLIGHT: f32 = 0.045;
+const MOON: Rgb = [0.66, 0.80, 1.0];
+const MOON_HEIGHT: f32 = 0.65;
+/// Half widths of the discs of the sun and the moon in radians.
+const DISCS: [f32; 2] = [0.011, 0.009];
+const STARS: usize = 420;
+
+/// Brightness of the sky relative to the day. Equal steps of the height change it by equal ratios.
+fn brightness(degrees: f32) -> f32 {
+    let last = TWILIGHT.len() - 1;
+    let i = TWILIGHT.iter().position(|t| degrees < t[0]).unwrap_or(last + 1);
+    if i == 0 || i > last {
+        return TWILIGHT[i.min(last)][1];
+    }
+    let ([a, low], [b, high]) = (TWILIGHT[i - 1], TWILIGHT[i]);
+    low * (high / low).powf((degrees - a) / (b - a))
+}
+
+/// Share of the night, from 0 as long as the sun is above the horizon to 1.
+fn night(degrees: f32) -> f32 {
+    ((-1.0 - degrees) / 8.0).clamp(0.0, 1.0)
+}
+
+/// Color of the haze or the sky by day as it is at the height of the sun.
+fn at_hour(look: &Look, color: Rgb) -> Rgb {
+    let (bright, night) = (brightness(degrees(look)), night(degrees(look)));
+    [0, 1, 2].map(|i| color[i] * bright * (1.0 + (NIGHT[i] - 1.0) * night))
+}
+
+/// Direction, color and brightness relative to the full sun of what lights the land: the sun, or later the moon on the other side.
+fn lamp(look: &Look) -> Option<(Vec3, Rgb, f32)> {
+    let height = degrees(look);
+    if height > 0.0 {
+        return Some((sun(look), linear(look.environment.sun_color), (height / 3.0 + 0.2).min(1.0)));
+    }
+    let sunward = sun(look).with_y(0.0).normalize_or(Vec3::Z);
+    let moon = -sunward * MOON_HEIGHT.cos() + Vec3::Y * MOON_HEIGHT.sin();
+    (night(height) > 0.0).then(|| (moon, MOON, MOONLIGHT * night(height)))
+}
+
+/// What effects need to know about the time of the day.
+#[derive(Resource, Clone, Copy, Debug)]
+pub struct Hour {
+    /// Brightness relative to the day of what is drawn without lights, such as smoke.
+    pub light: f32,
+    /// Distance that lamps shine through the haze, as long as they are lit.
+    pub lamps: Option<f64>,
+}
+
+impl Default for Hour {
+    fn default() -> Self {
+        Hour { light: 1.0, lamps: None }
+    }
+}
+
+impl Hour {
+    fn of(look: &Look) -> Hour {
+        Hour { light: brightness(degrees(look)).powf(0.7), lamps: (degrees(look) < 1.0).then_some(*look.environment.visibility) }
+    }
 }
 
 pub fn light(mut commands: Commands, look: Res<Look>, mut clear: ResMut<ClearColor>, mut ambient: ResMut<GlobalAmbientLight>, cameras: Query<Entity, With<Camera3d>>) {
     let e = &look.environment;
-    let [r, g, b] = linear(e.haze);
+    let [r, g, b] = at_hour(&look, linear(e.haze));
     let haze = Color::linear_rgb(r, g, b);
     clear.0 = haze;
+    commands.insert_resource(Hour::of(&look));
     let strongest = r.max(g).max(b).max(1e-3);
     *ambient = GlobalAmbientLight { color: Color::linear_rgb(r / strongest, g / strongest, b / strongest), brightness: 90.0 + 590.0 * daylight(&look), ..default() };
     let strength = glow_strength(&look) / SUNLIGHT_SHOWN;
@@ -67,12 +138,10 @@ pub fn light(mut commands: Commands, look: Res<Look>, mut clear: ResMut<ClearCol
     for camera in &cameras {
         commands.entity(camera).insert(fog.clone());
     }
-    let direction = sun(&look);
-    if direction.y > 0.0 {
-        let [r, g, b] = linear(e.sun_color);
+    if let Some((direction, [r, g, b], strength)) = lamp(&look) {
         commands.spawn((
             DespawnOnExit(Screen::Mission),
-            DirectionalLight { illuminance: SUNLIGHT, color: Color::linear_rgb(r, g, b), shadow_maps_enabled: true, ..default() },
+            DirectionalLight { illuminance: SUNLIGHT * strength, color: Color::linear_rgb(r, g, b), shadow_maps_enabled: true, ..default() },
             CascadeShadowConfigBuilder { num_cascades: 2, minimum_distance: 0.1, first_cascade_far_bound: 28.0, maximum_distance: 260.0, ..default() }.build(),
             Transform::default().looking_to(-direction, Vec3::Y),
             RenderLayers::from_layers(&[0, SHADE_LAYER]),
@@ -80,8 +149,23 @@ pub fn light(mut commands: Commands, look: Res<Look>, mut clear: ResMut<ClearCol
     }
 }
 
+/// Small stars of different brightness, which become visible with the night.
+fn stars(f: &mut Facets, visible: f32) {
+    let mut dice = Dice::new(5);
+    for _ in 0..STARS {
+        let (turn, up) = (dice.roll() * TAU, dice.between(0.03, 1.0));
+        let direction = Vec3::new((1.0 - up * up).sqrt() * turn.cos(), up, (1.0 - up * up).sqrt() * turn.sin());
+        let (right, above) = direction.any_orthonormal_pair();
+        let size = dice.between(0.0006, 0.0011);
+        // Stars fade in the haze above the horizon.
+        let bright = dice.between(0.25, 1.0).powi(2) * visible * (up * 6.0).min(1.0);
+        let edge = [0.0, 1.0, 2.0].map(|k: f32| (direction + (right * (k * TAU / 3.0).cos() + above * (k * TAU / 3.0).sin()) * size * 1.6) * DOME * 0.985);
+        f.shaded(edge, Vec3::Y, [[0.85 * bright, 0.92 * bright, bright]; 3]);
+    }
+}
+
 pub fn dome(mut commands: Commands, look: Res<Look>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
-    let (haze, high) = (linear(look.environment.haze), linear(look.environment.sky));
+    let (haze, high) = (at_hour(&look, linear(look.environment.haze)), at_hour(&look, linear(look.environment.sky)));
     let color = |direction: Vec3| {
         // The haze is thickest just above the horizon.
         let k = ((direction.y - 0.02) / 0.98).max(0.0).powf(0.55);
@@ -103,16 +187,21 @@ pub fn dome(mut commands: Commands, look: Res<Look>, mut meshes: ResMut<Assets<M
             f.shaded(t.map(|p| p * DOME), Vec3::Y, t.map(color));
         }
     }
-    let center = sun(&look);
-    if center.y > -0.02 {
+    let night = night(degrees(&look));
+    if night > 0.0 {
+        stars(&mut f, night);
+    }
+    let moon = lamp(&look).filter(|_| night > 0.0).map(|(direction, color, _)| (direction, scaled(color, 0.3 + 0.6 * night), DISCS[1]));
+    let disc = mix(linear(look.environment.sun_color), [1.0; 3], 0.6);
+    let sun = Some((sun(&look), disc, DISCS[0])).filter(|(center, ..)| center.y > -0.02);
+    for (center, color, size) in sun.into_iter().chain(moon) {
         let (right, up) = center.any_orthonormal_pair();
         let edge = |k: usize| {
             let turn = k as f32 / 12.0 * TAU;
-            (center + (right * turn.cos() + up * turn.sin()) * 0.011) * DOME * 0.98
+            (center + (right * turn.cos() + up * turn.sin()) * size) * DOME * 0.98
         };
-        let disc = mix(linear(look.environment.sun_color), [1.0; 3], 0.6);
         for k in 0..12 {
-            f.shaded([center * DOME * 0.98, edge(k), edge(k + 1)], Vec3::Y, [disc; 3]);
+            f.shaded([center * DOME * 0.98, edge(k), edge(k + 1)], Vec3::Y, [color; 3]);
         }
     }
     let material = materials.add(StandardMaterial { unlit: true, fog_enabled: false, cull_mode: None, ..default() });
@@ -132,7 +221,7 @@ pub fn clouds(mut commands: Commands, look: Res<Look>, mut meshes: ResMut<Assets
     }
     let mut dice = Dice::new(77);
     let shapes: Vec<Handle<Mesh>> = (0..8).map(|_| meshes.add(cloud(&mut dice))).collect();
-    let glow = scaled(linear(e.haze), 0.4 * (0.15 + 0.85 * daylight(&look)));
+    let glow = scaled(at_hour(&look, linear(e.haze)), 0.4 * (0.15 + 0.85 * daylight(&look)));
     let white = materials.add(StandardMaterial { perceptual_roughness: 1.0, reflectance: 0.0, emissive: LinearRgba::rgb(glow[0], glow[1], glow[2]), ..default() });
     let period = (*e.visibility * 2.4).clamp(16_000.0, 90_000.0);
     // Clouds that lie at random overlap, so that their total area exceeds the covered share.
@@ -206,5 +295,43 @@ pub fn surround(view: Res<Viewpoint>, mut clouds: Query<(&Cloud, &mut Anchor)>) 
         if anchor.0 != place {
             anchor.0 = place;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kazakiri_data::map::{Environment, Ground};
+    use kazakiri_data::quantity::Angle;
+
+    fn at(degrees: f64) -> Look {
+        Look { environment: Environment { sun_elevation: Angle(degrees.to_radians()), ..default() }, ground: Ground::default() }
+    }
+
+    fn tone(c: Rgb) -> f32 {
+        c[0] * 0.2 + c[1] * 0.7 + c[2] * 0.1
+    }
+
+    #[test]
+    fn the_sky_follows_the_sun() {
+        let haze = linear(Environment::default().haze);
+        let seen = |degrees: f64| at_hour(&at(degrees), haze);
+        assert_eq!([seen(8.0), seen(14.0), seen(46.0)], [haze; 3], "by day it has the colors of the map");
+        let tones: Vec<f32> = (0..=60).map(|i| tone(seen(10.0 - i as f64 * 0.5))).collect();
+        assert!(tones.windows(2).all(|w| w[1] <= w[0] && w[1] > w[0] * 0.8), "it darkens evenly: {tones:?}");
+        assert!(tones[60] < tones[0] * 0.03 && tones[60] > 0.0, "nights are dark but not black");
+        let night = seen(-30.0);
+        assert!(night[2] / night[0] > haze[2] / haze[0] * 2.0, "and bluer than the day");
+    }
+
+    #[test]
+    fn something_always_lights_the_land_from_above() {
+        for degrees in [-60.0, -20.0, -4.0, 0.5, 5.0, 46.0] {
+            let (direction, _, strength) = lamp(&at(degrees)).unwrap();
+            assert!(direction.y > 0.0 && (strength < 0.05) == (degrees < 0.0), "{direction} with {strength} at {degrees}");
+        }
+        assert_eq!(lamp(&at(14.0)).unwrap().2, 1.0);
+        let [day, dusk] = [46.0, -8.0].map(|d| Hour::of(&at(d)));
+        assert!(day.light == 1.0 && day.lamps.is_none() && dusk.light < 0.3 && dusk.lamps.is_some());
     }
 }
