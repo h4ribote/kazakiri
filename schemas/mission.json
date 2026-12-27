@@ -2177,6 +2177,14 @@
         "at": {
           "$ref": "#/definitions/Place"
         },
+        "depth": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "How much deeper than afloat a submarine lies. Must be between 0m and 2km."
+        },
         "heading": {
           "allOf": [
             {
@@ -2226,6 +2234,21 @@
               "$ref": "#/definitions/Remove"
             }
           ]
+        },
+        "depth": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "How much deeper than afloat a submarine lies. Must be between 0m and 2km."
         },
         "heading": {
           "anyOf": [

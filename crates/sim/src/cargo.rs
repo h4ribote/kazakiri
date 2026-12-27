@@ -251,7 +251,7 @@ impl World {
         let possible = if transfer.loads { self.can_load(id, transfer.unit).map(|_| ()) } else { self.can_unload(id, Some(transfer.unit)).map(|_| ()) };
         let until = self.time() + 2.0 * TICK;
         let from = self.carrier_of(transfer.unit).map(|o| (o.id, o.cargo.iter().find(|c| c.unit.id == transfer.unit).unwrap().hold));
-        let open = from.filter(|(other, _)| *other != id).is_none_or(|(other, i)| self.get(other).unwrap().equipment[i].works());
+        let open = from.filter(|(other, _)| *other != id).is_none_or(|(other, i)| self.get(other).unwrap().works(i));
         for party in [Some(id), Some(transfer.unit), from.map(|f| f.0)].into_iter().flatten() {
             if let Some(unit) = self.get_mut(party) {
                 unit.halts = until;
@@ -265,7 +265,7 @@ impl World {
             }
             return;
         }
-        if open && carrier.equipment[transfer.hold].works() {
+        if open && carrier.works(transfer.hold) {
             transfer.left -= TICK;
         }
         if transfer.left > 0.0 {

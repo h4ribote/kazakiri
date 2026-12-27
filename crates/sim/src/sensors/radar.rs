@@ -258,7 +258,7 @@ impl World {
         if reports {
             let sighting = |e: &Echo| {
                 let target = &scene.bodies[e.body];
-                Sighting { unit: target.id, moves: target.moves(), traced: false, hostile: e.hostile, class: e.class, measurement: scene.measure(radar, &[e], &mut self.random, now) }
+                Sighting { unit: target.id, moves: target.moves(), under: target.under, traced: false, hostile: e.hostile, class: e.class, measurement: scene.measure(radar, &[e], &mut self.random, now) }
             };
             let matters = |e: &&Echo| !scene.bodies[e.body].is_scenery() || e.wanted;
             let mut found: Vec<Sighting> = echoes.iter().filter(matters).map(sighting).collect();
@@ -276,7 +276,7 @@ impl World {
             let kind = unit.kind.clone();
             for (i, e) in kind.equipment.iter().enumerate() {
                 let Component::Radar(spec) = &e.spec else { continue };
-                if !unit.equipment[i].works() || !unit.alive() {
+                if !unit.works(i) || !unit.alive() {
                     unit.senses.radars[i] = Watch::default();
                     let state = &mut unit.equipment[i];
                     // An antenna that is stowed goes back to its rest position.

@@ -37,6 +37,9 @@ impl World {
         if self.time() < state.ready || unit.grounded() {
             return Err(Refusal::NotReady);
         }
+        if unit.is_flooded(component) || (launcher.needs_target && target.and_then(|t| self.contact(unit, t)).is_some_and(|c| c.under)) {
+            return Err(Refusal::UnderWater);
+        }
         let cannon = self.shell(&unit.kind.equipment[component].spec).is_some();
         if !launcher.needs_target && !cannon {
             return Ok(());

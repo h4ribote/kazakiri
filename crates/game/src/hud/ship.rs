@@ -1,7 +1,7 @@
-//! State of a ship: speed and heading, engines and rudder with their orders, the automatic defence, and warnings about shallow water.
+//! State of a ship: speed and heading, engines and rudder with their orders, the automatic defence, the depth of a submarine, and warnings about shallow water.
 
 use super::flight::KNOTS;
-use super::{AMBER, DENSE, DIM, Frame, GREEN, RED, condition, sight, speed, status_corner, warning_place};
+use super::{AMBER, DENSE, DIM, Frame, GRAY, GREEN, RED, condition, right_column, sight, speed, status_corner, warning_place};
 use crate::canvas::{Align, Canvas};
 use crate::combat::known;
 use crate::hands::{TELEGRAPH, notch};
@@ -9,6 +9,7 @@ use crate::session::Session;
 use crate::words::distance;
 use bevy::prelude::{Resource, Vec2};
 use kazakiri_data::unit::{Class, Component, Motion};
+use kazakiri_sim::ship::Stage;
 use kazakiri_sim::unit::MotionState;
 use kazakiri_sim::{Contact, Defence, Unit};
 use std::f64::consts::{PI, TAU};
@@ -35,7 +36,7 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     for (i, t) in TELEGRAPH.iter().enumerate() {
         canvas.line(place(*t) - Vec2::Y * 4.0, place(*t) + Vec2::Y * 4.0, if i == ordered { 4.0 } else { 1.2 }, if i == ordered { GREEN } else { DIM });
     }
-    pointer(canvas, place(share(state.speed, *spec.max_speed)));
+    pointer(canvas, place(share(state.speed, state.fastest(spec))));
 
     let rudder = |helm: f64| corner + Vec2::new(78.0 + (helm as f32 + 1.0) / 2.0 * (SCALE - 78.0), 46.0);
     canvas.text(corner + Vec2::Y * 37.0, Align::Left, 14.0, DIM, words.rudder);
@@ -45,16 +46,25 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     }
     pointer(canvas, rudder(state.helm.clamp(-1.0, 1.0)));
 
-    let color = match unit.defence {
-        Defence::Free => GREEN,
-        Defence::Target => AMBER,
-        Defence::Hold => RED,
-    };
-    canvas.text(corner + Vec2::Y * 58.0, Align::Left, 14.0, DIM, words.defence);
-    canvas.text(corner + Vec2::new(SCALE, 56.0), Align::Right, 16.0, color, words.defends(unit.defence));
+    // Without a fire control there is nothing that defends the ship.
+    if unit.kind.equipment.iter().any(|e| matches!(e.spec, Component::FireControl(_))) {
+        let color = match unit.defence {
+            Defence::Free => GREEN,
+            Defence::Target => AMBER,
+            Defence::Hold => RED,
+        };
+        canvas.text(corner + Vec2::Y * 58.0, Align::Left, 14.0, DIM, words.defence);
+        canvas.text(corner + Vec2::new(SCALE, 56.0), Align::Right, 16.0, color, words.defends(unit.defence));
+    }
     condition(canvas, frame, corner + Vec2::Y * 79.0);
+    let breaking_free = unit.dive().and_then(|(dive, _)| dive.breaking_free());
+    if !frame.show.large_map {
+        depth(canvas, frame);
+    }
 
-    if state.aground {
+    if let Some(left) = breaking_free {
+        canvas.notice(warning_place(canvas), Align::Center, 24.0, AMBER, words.breaking_free.replace("{time}", &format!("{:.0}", left.ceil())));
+    } else if state.aground {
         canvas.notice(warning_place(canvas), Align::Center, 32.0, RED, words.aground);
     } else if let Some(way) = frame.session.world.shoal(unit.id) {
         canvas.notice(warning_place(canvas), Align::Center, 28.0, AMBER, format!("{} {}", words.shoal, distance(way)));
@@ -63,6 +73,59 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
         let text = if turn > 0.0 { words.turn_right } else { words.turn_left };
         canvas.notice(warning_place(canvas) + Vec2::Y * 40.0, Align::Center, 24.0, RED, text.replace("{angle}", &format!("{:.0}", turn.abs().to_degrees().ceil())));
     }
+}
+
+/// Height of the depth scale, and least distance between two names on it.
+const WATER: f32 = 86.0;
+const NAMES: f32 = 15.0;
+
+/// Place on the depth scale as a share of its height. Small depths have more room, because the stages near the surface lie close together.
+fn plumb(depth: f64, deepest: f64) -> f32 {
+    (depth / deepest.max(1.0)).clamp(0.0, 1.0).powf(0.6) as f32
+}
+
+/// Moves rising places apart to a least distance without passing the last possible one.
+fn apart(mut places: Vec<f32>, gap: f32, last: f32) -> Vec<f32> {
+    for i in 1..places.len() {
+        places[i] = places[i].max(places[i - 1] + gap);
+    }
+    let mut limit = last;
+    for place in places.iter_mut().rev() {
+        *place = place.min(limit);
+        limit = *place - gap;
+    }
+    places
+}
+
+/// Scale of the depth of a submarine below the data of the target: the stages, of which the ordered one is thick, the ground, and the present depth.
+fn depth(canvas: &mut Canvas, frame: &Frame) {
+    let Some((dive, spec)) = frame.unit.dive() else { return };
+    let words = frame.words;
+    let corner = right_column(canvas, frame.handling, frame.show) + Vec2::Y * 88.0;
+    canvas.plate(corner, corner + Vec2::new(142.0, WATER + 36.0), DENSE);
+    canvas.text(corner, Align::Left, 14.0, DIM, words.depth);
+    canvas.text(corner + Vec2::new(142.0, -4.0), Align::Right, 20.0, GREEN, format!("{:.0} m", dive.sunk));
+
+    let ordered = dive.stage(spec);
+    let stages = dive.stages(spec);
+    let grounded = stages.last().is_some_and(|(s, _)| *s == Stage::Bottom);
+    let deepest = dive.ground().min(*spec.limit);
+    let top = corner + Vec2::new(16.0, 27.0);
+    let at = |depth: f64| top + Vec2::Y * WATER * plumb(depth, deepest);
+    canvas.line(top, top + Vec2::Y * WATER, 1.2, DIM);
+    if grounded {
+        let ground = top + Vec2::Y * WATER;
+        canvas.line(ground - Vec2::X * 8.0, ground + Vec2::X * 8.0, 3.0, GRAY);
+    }
+    let names = apart(stages.iter().map(|(_, depth)| at(*depth).y).collect(), NAMES, top.y + WATER);
+    for ((stage, depth), name) in stages.into_iter().zip(names) {
+        let mark = at(depth);
+        let color = if stage == ordered { GREEN } else { DIM };
+        canvas.line(mark - Vec2::X * 5.0, mark + Vec2::X * 5.0, if stage == ordered { 4.0 } else { 1.2 }, color);
+        canvas.text(Vec2::new(mark.x + 16.0, name - 9.0), Align::Left, 14.0, color, words.stage(stage));
+    }
+    let present = at(dive.sunk);
+    canvas.fill(&[present, present + Vec2::new(-11.0, -6.0), present + Vec2::new(-11.0, 6.0)], AMBER);
 }
 
 /// Turn that the display advises while a missile comes out of the sector that no launcher against missiles reaches.
@@ -184,6 +247,17 @@ mod tests {
             let shown = settled(throttle);
             assert!((shown - throttle).abs() < 0.05, "{shown} at an order of {throttle}");
         }
+    }
+
+    #[test]
+    fn names_of_the_stages_never_cover_each_other() {
+        for places in [vec![0.0, 16.0, 84.0, 86.0], vec![0.0, 3.0, 4.0, 5.0], vec![0.0, 40.0, 60.0, 86.0], vec![0.0]] {
+            let moved = apart(places.clone(), NAMES, WATER);
+            assert!(moved.windows(2).all(|w| w[1] - w[0] >= NAMES - 1e-3) && moved[0] >= 0.0 && *moved.last().unwrap() <= WATER, "{places:?} became {moved:?}");
+        }
+        assert_eq!(apart(vec![0.0, 40.0, 60.0, 86.0], NAMES, WATER), [0.0, 40.0, 60.0, 86.0]);
+        // Small depths have more room on the scale than their share.
+        assert!(plumb(10.0, 200.0) > 0.15 && plumb(200.0, 200.0) == 1.0 && plumb(0.0, 200.0) == 0.0);
     }
 
     #[test]

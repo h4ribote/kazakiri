@@ -170,7 +170,7 @@ impl World {
                 let (at, velocity) = (c.at(now), c.velocity_at(now));
                 let line = at - unit.position;
                 let far = line.length_squared() > reach * reach && !unit.engagements.iter().any(|e| e.contact == c.id);
-                if far || !permitted(c.id) {
+                if far || c.under || !permitted(c.id) {
                     return None;
                 }
                 let closing = (unit.velocity - velocity).dot(line.normalize_or_zero());

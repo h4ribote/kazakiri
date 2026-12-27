@@ -26,7 +26,7 @@ impl World {
     /// Whether an optic of a unit looks at a place without anything in between, or one of its radars traces the shells that fall there.
     fn overlooks(&self, unit: &Unit, place: DVec3) -> bool {
         let top = place + DVec3::Y * PLUME;
-        (0..unit.equipment.len()).filter(|i| unit.equipment[*i].works()).any(|i| {
+        (0..unit.equipment.len()).filter(|i| unit.works(*i)).any(|i| {
             let (eye, state) = (unit.muzzle(i).0, &unit.equipment[i]);
             let optic = match &unit.kind.equipment[i].spec {
                 Component::Optic(optic) => optic,
@@ -47,7 +47,7 @@ impl World {
     /// Whether the datalinks of two units connect them directly.
     fn hears(&self, unit: &Unit, sender: &Unit) -> bool {
         let links = |u: &Unit| -> Vec<(Datalink, DVec3)> {
-            let working = (0..u.equipment.len()).filter(|i| u.equipment[*i].works());
+            let working = (0..u.equipment.len()).filter(|i| u.works(*i));
             working.filter_map(|i| if let Component::Datalink(l) = &u.kind.equipment[i].spec { Some((l.clone(), u.muzzle(i).0)) } else { None }).collect()
         };
         let own = links(unit);

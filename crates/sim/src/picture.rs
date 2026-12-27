@@ -21,6 +21,8 @@ pub struct Contact {
     pub error: f64,
     pub class: Class,
     pub hostile: bool,
+    /// The last measurement has found only what a submarine raises above the water, so that nothing is known about its depth.
+    pub under: bool,
     /// The unit behind the contact, which only the bookkeeping of the simulation uses.
     pub(crate) unit: UnitId,
     pub(crate) estimate: Estimate,
@@ -50,12 +52,13 @@ impl Times {
 /// Time constant in seconds with which the expected movement of a contact on the surface dies away that is no longer measured.
 const SETTLING: f64 = 1.0;
 
-/// Shortest time in seconds after which a contact without a measurement is given up. What moves slowly is remembered for longer, because it is still near the place.
+/// Shortest time in seconds after which a contact without a measurement is given up. What moves slowly is remembered for longer, because it is still near the place, and a submarine for longest of all that moves, because the place where it dived is where a search begins.
 pub(crate) fn memory(class: Class) -> f64 {
     match class {
         Class::Aircraft | Class::Missile | Class::Torpedo | Class::Shell | Class::Decoy => 6.0,
-        Class::Ship | Class::Submarine => 30.0,
+        Class::Ship => 30.0,
         Class::Vehicle => 60.0,
+        Class::Submarine => 120.0,
         Class::Structure => 600.0,
         Class::Mine => f64::INFINITY,
     }
@@ -107,6 +110,9 @@ impl Contact {
 
     /// Takes over a report about the same contact as far as it is more precise. Between a look at a unit and what its shots tell, the later one counts.
     fn improve(&mut self, report: &Contact, now: f64) {
+        if report.seen >= self.seen && !report.is_traced() {
+            self.under = report.under;
+        }
         let better = if self.is_traced() == report.is_traced() { report.estimate.spread_at(now)[0] <= self.estimate.spread_at(now)[0] } else { report.seen > self.seen };
         if better {
             self.update(report.estimate, &report.times);

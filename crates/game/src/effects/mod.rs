@@ -298,7 +298,13 @@ impl Effects {
                 }
             }
             Motion::Ship(s) => {
-                if unit.velocity.with_y(0.0).length() > 1.5 && position.y > -*s.draft {
+                let speed = unit.velocity.with_y(0.0).length();
+                if sunk(unit) >= 1.0 {
+                    if let Some(mast) = unit.masts().next().filter(|_| speed > 1.0 && unit.alive()) {
+                        let tint = WAKE.tint.map(|t| t.faded((speed / 5.0).min(1.0) as f32));
+                        self.feed(unit.id, TrailStyle { interval: 0.4, life: 14.0, radius: 0.5, growth: 0.25, tint, ..WAKE }, mast.with_y(0.25), now);
+                    }
+                } else if speed > 1.5 && position.y > -*s.draft {
                     self.wake(session, unit, [*s.beam, *s.length], 12.0, now, dt);
                 }
                 let funnels = unit.kind.model.iter().filter(|_| unit.alive()).flat_map(|m| &m.mounts).filter(|(name, _)| name.starts_with("funnel"));
@@ -337,13 +343,13 @@ impl Effects {
         }
     }
 
-    /// Wake of a hull with a width and a length that is strongest from a speed on. It begins at the end that moves last, and only the bow throws waves aside.
+    /// Wake of a hull with a width and a length that is strongest from a speed on, and weaker the deeper a submarine has sunk. It begins at the end that moves last, and only the bow throws waves aside.
     fn wake(&mut self, session: &Session, unit: &Unit, [beam, length]: [f64; 2], full: f64, now: f64, dt: f64) {
         let (position, attitude) = session.shown(unit);
         let place = |at: DVec3| position + attitude * at;
         let speed = unit.velocity.with_y(0.0).length();
         let astern = unit.velocity.dot(unit.forward()) < 0.0;
-        let strength = (speed / full).min(1.0) as f32;
+        let strength = ((speed / full).min(1.0) * (1.0 - sunk(unit))) as f32;
         let tint = WAKE.tint.map(|t| t.faded(strength));
         let (half, end) = (length / 2.0, if astern { -0.93 } else { 0.93 });
         self.feed(unit.id, TrailStyle { radius: beam as f32 * 0.42, tint, ..WAKE }, place(DVec3::Z * half * end).with_y(0.25), now);
@@ -467,6 +473,12 @@ impl Effects {
             if let Motion::Cloud(c) = &unit.kind.def.motion {
                 chaff(batch, session.shown(unit).0, unit.id, now - unit.born, *c.bloom, *c.lifetime);
             }
+            if let (Some((dive, _)), Motion::Ship(ship)) = (unit.dive(), &unit.kind.def.motion)
+                && batch.eye.y > 0.0
+            {
+                let (position, attitude) = session.shown(unit);
+                outline(batch, position, attitude * DVec3::NEG_Z, [*ship.length, *ship.beam], dive.sunk);
+            }
             if self.shells.contains(&unit.id) && unit.alive() {
                 let k = caliber(&unit.kind) as f32;
                 let tint = Tint::glowing(1.0, 0.66, 0.28, 1.0);
@@ -474,6 +486,24 @@ impl Effects {
             }
         }
     }
+}
+
+/// Dark shape below the surface of a hull that dives, which fades with its depth.
+fn outline(batch: &mut Batch, position: DVec3, forward: DVec3, [length, beam]: [f64; 2], sunk: f64) {
+    let bow = forward.with_y(0.0).normalize_or(DVec3::NEG_Z);
+    let strength = (sunk / 3.0).min(1.0) * 0.8 * (-sunk / 11.0).exp();
+    if strength < 0.02 {
+        return;
+    }
+    for (long, wide, share) in [(0.94, 0.5, 0.55), (0.72, 0.42, 0.6)] {
+        let (way, tint) = (bow * (length * long - beam * wide * 2.0), Tint::new(0.004, 0.018, 0.034, (strength * share) as f32));
+        batch.puff(&Puff { at: position.with_y(0.2) + way / 2.0, velocity: way, streak: 1.0, radius: [(beam * wide) as f32; 2], tint: [tint; 2], flat: true, ..default() });
+    }
+}
+
+/// Share of a hull that dives that lies deeper than afloat, up to 1 when nothing but masts is above the water.
+fn sunk(unit: &Unit) -> f64 {
+    unit.dive().map_or(0.0, |(dive, spec)| (dive.sunk / *spec.top).min(1.0))
 }
 
 /// Way that a unit has moved in the picture since one of its guns fired at a place. With it, all rounds of a picture flash at the muzzle where it is shown, however far the unit has flown between them.

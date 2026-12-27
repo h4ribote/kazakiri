@@ -10,7 +10,7 @@ use crate::words::SPECIAL_KEYS;
 use bevy::prelude::*;
 use kazakiri_data::Id;
 use kazakiri_data::unit::component::{Launcher, RadarRole};
-use kazakiri_data::unit::{Class, Component};
+use kazakiri_data::unit::{Class, Component, Motion};
 use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::{Contact, ContactId, Kind, Kinds, Order, Unit};
 
@@ -24,6 +24,8 @@ pub struct Roles {
     pub jammer: Option<usize>,
     /// Radars that are switched together: the first one of an aircraft, and all others search radars, because a ship hides only when all of them are silent.
     pub radars: Vec<usize>,
+    /// Masts of a submarine except those of its radars, which are raised and lowered together.
+    pub masts: Vec<usize>,
     /// The unit is a vehicle that sets up.
     pub sets_up: bool,
     /// The unit has a hold for others.
@@ -32,13 +34,16 @@ pub struct Roles {
 
 impl Roles {
     pub fn of(kind: &Kind, kinds: &Kinds) -> Roles {
-        let roles = Roles::sort(kind.equipment.iter().map(|e| &e.spec), Handling::of(kind) == Handling::Aircraft, |id| kinds.get(id).is_ok_and(|k| k.def.class == Class::Decoy));
+        let mut roles = Roles::sort(kind.equipment.iter().map(|e| &e.spec), Handling::of(kind) == Handling::Aircraft, |id| kinds.get(id).is_ok_and(|k| k.def.class == Class::Decoy));
+        if matches!(&kind.def.motion, Motion::Ship(s) if s.dive.is_some()) {
+            roles.masts = (0..kind.equipment.len()).filter(|i| kind.equipment[*i].spec.setup().is_some() && !roles.radars.contains(i)).collect();
+        }
         Roles { sets_up: kind.def.setup.is_some(), carries: kind.def.holds().next().is_some(), ..roles }
     }
 
     /// Whether there is something for each of the keys that only some units need, in the order of the help.
     pub fn keys(&self) -> [bool; SPECIAL_KEYS] {
-        [self.carries, self.sets_up, !self.countermeasures.is_empty(), self.jammer.is_some(), !self.radars.is_empty()]
+        [self.carries, self.sets_up, !self.countermeasures.is_empty(), self.jammer.is_some(), !self.radars.is_empty(), !self.masts.is_empty()]
     }
 
     fn sort<'a>(components: impl Iterator<Item = &'a Component>, flies: bool, is_decoy: impl Fn(&Id) -> bool) -> Roles {
@@ -306,7 +311,7 @@ fn keys(keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>,
     {
         orders.push(Order::Launch(name(*i)));
     }
-    for (key, components) in [(KeyCode::KeyJ, roles.jammer.as_slice()), (KeyCode::KeyR, &roles.radars)] {
+    for (key, components) in [(KeyCode::KeyJ, roles.jammer.as_slice()), (KeyCode::KeyR, &roles.radars), (KeyCode::KeyZ, &roles.masts)] {
         if keys.just_pressed(key) {
             let on = components.iter().any(|i| unit.equipment[*i].on);
             orders.extend(components.iter().map(|i| Order::Switch(name(*i), !on)));
@@ -340,7 +345,7 @@ mod tests {
             component("type = 'gun'\nrange = '1km'\nrate = 9\nrounds = 90\nspeed = '900m/s'\ndamage = 1\nspread = '1deg'"),
         ];
         let roles = |flies| Roles::sort(all.iter(), flies, |id| id.0 == "a:smoke");
-        assert_eq!(roles(true), Roles { weapons: vec![2, 4, 6, 9], countermeasures: vec![1], jammer: Some(0), radars: vec![3], sets_up: false, carries: false }, "bombs need no target, but are no decoys, and pilots only aim guns that are fixed");
+        assert_eq!(roles(true), Roles { weapons: vec![2, 4, 6, 9], countermeasures: vec![1], jammer: Some(0), radars: vec![3], ..Roles::default() }, "bombs need no target, but are no decoys, and pilots only aim guns that are fixed");
         assert_eq!((roles(false).weapons, roles(false).radars), (vec![2, 4, 6, 7, 9], vec![3, 5]), "ships aim their guns and silence every search radar");
         assert_eq!(Roles::sort([&all[8]].into_iter(), true, |_| false).radars, [0], "the radar of an aircraft may guide weapons");
     }

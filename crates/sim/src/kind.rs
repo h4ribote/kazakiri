@@ -9,6 +9,7 @@ use anyhow::{Context, Result};
 use glam::{DQuat, DVec3};
 use kazakiri_data::problem::{Item, Step, guarded, hint, list};
 use kazakiri_data::unit::component::Turret;
+use kazakiri_data::unit::motion::Ship;
 use kazakiri_data::unit::{Component, Motion};
 use kazakiri_data::{Id, Library, Model};
 use std::collections::BTreeMap;
@@ -180,6 +181,12 @@ impl Kind {
                         _ => 0.0,
                     };
                     mounts.push(Place { at: DVec3::Y * height, direction: DVec3::NEG_Z });
+                }
+                if let Motion::Ship(Ship { dive: Some(dive), .. }) = &def.motion
+                    && spec.setup().is_some()
+                    && let Some(mast) = mounts.first().map(|m| m.at.y + center.y).filter(|height| *height <= *dive.periscope)
+                {
+                    mistakes.add(&["components", name, spec.mounting()], format!("the mount lies {mast:.1}m above the waterline and stays under water at the periscope depth of {:.1}m; a component with \"setup\" on a submarine needs a mount on a mast that is high enough", *dive.periscope));
                 }
                 let turret = turret_of(&def, name).cloned();
                 let pivot = |mounts: &[Place]| turret.as_ref().and_then(|t| t.pivot).map_or(mounts.iter().map(|m| m.at).sum::<DVec3>() / mounts.len() as f64, |p| p - center);

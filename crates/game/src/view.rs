@@ -62,11 +62,13 @@ pub struct View {
     pub heading: Option<f32>,
     /// Place on which a stabilized camera stays.
     pub anchor: Option<DVec3>,
+    /// The unit is a submarine below periscope depth, and the outside camera goes there with it.
+    pub under: bool,
 }
 
 impl Default for View {
     fn default() -> Self {
-        View { subject: Subject::Player, cockpit: false, chase: DQuat::IDENTITY, free: false, look: Vec2::ZERO, magnified: false, power: 6.0, distance: 27.0, reach: [14.0, 160.0], lift: 0.0, last: (DVec3::ZERO, DQuat::IDENTITY), lean: 0.0, closeness: 1.0, at_panel: false, bent: 0.0, heading: None, anchor: None }
+        View { subject: Subject::Player, cockpit: false, chase: DQuat::IDENTITY, free: false, look: Vec2::ZERO, magnified: false, power: 6.0, distance: 27.0, reach: [14.0, 160.0], lift: 0.0, last: (DVec3::ZERO, DQuat::IDENTITY), lean: 0.0, closeness: 1.0, at_panel: false, bent: 0.0, heading: None, anchor: None, under: false }
     }
 }
 
@@ -93,6 +95,8 @@ const SCOUTS: f32 = -0.2;
 const AHEAD: f32 = -0.06;
 /// Distance to which the line of sight is followed.
 const FARTHEST: f64 = 30_000.0;
+/// Distance of the outside camera from the surface and from the ground at least.
+const CLEARANCE: f64 = 1.5;
 
 /// Place, direction and opening angle in degrees of the camera.
 #[derive(Clone, Copy, Debug)]
@@ -115,11 +119,11 @@ impl Pose {
     }
 }
 
-/// First place on land or water along a line that begins at a distance from a point. A line that meets nothing ends far away.
+/// First place on land or water along a line that begins at a distance from a point. A line that begins under water ends on the ground or at the surface, and one that meets nothing ends far away.
 fn meets(terrain: &Terrain, from: DVec3, along: DVec3, start: f64) -> DVec3 {
     let below = |way: f64| {
         let p = from + along * way;
-        p.y <= terrain.surface(p.x, p.z)
+        if from.y < 0.0 { p.y >= 0.0 || p.y <= terrain.ground(p.x, p.z) } else { p.y <= terrain.surface(p.x, p.z) }
     };
     let mut way = start;
     while way < FARTHEST && (along.y < 0.0 || from.y + along.y * way < terrain.top) {
@@ -171,7 +175,7 @@ impl View {
         let heading = flies.then_some(ahead.x);
         // The player looks over the rotor or the wings at what lies on the ground ahead.
         let top = if flies { top + size * 0.15 } else { top };
-        View { free: true, look: Vec2::new(ahead.x, down), distance: size as f32 * 1.1 + 7.0, reach: [size as f32 * 0.6 + 4.0, size as f32 * 4.0 + 30.0], lift: top * 1.1 + size * 0.06, last, heading, ..default() }
+        View { free: true, look: Vec2::new(ahead.x, down), distance: size as f32 * 1.1 + 7.0, reach: [size as f32 * 0.6 + 4.0, size as f32 * 4.0 + 30.0], lift: top * 1.1 + size * 0.06, last, heading, under: !unit.raises_masts(), ..default() }
     }
 
     /// Follows the heading of the unit, and turns the free view with it if wanted. The sight never turns.
@@ -200,7 +204,7 @@ impl View {
 
     /// Shows a unit from behind, slightly to the side, at a distance that fits its size.
     pub fn follow(unit: &Unit) -> View {
-        View { subject: Subject::Unit(unit.id), chase: level(unit.attitude), look: Vec2::new(0.75, -0.06), distance: extent(&unit.kind) as f32 * 1.1 + 7.0, last: (unit.position, unit.attitude), ..default() }
+        View { subject: Subject::Unit(unit.id), chase: level(unit.attitude), look: Vec2::new(0.75, -0.06), distance: extent(&unit.kind) as f32 * 1.1 + 7.0, last: (unit.position, unit.attitude), under: !unit.raises_masts(), ..default() }
     }
 
     pub fn turn(&mut self, delta: Vec2) {
@@ -298,7 +302,7 @@ impl View {
         let turn = self.chase * look;
         let distance = self.distance as f64;
         let mut eye = position + turn * DVec3::new(0.0, (0.16 * distance).max(self.lift), distance);
-        eye.y = eye.y.max(surface(eye) + 1.5);
+        eye.y = if self.under { eye.y.max(session.world.terrain.ground(eye.x, eye.z) + CLEARANCE).min(-CLEARANCE) } else { eye.y.max(surface(eye) + CLEARANCE) };
         Pose { eye, turn, fov: magnified(OUTSIDE), bow: 0.0 }
     }
 
@@ -311,10 +315,13 @@ impl View {
         }
     }
 
-    /// Place of the camera relative to the center of the player's unit, while it sits there. Without a place for a sight or a seat the magnified view stays outside.
+    /// Place of the camera relative to the center of the player's unit, while it sits there. Without a place for a sight or a seat the magnified view stays outside. Under water only a periscope above the surface is such a place.
     fn post(&self, session: &Session, posts: &Posts) -> Option<DVec3> {
         let unit = session.player().filter(|u| (self.cockpit || self.magnified) && self.subject == Subject::Player && u.alive())?;
         let [eye, sight] = posts.of(unit);
+        if unit.submerged() {
+            return sight.filter(|s| unit.place(*s).y > 0.0);
+        }
         sight.filter(|_| self.magnified).or(eye).or_else(|| self.cockpit.then(|| estimate(&unit.kind)))
     }
 
@@ -328,6 +335,7 @@ impl View {
         let goal = match self.unit(session) {
             Some(unit) => {
                 self.last = session.shown(unit);
+                self.under = !unit.raises_masts();
                 if unit.alive() {
                     self.last.1
                 } else {
@@ -536,8 +544,22 @@ mod tests {
                 view.look.x = yaw as f32 * 0.5;
                 let eye = view.pose(&session, &Posts::default()).eye;
                 assert!(eye.y >= session.world.terrain.surface(eye.x, eye.z) + 1.0, "{eye} at {pitch}");
+                // Behind a submarine that has gone down, it stays between the ground and the surface.
+                let below = View { under: true, last: view.last, ..View::behind(session.player().unwrap()) };
+                let eye = View { look: view.look, ..below }.pose(&session, &Posts::default()).eye;
+                let ground = session.world.terrain.ground(eye.x, eye.z);
+                assert!(eye.y <= -1.0 && eye.y > ground + 1.0, "{eye} above {ground} at {pitch}");
             }
         }
+    }
+
+    #[test]
+    fn lines_under_water_end_at_the_ground_or_the_surface() {
+        let session = flight();
+        let terrain = &session.world.terrain;
+        let from = DVec3::new(-30_000.0, -20.0, 30_000.0);
+        let [up, down] = [0.1, -0.1].map(|y| meets(terrain, from, DVec3::new(0.6, y, -0.8).normalize(), 0.0));
+        assert!(up.y.abs() < 0.1 && (down.y - terrain.ground(down.x, down.z)).abs() < 0.1 && down.y < -40.0, "{up} and {down}");
     }
 
     #[test]

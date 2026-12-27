@@ -10,11 +10,11 @@ pub enum Lesson {
     Aircraft { takeoff: Option<f64> },
     Drone { piloting: Piloting },
     Helicopter { piloting: Piloting, retracts: bool },
-    Ship,
+    Ship { dives: bool },
     Vehicle,
 }
 
-/// The keys of an aircraft in both languages. In every such text, the line `{systems}` stands for the keys of decoys, jammer and radar, and `{panel}` for those of the instruments.
+/// The keys of an aircraft in both languages. In every such text, the line `{systems}` stands for the keys of decoys, jammer, radar and masts, `{panel}` for those of the instruments, and `{dive}` for those of the depth.
 const AIRCRAFT: [&str; 2] = [
     "\
 マウス        操縦桿 (手前で機首上げ)
@@ -203,6 +203,7 @@ const SHIP: [&str; 2] = [
     "\
 W S           機関の段階を上げる、下げる
 A D           舵 (離すと中央に戻る)
+{dive}
 マウス        見回す。砲は画面の中央を狙う
 Space 左      発射 (砲は押している間続く)
 右ボタン      照準器で拡大 (ホイールで倍率)
@@ -218,6 +219,7 @@ H Esc         この説明、一時停止",
     "\
 W S           engine telegraph up, down
 A D           rudder (returns to the middle)
+{dive}
 Mouse         look; guns aim at the middle
 Space, left   fire (guns go on while held)
 Right button  magnify (wheel: strength)
@@ -275,15 +277,17 @@ const MAP_BESIDE_THE_STICK: [&str; 2] = [
     "Right + mouse, arrows: cursor   Left, Enter: choose target or place\nBackspace: clear   Wheel, PgUp, PgDn: zoom   Home: own unit   Tab: close",
 ];
 const PANEL: [&str; 2] = ["Z M           計器盤に寄る、画面のページを替える", "Z M           lean to the panel, turn the page of a screen"];
+const DIVE: [&str; 2] = ["Q E           一段深く、一段浅く (水中では V が潜望鏡)", "Q E           one stage deeper, higher (V: periscope)"];
 /// Number of the keys that only some units need.
 pub const SPECIAL_KEYS: usize = SYSTEMS.len();
 /// Systems that not every unit has, with their keys.
-const SYSTEMS: [(&str, [&str; 2]); 5] = [
+const SYSTEMS: [(&str, [&str; 2]); 6] = [
     ("F", ["積み降ろし", "load, unload"]),
     ("G", ["展開と撤収", "set up, pack"]),
     ("C", ["チャフなどの囮", "decoys"]),
     ("J", ["電波妨害", "jammer"]),
     ("R", ["レーダー", "radar"]),
+    ("Z", ["潜望鏡などのマスト", "masts"]),
 ];
 const BETWEEN: [&str; 2] = ["、", ", "];
 /// How to take off, with `{speed}` in place of the speed in knots.
@@ -303,7 +307,7 @@ impl Words {
             Lesson::Drone { piloting: Piloting::Stick } => DRONE_STICK,
             Lesson::Helicopter { piloting: Piloting::Keys, .. } => HELICOPTER,
             Lesson::Helicopter { piloting: Piloting::Stick, .. } => HELICOPTER_STICK,
-            Lesson::Ship => SHIP,
+            Lesson::Ship { .. } => SHIP,
             Lesson::Vehicle => VEHICLE,
         };
         let present: Vec<_> = SYSTEMS.into_iter().zip(systems).filter(|(_, present)| *present).map(|(system, _)| system).collect();
@@ -316,6 +320,7 @@ impl Words {
             // The pilot only needs the speed to the nearest 5 knots.
             Lesson::Aircraft { takeoff: Some(knots) } => format!("{keys}\n\n{}", self.pick(TAKEOFF).replace("{speed}", &format!("{:.0}", (knots / 5.0).round() * 5.0))),
             Lesson::Helicopter { retracts, .. } => keys.replace("{gear}\n", &if retracts { format!("{}\n", self.pick(GEAR)) } else { String::new() }),
+            Lesson::Ship { dives } => keys.replace("{dive}\n", &if dives { format!("{}\n", self.pick(DIVE)) } else { String::new() }),
             _ => keys,
         }
     }
@@ -338,7 +343,7 @@ mod tests {
     #[test]
     fn both_languages_explain_the_same_keys() {
         let helicopter = |piloting| Lesson::Helicopter { piloting, retracts: true };
-        for lesson in [Lesson::Aircraft { takeoff: None }, helicopter(Piloting::Keys), helicopter(Piloting::Stick), Lesson::Drone { piloting: Piloting::Keys }, Lesson::Drone { piloting: Piloting::Stick }, Lesson::Ship, Lesson::Vehicle] {
+        for lesson in [Lesson::Aircraft { takeoff: None }, helicopter(Piloting::Keys), helicopter(Piloting::Stick), Lesson::Drone { piloting: Piloting::Keys }, Lesson::Drone { piloting: Piloting::Stick }, Lesson::Ship { dives: true }, Lesson::Vehicle] {
             let keys = |language: &str| Words::of(language).help(lesson, [true; SPECIAL_KEYS], true).lines().map(|l| l.split_whitespace().next().unwrap().trim_end_matches(',').to_string()).collect::<Vec<_>>();
             let same = |(ja, en): (&String, &String)| ja == en || !ja.is_ascii();
             let (ja, en) = (keys("ja"), keys("en"));
@@ -349,11 +354,15 @@ mod tests {
     #[test]
     fn help_lists_only_what_a_unit_has() {
         let line = |systems| Words::of("en").help(Lesson::Vehicle, systems, false).lines().find(|l| l.contains("decoys") || l.contains("radar")).map(|l| l.to_string());
-        assert_eq!(line([true; SPECIAL_KEYS]).unwrap(), "F G C J R     load, unload, set up, pack, decoys, jammer, radar");
-        assert_eq!(line([false, false, true, true, true]).unwrap(), "C J R         decoys, jammer, radar");
-        assert_eq!(line([false, false, false, false, true]).unwrap(), "R             radar");
+        assert_eq!(line([true, true, true, true, true, false]).unwrap(), "F G C J R     load, unload, set up, pack, decoys, jammer, radar");
+        assert_eq!(line([false, false, true, true, true, false]).unwrap(), "C J R         decoys, jammer, radar");
+        assert_eq!(line([false, false, false, false, true, true]).unwrap(), "R Z           radar, masts");
         assert_eq!(line([false; SPECIAL_KEYS]), None);
-        assert!(!Words::of("ja").help(Lesson::Vehicle, [false; SPECIAL_KEYS], false).contains('{'));
+        for lesson in [Lesson::Vehicle, Lesson::Ship { dives: true }, Lesson::Ship { dives: false }] {
+            assert!(!Words::of("ja").help(lesson, [false; SPECIAL_KEYS], false).contains('{'));
+        }
+        let depth = |dives| Words::of("en").help(Lesson::Ship { dives }, [false; SPECIAL_KEYS], false).contains("Q E ");
+        assert!(depth(true) && !depth(false));
         let panel = |instruments| Words::of("en").help(Lesson::Aircraft { takeoff: None }, [true; SPECIAL_KEYS], instruments);
         assert!(panel(true).contains("Z M  ") && !panel(false).contains("Z M  ") && !panel(false).contains('{'));
         for piloting in [Piloting::Keys, Piloting::Stick] {

@@ -27,6 +27,8 @@ const LEAST_DAMAGE: f64 = 0.03;
 const RESISTANCE: i32 = 6;
 /// Share of the penetration of a warhead that explodes beside a unit.
 pub(crate) const BLAST_PENETRATION: f64 = 0.1;
+/// Depth of water in metres that shields a hull from explosions above it.
+const SHIELD: f64 = 2.0;
 /// Largest gain of armor by a slanting hit.
 const SLANT: f64 = 1.5;
 
@@ -265,7 +267,9 @@ impl World {
                 None => passes(BLAST_PENETRATION * warhead.penetration, facing_blast(armor, hull, local)) * self.statics.exposure(at, u.place(local.clamp(hull.low, hull.high)), None),
             }
         };
-        let within = |u: &&Unit| u.position.distance(at) < *warhead.radius + u.kind.hull.reach();
+        // The water keeps an explosion in the air away from a submarine below it.
+        let shielded = |u: &Unit| at.y > -SHIELD && u.covered().is_some_and(|c| c > SHIELD);
+        let within = |u: &&Unit| u.position.distance(at) < *warhead.radius + u.kind.hull.reach() && !shielded(u);
         let near = self.units.iter().filter(|u| u.alive() && !matches!(u.motion, MotionState::Cloud)).filter(within).map(|u| (u, strength(u.distance(at)))).filter(|(_, d)| *d > 0.0);
         let hit: Vec<(UnitId, f64, f64)> = near.map(|(u, damage)| (u.id, damage, share(u))).collect();
         for (id, damage, share) in hit {

@@ -420,6 +420,8 @@ impl Unit {
             (MotionState::Helicopter(_), "rudder") => Some(self.controls.wish.turn),
             (MotionState::Ship(s), "speed") => Some(s.throttle),
             (MotionState::Ship(s), "helm") => Some(s.helm),
+            (MotionState::Ship(s), "depth") => s.dive.as_ref().map(|d| d.sunk),
+            (MotionState::Ship(s), "planes") => s.dive.as_ref().map(|d| d.planes),
             (MotionState::Vehicle(s), "steer") => Some(s.steer),
             (MotionState::Vehicle(s), "travel_l") => Some(s.travel[0]),
             (MotionState::Vehicle(s), "travel_r") => Some(s.travel[1]),

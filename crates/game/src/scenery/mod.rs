@@ -3,6 +3,7 @@
 mod airfield;
 mod cover;
 mod cuts;
+mod deep;
 mod facets;
 mod fade;
 mod gaze;
@@ -23,6 +24,7 @@ use crate::session::{Content, Session, begin};
 use crate::settings::Settings;
 use bevy::light::DirectionalLightShadowMap;
 use bevy::prelude::*;
+use deep::Deep;
 use fade::{CoverMaterial, Paints};
 use kazakiri_data::map::{Environment, Ground};
 use kazakiri_sim::glam::DVec3;
@@ -76,11 +78,12 @@ impl Plugin for SceneryPlugin {
                 commands.remove_resource::<Surfaces>();
                 commands.remove_resource::<Paints>();
                 commands.remove_resource::<Look>();
+                commands.remove_resource::<Deep>();
                 commands.insert_resource(FallenTrees::default());
                 commands.insert_resource(ChangedThings::default());
                 commands.insert_resource(Aimed::default());
             })
-            .add_systems(Update, (((fade::settle, stream).chain(), sky::surround).before(place_anchors), sky::haze, sky::move_dome, sky::stretch_shadows, sea::move_backing, turn, fade::clear, wires::clear).in_set(Stage::Place));
+            .add_systems(Update, (((fade::settle, stream).chain(), sky::surround, deep::lay_bed).before(place_anchors), (sky::haze, deep::submerge).chain(), sky::move_dome, sky::stretch_shadows, sea::move_backing, turn, fade::clear, wires::clear).in_set(Stage::Place));
     }
 }
 
@@ -99,6 +102,7 @@ fn surfaces(
     let sea = sea::Sea::new(terrain.clone(), &look);
     let water = materials.add(StandardMaterial { perceptual_roughness: 0.5, reflectance: 0.28, ..default() });
     sea::spawn_backing(&mut commands, meshes.add(sea.backing()), water.clone());
+    commands.insert_resource(Deep::new(water.clone(), &mut materials));
     let map = || Extent::Map(terrain.half_size);
     let mut all = vec![Surface::new(map(), ground::LEVELS, &look, facets::matte(&mut materials), land), Surface::new(Extent::Endless, 0..=6, &look, water, sea)];
     let (paints, stock, detail) = (Paints::new(&mut covers), Arc::new(cover::Stock::new(terrain.clone(), content.library.clone())), settings.detail);

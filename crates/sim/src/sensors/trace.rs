@@ -54,7 +54,7 @@ impl Traces {
             // The shooter stands on the ground wherever the radar takes it to be.
             let height = origin.at.y - terrain.surface(origin.at.x, origin.at.z);
             let measurement = Measurement { time: now, position: DVec3::new(x, terrain.surface(x, z) + height, z), sight: offset.normalize_or(DVec3::NEG_Z), receding: 0.0, error };
-            Sighting { unit: origin.by, moves: false, traced: true, hostile: scene.hostile(me.side, body.side), class: origin.class, measurement }
+            Sighting { unit: origin.by, moves: false, under: false, traced: true, hostile: scene.hostile(me.side, body.side), class: origin.class, measurement }
         };
         bodies.filter(|(body, origin)| known(body) && !lost.contains(&origin.by)).map(sighting).collect()
     }

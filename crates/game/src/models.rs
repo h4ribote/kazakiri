@@ -422,8 +422,8 @@ fn move_parts(session: Res<Session>, view: Res<View>, posts: Res<Posts>, mut sho
         let Shown { unit, kind, joints, values, cycles, shows, hidden_inside, fickle, .. } = &mut *s;
         let (Some(unit), Some(model)) = (session.world.get(*unit), &kind.model) else { continue };
         let own = inside && unit.id == session.world.player();
-        // The sight of a ship looks past its masts and funnels in every direction, and one on a raised mast past its own housing.
-        let past = own && view.magnified && (matches!(kind.def.motion, Motion::Ship(_)) || posts.is_raised(unit));
+        // The sight of a ship looks past its masts and funnels in every direction, and so do a periscope and a sight on a raised mast.
+        let past = own && if matches!(kind.def.motion, Motion::Ship(_)) { view.magnified || unit.submerged() } else { view.magnified && posts.is_raised(unit) };
         if let Ok(mut v) = visible.get_mut(root) {
             v.set_if_neq(if past { Visibility::Hidden } else { Visibility::Inherited });
         }

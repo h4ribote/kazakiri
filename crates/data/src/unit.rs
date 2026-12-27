@@ -170,7 +170,7 @@ impl Unit {
             Motion::Aircraft(m) => around(&m.hull),
             Motion::Helicopter(m) => around(&m.hull),
             // The superstructure of a ship is about as high as the ship is wide.
-            Motion::Ship(m) => upright(*m.beam, *m.length, -*m.draft, *m.beam),
+            Motion::Ship(m) => upright(*m.beam, *m.length, -*m.draft, m.dive.as_ref().map_or(*m.beam, |d| *d.top)),
             Motion::Vehicle(m) => upright(*m.width, *m.length, 0.0, *m.height),
             Motion::Missile(_) => cube(0.5),
             Motion::Cloud(_) => cube(1.0),

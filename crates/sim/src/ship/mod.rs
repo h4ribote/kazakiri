@@ -1,6 +1,9 @@
 //! Motion of ships, and what stops them: shallow water, piers and other things on the coast, and other ships.
 
 mod captain;
+mod dive;
+
+pub use dive::{Dive, Stage};
 
 use crate::air::GRAVITY;
 use crate::damage::first;
@@ -10,6 +13,7 @@ use crate::statics::Statics;
 use crate::unit::{MotionState, Unit, UnitId};
 use crate::vehicle::block::{Block, flat};
 use crate::world::World;
+use dive::heights;
 use glam::{DQuat, DVec2, DVec3};
 use kazakiri_data::prop::Obstacle;
 use kazakiri_data::unit::motion::Ship;
@@ -53,6 +57,9 @@ const HULL_LIMIT: f64 = 12.0;
 const CRUSHED: f64 = 0.4;
 /// Height of a hull above the water.
 const FREEBOARD: f64 = 4.0;
+/// Water between two ships, one above the other, from which the lookout leaves them alone, and draft that it assumes for ships that it does not belong to.
+const SEPARATION: f64 = 5.0;
+const STRANGE_DRAFT: f64 = 12.0;
 /// Friction between hulls as a share of the force that presses them together.
 const FRICTION: f64 = 0.3;
 /// Time in which the water takes most of the speed that a ship has got across its own way.
@@ -105,6 +112,8 @@ pub struct ShipState {
     clear: (f64, f64),
     /// Which way a wreck lists and trims, from -1 to 1 each.
     pub(crate) list: [f64; 2],
+    /// Depth of a submarine.
+    pub dive: Option<Dive>,
 }
 
 /// Place in front of land without a free course, the course that was wanted there, and the angle between it and the bow.
@@ -180,9 +189,9 @@ fn strands(terrain: &Terrain, spec: &Ship, keel: f64, from: (DVec3, f64), to: (D
     })
 }
 
-/// Outline of a hull at a place with a heading.
-fn hull(spec: &Ship, (at, heading): (DVec3, f64)) -> Block {
-    Block { center: flat(at), ahead: flat(along(heading)), half: DVec2::new(*spec.beam, *spec.length) / 2.0, height: [-*spec.draft, FREEBOARD] }
+/// Outline of a hull at a depth, at a place with a heading.
+fn hull(spec: &Ship, sunk: f64, (at, heading): (DVec3, f64)) -> Block {
+    Block { center: flat(at), ahead: flat(along(heading)), half: DVec2::new(*spec.beam, *spec.length) / 2.0, height: heights(spec, sunk) }
 }
 
 /// Everything besides other ships that a ship can run into.
@@ -195,9 +204,9 @@ struct Waters<'a> {
 }
 
 impl Waters<'_> {
-    /// Whether a move leads a hull into something that stops it, or farther into it. Lighter things that it touches are added to the list.
-    fn strikes(&self, spec: &Ship, from: (DVec3, f64), to: (DVec3, f64), crushed: &mut Vec<ThingId>) -> bool {
-        let (before, after) = (hull(spec, from), hull(spec, to));
+    /// Whether a move leads a hull at a depth into something that stops it, or farther into it. Lighter things that it touches are added to the list.
+    fn strikes(&self, spec: &Ship, sunk: f64, from: (DVec3, f64), to: (DVec3, f64), crushed: &mut Vec<ThingId>) -> bool {
+        let (before, after) = (hull(spec, sunk, from), hull(spec, sunk, to));
         let depth = |hull: &Block, boxes: &[Block]| boxes.iter().filter_map(|b| hull.touch(b)).map(|t| t.depth).fold(0.0, f64::max);
         let mut stopped = self.buildings.iter().map(std::slice::from_ref).any(|b| depth(&after, b) > depth(&before, b));
         for thing in self.statics.near(after.center, after.reach()) {
@@ -237,8 +246,11 @@ struct Neighbor {
 }
 
 impl ShipState {
-    pub fn new(heading: f64, speed: f64, spec: &Ship) -> ShipState {
-        ShipState { throttle: speed / spec.max_speed, course: heading, order: speed, goal: f64::INFINITY, heading, speed, clear: (heading, speed), ..ShipState::default() }
+    /// Ship under way with a heading and a speed. A submarine lies at a depth and stays there.
+    pub fn new(heading: f64, speed: f64, sunk: f64, spec: &Ship) -> ShipState {
+        let dive = spec.dive.as_ref().map(|_| Dive::new(sunk));
+        let state = ShipState { course: heading, order: speed, goal: f64::INFINITY, heading, speed, clear: (heading, speed), dive, ..ShipState::default() };
+        ShipState { throttle: speed / state.fastest(spec), ..state }
     }
 
     /// Orders the automatic pilot to stay on the present course and speed.
@@ -249,14 +261,15 @@ impl ShipState {
 
     /// Position of the engine lever that holds the present speed.
     pub(crate) fn lever(&self, spec: &Ship) -> f64 {
-        let share = self.speed / *spec.max_speed;
+        let share = self.speed / self.fastest(spec);
         if share < 0.0 { (share / ASTERN).max(-1.0) } else { share.min(1.0) }
     }
 
     /// Length of the way to a course that is free of shallow water and of things that stop ships, up to a limit. The care is the share of the usual distances to the bottom and to the sides.
     fn free(&self, waters: Waters, spec: &Ship, from: DVec3, course: f64, limit: f64, care: f64) -> f64 {
         const STRIDE: f64 = 40.0;
-        let now = hull(spec, (from, self.heading));
+        let expected = |way: f64| self.dive.as_ref().zip(spec.dive.as_ref()).map_or(0.0, |(d, dive)| d.expected(dive, self.speed, way));
+        let now = hull(spec, self.sunk(), (from, self.heading));
         // A ship that begins to move from rest turns more widely.
         let sharpest = 1.0 / (spec.turning_radius * if self.retreat > 0.0 { 1.6 } else { 1.15 });
         let bend = wrap(course - self.heading);
@@ -273,11 +286,12 @@ impl ShipState {
             let ahead = along(self.heading + turned);
             p += ahead * STRIDE;
             let side = DVec3::new(-ahead.z, 0.0, ahead.x) * (spec.beam * 2.0 * care);
-            if [p, p + side, p - side].iter().any(|q| waters.terrain.ground(q.x, q.z) > -(spec.draft + CLEARANCE * care)) {
+            let sunk = expected(way);
+            if [p, p + side, p - side].iter().any(|q| waters.terrain.ground(q.x, q.z) > -(spec.draft + sunk + CLEARANCE * care)) {
                 return way - STRIDE;
             }
             // The hulls of small boats are extended, so that nothing remains unseen between two of them.
-            let there = hull(spec, (p, self.heading + turned));
+            let there = hull(spec, sunk, (p, self.heading + turned));
             let there = Block { half: there.half.max(DVec2::new(0.0, STRIDE / 2.0)), ..there };
             if waters.bar(spec, &now, &there, BERTH * *spec.beam * care) {
                 return way - STRIDE;
@@ -366,13 +380,13 @@ impl ShipState {
     /// Rudder and speed with which a ship can go astern and stop again without touching anything. Where there is room, the rudder swings the bow toward a course. The speed is zero without a way.
     fn astern(&self, waters: Waters, spec: &Ship, from: DVec3, course: f64) -> (f64, f64) {
         const STRIDE: f64 = 20.0;
-        let (now, time, fastest) = ((from, self.heading), 1.3 * inertia(spec), ASTERN * *spec.max_speed);
+        let (now, time, fastest, sunk) = ((from, self.heading), 1.3 * inertia(spec), ASTERN * *spec.max_speed, self.sunk());
         let way = |helm: f64| {
             let (mut at, mut heading, mut way) = (from, self.heading, 0.0);
             while way < fastest * time {
                 heading -= helm * STRIDE / *spec.turning_radius;
                 at -= along(heading) * STRIDE;
-                if strands(waters.terrain, spec, spec.draft + CLEARANCE * CLOSE, now, (at, heading)) || waters.bar(spec, &hull(spec, now), &hull(spec, (at, heading)), 0.0) {
+                if strands(waters.terrain, spec, spec.draft + sunk + CLEARANCE * CLOSE, now, (at, heading)) || waters.bar(spec, &hull(spec, sunk, now), &hull(spec, sunk, (at, heading)), 0.0) {
                     break;
                 }
                 way += STRIDE;
@@ -405,14 +419,18 @@ impl ShipState {
     /// Follows the controls of a human.
     fn obey(&mut self, spec: &Ship, drive: &Drive) {
         let throttle = drive.throttle.clamp(-1.0, 1.0);
-        self.steer(spec, drive.turn.clamp(-1.0, 1.0), throttle * *spec.max_speed * if throttle < 0.0 { ASTERN } else { 1.0 });
+        self.steer(spec, drive.turn.clamp(-1.0, 1.0), throttle * self.fastest(spec) * if throttle < 0.0 { ASTERN } else { 1.0 });
     }
 
-    /// Moves the rudder toward its ordered position, and lets engines and rudder act on the hull.
+    /// Moves the rudder toward its ordered position, and lets engines and rudder act on the hull. A submarine on the ground breaks free first.
     fn steer(&mut self, spec: &Ship, rudder: f64, order: f64) {
         self.helm += (rudder - self.helm).clamp(-RUDDER_RATE * STEP, RUDDER_RATE * STEP);
+        if self.dive.as_mut().is_some_and(|d| d.held(order)) {
+            (self.speed, self.turn, self.throttle, self.drift) = (0.0, 0.0, 0.0, DVec3::ZERO);
+            return;
+        }
         let lost = 1.0 - TURN_LOSS * self.helm * self.helm;
-        self.accelerate(order.min(*spec.max_speed) * lost, spec);
+        self.accelerate(order.min(self.fastest(spec)) * lost, spec);
         let lag = (spec.length / (2.0 * self.speed.abs().max(1.0))).clamp(2.0, 15.0);
         self.turn += (self.helm * self.speed / spec.turning_radius - self.turn) * STEP / lag;
     }
@@ -420,7 +438,7 @@ impl ShipState {
     fn accelerate(&mut self, wish: f64, spec: &Ship) {
         let change = (wish - self.speed) / inertia(spec);
         self.speed += change * STEP;
-        self.throttle = self.speed / spec.max_speed;
+        self.throttle = self.speed / self.fastest(spec);
         // Ships lean out of a turn, and the bow rises with the acceleration.
         self.heel += (1.2 * self.speed * self.turn / GRAVITY - self.heel) * STEP / 3.0;
         self.trim += (0.5 * change / GRAVITY - self.trim) * STEP / 3.0;
@@ -440,7 +458,17 @@ impl World {
         let waters = Waters { terrain: &self.terrain, statics: &self.statics, buildings: &buildings };
         for (unit, others) in self.units.iter_mut().zip(lookouts) {
             let (MotionState::Ship(state), Motion::Ship(spec)) = (&mut unit.motion, &unit.kind.def.motion) else { continue };
-            let (mut heel, mut trim, mut sunk) = (0.0, 0.0, 0.0);
+            let (mut heel, mut trim) = (0.0, 0.0);
+            if let (Some(dive), Some(depths)) = (&mut state.dive, &spec.dive)
+                && unit.destroyed.is_none()
+            {
+                if self.steps.is_multiple_of(dive::SOUNDING) {
+                    dive.sound(&self.terrain, spec, depths, (unit.position, state.heading), (state.speed, state.turn));
+                }
+                dive.step(depths, state.speed);
+                trim = dive.trim(state.speed);
+            }
+            let mut sunk = state.sunk();
             match unit.destroyed {
                 None if unit.manned => {
                     state.retreat = 0.0;
@@ -459,9 +487,8 @@ impl World {
                     heel = state.list[0] * WRECK_LIST * smooth(k * 1.4);
                     trim = state.list[1] * WRECK_TRIM * smooth(k);
                     // The end that comes up last is below the surface when the time is over.
-                    sunk = (spec.length / 2.0 * WRECK_TRIM + 2.0 * spec.beam) * k * k;
                     let bottom = outline(spec).into_iter().map(|p| below(&self.terrain, (unit.position, state.heading), p)).fold(f64::MIN, f64::max);
-                    sunk = sunk.min((-bottom - *spec.draft).max(0.0));
+                    sunk = (sunk + (spec.length / 2.0 * WRECK_TRIM + 2.0 * spec.beam) * k * k).min((-bottom - *spec.draft).max(sunk));
                 }
             }
             let before = unit.position;
@@ -470,7 +497,7 @@ impl World {
             let after = before + (along(heading) * state.speed + state.drift) * STEP;
             let (old, new) = ((before, state.heading), (after, heading));
             let mut touched = vec![];
-            let struck = old != new && waters.strikes(spec, old, new, &mut touched);
+            let struck = old != new && waters.strikes(spec, sunk, old, new, &mut touched);
             crushed.extend(touched.into_iter().map(|t| (t, state.heading)));
             if struck || strands(&self.terrain, spec, *spec.draft + sunk, old, new) {
                 let impact = (after - before).length() / STEP;
@@ -497,13 +524,15 @@ impl World {
         self.part_ships();
     }
 
-    /// Ships that the lookout of a ship watches: those of its side, and the others that it knows of.
+    /// Ships that the lookout of a ship watches: those of its side, and the others that it knows of. Ships pass above or below a submarine that is and stays deep enough.
     fn neighbors(&self, unit: &Unit) -> Vec<Neighbor> {
         let length = |u: &Unit| if let Motion::Ship(spec) = &u.kind.def.motion { Some(*spec.length) } else { None };
         let own = length(unit).unwrap_or(0.0);
-        let friends = self.units.iter().filter(|u| u.id != unit.id && u.alive() && u.side == unit.side);
+        let layer = span(unit).unwrap_or([0.0; 2]);
+        let meets = |other: [f64; 2]| layer[0] - other[1] < SEPARATION && other[0] - layer[1] < SEPARATION;
+        let friends = self.units.iter().filter(|u| u.id != unit.id && u.alive() && u.side == unit.side && span(u).is_some_and(meets));
         let friends = friends.filter_map(|u| Some(Neighbor { id: u.id, at: u.position, velocity: u.velocity, length: length(u)? }));
-        let others = self.known(unit.id).iter().filter(|c| matches!(c.class, Class::Ship | Class::Submarine));
+        let others = self.known(unit.id).iter().filter(|c| matches!(c.class, Class::Ship | Class::Submarine) && meets([-STRANGE_DRAFT, FREEBOARD]));
         friends.chain(others.map(|c| Neighbor { id: c.unit, at: c.at(self.time()), velocity: c.velocity_at(self.time()), length: own })).collect()
     }
 
@@ -546,13 +575,19 @@ impl World {
         const STRIDE: f64 = 20.0;
         let unit = self.get(unit).filter(|u| u.alive())?;
         let (MotionState::Ship(state), Motion::Ship(spec)) = (&unit.motion, &unit.kind.def.motion) else { return None };
+        if state.dive.as_ref().is_some_and(|d| d.bottomed) {
+            return None;
+        }
         let bow = along(state.heading);
         let side = DVec3::new(-bow.z, 0.0, bow.x) * (spec.beam / 2.0);
         let ahead = if state.speed < -AFLOAT { -bow } else { bow };
         let front = unit.position + ahead * (spec.length / 2.0);
+        // A submarine climbs over the ground as far as its speed leaves it time.
+        let climbed = |way: f64| state.dive.as_ref().zip(spec.dive.as_ref()).map_or(0.0, |(d, dive)| d.climbed(dive, state.speed, way));
         let shallow = |way: f64| {
             let p = front + ahead * way;
-            [p, p + side, p - side].iter().any(|q| self.terrain.ground(q.x, q.z) > -*spec.draft)
+            let keel = *spec.draft + climbed(way);
+            [p, p + side, p - side].iter().any(|q| self.terrain.ground(q.x, q.z) > -keel)
         };
         if shallow(0.0) {
             return Some(0.0);
@@ -579,8 +614,20 @@ fn shove(unit: &mut Unit, change: DVec3) {
     unit.velocity += change;
 }
 
-/// Overlap of two hulls seen from above: the direction from the first to the second in which the way apart is shortest, and that way.
+/// Lowest and highest point of a ship between its present and its ordered depth.
+fn span(unit: &Unit) -> Option<[f64; 2]> {
+    let (MotionState::Ship(state), Motion::Ship(spec)) = (&unit.motion, &unit.kind.def.motion) else { return None };
+    let ordered = state.dive.as_ref().zip(spec.dive.as_ref()).map_or(0.0, |(d, dive)| d.ordered.min(*dive.limit));
+    Some([heights(spec, state.sunk().max(ordered))[0], heights(spec, state.sunk().min(ordered))[1]])
+}
+
+/// Overlap of two hulls at the same height seen from above: the direction from the first to the second in which the way apart is shortest, and that way.
 fn overlap(a: &Unit, b: &Unit) -> Option<(DVec3, f64)> {
+    let height = |u: &Unit| if let (MotionState::Ship(state), Motion::Ship(spec)) = (&u.motion, &u.kind.def.motion) { Some(heights(spec, state.sunk())) } else { None };
+    let (upright_a, upright_b) = (height(a)?, height(b)?);
+    if upright_a[0] >= upright_b[1] || upright_b[0] >= upright_a[1] {
+        return None;
+    }
     let shape = |u: &Unit| {
         let (MotionState::Ship(state), Motion::Ship(spec)) = (&u.motion, &u.kind.def.motion) else { return None };
         let bow = along(state.heading);

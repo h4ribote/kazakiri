@@ -1,0 +1,66 @@
+# Submarine of the red side, larger, slower and not as quiet as the blue one.
+name = { ja = "赤軍潜水艦", en = "Red submarine" }
+description = { ja = "大型の潜水艦。青軍の艦より遅いが、頑丈に造られている。", en = "Large submarine, slower than the blue one but built stronger." }
+class = "submarine"
+model = "std:red_submarine"
+health = 170
+signature = { front = "80m2", side = "1200m2", rear = "80m2" }
+
+[motion]
+type = "ship"
+length = "104m"
+beam = "12.4m"
+draft = "8.3m"
+center = [0.0, -3.0, 52.0]
+max_speed = "13kt"
+response = "90s"
+turning_radius = "380m"
+sinks_in = "110s"
+
+[motion.dive]
+periscope = "9.2m"
+limit = "320m"
+rate = "1.3m/s"
+max_speed = "26kt"
+top = "7.1m"
+
+# The watch on the bridge, which sees nothing once the sail is under water.
+[components.lookout]
+type = "optic"
+mount = "eye"
+range = "2km"
+period = "1s"
+detects = ["ship", "submarine", "aircraft", "vehicle", "structure"]
+
+[components.periscope]
+type = "optic"
+mount = "periscope"
+range = "2.5km"
+period = "1s"
+detects = ["ship", "submarine", "aircraft", "vehicle", "structure"]
+setup = "4s"
+
+# A radar gives the boat away and stays off until somebody switches it on.
+[components.surface_radar]
+type = "radar"
+mount = "surface_radar"
+band = "X"
+range = "8km"
+elevation = ["-10deg", "10deg"]
+period = "2s"
+detects = ["ship", "submarine"]
+on = false
+setup = "5s"
+
+[components.warning]
+type = "warning"
+mount = "listening"
+bands = ["S", "X"]
+setup = "5s"
+
+[components.link]
+type = "datalink"
+mount = "listening"
+net = "tactical"
+range = "150km"
+setup = "5s"

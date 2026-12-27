@@ -244,6 +244,7 @@ fn can_fire(frame: &Frame, component: usize) -> Result<(), Refusal> {
         e if !e.active() => Err(Refusal::Broken),
         e if e.count == 0 => Err(Refusal::Empty),
         e if e.out < 1.0 => Err(Refusal::Folded),
+        e if e.works() && !frame.unit.works(component) => Err(Refusal::UnderWater),
         _ if lay.is_some_and(|l| l.target.is_some() && l.at.is_some_and(far)) => Err(Refusal::TooFar),
         _ if lay.is_some_and(|l| !l.settled) => Err(Refusal::NotReady),
         _ => Ok(()),
@@ -417,15 +418,19 @@ pub fn equipment(frame: &Frame) -> Vec<Row> {
     for i in &roles.countermeasures {
         rows.push(Row { key: "C".into(), name: name(frame, *i), value: count(*i), color: grade(usable(*i)) });
     }
-    for (key, name, components) in [("J", words.jammer, roles.jammer.as_slice()), ("R", words.radar, &roles.radars)] {
+    for (key, name, components) in [("J", words.jammer, roles.jammer.as_slice()), ("R", words.radar, &roles.radars), ("Z", words.masts, &roles.masts)] {
         if components.is_empty() {
             continue;
         }
         let any = |is: fn(&EquipmentState) -> bool| components.iter().any(|i| is(state(*i)));
+        // Too deep for its masts, a submarine cannot use what is switched on.
+        let deep = !frame.unit.raises_masts();
         let (text, color) = if !any(|s| s.working) {
             (words.broken, AMBER)
         } else if !any(EquipmentState::active) {
             (words.off, DIM)
+        } else if deep {
+            (words.too_deep, AMBER)
         } else if any(|s| s.active() && s.out >= 1.0) {
             (words.on, GREEN)
         } else if components.iter().all(|i| stowed(*i)) {
@@ -436,7 +441,7 @@ pub fn equipment(frame: &Frame) -> Vec<Row> {
         rows.push(Row { key: key.into(), name: name.into(), value: text.into(), color });
     }
     // Weapons and countermeasures tell their loss in their own row, and so does the last jammer or radar.
-    let told = |i: &usize| roles.weapons.contains(i) || roles.countermeasures.contains(i) || (roles.jammer == Some(*i)) || (roles.radars.contains(i) && roles.radars.iter().all(|r| !state(*r).working));
+    let told = |i: &usize| roles.weapons.contains(i) || roles.countermeasures.contains(i) || (roles.jammer == Some(*i)) || (roles.radars.contains(i) && roles.radars.iter().all(|r| !state(*r).working)) || (roles.masts.contains(i) && roles.masts.iter().all(|m| !state(*m).working));
     for i in (0..frame.unit.equipment.len()).filter(|i| !state(*i).working && !told(i)) {
         rows.push(Row { key: String::new(), name: words.component(&frame.unit.kind.equipment[i].spec).into(), value: words.broken.into(), color: AMBER });
     }

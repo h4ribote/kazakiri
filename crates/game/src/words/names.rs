@@ -7,6 +7,7 @@ use kazakiri_data::unit::component::RadarRole;
 use kazakiri_data::unit::{Class, Component};
 use kazakiri_sim::Defence;
 use kazakiri_sim::event::{Refusal, Status};
+use kazakiri_sim::ship::Stage;
 
 impl Words {
     pub fn class(&self, class: Class) -> &'static str {
@@ -58,6 +59,7 @@ impl Words {
             Refusal::NoTarget => ["目標未選択", "NO TARGET"],
             Refusal::TooClose => ["近すぎる", "TOO CLOSE"],
             Refusal::TooFar => ["遠すぎる", "TOO FAR"],
+            Refusal::UnderWater => ["水中では使えない", "NOT UNDER WATER"],
             Refusal::Steep => ["地面の傾きが急すぎる", "THE GROUND IS TOO STEEP"],
             Refusal::Wet => ["水の中では展開できない", "NOT IN WATER"],
             Refusal::NoRoom => ["載せる場所がない", "NO ROOM FOR IT"],
@@ -69,6 +71,16 @@ impl Words {
     /// Loading or unloading of a unit that is under way. Its share stands in a bar below, because names often end with a number.
     pub fn passing(&self, loads: bool, name: &str) -> String {
         format!("{}: {name}", self.pick(if loads { ["積み込み中", "LOADING"] } else { ["降ろしている", "UNLOADING"] }))
+    }
+
+    /// Stage of the depth of a submarine.
+    pub fn stage(&self, stage: Stage) -> &'static str {
+        self.pick(match stage {
+            Stage::Surface => ["水上", "SURFACE"],
+            Stage::Periscope => ["潜望鏡深度", "PERISCOPE"],
+            Stage::Deep => ["深深度", "DEEP"],
+            Stage::Bottom => ["海底", "BOTTOM"],
+        })
     }
 
     /// State of a vehicle that sets up, given the share that is done and whether its crew wants it set up.

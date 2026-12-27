@@ -3351,6 +3351,142 @@
         }
       ]
     },
+    "Dive": {
+      "additionalProperties": false,
+      "description": "How a submarine dives. Depths tell how much deeper than afloat the hull lies.",
+      "properties": {
+        "limit": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Greatest depth. Must be above 0m and at most 2km."
+        },
+        "max_speed": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Speed"
+            }
+          ],
+          "description": "Highest speed under water. Must be above 0m/s and at most 200kt."
+        },
+        "periscope": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Depth at which only the raised masts are above the water. Must be above 0m and at most 100m."
+        },
+        "rate": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Speed"
+            }
+          ],
+          "description": "Fastest change of the depth. Must be above 0m/s and at most 20m/s."
+        },
+        "top": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Height of the sail above the waterline when afloat. Must be above 0m and at most 50m."
+        }
+      },
+      "required": [
+        "periscope",
+        "limit",
+        "rate",
+        "max_speed",
+        "top"
+      ],
+      "type": "object"
+    },
+    "DiveChanges": {
+      "additionalProperties": false,
+      "description": "How a submarine dives. Depths tell how much deeper than afloat the hull lies.",
+      "properties": {
+        "limit": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Greatest depth. Must be above 0m and at most 2km."
+        },
+        "max_speed": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Speed"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Highest speed under water. Must be above 0m/s and at most 200kt."
+        },
+        "periscope": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Depth at which only the raised masts are above the water. Must be above 0m and at most 100m."
+        },
+        "rate": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Speed"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Fastest change of the depth. Must be above 0m/s and at most 20m/s."
+        },
+        "top": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Height of the sail above the waterline when afloat. Must be above 0m and at most 50m."
+        }
+      },
+      "type": "object"
+    },
     "Duration": {
       "description": "A number of 0 or more with one of the units s, min, in quotes",
       "pattern": "^\\s*\\+?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(s|min)\\s*$",
@@ -4009,7 +4145,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "Ship whose model floats with the waterline at y = 0.",
+          "description": "Floats on the sea, or dives as well if it has a table `dive`.",
           "properties": {
             "beam": {
               "allOf": [
@@ -4029,6 +4165,17 @@
               "maxItems": 3,
               "minItems": 3,
               "type": "array"
+            },
+            "dive": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Dive"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Makes the ship a submarine."
             },
             "draft": {
               "allOf": [
@@ -4052,7 +4199,7 @@
                   "$ref": "#/definitions/Speed"
                 }
               ],
-              "description": "Must be above 0m/s and at most 200kt."
+              "description": "Highest speed on the surface. Must be above 0m/s and at most 200kt."
             },
             "response": {
               "allOf": [
@@ -4748,7 +4895,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "Ship whose model floats with the waterline at y = 0.",
+          "description": "Floats on the sea, or dives as well if it has a table `dive`.",
           "properties": {
             "beam": {
               "anyOf": [
@@ -4782,6 +4929,24 @@
                 }
               ],
               "description": "Middle of the hull, about which the ship turns and at which weapons aim."
+            },
+            "dive": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/DiveChanges"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Makes the ship a submarine."
             },
             "draft": {
               "anyOf": [
@@ -4826,7 +4991,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Must be above 0m/s and at most 200kt."
+              "description": "Highest speed on the surface. Must be above 0m/s and at most 200kt."
             },
             "response": {
               "anyOf": [

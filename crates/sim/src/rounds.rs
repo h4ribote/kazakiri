@@ -294,7 +294,7 @@ impl World {
                 settle_barrels(&mut unit.equipment[i], &e.spec, now);
                 let Component::Gun(gun) = &e.spec else { continue };
                 let state = &unit.equipment[i];
-                if state.fire.until <= now || state.count == 0 || !state.works() {
+                if state.fire.until <= now || state.count == 0 || !unit.works(i) {
                     continue;
                 }
                 let barrel = unit.muzzle(i).1;

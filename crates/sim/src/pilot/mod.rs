@@ -130,9 +130,9 @@ impl World {
         unit.orders.given.attack.iter().filter_map(|name| self.progress.appeared.get(name).copied()).filter(|id| !unit.senses.lost.contains(id))
     }
 
-    /// Those of them that the unit knows a place of.
+    /// Those of them that the unit knows a place of and that are not under water.
     pub(crate) fn attackable<'a>(&'a self, unit: &'a Unit) -> impl Iterator<Item = &'a Contact> {
-        self.assigned(unit).filter_map(|id| self.known(unit.id).iter().find(|c| c.unit == id))
+        self.assigned(unit).filter_map(|id| self.known(unit.id).iter().find(|c| c.unit == id && !c.under))
     }
 
     /// Moves the index of the route on at points that count as reached. Returns the point to go to, or `None` behind the last one.

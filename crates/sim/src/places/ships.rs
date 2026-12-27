@@ -1,7 +1,7 @@
 //! Places of ships: water that is deep enough.
 
 use crate::ship;
-use kazakiri_data::mission::StartPoint;
+use kazakiri_data::mission::{Start, StartPoint};
 use kazakiri_data::unit::motion::Ship;
 use kazakiri_terrain::Terrain;
 
@@ -23,10 +23,14 @@ fn shallow(height: f64, needed: f64) -> Option<String> {
 
 /// Mistake in the place where a ship starts.
 pub(super) fn start(terrain: &Terrain, start: &StartPoint, spec: &Ship) -> Option<String> {
-    shallow(highest_ground(terrain, start, *spec.length), ship::depth(spec)).map(|place| format!("the ship starts {place} along its whole length"))
+    shallow(highest_ground(terrain, start, *spec.length), ship::depth(spec) + *start.depth).map(|place| format!("the ship starts {place} along its whole length"))
 }
 
-/// Mistake in a point of the route of a ship above ground with a given height.
-pub(super) fn point(unit: &str, height: f64, spec: &Ship) -> Option<String> {
-    shallow(height, ship::depth(spec)).map(|place| format!("the ship \"{unit}\" cannot reach this point {place}"))
+/// Mistake in a point of the route of a ship above ground with a given height. A submarine that starts under water goes up as far as periscope depth, but not to the surface.
+pub(super) fn point(unit: &str, start: &Start, height: f64, spec: &Ship) -> Option<String> {
+    let sunk = match (start, &spec.dive) {
+        (Start::At(start), Some(dive)) => start.depth.min(*dive.periscope),
+        _ => 0.0,
+    };
+    shallow(height, ship::depth(spec) + sunk).map(|place| format!("the ship \"{unit}\" cannot reach this point {place}"))
 }

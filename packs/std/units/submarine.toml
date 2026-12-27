@@ -1,0 +1,66 @@
+# Nuclear submarine of the blue side.
+name = { ja = "潜水艦", en = "Submarine" }
+description = { ja = "潜ったまま速く静かに動く潜水艦。潜望鏡深度ではマストだけを水面に出し、敵を見つけ、味方の情報を受け取る。", en = "Fast and quiet under water. At periscope depth only its masts break the surface, find the enemy and receive the reports of the own side." }
+class = "submarine"
+model = "std:submarine"
+health = 140
+signature = { front = "60m2", side = "900m2", rear = "60m2" }
+
+[motion]
+type = "ship"
+length = "78m"
+beam = "10.8m"
+draft = "8.7m"
+center = [0.0, -3.5, 38.0]
+max_speed = "15kt"
+response = "70s"
+turning_radius = "300m"
+sinks_in = "100s"
+
+[motion.dive]
+periscope = "9.6m"
+limit = "350m"
+rate = "1.5m/s"
+max_speed = "30kt"
+top = "7m"
+
+# The watch on the bridge, which sees nothing once the sail is under water.
+[components.lookout]
+type = "optic"
+mount = "eye"
+range = "2km"
+period = "1s"
+detects = ["ship", "submarine", "aircraft", "vehicle", "structure"]
+
+[components.periscope]
+type = "optic"
+mount = "periscope"
+range = "2.5km"
+period = "1s"
+detects = ["ship", "submarine", "aircraft", "vehicle", "structure"]
+setup = "4s"
+
+# A radar gives the boat away and stays off until somebody switches it on.
+[components.surface_radar]
+type = "radar"
+mount = "surface_radar"
+band = "X"
+range = "8km"
+elevation = ["-10deg", "10deg"]
+period = "2s"
+detects = ["ship", "submarine"]
+on = false
+setup = "5s"
+
+[components.warning]
+type = "warning"
+mount = "listening"
+bands = ["S", "X"]
+setup = "5s"
+
+[components.link]
+type = "datalink"
+mount = "listening"
+net = "tactical"
+range = "150km"
+setup = "5s"

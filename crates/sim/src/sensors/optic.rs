@@ -103,7 +103,7 @@ impl Scene<'_> {
             let position = target.position + (right * random.normal() + up * random.normal()) * across + direction * LASER_ERROR * random.normal();
             let receding = target.velocity.dot(direction) + SPEED_ERROR * random.normal();
             let measurement = Measurement { time: now, position, sight: direction, receding, error: across.hypot(LASER_ERROR) };
-            found.push(Sighting { unit: target.id, moves: target.moves(), traced: false, hostile: self.hostile(me.side, target.side), class: target.class, measurement });
+            found.push(Sighting { unit: target.id, moves: target.moves(), under: target.under, traced: false, hostile: self.hostile(me.side, target.side), class: target.class, measurement });
         }
         found
     }

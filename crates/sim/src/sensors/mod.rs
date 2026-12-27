@@ -2,6 +2,7 @@
 //!
 //! A radar sees a target when the echo is stronger than the noise of its receiver and of the jammers, and an optic when it looks large enough. Optics, search radars and fire control radars report to their unit and over its datalinks; each unit keeps its own list of contacts, and the picture of the side collects all of them.
 
+mod emerged;
 mod link;
 mod observe;
 mod optic;
@@ -20,6 +21,7 @@ use crate::sight::Relief;
 use crate::statics::Statics;
 use crate::unit::{SideId, Unit, UnitId};
 use crate::world::{STEPS_PER_TICK, TICK, World};
+use emerged::Emerged;
 use glam::{DQuat, DVec3};
 use kazakiri_data::quantity::Angle;
 use kazakiri_data::unit::component::{Component, Datalink, Jammer, Optic, Radar};
@@ -116,6 +118,8 @@ struct Body {
     top: DVec3,
     /// Radar cross section from the front, the side and the rear.
     echo: [f64; 3],
+    /// It is only what a submarine raises above the water.
+    under: bool,
     /// Unit that this one was launched at.
     prey: Option<UnitId>,
     /// Class of the unit that has released a decoy.
@@ -171,6 +175,8 @@ struct Scene<'a> {
 struct Sighting {
     unit: UnitId,
     moves: bool,
+    /// Only what a submarine raises above the water was seen.
+    under: bool,
     /// Only what it has fired was seen.
     traced: bool,
     hostile: bool,
@@ -243,17 +249,10 @@ impl<'a> Scene<'a> {
         let enemies = (0..sides * sides).map(|i| hostile(SideId(i / sides), SideId(i % sides))).collect();
         let mut scene = Scene { bodies: Vec::with_capacity(units.len()), classes: vec![], radars: vec![], optics: vec![], jammers: vec![], links: vec![], sides, enemies };
         for (unit, kind) in units.iter().zip(kinds) {
-            if !unit.alive() {
-                continue;
-            }
+            // A submarine without anything above the water has no antenna that works either.
+            let Some(shown) = Emerged::of(unit, now).filter(|_| unit.alive()) else { continue };
             let body = scene.bodies.len();
-            // What is stowed does not rise above the hull.
-            let mounted = kind.equipment.iter().enumerate().filter(|(i, _)| unit.equipment[*i].out > 0.0);
-            let mounts = mounted.flat_map(|(i, e)| (0..e.mounts.len()).map(move |m| unit.mount(i, m)));
-            let highest = mounts.map(|m| m.at.y).fold(0.0, f64::max);
-            let s = &kind.def.signature;
-            let size = reflecting(unit, now);
-            let blip = Blip { position: unit.position, side: unit.side, loudest: s.front.max(*s.side).max(*s.rear) * size, body };
+            let blip = Blip { position: shown.position, side: unit.side, loudest: shown.echo.into_iter().fold(0.0, f64::max), body };
             match scene.classes.iter_mut().find(|(class, _)| *class == kind.def.class) {
                 Some((_, list)) => list.push(blip),
                 None => scene.classes.push((kind.def.class, vec![blip])),
@@ -262,19 +261,20 @@ impl<'a> Scene<'a> {
                 id: unit.id,
                 side: unit.side,
                 class: kind.def.class,
-                position: unit.position,
+                position: shown.position,
                 velocity: unit.velocity,
                 forward: unit.forward(),
                 into: unit.attitude.inverse(),
-                hull: kind.hull,
-                top: unit.position + DVec3::Y * highest,
-                echo: [*s.front * size, *s.side * size, *s.rear * size],
+                hull: shown.hull,
+                top: shown.top,
+                echo: shown.echo,
+                under: shown.under,
                 prey: unit.prey(),
                 imitates: unit.launch.map(|l| l.carrier).filter(|_| kind.def.class == Class::Decoy),
                 origin: Origin::of(unit),
             });
             for (i, (e, state)) in kind.equipment.iter().zip(&unit.equipment).enumerate() {
-                if !state.works() {
+                if !unit.works(i) {
                     continue;
                 }
                 let mount = unit.mount(i, 0);
@@ -377,7 +377,7 @@ impl World {
         let watched = now + period + TICK;
         let times = |class: Class| Times { steady: now + TRUST.max(2.0 * period), fades: now + memory(class).max(3.0 * period), watched, viewed: if optical { watched } else { f64::NEG_INFINITY } };
         let mut contacts = vec![];
-        for Sighting { unit: target, moves, traced, hostile, class, measurement: m } in found {
+        for Sighting { unit: target, moves, under, traced, hostile, class, measurement: m } in found {
             let mut times = times(class);
             if traced {
                 (times.watched, times.viewed) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
@@ -403,10 +403,13 @@ impl World {
                     Estimate::new(&m, class)
                 }
             };
-            let mut contact = Contact { id, position: DVec3::ZERO, velocity: DVec3::ZERO, seen: now, error: 0.0, class, hostile, unit: target, estimate, times };
+            let mut contact = Contact { id, position: DVec3::ZERO, velocity: DVec3::ZERO, seen: now, error: 0.0, class, hostile, under, unit: target, estimate, times };
             contact.update(estimate, &times);
             match unit.senses.known.binary_search_by_key(&id, |c| c.id) {
-                Ok(k) => unit.senses.known[k].update(estimate, &times),
+                Ok(k) => {
+                    unit.senses.known[k].under = under;
+                    unit.senses.known[k].update(estimate, &times);
+                }
                 Err(k) => unit.senses.known.insert(k, contact.clone()),
             }
             merge(&mut picture.contacts, &contact, now);
@@ -456,7 +459,7 @@ impl Unit {
                     watch.track.filter(|_| watch.found).map_or(Signal::Empty, |t| track(t.position, t.velocity, t.time))
                 }
                 _ => {
-                    let contact = self.target.filter(|_| self.equipment[i].works()).and_then(|t| find(&self.senses.known, t));
+                    let contact = self.target.filter(|_| self.works(i)).and_then(|t| find(&self.senses.known, t));
                     contact.map_or(Signal::Empty, |c| Signal::Track { position: c.at(now), velocity: c.velocity_at(now) })
                 }
             },

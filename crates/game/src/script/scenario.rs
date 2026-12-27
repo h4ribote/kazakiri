@@ -80,7 +80,7 @@ fn build(library: &Library, kinds: &Kinds, base: &Mission, count: usize, hostile
         unit: unit.clone(),
         side: side.into(),
         name: None,
-        start: Start::At(StartPoint { at: point(at), heading: Angle(0.0), altitude: Length(altitude), speed: Speed(speed) }),
+        start: Start::At(StartPoint { at: point(at), heading: Angle(0.0), altitude: Length(altitude), depth: Length(0.0), speed: Speed(speed) }),
         orders: Orders { route, hold_fire: !hostile, ..Default::default() },
         loads: IndexMap::new(),
         set_up: false,

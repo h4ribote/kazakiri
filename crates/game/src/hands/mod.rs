@@ -196,6 +196,7 @@ fn drive(keys: Res<ButtonInput<KeyCode>>, time: Res<Time>, (settings, view, gaze
         Handling::Ship => {
             cargo::pass(&keys, &mut session);
             ship::steer(&keys, &mut hands, &mut session, (id, defence), turn);
+            ship::dive(&keys, &mut session);
         }
         Handling::Vehicle => {
             cargo::pass(&keys, &mut session);

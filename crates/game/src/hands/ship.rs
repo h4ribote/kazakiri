@@ -30,6 +30,16 @@ fn next_defence(defence: Defence) -> Defence {
     }
 }
 
+/// Orders a submarine one stage deeper or higher.
+pub(super) fn dive(keys: &ButtonInput<KeyCode>, session: &mut Session) {
+    let Some(unit) = session.player().filter(|u| u.alive()) else { return };
+    let Some((state, spec)) = unit.dive() else { return };
+    let pressed = [(KeyCode::KeyQ, true), (KeyCode::KeyE, false)].into_iter().filter(|(key, _)| keys.just_pressed(*key));
+    let depths: Vec<f64> = pressed.filter_map(|(_, deeper)| state.next(spec, deeper)).collect();
+    let id = unit.id;
+    depths.into_iter().for_each(|depth| session.order(id, Order::Dive(depth)));
+}
+
 /// Moves the telegraph and the rudder, and changes what the automatic defence of the ship may do.
 pub(super) fn steer(keys: &ButtonInput<KeyCode>, hands: &mut Hands, session: &mut Session, (id, defence): (UnitId, Defence), turn: f64) {
     let mut throttle = hands.drive.throttle;

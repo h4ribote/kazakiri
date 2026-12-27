@@ -36,14 +36,15 @@ pub(crate) fn site(terrain: &Terrain, unit: &Unit) -> Result<(), Refusal> {
 }
 
 impl World {
-    /// Moves every component with a `setup` out while it is switched on, and back while it is not, and goes on with setting up and packing vehicles. Broken components stay where they are.
+    /// Moves every component with a `setup` out while it is switched on, and back while it is not or while a submarine is too deep for it, and goes on with setting up and packing vehicles. Broken components stay where they are.
     pub(crate) fn set_up(&mut self) {
         let World { units, terrain, events, .. } = self;
         for unit in units.iter_mut().filter(|u| u.alive()) {
+            let high = unit.raises_masts();
             for (state, e) in unit.equipment.iter_mut().zip(&unit.kind.equipment).filter(|(state, _)| state.working) {
                 if let Some(time) = e.spec.setup() {
                     let step = TICK / *time;
-                    state.out = (state.out + if state.on { step } else { -step }).clamp(0.0, 1.0);
+                    state.out = (state.out + if state.on && high { step } else { -step }).clamp(0.0, 1.0);
                 }
             }
             if let Some(Err(reason)) = unit.unfold(terrain)
@@ -68,8 +69,9 @@ impl World {
 impl Unit {
     /// Brings every component to where its switch leads it at last, and those that the vehicle unfolds to where they are now.
     pub(crate) fn settle_components(&mut self) {
+        let high = self.raises_masts();
         for (state, e) in self.equipment.iter_mut().zip(&self.kind.equipment) {
-            state.out = settled(&e.spec, state.on);
+            state.out = settled(&e.spec, state.on && high);
         }
         self.join_setup();
     }

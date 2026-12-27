@@ -193,7 +193,7 @@ impl World {
         let motion = match &kind.def.motion {
             Motion::Aircraft(_) => MotionState::Aircraft(Box::new(State { attitude, ..State::airborne(kind.aircraft.as_ref().unwrap(), position, velocity) })),
             Motion::Helicopter(_) => MotionState::Helicopter(Box::new(rotor::State::airborne(kind.helicopter.as_ref().unwrap(), position, velocity, attitude))),
-            Motion::Ship(spec) => MotionState::Ship(ShipState::new(crate::ship::heading(attitude * DVec3::NEG_Z), velocity.length(), spec)),
+            Motion::Ship(spec) => MotionState::Ship(ShipState::new(crate::ship::heading(attitude * DVec3::NEG_Z), velocity.length(), (kind.center.y - position.y).max(0.0), spec)),
             Motion::Vehicle(_) => MotionState::Vehicle(VehicleState::new(attitude, velocity.length())),
             Motion::Missile(_) => MotionState::Missile(MissileState::default()),
             Motion::Cloud(_) => MotionState::Cloud,
@@ -275,6 +275,11 @@ impl World {
             Order::Fly(Controls { course: Some(course), .. }) => (unit.manned, unit.controls.course) = (true, Some(*course)),
             Order::Fly(controls) => (unit.manned, unit.controls) = (true, controls.clone()),
             Order::Drive(drive) => (unit.manned, unit.drive) = (true, *drive),
+            Order::Dive(depth) => {
+                if let MotionState::Ship(ShipState { dive: Some(dive), .. }) = &mut unit.motion {
+                    dive.ordered = depth.max(0.0);
+                }
+            }
             Order::Release => unit.leave(),
             Order::Board => self.board(command.unit),
             Order::Target(contact) => {
@@ -387,12 +392,12 @@ impl World {
     pub fn observe(&mut self, side: SideId, unit: UnitId) -> Option<ContactId> {
         let now = self.time();
         let seen = self.get(unit).filter(|u| u.alive())?;
-        let (position, velocity, class, hostile) = (seen.position, seen.velocity, seen.class(), self.hostile(Some(side), seen.side));
+        let (position, velocity, class, hostile, under) = (seen.position, seen.velocity, seen.class(), self.hostile(Some(side), seen.side), seen.submerged());
         let (id, new) = self.pictures[side.0].number(unit);
         let sight = velocity.normalize_or(DVec3::NEG_Z);
         let estimate = Estimate::new(&Measurement { time: now, position, sight, receding: velocity.length(), error: 0.0 }, class);
         let times = Times { steady: now + 6.0, fades: now + memory(class), watched: now + TICK, viewed: now + TICK };
-        let contact = Contact { id, position, velocity, seen: now, error: 0.0, class, hostile, unit, estimate, times };
+        let contact = Contact { id, position, velocity, seen: now, error: 0.0, class, hostile, under, unit, estimate, times };
         merge(&mut self.pictures[side.0].contacts, &contact, now);
         for member in self.units.iter_mut().filter(|u| u.side == Some(side)) {
             merge(&mut member.senses.known, &contact, now);

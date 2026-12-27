@@ -167,8 +167,15 @@ impl Senses<'_> {
                     let speed = *start.speed;
                     // Rounding between units is not a mistake.
                     let too_fast = |what: &str, highest: f64, unit: &str, factor: f64| (speed > highest * 1.001).then(|| format!("the {what} starts with {:.0}{unit}, faster than its highest speed of {:.0}{unit}", speed * factor, highest * factor));
+                    let dive = if let Some(Motion::Ship(m)) = self.motion(name) { m.dive.clone() } else { None };
+                    let too_deep = match &dive {
+                        Some(d) if *start.depth > *d.limit => Some(format!("the submarine starts at a depth of {:.0}m, deeper than its limit of {:.0}m", *start.depth, *d.limit)),
+                        None if *start.depth > 0.0 && self.motion(name).is_some() => Some(format!("only submarines start under water, and \"{}\" is none", placement.unit)),
+                        _ => None,
+                    };
+                    too_deep.into_iter().for_each(|message| self.add(at.key("depth"), message));
                     let mistake = match self.motion(name) {
-                        Some(Motion::Ship(m)) => too_fast("ship", *m.max_speed, "kt", 3600.0 / 1852.0),
+                        Some(Motion::Ship(m)) => too_fast("ship", dive.filter(|_| *start.depth > 0.0).map_or(*m.max_speed, |d| m.max_speed.max(*d.max_speed)), "kt", 3600.0 / 1852.0),
                         Some(Motion::Vehicle(_)) if placement.set_up && speed > 0.0 => Some("a vehicle that is set up stands still; remove the speed or \"set_up\"".into()),
                         Some(Motion::Vehicle(m)) => too_fast("vehicle", *m.max_speed, "km/h", 3.6),
                         Some(Motion::Helicopter(m)) => too_fast("helicopter", *m.max_speed, "km/h", 3.6),

@@ -37,7 +37,7 @@ pub(crate) fn start(terrain: &Terrain, kind: &Kind, start: &Start) -> Result<(DV
             let (x, z) = s.at.xz();
             // Ships float with their center at the height that it has in the model.
             let y = match kind.def.motion {
-                Motion::Ship(_) => kind.center.y,
+                Motion::Ship(_) => kind.center.y - *s.depth,
                 Motion::Fixed(_) => terrain.surface(x, z),
                 Motion::Helicopter(_) => s.altitude.max(terrain.surface(x, z) + kind.center.y),
                 _ => *s.altitude,
@@ -176,7 +176,7 @@ impl Places<'_> {
                 let (x, z) = point.xz();
                 let (height, place) = (self.terrain.ground(x, z), DVec2::new(x, z));
                 let mistake = match motion {
-                    Motion::Ship(spec) => ships::point(unit, height, spec).or_else(|| inside(self.terrain, "ship", unit, place, *spec.beam)),
+                    Motion::Ship(spec) => ships::point(unit, &self.mission.units[unit].start, height, spec).or_else(|| inside(self.terrain, "ship", unit, place, *spec.beam)),
                     Motion::Vehicle(spec) => ground::point(unit, height, spec).or_else(|| inside(self.terrain, "vehicle", unit, place, *spec.width)),
                     _ => None,
                 };

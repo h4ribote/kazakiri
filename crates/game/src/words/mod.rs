@@ -56,6 +56,7 @@ pub struct Words {
     pub engine: &'static str,
     pub rudder: &'static str,
     pub defence: &'static str,
+    pub depth: &'static str,
     /// Course of time.
     pub time: &'static str,
 
@@ -67,6 +68,8 @@ pub struct Words {
     /// Stands before the distance.
     pub shoal: &'static str,
     pub aground: &'static str,
+    /// A submarine works to break free from the ground; `{time}` stands for the seconds that are left.
+    pub breaking_free: &'static str,
     /// A missile comes from where no launcher against it reaches; `{angle}` stands for the turn in degrees.
     pub turn_left: &'static str,
     pub turn_right: &'static str,
@@ -103,6 +106,9 @@ pub struct Words {
 
     pub radar: &'static str,
     pub jammer: &'static str,
+    /// Periscope and antennas of a submarine.
+    pub masts: &'static str,
+    pub too_deep: &'static str,
     pub on: &'static str,
     pub off: &'static str,
     pub broken: &'static str,
@@ -249,6 +255,7 @@ const JAPANESE: Words = Words {
     engine: "機関",
     rudder: "舵",
     defence: "自動防御",
+    depth: "深度",
     time: "時間",
 
     stall: "失速",
@@ -258,6 +265,7 @@ const JAPANESE: Words = Words {
     missile_warning: "ミサイル接近",
     shoal: "浅瀬まで",
     aground: "座礁",
+    breaking_free: "離底中 あと {time} 秒",
     turn_left: "対空ミサイルの死角: 左へ {angle} 度回頭",
     turn_right: "対空ミサイルの死角: 右へ {angle} 度回頭",
     struck: "被弾",
@@ -286,6 +294,8 @@ const JAPANESE: Words = Words {
 
     radar: "レーダー",
     jammer: "電波妨害",
+    masts: "マスト",
+    too_deep: "深すぎる",
     on: "入",
     off: "切",
     broken: "故障",
@@ -363,6 +373,7 @@ const ENGLISH: Words = Words {
     engine: "ENGINE",
     rudder: "RUDDER",
     defence: "DEFENCE",
+    depth: "DEPTH",
     time: "TIME",
 
     stall: "STALL",
@@ -372,6 +383,7 @@ const ENGLISH: Words = Words {
     missile_warning: "MISSILE",
     shoal: "SHALLOWS IN",
     aground: "AGROUND",
+    breaking_free: "BREAKING FREE FROM THE BOTTOM  {time} s",
     turn_left: "SAM BLIND SECTOR: TURN LEFT {angle} DEG",
     turn_right: "SAM BLIND SECTOR: TURN RIGHT {angle} DEG",
     struck: "TAKING HITS",
@@ -400,6 +412,8 @@ const ENGLISH: Words = Words {
 
     radar: "RADAR",
     jammer: "JAMMER",
+    masts: "MASTS",
+    too_deep: "TOO DEEP",
     on: "ON",
     off: "OFF",
     broken: "BROKEN",

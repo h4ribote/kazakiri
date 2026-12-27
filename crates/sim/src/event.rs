@@ -20,6 +20,8 @@ pub enum Order {
     Fly(Controls),
     /// Replaces the controls of a ship or a vehicle and takes it from its automatic pilot.
     Drive(Drive),
+    /// Depth that a submarine goes to and keeps, in metres below that afloat. The boat keeps off the ground by itself, and at an infinite depth it follows the ground and rests on it when it stops. The automatic pilot leaves the depth as it is.
+    Dive(f64),
     /// Hands the unit to its automatic pilot, which follows the orders of the mission.
     Release,
     /// Lets the player take over the unit, and hands the one before to its automatic pilot. Only units that `World::seats` lists can be taken.
@@ -122,6 +124,8 @@ pub enum Refusal {
     NoTarget,
     TooClose,
     TooFar,
+    /// The weapon or its target is under water.
+    UnderWater,
     /// The ground slopes too much for setting up.
     Steep,
     /// The vehicle stands in water, where it cannot set up.

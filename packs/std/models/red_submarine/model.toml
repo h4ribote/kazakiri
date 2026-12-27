@@ -41,3 +41,20 @@ periscope_azimuth = { parts = ["search_periscope.search_periscope_azimuth"], inp
 attack_periscope_azimuth = { parts = ["attack_periscope.attack_periscope_azimuth"], input = "attack_periscope.azimuth", to = ["0rad", "-1rad"] }
 rudder_top = { parts = ["rudder_top"], input = "helm", from = [-1, 1], to = ["-28deg", "28deg"] }
 rudder_low = { parts = ["rudder_low"], input = "helm", from = [-1, 1], to = ["28deg", "-28deg"] }
+# The bow planes raise their leading edges for the bow up, and those at the stern lower them.
+planes = { parts = ["plane_l", "plane_r"], input = "planes", from = [-1, 1], to = ["-25deg", "25deg"] }
+elevators = { parts = ["elevator_l", "elevator_r"], input = "planes", from = [-1, 1], to = ["20deg", "-20deg"] }
+
+# The model shows every mast raised.
+[slides]
+search_periscope = { parts = ["search_periscope"], input = "periscope.out", to = ["-5.5m", "0m"], direction = [0, 1, 0] }
+radar_mast = { parts = ["radar_mast"], input = "surface_radar.out", to = ["-4m", "0m"], direction = [0, 1, 0] }
+radio_mast = { parts = ["radio_mast"], input = "link.out", to = ["-4.5m", "0m"], direction = [0, 1, 0] }
+# These three always stay lowered.
+attack_periscope = { parts = ["attack_periscope"], input = "depth", to = ["-5.4m", "-5.4m"], direction = [0, 1, 0] }
+snorkel = { parts = ["snorkel"], input = "depth", to = ["-3m", "-3m"], direction = [0, 1, 0] }
+loop_mast = { parts = ["loop_mast"], input = "depth", to = ["-3.2m", "-3.2m"], direction = [0, 1, 0] }
+
+[shows]
+# Rails, lines and the flag are taken in before the boat dives.
+fittings = { parts = ["surface_fittings"], input = "depth", from = [0, 0.5] }

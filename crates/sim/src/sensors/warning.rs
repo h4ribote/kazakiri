@@ -23,9 +23,9 @@ impl World {
             if !unit.alive() {
                 continue;
             }
-            for (i, (e, state)) in unit.kind.equipment.iter().zip(&unit.equipment).enumerate() {
+            for (i, e) in unit.kind.equipment.iter().enumerate() {
                 let Component::Warning(spec) = &e.spec else { continue };
-                if !state.works() {
+                if !unit.works(i) {
                     continue;
                 }
                 let place = unit.place(unit.mount(i, 0).at);

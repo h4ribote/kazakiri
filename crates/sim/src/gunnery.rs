@@ -524,6 +524,9 @@ impl World {
         if state.out < 1.0 {
             return Err(Refusal::Folded);
         }
+        if unit.is_flooded(component) {
+            return Err(Refusal::UnderWater);
+        }
         let ready = self.time() >= state.ready;
         if gun.turret.is_none() {
             return if ready { Ok(()) } else { Err(Refusal::NotReady) };
@@ -614,7 +617,7 @@ impl World {
             at: mark.map(|m| m.at),
             impact,
             blocked,
-            ready: unit.alive() && state.works() && state.count > 0 && self.time() >= state.ready,
+            ready: unit.alive() && unit.works(component) && state.count > 0 && self.time() >= state.ready,
             settled: fixed || bearing.is_some_and(|b| self.settled(unit, component, &b)),
             outside: bearing.is_some_and(|b| !self.allows(unit, component, &b)),
         })

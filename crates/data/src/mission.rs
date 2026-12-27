@@ -97,6 +97,10 @@ pub struct StartPoint {
     #[serde(default)]
     #[schemars(extend("least" = "0m", "most" = "50km"))]
     pub altitude: Length,
+    /// How much deeper than afloat a submarine lies.
+    #[serde(default)]
+    #[schemars(extend("least" = "0m", "most" = "2km"))]
+    pub depth: Length,
     #[serde(default)]
     #[schemars(extend("most" = "3000m/s"))]
     pub speed: Speed,

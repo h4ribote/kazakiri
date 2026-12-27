@@ -2,6 +2,7 @@
 
 use crate::problem::{Item, list};
 use crate::unit::component::{Launcher, RadarRole, Turret};
+use crate::unit::motion::{Dive, Ship};
 use crate::unit::{Class, Component, Motion, Unit};
 use crate::{Id, Library, Vec3};
 
@@ -59,6 +60,10 @@ impl Fits<'_> {
         let (name, proper) = match &self.unit.motion {
             Motion::Aircraft(_) => ("aircraft", Class::Aircraft),
             Motion::Helicopter(_) => ("helicopter", Class::Aircraft),
+            Motion::Ship(m) if m.dive.is_some() => ("ship\" with \"dive", Class::Submarine),
+            Motion::Ship(_) if class == Class::Submarine => {
+                return self.add(&[Item::default().key("class"), motion("type")], "a submarine needs a table \"dive\" in its motion".into());
+            }
             Motion::Ship(_) => ("ship", Class::Ship),
             Motion::Vehicle(_) => ("vehicle", Class::Vehicle),
             Motion::Cloud(_) => ("cloud", Class::Decoy),
@@ -75,10 +80,13 @@ impl Fits<'_> {
     /// Checks the dimensions of ships and vehicles, and tells whether the place of the body in the model is known.
     fn body(&mut self) -> bool {
         let (width, length, low, high) = match &self.unit.motion {
-            Motion::Ship(m) => (*m.beam, *m.length, -*m.draft, *m.beam),
+            Motion::Ship(m) => (*m.beam, *m.length, -*m.draft, m.dive.as_ref().map_or(*m.beam, |d| *d.top)),
             Motion::Vehicle(m) => (*m.width, *m.length, 0.0, *m.height),
             _ => return true,
         };
+        if let Motion::Ship(Ship { dive: Some(dive), .. }) = &self.unit.motion {
+            self.depths(dive);
+        }
         if let Motion::Ship(_) = self.unit.motion
             && width > length
         {
@@ -107,6 +115,17 @@ impl Fits<'_> {
             self.add(&[at(i), motion("length"), motion("width")], format!("the contact lies outside of the body; expected {limits}"));
         }
         true
+    }
+
+    /// Checks the depths of a submarine, whose sail is under water at periscope depth.
+    fn depths(&mut self, dive: &Dive) {
+        let entry = |name: &str| motion("dive").key(name);
+        if *dive.periscope <= *dive.top {
+            self.add(&[entry("periscope"), entry("top")], format!("the periscope depth of {:.1}m must be deeper than the height of the sail of {:.1}m, which would stay above the water", *dive.periscope, *dive.top));
+        }
+        if *dive.limit <= *dive.periscope {
+            self.add(&[entry("limit"), entry("periscope")], format!("the greatest depth of {:.1}m must be deeper than the periscope depth of {:.1}m", *dive.limit, *dive.periscope));
+        }
     }
 
     /// Finds turrets that turn about a point far away from the body.
