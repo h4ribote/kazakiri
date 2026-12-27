@@ -3021,15 +3021,25 @@
           "$ref": "#/definitions/MassFlow"
         },
         "reheat": {
-          "allOf": [
+          "anyOf": [
             {
               "$ref": "#/definitions/Force"
+            },
+            {
+              "type": "null"
             }
           ],
-          "description": "Must be above 0N."
+          "description": "The same with reheat. An engine without it leaves out `reheat_flow` and the speeds with reheat as well. Must be above 0N."
         },
         "reheat_flow": {
-          "$ref": "#/definitions/MassFlow"
+          "anyOf": [
+            {
+              "$ref": "#/definitions/MassFlow"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "spool": {
           "allOf": [
@@ -3042,9 +3052,7 @@
       },
       "required": [
         "dry",
-        "reheat",
         "dry_flow",
-        "reheat_flow",
         "spool"
       ],
       "type": "object"
@@ -3080,9 +3088,12 @@
         "reheat": {
           "anyOf": [
             {
-              "allOf": [
+              "anyOf": [
                 {
                   "$ref": "#/definitions/Force"
+                },
+                {
+                  "type": "null"
                 }
               ]
             },
@@ -3090,12 +3101,19 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Must be above 0N."
+          "description": "The same with reheat. An engine without it leaves out `reheat_flow` and the speeds with reheat as well. Must be above 0N."
         },
         "reheat_flow": {
           "anyOf": [
             {
-              "$ref": "#/definitions/MassFlow"
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/MassFlow"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             {
               "$ref": "#/definitions/Remove"
@@ -3352,10 +3370,10 @@
               "type": "array"
             },
             "legs": {
+              "description": "Three or more, or an empty list for an aircraft that starts in the air and lands on its belly.",
               "items": {
                 "$ref": "#/definitions/Leg"
               },
-              "minItems": 3,
               "type": "array"
             },
             "length": {
@@ -3842,13 +3860,13 @@
                   "items": {
                     "$ref": "#/definitions/Leg"
                   },
-                  "minItems": 3,
                   "type": "array"
                 },
                 {
                   "$ref": "#/definitions/Remove"
                 }
-              ]
+              ],
+              "description": "Three or more, or an empty list for an aircraft that starts in the air and lands on its belly."
             },
             "length": {
               "anyOf": [
@@ -4628,9 +4646,12 @@
       "description": "Goals that the solved coefficients meet, with half fuel unless noted.",
       "properties": {
         "altitude": {
-          "allOf": [
+          "anyOf": [
             {
               "$ref": "#/definitions/Length"
+            },
+            {
+              "type": "null"
             }
           ],
           "description": "Must be above 0m."
@@ -4644,9 +4665,12 @@
           "description": "Level speed near the sea without reheat. Must be above 0m/s."
         },
         "high_speed": {
-          "allOf": [
+          "anyOf": [
             {
               "$ref": "#/definitions/FlightSpeed"
+            },
+            {
+              "type": "null"
             }
           ],
           "description": "Level speed with reheat at `altitude`. Must be above 0m/s."
@@ -4679,9 +4703,12 @@
           "description": "Reached at the lowest speed that allows the highest load. Must be above 0deg/s."
         },
         "sea_speed": {
-          "allOf": [
+          "anyOf": [
             {
               "$ref": "#/definitions/FlightSpeed"
+            },
+            {
+              "type": "null"
             }
           ],
           "description": "Level speed near the sea with reheat. Must be above 0m/s."
@@ -4689,9 +4716,6 @@
       },
       "required": [
         "dry_speed",
-        "sea_speed",
-        "high_speed",
-        "altitude",
         "landing_speed",
         "roll_rate",
         "max_load",
@@ -4706,9 +4730,12 @@
         "altitude": {
           "anyOf": [
             {
-              "allOf": [
+              "anyOf": [
                 {
                   "$ref": "#/definitions/Length"
+                },
+                {
+                  "type": "null"
                 }
               ]
             },
@@ -4736,9 +4763,12 @@
         "high_speed": {
           "anyOf": [
             {
-              "allOf": [
+              "anyOf": [
                 {
                   "$ref": "#/definitions/FlightSpeed"
+                },
+                {
+                  "type": "null"
                 }
               ]
             },
@@ -4806,9 +4836,12 @@
         "sea_speed": {
           "anyOf": [
             {
-              "allOf": [
+              "anyOf": [
                 {
                   "$ref": "#/definitions/FlightSpeed"
+                },
+                {
+                  "type": "null"
                 }
               ]
             },

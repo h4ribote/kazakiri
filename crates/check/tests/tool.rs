@@ -163,6 +163,50 @@ fn speeds_out_of_reach_come_with_the_highest_possible_one() {
     assert!(heir("high_speed", 1.1)[0].starts_with("units/own.toml:2: motion.performance.high_speed: "));
 }
 
+/// The aircraft without an engine for reheat, at a speed near the sea.
+fn without_reheat(speed: &str) -> String {
+    let gone = [" reheat = \"216kN\",", " reheat_flow = \"11.5kg/s\",", "sea_speed = \"1.15mach\"\n", "high_speed = \"2.25mach\"\n", "altitude = \"11km\"\n"];
+    gone.iter().fold(AIRCRAFT.replace("0.93mach", speed), |text, part| {
+        assert!(text.contains(part), "{part}");
+        text.replace(part, "")
+    })
+}
+
+#[test]
+fn values_for_reheat_belong_together() {
+    let subsonic = without_reheat("0.8mach");
+    let found = |text: &str| problems(&[("units/own.toml", text)]);
+    assert_eq!(found(&subsonic), Vec::<String>::new());
+    let half = found(&subsonic.replace("dry_speed", "altitude = \"9km\"\ndry_speed"));
+    assert_eq!(half, ["units/own.toml:14: motion.performance.altitude: this belongs to an engine with reheat, which also needs \"engine.reheat\", \"engine.reheat_flow\", \"performance.sea_speed\", \"performance.high_speed\"; an aircraft without reheat has none of these entries"]);
+    let missing = found(&AIRCRAFT.replace(" reheat_flow = \"11.5kg/s\",", ""));
+    assert!(missing.len() == 1 && missing[0].contains("motion.engine.reheat: this belongs to an engine with reheat, which also needs \"engine.reheat_flow\";"), "{missing:#?}");
+    assert_eq!(found(&without_reheat("1.1mach")), ["units/own.toml:14: motion.performance.dry_speed: an aircraft without reheat stays below 1mach near the sea"]);
+    let [fast] = &found(&without_reheat("0.99mach"))[..] else { panic!() };
+    let most: f64 = fast.split("possible value is about ").nth(1).unwrap().split("mach").next().unwrap().parse().unwrap();
+    assert!(found(&without_reheat(&format!("{most}mach"))).is_empty() && !found(&without_reheat(&format!("{}mach", most + 0.02))).is_empty(), "{fast}");
+}
+
+#[test]
+fn aircraft_start_where_they_can_fly() {
+    let map = "name = \"Map\"\nsize = \"40km\"\nairfields.home = { name = \"Home\", at = [0, 0], heading = \"0deg\", elevation = \"5m\" }";
+    let bare = AIRCRAFT.lines().map(|l| if l.starts_with("legs") { "legs = []" } else { l }).collect::<Vec<_>>().join("\n");
+    let start = |unit: &str, start: &str| problems(&[("maps/map.toml", map), ("units/bare.toml", &bare), ("missions/own.toml", &format!("extends = \"a:good\"\nunits.x = {{ unit = \"a:{unit}\", side = \"blue\", start = {start} }}"))]);
+    let air = |altitude: &str, speed: f64| start("bare", &format!("{{ at = [\"5km\", 0], altitude = \"{altitude}\", speed = \"{speed}m/s\" }}"));
+    let needed = |altitude: &str| {
+        let [mistake] = &air(altitude, 20.0)[..] else { panic!("{:#?}", air(altitude, 20.0)) };
+        let start = "missions/own.toml:2: units.x.start.speed: the aircraft starts in the air and needs a speed of at least ";
+        mistake.strip_prefix(start).unwrap_or_else(|| panic!("{mistake}")).split("m/s at this altitude; on the ground it starts with { runway").next().unwrap().parse::<f64>().unwrap()
+    };
+    let (low, high) = (needed("100m"), needed("10km"));
+    assert!(low > 70.0 && high > 1.5 * low, "{low} m/s below and {high} m/s above");
+    assert!(air("100m", low).is_empty() && !air("100m", low - 1.0).is_empty());
+    assert_eq!(start("good", "{ runway = \"home\" }"), Vec::<String>::new());
+    assert_eq!(start("bare", "{ runway = \"home\" }"), ["missions/own.toml:2: units.x.start.runway: the aircraft has no \"legs\" on which it could stand; start it in the air"]);
+    let two = problems(&[("units/own.toml", "extends = \"a:good\"\nmotion.legs = [{ at = [0, 0, 6] }, { at = [0, 0, 12] }]")]);
+    assert_eq!(two, ["units/own.toml:2: motion.legs: at least three legs are needed, or none for an aircraft without a landing gear"]);
+}
+
 #[test]
 fn aircraft_have_a_wing_that_fits() {
     let wing = |area: &str, span: &str| problems(&[("units/own.toml", &format!("extends = \"a:good\"\nmotion.wing = {{ area = \"{area}\", span = \"{span}\" }}"))]);

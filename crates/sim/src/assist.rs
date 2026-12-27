@@ -75,7 +75,8 @@ fn course(state: &State, flow: &Flow, aim: DVec3, craft: &Aircraft) -> Course {
     Course { load: size / GRAVITY * ready, roll, certainty }
 }
 
-pub fn surfaces(craft: &Aircraft, state: &State, flow: &Flow, controls: &Controls) -> Surfaces {
+/// Deflections for the wishes of the pilot. `steepest` is the highest angle of the nose above the horizon near the ground.
+pub fn surfaces(craft: &Aircraft, state: &State, flow: &Flow, controls: &Controls, steepest: Option<f64>) -> Surfaces {
     let performance = &craft.spec.performance;
     let mass = state.mass(craft);
     let down = state.attitude.inverse() * DVec3::NEG_Y;
@@ -92,7 +93,11 @@ pub fn surfaces(craft: &Aircraft, state: &State, flow: &Flow, controls: &Control
     .clamp(performance.min_load, performance.max_load);
 
     let area = flow.pressure * craft.spec.wing.area;
-    let highest = craft.spec.wing.stall * ANGLE_RESERVE * if state.on_wheels { 0.55 } else { 1.0 };
+    let mut highest = craft.spec.wing.stall * ANGLE_RESERVE * if state.on_wheels { 0.55 } else { 1.0 };
+    if let Some(steepest) = steepest {
+        let path = state.forward().y.asin() - flow.alpha;
+        highest = highest.min((steepest - path).max(0.0));
+    }
     let alpha = craft.angle_for((load * mass * GRAVITY / area.max(1.0)).clamp(-4.0, 4.0), state.flaps).clamp(-highest * 0.7, highest);
     let speed = flow.speed.max(30.0);
     let lift = craft.lift(alpha, state.flaps) * area / mass;

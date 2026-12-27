@@ -15,7 +15,7 @@ pub struct Aircraft {
     pub wing: Wing,
     pub engine: Engine,
     pub performance: Performance,
-    #[schemars(length(min = 3))]
+    /// Three or more, or an empty list for an aircraft that starts in the air and lands on its belly.
     pub legs: Vec<Leg>,
     /// Outermost points of the airframe, which scrape over the ground or break.
     #[schemars(with = "Vec<ModelPoint>", length(min = 1))]
@@ -52,10 +52,13 @@ pub struct Engine {
     /// Static thrust at sea level.
     #[schemars(extend("above" = "0N"))]
     pub dry: Force,
+    /// The same with reheat. An engine without it leaves out `reheat_flow` and the speeds with reheat as well.
+    #[serde(default)]
     #[schemars(extend("above" = "0N"))]
-    pub reheat: Force,
+    pub reheat: Option<Force>,
     pub dry_flow: MassFlow,
-    pub reheat_flow: MassFlow,
+    #[serde(default)]
+    pub reheat_flow: Option<MassFlow>,
     /// Time to follow a change of the lever.
     #[schemars(extend("above" = "0s"))]
     pub spool: Duration,
@@ -69,13 +72,16 @@ pub struct Performance {
     #[schemars(extend("above" = "0m/s"))]
     pub dry_speed: FlightSpeed,
     /// Level speed near the sea with reheat.
+    #[serde(default)]
     #[schemars(extend("above" = "0m/s"))]
-    pub sea_speed: FlightSpeed,
+    pub sea_speed: Option<FlightSpeed>,
     /// Level speed with reheat at `altitude`.
+    #[serde(default)]
     #[schemars(extend("above" = "0m/s"))]
-    pub high_speed: FlightSpeed,
+    pub high_speed: Option<FlightSpeed>,
+    #[serde(default)]
     #[schemars(extend("above" = "0m"))]
-    pub altitude: Length,
+    pub altitude: Option<Length>,
     /// Approach speed with flaps and a quarter of the fuel, which is 1.2 times the stalling speed.
     #[schemars(extend("above" = "0m/s"))]
     pub landing_speed: FlightSpeed,

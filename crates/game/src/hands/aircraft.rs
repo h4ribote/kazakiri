@@ -1,7 +1,6 @@
 //! Stick, power lever and pedals of an aircraft.
 
 use super::{Handling, Hands, axis};
-use crate::hud::landing_speed;
 use crate::session::Session;
 use bevy::prelude::*;
 use kazakiri_sim::Order;
@@ -61,7 +60,8 @@ pub(super) fn fly(keys: Res<ButtonInput<KeyCode>>, time: Res<Time>, mut session:
     let steers = hands.stick.length() > NUDGE || keys.any_pressed([KeyCode::KeyW, KeyCode::KeyS, KeyCode::KeyA, KeyCode::KeyD, KeyCode::KeyQ, KeyCode::KeyE]);
     hands.held = hands.held.filter(|_| !steers && !on_wheels);
     let aim = hands.held.map(|course| level_flight(&session.world.terrain, unit.position, course, unit.velocity.length()));
-    let slow = unit.flight().zip(unit.kind.aircraft.as_ref()).is_some_and(|(s, craft)| s.indicated_speed() < SAFE * landing_speed(craft));
+    let Some((state, craft)) = unit.flight().zip(unit.kind.aircraft.as_ref()) else { return };
+    let (slow, full) = (state.indicated_speed() < SAFE * craft.approach_speed(state.mass(craft)), craft.full_power());
     let (pitch, roll) = stick_commands(hands.stick);
     let c = &mut hands.controls;
     if keys.just_pressed(KeyCode::KeyG) {
@@ -74,7 +74,7 @@ pub(super) fn fly(keys: Res<ButtonInput<KeyCode>>, time: Res<Time>, mut session:
     const MORE: [KeyCode; 2] = [KeyCode::ShiftLeft, KeyCode::ShiftRight];
     const LESS: [KeyCode; 2] = [KeyCode::ControlLeft, KeyCode::ControlRight];
     let push = keys.any_pressed(MORE) as i8 - keys.any_pressed(LESS) as i8;
-    c.lever = move_lever(c.lever, push as f64, keys.any_just_pressed(MORE) || keys.any_just_pressed(LESS), time.delta_secs_f64());
+    c.lever = move_lever(c.lever, push as f64, keys.any_just_pressed(MORE) || keys.any_just_pressed(LESS), time.delta_secs_f64()).min(full);
     c.pitch = axis(&keys, KeyCode::KeyS, KeyCode::KeyW).or(Some(pitch));
     c.roll = axis(&keys, KeyCode::KeyD, KeyCode::KeyA).or(Some(roll));
     c.yaw = axis(&keys, KeyCode::KeyE, KeyCode::KeyQ).unwrap_or(0.0);

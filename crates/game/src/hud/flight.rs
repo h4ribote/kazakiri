@@ -7,16 +7,11 @@ use crate::canvas::{Align, Canvas, turned, width};
 use crate::words::bearing;
 use bevy::prelude::{Color, Vec2};
 use kazakiri_sim::glam::{DQuat, DVec3};
-use kazakiri_sim::{Aircraft, State, air};
+use kazakiri_sim::{Aircraft, State};
 
 pub const KNOTS: f64 = 3600.0 / 1852.0;
 /// Share of the fuel capacity that counts as little.
 const LITTLE_FUEL: f64 = 0.15;
-
-/// Approach speed near the sea in metres per second, at which the aircraft also takes off.
-pub fn landing_speed(craft: &Aircraft) -> f64 {
-    craft.spec.performance.landing_speed.at(air::at(0.0).sound)
-}
 
 /// Height of the wheels above ground or water.
 pub fn height(frame: &Frame, state: &State, craft: &Aircraft) -> f64 {
@@ -214,7 +209,7 @@ pub fn dangers(state: &State, craft: &Aircraft, height: f64, gear: bool) -> Vec<
         (Danger::PullUp, sink > 8.0 && height / sink < 6.0),
         (Danger::Stall, flow.alpha > craft.spec.wing.stall * 0.97),
         (Danger::NoFuel, state.fuel <= 0.0),
-        (Danger::GearUp, height < 120.0 && flow.speed < 1.33 * landing_speed(craft) && !gear && sink > 0.0),
+        (Danger::GearUp, craft.has_gear() && height < 120.0 && flow.speed < 1.33 * craft.approach_speed(state.mass(craft)) && !gear && sink > 0.0),
     ];
     all.into_iter().filter(|(_, present)| *present).map(|(danger, _)| danger).collect()
 }
@@ -277,8 +272,10 @@ mod tests {
         std::fs::write(folder.path().join("slow/units/glider.toml"), alone).unwrap();
         let kinds = Kinds::new(&Library::load(folder.path()).unwrap()).unwrap();
         let craft = kinds.get(&"slow:glider".into()).unwrap().aircraft.as_ref().unwrap();
-        assert!((landing_speed(craft) * KNOTS - 100.0).abs() < 1e-6);
-        let state = State::airborne(craft, DVec3::Y * 90.0, DVec3::new(0.0, -3.0, -75.0));
+        let mut state = State::airborne(craft, DVec3::Y * 90.0, DVec3::new(0.0, -3.0, -75.0));
+        assert_eq!(dangers(&state, craft, 90.0, false), [Danger::GearUp], "with full tanks it lands faster");
+        state.fuel = craft.spec.mass.fuel / 4.0;
+        assert!((craft.approach_speed(state.mass(craft)) * KNOTS - 100.0).abs() < 1e-6);
         assert_eq!(dangers(&state, craft, 90.0, false), [], "75 m/s is no landing with this aircraft");
     }
 }

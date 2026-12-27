@@ -44,7 +44,7 @@ use ship::Advice;
 use tactical::Coast;
 
 pub use combat::Hindrance;
-pub use flight::{Danger, landing_speed};
+pub use flight::Danger;
 
 pub const GREEN: Color = Color::srgb(0.42, 1.0, 0.52);
 pub const DIM: Color = Color::srgba(0.42, 1.0, 0.52, 0.65);
@@ -303,10 +303,10 @@ fn draw(
     // At the panel, the first help would lie on the instruments.
     if show.help && !(instruments && view.at_panel && show.introduction > 0.0) {
         let unit = session.player();
-        let craft = unit.and_then(|u| u.kind.aircraft.as_ref());
+        let takeoff = unit.and_then(|u| u.flight().zip(u.kind.aircraft.as_ref())).map(|(state, craft)| craft.approach_speed(state.mass(craft)) * flight::KNOTS);
         let roles = unit.map(|u| Roles::of(&u.kind, &content.kinds)).unwrap_or_default();
         let equipped = unit.and_then(|u| u.kind.model.as_ref()).is_some_and(|m| !m.instruments.is_empty());
-        let end = help(canvas, &words.help(hands.handling, roles.keys(), equipped, craft.map(|c| landing_speed(c) * flight::KNOTS)), instruments);
+        let end = help(canvas, &words.help(hands.handling, roles.keys(), equipped, takeoff), instruments);
         if instruments {
             top = end + 20.0;
         }

@@ -1,0 +1,25 @@
+# Small aircraft without reheat, far below the speed of sound.
+name = "Trainer"
+class = "aircraft"
+signature = { front = "8m2", side = "20m2", rear = "12m2" }
+
+[motion]
+type = "aircraft"
+center = [0.0, 2.4, 6.7]
+length = "16.5m"
+mass = { empty = "16.0t", fuel = "4.9t" }
+wing = { area = "44m2", span = "15.9m", stall = "17deg" }
+engine = { dry = "82kN", dry_flow = "0.95kg/s", spool = "2.5s" }
+legs = [
+    { at = [0.0, 0.0, 2.0], steers = true },
+    { at = [-2.0, 0.0, 7.5], brakes = true },
+    { at = [2.0, 0.0, 7.5], brakes = true },
+]
+hull = [[0.0, 2.0, -0.9], [0.0, 1.5, 6.3], [-7.9, 2.4, 6.9], [7.9, 2.4, 6.9], [0.0, 2.4, 15.4]]
+
+[motion.performance]
+dry_speed = "720km/h"
+landing_speed = "115kt"
+roll_rate = "120deg/s"
+max_load = 7.0
+min_load = -3.0

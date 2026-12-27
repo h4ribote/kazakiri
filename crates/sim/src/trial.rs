@@ -9,6 +9,7 @@ use crate::world::World;
 use anyhow::Context;
 use glam::{DQuat, DVec3};
 use kazakiri_data::Id;
+use kazakiri_data::quantity::FlightSpeed;
 use kazakiri_terrain::Terrain;
 
 impl World {
@@ -82,22 +83,36 @@ fn half_fuel(craft: &Aircraft, altitude: f64, speed: f64) -> State {
     s
 }
 
+/// Change of the Mach number in two minutes below which a level flight has settled, and the most such stretches that are flown.
+const SETTLED: f64 = 0.002;
+const LONGEST: usize = 10;
+
 /// Level speed after settling, as a Mach number.
 pub fn top_speed(craft: &Aircraft, altitude: f64, start: f64, lever: f64) -> f64 {
     let mut s = half_fuel(craft, altitude, start * air::at(altitude).sound);
     (s.power, s.reheat) = (1.0, ((lever - 1.0) * 10.0).clamp(0.0, 1.0));
     let mut c = Controls { lever, gear: false, ..Default::default() };
-    fly(craft, &mut s, &mut c, 240.0, |s, c| {
-        // Steering slightly toward the starting altitude keeps the measurement at one density.
-        c.aim = Some(DVec3::new(0.0, ((altitude - s.position.y) / 3000.0).clamp(-0.1, 0.1), -1.0));
-    });
+    let mut before = 0.0;
+    // Heavy aircraft with little thrust to spare need longer than others.
+    for _ in 0..LONGEST {
+        fly(craft, &mut s, &mut c, 120.0, |s, c| {
+            // Steering slightly toward the starting altitude keeps the measurement at one density.
+            c.aim = Some(DVec3::new(0.0, ((altitude - s.position.y) / 3000.0).clamp(-0.1, 0.1), -1.0));
+        });
+        let mach = s.flow().mach;
+        if (mach - before).abs() < SETTLED {
+            break;
+        }
+        before = mach;
+    }
     s.flow().mach
 }
 
 /// Lowest speed at which the aircraft still carries its weight near the sea with flaps down.
 pub fn stall_speed(craft: &Aircraft) -> f64 {
-    let mut s = half_fuel(craft, 60.0, 95.0);
-    s.fuel = craft.spec.mass.fuel / 4.0;
+    let fuel = craft.spec.mass.fuel / 4.0;
+    let mut s = half_fuel(craft, 60.0, 1.35 * craft.approach_speed(craft.spec.mass.empty + fuel));
+    s.fuel = fuel;
     (s.flaps, s.gear) = (1.0, 1.0);
     let mut c = Controls { flaps: true, ..Default::default() };
     let mut slowest = f64::MAX;
@@ -128,7 +143,7 @@ pub fn corner_speed(craft: &Aircraft) -> f64 {
 /// Highest load factor in a full pull well above the corner speed.
 pub fn peak_load(craft: &Aircraft) -> f64 {
     let mut s = half_fuel(craft, 500.0, corner_speed(craft) * 1.15);
-    let mut c = Controls { pitch: Some(1.0), lever: 1.1, gear: false, ..Default::default() };
+    let mut c = Controls { pitch: Some(1.0), lever: craft.full_power(), gear: false, ..Default::default() };
     let mut peak = 0.0f64;
     fly(craft, &mut s, &mut c, 3.0, |s, _| peak = peak.max(s.load.y));
     peak
@@ -136,20 +151,22 @@ pub fn peak_load(craft: &Aircraft) -> f64 {
 
 pub fn measure(craft: &Aircraft) -> Vec<Result> {
     let p = &craft.spec.performance;
-    let (sea, high) = (air::at(0.0).sound, air::at(*p.altitude).sound);
+    let mach = |speed: FlightSpeed, altitude: f64| speed.at(air::at(altitude).sound) / air::at(altitude).sound;
+    // Every flight starts a little below the stated speed. The name, the goal, the altitude, the start and the lever follow each other.
+    let dry = mach(p.dry_speed, 0.0);
+    let mut speeds = vec![("sea level speed, dry", dry, 50.0, 0.91 * dry, 1.0)];
+    speeds.extend(p.sea_speed.map(|v| mach(v, 0.0)).map(|m| ("sea level speed, reheat", m, 50.0, 0.91 * m, 1.1)));
+    speeds.extend(p.high_speed.zip(p.altitude).map(|(v, h)| (mach(v, *h), *h)).map(|(m, h)| ("speed at altitude, reheat", m, h, m - 0.12, 1.1)));
     let degrees = 180.0 / std::f64::consts::PI;
     std::thread::scope(|s| {
-        let dry = s.spawn(|| top_speed(craft, 50.0, 0.85, 1.0));
-        let wet = s.spawn(|| top_speed(craft, 50.0, 1.05, 1.1));
-        let fast = s.spawn(|| top_speed(craft, *p.altitude, p.high_speed.at(high) / high - 0.12, 1.1));
+        let flights: Vec<_> = speeds.iter().map(|(.., altitude, start, lever)| s.spawn(|| top_speed(craft, *altitude, *start, *lever))).collect();
         let stall = s.spawn(|| stall_speed(craft));
-        vec![
-            Result { name: "sea level speed, dry", unit: "Mach", goal: p.dry_speed.at(sea) / sea, measured: dry.join().unwrap(), tolerance: 0.03 },
-            Result { name: "sea level speed, reheat", unit: "Mach", goal: p.sea_speed.at(sea) / sea, measured: wet.join().unwrap(), tolerance: 0.03 },
-            Result { name: "speed at altitude, reheat", unit: "Mach", goal: p.high_speed.at(high) / high, measured: fast.join().unwrap(), tolerance: 0.03 },
-            Result { name: "stalling speed, flaps", unit: "m/s", goal: p.landing_speed.at(sea) / 1.2, measured: stall.join().unwrap(), tolerance: 0.07 },
+        let mut all: Vec<Result> = speeds.iter().zip(flights).map(|((name, goal, ..), flight)| Result { name, unit: "Mach", goal: *goal, measured: flight.join().unwrap(), tolerance: 0.03 }).collect();
+        all.extend([
+            Result { name: "stalling speed, flaps", unit: "m/s", goal: p.landing_speed.at(air::at(0.0).sound) / 1.2, measured: stall.join().unwrap(), tolerance: 0.07 },
             Result { name: "roll rate", unit: "deg/s", goal: p.roll_rate * degrees, measured: roll_rate(craft) * degrees, tolerance: 0.08 },
             Result { name: "highest load", unit: "g", goal: p.max_load, measured: peak_load(craft), tolerance: 0.06 },
-        ]
+        ]);
+        all
     })
 }

@@ -9,7 +9,11 @@ use kazakiri_terrain::Terrain;
 use kazakiri_testing::library;
 
 fn craft() -> Aircraft {
-    let Motion::Aircraft(spec) = &library().units[&"std:interceptor".into()].value.motion else { panic!("not an aircraft") };
+    solved("std:interceptor")
+}
+
+fn solved(unit: &str) -> Aircraft {
+    let Motion::Aircraft(spec) = &library().units[&unit.into()].value.motion else { panic!("not an aircraft") };
     Aircraft::solve((**spec).clone()).unwrap()
 }
 
@@ -30,9 +34,71 @@ fn off_course(s: &State, aim: DVec3) -> f64 {
 
 #[test]
 fn performance_goals_are_met() {
-    for r in trial::measure(&craft()) {
-        assert!(r.passed(), "{}: goal {:.3}, measured {:.3} {}", r.name, r.goal, r.measured, r.unit);
+    for (unit, properties) in [("std:interceptor", 6), ("test:trainer", 4), ("test:freighter", 4)] {
+        let results = trial::measure(&solved(unit));
+        assert_eq!(results.len(), properties, "{unit}");
+        for r in results {
+            assert!(r.passed(), "{unit}, {}: goal {:.3}, measured {:.3} {}", r.name, r.goal, r.measured, r.unit);
+        }
     }
+}
+
+#[test]
+fn an_engine_without_reheat_ignores_the_end_of_the_lever() {
+    let craft = solved("test:trainer");
+    let flown = [1.0, 1.1].map(|lever| {
+        let (mut s, _) = cruising(&craft, 3000.0, 150.0);
+        fly(&craft, &mut s, &mut Controls { lever, gear: false, ..Default::default() }, 20.0, |s, _| assert_eq!(s.reheat, 0.0));
+        (s.position, s.fuel)
+    });
+    assert_eq!(flown[0], flown[1]);
+}
+
+#[test]
+fn the_drag_rises_steadily_toward_the_speed_of_sound() {
+    for unit in ["std:interceptor", "test:trainer", "test:freighter"] {
+        let craft = solved(unit);
+        let drag = |percent: u32| craft.zero_lift_drag(percent as f64 / 100.0);
+        assert!((1..=100).all(|m| drag(m) >= drag(m - 1)), "{unit}");
+        assert!(drag(100) > 1.4 * drag(80), "{unit}");
+    }
+}
+
+#[test]
+fn approach_speed_follows_the_mass() {
+    let craft = craft();
+    let empty = *craft.spec.mass.empty;
+    let stated = craft.approach_speed(empty + craft.spec.mass.fuel / 4.0);
+    assert!((stated * 3600.0 / 1852.0 - 138.0).abs() < 1e-6);
+    // Lift grows with the square of the speed.
+    assert!((craft.approach_speed(empty * 2.0) / craft.approach_speed(empty) - 2f64.sqrt()).abs() < 1e-9);
+}
+
+#[test]
+fn flying_speed_carries_the_aircraft() {
+    for unit in ["std:interceptor", "test:trainer", "test:freighter"] {
+        let craft = solved(unit);
+        for altitude in [500.0, 6000.0] {
+            let (mut s, mut c) = cruising(&craft, altitude, craft.flying_speed(altitude));
+            (c.lever, c.aim) = (craft.full_power(), Some(DVec3::NEG_Z));
+            fly(&craft, &mut s, &mut c, 30.0, |_, _| {});
+            assert!(s.position.y > altitude - 60.0, "{unit} sinks from {altitude} m to {:.0} m", s.position.y);
+        }
+    }
+}
+
+#[test]
+fn a_long_tail_never_strikes_the_runway() {
+    let (craft, land) = (solved("test:freighter"), islands());
+    let mut s = State::parked(&craft, &land.strips[0]);
+    // The pilot pulls with all his strength from the beginning, so that the aircraft leaves the ground at the lowest speed.
+    let mut c = Controls { lever: 1.0, flaps: true, pitch: Some(1.0), roll: Some(0.0), ..Default::default() };
+    let mut lowest = f64::MAX;
+    fly_over(&land, &craft, &mut s, &mut c, 60.0, |s, _| {
+        lowest = craft.spec.hull.iter().map(|p| s.place(&craft, *p)).map(|p| p.y - land.surface(p.x, p.z)).fold(lowest, f64::min);
+    });
+    assert!(s.crash.is_none() && !s.on_wheels, "{:?} with {:.0} m/s", s.crash, s.velocity.length());
+    assert!(lowest > 0.0, "the hull came down to {lowest:.2} m");
 }
 
 #[test]

@@ -543,7 +543,6 @@ fn values_outside_of_their_range_are_mistakes() {
         ("plane", "motion.wing.span = \"12km\"", "motion.wing.span: \"12km\" is out of range; the value must be between ".into()),
         ("plane", "motion.length = \"1m\"", "motion.length: \"1m\" is out of range; the value must be between ".into()),
         ("plane", "motion.hull = []", "motion.hull: expected at least 1 value, found 0".into()),
-        ("plane", "motion.legs = []", "motion.legs: expected at least 3 values, found 0".into()),
         ("house", &format!("{ship}, sinks_in = \"0s\" }}"), "motion.sinks_in: \"0s\" is out of range; the value must be above 0s".into()),
         ("house", &format!("{} }}", ship.replace("20s", "0s")), "motion.response: \"0s\" is out of range; the value must be above 0s".into()),
         ("house", &format!("{} }}", ship.replace("200m", "0m")), "motion.turning_radius: \"0m\" is out of range; the value must be above 0m".into()),
@@ -805,7 +804,6 @@ fn missions_have_to_work() {
         ("units.foe = { unit = \"a:plane\", side = \"red\", start = { at = [0, 0], speed = \"90m/s\" }, playable = true }", "units.foe.playable: the player can only take over units of the side \"blue\""),
         ("units.late.playable = true", "units.late.playable: the player can only take over aircraft, ships and vehicles, but \"late\" is none"),
         ("sides.red.enemies = [\"blue\", \"red\"]", "sides.red.enemies[1]: the side \"red\" cannot be its own enemy"),
-        ("units.hero.start.speed = \"59m/s\"", "units.hero.start.speed: the aircraft starts in the air and needs a speed of at least 60m/s; on the ground it starts with { runway = \"...\" }"),
         ("units.late.start.at = [\"-206km\", 0]", "units.late.start.at: the start is too far away; it must lie within 200km of the edge of the map, which is 5km from its center"),
         ("units.late.waits = false\ntriggers.begin.do = [{ complete = \"win\" }]\ntriggers.x = { when = { airborne = \"late\" }, do = [] }", "triggers.x.when.airborne: the unit \"late\" cannot fly, so that this never becomes true"),
         ("triggers.x = { when = { any = [{ not = { landed = { unit = \"late\", airfield = \"home\" } } }] }, do = [] }", "triggers.x.when.any[0].not.landed.unit: the unit \"late\" cannot fly"),
@@ -822,7 +820,7 @@ fn missions_have_to_work() {
     let works = [
         "triggers.begin.do = [{ spawn = [\"late\"] }, { end = { success = true } }]".to_string(),
         "triggers.begin.do = [{ spawn = [\"late\"] }]\nobjectives.win.required = false".into(),
-        "units.late.start.at = [\"-205km\", \"205km\"]\nunits.hero.start.speed = \"60m/s\"".into(),
+        "units.late.start.at = [\"-205km\", \"205km\"]".into(),
         format!("units.hero.start = {{ runway = \"home\" }}\n{plane}, start = {{ runway = \"home\" }}, waits = true }}\ntriggers.x = {{ when = {{ airborne = \"hero\" }}, do = [{{ spawn = [\"wing\"] }}] }}"),
     ];
     for change in works {

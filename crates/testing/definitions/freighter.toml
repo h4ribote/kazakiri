@@ -1,0 +1,25 @@
+# Large aircraft without reheat, with little thrust for its weight and a tail that touches the ground before the wing gives its most lift.
+name = "Freighter"
+class = "aircraft"
+signature = { front = "25m2", side = "90m2", rear = "35m2" }
+
+[motion]
+type = "aircraft"
+center = [0.0, 3.3, 16.9]
+length = "38.9m"
+mass = { empty = "45t", fuel = "32t" }
+wing = { area = "170m2", span = "34.1m", stall = "16deg" }
+engine = { dry = "190kN", dry_flow = "4.2kg/s", spool = "4s" }
+legs = [
+    { at = [0.0, 0.0, 4.8], steers = true },
+    { at = [-5.3, 0.0, 18.1], brakes = true },
+    { at = [5.3, 0.0, 18.1], brakes = true },
+]
+hull = [[0.0, 2.5, -1.6], [0.0, 1.5, 10.0], [0.0, 1.5, 22.0], [-17.0, 3.0, 24.0], [17.0, 3.0, 24.0], [0.0, 3.2, 37.3]]
+
+[motion.performance]
+dry_speed = "0.78mach"
+landing_speed = "140kt"
+roll_rate = "30deg/s"
+max_load = 2.5
+min_load = -1.0

@@ -620,6 +620,29 @@ fn automatic_pilot_takes_off_and_keeps_clear_of_mountains() {
 }
 
 #[test]
+fn automatic_pilot_takes_off_with_full_tanks() {
+    for unit in ["std:interceptor", "test:trainer", "test:freighter"] {
+        let text = format!("[units.plane]\nunit = '{unit}'\nside = 'blue'\nstart = {{ runway = 'home' }}\norders = {{ route = 'out' }}\n[routes.out]\npoints = [[0, 90000]]\nspeed = '180m/s'\naltitude = '900m'\n");
+        let mut w = try_world(library(), "test:archipelago", &text, 1).unwrap();
+        let plane = id(&w, "plane");
+        let (mut off, mut slowest, mut lowest) = (None, f64::MAX, f64::MAX);
+        run(&mut w, 240.0, |w| {
+            let Some((u, s, craft)) = w.get(plane).and_then(|u| Some((u, u.flight()?, u.kind.aircraft.as_ref()?))) else { return };
+            if !s.on_wheels {
+                off.get_or_insert(w.time());
+                slowest = slowest.min(s.indicated_speed() / craft.approach_speed(s.mass(craft)));
+            }
+            lowest = craft.spec.hull.iter().map(|p| u.position + u.attitude * (*p - craft.spec.center)).map(|p| p.y - w.terrain.surface(p.x, p.z)).fold(lowest, f64::min);
+        });
+        let u = w.get(plane).unwrap_or_else(|| panic!("{unit} is lost"));
+        let s = u.flight().unwrap();
+        assert!(u.alive() && off.is_some() && lowest > 0.0, "{unit}: lowest hull {lowest:.2} m");
+        assert!(slowest > 0.9, "{unit} slows down to {slowest:.2} of its approach speed");
+        assert!((u.position.y - 900.0).abs() < 60.0 && s.gear == 0.0 && s.flaps == 0.0, "{unit} at {:.0} m with flaps {:.1}", u.position.y, s.flaps);
+    }
+}
+
+#[test]
 fn automatic_pilot_flies_over_narrow_ridges() {
     let mut library = library();
     // A row of rocks right on the route, each about as wide as it is high.

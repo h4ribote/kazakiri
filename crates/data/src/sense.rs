@@ -6,8 +6,6 @@ use crate::unit::Motion;
 use crate::{IndexMap, Library, Map};
 use std::collections::BTreeSet;
 
-/// Lowest speed in m/s with which an aircraft can start in the air.
-const FLYING_SPEED: f64 = 60.0;
 /// Farthest start beyond the edge of the map in metres.
 const OUTSKIRTS: f64 = 200_000.0;
 
@@ -92,7 +90,6 @@ impl Senses<'_> {
                     // Rounding between units is not a mistake.
                     let too_fast = |what: &str, highest: f64, unit: &str, factor: f64| (speed > highest * 1.001).then(|| format!("the {what} starts with {:.0}{unit}, faster than its highest speed of {:.0}{unit}", speed * factor, highest * factor));
                     let mistake = match self.motion(name) {
-                        Some(Motion::Aircraft(_)) => (speed < FLYING_SPEED).then(|| format!("the aircraft starts in the air and needs a speed of at least {FLYING_SPEED}m/s; on the ground it starts with {{ runway = \"...\" }}")),
                         Some(Motion::Ship(m)) => too_fast("ship", *m.max_speed, "kt", 3600.0 / 1852.0),
                         Some(Motion::Vehicle(m)) => too_fast("vehicle", *m.max_speed, "km/h", 3.6),
                         _ => None,

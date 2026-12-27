@@ -1,7 +1,7 @@
 //! Flight along legs: takeoffs, routes, waiting circles, and the way over land.
 
 use super::{DIVE, GENTLE, Leg, Orders, launchers};
-use crate::air::{self, GRAVITY};
+use crate::air::GRAVITY;
 use crate::aircraft::Aircraft;
 use crate::flight::{Controls, State};
 use crate::ship::{heading, wrap};
@@ -11,6 +11,9 @@ use crate::world::World;
 use glam::{DQuat, DVec3};
 use kazakiri_terrain::Terrain;
 
+/// Lowest speed without flaps relative to that of the approach, and time in seconds in which a climb may use up the speed above it.
+const SAFE_SPEED: f64 = 1.25;
+const SPEED_CHANGE: f64 = 20.0;
 /// Altitude of aircraft whose route states none.
 const CRUISE: f64 = 1000.0;
 /// Distance to the ground that is kept on a route.
@@ -41,7 +44,23 @@ fn lever(craft: &Aircraft, state: &State, acceleration: f64) -> f64 {
     let drag = craft.drag(flow.alpha, flow.beta, flow.mach, state.flaps, state.gear, 0.0) * flow.pressure * craft.spec.wing.area;
     let need = drag + mass * (GRAVITY * state.velocity.y / flow.speed.max(1.0) + acceleration);
     let (dry, wet) = (craft.thrust(1.0, 0.0, flow.mach, flow.density), craft.thrust(1.0, 1.0, flow.mach, flow.density));
-    if need <= dry { (need / dry).max(0.0) } else { 1.0 + 0.1 * ((need - dry) / (wet - dry).max(1.0)).min(1.0) }
+    let lever = if need <= dry { (need / dry).max(0.0) } else { 1.0 + 0.1 * ((need - dry) / (wet - dry).max(1.0)).min(1.0) };
+    lever.min(craft.full_power())
+}
+
+/// Steepest climb with full power that brings the aircraft to its safe speed, or leaves it that speed.
+fn steepest_climb(craft: &Aircraft, state: &State) -> f64 {
+    let flow = state.flow();
+    let v = flow.speed.max(1.0);
+    let drag = craft.drag(flow.alpha, flow.beta, flow.mach, state.flaps, state.gear, 0.0) * flow.pressure * craft.spec.wing.area;
+    let spare = (craft.thrust(1.0, craft.reheats() as u8 as f64, flow.mach, flow.density) - drag) / (state.mass(craft) * GRAVITY);
+    let slowness = swiftness(craft, state).max(0.1).recip();
+    spare + v * (1.0 - slowness * slowness) / (2.0 * GRAVITY * SPEED_CHANGE)
+}
+
+/// Present speed relative to the lowest one that is safe without flaps.
+fn swiftness(craft: &Aircraft, state: &State) -> f64 {
+    state.indicated_speed() / (SAFE_SPEED * craft.approach_speed(state.mass(craft)))
 }
 
 /// Sets the autopilot for a leg while keeping clear of the ground.
@@ -53,11 +72,12 @@ pub(super) fn navigate(craft: &Aircraft, state: &State, terrain: &Terrain, stati
     let over = [path, middle, leg.direction].iter().map(|d| slope_over(terrain, statics, state.position, *d, v, leg.clearance)).fold(-1.0, f64::max);
     // Lost altitude is regained more quickly than excess is given up.
     let rise = leg.altitude - state.position.y;
-    let slope = (rise / (v * if rise > 0.0 { 1.2 } else { 3.5 })).clamp(-leg.dive, 0.25).max(over).min(0.7);
+    let slope = (rise / (v * if rise > 0.0 { 1.2 } else { 3.5 })).clamp(-leg.dive, 0.25).max(over).min(steepest_climb(craft, state).clamp(0.0, 0.7));
     let turn = wrap(heading(leg.direction) - heading(path)).clamp(-leg.turn, leg.turn);
     controls.aim = Some((DQuat::from_rotation_y(-turn) * path + DVec3::Y * slope).normalize());
-    controls.lever = lever(craft, state, ((leg.speed - v) * 0.3).clamp(-4.0, 4.0));
-    (controls.gear, controls.flaps, controls.brake) = (false, false, v > leg.speed + 30.0);
+    controls.lever = lever(craft, state, ((leg.speed - state.velocity.length()) * 0.3).clamp(-4.0, 4.0));
+    // The flaps of a takeoff stay out until the wing carries the aircraft without them.
+    (controls.gear, controls.flaps, controls.brake) = (false, controls.flaps && swiftness(craft, state) < 0.95, v > leg.speed + 30.0);
 }
 
 /// Direction that leads onto a circle around a point and follows it clockwise.
@@ -71,12 +91,12 @@ pub(crate) fn circle(position: DVec3, center: DVec3, radius: f64) -> DVec3 {
 impl World {
     /// Rolls along the runway, lifts off and climbs away from it.
     pub(super) fn take_off(&self, craft: &Aircraft, state: &State, heading: f64, height: f64, controls: &mut Controls) {
-        let rotation = 1.02 * craft.spec.performance.landing_speed.at(air::at(state.position.y).sound);
-        let climb = if state.velocity.length() > rotation || !state.on_wheels { 0.16 } else { 0.0 };
+        let rotation = 1.02 * craft.approach_speed(state.mass(craft));
+        let climb = if state.indicated_speed() > rotation || !state.on_wheels { steepest_climb(craft, state).clamp(0.02, 0.16) } else { 0.0 };
         controls.aim = Some((crate::ship::along(heading) + DVec3::Y * climb).normalize());
-        (controls.lever, controls.brake) = (1.1, false);
+        (controls.lever, controls.brake) = (craft.full_power(), false);
         let away = !state.on_wheels && height > 15.0;
-        (controls.gear, controls.flaps) = (!away, !away);
+        (controls.gear, controls.flaps) = (!away, !away || swiftness(craft, state) < 0.95);
     }
 
     pub(super) fn follow_route(&self, unit: &Unit, orders: &mut Orders) -> Leg {

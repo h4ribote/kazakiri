@@ -15,7 +15,7 @@ pub const STEP: f64 = 1.0 / 120.0;
 /// Highest sink rate that the landing gear survives.
 const GEAR_SINK: f64 = 7.5;
 /// Highest speed into the ground at which the hull only scrapes.
-const HULL_SINK: f64 = 3.0;
+pub(crate) const HULL_SINK: f64 = 3.0;
 
 /// Wishes of the pilot, who holds the stick, or of a program, which sets the autopilot.
 #[derive(Clone, Debug)]
@@ -153,7 +153,7 @@ impl State {
     /// Fuel that the engines burn at their present state, in kilograms per second.
     pub fn consumption(&self, craft: &Aircraft) -> f64 {
         let engine = &craft.spec.engine;
-        engine.dry_flow * (0.08 + 0.92 * self.power) + (engine.reheat_flow - *engine.dry_flow) * self.reheat
+        engine.dry_flow * (0.08 + 0.92 * self.power) + engine.reheat_flow.map_or(0.0, |r| *r - *engine.dry_flow) * self.reheat
     }
 
     /// Kinetic and potential energy per unit of weight, in metres.
@@ -169,7 +169,7 @@ impl State {
         let dt = STEP;
         self.move_systems(craft, controls, dt);
         let flow = self.flow();
-        let wish = assist::surfaces(craft, self, &flow, controls);
+        let wish = assist::surfaces(craft, self, &flow, controls, self.steepest(craft, terrain));
         // Actuators need about a quarter of a second for the whole travel.
         self.elevator = approach(self.elevator, wish.pitch, 8.0 * dt);
         self.aileron = approach(self.aileron, wish.roll, 8.0 * dt);
@@ -194,17 +194,24 @@ impl State {
         self.attitude = (self.attitude * DQuat::from_scaled_axis(self.spin * dt)).normalize();
     }
 
+    /// Highest angle of the nose above the horizon that keeps the tail off the ground during takeoff and landing.
+    fn steepest(&self, craft: &Aircraft, terrain: &Terrain) -> Option<f64> {
+        let tail = craft.tail.filter(|_| self.gear > 0.5)?;
+        let wheels = self.place(craft, tail.wheels);
+        Some(tail.steepest(wheels.y - terrain.surface(wheels.x, wheels.z)))
+    }
+
     fn move_systems(&mut self, craft: &Aircraft, controls: &Controls, dt: f64) {
         let engine = &craft.spec.engine;
         let (power, reheat) = if self.fuel > 0.0 { (controls.lever.clamp(0.0, 1.0), ((controls.lever - 1.0) / 0.1).clamp(0.0, 1.0)) } else { (0.0, 0.0) };
         self.power = approach(self.power, power, dt / engine.spool);
-        self.reheat = approach(self.reheat, if self.power > 0.97 { reheat } else { 0.0 }, dt / 0.7);
+        self.reheat = approach(self.reheat, if self.power > 0.97 && craft.reheats() { reheat } else { 0.0 }, dt / 0.7);
         if !self.endless_fuel {
             self.fuel = (self.fuel - self.consumption(craft) * dt).max(0.0);
         }
         self.flaps = approach(self.flaps, controls.flaps as u8 as f64, dt / 2.5);
         // The gear stays down while it carries the aircraft.
-        self.gear = approach(self.gear, (controls.gear || self.on_wheels) as u8 as f64, dt / 4.0);
+        self.gear = approach(self.gear, ((controls.gear || self.on_wheels) && craft.has_gear()) as u8 as f64, dt / 4.0);
         self.airbrake = approach(self.airbrake, (controls.brake && !self.on_wheels) as u8 as f64, dt / 1.2);
     }
 

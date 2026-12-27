@@ -1,6 +1,6 @@
 //! Content for tests: the standard pack together with definitions that belong to the tests alone, whose names begin with `test:`.
 //!
-//! `test:archipelago` is terrain with fixed coordinates that no change of the standard maps moves. `test:grounds` is a small map with one of everything that a layout contains, and `test:country` has towns, farmland and roads that search their way.
+//! `test:archipelago` is terrain with fixed coordinates that no change of the standard maps moves. `test:grounds` is a small map with one of everything that a layout contains, and `test:country` has towns, farmland and roads that search their way. `test:trainer` and `test:freighter` are a small and a large aircraft without reheat.
 
 pub mod glb;
 
@@ -56,4 +56,5 @@ pub fn furnish(library: &mut Library) {
     add!(library.styles, "market_town");
     add!(library.compositions, "post", "market");
     add!(library.maps, "archipelago", "grounds", "country");
+    add!(library.units, "trainer", "freighter");
 }

@@ -1,5 +1,6 @@
 //! Where the units of a mission and the objects of its map stand at the start, and the mistakes in these places.
 
+mod air;
 mod ground;
 mod ships;
 
@@ -62,10 +63,11 @@ struct Places<'a> {
     found: Vec<(Item, String)>,
 }
 
-/// Finds units that start or are sent where they cannot be: ships on land or in shallow water, vehicles and ground units in the sea, vehicles on slopes that they cannot climb, and units inside of each other or of things of the map.
+/// Finds units that start or are sent where they cannot be: aircraft in the air without enough speed, ships on land or in shallow water, vehicles and ground units in the sea, vehicles on slopes that they cannot climb, and units inside of each other or of things of the map.
 pub fn check(library: &Library, kinds: &Kinds, mission: &Mission, terrain: &Terrain, known: &dyn Fn(&Item) -> bool) -> Vec<(Item, String)> {
     let mut places = Places { library, kinds, mission, terrain, known, found: vec![] };
     places.starts();
+    places.air_starts();
     places.obstructions();
     places.overlaps();
     places.enclosures();
