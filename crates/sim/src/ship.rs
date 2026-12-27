@@ -60,7 +60,8 @@ const PARTING: f64 = 0.3;
 /// Time over which an automatic pilot foresees collisions.
 const FORESIGHT: f64 = 120.0;
 /// Longest way that an automatic pilot goes astern from a shoal, in turning radii.
-const LONGEST_RETREAT: f64 = 4.0;/// Turn away from a ship on a collision course.
+const LONGEST_RETREAT: f64 = 4.0;
+/// Turn away from a ship on a collision course.
 const DODGE: f64 = 0.6;
 
 #[derive(Clone, Debug, Default)]
