@@ -1,0 +1,32 @@
+# The interceptor with missiles against other aircraft instead of ships.
+extends = "std:interceptor"
+name = { ja = "艦上戦闘機 (空対空)", en = "Interceptor, air combat" }
+description = { ja = "中距離空対空ミサイル 4 発、短距離空対空ミサイル 2 発、機関砲を積む。", en = "Carries four medium range and two short range missiles, and a cannon." }
+model = "std:fighter_air"
+
+[components]
+gannet = { remove = true }
+
+[components.falcon]
+type = "launcher"
+unit = "std:falcon"
+count = 4
+refill = "120s"
+mounts = ["pylon_inner_l", "pylon_inner_r", "pylon_outer_l", "pylon_outer_r"]
+shown = true
+against = ["aircraft"]
+interval = "1.5s"
+range = ["1.5km", "45km"]
+speed = "8m/s"
+
+[components.kite]
+type = "launcher"
+unit = "std:kite"
+count = 2
+refill = "60s"
+mounts = ["rail_l", "rail_r"]
+shown = true
+against = ["aircraft"]
+interval = "1s"
+range = ["500m", "8km"]
+speed = "15m/s"

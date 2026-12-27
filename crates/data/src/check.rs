@@ -180,6 +180,20 @@ impl Library {
                     found.push((item.key("attack").index(i), format!("no radar or optic of \"{name}\", or of a unit of its side on the same net, detects the class \"{}\", so that the order has no effect", target.class)));
                 }
             }
+            for (i, class) in orders.hunt.iter().flat_map(|h| h.classes.iter().enumerate()) {
+                let at = item.key("hunt").key("classes").index(i);
+                // Guns that are fixed to an aircraft serve only against other aircraft.
+                let serves = |c: &Component| match c {
+                    Component::Launcher(l) => l.needs_target && class.attacked(&l.against),
+                    Component::Gun(g) => *class == Class::Aircraft && g.turret.is_none(),
+                    _ => false,
+                };
+                if !helpers.iter().any(|u| detects(u, *class, true)) {
+                    found.push((at, format!("no radar or optic of \"{name}\", or of a unit of its side on the same net, detects the class \"{class}\"")));
+                } else if !unit.components.values().any(serves) {
+                    found.push((at, format!("\"{name}\" has no weapon against the class \"{class}\"")));
+                }
+            }
         }
         found
     }
@@ -730,6 +744,12 @@ impl Names<'_> {
         }
         for (i, zone) in orders.positions.iter().enumerate() {
             self.zone(&item.key("positions").index(i), zone);
+        }
+        if let Some(hunt) = &orders.hunt {
+            self.zone(&item.key("hunt").key("zone"), &hunt.zone);
+        }
+        if let Some(ward) = &orders.escort {
+            self.unit(&item.key("escort"), ward);
         }
         let library = self.library;
         if let Some(unit) = self.mission.units.get(unit).and_then(|p| library.units.get(&p.unit)) {

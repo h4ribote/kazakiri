@@ -1,0 +1,7 @@
+# The fighter whose missiles at the wing tips are carried by a launcher instead of belonging to the model.
+extends = "std:fighter"
+hidden = ["stores_a_l", "stores_a_r", "stores_b_l", "stores_b_r", "stores_c_l", "stores_c_r"]
+
+[mounts]
+rail_l = { at = [-4.75, 2.36, 12.32] }
+rail_r = { at = [4.75, 2.36, 12.32] }

@@ -816,6 +816,9 @@ fn missions_have_to_work() {
             "units.wing.orders.orbit: the route \"round\" repeats, so that \"wing\" never comes to circle around the zone",
         ),
         ("zones.woods = { at = [0, 0], radius = \"1km\" }\nunits.hero.orders.bombard = \"woods\"", "units.hero.orders.bombard: \"hero\" has no fire control with a launcher that releases at places, which has \"lob\" or \"at_places = true\", so that the order has no effect"),
+        ("units.tower = { unit = \"a:post\", side = \"blue\", start = { at = [900, 0] }, orders = { escort = \"hero\" } }", "units.tower.orders.escort: only airplanes carry out the order \"escort\""),
+        ("units.hero.orders.escort = \"hero\"", "units.hero.orders.escort: a unit cannot escort itself"),
+        ("units.hero.orders.escort = \"late\"", "units.hero.orders.escort: the unit \"late\" is on the side \"red\", and \"hero\" on the side \"blue\""),
         ("triggers.begin.do = [{ complete = \"win\" }]", "units.late.waits: no trigger spawns this unit, so that it never appears; a trigger does it with { spawn = [\"late\"] }"),
         ("triggers.begin.do = [{ spawn = [\"late\"] }, { fail = \"win\" }, { end = { success = false } }]", "objectives.win: no trigger completes this objective, so that the mission cannot succeed; a trigger does it with { complete = \"win\" }, or \"required = false\" makes it optional"),
         (&format!("units.hero.start = {{ runway = \"home\" }}\n{plane}, start = {{ runway = \"home\" }} }}"), "units.wing.start.runway: the unit \"hero\" already starts on the runway of \"home\", where only one fits; start this one in the air or on another airfield"),
@@ -1237,6 +1240,8 @@ fn missions_refer_to_existing_things() {
         ("environment.cloud_top = \"900m\"", "environment: cloud_top must be above cloud_base, which is 1300m"),
         ("units.hero.orders.route = \"patrl\"", "units.hero.orders.route: the mission has no route \"patrl\"; did you mean \"patrol\"?"),
         ("units.hero.orders.attack = [\"late\", \"x\"]", "units.hero.orders.attack[1]: the mission has no unit \"x\""),
+        ("units.hero.orders.hunt = { classes = [\"aircraft\"], zone = \"gaol\" }", "units.hero.orders.hunt.zone: the mission has no zone \"gaol\"; did you mean \"goal\"?"),
+        ("units.hero.orders.escort = \"x\"", "units.hero.orders.escort: the mission has no unit \"x\""),
         ("units.late.orders.switches.seker = true", "units.late.orders.switches.seker: the unit has no component \"seker\"; did you mean \"seeker\"?"),
         ("units.late.loads.seeker = 3", "units.late.loads.seeker: the unit has no launcher \"seeker\", only another component with this name; there are none"),
         ("units.late.loads.rack = 3", "units.late.loads.rack: the unit has no launcher \"rack\"; there are none"),
@@ -1263,22 +1268,6 @@ fn missions_refer_to_existing_things() {
 }
 
 #[test]
-fn what_senses_heat_needs_something_warm() {
-    let packs = Packs::full();
-    let check = |eye: &str| {
-        packs.write("b/units/post.toml", &format!("extends = \"a:house\"\ncomponents.eye = {{ type = \"optic\", range = \"2km\", {eye} }}"));
-        packs.mistakes()
-    };
-    let none: [&str; 0] = [];
-    let cold = ["b/units/post.toml:2: components.eye.detects: no unit of these classes has a \"heat\", so that the optic never finds anything"];
-    assert_eq!(check("detects = [\"vehicle\"]"), none, "it looks for shapes");
-    assert_eq!(check("senses = \"heat\", detects = [\"vehicle\"]"), cold);
-    packs.write("b/units/patch.toml", "patch = \"a:plane\"\nheat = { front = 0.2, side = 0.5, rear = 1 }");
-    assert_eq!(check("senses = \"heat\", detects = [\"vehicle\"]"), cold, "only an aircraft is warm");
-    assert_eq!(check("senses = \"heat\", detects = [\"vehicle\", \"aircraft\"]"), none);
-}
-
-#[test]
 fn targets_can_be_detected_by_somebody() {
     let packs = Packs::full();
     let radar = |detects: &str, role: &str| format!("components.eye = {{ type = \"radar\", band = \"x\", range = \"9km\", detects = {detects}, role = \"{role}\" }}\n");
@@ -1301,6 +1290,39 @@ fn targets_can_be_detected_by_somebody() {
     assert_eq!(check(&ships, &helper("one"), "blue"), none);
     assert_eq!(check(&ships, &helper("two"), "blue"), blind, "another net");
     assert_eq!(check(&ships, &helper("one"), "red"), blind, "another side");
+}
+
+#[test]
+fn a_hunt_needs_eyes_and_weapons() {
+    let packs = Packs::full();
+    let check = |components: &str| {
+        packs.write("b/units/hunter.toml", &format!("extends = \"a:plane\"\ncomponents.radar.detects = [\"aircraft\"]\n{components}"));
+        packs.write("b/missions/own.toml", "extends = \"a:mission\"\nunits.hero.unit = \"b:hunter\"\nunits.hero.orders.hunt = { classes = [\"vehicle\"], zone = \"goal\" }");
+        packs.mistakes()
+    };
+    let eyes = "components.eye = { type = \"optic\", range = \"2km\", detects = [\"vehicle\"] }\n";
+    let armed = |class: &str| format!("components.rail = {{ type = \"launcher\", unit = \"a:missile\", count = 2, against = [\"{class}\"] }}\n");
+    let none: [&str; 0] = [];
+    let at = "b/missions/own.toml:3: units.hero.orders.hunt.classes[0]: ";
+    assert_eq!(check(&(eyes.to_string() + &armed("vehicle"))), none);
+    assert_eq!(check(&(eyes.to_string() + "components.rack = { remove = true }\n" + &armed("ship"))), [format!("{at}\"hero\" has no weapon against the class \"vehicle\"")]);
+    assert_eq!(check(&armed("vehicle")), [format!("{at}no radar or optic of \"hero\", or of a unit of its side on the same net, detects the class \"vehicle\"")]);
+}
+
+#[test]
+fn what_senses_heat_needs_something_warm() {
+    let packs = Packs::full();
+    let check = |eye: &str| {
+        packs.write("b/units/post.toml", &format!("extends = \"a:house\"\ncomponents.eye = {{ type = \"optic\", range = \"2km\", {eye} }}"));
+        packs.mistakes()
+    };
+    let none: [&str; 0] = [];
+    let cold = ["b/units/post.toml:2: components.eye.detects: no unit of these classes has a \"heat\", so that the optic never finds anything"];
+    assert_eq!(check("detects = [\"vehicle\"]"), none, "it looks for shapes");
+    assert_eq!(check("senses = \"heat\", detects = [\"vehicle\"]"), cold);
+    packs.write("b/units/patch.toml", "patch = \"a:plane\"\nheat = { front = 0.2, side = 0.5, rear = 1 }");
+    assert_eq!(check("senses = \"heat\", detects = [\"vehicle\"]"), cold, "only an aircraft is warm");
+    assert_eq!(check("senses = \"heat\", detects = [\"vehicle\", \"aircraft\"]"), none);
 }
 
 #[test]

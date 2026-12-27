@@ -163,7 +163,7 @@ flowchart TD
 | `crates/data/src/unit/motion/` | 動き方の種類ごとの型 |
 | `crates/sim/src/sensors/` | `radar`、`optic`、`link` (データリンクの報告と中継、ユニットの終わりに気づくこと)、`hush` (自動の乗員がレーダーを黙らせること)、`warning`、`observe` (ある場所を味方の誰かが見ているか)、`trace` (砲弾から、撃った砲の場所をたどること)、`emerged` (潜水艦のうち水面の上に見えている部分)、`sonar` (水中で聞こえるものと探信音) |
 | `crates/sim/src/weapons/` | `release` (放つ条件と、飛んでいるミサイル)、`control` (射撃管制の目標とチャンネル)、`barrels` (機関砲と大砲の自動射撃)、`places` (目標の無い場所への射撃)、`turrets` (旋回) |
-| `crates/sim/src/pilot/` | 機体の自動操縦。固定翼機の `route`、`attack`、`evade`、人の指示する針路を飛ぶ `guide`、着陸の `land`、地上の動きの `ground` と、ヘリコプターの `hover`、陰から攻撃する `stalk`、敵から見えにくい道を探す `sneak`。どの動き方にも共通の指示 (`Orders`) は `mod.rs` |
+| `crates/sim/src/pilot/` | 機体の自動操縦。固定翼機の `route` (経路と護衛)、`attack` (艦船などへの攻撃と、次にすることの選択)、`fight` (航空機との戦い)、`evade`、人の指示する針路を飛ぶ `guide`、着陸の `land`、地上の動きの `ground` と、ヘリコプターの `hover`、陰から攻撃する `stalk`、敵から見えにくい道を探す `sneak`。どの動き方にも共通の指示 (`Orders`) は `mod.rs` |
 | `crates/sim/src/rotor/` | ヘリコプターの運動。運動の計算は `mod.rs` に、ユニットとしての動きと損傷は `world` にある |
 | `crates/sim/src/ship/` | 艦船の運動、潜水艦の深さ (`dive`)、船体の穴と水 (`flood`)、自動の艦長 (`captain`) |
 | `crates/sim/src/places/` | 開始位置と経路の点の検査。`air`、`ships`、`ground` |
@@ -218,7 +218,8 @@ flowchart TD
 - 音源の曲がり方のばらつきは推定の距離の 2 乗に比例させるので、音源が曲がっても距離の手がかりにはならない。距離を決めるのは、聞く側の動き、2 つ目の聞き手、音の大きさだけ。`Trace::fix` は、場所の誤差が距離に対して十分に小さいときだけ場所を返す。
 - レーダーと `optic` は、1 回に見えたものを同じ `Echo` の列にし、`Sighting` にまとめて、`World::report` がユニットと陣営の情報とデータリンクに渡す。シーカーは渡さず、`Watch::follow` が 1 つの目標を追う。レーダー、熱、形のシーカーの違いは、`Eye` の値だけで表す。
 - 熱を見る `optic` の強さは `Unit::heat` に `optic::warmth` (エンジン、燃えている段、雲の `burns`) を掛けたもので、`Body::heat` に入る。
-- 1 刻みのミサイルの動きは `missile::Course::advance` だけが計算する。`World::envelope` (`envelope.rs`) は同じ計算を先に進めて、目標が針路を保つときと逃げるときに届く距離を求める。画面 (`hud/zone.rs`) がこれを読む。
+- 1 刻みのミサイルの動きは `missile::Course::advance` だけが計算する。`World::envelope` (`envelope.rs`) は同じ計算を先に進めて、目標が針路を保つときと逃げるときに届く距離を求める。画面 (`hud/zone.rs`) と `pilot/fight.rs` がこれを読む。
+- 空中戦の経過は `Orders::fight` にあり、回避で `Phase` が替わっても残る。戦う相手は `World::quarries` が、指示とユニットの知っている `Contact` だけから選ぶ。
 - 近づくミサイルは `World::incoming` (`approach.rs`) が、ユニットの知っている `Contact` だけから選ぶ。機体の自動操縦はこれで回避を始め、画面は `combat::warnings` で、聞こえたレーダーと一緒に示す。
 - 地面に近い目の見通しは `sight.rs` が調べる。格子点の標高と植物の密度を覚えておき、線が地面に近い所だけ正確な標高で確かめる。結果は、双方があまり動かず、遮っている物が残っている間は使い回す。
 - 長い線が陸に遮られるかは `Terrain::blocks` が調べる。地図を粗い格子に分け、各区画の地面が超えない高さ (`Terrain::ceiling`) を初めて使うときに求めて覚えておくので、海や低い陸の上を通る線は、標高を計算せずに済む。

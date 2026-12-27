@@ -142,7 +142,7 @@ impl World {
     }
 
     /// Target of a missile that has not missed it yet, as far as a unit of the same side can tell. Shells do not count.
-    pub(super) fn approached_by(&self, missile: &Unit, observer: &Unit) -> Option<ContactId> {
+    pub(crate) fn approached_by(&self, missile: &Unit, observer: &Unit) -> Option<ContactId> {
         let Launch { time, target: Some(Goal { contact: Some(target), at: position, velocity }), .. } = missile.launch.filter(|l| missile.alive() && !l.shell)? else { return None };
         let now = self.time();
         let (position, velocity) = self.contact(observer, target).map_or((position + velocity * (now - time), velocity), |c| (c.at(now), c.velocity_at(now)));

@@ -1,5 +1,6 @@
 //! Automatic landings on runways: the way to the approach, the descent to the runway, the roll and the way off it. Automatic pilots land by their orders, and humans hand their aircraft over for it.
 
+use super::fight::has_enough;
 use super::ground::{CORNER, Line, taxi};
 use super::route::{circle, lever, navigate, slope_over, usual_speed};
 use super::{DIVE, Leg, Orders, launchers};
@@ -283,7 +284,7 @@ impl World {
         self.find(name).filter(|u| u.alive() && self.terrain.strip(name).is_none())
     }
 
-    /// Whether the orders send an aircraft to its airfield or its ship: the fuel only lasts for the way, no weapon for the targets is left, or nothing else is to do.
+    /// Whether the orders send an aircraft to its airfield or its ship: the fuel only lasts for the way, no weapon for the targets is left, a fighter has had enough, or nothing else is to do.
     pub(super) fn turns_home(&self, unit: &Unit, orders: &mut Orders) -> bool {
         let given = &orders.given;
         let place = |name: &String| self.terrain.strip(name).map(|s| s.center).or_else(|| self.home_ship(name).map(|s| s.position));
@@ -296,11 +297,13 @@ impl World {
         let way = (home - unit.position).with_y(0.0).length();
         // Helicopters judge their weapons themselves, because they also fight with guns.
         let armed = given.attack.is_empty() || unit.hover().is_some() || launchers(unit).any(|(_, l)| l.needs_target);
-        orders.homeward |= !armed || fuel < flow * (DETOURS * way / speed + RESERVE);
+        let guards = self.ward(orders).is_some();
+        let tired = (given.hunt.is_some() || guards) && unit.flight().is_some_and(|state| has_enough(unit, state, &orders.fight));
+        orders.homeward |= !armed || tired || fuel < flow * (DETOURS * way / speed + RESERVE);
         let gone = |name: &String| self.progress.appeared.get(name).is_some_and(|id| unit.senses.lost.contains(id));
         let ended = match given.route.as_ref().and_then(|r| self.progress.mission.routes.get(r)) {
             Some(route) => !route.repeat && orders.next >= route.points.len(),
-            None => given.attack.iter().all(gone),
+            None => given.attack.iter().all(gone) && given.hunt.is_none() && !guards,
         };
         orders.homeward || (ended && given.orbit.is_none())
     }

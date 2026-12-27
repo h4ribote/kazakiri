@@ -1,6 +1,4 @@
 file = "red_fighter.glb"
-# Rails for missiles, which a unit shows by leaving them out of its own list.
-hidden = ["rail_3_l", "rail_3_r", "rail_4_l", "rail_4_r"]
 hidden_from_cockpit = ["pilot"]
 
 [mounts]
@@ -79,13 +77,15 @@ screen = { type = "screen", at = [0.15, 3.422, 4.202], size = ["0.164m", "0.164m
 type = "lamps"
 at = [-0.205, 3.1965, 4.2]
 size = ["0.210m", "0.030m"]
-columns = 4
+columns = 6
 
 [instruments.state.lamps]
 gear = { when = "gear", text = "GEAR", color = "green" }
 flaps = { when = "flaps", text = "FLAPS", color = "green" }
 brake = { when = "airbrake", text = "BRAKE" }
 reheat = { when = "reheat", text = "REHEAT" }
+radar = { when = "radar.on", text = "RADAR", color = "green" }
+jammer = { when = "jammer.on", text = "JAM" }
 
 [instruments.alarms]
 type = "lamps"

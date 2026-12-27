@@ -56,6 +56,13 @@ detects = ["ship", "submarine", "aircraft"]
 type = "warning"
 bands = ["S", "X"]
 
+# What the pilot sees with the naked eye, except behind the seat.
+[components.eyes]
+type = "optic"
+range = "2km"
+azimuth = "150deg"
+detects = ["aircraft"]
+
 # Sees missiles whose engine burns, also those without a radar that the warning receiver would hear.
 [components.missile_watch]
 type = "optic"

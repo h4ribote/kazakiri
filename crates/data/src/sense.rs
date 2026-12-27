@@ -291,6 +291,19 @@ impl Senses<'_> {
         if !orders.positions.is_empty() && self.motion(unit).is_some_and(|m| !matches!(m, Motion::Vehicle(_))) {
             self.add(item.key("positions"), format!("\"{unit}\" is no vehicle, so that the order has no effect"));
         }
+        for (entry, given) in [("hunt", orders.hunt.is_some()), ("escort", orders.escort.is_some())] {
+            if given && self.motion(unit).is_some_and(|m| !matches!(m, Motion::Aircraft(_))) {
+                self.add(item.key(entry), format!("only airplanes carry out the order \"{entry}\""));
+            }
+        }
+        if let Some(ward) = &orders.escort {
+            let mistake = match side(ward) {
+                _ if ward == unit => Some("a unit cannot escort itself".to_string()),
+                Some(other) if other != own => Some(format!("the unit \"{ward}\" is on the side \"{other}\", and \"{unit}\" on the side \"{own}\"")),
+                _ => None,
+            };
+            mistake.into_iter().for_each(|message| self.add(item.key("escort"), message));
+        }
     }
 
     fn triggers(&mut self) {

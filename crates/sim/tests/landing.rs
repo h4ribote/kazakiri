@@ -142,6 +142,20 @@ fn it_goes_home_after_the_attack_and_the_escape() {
 }
 
 #[test]
+fn a_fighter_starts_for_a_hunt_and_comes_home_when_he_has_had_enough() {
+    let hunt = "hunt = { classes = ['aircraft'], zone = 'field' }, land = 'home'";
+    let zone = "[zones.field]\nat = [0, 0]\nradius = '30km'\n";
+    let mut w = plain(&[unit("bird", "std:interceptor_air", "{ runway = 'home' }", hunt), zone.into()].concat());
+    let bird = id(&w, "bird");
+    run(&mut w, 240.0, |_| {});
+    let u = w.get(bird).unwrap();
+    assert!(!u.grounded() && u.position.y > 400.0 && u.approach().is_none(), "at {:.0}, {:?}", u.position, u.approach());
+    // Neither an enemy nor an empty tank sends him home, but damage does.
+    w.get_mut(bird).unwrap().health *= 0.4;
+    assert!(land_all(&mut w, &[bird], 700.0)[0].is_some());
+}
+
+#[test]
 fn new_orders_lead_back_to_the_runway_and_into_the_air() {
     let text = [unit("bird", "test:trainer", &air([0.0, -9000.0], 0.0, 600.0, 130.0), "land = 'home'"), "[routes.out]\npoints = [[0, 15000]]\nspeed = '150m/s'\n[triggers.again]\nwhen = { landed = { unit = 'bird', airfield = 'home' } }\ndelay = '90s'\ndo = [{ order = { unit = 'bird', orders = { route = 'out' } } }]\n".into()].concat();
     let mut w = plain(&text);

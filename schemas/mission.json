@@ -1634,6 +1634,60 @@
       },
       "type": "object"
     },
+    "Hunt": {
+      "additionalProperties": false,
+      "description": "Looks for hostile units without knowing their names.",
+      "properties": {
+        "classes": {
+          "items": {
+            "$ref": "#/definitions/Class"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "zone": {
+          "description": "Name of the zone in which they are, or will be within a minute on their present course.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "classes",
+        "zone"
+      ],
+      "type": "object"
+    },
+    "HuntChanges": {
+      "additionalProperties": false,
+      "description": "Looks for hostile units without knowing their names.",
+      "properties": {
+        "classes": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/definitions/Class"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "zone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Name of the zone in which they are, or will be within a minute on their present course."
+        }
+      },
+      "type": "object"
+    },
     "Id": {
       "description": "Name of a definition as \"pack:name\"",
       "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
@@ -1827,10 +1881,29 @@
             "null"
           ]
         },
+        "escort": {
+          "default": null,
+          "description": "Name of a unit of the own side that an aircraft flies beside and protects from hostile aircraft.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "hold_fire": {
           "default": false,
           "description": "Weapons stay silent except in orders to attack.",
           "type": "boolean"
+        },
+        "hunt": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Hunt"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Kinds of hostile units that an aircraft attacks inside of a zone."
         },
         "land": {
           "default": null,
@@ -1938,6 +2011,21 @@
           "default": null,
           "description": "Name of a zone at which weapons that release at places fire without a contact, as long as they have no other target."
         },
+        "escort": {
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": null,
+          "description": "Name of a unit of the own side that an aircraft flies beside and protects from hostile aircraft."
+        },
         "hold_fire": {
           "anyOf": [
             {
@@ -1949,6 +2037,24 @@
           ],
           "default": false,
           "description": "Weapons stay silent except in orders to attack."
+        },
+        "hunt": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/HuntChanges"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Kinds of hostile units that an aircraft attacks inside of a zone."
         },
         "land": {
           "anyOf": [

@@ -158,6 +158,10 @@ pub struct Orders {
     pub route: Option<String>,
     /// Names of units to attack with every suitable weapon once they are detected.
     pub attack: Vec<String>,
+    /// Kinds of hostile units that an aircraft attacks inside of a zone.
+    pub hunt: Option<Hunt>,
+    /// Name of a unit of the own side that an aircraft flies beside and protects from hostile aircraft.
+    pub escort: Option<String>,
     /// Weapons stay silent except in orders to attack.
     pub hold_fire: bool,
     /// Name of a zone at which weapons that release at places fire without a contact, as long as they have no other target.
@@ -176,6 +180,16 @@ pub struct Orders {
     pub ping: bool,
     /// Components that are switched on or off, by name.
     pub switches: IndexMap<String, bool>,
+}
+
+/// Looks for hostile units without knowing their names.
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Hunt {
+    #[schemars(length(min = 1))]
+    pub classes: Vec<Class>,
+    /// Name of the zone in which they are, or will be within a minute on their present course.
+    pub zone: String,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema)]

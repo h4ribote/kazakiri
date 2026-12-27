@@ -394,6 +394,8 @@ impl World {
         let unit = self.get_mut(id).unwrap();
         unit.manned = true;
         unit.drive = unit.helm();
+        // Only automatic pilots keep a radar silent that is switched on.
+        unit.equipment.iter_mut().for_each(|e| e.hushed = false);
         self.events.push(Event::Boarded(id));
     }
 

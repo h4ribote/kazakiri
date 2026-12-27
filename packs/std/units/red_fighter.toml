@@ -1,0 +1,135 @@
+# Twin-engine fighter of the red side: larger and warmer than the interceptor, with more missiles.
+# The coefficients of the flight model are solved from the performance section.
+name = { ja = "赤軍戦闘機", en = "Red fighter" }
+description = { ja = "中距離空対空ミサイル 6 発、短距離空対空ミサイル 4 発、30 mm 機関砲を積む。大きく熱いので、遠くから見つかりやすい。", en = "Carries six medium range and four short range missiles, and a 30 mm cannon. It is large and hot, and therefore found from afar." }
+class = "aircraft"
+model = "std:red_fighter"
+health = 105
+signature = { front = "4.5m2", side = "17m2", rear = "9m2" }
+heat = { front = 0.18, side = 0.6, rear = 1.2 }
+
+[motion]
+type = "aircraft"
+center = [0.0, 2.7, 11.4]
+length = "20m"
+mass = { empty = "20.8t", fuel = "9.2t" }
+wing = { area = "57m2", span = "12.7m", stall = "22deg" }
+engine = { dry = "150kN", reheat = "245kN", dry_flow = "3.2kg/s", reheat_flow = "13kg/s", spool = "2.4s" }
+legs = [
+    { at = [0.0, 0.0, 6.04], steers = true },
+    { at = [-1.825, 0.0, 12.4], brakes = true },
+    { at = [1.825, 0.0, 12.4], brakes = true },
+]
+hull = [
+    [0.0, 2.4, 0.2],
+    [0.0, 1.8, 8.0],
+    [-1.36, 1.8, 13.0],
+    [1.36, 1.8, 13.0],
+    [-1.36, 2.0, 18.4],
+    [1.36, 2.0, 18.4],
+    [-6.35, 2.7, 13.8],
+    [6.35, 2.7, 13.8],
+    [0.0, 4.3, 6.0],
+    [-1.6, 5.4, 17.5],
+    [1.6, 5.4, 17.5],
+]
+
+[motion.performance]
+dry_speed = "0.90mach"
+sea_speed = "1.12mach"
+high_speed = "2.2mach"
+altitude = "11km"
+landing_speed = "135kt"
+roll_rate = "200deg/s"
+max_load = 8.5
+min_load = -3.0
+
+[components.radar]
+type = "radar"
+mount = "nose"
+band = "X"
+range = "45km"
+azimuth = "60deg"
+elevation = ["-40deg", "40deg"]
+detects = ["aircraft", "ship", "submarine"]
+
+# What the pilot sees with the naked eye, except behind the seat.
+[components.eyes]
+type = "optic"
+range = "2km"
+azimuth = "150deg"
+detects = ["aircraft"]
+
+[components.warning]
+type = "warning"
+bands = ["S", "X"]
+
+[components.missile_watch]
+type = "optic"
+senses = "heat"
+range = "6km"
+period = "0.2s"
+detects = ["missile"]
+
+# Keeps missiles informed about their target after the launch.
+[components.link]
+type = "datalink"
+net = "tactical"
+range = "100km"
+
+[components.jammer]
+type = "jammer"
+band = "X"
+range = "150km"
+
+[components.falcon]
+type = "launcher"
+unit = "std:red_falcon"
+count = 6
+refill = "180s"
+mounts = ["pylon_3", "pylon_4", "pylon_1", "pylon_2", "pylon_front", "pylon_rear"]
+shown = true
+against = ["aircraft"]
+interval = "1.5s"
+range = ["1.5km", "50km"]
+speed = "8m/s"
+
+[components.kite]
+type = "launcher"
+unit = "std:red_kite"
+count = 4
+refill = "120s"
+mounts = ["rail_3_l", "rail_3_r", "rail_4_l", "rail_4_r"]
+shown = true
+against = ["aircraft"]
+interval = "1s"
+range = ["500m", "9km"]
+speed = "15m/s"
+
+[components.gun]
+type = "gun"
+name = { ja = "機関砲 30 mm", en = "Cannon 30 mm" }
+mounts = ["gun"]
+range = "1500m"
+rate = 28
+rounds = 150
+refill = "60s"
+caliber = "30mm"
+speed = "870m/s"
+drag = 0.0006
+lifetime = "4s"
+tracer = 4
+tracer_color = "#60ff60"
+damage = 20
+penetration = 30
+spread = "0.18deg"
+
+[components.chaff]
+type = "launcher"
+unit = "std:chaff"
+count = 48
+refill = "30s"
+mounts = ["dispenser_l", "dispenser_r"]
+needs_target = false
+interval = "0.4s"
+speed = "25m/s"

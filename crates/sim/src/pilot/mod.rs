@@ -2,6 +2,7 @@
 
 mod attack;
 mod evade;
+mod fight;
 mod ground;
 mod guide;
 mod hover;
@@ -26,11 +27,12 @@ use crate::unit::{MotionState, Unit, UnitId};
 use crate::vehicle::driver::Driver;
 use crate::world::World;
 use evade::{Danger, escape, evade, hides_heat};
+use fight::{Fight, Way};
 use glam::DVec3;
 use ground::taxi;
-use kazakiri_data::unit::component::Launcher;
+use kazakiri_data::unit::component::{Launcher, RadarRole};
 use kazakiri_data::unit::{Class, Component};
-use route::navigate;
+use route::{navigate, pace};
 use stalk::Stalk;
 
 /// Height above the ground at which a takeoff is over.
@@ -60,6 +62,8 @@ pub struct Orders {
     waiting: Option<DVec3>,
     /// Time from which chaff may be released again.
     chaff: f64,
+    /// Progress of the fights with other aircraft.
+    fight: Fight,
     /// The unit that a ship hunts, with the place where it was last seen.
     pub(crate) sought: Option<(UnitId, DVec3)>,
     /// Attack on a ship by missiles.
@@ -84,6 +88,8 @@ enum Phase {
     Takeoff { heading: f64 },
     /// Flies toward a target and launches the given number of missiles.
     Attack { target: ContactId, launches: u32 },
+    /// Fights with another aircraft, as `Orders::fight` tells.
+    Fight { target: ContactId },
     /// Flies away from the place of a target until the result of the attack is known.
     Escape { from: DVec3, until: f64 },
     /// Runs from a fire radar, or crosses the line of sight of a missile that is near.
@@ -93,6 +99,12 @@ enum Phase {
 impl Orders {
     pub fn new(given: kazakiri_data::mission::Orders) -> Orders {
         Orders { given, ..Orders::default() }
+    }
+
+    /// Whether an aircraft on the ground has a reason to take off.
+    fn lead_away(&self) -> bool {
+        let given = &self.given;
+        given.route.is_some() || given.orbit.is_some() || !given.attack.is_empty() || given.hunt.is_some() || given.escort.is_some()
     }
 }
 
@@ -115,8 +127,12 @@ struct Decision {
     orders: Orders,
     target: Option<ContactId>,
     launches: Vec<usize>,
+    /// Gun that fires until the next moment, and its target.
+    fire: Option<(usize, ContactId)>,
     /// Position of the switch of jammers.
     jam: bool,
+    /// The search radars stay silent, because others report the target.
+    silent: bool,
 }
 
 pub(crate) fn launchers(unit: &Unit) -> impl Iterator<Item = (usize, &Launcher)> {
@@ -187,6 +203,10 @@ impl World {
             {
                 state.on = decision.jam || decision.orders.given.switches.get(&e.name).copied().unwrap_or(j.on);
             }
+            if matches!(&e.spec, Component::Radar(r) if r.role == RadarRole::Search && r.quiet_beyond.is_none()) {
+                // A switch that the orders name wins, and a radar with a rule of its own keeps to that.
+                state.hushed = decision.silent && !decision.orders.given.switches.contains_key(&e.name);
+            }
         }
         (unit.controls, unit.orders, unit.target) = (decision.controls, decision.orders, decision.target);
         for launcher in decision.launches {
@@ -197,20 +217,23 @@ impl World {
                 *launches = launches.saturating_sub(1);
             }
         }
+        if let Some((gun, target)) = decision.fire {
+            self.open_fire(id, gun, Some(target));
+        }
     }
 
     fn decide_flight(&self, unit: &Unit, threats: &[Threat]) -> Decision {
         let now = self.time();
         let (state, craft) = (unit.flight().unwrap(), unit.kind.aircraft.as_ref().unwrap());
         let position = state.position;
-        let mut d = Decision { controls: Controls { pitch: None, roll: None, yaw: 0.0, ..unit.controls.clone() }, orders: unit.orders.clone(), target: unit.target, launches: vec![], jam: false };
+        let mut d = Decision { controls: Controls { pitch: None, roll: None, yaw: 0.0, ..unit.controls.clone() }, orders: unit.orders.clone(), target: unit.target, launches: vec![], fire: None, jam: false, silent: false };
         let orders = &mut d.orders;
 
         // On a deck full power tells the crew to launch the aircraft, and to bring it to a start before.
         if let Some(tied) = &state.tied
             && unit.approach().is_none()
         {
-            let stays = orders.given.route.is_none() && orders.given.orbit.is_none() && orders.given.attack.is_empty();
+            let stays = !orders.lead_away();
             orders.phase = Phase::Takeoff { heading: heading(state.forward()) };
             d.controls = Controls { aim: None, landing: None, lever: if stays { 0.0 } else { craft.full_power() }, flaps: !stays, gear: true, brake: tied.act == Act::Hold, ..d.controls };
             return d;
@@ -221,8 +244,7 @@ impl World {
             return d;
         }
         if state.on_wheels && !matches!(orders.phase, Phase::Takeoff { .. }) {
-            let stays = orders.given.route.is_none() && orders.given.orbit.is_none() && orders.given.attack.is_empty();
-            if stays || self.runway_is_taken(unit) {
+            if !orders.lead_away() || self.runway_is_taken(unit) {
                 (d.controls.lever, d.controls.brake, d.controls.aim) = (0.0, true, None);
                 return d;
             }
@@ -247,7 +269,7 @@ impl World {
         let danger = Danger::greatest(threats, &self.incoming(unit.id), position, now);
         let sound = air::at(position.y).sound;
         let homeward = self.turns_home(unit, orders);
-        self.choose_phase(unit, orders, danger.as_ref());
+        self.choose_phase(unit, state, orders, danger.as_ref());
         d.jam = danger.is_some() || matches!(orders.phase, Phase::Evade { .. });
         if let Some(danger) = &danger
             && now >= orders.chaff
@@ -275,7 +297,19 @@ impl World {
                 d.target = Some(target);
                 self.press_attack(unit, contact, sound, &mut d.launches)
             }
-            Phase::Follow | Phase::LineUp { .. } | Phase::Takeoff { .. } => self.follow_route(unit, orders),
+            Phase::Fight { target } => {
+                let contact = self.contact(unit, target).unwrap();
+                d.target = Some(target);
+                match self.fight(unit, state, contact, &mut d) {
+                    Way::Along(leg) => leg,
+                    Way::After { aim, speed } => {
+                        d.controls.aim = Some(self.chase(state, aim));
+                        pace(craft, state, speed, &mut d.controls);
+                        return d;
+                    }
+                }
+            }
+            Phase::Follow | Phase::LineUp { .. } | Phase::Takeoff { .. } => self.follow_orders(unit, state, orders),
         };
         navigate(craft, state, &self.terrain, &self.statics, &leg, &mut d.controls);
         if matches!(&d.orders.phase, Phase::Evade { danger, .. } if hides_heat(state, danger)) {
@@ -292,7 +326,6 @@ mod tests {
     use crate::kind::Kinds;
     use crate::{SideId, World};
     use kazakiri_data::Library;
-    use kazakiri_data::unit::component::RadarRole;
     use std::path::Path;
 
     fn strike() -> (World, UnitId) {
