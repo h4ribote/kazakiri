@@ -154,6 +154,17 @@ impl World {
         self.open(unit, component, contact) && bearing.is_some_and(|b| self.rises(unit, component, &b))
     }
 
+    /// Whether a contact lies within the range of a weapon, and land and buildings leave a free way to it as far as the weapon needs one. The unit may still have to turn.
+    pub fn within_reach(&self, unit: UnitId, component: usize, contact: &Contact) -> bool {
+        let Some(unit) = self.get(unit) else { return false };
+        let [nearest, farthest] = match unit.kind.equipment.get(component).map(|e| &e.spec) {
+            Some(Component::Launcher(l)) => [*l.range[0], *l.range[1]],
+            Some(Component::Gun(g)) => [0.0, *g.range],
+            _ => return false,
+        };
+        (nearest..=farthest).contains(&contact.at(self.time()).distance(unit.position)) && self.open(unit, component, contact.id)
+    }
+
     /// Whether a component can be turned toward a mark, and its shells get there.
     fn can_point(&self, unit: &Unit, component: usize, mark: &Mark) -> bool {
         self.bearing(unit, component, mark).is_some_and(|b| self.allows(unit, component, &b))

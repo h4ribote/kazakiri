@@ -10,7 +10,7 @@ use kazakiri_data::Id;
 use kazakiri_data::unit::component::{Launcher, RadarRole};
 use kazakiri_data::unit::{Class, Component, Motion};
 use kazakiri_sim::glam::DVec3;
-use kazakiri_sim::{Contact, ContactId, Event, Kind, Kinds, Order, Unit};
+use kazakiri_sim::{Contact, ContactId, Kind, Kinds, Order, Unit};
 
 /// Components of a unit by their use, as indices into its equipment.
 #[derive(Default, PartialEq, Debug)]
@@ -65,6 +65,7 @@ pub struct Selection {
     victim: Option<ContactId>,
     /// Gun whose trigger is pulled.
     pulled: Option<String>,
+    round: Round,
 }
 
 impl Selection {
@@ -88,25 +89,85 @@ pub fn suits(weapon: &Component, class: Class) -> bool {
     }
 }
 
-/// Keeps the contacts that a weapon is meant for, or all of them when there are none.
-fn preferred<'a>(contacts: Vec<&'a Contact>, weapon: Option<&Component>) -> Vec<&'a Contact> {
-    let fitting: Vec<&Contact> = contacts.iter().filter(|c| weapon.is_some_and(|w| suits(w, c.class))).copied().collect();
-    if fitting.is_empty() { contacts } else { fitting }
+/// How well the selected weapon serves against a contact, the best first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Use {
+    /// The weapon is meant for its class, which lies within its range and in the open.
+    Now,
+    /// It is meant for its class, but does not get there from here.
+    Later,
+    Other,
 }
 
-/// The target after the current one in the order of detection, or the nearest one when there is none yet.
-fn next_target(targets: &[(ContactId, DVec3)], current: Option<ContactId>, from: DVec3) -> Option<ContactId> {
-    let first = || targets.iter().map(|t| t.0).min();
-    match current.filter(|c| targets.iter().any(|t| t.0 == *c)) {
-        Some(current) => targets.iter().map(|t| t.0).filter(|id| *id > current).min().or_else(first),
-        None => targets.iter().min_by(|a, b| a.1.distance(from).total_cmp(&b.1.distance(from))).map(|t| t.0),
+/// Contact that can be chosen, with its place now.
+#[derive(Clone, Copy, Debug)]
+struct Choice {
+    id: ContactId,
+    at: DVec3,
+    worth: Use,
+}
+
+/// Whether a weapon is made for a class, even if it can be fired without a target.
+fn is_made_for(weapon: &Component, class: Class) -> bool {
+    if let Component::Launcher(l) = weapon { l.against.is_empty() || l.against.contains(&class) } else { suits(weapon, class) }
+}
+
+/// Contacts among which the player of a unit chooses with a weapon.
+fn choices(session: &Session, unit: &Unit, weapon: Option<usize>) -> Vec<Choice> {
+    let now = session.world.time();
+    let worth = |c: &Contact| match weapon.filter(|w| is_made_for(&unit.kind.equipment[*w].spec, c.class)) {
+        Some(w) if session.world.within_reach(unit.id, w, c) => Use::Now,
+        Some(_) => Use::Later,
+        None => Use::Other,
+    };
+    known(session, unit).filter(|c| can_be_target(c)).map(|c| Choice { id: c.id, at: c.at(now), worth: worth(c) }).collect()
+}
+
+/// Time in seconds after which another press of the key for the next target begins a new round.
+const PAUSE: f64 = 4.0;
+
+/// Targets through which quick presses of the same key have led.
+#[derive(Default)]
+struct Round {
+    seen: Vec<ContactId>,
+    weapon: usize,
+    until: f64,
+}
+
+impl Round {
+    /// The best target for the weapon that this round has not led to yet, and the nearest of equally good ones. After the last one the round begins anew.
+    fn next(&mut self, choices: &[Choice], current: Option<ContactId>, weapon: usize, from: DVec3, now: f64) -> Option<ContactId> {
+        if now > self.until || weapon != self.weapon || current != self.seen.last().copied() {
+            self.seen = current.into_iter().collect();
+        }
+        let best = |seen: &[ContactId]| choices.iter().filter(|c| !seen.contains(&c.id)).min_by(|a, b| a.worth.cmp(&b.worth).then(a.at.distance(from).total_cmp(&b.at.distance(from)))).map(|c| c.id);
+        let next = best(&self.seen).or_else(|| {
+            self.seen = current.into_iter().collect();
+            best(&self.seen).or(best(&[]))
+        })?;
+        self.seen.retain(|c| *c != next);
+        self.seen.push(next);
+        (self.weapon, self.until) = (weapon, now + PAUSE);
+        Some(next)
     }
 }
 
+/// Angles by which targets count as farther aside that the weapon is meant for but does not reach, and that it is not meant for: around the middle of a free view, and around the nose of an aircraft.
+const ASIDE: [f64; 2] = [0.1, 0.2];
+const ASTRAY: [f64; 2] = [0.1, 10.0];
+
 /// The target with the smallest angle to a direction, within a limit.
-fn target_along(targets: &[(ContactId, DVec3)], from: DVec3, along: DVec3, limit: f64) -> Option<ContactId> {
-    let angle = |p: DVec3| (p - from).angle_between(along);
-    targets.iter().filter(|t| angle(t.1) <= limit).min_by(|a, b| angle(a.1).total_cmp(&angle(b.1))).map(|t| t.0)
+fn target_along(choices: &[Choice], from: DVec3, along: DVec3, limit: f64, aside: [f64; 2]) -> Option<ContactId> {
+    let angle = |c: &Choice| (c.at - from).angle_between(along);
+    let counted = |c: &Choice| {
+        angle(c)
+            + match c.worth {
+                Use::Now => 0.0,
+                Use::Later => aside[0],
+                Use::Other => aside[1],
+            }
+    };
+    choices.iter().filter(|c| angle(c) <= limit).min_by(|a, b| counted(a).total_cmp(&counted(b))).map(|c| c.id)
 }
 
 /// Contacts that a unit may use.
@@ -126,7 +187,7 @@ impl Plugin for CombatPlugin {
         let fresh = |mut s: ResMut<Selection>| *s = Selection::default();
         app.init_resource::<Selection>()
             .add_systems(OnEnter(Screen::Mission), fresh.after(begin))
-            .add_systems(Tick, (fresh.run_if(boarded), spare_wrecks))
+            .add_systems(Tick, fresh.run_if(boarded))
             .add_systems(OnExit(Phase::Running), cease_fire.run_if(resource_exists::<Session>))
             .add_systems(Update, (aim, keys).chain().after(PilotSet).in_set(Stage::Input).run_if(not(resource_exists::<Scripted>)));
     }
@@ -157,19 +218,6 @@ fn cease_fire(mut selection: ResMut<Selection>, mut session: ResMut<Session>) {
     }
 }
 
-/// Distance in metres from a chosen contact within which a wreck counts as that target.
-const WRECK: f64 = 60.0;
-
-/// Ends the fire at a target that the player has seen perish by the own shot, although its contact is still known for a while.
-fn spare_wrecks(mut selection: ResMut<Selection>, session: Res<Session>) {
-    let own = session.world.player();
-    let Some(aimed) = session.player().and_then(|u| target(&session, u)).filter(|c| Some(c.id) == selection.victim) else { return };
-    let kills = session.events.iter().filter_map(|e| if let Event::Destroyed { unit, by } = e { session.world.get(*unit).filter(|_| *by == Some(own)) } else { None });
-    if kills.into_iter().any(|u| u.position.distance(aimed.at(session.time())) < WRECK) {
-        selection.firing = false;
-    }
-}
-
 /// Keys that choose the weapons.
 pub const DIGITS: [KeyCode; 9] = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4, KeyCode::Digit5, KeyCode::Digit6, KeyCode::Digit7, KeyCode::Digit8, KeyCode::Digit9];
 
@@ -190,31 +238,30 @@ fn keys(keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>,
         selection.weapon = (selection.weapon + 1) % roles.weapons.len();
     }
 
-    let now = session.world.time();
-    let weapon = selection.component(&roles).map(|i| &kind.equipment[i].spec);
-    let targets = || -> Vec<(ContactId, DVec3)> { preferred(known(&session, unit).filter(|c| can_be_target(c)).collect(), weapon).into_iter().map(|c| (c.id, c.at(now))).collect() };
-    if keys.just_pressed(KeyCode::KeyT)
-        && let Some(next) = next_target(&targets(), unit.target, unit.position)
-    {
-        orders.push(Order::Target(Some(next)));
+    let weapon = selection.component(&roles);
+    // A target that was chosen since the last step counts already.
+    let waiting: Vec<&Order> = session.commands.iter().filter(|c| c.unit == id).map(|c| &c.order).collect();
+    let current = |later: &[Order]| later.iter().rev().chain(waiting.iter().rev().copied()).find_map(|o| if let Order::Target(t) = o { Some(*t) } else { None }).unwrap_or(unit.target);
+    if keys.just_pressed(KeyCode::KeyT) {
+        let number = selection.weapon;
+        let next = selection.round.next(&choices(&session, unit, weapon), current(&[]), number, unit.position, session.world.time());
+        orders.extend(next.map(|t| Order::Target(Some(t))));
     }
     if keys.just_pressed(KeyCode::KeyY) || buttons.just_pressed(MouseButton::Middle) {
         if view.free {
             // Guns follow a target by themselves, so the same key gives them back to the hand.
             let pose = view.pose(&session, &posts);
-            let limit = PICKED / if view.magnified { view.power as f64 } else { 1.0 };
-            orders.push(Order::Target(target_along(&targets(), pose.eye, pose.forward(), limit).filter(|t| Some(*t) != unit.target)));
-        } else if let Some(nearest) = target_along(&targets(), unit.position, unit.forward(), f64::INFINITY) {
+            let power = if view.magnified { view.power as f64 } else { 1.0 };
+            let picked = target_along(&choices(&session, unit, weapon), pose.eye, pose.forward(), PICKED / power, ASIDE.map(|a| a / power));
+            orders.push(Order::Target(picked.filter(|t| Some(*t) != current(&[]))));
+        } else if let Some(nearest) = target_along(&choices(&session, unit, weapon), unit.position, unit.forward(), f64::INFINITY, ASTRAY) {
             orders.push(Order::Target(Some(nearest)));
         }
     }
 
     let name = |i: usize| kind.equipment[i].name.clone();
     let pressed = keys.just_pressed(KeyCode::Space) || hands.fires;
-    // A target that was chosen since the last step counts already.
-    let waiting = session.commands.iter().filter(|c| c.unit == id).map(|c| &c.order);
-    let chosen = waiting.chain(&orders).rev().find_map(|o| if let Order::Target(t) = o { Some(*t) } else { None }).unwrap_or(unit.target);
-    let victim = chosen.filter(|t| known(&session, unit).any(|c| c.id == *t));
+    let victim = current(&orders).filter(|t| known(&session, unit).any(|c| c.id == *t));
     if pressed {
         selection.victim = victim;
     }
@@ -251,6 +298,8 @@ fn keys(keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>,
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kazakiri_sim::UnitId;
+    use kazakiri_sim::glam::DQuat;
 
     fn component(text: &str) -> Component {
         toml::from_str(text).unwrap()
@@ -284,24 +333,81 @@ mod tests {
         assert!(suits(&component("type = 'launcher'\nunit = 'a:bomb'\ncount = 2\nagainst = ['ship']\nneeds_target = false"), Class::Aircraft));
     }
 
-    fn targets() -> Vec<(ContactId, DVec3)> {
-        vec![(ContactId(7), DVec3::new(0.0, 0.0, -9000.0)), (ContactId(3), DVec3::new(4000.0, 0.0, 0.0)), (ContactId(5), DVec3::new(0.0, 0.0, 6000.0))]
+    fn choice(id: u32, x: f64, z: f64, worth: Use) -> Choice {
+        Choice { id: ContactId(id), at: DVec3::new(x, 0.0, z), worth }
     }
 
     #[test]
-    fn targets_are_visited_in_turn() {
-        let next = |current| next_target(&targets(), current, DVec3::ZERO);
-        assert_eq!(next(None), Some(ContactId(3)), "starts with the nearest");
-        assert_eq!((next(Some(ContactId(3))), next(Some(ContactId(5))), next(Some(ContactId(7)))), (Some(ContactId(5)), Some(ContactId(7)), Some(ContactId(3))));
-        assert_eq!(next(Some(ContactId(4))), Some(ContactId(3)), "a lost target counts as none");
-        assert_eq!(next_target(&[], Some(ContactId(4)), DVec3::ZERO), None);
+    fn a_round_leads_to_every_target_once_and_the_useful_ones_first() {
+        let mut all = vec![choice(1, 0.0, -600.0, Use::Later), choice(2, 0.0, -4600.0, Use::Later), choice(3, 900.0, 0.0, Use::Now), choice(4, 0.0, 700.0, Use::Now), choice(5, 0.0, 300.0, Use::Other)];
+        let mut round = Round::default();
+        let mut current = None;
+        let mut press = |all: &[Choice], weapon: usize, now: f64| {
+            current = round.next(all, current, weapon, DVec3::ZERO, now);
+            current.map(|c| c.0).unwrap_or_default()
+        };
+        assert_eq!([0, 1, 2, 3, 4, 5, 6].map(|i| press(&all, 0, i as f64)), [4, 3, 1, 2, 5, 4, 3], "and then from the beginning");
+        // The order stays the same while the nearest one comes and goes.
+        all[2].at = DVec3::X * 500.0;
+        assert_eq!([press(&all, 0, 7.0), press(&all, 0, 8.0)], [1, 2]);
+        // After a pause the best one comes again, and another weapon also begins anew.
+        assert_eq!([press(&all, 0, 20.0), press(&all, 0, 21.0)], [3, 4]);
+        assert_eq!(press(&all, 1, 22.0), 3);
+        all.retain(|c| c.id.0 == 3);
+        assert_eq!(press(&all, 1, 23.0), 3, "the only one stays chosen");
+        assert_eq!(press(&[], 1, 24.0), 0);
+    }
+
+    #[test]
+    fn a_target_chosen_otherwise_begins_a_new_round() {
+        let all = [choice(1, 0.0, -600.0, Use::Now), choice(2, 0.0, -700.0, Use::Now), choice(3, 0.0, -800.0, Use::Now)];
+        let mut round = Round::default();
+        assert_eq!(round.next(&all, None, 0, DVec3::ZERO, 0.0), Some(ContactId(1)));
+        assert_eq!(round.next(&all, Some(ContactId(3)), 0, DVec3::ZERO, 1.0), Some(ContactId(1)));
+        assert_eq!(round.next(&all, Some(ContactId(9)), 0, DVec3::ZERO, 2.0), Some(ContactId(1)), "a lost target counts as none");
     }
 
     #[test]
     fn nose_picks_the_target_ahead() {
-        let along = |x, y, z, limit| target_along(&targets(), DVec3::ZERO, DVec3::new(x, y, z), limit);
+        let targets = [choice(7, 0.0, -9000.0, Use::Now), choice(3, 4000.0, 0.0, Use::Now), choice(5, 0.0, 6000.0, Use::Now)];
+        let along = |x, y, z, limit| target_along(&targets, DVec3::ZERO, DVec3::new(x, y, z), limit, ASTRAY);
         assert_eq!(along(0.2, 0.0, -1.0, f64::INFINITY), Some(ContactId(7)));
         assert_eq!(along(0.8, 0.1, 0.2, f64::INFINITY), Some(ContactId(3)));
         assert_eq!((along(0.2, 0.0, -1.0, 0.3), along(0.2, 0.0, -1.0, 0.1)), (Some(ContactId(7)), None), "a view picks only what it shows");
+    }
+
+    #[test]
+    fn a_view_picks_useful_targets_unless_it_points_at_another_one() {
+        // A ship out of range lies between a vehicle in range and the middle of the view.
+        let targets = |ship: Use| [choice(1, 0.0, -4600.0, ship), choice(2, 150.0, -1000.0, Use::Now)];
+        let picked = |ship: Use, degrees: f64, aside| target_along(&targets(ship), DVec3::ZERO, DQuat::from_rotation_y(-degrees.to_radians()) * DVec3::NEG_Z, PICKED, aside).unwrap().0;
+        assert_eq!([picked(Use::Later, 3.0, ASIDE), picked(Use::Now, 3.0, ASIDE)], [2, 1]);
+        assert_eq!(picked(Use::Later, 0.0, ASIDE), 1, "the player looks straight at the ship");
+        assert_eq!([picked(Use::Other, 0.0, ASTRAY), picked(Use::Other, 0.0, ASIDE)], [2, 2]);
+    }
+
+    #[test]
+    fn a_cannon_serves_against_vehicles_in_range_and_in_the_open() {
+        let mut session = crate::session::tests::range();
+        let (own, blue, red) = (session.world.player(), session.world.side("blue").unwrap(), session.world.side("red"));
+        let ground = session.world.terrain.ground(-6300.0, 3800.0);
+        session.world.get_mut(own).unwrap().position = DVec3::new(-6300.0, ground + 1.5, 3800.0);
+        let target = session.world.find("target_1").unwrap();
+        let (tank, line) = (target.id, target.position - session.player().unwrap().position);
+        let frigate = session.world.insert(&"std:red_frigate".into(), red, session.player().unwrap().position + line.normalize() * 4600.0, DVec3::ZERO).unwrap();
+        let jet = session.world.insert(&"std:interceptor".into(), red, session.player().unwrap().position + DVec3::Y * 500.0, DVec3::X * 200.0).unwrap();
+        let worth = |session: &mut Session, unit: UnitId| {
+            let contact = session.world.observe(blue, unit).unwrap();
+            session.advance(0.05);
+            let player = session.player().unwrap();
+            choices(session, player, player.kind.component("gun")).into_iter().find(|c| c.id == contact).unwrap().worth
+        };
+        let all = [tank, frigate, jet];
+        // The first looks along the line of fire need a moment.
+        (0..20).for_each(|_| all.iter().for_each(|u| _ = worth(&mut session, *u)));
+        assert_eq!(all.map(|u| worth(&mut session, u)), [Use::Now, Use::Later, Use::Other]);
+        let home = session.world.get(own).unwrap().position - line.normalize() * 3500.0;
+        session.world.get_mut(own).unwrap().position = home;
+        assert_eq!(worth(&mut session, tank), Use::Later, "too far away");
     }
 }

@@ -259,6 +259,11 @@ pub mod tests {
         trial("std:convoy")
     }
 
+    /// The tank training from the standard pack.
+    pub fn range() -> Session {
+        trial("std:tank_training")
+    }
+
     /// A ship at sea under the command of the player, with a tank and an aircraft to change to.
     pub fn afloat() -> Session {
         trial("extra:convoy")

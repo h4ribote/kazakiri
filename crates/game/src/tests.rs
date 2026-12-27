@@ -744,14 +744,17 @@ fn fire_ends_with_its_target_and_the_sight_opens_on_it() {
     game.hold(KeyCode::Space, ButtonState::Pressed);
     game.run(3);
     assert!(game.equipment("roof_gun").trigger);
-    // A kill by the own shot ends the fire at once, although the contact stays for a while.
+    // A kill by the own shot ends the contact and the fire at once.
     let name = victim(&game);
-    let (own, id) = (game.unit().id, game.named(&name).id);
-    game.sink(&name);
-    game.0.world_mut().resource_mut::<Session>().events = vec![kazakiri_sim::Event::Destroyed { unit: id, by: Some(own) }];
-    game.0.world_mut().run_schedule(crate::session::Tick);
+    let (own, id, above) = (game.unit().id, game.named(&name).id, game.named(&name).position + DVec3::Y * 40.0);
+    let world = &mut game.0.world_mut().resource_mut::<Session>().world;
+    world.get_mut(id).unwrap().health = 0.01;
+    world.release(&Id("std:shell_120".into()), own, above, DVec3::NEG_Y * 800.0, None).unwrap();
+    game.run(10);
+    assert!(!game.get::<Session>().world.get(id).unwrap().alive(), "the shell hits");
+    assert!(crate::combat::target(game.get::<Session>(), game.unit()).is_none() && !game.equipment("roof_gun").trigger);
     game.run(2);
-    assert!(game.unit().target.is_some() && !game.equipment("roof_gun").trigger);
+    assert!(game.shows("DESTROYED") && !game.shows("CLOSURE"), "the data of the target disappear with it");
     game.hold(KeyCode::Space, ButtonState::Released);
     // Fire at a place goes on for as long as the key is held.
     game.0.world_mut().resource_mut::<Session>().order(own, kazakiri_sim::Order::Target(None));
@@ -853,6 +856,44 @@ fn refused_guns_and_seats_are_explained() {
     assert!(game.shows("no other unit"));
     // A tank without a jammer and decoys has no keys for them.
     assert!(game.shows("drive forward") && !game.shows("jammer"));
+}
+
+#[test]
+fn the_wrong_kind_of_target_is_named_before_its_distance() {
+    let mut game = Game::standard();
+    game.fly("std:strike");
+    game.lift("viper", DVec3::Y * 900.0);
+    let mut session = game.0.world_mut().resource_mut::<Session>();
+    let (blue, red, at) = (session.world.side("blue").unwrap(), session.world.side("red"), session.player().unwrap().position);
+    // An aircraft nearer than the shortest range of the missile against ships.
+    let jet = session.world.insert(&Id("std:interceptor".into()), red, at + DVec3::NEG_Z * 1300.0, DVec3::NEG_Z * 220.0).unwrap();
+    let contact = session.world.observe(blue, jet);
+    let own = session.world.player();
+    session.order(own, kazakiri_sim::Order::Target(contact));
+    game.run(3);
+    assert!(game.shows("AIRCRAFT 1.") && game.shows("WRONG KIND OF TARGET") && !game.shows("TOO CLOSE"));
+}
+
+#[test]
+fn hits_on_the_own_unit_show_their_side_and_heavy_ones_more() {
+    let folder = trial_packs();
+    let mut game = Game::new(folder.path());
+    game.fly("extra:patrol");
+    let shot = |game: &mut Game, share: f64| {
+        let own = game.unit().id;
+        let damage = share * game.unit().kind.def.health;
+        let mut session = game.0.world_mut().resource_mut::<Session>();
+        session.world.get_mut(own).unwrap().health -= damage;
+        session.events = vec![kazakiri_sim::Event::Damaged { unit: own, by: None, damage, from: Some(DVec3::X) }];
+        game.0.world_mut().run_schedule(crate::session::Tick);
+        game.run(1);
+    };
+    shot(&mut game, 0.05);
+    assert!(game.shows("TAKING HITS  -5 %") && !game.shows("O'CLOCK"));
+    shot(&mut game, 0.3);
+    assert!(game.shows("HEAVY DAMAGE  -35 %") && !game.shows("TAKING HITS"));
+    game.run(60 * 4);
+    assert!(!game.shows("HEAVY DAMAGE"));
 }
 
 #[test]

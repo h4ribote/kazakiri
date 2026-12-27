@@ -255,7 +255,7 @@ pub enum Hindrance {
     Refused(Refusal),
 }
 
-/// Whether a weapon of the unit could be used now with a sensible result.
+/// Whether a weapon of the unit could be used now with a sensible result, or the most fundamental reason against it: first the weapon itself, then the kind of the target, its distance, and at last what only takes time.
 pub fn readiness(frame: &Frame, weapon: usize) -> Result<(), Hindrance> {
     let spec = &frame.unit.kind.equipment[weapon].spec;
     let fits = target(frame.session, frame.unit).is_none_or(|c| suits(spec, c.class));
@@ -263,8 +263,9 @@ pub fn readiness(frame: &Frame, weapon: usize) -> Result<(), Hindrance> {
     let kinds = &frame.content.kinds;
     let blocked = frame.lay.is_some_and(|l| l.settled && l.blocked);
     match if matches!(spec, Component::Gun(_)) { can_fire(frame, weapon) } else { frame.session.world.can_launch(frame.unit.id, weapon) } {
+        Err(reason @ (Refusal::Unknown | Refusal::Broken | Refusal::Empty | Refusal::NoTarget)) => Err(Hindrance::Refused(reason)),
         // The simulation leaves the choice to the player, who should know that it makes no sense.
-        Ok(()) | Err(Refusal::NotReady) if !fits => Err(Hindrance::Unsuitable),
+        _ if !fits => Err(Hindrance::Unsuitable),
         Ok(()) if blocked => Err(Hindrance::Blocked),
         Ok(()) => Ok(()),
         // The unit is busy with one of two things that take time.
