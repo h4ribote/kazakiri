@@ -253,6 +253,11 @@ impl ShipState {
         ShipState { throttle: speed / state.fastest(spec), ..state }
     }
 
+    /// Rate of the turn to the right in radians per second.
+    pub fn turning(&self) -> f64 {
+        self.turn
+    }
+
     /// Orders the automatic pilot to stay on the present course and speed.
     pub(crate) fn keep_course(&mut self) {
         (self.course, self.order, self.defensive) = (self.heading, self.speed.max(0.0), None);

@@ -8,7 +8,7 @@ mod setup;
 use crate::quantity::{Area, Length};
 use crate::{Id, IndexMap, Text, Vec3};
 pub use component::Component;
-use component::Hold;
+use component::{Deck, Hold};
 pub use logic::Block;
 pub use motion::Motion;
 pub use setup::Setup;
@@ -134,6 +134,11 @@ impl Unit {
     pub fn parcel(&self) -> Option<[f64; 3]> {
         let driven = || if let Motion::Vehicle(m) = &self.motion { Some([*m.width, *m.height, *m.length]) } else { None };
         self.carried.map(|size| size.map(|s| *s)).or_else(driven)
+    }
+
+    /// Surface on which helicopters land.
+    pub fn deck(&self) -> Option<&Deck> {
+        self.components.values().find_map(|c| if let Component::Deck(d) = c { Some(d) } else { None })
     }
 
     /// Holds with their names and their places among the components.

@@ -269,7 +269,7 @@ const DRIFT: f32 = 12.0;
 /// Drift of a slow helicopter over the ground, as a line from the middle of a small ring: up is ahead.
 fn drift(ink: &mut Ink, glass: &Glass, cabin: &Cabin) {
     let ahead = (cabin.attitude * DVec3::NEG_Z).with_y(0.0).normalize_or(DVec3::NEG_Z);
-    let v = Vec2::new(cabin.velocity.dot(ahead.cross(DVec3::Y)) as f32, cabin.velocity.dot(ahead) as f32);
+    let v = Vec2::new(cabin.drift.dot(ahead.cross(DVec3::Y)) as f32, cabin.drift.dot(ahead) as f32);
     if cabin.grounded || v.length() > 15.0 {
         return;
     }

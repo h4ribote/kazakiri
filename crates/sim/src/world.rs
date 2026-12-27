@@ -99,7 +99,7 @@ impl World {
         }
         // Carriers appear before what they carry.
         for inside in [false, true] {
-            for (name, placement) in mission.units.iter().filter(|(_, p)| !p.waits && matches!(p.start, Start::Aboard(_)) == inside) {
+            for (name, placement) in mission.units.iter().filter(|(_, p)| !p.waits && p.start.carrier().is_some() == inside) {
                 world.place(name, placement).with_context(|| format!("mission \"{id}\": units.{name}"))?;
             }
         }
@@ -122,9 +122,11 @@ impl World {
             }
             _ => None,
         };
-        let (position, attitude) = match carrier {
-            Some((.., position, attitude)) => (position, attitude),
-            None => places::start(&self.terrain, &kind, &p.start)?,
+        let on_deck = if let Start::Deck(b) = &p.start { Some(self.stand_on_deck(&kind, b).context("start")?) } else { None };
+        let (position, attitude) = match (&carrier, &on_deck) {
+            (Some((.., position, attitude)), _) => (*position, *attitude),
+            (_, Some(s)) => (s.position, s.attitude),
+            _ => places::start(&self.terrain, &kind, &p.start)?,
         };
         let speed = if let Start::At(s) = &p.start { *s.speed } else { 0.0 };
         let id = self.add(kind, name, Some(SideId(side)), position, attitude * DVec3::NEG_Z * speed, attitude);
@@ -149,7 +151,10 @@ impl World {
             MotionState::Helicopter(s) => {
                 let craft = unit.kind.helicopter.as_ref().unwrap();
                 let height = position.y - craft.spec.center.y - terrain.surface(position.x, position.z);
-                if runway || height < places::STANDING {
+                if let Some(stands) = on_deck {
+                    unit.velocity = stands.velocity;
+                    **s = stands;
+                } else if runway || height < places::STANDING {
                     **s = rotor::State::landed(craft, &terrain, position.x, position.z, attitude);
                     (unit.position, unit.attitude) = (s.position, s.attitude);
                 } else {

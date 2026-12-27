@@ -1,0 +1,202 @@
+//! Helicopters on the decks of ships under way: starts, landings by hand and by the automatic pilot, and the edges and the island.
+
+mod support;
+
+use kazakiri_data::problem::Problem;
+use kazakiri_data::unit::Component;
+use kazakiri_data::{Id, Mission};
+use kazakiri_sim::event::Refusal;
+use kazakiri_sim::glam::DVec3;
+use kazakiri_sim::rotor::{Steer, Wish};
+use kazakiri_sim::{Command, Controls, Event, Order, UnitId, World};
+use support::*;
+
+/// A carrier that sails to the east at 28 kt, or turns after a while.
+fn fleet(route: &str, more: &str) -> World {
+    let text = format!(
+        "[units.carrier]\nunit = 'std:carrier'\nside = 'blue'\nstart = {{ at = [0, 0], heading = '90deg', speed = '28kt' }}\norders = {{ route = 'way' }}\n[routes.way]\npoints = {route}\nspeed = '28kt'\n{more}"
+    );
+    let mut library = library();
+    let sea = "name = 'Sea'\nsize = '200km'";
+    add_map(&mut library, "test:wide", sea);
+    try_world(library, "test:wide", &text, 1).unwrap()
+}
+
+const STRAIGHT: &str = "[[60000, 0]]";
+const TURNING: &str = "[[2500, 0], [2500, -9000], [-9000, -9000]]";
+
+fn helicopter(name: &str, kind: &str, start: &str, orders: &str) -> String {
+    format!("[units.{name}]\nunit = '{kind}'\nside = 'blue'\nstart = {start}\norders = {{ {orders} }}\n")
+}
+
+/// Place of a unit in the model of the carrier.
+fn on_ship(w: &World, id: UnitId) -> DVec3 {
+    let (ship, u) = (w.find("carrier").unwrap(), w.get(id).unwrap());
+    ship.attitude.inverse() * (u.position - ship.position) + ship.kind.center
+}
+
+fn mount(w: &World, name: &str) -> DVec3 {
+    w.find("carrier").unwrap().kind.model.as_ref().unwrap().mounts[name].at
+}
+
+fn alive(w: &World, id: UnitId) -> bool {
+    w.get(id).is_some_and(|u| u.alive() && u.crash().is_none())
+}
+
+#[test]
+fn a_tied_helicopter_stays_on_its_place_while_the_ship_turns() {
+    let mut w = fleet(TURNING, &helicopter("bird", "std:helicopter", "{ deck = { ship = 'carrier', place = 'park_11' } }", ""));
+    let bird = id(&w, "bird");
+    let (at, heading) = (on_ship(&w, bird), w.find("carrier").unwrap().forward());
+    assert!((at - mount(&w, "park_11")).with_y(0.0).length() < 1e-6 && w.get(bird).unwrap().grounded());
+    let mut farthest = 0.0f64;
+    run(&mut w, 600.0, |w| farthest = farthest.max(on_ship(w, bird).distance(at)));
+    let (ship, u) = (w.find("carrier").unwrap(), w.get(bird).unwrap());
+    assert!(ship.forward().dot(heading) < 0.2 && ship.position.length() > 6000.0, "the ship has turned and gone far");
+    // Ships move after what stands on them, which is the way of one step.
+    assert!(farthest < 0.25, "it has moved by {farthest:.2} m on the deck");
+    assert!((u.velocity - ship.velocity).length() < 3.0 && u.input("rotor_speed") == Some(0.0));
+}
+
+#[test]
+fn an_automatic_helicopter_lands_on_a_ship_under_way_and_starts_again() {
+    for (kind, route) in [("std:helicopter", STRAIGHT), ("std:helicopter", TURNING), ("std:red_helicopter", TURNING)] {
+        for start in ["[-6000, 3000]", "[7000, -2500]", "[1000, 5000]"] {
+            let mut w = fleet(route, &helicopter("bird", kind, &format!("{{ at = {start}, altitude = '100m' }}"), "land = 'carrier'"));
+            let bird = id(&w, "bird");
+            let mut down = None;
+            run(&mut w, 420.0, |w| {
+                assert!(alive(w, bird), "{kind} from {start} is lost after {:.0} s at {:.1}", w.time(), w.get(bird).map_or(DVec3::NAN, |_| on_ship(w, bird)));
+                if w.get(bird).unwrap().grounded() {
+                    down.get_or_insert(w.time());
+                }
+            });
+            let place = on_ship(&w, bird);
+            assert!(down.is_some(), "{kind} from {start} is still at {place:.0}");
+            assert!((place - mount(&w, "park_15")).with_y(0.0).length() < 3.5, "{kind} from {start} stands at {place:.1}");
+            assert_eq!(w.get(bird).unwrap().input("rotor_speed"), Some(0.0));
+        }
+    }
+}
+
+#[test]
+fn helicopters_share_the_places_and_orders_lead_away_again() {
+    let birds: String = (0..3).map(|i| helicopter(&format!("bird_{i}"), "std:helicopter", &format!("{{ at = [{}, 3000], altitude = '{}m' }}", -5000 + 800 * i, 100 + 40 * i), "land = 'carrier'")).collect();
+    let triggers = "[routes.out]\npoints = [[9000, 9000]]\nspeed = '60m/s'\n[triggers.down]\nwhen = { on_deck = { unit = 'bird_0', ship = 'carrier' } }\ndelay = '60s'\ndo = [{ order = { unit = 'bird_0', orders = { route = 'out' } } }]\n";
+    let mut w = fleet(STRAIGHT, &[birds, triggers.into()].concat());
+    let all = [0, 1, 2].map(|i| id(&w, &format!("bird_{i}")));
+    let mut left = None;
+    run(&mut w, 480.0, |w| {
+        assert!(all.iter().all(|b| alive(w, *b)));
+        let u = w.get(all[0]).unwrap();
+        if w.time() > 100.0 && u.flies() && w.mission().objectives.is_empty() {
+            left.get_or_insert(w.time());
+        }
+    });
+    let places: Vec<DVec3> = all[1..].iter().map(|b| on_ship(&w, *b)).collect();
+    assert!(places[0].distance(places[1]) > 15.0 && all[1..].iter().all(|b| w.get(*b).unwrap().grounded()), "{places:?}");
+    assert!(left.is_some() && w.get(all[0]).unwrap().position.distance(w.find("carrier").unwrap().position) > 1500.0, "the first one has gone");
+}
+
+/// Holds a wish for a time like a human.
+fn hold(w: &mut World, id: UnitId, seconds: f64, wish: Wish) {
+    w.step(&[Command { unit: id, order: Order::Fly(Controls { wish, ..Controls::default() }) }]);
+    run(w, seconds, |_| {});
+}
+
+#[test]
+fn a_human_lifts_off_hovers_over_the_deck_and_lands() {
+    let mut w = fleet(STRAIGHT, &helicopter("player", "std:helicopter", "{ deck = { ship = 'carrier', place = 'park_15' } }", ""));
+    let me = id(&w, "player");
+    let start = on_ship(&w, me);
+    hold(&mut w, me, 9.0, Wish { climb: 0.6, ..Wish::HOVER });
+    let up = on_ship(&w, me);
+    assert!(w.get(me).unwrap().flies() && up.y > start.y + 8.0, "at {up:.1}");
+    // Without a key it stays over its place, although the ship moves on.
+    hold(&mut w, me, 40.0, Wish::HOVER);
+    let still = on_ship(&w, me);
+    assert!((still - up).with_y(0.0).length() < 6.0, "from {up:.1} to {still:.1}");
+    hold(&mut w, me, 40.0, Wish { climb: -0.6, ..Wish::HOVER });
+    let u = w.get(me).unwrap();
+    assert!(u.grounded() && u.crash().is_none() && (on_ship(&w, me).y - start.y).abs() < 0.3, "at {:.1}", on_ship(&w, me));
+    // Far from the ship the assistance holds the place over the water.
+    hold(&mut w, me, 12.0, Wish { climb: 1.0, ..Wish::HOVER });
+    hold(&mut w, me, 20.0, Wish { steer: Steer::Speed { ahead: 0.6, aside: 0.0 }, ..Wish::HOVER });
+    hold(&mut w, me, 25.0, Wish::HOVER);
+    assert!(w.get(me).unwrap().velocity.length() < 0.5, "{:.1}", w.get(me).unwrap().velocity);
+}
+
+#[test]
+fn the_island_and_the_hull_break_a_helicopter() {
+    let ship = "[units.carrier]\nunit = 'std:carrier'\nside = 'blue'\nstart = { at = [0, 0], heading = '0deg' }\n";
+    // The bow points to the north. The first two fly to the right into the island and into the side, and the third one passes above the mast.
+    for (at, altitude, lost) in [([-45.0, -30.0], 32, true), ([-95.0, 0.0], 9, true), ([-45.0, -18.0], 75, false)] {
+        let mut w = world(&[ship.into(), helicopter("player", "std:helicopter", &format!("{{ at = {at:?}, altitude = '{altitude}m' }}"), "")].concat());
+        let me = id(&w, "player");
+        w.step(&[Command { unit: me, order: Order::Fly(Controls { wish: Wish { steer: Steer::Speed { ahead: 0.0, aside: 0.6 }, ..Wish::HOVER }, ..Controls::default() }) }]);
+        let events = run(&mut w, 25.0, |_| {});
+        assert_eq!(events.iter().any(|(_, e)| matches!(e, Event::Destroyed { unit, .. } if *unit == me)), lost, "from {at:?} at {altitude} m");
+    }
+}
+
+#[test]
+fn the_landing_key_prefers_a_ship_near_by() {
+    let far = helicopter("player", "std:helicopter", "{ at = [-900, 600], altitude = '80m' }", "");
+    let mut w = fleet(STRAIGHT, &far);
+    let me = id(&w, "player");
+    w.step(&[Command { unit: me, order: Order::Land(None) }]);
+    run(&mut w, 200.0, |w| assert!(alive(w, me)));
+    assert!(w.get(me).unwrap().grounded() && w.get(me).unwrap().manned && on_ship(&w, me).y > 18.0, "at {:.0}", on_ship(&w, me));
+
+    // Over the open sea and too far from the ship there is nothing to land on.
+    let mut w = fleet(STRAIGHT, &far.replace("[-900, 600]", "[-9000, 600]"));
+    let me = id(&w, "player");
+    w.step(&[Command { unit: me, order: Order::Land(None) }]);
+    assert!(w.events().iter().any(|e| matches!(e, Event::Refused { reason: Refusal::NoGround, .. })));
+}
+
+#[test]
+fn a_ship_without_a_working_deck_takes_nobody() {
+    let mut w = fleet(STRAIGHT, &helicopter("bird", "std:helicopter", "{ at = [-3000, 500], altitude = '80m' }", "land = 'carrier'"));
+    let (ship, bird) = (id(&w, "carrier"), id(&w, "bird"));
+    let deck = w.get(ship).unwrap().kind.equipment.iter().position(|e| matches!(e.spec, Component::Deck(_))).unwrap();
+    w.get_mut(ship).unwrap().equipment[deck].working = false;
+    run(&mut w, 240.0, |w| assert!(alive(w, bird)));
+    let u = w.get(bird).unwrap();
+    let off = (u.position - w.get(ship).unwrap().position).with_y(0.0).length();
+    assert!(u.flies() && (100.0..260.0).contains(&off), "it waits beside the ship, {off:.0} m from its middle");
+    // As soon as the deck works again, it lands.
+    w.get_mut(ship).unwrap().equipment[deck].working = true;
+    run(&mut w, 120.0, |_| {});
+    assert!(w.get(bird).unwrap().grounded());
+}
+
+#[test]
+fn starts_and_landings_that_cannot_work_are_mistakes() {
+    let ship = "[units.carrier]\nunit = 'std:carrier'\nside = 'blue'\nstart = { at = [0, 0] }\n[units.boat]\nunit = 'std:missile_boat'\nside = 'blue'\nstart = { at = [2000, 0] }\n[units.foe]\nunit = 'std:red_carrier'\nside = 'red'\nstart = { at = [9000, 0] }\n";
+    let stands = |ship: &str, place: &str| helicopter("bird", "std:helicopter", &format!("{{ deck = {{ ship = '{ship}', place = '{place}' }} }}"), "");
+    let cases = [
+        (stands("carrier", "park_15"), ""),
+        (stands("carrier", "park_51"), "units.bird.start.deck.place: the deck of \"carrier\" has no place \"park_51\""),
+        (stands("boat", "park_15"), "units.bird.start.deck.ship: \"boat\" has no component of the type \"deck\""),
+        (stands("foe", "park_6"), "units.bird.start.deck.ship: \"foe\" belongs to the other side \"red\""),
+        (stands("carier", "park_15"), "units.bird.start.deck.ship: the mission has no unit \"carier\""),
+        (stands("carrier", "park_15").replace("std:helicopter", "std:interceptor"), "units.bird.start.deck.ship: \"bird\" is no helicopter"),
+        ([stands("carrier", "park_15"), stands("carrier", "park_15").replace("bird", "other")].concat(), "units.other.start.deck.place: the unit \"bird\" already starts there"),
+        (helicopter("bird", "std:helicopter", "{ at = [0, 900], altitude = '90m' }", "land = 'boat'"), "units.bird.orders.land: \"boat\" has no component of the type \"deck\""),
+        (helicopter("bird", "std:interceptor", "{ at = [0, 900], altitude = '900m', speed = '200m/s' }", "land = 'carrier'"), "units.bird.orders.land: \"bird\" is no helicopter"),
+    ];
+    // All missions are checked together, because a check goes through the whole library.
+    let mut library = library();
+    let name = |i: usize| Id::from(format!("test:case_{i}").as_str());
+    for (i, (text, _)) in cases.iter().enumerate() {
+        library.missions.insert(name(i), kazakiri_testing::entry::<Mission>(&mission_text("test:sea", &[ship, text].concat())));
+    }
+    let problems = library.check();
+    for (i, (_, expected)) in cases.iter().enumerate() {
+        // The player of these missions is only a post far away.
+        let concerns = |p: &&Problem| p.definition.as_ref().is_some_and(|d| d.1 == name(i)) && !p.item.to_string().contains("player");
+        let found: Vec<String> = problems.iter().filter(concerns).map(|p| format!("{}: {}", p.item, p.message)).collect();
+        assert!(if expected.is_empty() { found.is_empty() } else { found.iter().any(|f| f.contains(expected)) }, "{expected}\nbut: {found:?}");
+    }
+}

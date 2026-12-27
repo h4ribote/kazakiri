@@ -80,6 +80,32 @@ range = "2km"
 period = "1s"
 detects = ["ship", "submarine", "aircraft", "vehicle", "structure"]
 
+# The part ahead of it rises to the ski jump, where nothing can stand.
+[components.flight_deck]
+type = "deck"
+mounts = ["park_6", "park_1", "park_3", "park_2"]
+height = "16m"
+outline = [
+    [19.0, 62.0],
+    [20.0, 88.0],
+    [23.0, 96.0],
+    [23.0, 100.0],
+    [31.5, 100.0],
+    [31.5, 201.0],
+    [27.0, 216.0],
+    [19.5, 243.0],
+    [19.0, 244.0],
+    [-19.0, 244.0],
+    [-19.5, 243.0],
+    [-24.0, 214.0],
+    [-30.5, 187.0],
+    [-30.5, 73.5],
+    [-20.0, 67.6],
+    [-19.0, 62.0],
+]
+# The island, and its mast.
+obstacles = [{ from = [14.7, 122.4], to = [31.8, 177.0], top = "45m" }, { from = [17.1, 144.2], to = [29.9, 150.1], top = "56m" }]
+
 [components.warning]
 type = "warning"
 bands = ["S", "X"]

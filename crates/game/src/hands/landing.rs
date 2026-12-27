@@ -44,7 +44,7 @@ pub(super) fn hand_over(keys: &ButtonInput<KeyCode>, hands: &mut Hands, session:
         // Without a movement of the stick the aircraft goes on straight and level.
         Handling::Aircraft => hands.held = (!by_hand && !unit.grounded()).then(|| unit.forward().with_y(0.0).normalize_or(DVec3::NEG_Z)),
         Handling::Drone => hands.course = drone::present(unit),
-        Handling::Helicopter => hands.grip = Grip::of(unit),
+        Handling::Helicopter => hands.grip = Grip::of(unit, &session.world),
         Handling::Ship | Handling::Vehicle => {}
     }
     false

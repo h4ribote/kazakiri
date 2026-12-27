@@ -1895,6 +1895,60 @@
         },
         {
           "additionalProperties": false,
+          "description": "Level surface on which helicopters land and stand while the ship is under way.",
+          "properties": {
+            "height": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Height of the surface in the model. Must be above 0m and at most 100m."
+            },
+            "mounts": {
+              "description": "Places in the model on which helicopters stand, with the nose along the direction of the mount. The first free ones are used first.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "obstacles": {
+              "description": "Structures on the surface.",
+              "items": {
+                "$ref": "#/definitions/DeckObstacle"
+              },
+              "type": "array"
+            },
+            "outline": {
+              "description": "Corners of the surface as the way to the right and to the stern in the model, in order around it.",
+              "items": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "maxItems": 64,
+              "minItems": 3,
+              "type": "array"
+            },
+            "type": {
+              "const": "deck",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "mounts",
+            "height",
+            "outline"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "Explodes near the target or on impact. Switch: `detonate`.",
           "properties": {
             "against": {
@@ -3493,6 +3547,82 @@
         },
         {
           "additionalProperties": false,
+          "description": "Level surface on which helicopters land and stand while the ship is under way.",
+          "properties": {
+            "height": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Height of the surface in the model. Must be above 0m and at most 100m."
+            },
+            "mounts": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Places in the model on which helicopters stand, with the nose along the direction of the mount. The first free ones are used first."
+            },
+            "obstacles": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/definitions/DeckObstacle"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Structures on the surface."
+            },
+            "outline": {
+              "anyOf": [
+                {
+                  "items": {
+                    "items": {
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "maxItems": 64,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Corners of the surface as the way to the right and to the stern in the model, in order around it."
+            },
+            "type": {
+              "const": "deck",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "Explodes near the target or on impact. Switch: `detonate`.",
           "properties": {
             "against": {
@@ -3589,6 +3719,44 @@
           "type": "object"
         }
       ]
+    },
+    "DeckObstacle": {
+      "additionalProperties": false,
+      "description": "Structure on a deck, as a box between two opposite corners.",
+      "properties": {
+        "from": {
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "to": {
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "top": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Height of its top in the model. Must be above 0m and at most 200m."
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "top"
+      ],
+      "type": "object"
     },
     "Dive": {
       "additionalProperties": false,

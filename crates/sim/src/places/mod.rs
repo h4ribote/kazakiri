@@ -29,6 +29,7 @@ pub(crate) const STANDING: f64 = 1.0;
 pub(crate) fn start(terrain: &Terrain, kind: &Kind, start: &Start) -> Result<(DVec3, DQuat)> {
     Ok(match start {
         Start::Aboard(carrier) => bail!("the unit starts inside of \"{carrier}\" and not in the world"),
+        Start::Deck(berth) => bail!("the unit starts on the deck of \"{}\"", berth.ship),
         Start::Runway(field) => {
             let strip = terrain.strip(field).with_context(|| format!("airfield \"{field}\" does not exist"))?;
             (strip.start() + DVec3::Y * kind.center.y, strip.attitude())
@@ -74,6 +75,7 @@ pub fn check(library: &Library, kinds: &Kinds, mission: &Mission, terrain: &Terr
     places.starts();
     places.air_starts();
     places.runways();
+    places.decks();
     places.obstructions();
     places.overlaps();
     places.enclosures();

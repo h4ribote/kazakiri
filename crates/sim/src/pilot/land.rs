@@ -45,6 +45,8 @@ const CLEAR: f64 = 25.0;
 const PAUSE: f64 = 3.0;
 /// Way in metres that an approach may be longer if the land before the other end is in the way.
 const DETOUR: f64 = 60_000.0;
+/// Distance within which a human who asks for a landing gets a deck instead of the ground below.
+const SHIPS: f64 = 3000.0;
 /// Time in seconds for which fuel is left at the landing, detours on the way home as a share of it, and flow of the fuel on the way relative to that at full dry power.
 const RESERVE: f64 = 300.0;
 const DETOURS: f64 = 1.3;
@@ -56,6 +58,8 @@ pub enum Landing {
     Runway(Box<Approach>),
     /// Place at which a helicopter goes down.
     Place(DVec3),
+    /// The same on the deck of a ship, by the name of its mount.
+    Deck(UnitId, String),
 }
 
 /// Landing of an aircraft on a runway.
@@ -129,6 +133,14 @@ impl Unit {
     pub fn approach(&self) -> Option<&Approach> {
         if let Some(Landing::Runway(a)) = &self.controls.landing { Some(a) } else { None }
     }
+
+    /// Ship and place on its deck to which a helicopter is on its way or on which it has landed.
+    pub(crate) fn heads_for(&self) -> Option<(UnitId, &str)> {
+        match &self.controls.landing {
+            Some(Landing::Deck(ship, place)) => Some((*ship, place)),
+            _ => self.orders.berth.as_ref().filter(|_| !self.manned).map(|(ship, place)| (*ship, place.as_str())),
+        }
+    }
 }
 
 impl World {
@@ -139,11 +151,13 @@ impl World {
             MotionState::Aircraft(state) => self.approach_to(unit.kind.aircraft.as_ref().unwrap(), state, airfield).ok_or(Refusal::NoRunway)?,
             MotionState::Helicopter(state) => {
                 let craft = unit.kind.helicopter.as_ref().unwrap();
-                let place = match airfield {
-                    Some(name) => self.helipad(craft, id, name),
-                    None => self.landing_place(craft, state.position),
+                let rotor = *craft.spec.rotor.radius;
+                let deck = match airfield {
+                    Some(name) => self.home_ship(name).and_then(|ship| Some((ship.id, self.free_berth(ship, id, rotor)?))),
+                    None => self.deck_near(unit.side, id, state.position, rotor, SHIPS),
                 };
-                Landing::Place(place.ok_or(Refusal::NoGround)?)
+                let ground = || airfield.map_or_else(|| self.landing_place(craft, state.position), |name| self.helipad(craft, id, name));
+                deck.map(|(ship, place)| Landing::Deck(ship, place)).or_else(|| ground().map(Landing::Place)).ok_or(Refusal::NoGround)?
             }
             _ => return Err(Refusal::Unknown),
         };
@@ -166,16 +180,22 @@ impl World {
         Some(Landing::Runway(Box::new(Approach { strip, reversed, aim: MARGIN, stage: Stage::Join })))
     }
 
-    /// Whether the orders send an aircraft to its airfield: the fuel only lasts for the way, no weapon for the targets is left, or nothing else is to do.
+    /// Ship that floats, by the name that an order to land gives. An airfield with the same name comes first.
+    pub(super) fn home_ship(&self, name: &str) -> Option<&Unit> {
+        self.find(name).filter(|u| u.alive() && self.terrain.strip(name).is_none())
+    }
+
+    /// Whether the orders send an aircraft to its airfield or its ship: the fuel only lasts for the way, no weapon for the targets is left, or nothing else is to do.
     pub(super) fn turns_home(&self, unit: &Unit, orders: &mut Orders) -> bool {
         let given = &orders.given;
-        let Some(strip) = given.land.as_ref().and_then(|name| self.terrain.strip(name)) else { return false };
+        let place = |name: &String| self.terrain.strip(name).map(|s| s.center).or_else(|| self.home_ship(name).map(|s| s.position));
+        let Some(home) = given.land.as_ref().and_then(place) else { return false };
         let (fuel, flow, speed) = match (&unit.motion, &unit.kind.aircraft, &unit.kind.helicopter) {
             (MotionState::Aircraft(s), Some(a), _) => (s.fuel, THRIFT * *a.spec.engine.dry_flow, usual_speed(a)),
             (MotionState::Helicopter(s), _, Some(h)) => (s.fuel, *h.spec.fuel_flow, super::hover::USUAL * *h.spec.max_speed),
             _ => return false,
         };
-        let way = (strip.center - unit.position).with_y(0.0).length();
+        let way = (home - unit.position).with_y(0.0).length();
         let armed = given.attack.is_empty() || launchers(unit).any(|(_, l)| l.needs_target);
         orders.homeward |= !armed || fuel < flow * (DETOURS * way / speed + RESERVE);
         let gone = |name: &String| self.progress.appeared.get(name).is_some_and(|id| unit.senses.lost.contains(id));

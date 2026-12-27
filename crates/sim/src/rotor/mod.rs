@@ -7,6 +7,7 @@ mod world;
 pub(crate) use world::{recover, weaken};
 
 use crate::air::{self, GRAVITY, SEA_DENSITY};
+use crate::deck::{Deck, Floor, Lashing};
 use crate::flight::{Crash, STEP};
 use crate::kind::Mistakes;
 use glam::{DMat3, DQuat, DVec2, DVec3};
@@ -165,6 +166,13 @@ impl Wish {
 }
 
 impl Steer {
+    /// Wish for a velocity over the ground, or over a deck near by, with the nose along a direction.
+    pub(crate) fn at(craft: &Helicopter, velocity: DVec3, nose: DVec3) -> Steer {
+        let ahead = nose.with_y(0.0).normalize_or(DVec3::NEG_Z);
+        let v = velocity.dot(ahead);
+        Steer::Speed { ahead: v / if v < 0.0 { BACKWARD } else { *craft.spec.max_speed }, aside: velocity.dot(ahead.cross(DVec3::Y)) / ASIDE }
+    }
+
     /// Tilt by a stick that is positive to the right and for a raised nose, like that of an aircraft. The middle of its travel is less sensitive than its ends.
     pub fn of_stick(stick: DVec2) -> Steer {
         let soft = |v: f64| v * (0.35 + 0.65 * v.abs());
@@ -196,6 +204,8 @@ pub struct State {
     pub crash: Option<Crash>,
     /// Acceleration along the mast without gravity, in g.
     pub load: f64,
+    /// Place on the deck of a ship on which it stands still.
+    pub lashed: Option<Lashing>,
     /// Altitude that is held.
     held: Option<f64>,
     /// Next point of the rotor and the airframe to be held against the ground.
@@ -215,6 +225,8 @@ struct Moment {
     drag: DVec3,
     /// Highest thrust at the present speed of the rotor.
     limit: f64,
+    /// Velocity relative to which the assistance holds a speed or stops.
+    frame: DVec3,
 }
 
 impl State {
@@ -236,6 +248,7 @@ impl State {
             on_ground: false,
             crash: None,
             load: 1.0,
+            lashed: None,
             held: None,
             probe: 0,
         }
@@ -244,10 +257,27 @@ impl State {
     /// Standing on the ground with the engines off, with the nose along an attitude.
     pub fn landed(craft: &Helicopter, terrain: &Terrain, x: f64, z: f64, attitude: DQuat) -> State {
         let mut s = State { on_ground: true, gear: 1.0, thrust: 0.0, power: 0.0, rotor: 0.0, ..State::airborne(craft, DVec3::new(x, 0.0, z), DVec3::ZERO, attitude) };
-        let (height, up) = s.stand(craft, terrain);
+        let (height, up) = s.stand(craft, &terrain.into());
         s.position.y = height;
         s.attitude = upright(up, s.ahead());
         s
+    }
+
+    /// Standing at a place on the deck of a ship with the engines off. The place and the direction of the nose are those of the model of the ship.
+    pub(crate) fn on_deck(craft: &Helicopter, deck: &Deck, at: DVec3, nose: DVec3) -> State {
+        let mut s = State { on_ground: true, gear: 1.0, thrust: 0.0, power: 0.0, rotor: 0.0, ..State::airborne(craft, deck.world(at), DVec3::ZERO, DQuat::IDENTITY) };
+        s.lashed = Some(Lashing { ship: deck.ship, at: at + DVec3::Y * craft.stature(1.0), nose });
+        s.follow(deck);
+        s
+    }
+
+    /// Moves with the deck to which it is tied.
+    fn follow(&mut self, deck: &Deck) {
+        let Some(l) = self.lashed else { return };
+        self.position = deck.world(l.at);
+        self.velocity = deck.velocity_at(self.position);
+        let nose = deck.along(l.nose).with_y(0.0).normalize_or(DVec3::NEG_Z);
+        self.attitude = upright(deck.along(DVec3::Y), nose);
     }
 
     fn ahead(&self) -> DVec3 {
@@ -286,12 +316,13 @@ impl State {
         craft.spec.fuel_flow * self.power * (0.5 + 0.5 * self.thrust / full)
     }
 
-    /// Advances by `STEP`.
-    pub fn step(&mut self, craft: &Helicopter, terrain: &Terrain, wish: &Wish) {
+    /// Advances by `STEP` over the land and the sea, or over the deck of a ship.
+    pub fn step<'a>(&mut self, craft: &Helicopter, floor: impl Into<Floor<'a>>, wish: &Wish) {
         if self.crash.is_some() {
             return;
         }
-        let now = self.moment(craft, terrain);
+        let floor = &floor.into();
+        let now = self.moment(craft, floor);
         self.turn_rotor(craft, &now, wish.engines);
         if let Some(time) = craft.spec.gear {
             // The gear stays out while it carries the helicopter.
@@ -300,10 +331,10 @@ impl State {
         }
         self.effort = self.thrust / now.limit.max(1.0);
         if self.on_ground {
-            self.rest(craft, terrain, wish, &now);
+            self.rest(craft, floor, wish, &now);
             return;
         }
-        let climb = self.climb(craft, terrain, wish, &now);
+        let climb = self.climb(craft, floor, wish, &now);
         let (push, rate) = self.steer(craft, wish, &now);
         self.tilt((push + DVec3::Y * (GRAVITY + climb).max(0.3 * GRAVITY)).normalize(), rate);
 
@@ -315,20 +346,20 @@ impl State {
         self.load = push.dot(mast) / GRAVITY;
         self.velocity += (push + DVec3::NEG_Y * GRAVITY) * STEP;
         self.position += self.velocity * STEP;
-        self.touch(craft, terrain, wish);
+        self.touch(craft, floor, wish);
     }
 
-    fn moment(&self, craft: &Helicopter, terrain: &Terrain) -> Moment {
+    fn moment(&self, craft: &Helicopter, floor: &Floor) -> Moment {
         let density = air::at(self.position.y).density;
         let mass = craft.mass(self.fuel);
         let ahead = self.ahead();
         let right = ahead.cross(DVec3::Y);
         let v = self.velocity;
-        let height = self.position.y - craft.stature(self.gear) - terrain.surface(self.position.x, self.position.z);
+        let height = self.position.y - craft.stature(self.gear) - floor.surface(self.position.x, self.position.z);
         let area = craft.drag * if craft.spec.gear.is_some() { 1.0 + (GEAR_DRAG - 1.0) * self.gear } else { 1.0 };
         let drag = -(ahead * ahead.dot(v) + right * right.dot(v) * BLUFF.x + DVec3::Y * v.y * BLUFF.y) * v.length() * 0.5 * density * area / mass;
         let limit = craft.strongest(density, height, v.with_y(0.0).length()) * self.rotor.powi(2);
-        Moment { density, mass, ahead, right, height, drag, limit }
+        Moment { density, mass, ahead, right, height, drag, limit, frame: floor.frame(self.position) }
     }
 
     /// Engines keep the speed of the rotor. Without them it lives on its store and on the air that streams up through it in a descent.
@@ -349,7 +380,7 @@ impl State {
     }
 
     /// Wanted acceleration upward.
-    fn climb(&mut self, craft: &Helicopter, terrain: &Terrain, wish: &Wish, now: &Moment) -> f64 {
+    fn climb(&mut self, craft: &Helicopter, floor: &Floor, wish: &Wish, now: &Moment) -> f64 {
         /// Rate in m/s at which a descent ends, and the share of the height by which it is faster above.
         const TOUCH: f64 = 0.8;
         const EASE: f64 = 0.5;
@@ -380,17 +411,17 @@ impl State {
         // The rotor reaches farther up beside a steep slope than the wheels reach down.
         if rate < 0.0 && height < fastest / EASE + 3.0 * *craft.spec.rotor.radius {
             rate = rate.max(-TOUCH - EASE * height);
-            if self.stand(craft, terrain).1.angle_between(DVec3::Y) > SLOPE {
-                rate = rate.max(EASE * (REFUSAL + self.obstacle(craft, terrain) - height));
+            if self.stand(craft, floor).1.angle_between(DVec3::Y) > SLOPE {
+                rate = rate.max(EASE * (REFUSAL + self.obstacle(craft, floor) - height));
             }
         }
         (3.0 * (rate - self.velocity.y)).clamp(-0.5 * GRAVITY, 0.6 * GRAVITY)
     }
 
     /// Height by which the ground below the landing gear and the rotor rises above that below the center.
-    fn obstacle(&self, craft: &Helicopter, terrain: &Terrain) -> f64 {
+    fn obstacle(&self, craft: &Helicopter, floor: &Floor) -> f64 {
         let level = upright(DVec3::Y, self.ahead());
-        let rise = |arm: DVec3| terrain.surface(self.position.x + arm.x, self.position.z + arm.z) - terrain.surface(self.position.x, self.position.z);
+        let rise = |arm: DVec3| floor.surface(self.position.x + arm.x, self.position.z + arm.z) - floor.surface(self.position.x, self.position.z);
         let gear = craft.spec.contacts.iter().map(|c| rise(level * (*c - craft.spec.center)) - c.y);
         let rim = (0..RIM).map(|i| rise(level * (craft.rim(i) - craft.spec.center)) - craft.spec.rotor.at.y);
         gear.chain(rim).fold(0.0, f64::max)
@@ -403,7 +434,8 @@ impl State {
         /// Speed below which a level helicopter comes to rest, and the deflection of the stick that ends this.
         const SETTLE: f64 = 12.0;
         const FIRM: f64 = 0.3;
-        let (v, w) = (self.velocity.dot(now.ahead), self.velocity.dot(now.right));
+        let over = self.velocity - now.frame;
+        let (v, w) = (over.dot(now.ahead), over.dot(now.right));
         let fastest = *craft.spec.turn_rate;
         let turn = wish.turn * fastest.min(GRAVITY * BANK.tan() * 0.9 / v.abs().max(1.0));
         // Both the drag and the turn of the path are met by the rotor, so that a speed is held and a turn does not slide.
@@ -442,35 +474,38 @@ impl State {
     }
 
     /// Finds out whether the landing gear, the rotor or the airframe meets the ground, and how that ends. The latter two are looked at in turn, two points in every step.
-    fn touch(&mut self, craft: &Helicopter, terrain: &Terrain, wish: &Wish) {
+    fn touch(&mut self, craft: &Helicopter, floor: &Floor, wish: &Wish) {
         let probes = RIM + craft.spec.hull.len();
         for i in [self.probe, (self.probe + 1) % probes] {
             let p = self.place(craft, if i < RIM { craft.rim(i) } else { craft.spec.hull[i - RIM] });
-            if below(terrain, p) {
-                self.crash = Some(if terrain.ground(p.x, p.z) < 0.0 { Crash::Water } else { Crash::Ground });
+            if floor.hides(p) {
+                self.crash = Some(if p.y < 1.0 && floor.ground(p.x, p.z) < 0.0 { Crash::Water } else { Crash::Ground });
                 return;
             }
         }
         self.probe = (self.probe + 2) % probes;
+        // A deck carries what touches it slowly relative to it.
+        let ground = floor.deck_below(self.position).map_or(DVec3::ZERO, |d| d.velocity_at(self.position));
+        let over = self.velocity - ground;
         for contact in &craft.spec.contacts {
             let contact = self.foot(craft, *contact);
             let p = self.place(craft, contact);
-            if !below(terrain, p) {
+            if !floor.hides(p) {
                 continue;
             }
-            if terrain.ground(p.x, p.z) < 0.0 {
-                self.crash = Some(Crash::Water);
+            if floor.ground(p.x, p.z) < 0.0 {
+                self.crash = Some(if p.y < 1.0 { Crash::Water } else { Crash::Ground });
                 return;
             }
-            let normal = self.stand(craft, terrain).1;
-            let speed = self.velocity + self.attitude * self.spin.cross(contact - craft.spec.center);
+            let normal = self.stand(craft, floor).1;
+            let speed = over + self.attitude * self.spin.cross(contact - craft.spec.center);
             let sink = -speed.dot(normal);
             if wish.climb > LIFT_OFF && sink < 1.0 {
                 continue;
             }
             let (ahead, right) = (self.ahead(), self.ahead().cross(DVec3::Y));
             let stands = normal.angle_between(DVec3::Y) < SLOPE * 1.1 && (self.attitude * DVec3::Y).angle_between(normal) < ASKEW;
-            if !stands || self.velocity.dot(right).abs() > DRIFT || self.velocity.dot(ahead).abs() > ROLLING {
+            if !stands || over.dot(right).abs() > DRIFT || over.dot(ahead).abs() > ROLLING {
                 self.crash = Some(Crash::Ground);
             } else if sink > SINK {
                 self.crash = Some(Crash::HardLanding);
@@ -483,7 +518,7 @@ impl State {
     }
 
     /// Height of the center and direction upward with which the helicopter would stand where it is.
-    fn stand(&self, craft: &Helicopter, terrain: &Terrain) -> (f64, DVec3) {
+    fn stand(&self, craft: &Helicopter, floor: &Floor) -> (f64, DVec3) {
         let level = upright(DVec3::Y, self.ahead());
         let feet: Vec<DVec3> = craft
             .spec
@@ -491,34 +526,56 @@ impl State {
             .iter()
             .map(|c| {
                 let arm = level * (self.foot(craft, *c) - craft.spec.center);
-                arm.with_y(terrain.ground(self.position.x + arm.x, self.position.z + arm.z) - arm.y)
+                arm.with_y(floor.ground(self.position.x + arm.x, self.position.z + arm.z) - arm.y)
             })
             .collect();
         // The contacts were checked when the helicopter was solved.
         footing(&feet).unwrap_or((self.position.y, DVec3::Y))
     }
 
-    /// Stands or rolls out on the ground until the rotor lifts the helicopter off.
-    fn rest(&mut self, craft: &Helicopter, terrain: &Terrain, wish: &Wish, now: &Moment) {
+    /// Stands or rolls out on the ground until the rotor lifts the helicopter off. On a deck it is tied to its place as soon as it stands still there.
+    fn rest(&mut self, craft: &Helicopter, floor: &Floor, wish: &Wish, now: &Moment) {
         const BRAKES: f64 = 3.0;
         const SETTLING: f64 = 6.0;
+        /// Largest angle in radians between the wheels and a deck, and height above it in metres, at which a helicopter is tied to it.
+        const LEVEL: f64 = 0.01;
+        const SETTLED: f64 = 0.02;
+        if let Some(l) = self.lashed
+            && floor.deck_of(l.ship).is_none()
+        {
+            // The ship below has sunk.
+            (self.lashed, self.on_ground) = (None, false);
+            return;
+        }
         let lifts = wish.climb > LIFT_OFF && self.driven();
         let weight = now.mass * GRAVITY;
         let wanted = if lifts { (1.0 + 0.3 * wish.climb) * weight } else { 0.0 };
         self.thrust += (wanted.min(now.limit) - self.thrust) * STEP / THRUST_TIME;
         self.load = 1.0;
-        let level = self.velocity.with_y(0.0);
-        self.velocity = level - level.clamp_length_max(BRAKES * STEP);
-        self.position += self.velocity * STEP;
-        if terrain.ground(self.position.x, self.position.z) < 0.0 {
-            self.crash = Some(Crash::Water);
-            return;
-        }
-        let (height, up) = self.stand(craft, terrain);
-        self.position.y += (height - self.position.y) * SETTLING * STEP;
-        self.attitude = self.attitude.slerp(upright(up, self.ahead()), SETTLING * STEP);
         self.spin = DVec3::ZERO;
         self.on_ground = !(lifts && self.thrust > 1.02 * weight);
+        if let Some(deck) = self.lashed.and_then(|l| floor.deck_of(l.ship)) {
+            self.follow(&deck);
+            self.lashed = self.lashed.filter(|_| self.on_ground);
+            return;
+        }
+        let deck = floor.deck_below(self.position);
+        let ground = deck.map_or(DVec3::ZERO, |d| d.velocity_at(self.position)).with_y(0.0);
+        let level = self.velocity.with_y(0.0) - ground;
+        let slowed = level - level.clamp_length_max(BRAKES * STEP);
+        self.velocity = ground + slowed;
+        self.position += self.velocity * STEP;
+        if floor.ground(self.position.x, self.position.z) < 0.0 {
+            // Over the edge of a deck it falls, and into the water it sinks.
+            self.on_ground = self.position.y - craft.stature(self.gear) < 1.0;
+            self.crash = self.on_ground.then_some(Crash::Water);
+            return;
+        }
+        let (height, up) = self.stand(craft, floor);
+        self.position.y += (height - self.position.y) * SETTLING * STEP;
+        self.attitude = self.attitude.slerp(upright(up, self.ahead()), SETTLING * STEP);
+        let settled = slowed == DVec3::ZERO && (height - self.position.y).abs() < SETTLED && (self.attitude * DVec3::Y).angle_between(up) < LEVEL;
+        self.lashed = deck.filter(|_| settled && self.on_ground).map(|d| Lashing { ship: d.ship, at: d.local(self.position), nose: d.along_model(self.ahead()) });
     }
 }
 
@@ -526,10 +583,6 @@ impl State {
 fn upright(mast: DVec3, ahead: DVec3) -> DQuat {
     let back = (DVec3::Y * mast.dot(ahead) / mast.y - ahead).normalize();
     DQuat::from_mat3(&DMat3::from_cols(mast.cross(back), mast, back)).normalize()
-}
-
-fn below(terrain: &Terrain, p: DVec3) -> bool {
-    p.y < terrain.ceiling(p.x, p.z).max(0.0) && p.y < terrain.surface(p.x, p.z)
 }
 
 /// Height at the origin and normal of the plane that fits points best, unless they lie on one line.

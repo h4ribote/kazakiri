@@ -1,6 +1,7 @@
 //! Equipment of units. A component that sits on a mount of the model can be destroyed by a hit nearby.
 
 mod datalink;
+mod deck;
 mod fire_control;
 mod gun;
 mod hold;
@@ -14,6 +15,7 @@ mod warhead;
 mod warning;
 
 pub use datalink::Datalink;
+pub use deck::{Deck, DeckObstacle};
 pub use fire_control::FireControl;
 pub use gun::Gun;
 pub use hold::Hold;
@@ -43,6 +45,7 @@ pub enum Component {
     FireControl(FireControl),
     Hold(Hold),
     Supply(Supply),
+    Deck(Deck),
     Warhead(Warhead),
 }
 
@@ -60,6 +63,7 @@ impl Component {
             Component::FireControl(c) => c.mount.as_deref(),
             Component::Hold(c) => c.mounts.first().map(|m| m.as_str()),
             Component::Supply(c) => c.mount.as_deref(),
+            Component::Deck(c) => c.mounts.first().map(|m| m.as_str()),
             Component::Warhead(_) => None,
         }
     }
@@ -67,14 +71,14 @@ impl Component {
     /// Mounts that carry the component.
     pub fn mounts(&self) -> Vec<&str> {
         match self {
-            Component::Launcher(Launcher { mounts, .. }) | Component::Gun(Gun { mounts, .. }) | Component::Hold(Hold { mounts, .. }) => mounts.iter().map(String::as_str).collect(),
+            Component::Launcher(Launcher { mounts, .. }) | Component::Gun(Gun { mounts, .. }) | Component::Hold(Hold { mounts, .. }) | Component::Deck(Deck { mounts, .. }) => mounts.iter().map(String::as_str).collect(),
             other => other.mount().into_iter().collect(),
         }
     }
 
     /// Entry of the definition that names the mounts.
     pub fn mounting(&self) -> &'static str {
-        if matches!(self, Component::Launcher(_) | Component::Gun(_) | Component::Hold(_)) { "mounts" } else { "mount" }
+        if matches!(self, Component::Launcher(_) | Component::Gun(_) | Component::Hold(_) | Component::Deck(_)) { "mounts" } else { "mount" }
     }
 
     /// Time in which the component comes out before it works, if it has to.

@@ -123,7 +123,8 @@ fn take_seat(mut hands: ResMut<Hands>, mut session: Option<ResMut<Session>>) {
     let flies = session.as_ref().is_some_and(|s| s.time() > 0.0) && unit.flies() && handling == Handling::Aircraft;
     let held = flies.then(|| unit.forward().with_y(0.0).normalize_or(DVec3::NEG_Z));
     let course = drone::present(unit).filter(|_| handling == Handling::Drone);
-    *hands = Hands { handling, controls, grip: Grip::of(unit), course, drive: unit.drive, rolls_on: true, held, captured, ..default() };
+    let grip = session.as_ref().map_or_else(Grip::default, |s| Grip::of(unit, &s.world));
+    *hands = Hands { handling, controls, grip, course, drive: unit.drive, rolls_on: true, held, captured, ..default() };
     if hands.handling == Handling::Vehicle
         && let Some(session) = &mut session
     {

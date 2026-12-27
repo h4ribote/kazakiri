@@ -63,6 +63,8 @@ pub struct Orders {
     pub(crate) driver: Driver,
     /// The aircraft goes to its airfield, because its fuel or its weapons are used up.
     homeward: bool,
+    /// Place on the deck of a ship that a helicopter has chosen.
+    berth: Option<(UnitId, String)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

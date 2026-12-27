@@ -66,6 +66,41 @@ type = "datalink"
 net = "tactical"
 range = "150km"
 
+# Helicopters stand on every second place for aircraft, because their rotors need more room.
+[components.flight_deck]
+type = "deck"
+mounts = ["park_15", "park_11", "park_13", "park_9", "park_7", "park_5", "park_3", "park_1"]
+height = "18.5m"
+outline = [
+    [9.5, 0.0],
+    [12.5, 5.0],
+    [16.5, 20.0],
+    [18.0, 44.0],
+    [21.0, 72.0],
+    [25.0, 79.0],
+    [25.0, 84.0],
+    [34.0, 84.0],
+    [34.0, 232.0],
+    [33.0, 250.0],
+    [24.0, 268.0],
+    [20.5, 283.0],
+    [20.0, 285.0],
+    [-20.0, 285.0],
+    [-20.5, 283.0],
+    [-24.0, 266.0],
+    [-31.0, 246.0],
+    [-38.5, 232.0],
+    [-38.5, 87.0],
+    [-24.0, 81.0],
+    [-19.0, 76.0],
+    [-17.5, 44.0],
+    [-16.5, 20.0],
+    [-12.5, 5.0],
+    [-9.5, 0.0],
+]
+# The island, and its mast.
+obstacles = [{ from = [18.4, 148.0], to = [34.0, 191.2], top = "45m" }, { from = [19.6, 156.1], to = [32.8, 165.1], top = "62m" }]
+
 # The three launchers and the four guns stand on platforms below the flight deck, each with a free view to its own side.
 [components.missile_fore]
 type = "launcher"

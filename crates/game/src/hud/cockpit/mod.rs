@@ -73,6 +73,8 @@ struct Wings {
 struct Cabin<'a> {
     frame: &'a Frame<'a>,
     velocity: DVec3,
+    /// The same relative to the deck of a ship that is near a helicopter.
+    drift: DVec3,
     /// Speed that the instruments show, and altitude above the sea.
     indicated: f64,
     altitude: f64,
@@ -193,6 +195,7 @@ pub fn draw(canvas: &mut Canvas, ink: &mut Ink, frame: &Frame, coast: &mut Coast
     let common = Cabin {
         frame,
         velocity: unit.velocity,
+        drift: unit.velocity,
         indicated: 0.0,
         altitude: unit.position.y,
         load: 1.0,
@@ -232,8 +235,9 @@ pub fn draw(canvas: &mut Canvas, ink: &mut Ink, frame: &Frame, coast: &mut Coast
             ..common
         }
     } else if let (Some(state), Some(craft)) = (unit.hover(), &unit.kind.helicopter) {
-        let terrain = &frame.session.world.terrain;
+        let floor = helicopter::floor(frame, craft);
         Cabin {
+            drift: state.velocity - floor.frame(state.position),
             indicated: state.indicated_speed(),
             load: state.load,
             gear: state.gear,
@@ -242,8 +246,8 @@ pub fn draw(canvas: &mut Canvas, ink: &mut Ink, frame: &Frame, coast: &mut Coast
             full: *craft.spec.mass.fuel,
             thirsty: helicopter::is_thirsty(state, craft),
             burns: state.consumption(craft),
-            height: helicopter::height(terrain, frame.position, craft),
-            dangers: helicopter::dangers(state, craft, terrain, unit.controls.wish.gear),
+            height: helicopter::height(&floor, frame.position, craft),
+            dangers: helicopter::dangers(state, craft, &floor, unit.controls.wish.gear),
             ..common
         }
     } else {

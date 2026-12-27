@@ -2,6 +2,7 @@
 
 use super::{Helicopter, State};
 use crate::air::GRAVITY;
+use crate::deck::Floor;
 use crate::flight::{Crash, STEP};
 use crate::unit::{MotionState, Unit};
 use crate::world::{STEPS_PER_TICK, World};
@@ -61,10 +62,17 @@ pub(crate) fn recover(unit: &mut Unit) {
 
 impl World {
     pub(crate) fn move_helicopters(&mut self) {
-        for unit in self.units.iter_mut().filter(|u| u.alive()) {
-            let MotionState::Helicopter(state) = &mut unit.motion else { continue };
+        if !self.units.iter().any(|u| u.hover().is_some()) {
+            return;
+        }
+        let decks = self.decks();
+        let mut moved = vec![];
+        for unit in self.units.iter().filter(|u| u.alive()) {
+            let MotionState::Helicopter(state) = &unit.motion else { continue };
             let craft = unit.kind.helicopter.as_ref().unwrap();
-            state.step(craft, &self.terrain, &unit.controls.wish);
+            let mut state = (**state).clone();
+            let floor = Floor::below(&self.terrain, &decks, state.position - DVec3::Y * craft.stature(state.gear));
+            state.step(craft, floor, &unit.controls.wish);
             // The place changes slowly enough for a look at the trees in every tick, which is shifted by the unit.
             let turn = self.steps + (unit.id.phase() * STEPS_PER_TICK as f64) as u64;
             if turn.is_multiple_of(STEPS_PER_TICK) && !state.on_ground && state.crash.is_none() {
@@ -75,7 +83,14 @@ impl World {
                     state.crash = Some(Crash::Ground);
                 }
             }
-            (unit.position, unit.velocity, unit.attitude) = (state.position, state.velocity, state.attitude);
+            moved.push((unit.id, state));
+        }
+        for (id, moved) in moved {
+            let unit = self.get_mut(id).unwrap();
+            (unit.position, unit.velocity, unit.attitude) = (moved.position, moved.velocity, moved.attitude);
+            if let MotionState::Helicopter(state) = &mut unit.motion {
+                **state = moved;
+            }
         }
     }
 }

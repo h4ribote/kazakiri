@@ -468,6 +468,7 @@ const HOSTS: &[(&str, &str, &str)] = &[
     ("Component.fire_control", "component", "type = 'fire_control', weapons = [], engages = [], reaction = '1s', @"),
     ("Component.hold", "component", "type = 'hold', mounts = [], length = '1m', opening = ['1m', '1m'], @"),
     ("Component.supply", "component", "type = 'supply', gives = [], @"),
+    ("Component.deck", "component", "type = 'deck', mounts = [], height = '1m', outline = [], @"),
     ("Component.warhead", "component", "type = 'warhead', damage = 1, radius = '1m', fuse = '1m', @"),
     ("Model", "model", "file = 'x.glb'\n@"),
     ("Mount", "model", "file = 'x.glb'\nmounts.a = { at = [0, 0, 0], @ }"),

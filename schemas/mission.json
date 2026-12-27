@@ -143,6 +143,54 @@
       "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(deg|rad)\\s*$",
       "type": "string"
     },
+    "Berth": {
+      "additionalProperties": false,
+      "description": "Place on the deck of a ship.",
+      "properties": {
+        "place": {
+          "description": "Mount that its deck lists.",
+          "type": "string"
+        },
+        "ship": {
+          "description": "Name of the ship in the mission.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ship",
+        "place"
+      ],
+      "type": "object"
+    },
+    "BerthChanges": {
+      "additionalProperties": false,
+      "description": "Place on the deck of a ship.",
+      "properties": {
+        "place": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Mount that its deck lists."
+        },
+        "ship": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Name of the ship in the mission."
+        }
+      },
+      "type": "object"
+    },
     "Class": {
       "oneOf": [
         {
@@ -548,6 +596,32 @@
           },
           "required": [
             "landed"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A helicopter that has flown stands on the deck of a ship.",
+          "properties": {
+            "on_deck": {
+              "additionalProperties": false,
+              "properties": {
+                "ship": {
+                  "type": "string"
+                },
+                "unit": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "unit",
+                "ship"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "on_deck"
           ],
           "type": "object"
         },
@@ -960,6 +1034,46 @@
                   "additionalProperties": false,
                   "properties": {
                     "airfield": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/definitions/Remove"
+                        }
+                      ]
+                    },
+                    "unit": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/definitions/Remove"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A helicopter that has flown stands on the deck of a ship.",
+          "properties": {
+            "on_deck": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ship": {
                       "anyOf": [
                         {
                           "type": "string"
@@ -1553,7 +1667,7 @@
         },
         "land": {
           "default": null,
-          "description": "Name of an airfield on which an aircraft lands when its route is over, its weapons are used up or its fuel only lasts for the way.",
+          "description": "Name of an airfield, or for helicopters also of a ship with a deck, on which an aircraft lands when its route is over, its weapons are used up or its fuel only lasts for the way.",
           "type": [
             "string",
             "null"
@@ -1677,7 +1791,7 @@
             }
           ],
           "default": null,
-          "description": "Name of an airfield on which an aircraft lands when its route is over, its weapons are used up or its fuel only lasts for the way."
+          "description": "Name of an airfield, or for helicopters also of a ship with a deck, on which an aircraft lands when its route is over, its weapons are used up or its fuel only lasts for the way."
         },
         "orbit": {
           "anyOf": [
@@ -2224,6 +2338,19 @@
           "type": "object"
         },
         {
+          "additionalProperties": false,
+          "description": "On the deck of a ship, at one of its places.",
+          "properties": {
+            "deck": {
+              "$ref": "#/definitions/Berth"
+            }
+          },
+          "required": [
+            "deck"
+          ],
+          "type": "object"
+        },
+        {
           "$ref": "#/definitions/StartPoint"
         }
       ]
@@ -2255,6 +2382,23 @@
               "anyOf": [
                 {
                   "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "On the deck of a ship, at one of its places.",
+          "properties": {
+            "deck": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/BerthChanges"
                 },
                 {
                   "$ref": "#/definitions/Remove"

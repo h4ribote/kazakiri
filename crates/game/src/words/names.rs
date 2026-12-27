@@ -46,6 +46,7 @@ impl Words {
             Component::FireControl(_) => ["射撃管制", "FIRE CONTROL"],
             Component::Hold(_) => ["積載", "HOLD"],
             Component::Supply(_) => ["補給", "SUPPLY"],
+            Component::Deck(_) => ["飛行甲板", "FLIGHT DECK"],
             Component::Warhead(_) => ["弾頭", "WARHEAD"],
         })
     }

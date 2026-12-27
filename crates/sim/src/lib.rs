@@ -7,6 +7,7 @@ pub mod assist;
 mod ballistics;
 pub mod cargo;
 pub mod damage;
+pub mod deck;
 pub mod evasion;
 pub mod event;
 pub mod flight;

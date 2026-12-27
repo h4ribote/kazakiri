@@ -1,6 +1,7 @@
 //! Automatic flight of helicopters: along a route low over the land, and down to a place near its end where they can stand.
 
 use super::{Landing, Orders};
+use crate::deck::{Deck, Floor};
 use crate::rotor::{Helicopter, SLOPE, State, Steer, Wish};
 use crate::ship::{heading, wrap};
 use crate::unit::{Unit, UnitId};
@@ -29,6 +30,26 @@ const GRID: f64 = 12.0;
 const ROOM: f64 = 4.0;
 /// Speed without a route, relative to the highest one.
 pub(super) const USUAL: f64 = 0.8;
+/// Distance to the left of a ship at which a helicopter waits for a free place on its deck.
+const BESIDE: f64 = 150.0;
+
+/// Where a helicopter goes.
+struct Goal {
+    place: DVec3,
+    /// Velocity of the place, which may lie on a ship.
+    velocity: DVec3,
+    /// Direction of the nose at the landing.
+    nose: Option<DVec3>,
+    ship: Option<UnitId>,
+    lands: bool,
+}
+
+impl Goal {
+    /// A place on the land.
+    fn still(place: DVec3, lands: bool) -> Goal {
+        Goal { place, velocity: DVec3::ZERO, nose: None, ship: None, lands }
+    }
+}
 
 impl World {
     /// Flies a helicopter for one moment.
@@ -45,55 +66,92 @@ impl World {
         if state.on_ground && (self.time() < unit.halts || self.awaits(unit)) {
             return Wish { engines: false, ..Wish::HOVER };
         }
-        // A human has handed it over for a landing at a place.
-        let asked = if let Some(Landing::Place(p)) = unit.controls.landing.as_ref().filter(|_| unit.manned) { Some(*p) } else { None };
+        // A human has handed it over for a landing.
+        let asked = unit.controls.landing.as_ref().filter(|_| unit.manned);
         let homeward = asked.is_none() && self.turns_home(unit, orders);
-        let field = unit.orders.given.land.as_deref().filter(|_| asked.is_none());
+        let home = unit.orders.given.land.as_deref().filter(|_| asked.is_none());
         let route = orders.given.route.as_ref().filter(|_| asked.is_none()).and_then(|r| self.progress.mission.routes.get(r));
         if asked.is_none() && route.is_none() && !homeward {
             // Without a destination it stays where it is.
             return Wish { gear: state.on_ground, engines: !state.on_ground, ..Wish::HOVER };
         }
-        let height = state.position.y - craft.stature(state.gear) - self.terrain.surface(state.position.x, state.position.z);
+        let decks = self.decks();
+        let low = state.position - DVec3::Y * craft.stature(state.gear);
+        let floor = Floor::below(&self.terrain, &decks, low);
         let speed = route.map_or(USUAL * *craft.spec.max_speed, |r| r.speed.min(*craft.spec.max_speed));
         let reach = (speed * 1.5).max(30.0);
         let next = if homeward || asked.is_some() { None } else { self.next_point(orders, |p| p.distance(unit.position.with_y(0.0)) < reach) };
-        let goal = next.or(asked).unwrap_or_else(|| {
-            *orders.waiting.get_or_insert_with(|| {
-                let (x, z) = route.map_or((unit.position.x, unit.position.z), |r| r.points.last().unwrap().xz());
-                let place = field.and_then(|name| self.helipad(craft, unit.id, name)).or_else(|| self.landing_place(craft, DVec3::new(x, 0.0, z)));
-                place.unwrap_or(DVec3::new(x, f64::INFINITY, z))
-            })
-        });
-        let (offset, lands) = ((goal - state.position).with_y(0.0), next.is_none() && goal.y.is_finite());
-        if state.on_ground && next.is_none() && offset.length() < FARTHEST {
+        let goal = match (next, asked) {
+            (Some(point), _) => {
+                orders.berth = None;
+                Goal::still(point, false)
+            }
+            (None, Some(Landing::Deck(ship, place))) => self.goal_on_deck(*ship, Some(place)).unwrap_or(Goal::still(unit.position, false)),
+            (None, Some(Landing::Place(p))) => Goal::still(*p, true),
+            (None, _) => {
+                if let Some(ship) = home.and_then(|name| self.home_ship(name)) {
+                    if orders.berth.as_ref().is_none_or(|b| b.0 != ship.id) {
+                        orders.berth = self.free_berth(ship, unit.id, *craft.spec.rotor.radius).map(|place| (ship.id, place));
+                    }
+                    self.goal_on_deck(ship.id, orders.berth.as_ref().map(|b| b.1.as_str())).unwrap_or(Goal::still(unit.position, false))
+                } else {
+                    let place = *orders.waiting.get_or_insert_with(|| {
+                        let (x, z) = route.map_or((unit.position.x, unit.position.z), |r| r.points.last().unwrap().xz());
+                        let place = home.and_then(|name| self.helipad(craft, unit.id, name)).or_else(|| self.landing_place(craft, DVec3::new(x, 0.0, z)));
+                        place.unwrap_or(DVec3::new(x, f64::INFINITY, z))
+                    });
+                    Goal::still(place, place.y.is_finite())
+                }
+            }
+        };
+        let offset = (goal.place - state.position).with_y(0.0);
+        let there = if goal.ship.is_some() { state.lashed.map(|l| l.ship) == goal.ship } else { offset.length() < FARTHEST };
+        if state.on_ground && next.is_none() && there {
             return Wish { engines: false, ..Wish::HOVER };
         }
-        if height < LIFTED && (next.is_some() || offset.length() > CLOSE) {
+        if low.y - floor.surface(low.x, low.z) < LIFTED && (next.is_some() || offset.length() > CLOSE) {
             return Wish { climb: 1.0, ..Wish::HOVER };
         }
+        let nose = state.attitude * DVec3::NEG_Z;
+        // The assistance flies relative to a ship near by, while the goal may move with another speed.
+        let along = goal.velocity - floor.frame(state.position);
+        let toward = |direction: DVec3| wrap(heading(direction) - heading(nose));
+        let turn = |off: f64| (1.5 * off / *craft.spec.turn_rate).clamp(-1.0, 1.0);
         if next.is_none() && offset.length() < CLOSE {
-            let ahead = (state.attitude * DVec3::NEG_Z).with_y(0.0).normalize_or(DVec3::NEG_Z);
-            let wanted = (offset * 0.4).clamp_length_max(8.0);
-            let steer = Steer::Speed { ahead: wanted.dot(ahead) / *craft.spec.max_speed, aside: wanted.dot(ahead.cross(DVec3::Y)) / crate::rotor::ASIDE };
-            let down = lands && offset.length() < ABOVE;
-            let climb = if down { -1.0 } else { self.rise(state, craft, DVec3::ZERO, None).0 };
-            return Wish { steer, climb, gear: lands, ..Wish::HOVER };
+            let steer = Steer::at(craft, (offset * 0.4).clamp_length_max(8.0) + along, nose);
+            let down = goal.lands && offset.length() < ABOVE;
+            let climb = if down { -1.0 } else { self.rise(state, craft, &decks, DVec3::ZERO, None).0 };
+            return Wish { steer, climb, turn: goal.nose.map_or(0.0, |n| turn(toward(n))), gear: goal.lands, engines: true };
         }
         let direction = offset.normalize_or(DVec3::NEG_Z);
-        let off = wrap(heading(direction) - heading(state.attitude * DVec3::NEG_Z));
+        let off = toward(direction);
         let mut v = speed * (1.0 - off.abs() / 0.8).max(0.0);
         if next.is_none() {
             v = v.min((2.0 * BRAKING * (offset.length() - CLOSE / 2.0).max(0.0)).sqrt());
         }
-        let (climb, fastest) = self.rise(state, craft, direction * speed, route.and_then(|r| r.altitude).map(|a| *a));
-        Wish { steer: Steer::Speed { ahead: v.min(fastest) / *craft.spec.max_speed, aside: 0.0 }, climb, turn: (1.5 * off / *craft.spec.turn_rate).clamp(-1.0, 1.0), gear: false, engines: true }
+        let (climb, fastest) = self.rise(state, craft, &decks, direction * speed, route.and_then(|r| r.altitude).map(|a| *a));
+        let ahead = nose.with_y(0.0).normalize_or(direction) * v.min(fastest);
+        Wish { steer: Steer::at(craft, ahead + along, nose), climb, turn: turn(off), gear: false, engines: true }
     }
 
-    /// Share of the climb that leads over the land and the things along a velocity, up to an altitude if one is given, and the speed at which the climb keeps up with them.
-    fn rise(&self, state: &State, craft: &Helicopter, velocity: DVec3, altitude: Option<f64>) -> (f64, f64) {
+    /// Place on the deck of a ship as a goal, or beside the ship while there is none.
+    fn goal_on_deck(&self, ship: UnitId, place: Option<&str>) -> Option<Goal> {
+        let ship = self.get(ship)?;
+        let deck = Deck::of(ship)?;
+        let berth = place.and_then(|name| self.place_on_deck(ship, name)).map(|(at, nose)| (deck.world(at), Some(deck.along(nose))));
+        let beside = || (ship.position + ship.attitude * DVec3::NEG_X * BESIDE, None);
+        let (at, nose) = berth.unwrap_or_else(beside);
+        Some(Goal { place: at, velocity: deck.velocity_at(at), nose, ship: Some(deck.ship), lands: berth.is_some() })
+    }
+
+    /// Share of the climb that leads over the land, the things and the ships along a velocity, up to an altitude if one is given, and the speed at which the climb keeps up with them.
+    fn rise(&self, state: &State, craft: &Helicopter, decks: &[Deck], velocity: DVec3, altitude: Option<f64>) -> (f64, f64) {
         let (from, along) = (state.position, velocity.normalize_or_zero());
-        let floor = |p: DVec3| (self.terrain.surface(p.x, p.z) + CLEARANCE).max(self.statics.roof(p.x, p.z) + ROOF_CLEARANCE);
+        let room = *craft.spec.rotor.radius + ROOM;
+        let floor = |p: DVec3| {
+            let roofs = decks.iter().filter_map(|d| d.roof(p.x, p.z, room)).fold(self.statics.roof(p.x, p.z), f64::max);
+            (self.terrain.surface(p.x, p.z) + CLEARANCE).max(roofs + ROOF_CLEARANCE)
+        };
         let reach = (velocity.length() * FORESIGHT).max(NEAREST);
         let places = (0..=(reach / STRIDE) as usize).map(|i| i as f64 * STRIDE);
         let (mut highest, mut fastest) = (floor(from), f64::INFINITY);

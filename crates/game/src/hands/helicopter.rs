@@ -4,9 +4,9 @@ use super::{Hands, axis};
 use crate::session::Session;
 use crate::settings::{Piloting, Settings};
 use bevy::prelude::*;
-use kazakiri_sim::glam::DVec2;
+use kazakiri_sim::glam::{DVec2, DVec3};
 use kazakiri_sim::rotor::{Steer, Wish};
-use kazakiri_sim::{Controls, Order, Unit};
+use kazakiri_sim::{Controls, Order, Unit, World};
 
 /// Longest time in seconds between two presses that keep the helicopter going, and speed in m/s from which a taken helicopter flies on.
 const TWICE: f64 = 0.35;
@@ -26,9 +26,11 @@ pub struct Grip {
 }
 
 impl Grip {
-    /// Takes over a helicopter as it flies.
-    pub fn of(unit: &Unit) -> Grip {
-        let ahead = unit.velocity.dot(unit.forward().with_y(0.0).normalize_or_zero());
+    /// Takes over a helicopter as it flies over the ground, or over the deck of a ship that moves itself.
+    pub fn of(unit: &Unit, world: &World) -> Grip {
+        let center = unit.kind.helicopter.as_ref().map_or(0.0, |h| h.spec.center.y);
+        let over = unit.velocity - world.floor(unit.position - DVec3::Y * center).frame(unit.position);
+        let ahead = over.dot(unit.forward().with_y(0.0).normalize_or_zero());
         let fastest = unit.kind.helicopter.as_ref().map_or(1.0, |h| *h.spec.max_speed);
         Grip { cruise: (ahead > UNDER_WAY).then(|| (ahead / fastest).min(1.0)), hovers: true, pressed: f64::NEG_INFINITY }
     }

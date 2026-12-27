@@ -115,6 +115,10 @@ impl Library {
                 Component::Gun(_) => {}
                 Component::Hold(c) => found.extend(c.mounts.is_empty().then(|| (at.key("mounts"), "at least one exit is needed, as in [\"ramp\"]".into()))),
                 Component::Supply(c) => found.extend(supply(&at, c)),
+                Component::Deck(c) => {
+                    found.extend(c.mounts.is_empty().then(|| (at.key("mounts"), "at least one place for a helicopter is needed, as in [\"helipad\"]".into())));
+                    found.extend((!matches!(unit.motion, Motion::Ship(_))).then(|| (at.key("type"), "only ships have a deck".into())));
+                }
                 Component::Warhead(_) => {}
             }
             let entry = at.key(component.mounting());
@@ -436,6 +440,7 @@ impl Library {
             match &placement.start {
                 Start::Runway(field) => names.airfield(&at.key("start").key("runway"), field),
                 Start::Aboard(carrier) => names.unit(&at.key("start").key("aboard"), carrier),
+                Start::Deck(berth) => names.unit(&at.key("start").key("deck").key("ship"), &berth.ship),
                 Start::At(_) => {}
             }
             names.orders(&at.key("orders"), name, &placement.orders);
@@ -706,8 +711,8 @@ impl Names<'_> {
         if let Some(zone) = &orders.orbit {
             self.zone(&item.key("orbit"), zone);
         }
-        if let Some(airfield) = &orders.land {
-            self.airfield(&item.key("land"), airfield);
+        if let Some(goal) = orders.land.as_ref().filter(|goal| !self.mission.units.contains_key(*goal)) {
+            self.airfield(&item.key("land"), goal);
         }
         for (i, zone) in orders.positions.iter().enumerate() {
             self.zone(&item.key("positions").index(i), zone);
@@ -745,6 +750,10 @@ impl Names<'_> {
             Condition::Landed { unit, airfield } => {
                 self.unit(&item.key("landed").key("unit"), unit);
                 self.airfield(&item.key("landed").key("airfield"), airfield);
+            }
+            Condition::OnDeck { unit, ship } => {
+                self.unit(&item.key("on_deck").key("unit"), unit);
+                self.unit(&item.key("on_deck").key("ship"), ship);
             }
             Condition::SetUp(unit) => self.unit(&item.key("set_up"), unit),
             Condition::Manned(unit) => self.unit(&item.key("manned"), unit),

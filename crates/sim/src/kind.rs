@@ -6,7 +6,7 @@ use crate::logic::Program;
 use crate::rotor::Helicopter;
 use crate::vehicle::Drivetrain;
 use anyhow::{Context, Result};
-use glam::{DQuat, DVec3};
+use glam::{DQuat, DVec2, DVec3};
 use kazakiri_data::problem::{Item, Step, guarded, hint, list};
 use kazakiri_data::unit::component::Turret;
 use kazakiri_data::unit::motion::Ship;
@@ -205,6 +205,13 @@ impl Kind {
                 mistakes.add(&["components", name, "unit"], format!("\"{}\" does not exist", l.unit));
             }
             check_component(name, spec, &def, &mut mistakes);
+            if let Component::Deck(deck) = spec {
+                for (mount, at) in deck.mounts.iter().filter_map(|m| Some((m, model.as_ref()?.mounts.get(m)?.at))) {
+                    if !deck.covers(DVec2::new(at.x, at.z)) || (at.y - *deck.height).abs() > 0.5 {
+                        mistakes.add(&["components", name, "mounts"], format!("the mount \"{mount}\" at [{}, {}, {}] does not lie on the surface that \"outline\" and \"height\" describe", at.x, at.y, at.z));
+                    }
+                }
+            }
         }
         let program = Program::compile(&def).unwrap_or_else(|e| {
             mistakes.0.extend(e.0);

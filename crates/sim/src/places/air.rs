@@ -5,7 +5,7 @@ use crate::kind::Kind;
 use crate::pilot::runway_needed;
 use crate::rotor::{SLOPE, State};
 use glam::{DQuat, DVec3};
-use kazakiri_data::mission::{Orders, Start, StartPoint};
+use kazakiri_data::mission::{Orders, Placement, Start, StartPoint};
 use kazakiri_data::problem::Item;
 use kazakiri_terrain::Terrain;
 use std::sync::Arc;
@@ -31,7 +31,7 @@ impl Places<'_> {
             let Some(craft) = self.kinds.get(&placement.unit).ok().and_then(|k| k.aircraft.as_ref()) else { continue };
             let at = Item::default().key("units").key(name).key("start");
             let (item, mistake) = match &placement.start {
-                Start::Aboard(_) => continue,
+                Start::Aboard(_) | Start::Deck(_) => continue,
                 Start::Runway(_) => (at.key("runway"), (!craft.has_gear()).then(|| "the aircraft has no \"legs\" on which it could stand; start it in the air".to_string())),
                 Start::At(start) => {
                     let needed = craft.flying_speed(*start.altitude).ceil();
@@ -42,6 +42,21 @@ impl Places<'_> {
                 self.found.push((item, message));
             }
         }
+    }
+
+    /// Finds helicopters that start on places of a deck where their rotor has no room.
+    pub(super) fn decks(&mut self) {
+        let kind = |name: &str| self.kinds.get(&self.mission.units.get(name)?.unit).ok();
+        let mistake = |(name, placement): (&String, &Placement)| {
+            let Start::Deck(berth) = &placement.start else { return None };
+            let (craft, ship) = (kind(name)?.helicopter.as_ref()?, kind(&berth.ship)?);
+            let at = ship.model.as_ref()?.mounts.get(&berth.place)?.at;
+            let item = Item::default().key("units").key(name).key("start").key("deck").key("place");
+            let narrow = !ship.def.deck()?.has_room(at, *craft.spec.rotor.radius);
+            (narrow && !(self.known)(&item)).then(|| (item, format!("the rotor of \"{name}\" reaches over the edge of the deck or into a structure at \"{}\"", berth.place)))
+        };
+        let found: Vec<_> = self.mission.units.iter().filter_map(mistake).collect();
+        self.found.extend(found);
     }
 
     /// Finds orders to land on runways that are too short for the aircraft.

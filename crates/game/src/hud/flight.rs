@@ -97,6 +97,7 @@ pub fn landing(frame: &Frame) -> Option<String> {
             let name = layout.names.iter().filter(|n| n.kind == NameKind::Airfield).min_by(|a, b| far(a.at).total_cmp(&far(b.at)));
             name.map(|n| (n.text.get(frame.language), (center - frame.position).with_y(0.0).length()))
         }
+        Landing::Deck(ship, _) => frame.session.world.get(*ship).map(|s| (s.label.get(frame.language), (s.position - frame.position).with_y(0.0).length())),
         Landing::Place(_) => None,
     };
     Some(frame.words.lands(goal, frame.handling.has_stick(frame.piloting)))

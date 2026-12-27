@@ -6,9 +6,9 @@ use crate::canvas::{Align, Canvas, turned};
 use crate::settings::Piloting;
 use crate::words::degrees;
 use bevy::prelude::{Alpha, Color, Vec2};
+use kazakiri_sim::deck::Floor;
 use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::rotor::{Helicopter, SLOPE, State};
-use kazakiri_terrain::Terrain;
 
 /// Share of the fuel capacity that counts as little, and share of the thrust that counts as much.
 const LITTLE_FUEL: f64 = 0.15;
@@ -26,13 +26,18 @@ pub fn is_thirsty(state: &State, craft: &Helicopter) -> bool {
     state.fuel < LITTLE_FUEL * *craft.spec.mass.fuel
 }
 
-/// Height of the wheels above ground or water.
-pub fn height(terrain: &Terrain, position: DVec3, craft: &Helicopter) -> f64 {
-    (position.y - terrain.surface(position.x, position.z) - craft.spec.center.y).max(0.0)
+/// Ground, water or deck below a helicopter.
+pub fn floor<'a>(frame: &'a Frame, craft: &Helicopter) -> Floor<'a> {
+    frame.session.world.floor(frame.unit.position - DVec3::Y * craft.spec.center.y)
+}
+
+/// Height of the wheels above that.
+pub fn height(floor: &Floor, position: DVec3, craft: &Helicopter) -> f64 {
+    (position.y - floor.surface(position.x, position.z) - craft.spec.center.y).max(0.0)
 }
 
 /// Dangers to a flying helicopter, the most urgent one first.
-pub fn dangers(state: &State, craft: &Helicopter, terrain: &Terrain, gear: bool) -> Vec<Danger> {
+pub fn dangers(state: &State, craft: &Helicopter, terrain: &Floor, gear: bool) -> Vec<Danger> {
     if state.on_ground {
         return vec![];
     }
@@ -54,16 +59,16 @@ pub fn dangers(state: &State, craft: &Helicopter, terrain: &Terrain, gear: bool)
 pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     let unit = frame.unit;
     let (Some(state), Some(craft)) = (unit.hover(), &unit.kind.helicopter) else { return };
-    let terrain = &frame.session.world.terrain;
+    let floor = floor(frame, craft);
     sight::draw(canvas, frame);
     path(canvas, frame, state.velocity);
-    numbers(canvas, frame, state, height(terrain, frame.position, craft));
-    figure(canvas, frame, state);
+    numbers(canvas, frame, state, height(&floor, frame.position, craft));
+    figure(canvas, frame, state.velocity - floor.frame(state.position));
     block(canvas, frame, state, craft);
     if frame.piloting == Piloting::Stick {
         stick(canvas, frame.hands.stick);
     }
-    if let Some(danger) = dangers(state, craft, terrain, unit.controls.wish.gear).first() {
+    if let Some(danger) = dangers(state, craft, &floor, unit.controls.wish.gear).first() {
         canvas.notice(warning_place(canvas), Align::Center, 32.0, AMBER, frame.words.danger(*danger));
     }
 }
@@ -101,8 +106,8 @@ fn numbers(canvas: &mut Canvas, frame: &Frame, state: &State, height: f64) {
     canvas.text(Vec2::new(left, top + 90.0), Align::Right, 17.0, color, format!("{:+.0} m/s", climb + 0.0));
 }
 
-/// The helicopter from above with the direction of the view at the top: its nose, its drift over the ground, and where the gun points.
-fn figure(canvas: &mut Canvas, frame: &Frame, state: &State) {
+/// The helicopter from above with the direction of the view at the top: its nose, its drift over the ground or a ship below, and where the gun points.
+fn figure(canvas: &mut Canvas, frame: &Frame, drift: DVec3) {
     let radius = 46.0;
     let middle = right_column(canvas, frame.handling, frame.show) + Vec2::new(radius + 2.0, radius - 26.0);
     canvas.disc(middle, radius, Color::srgba(0.0, 0.05, 0.08, 0.55));
@@ -122,7 +127,7 @@ fn figure(canvas: &mut Canvas, frame: &Frame, state: &State) {
     if let Some(lay) = &frame.lay {
         canvas.line(middle + turned(relative(lay.direction)) * 20.0, middle + turned(relative(lay.direction)) * (radius - 5.0), 2.0, AMBER);
     }
-    let drift = state.velocity.with_y(0.0);
+    let drift = drift.with_y(0.0);
     if drift.length() > 0.3 {
         let tip = middle + turned(relative(drift)) * radius * (drift.length() / DRIFT).min(1.0) as f32;
         canvas.line(middle, tip, 2.4, WHITE);
@@ -174,6 +179,7 @@ mod tests {
     use kazakiri_data::Library;
     use kazakiri_sim::Kinds;
     use kazakiri_sim::glam::DQuat;
+    use kazakiri_terrain::Terrain;
 
     #[test]
     fn dangers_follow_from_the_flight_and_the_land() {
@@ -185,7 +191,7 @@ mod tests {
         let strip = &terrain.strips[0];
         let above = |craft: &Helicopter, place: DVec3, height: f64, velocity: DVec3| State::airborne(craft, place.with_y(terrain.surface(place.x, place.z) + craft.spec.center.y + height), velocity, DQuat::IDENTITY);
         let field = strip.center;
-        let found = |craft: &Helicopter, state: &State, gear: bool| dangers(state, craft, &terrain, gear);
+        let found = |craft: &Helicopter, state: &State, gear: bool| dangers(state, craft, &Floor::from(&terrain), gear);
         assert_eq!(found(&blue, &above(&blue, field, 20.0, DVec3::NEG_Y * 4.0), true), []);
         assert_eq!(found(&red, &above(&red, field, 20.0, DVec3::NEG_Y * 4.0), false), [Danger::GearUp]);
         assert_eq!(found(&red, &above(&red, field, 200.0, DVec3::NEG_Y * 4.0), false), []);
