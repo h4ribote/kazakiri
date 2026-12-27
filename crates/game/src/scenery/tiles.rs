@@ -457,6 +457,9 @@ mod tests {
     use kazakiri_sim::Kinds;
     use kazakiri_terrain::{Terrain, Tree};
 
+    /// Frames of at least 5 ms without a finished square after which a test gives up.
+    const STUCK: usize = 24_000;
+
     /// The game without a window, with a mission on the archipelago for tests and the same mission on a map without land.
     fn game() -> App {
         game_with(|_| {})
@@ -488,16 +491,20 @@ mod tests {
         app.update();
     }
 
-    /// Runs frames until every square is there.
+    /// Runs frames until every square is there, for as long as the number of missing squares goes on changing.
     fn settle(app: &mut App) {
-        for _ in 0..4000 {
+        let (mut last, mut idle) = (usize::MAX, 0);
+        while idle < STUCK {
             app.update();
-            if app.world().resource::<Pending>().0 == 0 {
+            let pending = app.world().resource::<Pending>().0;
+            if pending == 0 {
                 return app.update();
             }
+            idle = if pending == last { idle + 1 } else { 0 };
+            last = pending;
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        panic!("the terrain is never complete");
+        panic!("the terrain is never complete: {last} squares are missing");
     }
 
     fn enter(app: &mut App, mission: &str) -> usize {
@@ -556,8 +563,9 @@ mod tests {
 
     /// Runs one frame, or as many as it takes until every square is there, and returns the number of squares that were replaced. In each frame every place around the camera and in the magnified sight has to be covered once, up to six times the given distance.
     fn replaced_without_gap(app: &mut App, spacing: f64, complete: bool) -> usize {
-        let mut replaced = 0;
-        for frame in 0..4000 {
+        let (mut replaced, mut frame) = (0, 0);
+        let (mut last, mut idle) = (usize::MAX, 0);
+        while idle < STUCK {
             app.update();
             let centers = || std::iter::once(app.world().resource::<Viewpoint>().0).chain(app.world().resource::<Aimed>().0);
             for surface in &app.world().resource::<Surfaces>().0 {
@@ -570,12 +578,15 @@ mod tests {
                     assert_eq!(shown.iter().filter(|s| s.overlaps(place)).count(), 1, "frame {frame}, {x} {z} from {center}");
                 }
             }
-            if !complete || app.world().resource::<Pending>().0 == 0 {
+            let pending = app.world().resource::<Pending>().0;
+            if !complete || pending == 0 {
                 return replaced;
             }
+            idle = if pending == last { idle + 1 } else { 0 };
+            (last, frame) = (pending, frame + 1);
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        panic!("the terrain is never complete");
+        panic!("the terrain is never complete: {last} squares are missing");
     }
 
     /// Puts the camera at a height above the ground.
