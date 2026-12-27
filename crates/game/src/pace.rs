@@ -1,10 +1,10 @@
 //! The course of time: every frame lets the world advance, up to several times faster than real time while nothing happens.
 
+use crate::combat::is_attacked;
 use crate::place::{Screen, Stage};
 use crate::session::{LONGEST, Scripted, Session, Tick, tick};
 use bevy::prelude::*;
 use kazakiri_data::unit::Class;
-use kazakiri_data::unit::component::RadarRole;
 use kazakiri_sim::Event;
 use std::time::Instant;
 
@@ -21,7 +21,7 @@ pub struct Pace {
     load: f64,
     /// Highest share that it may take before the acceleration drops.
     pub budget: f64,
-    /// A missile lights up the player's unit.
+    /// A missile comes near the player's unit.
     alarmed: bool,
     /// Shallow water lies ahead of the player's ship.
     shallow: bool,
@@ -99,7 +99,7 @@ fn matters(session: &Session, event: &Event) -> bool {
 /// Returns to real time when something demands the attention of the player.
 fn attend(session: Res<Session>, mut pace: ResMut<Pace>) {
     let own = session.world.player();
-    let alarmed = session.world.threats(own).iter().any(|t| t.role == RadarRole::Seeker);
+    let alarmed = session.player().is_some_and(|u| is_attacked(&session, u));
     let shallow = session.world.shoal(own).is_some();
     if (alarmed && !pace.alarmed) || (shallow && !pace.shallow) || session.events.iter().any(|e| matters(&session, e)) {
         pace.rate = 1;

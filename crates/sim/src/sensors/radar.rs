@@ -28,7 +28,7 @@ const DIRECTION_ERROR: [f64; 2] = [0.1, 0.005];
 const JAM_ERROR: f64 = 0.05;
 /// Error of a distance in metres at the detection threshold.
 const DISTANCE_ERROR: f64 = 10.0;
-/// Difference in distance below which a radar does not separate echoes.
+/// Difference in distance below which a sensor does not separate echoes.
 const RANGE_GATE: f64 = 150.0;
 /// Distance around an assigned target within which a radar looks for its first echo.
 const CUE_GATE: f64 = 3000.0;
@@ -41,7 +41,25 @@ const PATIENCE: f64 = 15.0;
 /// Radars that may all look in the same ticks. The looks of more than these are spread over their periods.
 const CROWD: usize = 64;
 
-/// What a radar follows.
+/// Properties of a sensor that decide how it follows a target.
+pub(super) struct Eye {
+    pub place: DVec3,
+    /// Width of the view around the target.
+    pub beam: f64,
+    pub period: f64,
+    /// It begins with the target nearest to the expected place instead of the strongest one near it.
+    pub aimed: bool,
+    /// It tells targets apart by their shape: they never merge, and no other one draws it away.
+    pub sharp: bool,
+}
+
+impl Eye {
+    fn new(radar: &Antenna<Radar>) -> Eye {
+        Eye { place: radar.place, beam: *radar.spec.beam, period: *radar.spec.period, aimed: false, sharp: false }
+    }
+}
+
+/// What a radar or an optic follows.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Watch {
     pub track: Option<Estimate>,
@@ -54,18 +72,28 @@ pub(super) struct Watch {
     traces: Traces,
 }
 
-/// Target that stands out of the noise during a look.
-struct Echo {
-    body: usize,
-    /// What the radar takes it for.
-    class: Class,
-    hostile: bool,
-    /// The radar may follow the target, because it is hostile or the one that the unit was launched at.
-    wanted: bool,
+/// Target that stands out during a look of a radar or an optic.
+pub(super) struct Echo {
+    pub body: usize,
+    /// What the sensor takes it for.
+    pub class: Class,
+    pub hostile: bool,
+    /// The sensor may follow the target, because it is hostile or the one that the unit was launched at.
+    pub wanted: bool,
     /// Strength relative to the detection threshold.
-    strength: f64,
-    direction: DVec3,
-    distance: f64,
+    pub strength: f64,
+    /// What counts in a comparison with other targets: the strength for radars, and the visible size or heat for optics, however near the target is.
+    pub pull: f64,
+    pub direction: DVec3,
+    pub distance: f64,
+}
+
+impl Echo {
+    /// What the sensor reports about the target.
+    pub fn sighting(&self, scene: &Scene, measurement: Measurement) -> Sighting {
+        let target = &scene.bodies[self.body];
+        Sighting { unit: target.id, moves: target.moves(), under: target.under, traced: false, hostile: self.hostile, class: self.class, measurement }
+    }
 }
 
 pub(super) fn covers(radar: &Radar, local: DVec3) -> bool {
@@ -175,23 +203,24 @@ impl Scene<'_> {
             strength /= 1.0 + noise.iter().map(|(from, level)| level * reception(from.dot(direction), *spec.beam)).sum::<f64>();
             if strength >= 1.0 {
                 let hostile = self.hostile(me.side, target.side);
-                echoes.push(Echo { body, class, hostile, wanted: hostile || me.prey == Some(target.id), strength, direction, distance });
+                echoes.push(Echo { body, class, hostile, wanted: hostile || me.prey == Some(target.id), strength, pull: strength, direction, distance });
             }
         }
         echoes.sort_by(|a, b| b.strength.total_cmp(&a.strength));
         echoes
     }
 
-    /// Echoes from the same place appear as one between them, weighted by their strength.
-    fn measure(&self, radar: &Antenna<Radar>, echoes: &[&Echo], random: &mut Random, now: f64) -> Measurement {
+    /// Echoes from the same place appear as one between them, weighted by their pull.
+    fn measure(&self, eye: &Eye, echoes: &[&Echo], random: &mut Random, now: f64) -> Measurement {
         let total: f64 = echoes.iter().map(|e| e.strength).sum();
-        let mean = |value: &dyn Fn(&Body) -> DVec3| echoes.iter().map(|e| value(&self.bodies[e.body]) * e.strength).sum::<DVec3>() / total;
+        let pull: f64 = echoes.iter().map(|e| e.pull).sum();
+        let mean = |value: &dyn Fn(&Body) -> DVec3| echoes.iter().map(|e| value(&self.bodies[e.body]) * e.pull).sum::<DVec3>() / pull;
         let (position, velocity) = (mean(&|b| b.position), mean(&|b| b.velocity));
-        let offset = position - radar.place;
+        let offset = position - eye.place;
         let distance = offset.length().max(1.0);
         let sight = offset / distance;
         let clarity = total.max(1.0).sqrt();
-        let error = distance * radar.spec.beam * (DIRECTION_ERROR[0] / clarity).max(DIRECTION_ERROR[1]);
+        let error = distance * eye.beam * (DIRECTION_ERROR[0] / clarity).max(DIRECTION_ERROR[1]);
         let (right, up) = sight.any_orthonormal_pair();
         let mut noisy = position + (right * random.normal() + up * random.normal()) * error + sight * (DISTANCE_ERROR / clarity * random.normal());
         noisy.y = noisy.y.max(0.0);
@@ -199,39 +228,51 @@ impl Scene<'_> {
     }
 }
 
+/// The echo with the smallest distance.
+fn nearest<'a>(echoes: impl Iterator<Item = &'a Echo>, distance: impl Fn(&Echo) -> f64) -> Option<&'a Echo> {
+    echoes.min_by(|a, b| distance(a).total_cmp(&distance(b)))
+}
+
 impl Watch {
     /// Follows one target through the echoes of a look, given from the strongest to the weakest: the one near the expected place, or else a new one. Only echoes count that nothing hides.
-    fn follow(&mut self, scene: &Scene, radar: &Antenna<Radar>, echoes: &[Echo], mut open: impl FnMut(&Echo) -> bool, cue: Signal, random: &mut Random, now: f64) {
-        let patience = COAST.max(2.5 * *radar.spec.period);
+    pub fn follow(&mut self, scene: &Scene, eye: &Eye, echoes: &[Echo], mut open: impl FnMut(&Echo) -> bool, cue: Signal, random: &mut Random, now: f64) {
+        let patience = COAST.max(2.5 * eye.period);
         self.track.take_if(|t| now - t.time > patience);
         self.found = false;
         let mut strongest = |near: &dyn Fn(&Echo) -> bool| echoes.iter().find(|e| e.wanted && near(e) && open(e));
         let gate = |at: DVec3, slack: f64| {
-            let offset = at - radar.place;
+            let offset = at - eye.place;
             let distance = offset.length().max(1.0);
             let direction = offset / distance;
-            let width = radar.spec.beam / 2.0 + 3.0 * slack / distance;
+            let width = eye.beam / 2.0 + 3.0 * slack / distance;
             move |e: &Echo| (e.distance - distance).abs() < RANGE_GATE + 3.0 * slack && e.direction.angle_between(direction) < width
         };
-        if let Some(t) = &self.track
-            && let Some(followed) = strongest(&gate(t.at(now), t.error(now)))
-            && strongest(&|e| e.strength > DISTRACTION * followed.strength).is_some()
-        {
+        let followed = self.track.as_ref().filter(|_| !eye.sharp).and_then(|t| strongest(&gate(t.at(now), t.error(now))));
+        let drawn = followed.is_some_and(|f| strongest(&|e| e.pull > DISTRACTION * f.pull).is_some());
+        if drawn {
             self.track = None;
         }
         let center = match &self.track {
             Some(t) => Some((t.at(now), t.error(now))),
             None => {
-                let near = |e: &Echo| matches!(cue, Signal::Track { position, .. } if scene.bodies[e.body].position.distance(position) < CUE_GATE);
-                let near = strongest(&near);
-                near.or_else(|| strongest(&|_| true)).map(|e| (scene.bodies[e.body].position, 0.0))
+                let place = |e: &Echo| scene.bodies[e.body].position;
+                let expected = if let Signal::Track { position, .. } = cue { Some(position) } else { None };
+                let near = |e: &Echo| expected.is_some_and(|at| place(e).distance(at) < CUE_GATE);
+                let first = match expected.filter(|_| eye.aimed && !drawn) {
+                    Some(at) => nearest(echoes.iter().filter(|e| e.wanted && near(e) && open(e)), |e| place(e).distance(at)),
+                    None => strongest(&near),
+                };
+                first.or_else(|| echoes.iter().find(|e| e.wanted && open(e))).map(|e| (place(e), 0.0))
             }
         };
         let Some((at, slack)) = center else { return };
         let inside = gate(at, slack);
-        let merged: Vec<&Echo> = echoes.iter().filter(|e| e.wanted && inside(e) && open(e)).collect();
+        let mut merged: Vec<&Echo> = echoes.iter().filter(|e| e.wanted && inside(e) && open(e)).collect();
+        if eye.sharp {
+            merged = nearest(merged.into_iter(), |e| scene.bodies[e.body].position.distance(at)).into_iter().collect();
+        }
         let Some(first) = merged.first() else { return };
-        let m = scene.measure(radar, &merged, random, now);
+        let m = scene.measure(eye, &merged, random, now);
         self.found = true;
         match &mut self.track {
             Some(t) => t.measure(&m),
@@ -257,18 +298,16 @@ impl World {
 
         let unit = &mut self.units[i];
         let cue = unit.cue(radar.component);
-        let watch = &mut unit.senses.radars[radar.component];
+        let watch = &mut unit.senses.watches[radar.component];
+        let eye = Eye::new(radar);
         let loudest = noise.iter().filter(|(d, level)| *level > JAM_HEARD && covers(radar.spec, radar.into * *d)).max_by(|a, b| a.1.total_cmp(&b.1));
         watch.jam = loudest.map(|(direction, _)| {
             let (right, up) = direction.any_orthonormal_pair();
             (*direction + (right * self.random.normal() + up * self.random.normal()) * JAM_ERROR * *radar.spec.beam).normalize()
         });
-        watch.follow(scene, radar, &echoes, |e| reports || open(e), cue, &mut self.random, now);
+        watch.follow(scene, &eye, &echoes, |e| reports || open(e), cue, &mut self.random, now);
         if reports {
-            let sighting = |e: &Echo| {
-                let target = &scene.bodies[e.body];
-                Sighting { unit: target.id, moves: target.moves(), under: target.under, traced: false, hostile: e.hostile, class: e.class, measurement: scene.measure(radar, &[e], &mut self.random, now) }
-            };
+            let sighting = |e: &Echo| e.sighting(scene, scene.measure(&eye, &[e], &mut self.random, now));
             let matters = |e: &&Echo| !scene.bodies[e.body].is_scenery() || e.wanted;
             let mut found: Vec<Sighting> = echoes.iter().filter(matters).map(sighting).collect();
             if radar.spec.traces {
@@ -278,24 +317,28 @@ impl World {
         }
     }
 
-    /// Turns every antenna toward its target, or rotates it if it covers all directions.
+    /// Turns every antenna toward its target, or rotates it if it covers all directions. Sensors that do not work forget what they have followed.
     pub(super) fn turn_antennas(&mut self, now: f64) {
         for unit in &mut self.units {
-            unit.senses.radars.resize_with(unit.equipment.len(), Watch::default);
+            unit.senses.watches.resize_with(unit.equipment.len(), Watch::default);
             let kind = unit.kind.clone();
             for (i, e) in kind.equipment.iter().enumerate() {
-                let Component::Radar(spec) = &e.spec else { continue };
                 if !unit.works(i) || !unit.alive() {
-                    unit.senses.radars[i] = Watch::default();
+                    unit.senses.watches[i] = Watch::default();
                     let state = &mut unit.equipment[i];
                     // An antenna that is stowed goes back to its rest position.
-                    if state.working && state.out < 1.0 && e.turret.is_none() {
+                    if let Component::Radar(spec) = &e.spec
+                        && state.working
+                        && state.out < 1.0
+                        && e.turret.is_none()
+                    {
                         let most = *spec.turn_rate * TICK;
                         state.azimuth -= state.azimuth.clamp(-most, most);
                         state.elevation -= state.elevation.clamp(-most, most);
                     }
                     continue;
                 }
+                let Component::Radar(spec) = &e.spec else { continue };
                 if rotates(spec) {
                     unit.equipment[i].scan += TICK / spec.period.max(TICK);
                     continue;
@@ -330,8 +373,8 @@ impl Unit {
         if let Some(c) = self.target.and_then(|t| find(known, t)).filter(suits) {
             return Some(c.at(now));
         }
-        let current = self.senses.radars[component].guarded.and_then(|(id, since)| Some((find(known, id)?, since)));
-        let taken = |c: &Contact| self.senses.radars.iter().enumerate().any(|(i, w)| i != component && w.guarded.is_some_and(|(id, _)| id == c.id));
+        let current = self.senses.watches[component].guarded.and_then(|(id, since)| Some((find(known, id)?, since)));
+        let taken = |c: &Contact| self.senses.watches.iter().enumerate().any(|(i, w)| i != component && w.guarded.is_some_and(|(id, _)| id == c.id));
         let distance = |c: &Contact| c.at(now).distance_squared(self.position);
         // The dish of a fire radar gives up what it does not find, because others may tell of targets that it cannot see.
         let guides = spec.role == RadarRole::Fire;
@@ -343,7 +386,7 @@ impl Unit {
             None => nearest().map(|c| (c, now)).or(current),
         };
         let (guarded, place) = (chosen.map(|(c, since)| (c.id, since)), chosen.map(|(c, _)| c.at(now)));
-        self.senses.radars[component].guarded = guarded;
+        self.senses.watches[component].guarded = guarded;
         place
     }
 }

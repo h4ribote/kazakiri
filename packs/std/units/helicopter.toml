@@ -6,6 +6,7 @@ model = "std:helicopter"
 health = 90
 armor = { front = 15, side = 12, rear = 5, top = 5 }
 signature = { front = "6m2", side = "15m2", rear = "8m2" }
+heat = { front = 0.1, side = 0.3, rear = 0.4 }
 
 [motion]
 type = "helicopter"

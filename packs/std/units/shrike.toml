@@ -5,6 +5,7 @@ class = "missile"
 model = "std:shrike"
 health = 5
 signature = { front = "0.05m2", side = "0.4m2", rear = "0.2m2" }
+heat = { front = 1.0, side = 1.5, rear = 3.0 }
 
 [motion]
 type = "missile"

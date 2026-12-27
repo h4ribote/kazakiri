@@ -23,7 +23,7 @@ mod vehicle;
 use crate::atlas::{Atlas, area};
 use crate::chart::Chart;
 use crate::canvas::{Align, Canvas, Draw, LINE, Lens, lens, rows, width, wrap};
-use crate::combat::{Roles, Selection};
+use crate::combat::{Roles, Selection, is_attacked};
 use crate::hands::{Handling, Hands};
 use crate::ink::Ink;
 use crate::models::Posts;
@@ -41,7 +41,6 @@ use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use kazakiri_data::mission::Mark;
 use kazakiri_data::quantity::Point;
 use kazakiri_data::unit::Motion;
-use kazakiri_data::unit::component::RadarRole;
 use kazakiri_sim::event::Status;
 use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::gunnery::Lay;
@@ -448,7 +447,7 @@ fn warning_place(canvas: &Canvas) -> Vec2 {
 }
 
 fn missile_alarm(canvas: &mut Canvas, frame: &Frame) {
-    if frame.session.world.threats(frame.unit.id).iter().any(|t| t.role == RadarRole::Seeker) {
+    if is_attacked(frame.session, frame.unit) {
         let half = width(frame.words.missile_warning, 32.0) / 2.0;
         let at = canvas.beside(warning_place(canvas) - Vec2::Y * 42.0, half);
         canvas.plate(at - Vec2::X * half, at + Vec2::new(half, 38.0), 1.0);

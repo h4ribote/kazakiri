@@ -17,6 +17,10 @@ pub struct Cloud {
     /// Time after which nothing is left; the echo fades during the second half of it.
     #[schemars(extend("above" = "0s", "most" = "60min"))]
     pub lifetime: Duration,
+    /// Time from the release in which the cloud is as warm as its `heat` says.
+    #[serde(default)]
+    #[schemars(extend("most" = "60min"))]
+    pub burns: Duration,
 }
 
 fn slowing() -> Duration {

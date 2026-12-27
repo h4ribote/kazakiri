@@ -5,6 +5,7 @@ class = "aircraft"
 model = "std:fighter"
 health = 100
 signature = { front = "4m2", side = "15m2", rear = "8m2" }
+heat = { front = 0.15, side = 0.5, rear = 1.0 }
 
 [motion]
 type = "aircraft"
@@ -54,6 +55,14 @@ detects = ["ship", "submarine", "aircraft"]
 [components.warning]
 type = "warning"
 bands = ["S", "X"]
+
+# Sees missiles whose engine burns, also those without a radar that the warning receiver would hear.
+[components.missile_watch]
+type = "optic"
+senses = "heat"
+range = "6km"
+period = "0.2s"
+detects = ["missile"]
 
 # Keeps missiles informed about their target after the launch.
 [components.link]

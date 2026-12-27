@@ -3,8 +3,10 @@
 use super::route::{WAITING_RADIUS, circle};
 use super::{ATTACK_MACH, GENTLE, LOW, LOW_CLEARANCE, Leg};
 use crate::flight::State;
+use crate::picture::{Contact, Threat};
 use crate::ship::{heading, wrap};
 use glam::{DQuat, DVec3};
+use kazakiri_data::unit::component::RadarRole;
 
 /// Slope of descents in a hurry.
 const STEEP_DIVE: f64 = 0.6;
@@ -14,14 +16,48 @@ const HARD: f64 = 3.2;
 const BEAM: f64 = 1.75;
 /// Distance from the target at which an escape turns into waiting.
 const SAFE_DISTANCE: f64 = 70_000.0;
+/// Lowest altitude of hard turns with an idle engine.
+const SAFE_HEIGHT: f64 = 500.0;
+/// Speed in metres per second below which a pilot no longer flies with an idle engine to look cold.
+const SLOWEST: f64 = 180.0;
+
+/// Fire radar or missile from which a pilot flies away.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Danger {
+    pub direction: DVec3,
+    /// A missile that is near, and not only a fire radar.
+    pub near: bool,
+    /// It is seen without a radar that would be heard, so that it probably follows the heat of the engine.
+    pub silent: bool,
+}
+
+impl Danger {
+    /// The greatest danger: a missile whose radar is heard, one that is seen, or else a fire radar.
+    pub fn greatest(threats: &[Threat], incoming: &[&Contact], position: DVec3, now: f64) -> Option<Danger> {
+        let heard = threats.iter().filter(|t| t.role != RadarRole::Search).max_by(|a, b| a.role.cmp(&b.role).then(a.strength.total_cmp(&b.strength)));
+        let heard = heard.map(|t| Danger { direction: t.direction, near: t.role == RadarRole::Seeker, silent: false });
+        let seen = incoming.first().map(|c| Danger { direction: (c.at(now) - position).normalize_or(DVec3::Y), near: true, silent: true });
+        match heard {
+            Some(danger) if danger.near => Some(danger),
+            other => seen.or(other),
+        }
+    }
+}
 
 /// Leg across the line of sight of a missile that is near, or straight away from a fire radar.
-pub(super) fn evade(state: &State, threat: DVec3, near: bool, sound: f64) -> Leg {
+pub(super) fn evade(state: &State, danger: &Danger, sound: f64) -> Leg {
     // The turn goes to the side to which the nose already points.
-    let toward = threat.with_y(0.0).normalize_or(DVec3::NEG_Z);
+    let toward = danger.direction.with_y(0.0).normalize_or(DVec3::NEG_Z);
     let side = if wrap(heading(state.velocity) - heading(toward)) < 0.0 { 1.0 } else { -1.0 };
-    let direction = if near { DQuat::from_rotation_y(side * BEAM) * toward } else { -toward };
-    Leg { direction, altitude: LOW, speed: 1.2 * sound, clearance: LOW_CLEARANCE, dive: STEEP_DIVE, turn: HARD }
+    let direction = if danger.near { DQuat::from_rotation_y(side * BEAM) * toward } else { -toward };
+    // Heat does not fade before the sea like an echo does, so that a silent missile is no reason to dive.
+    let altitude = if danger.silent { state.position.y.max(SAFE_HEIGHT) } else { LOW };
+    Leg { direction, altitude, speed: 1.2 * sound, clearance: LOW_CLEARANCE, dive: STEEP_DIVE, turn: HARD }
+}
+
+/// Whether the engine should idle, because a silent missile looks at it from behind.
+pub(super) fn hides_heat(state: &State, danger: &Danger) -> bool {
+    danger.silent && state.velocity.length() > SLOWEST && state.velocity.dot(danger.direction) < 0.0
 }
 
 /// Leg away from the place of a target, or on a circle once the distance is safe.

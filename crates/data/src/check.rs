@@ -8,7 +8,7 @@ use crate::plant::Growths;
 use crate::problem::{Item, Problem, guarded, hint};
 use crate::quantity::{Length, Point};
 use crate::surface::Border;
-use crate::unit::component::{Goods, Launcher, LinkMode, RadarRole, Supply};
+use crate::unit::component::{Goods, Launcher, LinkMode, OpticRole, RadarRole, Sense, Supply};
 use crate::unit::{Class, Component, Motion, Unit};
 use crate::{Composition, Id, IndexMap, Library, Map, Model, Plant, Prop, Style, Surface, fit, glb, instrument, model, sense, tint};
 use std::path::Path;
@@ -108,8 +108,13 @@ impl Library {
                     found.extend(c.directors.iter().enumerate().filter_map(|(i, d)| Some((at.key("directors").index(i), radar(unit, d)?))));
                 }
                 Component::Radar(_) => {}
-                Component::Optic(_) => {}
                 Component::Sonar(_) => {}
+                Component::Optic(c) => {
+                    let warm = |class: &Class| self.units.values().any(|u| u.value.class == *class && u.value.heat.is_some());
+                    if c.senses == Sense::Heat && !Class::ALL.iter().any(|class| class.sought(&c.detects) && warm(class)) {
+                        found.push((at.key("detects"), "no unit of these classes has a \"heat\", so that the optic never finds anything".into()));
+                    }
+                }
                 Component::Jammer(_) => {}
                 Component::Warning(_) => {}
                 Component::Datalink(_) => {}
@@ -149,10 +154,10 @@ impl Library {
     fn unseen_targets(&self, mission: &Mission) -> Found {
         let kind = |name: &str| mission.units.get(name).and_then(|p| Some((&p.side, &self.units.get(&p.unit)?.value)));
         let nets = |unit: &Unit, suits: fn(LinkMode) -> bool| unit.components.values().filter_map(|c| if let Component::Datalink(l) = c { suits(l.mode).then(|| l.net.clone()) } else { None }).collect::<Vec<_>>();
-        let detects = |unit: &Unit, class: Class| {
+        let detects = |unit: &Unit, class: Class, warm: bool| {
             unit.components.values().any(|c| match c {
                 Component::Radar(r) => r.role != RadarRole::Seeker && class.sought(&r.detects),
-                Component::Optic(o) => class.sought(&o.detects),
+                Component::Optic(o) => o.role != OpticRole::Seeker && class.sought(&o.detects) && (o.senses == Sense::Shape || warm),
                 _ => false,
             })
         };
@@ -171,7 +176,7 @@ impl Library {
             for (i, target) in orders.attack.iter().enumerate() {
                 // Radars never show the own side, which is a mistake of another kind.
                 let Some((_, target)) = kind(target).filter(|(s, _)| *s != side) else { continue };
-                if !helpers.iter().any(|u| detects(u, target.class)) {
+                if !helpers.iter().any(|u| detects(u, target.class, target.heat.is_some())) {
                     found.push((item.key("attack").index(i), format!("no radar or optic of \"{name}\", or of a unit of its side on the same net, detects the class \"{}\", so that the order has no effect", target.class)));
                 }
             }

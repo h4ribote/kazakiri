@@ -25,10 +25,10 @@ use crate::ship::heading;
 use crate::unit::{MotionState, Unit, UnitId};
 use crate::vehicle::driver::Driver;
 use crate::world::World;
-use evade::{escape, evade};
+use evade::{Danger, escape, evade, hides_heat};
 use glam::DVec3;
 use ground::taxi;
-use kazakiri_data::unit::component::{Launcher, RadarRole};
+use kazakiri_data::unit::component::Launcher;
 use kazakiri_data::unit::{Class, Component};
 use route::navigate;
 use stalk::Stalk;
@@ -45,7 +45,7 @@ const DIVE: f64 = 0.2;
 const ATTACK_MACH: f64 = 0.85;
 /// Largest angle by which the autopilot is led around at once. Hard turns are for evasions, because they throw the aircraft up into view.
 const GENTLE: f64 = 0.2;
-/// Time between two releases of chaff while a missile looks for the aircraft with its own radar, and while only a fire radar does.
+/// Time between two releases of chaff while a missile is near, and while only a fire radar looks at the aircraft.
 const CHAFF_INTERVAL: f64 = 1.5;
 const CHAFF_RESERVE: f64 = 6.0;
 
@@ -87,7 +87,7 @@ enum Phase {
     /// Flies away from the place of a target until the result of the attack is known.
     Escape { from: DVec3, until: f64 },
     /// Runs from a fire radar, or crosses the line of sight of a missile that is near.
-    Evade { threat: DVec3, near: bool, until: f64 },
+    Evade { danger: Danger, until: f64 },
 }
 
 impl Orders {
@@ -244,17 +244,17 @@ impl World {
             orders.phase = Phase::Follow;
         }
 
-        let threat = threats.iter().filter(|t| t.role != RadarRole::Search).max_by(|a, b| a.role.cmp(&b.role).then(a.strength.total_cmp(&b.strength)));
+        let danger = Danger::greatest(threats, &self.incoming(unit.id), position, now);
         let sound = air::at(position.y).sound;
         let homeward = self.turns_home(unit, orders);
-        self.choose_phase(unit, orders, threat);
-        d.jam = threat.is_some() || matches!(orders.phase, Phase::Evade { .. });
-        if let Some(t) = threat
+        self.choose_phase(unit, orders, danger.as_ref());
+        d.jam = danger.is_some() || matches!(orders.phase, Phase::Evade { .. });
+        if let Some(danger) = &danger
             && now >= orders.chaff
             && let Some((i, _)) = launchers(unit).find(|(_, l)| !l.needs_target && self.kinds.get(&l.unit).is_ok_and(|k| k.def.class == Class::Decoy))
         {
             d.launches.push(i);
-            orders.chaff = now + if t.role == RadarRole::Seeker { CHAFF_INTERVAL } else { CHAFF_RESERVE };
+            orders.chaff = now + if danger.near { CHAFF_INTERVAL } else { CHAFF_RESERVE };
         }
 
         if homeward && orders.phase == Phase::Follow {
@@ -268,7 +268,7 @@ impl World {
         }
         d.controls.landing = None;
         let leg = match orders.phase.clone() {
-            Phase::Evade { threat, near, .. } => evade(state, threat, near, sound),
+            Phase::Evade { danger, .. } => evade(state, &danger, sound),
             Phase::Escape { from, .. } => escape(state, from, &mut orders.waiting, sound),
             Phase::Attack { target, .. } => {
                 let contact = self.contact(unit, target).unwrap();
@@ -278,6 +278,9 @@ impl World {
             Phase::Follow | Phase::LineUp { .. } | Phase::Takeoff { .. } => self.follow_route(unit, orders),
         };
         navigate(craft, state, &self.terrain, &self.statics, &leg, &mut d.controls);
+        if matches!(&d.orders.phase, Phase::Evade { danger, .. } if hides_heat(state, danger)) {
+            d.controls.lever = 0.0;
+        }
         d
     }
 }
@@ -289,6 +292,7 @@ mod tests {
     use crate::kind::Kinds;
     use crate::{SideId, World};
     use kazakiri_data::Library;
+    use kazakiri_data::unit::component::RadarRole;
     use std::path::Path;
 
     fn strike() -> (World, UnitId) {

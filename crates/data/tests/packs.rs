@@ -1263,6 +1263,22 @@ fn missions_refer_to_existing_things() {
 }
 
 #[test]
+fn what_senses_heat_needs_something_warm() {
+    let packs = Packs::full();
+    let check = |eye: &str| {
+        packs.write("b/units/post.toml", &format!("extends = \"a:house\"\ncomponents.eye = {{ type = \"optic\", range = \"2km\", {eye} }}"));
+        packs.mistakes()
+    };
+    let none: [&str; 0] = [];
+    let cold = ["b/units/post.toml:2: components.eye.detects: no unit of these classes has a \"heat\", so that the optic never finds anything"];
+    assert_eq!(check("detects = [\"vehicle\"]"), none, "it looks for shapes");
+    assert_eq!(check("senses = \"heat\", detects = [\"vehicle\"]"), cold);
+    packs.write("b/units/patch.toml", "patch = \"a:plane\"\nheat = { front = 0.2, side = 0.5, rear = 1 }");
+    assert_eq!(check("senses = \"heat\", detects = [\"vehicle\"]"), cold, "only an aircraft is warm");
+    assert_eq!(check("senses = \"heat\", detects = [\"vehicle\", \"aircraft\"]"), none);
+}
+
+#[test]
 fn targets_can_be_detected_by_somebody() {
     let packs = Packs::full();
     let radar = |detects: &str, role: &str| format!("components.eye = {{ type = \"radar\", band = \"x\", range = \"9km\", detects = {detects}, role = \"{role}\" }}\n");

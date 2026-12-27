@@ -47,6 +47,9 @@ pub struct Unit {
     /// Noise that a ship makes in the water. Without it nobody hears the ship.
     #[serde(default)]
     pub noise: Option<Noise>,
+    /// How warm the unit looks to optics that sense heat. Without it they never find the unit.
+    #[serde(default)]
+    pub heat: Option<Heat>,
     pub motion: Motion,
     #[serde(default)]
     pub components: IndexMap<String, Component>,
@@ -140,6 +143,20 @@ pub struct Noise {
     pub quiet: f64,
     #[schemars(range(min = 0.0, max = 10000.0))]
     pub full: f64,
+}
+
+/// Warmth seen from the front, the side and the rear, as a multiple of what an optic just finds at its `range`.
+///
+/// The engine of an aircraft changes it: idle leaves 0.3 of it, full power without reheat all of it, and full reheat makes it 4 times as large. Missiles are only warm while a stage burns, and clouds during their time `burns`.
+#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Heat {
+    #[schemars(range(min = 0.0, max = 100.0))]
+    pub front: f64,
+    #[schemars(range(min = 0.0, max = 100.0))]
+    pub side: f64,
+    #[schemars(range(min = 0.0, max = 100.0))]
+    pub rear: f64,
 }
 
 impl Unit {

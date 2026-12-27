@@ -471,7 +471,9 @@ impl Effects {
         self.draw_tracers(batch, session);
         for unit in session.world.units() {
             if let Motion::Cloud(c) = &unit.kind.def.motion {
-                chaff(batch, session.shown(unit).0, unit.id, now - unit.born, *c.bloom, *c.lifetime);
+                let (at, age) = (session.shown(unit).0, now - unit.born);
+                chaff(batch, at, unit.id, age, *c.bloom, *c.lifetime);
+                flares(batch, at, unit.id, age, *c.burns);
             }
             if let (Some((dive, _)), Motion::Ship(ship)) = (unit.dive(), &unit.kind.def.motion)
                 && batch.eye.y > 0.0
@@ -566,6 +568,29 @@ fn chaff(batch: &mut Batch, at: DVec3, unit: UnitId, age: f64, bloom: f64, life:
         if bright > 0.45 {
             batch.dot(at + p * radius, 0.09, Tint::glowing(0.95, 0.97, 1.0, bright * left));
         }
+    }
+}
+
+/// Burning flares that fall out of a cloud, each with a glow around it and a trail of smoke above.
+fn flares(batch: &mut Batch, at: DVec3, unit: UnitId, age: f64, burns: f64) {
+    if age >= burns {
+        return;
+    }
+    let left = (4.0 * (1.0 - age / burns)).min(1.0) as f32;
+    let mut places = Random::new((unit.0 as u64) << 8);
+    let mut flicker = Random::new((unit.0 as u64) << 33 | (age * 30.0) as u64);
+    for _ in 0..3 {
+        let out = DVec3::new(places.normal(), 0.3 * places.normal(), places.normal()) * 7.0;
+        let place = |age: f64| at + out * (1.0 - (-1.5 * age).exp()) - DVec3::Y * 5.0 * age * age.min(1.5);
+        let strength = left * (0.75 + 0.25 * flicker.roll() as f32);
+        for i in 1..6 {
+            let before = i as f64 * 0.16;
+            if before < age {
+                batch.dot(place(age - before), 0.5 + 0.25 * i as f32, Tint::new(0.75, 0.74, 0.72, 0.30 * left * (1.0 - i as f32 / 6.0)));
+            }
+        }
+        batch.dot(place(age), 3.4, Tint::glowing(1.0, 0.55, 0.22, 0.35 * strength));
+        batch.dot(place(age), 0.8, Tint::glowing(1.0, 0.93, 0.78, strength));
     }
 }
 

@@ -1,12 +1,13 @@
 //! Attacks of aircraft with missiles, and the choice between attack, escape and route.
 
+use super::evade::Danger;
 use super::{ATTACK_MACH, DIVE, GENTLE, LOW, LOW_CLEARANCE, Leg, Orders, Phase, launchers};
-use crate::picture::{Contact, ContactId, Threat};
+use crate::picture::{Contact, ContactId};
 use crate::unit::Unit;
 use crate::weapons::suits;
 use crate::world::World;
 use glam::DVec3;
-use kazakiri_data::unit::component::{Launcher, RadarRole};
+use kazakiri_data::unit::component::Launcher;
 
 /// Altitude for a look at a target that has dropped out of sight.
 const PEEK: f64 = 300.0;
@@ -25,7 +26,7 @@ pub(crate) const LAUNCH_SHARE: f64 = 0.75;
 
 impl World {
     /// Reacts to warnings, to targets that appear, and to the end of attacks.
-    pub(super) fn choose_phase(&self, unit: &Unit, orders: &mut Orders, threat: Option<&Threat>) {
+    pub(super) fn choose_phase(&self, unit: &Unit, orders: &mut Orders, danger: Option<&Danger>) {
         let now = self.time();
         let before = orders.phase.clone();
         match orders.phase {
@@ -57,11 +58,11 @@ impl World {
                 orders.phase = Phase::Attack { target: c.id, launches: loaded.div_ceil(left) };
             }
         }
-        if let Some(t) = threat {
+        if let Some(danger) = danger {
             // A fire radar alone does not stop a pilot who is about to launch.
-            let committed = t.role == RadarRole::Fire && matches!(orders.phase, Phase::Attack { target, .. } if self.close_to_launch(unit, target));
+            let committed = !danger.near &&matches!(orders.phase, Phase::Attack { target, .. } if self.close_to_launch(unit, target));
             if !committed {
-                orders.phase = Phase::Evade { threat: t.direction, near: t.role == RadarRole::Seeker, until: now + CALM_AFTER };
+                orders.phase = Phase::Evade { danger: danger.clone(), until: now + CALM_AFTER };
             }
         }
         if orders.phase != before {

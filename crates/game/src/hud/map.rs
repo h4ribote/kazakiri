@@ -9,7 +9,7 @@ use super::{AMBER, BLUE, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, scope, sonar
 use crate::atlas::{area, pointed};
 use crate::canvas::{Align, Canvas, LINE, area as room, turned, width};
 use crate::chart::SEA;
-use crate::combat::{known, target};
+use crate::combat::{known, target, warnings};
 use crate::hands::Handling;
 use crate::words::{bearing, distance};
 use bevy::prelude::{Alpha, Color, Rect, Vec2};
@@ -305,7 +305,7 @@ impl Sheet<'_, '_> {
     fn threats(&mut self) {
         let frame = self.frame;
         let from = self.at(flat(frame.position));
-        for (role, degrees) in bearings(&frame.session.world.threats(frame.unit.id), 0.0, 7.0) {
+        for (role, degrees) in bearings(&warnings(frame.session, frame.unit), 0.0, 7.0) {
             let color = match role {
                 RadarRole::Search => GREEN.with_alpha(0.5),
                 RadarRole::Fire => AMBER,

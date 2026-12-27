@@ -22,7 +22,7 @@ pub use gun::Gun;
 pub use hold::Hold;
 pub use jammer::Jammer;
 pub use launcher::{Launcher, Lob, UNLIMITED};
-pub use optic::Optic;
+pub use optic::{Optic, OpticRole, Sense};
 pub use radar::{Radar, RadarRole};
 pub use sonar::{Sonar, Towed};
 pub use supply::{Goods, Supply};

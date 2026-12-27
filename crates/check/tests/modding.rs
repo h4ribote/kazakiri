@@ -417,7 +417,7 @@ signature = { front = "1m2", side = "1m2", rear = "1m2" }
 motion = { type = "missile", drag = 0, max_load = 1, lifetime = "1s" }
 [components]
 radar = { type = "radar", band = "X", range = "1km" }
-optic = { type = "optic", range = "1km" }
+optic = { type = "optic", role = "seeker", range = "1km" }
 sonar = { type = "sonar", range = "1km" }
 jammer = { type = "jammer", band = "X", range = "1km" }
 warning = { type = "warning", bands = ["X"] }

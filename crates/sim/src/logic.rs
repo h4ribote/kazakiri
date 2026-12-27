@@ -5,6 +5,7 @@ use crate::unit::Unit;
 use crate::world::TICK;
 use glam::DVec3;
 use kazakiri_data::problem::{hint, list, similar};
+use kazakiri_data::unit::component::OpticRole;
 use kazakiri_data::unit::logic::{Block, Law, SignalType};
 use kazakiri_data::unit::{Component, Motion};
 use kazakiri_terrain::Terrain;
@@ -78,6 +79,7 @@ fn offered(def: &kazakiri_data::Unit) -> Vec<(String, SignalType, Source)> {
             }
             Component::Warning(_) => add("threat", Source::Threat),
             Component::Datalink(_) => add("track", Source::Track(i)),
+            Component::Optic(o) if o.role == OpticRole::Seeker => add("track", Source::Track(i)),
             Component::Optic(_) => {}
             Component::Sonar(_) => {}
             Component::Jammer(_) => {}
@@ -104,8 +106,13 @@ fn accepted(def: &kazakiri_data::Unit) -> Vec<(String, SignalType, Effect)> {
                 all.push((format!("{name}.on"), SignalType::Flag, Effect::On(i)));
                 all.push((format!("{name}.cue"), SignalType::Target, Effect::Cue(i)));
             }
-            Component::Optic(_) | Component::Sonar(_) => all.push((format!("{name}.on"), SignalType::Flag, Effect::On(i))),
-            Component::Jammer(_) => all.push((format!("{name}.on"), SignalType::Flag, Effect::On(i))),
+            Component::Optic(o) => {
+                all.push((format!("{name}.on"), SignalType::Flag, Effect::On(i)));
+                if o.role == OpticRole::Seeker {
+                    all.push((format!("{name}.cue"), SignalType::Target, Effect::Cue(i)));
+                }
+            }
+            Component::Sonar(_) | Component::Jammer(_) => all.push((format!("{name}.on"), SignalType::Flag, Effect::On(i))),
             Component::Warhead(_) => all.push((format!("{name}.detonate"), SignalType::Flag, Effect::Detonate(i))),
             Component::Warning(_) => {}
             Component::Datalink(_) => {}

@@ -9,9 +9,10 @@ use crate::view::{Gaze, View};
 use crate::words::SPECIAL_KEYS;
 use bevy::prelude::*;
 use kazakiri_data::Id;
-use kazakiri_data::unit::component::Launcher;
+use kazakiri_data::unit::component::{Launcher, RadarRole};
 use kazakiri_data::unit::{Class, Component, Motion};
 use kazakiri_sim::glam::DVec3;
+use kazakiri_sim::picture::Threat;
 use kazakiri_sim::{Contact, ContactId, Kind, Kinds, Order, Unit};
 
 /// Components of a unit by their use, as indices into its equipment.
@@ -214,6 +215,26 @@ fn target_along(choices: &[Choice], from: DVec3, along: DVec3, limit: f64, aside
 /// Contacts that a unit may use.
 pub fn known<'a>(session: &'a Session, unit: &Unit) -> impl Iterator<Item = &'a Contact> {
     session.world.known(unit.id).iter()
+}
+
+/// Angle in radians within which a missile that is seen and a radar that is heard count as the same one.
+const SAME: f64 = 0.35;
+
+/// Radars that a unit hears, and missiles that it sees coming. Those without a radar of their own count like those that are heard.
+pub fn warnings(session: &Session, unit: &Unit) -> Vec<Threat> {
+    let mut all = session.world.threats(unit.id);
+    for missile in session.world.incoming(unit.id) {
+        let direction = (missile.at(session.world.time()) - unit.position).normalize_or(DVec3::Y);
+        if !all.iter().any(|t| t.role == RadarRole::Seeker && t.direction.angle_between(direction) < SAME) {
+            all.push(Threat { direction, role: RadarRole::Seeker, band: String::new(), strength: 1.0 });
+        }
+    }
+    all
+}
+
+/// Whether a missile comes near.
+pub fn is_attacked(session: &Session, unit: &Unit) -> bool {
+    warnings(session, unit).iter().any(|t| t.role == RadarRole::Seeker)
 }
 
 /// Contact at which the unit aims, as far as it still knows it.
@@ -427,6 +448,24 @@ mod tests {
         assert_eq!([picked(Use::Later, 3.0, ASIDE), picked(Use::Now, 3.0, ASIDE)], [2, 1]);
         assert_eq!(picked(Use::Later, 0.0, ASIDE), 1, "the player looks straight at the ship");
         assert_eq!([picked(Use::Other, 0.0, ASTRAY), picked(Use::Other, 0.0, ASIDE)], [2, 2]);
+    }
+
+    #[test]
+    fn a_missile_without_a_radar_is_an_alarm_as_soon_as_it_is_seen() {
+        let mut session = crate::session::tests::afloat();
+        let (own, red) = (session.world.find("wing").unwrap().id, session.world.side("red"));
+        let side = session.player().unwrap().side.unwrap();
+        let (place, ahead) = (DVec3::new(30_000.0, 3000.0, 0.0), DVec3::NEG_Z);
+        session.world.put(own, place, ahead * 230.0);
+        let attacked = |session: &Session| is_attacked(session, session.world.get(own).unwrap());
+        assert!(!attacked(&session));
+        let missile = session.world.insert(&"std:kite".into(), red, place - ahead * 2000.0, ahead * 600.0).unwrap();
+        session.world.observe(side, missile).unwrap();
+        let all = warnings(&session, session.world.get(own).unwrap());
+        assert!(all.len() == 1 && all[0].role == RadarRole::Seeker && all[0].direction.dot(-ahead) > 0.99, "{all:?}");
+        session.world.put(missile, place + DVec3::X * 9000.0, ahead * 600.0);
+        session.world.observe(side, missile).unwrap();
+        assert!(!attacked(&session), "it flies past");
     }
 
     #[test]

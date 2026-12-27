@@ -908,6 +908,17 @@
           "format": "double",
           "type": "number"
         },
+        "heat": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Heat"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How warm the unit looks to optics that sense heat. Without it they never find the unit."
+        },
         "logic": {
           "additionalProperties": {
             "$ref": "#/definitions/Block"
@@ -1140,7 +1151,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "Finds targets by looking at them, unnoticed by warning receivers and unhindered by jammers. Land hides what lies behind it, and haze limits the view. Switch: `on`.",
+          "description": "Finds targets by looking at them, unnoticed by warning receivers and unhindered by jammers. Land hides what lies behind it, and haze limits the view.\n\nSwitch: `on`. With the role `seeker` it follows one target like a radar does, and has the signal `track` and the switch `cue` as well.",
           "properties": {
             "azimuth": {
               "allOf": [
@@ -1150,8 +1161,16 @@
               ],
               "description": "Half of the width of the watched sector around the direction of the mount. Must be above 0deg and at most 180deg."
             },
+            "beam": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                }
+              ],
+              "description": "Width of the view of a `seeker` around the target that it follows. Several sources of heat inside of it look like one between them. Must be above 0deg and at most 180deg."
+            },
             "detects": {
-              "description": "Classes of targets that are reported; empty means all except shells, torpedoes, mines and decoys.",
+              "description": "Classes of targets that are reported; empty means all except shells, torpedoes, mines and decoys. Burning decoys look like targets to a `seeker` that senses heat.",
               "items": {
                 "$ref": "#/definitions/Class"
               },
@@ -1191,7 +1210,18 @@
                   "$ref": "#/definitions/Length"
                 }
               ],
-              "description": "Distance at which a target is recognized that looks 3 m wide and 3 m high. Larger ones are recognized farther away in proportion to their apparent width. Must be above 0m."
+              "description": "Distance at which a target is recognized that looks 3 m wide and 3 m high. Larger ones are recognized farther away in proportion to their apparent width. For an optic that senses heat, it is the distance at which a heat of 1 is just found. Must be above 0m."
+            },
+            "role": {
+              "$ref": "#/definitions/OpticRole"
+            },
+            "senses": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Sense"
+                }
+              ],
+              "description": "What the optic looks for in a target."
             },
             "setup": {
               "anyOf": [
@@ -2443,7 +2473,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "Finds targets by looking at them, unnoticed by warning receivers and unhindered by jammers. Land hides what lies behind it, and haze limits the view. Switch: `on`.",
+          "description": "Finds targets by looking at them, unnoticed by warning receivers and unhindered by jammers. Land hides what lies behind it, and haze limits the view.\n\nSwitch: `on`. With the role `seeker` it follows one target like a radar does, and has the signal `track` and the switch `cue` as well.",
           "properties": {
             "azimuth": {
               "anyOf": [
@@ -2460,6 +2490,21 @@
               ],
               "description": "Half of the width of the watched sector around the direction of the mount. Must be above 0deg and at most 180deg."
             },
+            "beam": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Angle"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Width of the view of a `seeker` around the target that it follows. Several sources of heat inside of it look like one between them. Must be above 0deg and at most 180deg."
+            },
             "detects": {
               "anyOf": [
                 {
@@ -2472,7 +2517,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Classes of targets that are reported; empty means all except shells, torpedoes, mines and decoys."
+              "description": "Classes of targets that are reported; empty means all except shells, torpedoes, mines and decoys. Burning decoys look like targets to a `seeker` that senses heat."
             },
             "elevation": {
               "anyOf": [
@@ -2543,7 +2588,32 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Distance at which a target is recognized that looks 3 m wide and 3 m high. Larger ones are recognized farther away in proportion to their apparent width. Must be above 0m."
+              "description": "Distance at which a target is recognized that looks 3 m wide and 3 m high. Larger ones are recognized farther away in proportion to their apparent width. For an optic that senses heat, it is the distance at which a heat of 1 is just found. Must be above 0m."
+            },
+            "role": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/OpticRole"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "senses": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Sense"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "What the optic looks for in a target."
             },
             "setup": {
               "anyOf": [
@@ -4922,6 +4992,82 @@
         }
       ]
     },
+    "Heat": {
+      "additionalProperties": false,
+      "description": "Warmth seen from the front, the side and the rear, as a multiple of what an optic just finds at its `range`.\n\nThe engine of an aircraft changes it: idle leaves 0.3 of it, full power without reheat all of it, and full reheat makes it 4 times as large. Missiles are only warm while a stage burns, and clouds during their time `burns`.",
+      "properties": {
+        "front": {
+          "format": "double",
+          "maximum": 100.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "rear": {
+          "format": "double",
+          "maximum": 100.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "side": {
+          "format": "double",
+          "maximum": 100.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "front",
+        "side",
+        "rear"
+      ],
+      "type": "object"
+    },
+    "HeatChanges": {
+      "additionalProperties": false,
+      "description": "Warmth seen from the front, the side and the rear, as a multiple of what an optic just finds at its `range`.\n\nThe engine of an aircraft changes it: idle leaves 0.3 of it, full power without reheat all of it, and full reheat makes it 4 times as large. Missiles are only warm while a stage burns, and clouds during their time `burns`.",
+      "properties": {
+        "front": {
+          "anyOf": [
+            {
+              "format": "double",
+              "maximum": 100.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "rear": {
+          "anyOf": [
+            {
+              "format": "double",
+              "maximum": 100.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "side": {
+          "anyOf": [
+            {
+              "format": "double",
+              "maximum": 100.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
     "Id": {
       "description": "Name of a definition as \"pack:name\"",
       "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
@@ -5813,6 +5959,14 @@
                 }
               ],
               "description": "Time until the cloud has spread to its full radar cross section."
+            },
+            "burns": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                }
+              ],
+              "description": "Time from the release in which the cloud is as warm as its `heat` says. Must be at most 60min."
             },
             "lifetime": {
               "allOf": [
@@ -6804,6 +6958,21 @@
               ],
               "description": "Time until the cloud has spread to its full radar cross section."
             },
+            "burns": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time from the release in which the cloud is as warm as its `heat` says. Must be at most 60min."
+            },
             "lifetime": {
               "anyOf": [
                 {
@@ -6971,6 +7140,20 @@
         }
       ],
       "description": "Number, or a quantity with its unit"
+    },
+    "OpticRole": {
+      "oneOf": [
+        {
+          "const": "search",
+          "description": "Reports everything that it finds to the side.",
+          "type": "string"
+        },
+        {
+          "const": "seeker",
+          "description": "Guides only the unit that carries it; its detections are not reported to the side.",
+          "type": "string"
+        }
+      ]
     },
     "Overrides": {
       "additionalProperties": false,
@@ -7395,6 +7578,20 @@
         }
       },
       "type": "object"
+    },
+    "Sense": {
+      "oneOf": [
+        {
+          "const": "shape",
+          "description": "The visible size of the body.",
+          "type": "string"
+        },
+        {
+          "const": "heat",
+          "description": "The `heat` of the unit.",
+          "type": "string"
+        }
+      ]
     },
     "Setup": {
       "additionalProperties": false,
@@ -8284,6 +8481,24 @@
       ],
       "default": 1.0,
       "description": "Damage that destroys the unit."
+    },
+    "heat": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/HeatChanges"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "description": "How warm the unit looks to optics that sense heat. Without it they never find the unit."
     },
     "logic": {
       "anyOf": [

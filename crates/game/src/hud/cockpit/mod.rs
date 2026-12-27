@@ -9,7 +9,7 @@ use super::flight::{self, Danger};
 use super::tactical::{Coast, fitting};
 use super::{Frame, GREEN, INSIDE, RED, by_itself, combat, cue, glide, helicopter, missile_alarm, sight, vehicle, warning_place};
 use crate::canvas::{Align, Canvas, width};
-use crate::combat::target;
+use crate::combat::{target, warnings};
 use crate::ink::{Ink, Pen, Surface};
 use crate::models::Posts;
 use crate::words::{bearing, degrees};
@@ -214,7 +214,7 @@ pub fn draw(canvas: &mut Canvas, ink: &mut Ink, frame: &Frame, coast: &mut Coast
         height: 0.0,
         heading: degrees(attitude * DVec3::NEG_Z),
         dangers: vec![],
-        threats: frame.session.world.threats(unit.id),
+        threats: warnings(frame.session, unit),
         range,
         // The map shows more in front of the aircraft than its range, and corners that lie farther away.
         coast: coast.within(DVec2::new(frame.position.x, frame.position.z), range * screens::CORNER),

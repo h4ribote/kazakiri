@@ -1,0 +1,58 @@
+# Short range air-to-air missile that follows the heat of its target and needs no help after the launch.
+name = { ja = "短距離空対空ミサイル", en = "Short range missile" }
+short = "KITE"
+description = { ja = "目標の熱を追う。後ろから撃つほどよく当たり、出力を絞って囮を撒く相手には騙されやすい。", en = "Follows the heat of its target. It hits best from behind, and is easily fooled by a target that idles its engine and drops decoys." }
+class = "missile"
+model = "std:kite"
+health = 2
+signature = { front = "0.01m2", side = "0.1m2", rear = "0.05m2" }
+heat = { front = 1.0, side = 1.5, rear = 3.0 }
+
+[motion]
+type = "missile"
+center = [0.0, -0.095, 0.0]
+stages = [{ acceleration = "30g", time = "2.6s" }]
+drag = 0.00022
+max_load = 18.0
+corner_speed = "600m/s"
+stall_speed = "60m/s"
+response = "0.3s"
+lifetime = "18s"
+
+[components.seeker]
+type = "optic"
+role = "seeker"
+senses = "heat"
+range = "9km"
+azimuth = "40deg"
+elevation = ["-40deg", "40deg"]
+beam = "3deg"
+period = "0.05s"
+detects = ["aircraft"]
+
+[components.warhead]
+type = "warhead"
+damage = 130
+radius = "16m"
+fuse = "8m"
+arming = "0.6s"
+
+# A target that is out of sight for a moment is expected on its last course.
+[logic.last_seen]
+block = "hold"
+input = "seeker.track"
+time = "2s"
+
+[logic.target]
+block = "select"
+first = ["seeker.track", "last_seen", "launch.track"]
+
+[logic.attack]
+block = "guide"
+input = "target"
+law = { pro_nav = 4.0 }
+
+[logic.steer]
+block = "clear"
+input = "attack"
+height = "2m"

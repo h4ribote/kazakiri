@@ -1,9 +1,9 @@
-//! Round map around the player's unit with its heading at the top, and the ring that shows where radars look from.
+//! Round map around the player's unit with its heading at the top, and the ring that shows where radars look from and missiles come from.
 
 use super::combat::{comrades, paint};
 use super::{AMBER, BLUE, DIM, Frame, GREEN, RED, WHITE, sonar};
 use crate::canvas::{Align, Canvas, LINE, turned};
-use crate::combat::{known, target};
+use crate::combat::{known, target, warnings};
 use crate::hands::Handling;
 use crate::session::Session;
 use crate::words::degrees;
@@ -343,7 +343,7 @@ fn outward(middle: Vec2, distance: f32, out: Vec2) -> (Vec2, Align) {
 
 fn ring(canvas: &mut Canvas, frame: &Frame, middle: Vec2, radius: f32, heading: f64) {
     let r = radius + 7.0;
-    let marks = bearings(&frame.session.world.threats(frame.unit.id), heading, 7.0);
+    let marks = bearings(&warnings(frame.session, frame.unit), heading, 7.0);
     for (i, &(role, degrees)) in marks.iter().enumerate() {
         let angle = degrees.to_radians() as f32;
         let (out, side) = (turned(angle), turned(angle).perp());

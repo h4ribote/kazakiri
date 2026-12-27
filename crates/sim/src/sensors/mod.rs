@@ -1,6 +1,6 @@
 //! Radars, optics, sonars, jammers, warning receivers and datalinks.
 //!
-//! A radar sees a target when the echo is stronger than the noise of its receiver and of the jammers, and an optic when it looks large enough. Optics, search radars and fire control radars report to their unit and over its datalinks; each unit keeps its own list of contacts, and the picture of the side collects all of them.
+//! A radar sees a target when the echo is stronger than the noise of its receiver and of the jammers, and an optic when it looks large or warm enough. Seekers follow one target for their own unit. Other optics, search radars and fire control radars report to their unit and over its datalinks; each unit keeps its own list of contacts, and the picture of the side collects all of them.
 
 mod emerged;
 mod hush;
@@ -64,8 +64,8 @@ pub struct Senses {
     /// Missiles among them as they were last known, for as long as the contact would have lasted. Others may follow on the same way.
     pub(crate) fallen: Vec<Contact>,
     pub(crate) threats: Vec<Threat>,
-    /// State of the radars by the index of the component.
-    radars: Vec<Watch>,
+    /// What radars and seekers follow, by the index of the component.
+    watches: Vec<Watch>,
     /// Time at which a target was last so near that the quiet radars of the unit are needed.
     needed: Option<f64>,
     /// What the sonars hear, sorted by id.
@@ -135,6 +135,8 @@ struct Body {
     echo: [f64; 3],
     /// It is only what a submarine raises above the water.
     under: bool,
+    /// Heat from the front, the side and the rear.
+    heat: [f64; 3],
     /// Unit that this one was launched at.
     prey: Option<UnitId>,
     /// Class of the unit that has released a decoy.
@@ -284,6 +286,7 @@ impl<'a> Scene<'a> {
                 top: shown.top,
                 echo: shown.echo,
                 under: shown.under,
+                heat: kind.def.heat.map_or([0.0; 3], |h| [h.front, h.side, h.rear].map(|v| v * optic::warmth(unit, now))),
                 prey: unit.prey(),
                 imitates: unit.launch.map(|l| l.carrier).filter(|_| kind.def.class == Class::Decoy),
                 origin: Origin::of(unit),
@@ -474,8 +477,8 @@ impl Unit {
                 self.senses.assigned.or(start).map_or(Signal::Empty, |(position, velocity, time)| track(position, velocity, time))
             }
             Source::Track(i) => match &self.kind.equipment[i].spec {
-                Component::Radar(_) => {
-                    let watch = &self.senses.radars[i];
+                Component::Radar(_) | Component::Optic(_) => {
+                    let watch = &self.senses.watches[i];
                     watch.track.filter(|_| watch.found).map_or(Signal::Empty, |t| track(t.position, t.velocity, t.time))
                 }
                 _ => {
@@ -483,7 +486,7 @@ impl Unit {
                     contact.map_or(Signal::Empty, |c| Signal::Track { position: c.at(now), velocity: c.velocity_at(now) })
                 }
             },
-            Source::Jam(i) => self.senses.radars[i].jam.map_or(Signal::Empty, Signal::Bearing),
+            Source::Jam(i) => self.senses.watches[i].jam.map_or(Signal::Empty, Signal::Bearing),
             Source::Threat => self.senses.threats.first().map_or(Signal::Empty, |t| Signal::Bearing(t.direction)),
         }
     }

@@ -1,0 +1,76 @@
+# Air-to-ground missile that keeps its eye on the shape of one vehicle.
+name = { ja = "空対地ミサイル", en = "Air-to-ground missile" }
+short = "LANCET"
+description = { ja = "目標の形を覚えて自分で追うので、放った機体はすぐに離れられる。煙突や林に隠れた目標は見失う。", en = "Remembers the shape of its target and follows it alone, so that the aircraft may turn away at once. It loses what hides behind buildings and woods." }
+class = "missile"
+model = "std:lancet"
+health = 4
+signature = { front = "0.05m2", side = "0.3m2", rear = "0.1m2" }
+
+[motion]
+type = "missile"
+center = [0.0, -0.19, 0.0]
+stages = [
+    { acceleration = "0g", time = "0.4s" },
+    { acceleration = "14g", time = "3s", speed = "330m/s" },
+    { acceleration = "2g", time = "30s", speed = "330m/s" },
+]
+drag = 0.0001
+max_load = 14.0
+corner_speed = "240m/s"
+stall_speed = "50m/s"
+response = "0.2s"
+lifetime = "40s"
+
+[components.seeker]
+type = "optic"
+role = "seeker"
+range = "9km"
+azimuth = "45deg"
+elevation = ["-45deg", "45deg"]
+beam = "1deg"
+period = "0.1s"
+detects = ["vehicle", "ship", "structure"]
+
+[components.warhead]
+type = "warhead"
+damage = 170
+penetration = 800
+radius = "9m"
+fuse = "0m"
+arming = "1s"
+
+[logic.last_seen]
+block = "hold"
+input = "seeker.track"
+time = "3s"
+
+[logic.target]
+block = "select"
+first = ["seeker.track", "last_seen", "launch.track"]
+
+# Dives straight at the target, but stays above ridges on the way there.
+[logic.course]
+block = "guide"
+input = "target"
+law = { pro_nav = 4.0 }
+
+[logic.distance]
+block = "range"
+input = "target"
+
+[logic.near]
+block = "compare"
+input = "distance"
+below = "2.5km"
+
+[logic.cruise]
+block = "clear"
+input = "course"
+height = "60m"
+
+[logic.steer]
+block = "when"
+condition = "near"
+then = "course"
+otherwise = "cruise"
