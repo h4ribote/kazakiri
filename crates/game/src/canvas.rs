@@ -224,6 +224,19 @@ impl Canvas {
         self.above.area(corners, linear(color));
     }
 
+    /// Color that comes in from the edges of the picture and fades out over a depth.
+    pub fn rim(&mut self, depth: f32, color: Color) {
+        let (outer, inner) = (Rect::from_corners(Vec2::ZERO, self.size), Rect::from_corners(Vec2::splat(depth), self.size - depth));
+        let corners = |r: Rect| [r.min, Vec2::new(r.max.x, r.min.y), r.max, Vec2::new(r.min.x, r.max.y)];
+        let (full, first) = (linear(color), self.below.points.len() as u32);
+        self.below.points.extend(corners(outer).into_iter().chain(corners(inner)));
+        self.below.colors.extend((0..8).map(|i| [full[0], full[1], full[2], if i < 4 { full[3] } else { 0.0 }]));
+        for i in 0..4 {
+            let next = (i + 1) % 4;
+            self.below.indices.extend([i, next, i + 4, next, next + 4, i + 4].map(|k| first + k));
+        }
+    }
+
     /// Text whose upper edge is at the given height.
     pub fn text(&mut self, at: Vec2, align: Align, size: f32, color: Color, text: impl Into<String>) {
         self.labels.push(Label { at, align, size, color, text: text.into() });
@@ -312,6 +325,12 @@ impl Lens {
     pub fn toward(&self, d: DVec3) -> Vec2 {
         let p = self.turn.inverse() * d;
         Vec2::new(p.x as f32, -p.y as f32).normalize_or(Vec2::Y)
+    }
+
+    /// Angle around the viewer at which a direction lies, clockwise from ahead in radians.
+    pub fn around(&self, d: DVec3) -> f32 {
+        let p = self.turn.inverse() * d;
+        p.x.atan2(-p.z) as f32
     }
 }
 
@@ -492,6 +511,13 @@ mod tests {
     }
 
     #[test]
+    fn directions_lie_around_the_viewer() {
+        // Ahead, to the right, behind and to the left of someone who looks east.
+        let around = [DVec3::X, DVec3::Z, DVec3::new(-1.0, 0.0, 1e-6), DVec3::NEG_Z].map(|d| lens().around(d).to_degrees().round());
+        assert_eq!(around, [0.0, 90.0, 180.0, -90.0]);
+    }
+
+    #[test]
     fn interface_fits_small_and_large_windows() {
         for window in [(960.0, 540.0), (1280.0, 720.0), (1024.0, 768.0), (1600.0, 900.0), (3840.0, 2160.0), (960.0, 1080.0)].map(Vec2::from) {
             let units = window / scale_for(window);
@@ -533,6 +559,7 @@ mod tests {
         let mut canvas = Canvas::default();
         canvas.circle(Vec2::splat(50.0), 20.0, 1.0, Color::WHITE);
         canvas.fill(&[Vec2::ZERO, Vec2::X, Vec2::Y], Color::WHITE);
+        canvas.rim(10.0, Color::WHITE);
         for s in [&canvas.below, &canvas.above] {
             assert!(!s.points.is_empty() && s.points.len() == s.colors.len() && s.indices.iter().all(|i| (*i as usize) < s.points.len()));
         }

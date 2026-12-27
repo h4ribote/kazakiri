@@ -515,7 +515,7 @@ impl World {
         }
         for (unit, health, thing) in crashed {
             self.statics.batter(thing, CRASH, f64::INFINITY);
-            self.hurt(unit, health, None);
+            self.hurt(unit, health, None, None);
         }
     }
 }

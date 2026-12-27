@@ -65,6 +65,13 @@ pub struct Words {
     /// A missile comes from where no launcher against it reaches; `{angle}` stands for the turn in degrees.
     pub turn_left: &'static str,
     pub turn_right: &'static str,
+    /// The own unit is hit, and the same with a great loss.
+    pub struck: &'static str,
+    pub heavy_damage: &'static str,
+    /// Direction as an hour of the clock, which stands for `{hour}`, and what is added when it lies above or below.
+    clock: &'static str,
+    above: &'static str,
+    under: &'static str,
     /// The automatic pilot flies until the stick is moved.
     pub held: &'static str,
     pub next_unit: &'static str,
@@ -181,6 +188,12 @@ impl Words {
         }]
     }
 
+    /// Direction as an hour of the clock, and whether it lies steeply above or below.
+    pub fn clock(&self, hour: u32, above: Option<bool>) -> String {
+        let side = above.map_or("", |a| if a { self.above } else { self.under });
+        self.clock.replace("{hour}", &hour.to_string()) + side
+    }
+
     /// Meaning of the keys, as far as the unit has decoys, a jammer and a radar, and instruments, and the way to take off with an aircraft that lifts off at a speed in knots.
     pub fn help(&self, handling: Handling, systems: [bool; 3], instruments: bool, takeoff: Option<f64>) -> String {
         let present = |all: [&'static str; 3], between: &str| all.into_iter().zip(systems).filter(|(_, p)| *p).map(|(t, _)| t).collect::<Vec<_>>().join(between);
@@ -291,6 +304,11 @@ const JAPANESE: Words = Words {
     aground: "座礁",
     turn_left: "対空ミサイルの死角: 左へ {angle} 度回頭",
     turn_right: "対空ミサイルの死角: 右へ {angle} 度回頭",
+    struck: "被弾",
+    heavy_damage: "大きな損傷",
+    clock: "{hour} 時の方向",
+    above: "、上",
+    under: "、下",
     held: "自動操縦で水平飛行中   操縦桿を動かすと交代",
     next_unit: "N: 次のユニットに移る",
     no_seat: "ほかに移れるユニットはない",
@@ -430,6 +448,11 @@ const ENGLISH: Words = Words {
     aground: "AGROUND",
     turn_left: "SAM BLIND SECTOR: TURN LEFT {angle} DEG",
     turn_right: "SAM BLIND SECTOR: TURN RIGHT {angle} DEG",
+    struck: "TAKING HITS",
+    heavy_damage: "HEAVY DAMAGE",
+    clock: "{hour} O'CLOCK",
+    above: " HIGH",
+    under: " LOW",
     held: "AUTOPILOT HOLDS LEVEL   move the stick to take over",
     next_unit: "N: take over the next unit",
     no_seat: "There is no other unit to take over",

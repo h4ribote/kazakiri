@@ -73,7 +73,8 @@ pub enum Event {
     /// The flight of a round has ended. The caliber is given in metres.
     Struck { by: UnitId, at: DVec3, velocity: DVec3, caliber: f64, what: Struck },
     Exploded { at: DVec3, radius: f64, on_water: bool },
-    Damaged { unit: UnitId, by: Option<UnitId>, damage: f64 },
+    /// A shot is felt from a direction in world axes: against the way of what has hit, or toward the explosion beside the unit. Collisions have none.
+    Damaged { unit: UnitId, by: Option<UnitId>, damage: f64, from: Option<DVec3> },
     ComponentLost { unit: UnitId, component: usize },
     Destroyed { unit: UnitId, by: Option<UnitId> },
     /// The unit no longer exists.

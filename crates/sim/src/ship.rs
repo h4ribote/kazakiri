@@ -380,7 +380,7 @@ impl World {
             self.statics.raze(thing, Some(push));
         }
         for (id, damage) in stranded {
-            self.hurt(id, damage, None);
+            self.hurt(id, damage, None, None);
         }
         self.part_ships();
     }
@@ -425,7 +425,7 @@ impl World {
             }
         }
         for (id, by, damage) in impacts {
-            self.hurt(id, damage, Some(by));
+            self.hurt(id, damage, Some(by), None);
         }
     }
 

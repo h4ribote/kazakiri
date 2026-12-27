@@ -5,8 +5,9 @@ use super::{AMBER, DENSE, DIM, Frame, GREEN, RED, condition, sight, speed, statu
 use crate::canvas::{Align, Canvas};
 use crate::combat::known;
 use crate::pilot::{TELEGRAPH, notch};
+use crate::session::Session;
 use crate::words::distance;
-use bevy::prelude::Vec2;
+use bevy::prelude::{Resource, Vec2};
 use kazakiri_data::unit::{Class, Component, Motion};
 use kazakiri_sim::unit::MotionState;
 use kazakiri_sim::{Contact, Defence, Unit};
@@ -56,9 +57,46 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     } else if let Some(way) = frame.session.world.shoal(unit.id) {
         canvas.notice(warning_place(canvas), Align::Center, 28.0, AMBER, format!("{} {}", words.shoal, distance(way)));
     }
-    if let Some(angle) = blind_side(unit, known(frame.session, unit), frame.session.time()) {
-        let text = if angle > 0.0 { words.turn_right } else { words.turn_left };
-        canvas.notice(warning_place(canvas) + Vec2::Y * 40.0, Align::Center, 24.0, RED, text.replace("{angle}", &format!("{:.0}", angle.abs().to_degrees().ceil())));
+    if let Some(turn) = frame.advice.turn {
+        let text = if turn > 0.0 { words.turn_right } else { words.turn_left };
+        canvas.notice(warning_place(canvas) + Vec2::Y * 40.0, Align::Center, 24.0, RED, text.replace("{angle}", &format!("{:.0}", turn.abs().to_degrees().ceil())));
+    }
+}
+
+/// Turn that the display advises while a missile comes out of the sector that no launcher against missiles reaches.
+#[derive(Resource, Default)]
+pub struct Advice {
+    /// Angle in radians, positive to the right.
+    turn: Option<f64>,
+    /// Side of the last advice, 1 for the right and -1 for the left, and the time up to which it stays the same.
+    side: Option<(f64, f64)>,
+}
+
+/// Time in seconds for which the sector has to stay clear before the advice chooses its side again.
+const CLEAR: f64 = 5.0;
+/// Rudder from which a ship counts as turning, and the longest way in radians for which the advice follows the turn instead of the shorter way.
+const TURNING: f64 = 0.1;
+const LONGEST: f64 = PI / 2.0;
+
+impl Advice {
+    /// Looks at the missiles that the unit of the player knows.
+    pub fn watch(&mut self, session: &Session) {
+        let ship = session.player().filter(|u| u.alive());
+        let blind = ship.and_then(|u| if let MotionState::Ship(s) = &u.motion { Some((blind_side(u, known(session, u), session.time())?, s.helm)) } else { None });
+        self.turn = blind.map(|(turns, helm)| self.choose(turns, helm, session.time()));
+    }
+
+    /// Turn to one of both sides, given to the left and to the right. The side stays until the sector is clear, and at first it is the one to which the ship turns already.
+    fn choose(&mut self, [left, right]: [f64; 2], helm: f64, now: f64) -> f64 {
+        let along = if helm > 0.0 { right } else { left };
+        let side = match self.side.filter(|(_, until)| now < *until) {
+            Some((side, _)) => side,
+            None if helm.abs() > TURNING && along < LONGEST => helm.signum(),
+            None if right < left => 1.0,
+            None => -1.0,
+        };
+        self.side = Some((side, now + CLEAR));
+        if side > 0.0 { right } else { -left }
     }
 }
 
@@ -70,21 +108,19 @@ fn share(speed: f64, fastest: f64) -> f64 {
     (speed / if speed < 0.0 { fastest * ASTERN } else { fastest }).clamp(-1.0, 1.0)
 }
 
-/// Angle in radians, positive to the right, by which a hull has to turn until a turret with limits on both sides covers a direction relative to it. Zero when it already does.
-fn turn_for(bearing: f64, [left, right]: [f64; 2]) -> f64 {
-    let around = |a: f64| (a + PI).rem_euclid(TAU) - PI;
-    let middle = (left + right) / 2.0;
-    let (off, half) = (around(bearing - middle), (right - left) / 2.0);
+/// Angles in radians by which a hull has to turn to the left and to the right until a turret with limits on both sides covers a direction relative to it, or `None` when it already does.
+fn turns_for(bearing: f64, [left, right]: [f64; 2]) -> Option<[f64; 2]> {
+    let (off, half) = ((bearing - (left + right) / 2.0).rem_euclid(TAU), (right - left) / 2.0);
     // A hull that turns to the right moves everything around it to the left.
-    if off.abs() <= half { 0.0 } else { off - half * off.signum() }
+    (off > half && off < TAU - half).then_some([TAU - half - off, off - half])
 }
 
 /// Largest angle between the course of a missile and the way to the ship at which it counts as approaching, and its longest time to arrival in seconds.
 const HEADS: f64 = 0.35;
 const SOON: f64 = 90.0;
 
-/// Turn that brings the nearest approaching missile before a launcher against missiles, while no such launcher reaches it.
-fn blind_side<'a>(ship: &Unit, contacts: impl Iterator<Item = &'a Contact>, now: f64) -> Option<f64> {
+/// Shortest turns to the left and to the right that bring the nearest approaching missile before a launcher against missiles, while no such launcher reaches it.
+fn blind_side<'a>(ship: &Unit, contacts: impl Iterator<Item = &'a Contact>, now: f64) -> Option<[f64; 2]> {
     let launchers: Vec<[f64; 2]> = ship
         .kind
         .equipment
@@ -111,8 +147,9 @@ fn blind_side<'a>(ship: &Unit, contacts: impl Iterator<Item = &'a Contact>, now:
     let (_, way) = approaching.min_by(|a, b| a.0.total_cmp(&b.0))?;
     let bow = ship.forward();
     let bearing = way.x.atan2(-way.z) - bow.x.atan2(-bow.z);
-    let turn = launchers.into_iter().map(|limits| turn_for(bearing, limits)).min_by(|a, b| a.abs().total_cmp(&b.abs()))?;
-    (turn != 0.0).then_some(turn)
+    // One launcher that reaches the missile is enough.
+    let turns: Vec<[f64; 2]> = launchers.into_iter().map(|limits| turns_for(bearing, limits)).collect::<Option<_>>()?;
+    turns.into_iter().reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1])])
 }
 
 /// Mark below a scale that shows the present value.
@@ -148,14 +185,29 @@ mod tests {
     }
 
     #[test]
-    fn hulls_turn_by_the_shorter_way() {
+    fn hulls_can_turn_to_both_sides() {
         let limits = [-170f64, 170.0].map(f64::to_radians);
-        let turn = |bearing: f64, limits| turn_for(bearing.to_radians(), limits).to_degrees().round();
-        assert_eq!([0.0, 169.0, 175.0, -175.0, 185.0, 539.0].map(|b| turn(b, limits)), [0.0, 0.0, 5.0, -5.0, -5.0, 9.0]);
+        let turns = |bearing: f64, limits| turns_for(bearing.to_radians(), limits).map(|t| t.map(|a| a.to_degrees().round()));
+        assert_eq!([0.0, 169.0, 175.0, -175.0, 185.0, 539.0].map(|b| turns(b, limits)), [None, None, Some([15.0, 5.0]), Some([5.0, 15.0]), Some([5.0, 15.0]), Some([11.0, 9.0])]);
         // A launcher that stands across the ship and covers only its right side.
         let right = [0f64, 180.0].map(f64::to_radians);
-        assert_eq!([90.0, -10.0, -170.0].map(|b| turn(b, right)), [0.0, -10.0, 10.0]);
-        assert_eq!(turn(180.0, [-PI, PI]), 0.0);
+        assert_eq!([90.0, -10.0, -170.0].map(|b| turns(b, right)), [None, Some([10.0, 170.0]), Some([170.0, 10.0])]);
+        assert_eq!(turns(180.0, [-PI, PI]), None);
+    }
+
+    #[test]
+    fn the_advice_keeps_its_side_until_the_sector_is_clear() {
+        let mut advice = Advice::default();
+        // The missile swings from one side of the stern to the other, while the rudder lies in the middle.
+        let turns: Vec<f64> = (0..60).map(|i| advice.choose([10.0 + (i as f64 * 0.7).sin(), 10.0 - (i as f64 * 0.7).sin()], 0.0, i as f64 * 0.5)).collect();
+        assert!(turns.iter().all(|t| t.signum() == turns[0].signum()), "{turns:?}");
+        // The rudder does not change it either, but after a while without a missile it decides.
+        assert!(advice.choose([10.0, 9.0], -turns[0].signum(), 30.0).signum() == turns[0].signum());
+        let to = |helm: f64, turns: [f64; 2]| Advice::default().choose(turns.map(f64::to_radians), helm, 0.0).to_degrees().round();
+        assert_eq!([to(-0.5, [15.0, 5.0]), to(0.5, [5.0, 15.0]), to(0.0, [15.0, 5.0]), to(0.0, [5.0, 15.0])], [-15.0, 15.0, 5.0, -5.0]);
+        assert_eq!(to(-1.0, [170.0, 10.0]), 10.0, "half a turn is too much");
+        let before = advice.choose([0.1, 0.2], 0.0, 100.0);
+        assert_eq!(advice.choose([0.1, 0.2], -before.signum(), 200.0).signum(), -before.signum(), "a new missile much later");
     }
 
     #[test]
@@ -171,10 +223,10 @@ mod tests {
             let velocity = DQuat::from_rotation_y(past.to_radians()) * -way.normalize() * 280.0;
             let mut missile = contact.clone();
             (missile.position, missile.velocity, missile.class, missile.hostile) = (ship.position + way, velocity, class, hostile);
-            blind_side(ship, [missile].iter(), contact.seen).map(|a| a.to_degrees().round())
+            blind_side(ship, [missile].iter(), contact.seen).map(|turns| turns.map(|a| a.to_degrees().round()))
         };
         let missile = |angle, past| seen(angle, past, Class::Missile, true);
-        assert_eq!([missile(178.0, 0.0), missile(-176.0, 5.0), missile(90.0, 0.0)], [Some(8.0), Some(-6.0), None]);
+        assert_eq!([missile(178.0, 0.0), missile(-176.0, 5.0), missile(90.0, 0.0)], [Some([12.0, 8.0]), Some([6.0, 14.0]), None]);
         assert_eq!(missile(178.0, 40.0), None, "it goes for another ship");
         assert_eq!([seen(178.0, 0.0, Class::Aircraft, true), seen(178.0, 0.0, Class::Missile, false)], [None; 2]);
         assert_eq!(blind_side(ship, std::iter::empty(), 0.0), None);

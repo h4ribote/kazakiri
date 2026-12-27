@@ -260,7 +260,11 @@ impl World {
         let near = self.units.iter().filter(|u| u.alive() && !matches!(u.motion, MotionState::Cloud)).filter(within).map(|u| (u, strength(u.distance(at)))).filter(|(_, d)| *d > 0.0);
         let hit: Vec<(UnitId, f64, f64)> = near.map(|(u, damage)| (u.id, damage, share(u))).collect();
         for (id, damage, share) in hit {
-            self.hurt(id, damage * share, by);
+            let from = match touched.filter(|(t, _)| *t == id) {
+                Some((_, way)) => -way,
+                None => self.get(id).map_or(DVec3::ZERO, |u| at - u.position),
+            };
+            self.hurt(id, damage * share, by, from.try_normalize());
             self.break_components(id, at, |distance| strength(distance) * share);
         }
         self.blast_things(warhead, at);
@@ -270,7 +274,8 @@ impl World {
     pub(crate) fn pierce(&mut self, id: UnitId, gun: &Gun, at: DVec3, way: DVec3, by: UnitId) -> f64 {
         let Some(unit) = self.get(id) else { return 0.0 };
         let share = passes(gun.penetration, met(&unit.kind.def.armor, &unit.kind.hull, at, way));
-        self.hurt(id, gun.damage * share, Some(by));
+        let from = (unit.attitude * -way).try_normalize();
+        self.hurt(id, gun.damage * share, Some(by), from);
         share
     }
 
@@ -292,12 +297,12 @@ impl World {
         }
     }
 
-    /// Reduces the health of a unit and destroys it when nothing is left.
-    pub(crate) fn hurt(&mut self, id: UnitId, damage: f64, by: Option<UnitId>) {
+    /// Reduces the health of a unit and destroys it when nothing is left. A shot also has a direction from which it came.
+    pub(crate) fn hurt(&mut self, id: UnitId, damage: f64, by: Option<UnitId>, from: Option<DVec3>) {
         let Some(unit) = self.get_mut(id).filter(|u| u.alive()) else { return };
         unit.health -= damage;
         let dead = unit.health <= 0.0;
-        self.events.push(Event::Damaged { unit: id, by, damage });
+        self.events.push(Event::Damaged { unit: id, by, damage, from });
         if dead {
             self.destroy(id, by);
         }

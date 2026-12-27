@@ -119,7 +119,7 @@ mod tests {
         // The other side is hostile and sees the ship of the player.
         let red = session.world.side("red").unwrap();
         let hostile = session.world.observe(red, own).unwrap();
-        let hit = |unit| Event::Damaged { unit, by: None, damage: 3.0 };
+        let hit = |unit| Event::Damaged { unit, by: None, damage: 3.0, from: None };
         for (event, wanted) in [
             (hit(own), true),
             (hit(other), false),

@@ -61,7 +61,7 @@ impl Hits {
                 Event::ComponentLost { .. } => continue,
                 // Rounds of guns tell by themselves what they have done.
                 Event::Struck { by, what: Struck::Unit { unit, share }, .. } => (*by == player && *unit != player && !self.launched.contains(unit)).then(|| strength(*share)),
-                Event::Damaged { unit, by, damage } if burst.is_some() && *by == Some(player) && *unit != player && !self.launched.contains(unit) => {
+                Event::Damaged { unit, by, damage, .. } if burst.is_some() && *by == Some(player) && *unit != player && !self.launched.contains(unit) => {
                     let whole = session.player().zip(burst).and_then(|(own, radius)| expected(own, session, radius));
                     Some(whole.map_or(Hit::Full, |w| strength(*damage / w)))
                 }
@@ -113,7 +113,7 @@ mod tests {
         let other = session.world.find("ship").unwrap().id;
         let shell = UnitId(4000);
         let burst = || Event::Exploded { at: Default::default(), radius: 5.0, on_water: false };
-        let damaged = |unit, by, damage| Event::Damaged { unit, by, damage };
+        let damaged = |unit, by, damage| Event::Damaged { unit, by, damage, from: None };
         let mut seen = |events: Vec<Event>| {
             session.events = events;
             let mut hits = Hits::default();

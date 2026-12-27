@@ -1,5 +1,6 @@
 //! Displays over the picture of a mission: the state of the own unit, contacts and weapons, the tactical display, messages and objectives.
 
+mod blows;
 mod cockpit;
 mod combat;
 mod flight;
@@ -35,9 +36,11 @@ use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::gunnery::Lay;
 use kazakiri_sim::{Unit, World as Sim};
 use kazakiri_terrain::Terrain;
+use blows::Blows;
 use cockpit::Pages;
 use hits::Hits;
 use radio::Radio;
+use ship::Advice;
 use tactical::Coast;
 
 pub use combat::Hindrance;
@@ -177,6 +180,8 @@ struct Frame<'a> {
     /// Place in the middle of a free view.
     gaze: DVec3,
     hits: &'a Hits,
+    blows: &'a Blows,
+    advice: &'a Advice,
 }
 
 impl Frame<'_> {
@@ -236,9 +241,15 @@ impl Plugin for HudPlugin {
             .init_resource::<Coast>()
             .init_resource::<Arrival>()
             .init_resource::<Hits>()
+            .init_resource::<Blows>()
+            .init_resource::<Advice>()
             .init_resource::<Pages>()
-            .add_systems(OnEnter(Screen::Mission), (|mut radio: ResMut<Radio>, mut hits: ResMut<Hits>| (*radio, *hits) = default(), (tactical::survey, arrive).run_if(resource_exists::<Session>)).after(begin))
-            .add_systems(Tick, |session: Res<Session>, mut hits: ResMut<Hits>| hits.watch(&session))
+            .add_systems(OnEnter(Screen::Mission), (|mut radio: ResMut<Radio>, mut hits: ResMut<Hits>, mut blows: ResMut<Blows>, mut advice: ResMut<Advice>| (*radio, *hits, *blows, *advice) = default(), (tactical::survey, arrive).run_if(resource_exists::<Session>)).after(begin))
+            .add_systems(Tick, |session: Res<Session>, mut hits: ResMut<Hits>, mut blows: ResMut<Blows>, mut advice: ResMut<Advice>| {
+                hits.watch(&session);
+                blows.watch(&session);
+                advice.watch(&session);
+            })
             .add_systems(Tick, |session: Res<Session>, settings: Res<Settings>, words: Res<Words>, content: Res<Content>, mut radio: ResMut<Radio>| radio.listen(&session, &content, &settings.language, &words))
             .add_systems(Tick, arrive.run_if(boarded))
             .add_systems(Tick, |session: Res<Session>, mut show: ResMut<Show>| {
@@ -265,7 +276,7 @@ fn arrive(session: Res<Session>, mut arrival: ResMut<Arrival>, mut show: ResMut<
 fn draw(
     (session, content, words, settings): (Res<Session>, Res<Content>, Res<Words>, Res<Settings>), (hands, selection, show, view, gaze): (Res<Hands>, Res<Selection>, Res<Show>, Res<View>, Res<Gaze>),
     (radio, hits, mut coast, phase, arrival, pace): (Res<Radio>, Res<Hits>, ResMut<Coast>, Res<State<Phase>>, Res<Arrival>, Res<Pace>), (viewpoint, camera): (Res<Viewpoint>, Single<(&Transform, &Projection), With<Camera3d>>), diagnostics: Res<DiagnosticsStore>, adapter: Option<Res<RenderAdapterInfo>>,
-    (pages, posts): (Res<Pages>, Res<Posts>), (mut canvas, mut ink): (ResMut<Canvas>, ResMut<Ink>),
+    (pages, posts, blows, advice): (Res<Pages>, Res<Posts>, Res<Blows>, Res<Advice>), (mut canvas, mut ink): (ResMut<Canvas>, ResMut<Ink>),
 ) {
     let canvas = &mut *canvas;
     let instruments = view.has_instruments(&session);
@@ -351,7 +362,10 @@ fn draw(
         view: &view,
         gaze: gaze.0,
         hits: &hits,
+        blows: &blows,
+        advice: &advice,
     };
+    blows::draw(canvas, &frame);
     if instruments {
         cockpit::draw(canvas, &mut ink, &frame, &mut coast, &pages, &posts);
         if show.large_map {
