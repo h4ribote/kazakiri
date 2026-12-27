@@ -2045,6 +2045,14 @@
     "Side": {
       "additionalProperties": false,
       "properties": {
+        "airfields": {
+          "default": [],
+          "description": "Names of airfields on which aircraft and helicopters of the side get ammunition, fuel and repair.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "color": {
           "$ref": "#/definitions/Color"
         },
@@ -2069,6 +2077,21 @@
     "SideChanges": {
       "additionalProperties": false,
       "properties": {
+        "airfields": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": [],
+          "description": "Names of airfields on which aircraft and helicopters of the side get ammunition, fuel and repair."
+        },
         "color": {
           "anyOf": [
             {

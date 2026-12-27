@@ -197,7 +197,7 @@ impl World {
             let later = c.mark.at + c.mark.velocity * (c.distance / MISSILE_SPEED);
             let farthest = c.distance.max(unit.position.distance(later));
             // A launcher that is not out leaves the target to others.
-            let loaded = state.active() && state.out >= 1.0 && state.count > 0 && !state.held(self.time());
+            let loaded = state.active() && state.out >= 1.0 && state.count > 0 && !state.is_occupied(self.time());
             c.fresh && (c.lit || !l.guided) && loaded && self.open(unit, *i, c.contact) && suits(l, c.class) && c.distance >= *l.range[0] && farthest <= *l.range[1] && self.shell(spec).is_none() && self.can_point(unit, *i, &c.mark)
         })
     }

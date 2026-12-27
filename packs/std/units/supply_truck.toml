@@ -1,0 +1,20 @@
+# Heavy truck of the blue side that fills the weapons of others.
+extends = "std:truck"
+name = { ja = "弾薬補給車", en = "Ammunition truck" }
+description = { ja = "そばに止まった味方の弾薬を補充する。積んでいる分を使い切ったら、集積所で積み直す。装甲は無い。", en = "Refills the weapons of friends that halt beside it. When its own stock is used up, it loads again at a depot. It has no armor." }
+model = "std:supply_truck"
+health = 20
+signature = { front = "9m2", side = "24m2", rear = "10m2" }
+
+[motion]
+length = "9.9m"
+width = "2.6m"
+center = [0.0, 1.5, 5.2]
+contacts = [[-1.05, 0.0, 2.05], [1.05, 0.0, 2.05], [-1.05, 0.0, 8.6], [1.05, 0.0, 8.6]]
+response = "20s"
+steering = { radius = "13m" }
+
+[components.supply]
+type = "supply"
+gives = ["ammunition"]
+stock = 6

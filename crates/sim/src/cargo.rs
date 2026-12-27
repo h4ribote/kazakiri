@@ -198,10 +198,10 @@ impl World {
         })
     }
 
-    /// Whether nothing stands in a box, except for the carrier that the unit comes out of.
-    fn is_free(&self, body: &Block, carrier: UnitId) -> bool {
+    /// Whether nothing stands in a box, except for one unit.
+    pub(crate) fn is_free(&self, body: &Block, except: UnitId) -> bool {
         let touches = |b: &Block| body.touch(b).is_some();
-        let near = |u: &&Unit| u.id != carrier && flat(u.position).distance(body.center) < body.reach() + u.kind.hull.reach();
+        let near = |u: &&Unit| u.id != except && flat(u.position).distance(body.center) < body.reach() + u.kind.hull.reach();
         !self.units.iter().filter(near).filter_map(Block::of).any(|b| touches(&b)) && !self.statics.near(body.center, body.reach()).into_iter().any(|t| self.statics.obstacles(t).any(touches))
     }
 
@@ -284,14 +284,14 @@ impl World {
         // A carried unit gets over into the carrier of its order when that one lies beside its own.
         let inside = self.units.iter().filter(|u| u.alive()).flat_map(|u| u.cargo.iter().map(|c| &c.unit));
         let boards: Vec<(UnitId, UnitId)> = self.units.iter().chain(inside).filter(is_due).filter_map(|u| Some((self.find(u.orders.given.board.as_ref()?)?.id, u.id))).collect();
-        let unloads = self.units.iter().filter(is_due).filter(|u| u.orders.given.unload && u.transfer.is_none() && !u.cargo.is_empty() && self.has_arrived(u)).map(|u| u.id).collect::<Vec<_>>();
+        let unloads = self.units.iter().filter(is_due).filter(|u| u.orders.given.unload && u.transfer.is_none() && !u.cargo.is_empty() && self.has_come(u)).map(|u| u.id).collect::<Vec<_>>();
         // What stands in the way now is tried again.
         boards.into_iter().for_each(|(carrier, unit)| _ = self.load(carrier, unit));
         unloads.into_iter().for_each(|carrier| _ = self.unload(carrier, None));
     }
 
     /// Whether a unit has reached the end of its route, or has none.
-    fn has_arrived(&self, unit: &Unit) -> bool {
+    pub(crate) fn has_come(&self, unit: &Unit) -> bool {
         let Some(route) = unit.orders.given.route.as_ref().and_then(|r| self.progress.mission.routes.get(r)) else { return true };
         !route.repeat && unit.orders.next >= route.points.len()
     }

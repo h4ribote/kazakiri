@@ -52,6 +52,13 @@ pub(crate) fn weaken(unit: &mut Unit) {
     }
 }
 
+/// Lets the engines of a helicopter work again as soon as enough of it is repaired.
+pub(crate) fn recover(unit: &mut Unit) {
+    if let MotionState::Helicopter(state) = &mut unit.motion {
+        state.broken &= unit.health < ENGINES * unit.kind.def.health;
+    }
+}
+
 impl World {
     pub(crate) fn move_helicopters(&mut self) {
         for unit in self.units.iter_mut().filter(|u| u.alive()) {

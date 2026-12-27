@@ -198,6 +198,7 @@ impl Tour {
                 self.plan(now + 0.5, format!("exit-of-{}", cargo.name), Subject::Unit(*unit));
                 format!("{} gets out of {}", cargo.name, carrier.name)
             }
+            Event::Served { unit, goods, done } => format!("{} {} {goods:?}", actor(self, unit)?.name, if *done { "has enough" } else { "begins to get" }),
             Event::Damaged { unit, damage, .. } => {
                 let hit = actor(self, unit)?;
                 if !matches!(hit.class(), Class::Missile | Class::Shell) && *damage > 1.0 && self.is_new(format!("hit on {}", hit.name)) {

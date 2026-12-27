@@ -60,6 +60,17 @@ fn a_howitzer_goes_from_position_to_position() {
 }
 
 #[test]
+fn an_empty_rocket_launcher_is_filled_and_fires_from_the_next_position() {
+    let truck = "[units.truck]\nunit = 'std:supply_truck'\nside = 'blue'\nstart = { at = [450, 700] }\n";
+    let mut w = field(&(battery("rockets", [0.0, 900.0], "positions = ['near', 'far']\nbombard = 'goal'").replace("std:howitzer", "std:rocket_launcher") + truck));
+    let rockets = id(&w, "rockets");
+    let salvos = salvos(&mut w, rockets, 480.0);
+    assert!(salvos.len() == 2 && salvos[0].1 == 32 && salvos[1].1 > 20, "{salvos:?}");
+    assert!(salvos[0].0.x.abs() < 60.0 && (salvos[1].0.x - 900.0).abs() < 210.0, "{salvos:?}");
+    assert!(w.find("truck").unwrap().equipment[part(&w, id(&w, "truck"), "supply")].stock < 5.1, "the truck has given a full load");
+}
+
+#[test]
 fn a_single_zone_offers_places_far_from_each_other() {
     let mut w = field(&battery("gun", [0.0, 0.0], "positions = ['wide']\nbombard = 'goal'"));
     let gun = id(&w, "gun");

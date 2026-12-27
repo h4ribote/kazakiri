@@ -14,6 +14,7 @@ use crate::rounds::Fire;
 use crate::sensors::Senses;
 use crate::setup::{SetupState, settled};
 use crate::ship::ShipState;
+use crate::supply::Service;
 use crate::vehicle::VehicleState;
 use crate::vehicle::driver::Driver;
 use crate::weapons::Noticed;
@@ -97,6 +98,8 @@ pub struct Unit {
     pub transfer: Option<Transfer>,
     /// Time up to which an automatic driver stands still, because units pass.
     pub(crate) halts: f64,
+    /// What suppliers give the unit now.
+    pub(crate) service: Service,
 }
 
 /// Target that a fire control attacks with launchers.
@@ -172,6 +175,12 @@ pub struct EquipmentState {
     pub hushed: bool,
     /// Units left in a launcher or rounds left in a gun.
     pub count: u32,
+    /// Share of the next unit or round that a supplier has handed over already.
+    pub(crate) filled: f64,
+    /// Time up to which a supplier fills the weapon, whose automatic fire waits for it.
+    pub(crate) filling: f64,
+    /// Full loads that a supply component with a `stock` has left.
+    pub stock: f64,
     /// Time from which the component can act again.
     pub ready: f64,
     /// Direction relative to the rest position in radians, positive to the right and up.
@@ -208,6 +217,9 @@ impl EquipmentState {
             out: settled(spec, on),
             hushed: false,
             count: spec.capacity(),
+            filled: 0.0,
+            filling: 0.0,
+            stock: if let Component::Supply(s) = spec { s.stock.unwrap_or(0) as f64 } else { 0.0 },
             ready: 0.0,
             azimuth: 0.0,
             elevation: 0.0,

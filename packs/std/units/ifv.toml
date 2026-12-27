@@ -38,6 +38,7 @@ mounts = ["gun"]
 range = "2km"
 rate = 8
 rounds = 480
+refill = "120s"
 caliber = "30mm"
 speed = "1100m/s"
 drag = 0.00045
@@ -55,6 +56,7 @@ turret = { rate = "55deg/s", pivot = [0.0, 2.16, 3.4], elevation = ["-6deg", "50
 type = "launcher"
 unit = "std:lance"
 count = 6
+refill = "90s"
 mounts = ["lance_l", "lance_r"]
 shown = true
 against = ["vehicle", "ship", "submarine", "structure"]

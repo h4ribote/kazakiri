@@ -2,6 +2,7 @@
 
 use super::combat::{comrades, paint, state_lines, summary};
 use super::shells::{self, next_impact, under_way};
+use super::supply::hint;
 use super::tactical::{Coast, bearings, diamond, plot, symbol};
 use super::{AMBER, BLUE, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE};
 use crate::atlas::{area, pointed};
@@ -217,7 +218,13 @@ impl Sheet<'_, '_> {
         }
     }
 
-    /// Own units and missiles, without those in high arcs, which have lines of their own. The names of those that the player may take over or on which the mission depends are written.
+    /// Square around a place at which others are supplied.
+    fn frame_around(&mut self, at: Vec2, color: Color) {
+        let r = 9.0;
+        self.canvas.path(&[at - r, at + Vec2::new(r, -r), at + r, at + Vec2::new(-r, r), at - r], 1.4, color);
+    }
+
+    /// Own units, with frames around those that supply others and around airfields that serve the side, and missiles without those in high arcs, which have lines of their own. The names of units that the player may take over or on which the mission depends are written.
     fn own(&mut self) {
         let frame = self.frame;
         let world = &frame.session.world;
@@ -227,11 +234,19 @@ impl Sheet<'_, '_> {
                 self.mark(at, m.velocity, Class::Missile, BLUE);
             }
         }
+        for base in world.bases(frame.unit) {
+            if let Some(at) = self.inside(flat(base)) {
+                self.frame_around(at, BLUE);
+            }
+        }
         let next = frame.session.seat(1);
         for (unit, matters) in comrades(frame).into_iter().rev() {
             let Some(at) = self.inside(flat(unit.position)) else { continue };
             let color = if matters { BLUE } else { BLUE.with_alpha(0.65) };
             self.mark(at, unit.forward() * unit.velocity.length().max(0.01), unit.class(), color);
+            if unit.is_supplier() {
+                self.frame_around(at, color);
+            }
             if next == Some(unit.id) {
                 self.canvas.circle(at, 10.0, 1.4, color);
             }
@@ -401,6 +416,7 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
     // What the corners hold keeps its room free of names.
     let mut lines: Vec<(Color, String)> = frame.selection.component(&frame.roles).map(|w| state_lines(frame, w)).into_iter().flatten().collect();
     lines.extend(report(frame));
+    lines.extend(frame.selection.component(&frame.roles).and_then(|w| hint(frame, w)));
     if !lines.is_empty() {
         sheet.note(Vec2::new(-1.0, -1.0), 16.0, &lines);
     }

@@ -1,0 +1,13 @@
+# Warehouse that a side uses. Without a side it is only a building.
+name = { ja = "補給所", en = "Supply depot" }
+description = { ja = "そばに止まった味方の弾薬を補充し、修理もする倉庫。弾薬は尽きない。弾薬補給車もここで積み直す。", en = "Warehouse that refills and repairs friends that halt beside it. Its ammunition does not run out, and ammunition trucks load again here." }
+class = "structure"
+model = "std:warehouse"
+health = 60
+armor = { front = 16, side = 16, rear = 16, top = 8 }
+signature = { front = "900m2", side = "500m2", rear = "900m2" }
+motion = { type = "fixed", body = ["26m", "7.2m", "12.4m"] }
+
+[components.supply]
+type = "supply"
+gives = ["ammunition", "repair"]

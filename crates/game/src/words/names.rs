@@ -3,7 +3,7 @@
 use super::{Words, distance};
 use crate::hands::Handling;
 use crate::hud::hits::Hit;
-use kazakiri_data::unit::component::RadarRole;
+use kazakiri_data::unit::component::{Goods, RadarRole};
 use kazakiri_data::unit::{Class, Component};
 use kazakiri_sim::Defence;
 use kazakiri_sim::event::{Refusal, Status};
@@ -45,6 +45,7 @@ impl Words {
             Component::Datalink(_) => ["データリンク", "DATALINK"],
             Component::FireControl(_) => ["射撃管制", "FIRE CONTROL"],
             Component::Hold(_) => ["積載", "HOLD"],
+            Component::Supply(_) => ["補給", "SUPPLY"],
             Component::Warhead(_) => ["弾頭", "WARHEAD"],
         })
     }
@@ -94,6 +95,41 @@ impl Words {
             Stage::Deep => ["深深度", "DEEP"],
             Stage::Bottom => ["海底", "BOTTOM"],
         })
+    }
+
+    /// What a supplier does for the own unit.
+    pub fn service(&self, goods: Goods) -> &'static str {
+        self.pick(match goods {
+            Goods::Ammunition => ["弾薬を補給中", "TAKING AMMUNITION"],
+            Goods::Fuel => ["給油中", "REFUELING"],
+            Goods::Repair => ["修理中", "UNDER REPAIR"],
+        })
+    }
+
+    /// The end of it.
+    pub fn served(&self, goods: Goods) -> &'static str {
+        self.pick(match goods {
+            Goods::Ammunition => ["弾薬の補給が終わった", "All weapons are full"],
+            Goods::Fuel => ["給油が終わった", "The tanks are full"],
+            Goods::Repair => ["修理が終わった", "Everything is repaired"],
+        })
+    }
+
+    /// Place at which an empty weapon is filled, by its name.
+    pub fn filled_at(&self, name: &str) -> String {
+        format!("{}: {name}", self.pick(["補給", "SUPPLY"]))
+    }
+
+    /// What the own unit can give to others.
+    pub fn supplies(&self, gives: &[Goods]) -> String {
+        let names = gives.iter().map(|goods| {
+            self.pick(match goods {
+                Goods::Ammunition => ["弾薬", "AMMUNITION"],
+                Goods::Fuel => ["燃料", "FUEL"],
+                Goods::Repair => ["修理", "REPAIR"],
+            })
+        });
+        names.collect::<Vec<_>>().join(self.pick(["と", " AND "]))
     }
 
     /// State of a vehicle that sets up, given the share that is done and whether its crew wants it set up.

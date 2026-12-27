@@ -61,6 +61,10 @@ pub struct Launcher {
     #[serde(default)]
     #[schemars(range(min = 1, max = 5000))]
     pub moves_after: Option<u32>,
+    /// Time in which a supplier fills the launcher from empty. Without it nobody can fill it.
+    #[serde(default)]
+    #[schemars(extend("above" = "0s", "most" = "120min"))]
+    pub refill: Option<Duration>,
 }
 
 /// High arc of the shells of a cannon or of rockets. The barrel is raised, and the charge or the time for which the engine burns is chosen so that the shot comes down on the target.

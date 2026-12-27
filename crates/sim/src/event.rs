@@ -4,6 +4,7 @@ use crate::flight::Controls;
 use crate::picture::ContactId;
 use crate::unit::{SideId, UnitId};
 use glam::{DVec2, DVec3};
+use kazakiri_data::unit::component::Goods;
 use kazakiri_data::{Color, Text};
 use kazakiri_terrain::layout::ThingId;
 
@@ -81,6 +82,8 @@ pub enum Event {
     /// A unit is now inside of another one and no longer in the world, or came out of it.
     Loaded { unit: UnitId, by: UnitId },
     Unloaded { unit: UnitId, by: UnitId },
+    /// A supplier or an airfield begins to give something to a unit, or the unit has everything of this kind.
+    Served { unit: UnitId, goods: Goods, done: bool },
     /// A launch was ordered but is not possible, or loading and unloading, or the setup of the whole vehicle, which goes by the name "setup".
     Refused { unit: UnitId, component: String, reason: Refusal },
     /// A round has left a barrel of a gun, whose muzzle and direction are given in world axes.

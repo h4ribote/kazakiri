@@ -8,6 +8,7 @@ mod jammer;
 mod launcher;
 mod optic;
 mod radar;
+mod supply;
 mod turret;
 mod warhead;
 mod warning;
@@ -20,6 +21,7 @@ pub use jammer::Jammer;
 pub use launcher::{Launcher, Lob, UNLIMITED};
 pub use optic::Optic;
 pub use radar::{Radar, RadarRole};
+pub use supply::{Goods, Supply};
 pub use turret::Turret;
 pub use warhead::Warhead;
 pub use warning::Warning;
@@ -40,6 +42,7 @@ pub enum Component {
     Gun(Gun),
     FireControl(FireControl),
     Hold(Hold),
+    Supply(Supply),
     Warhead(Warhead),
 }
 
@@ -56,6 +59,7 @@ impl Component {
             Component::Gun(c) => c.mounts.first().map(|m| m.as_str()),
             Component::FireControl(c) => c.mount.as_deref(),
             Component::Hold(c) => c.mounts.first().map(|m| m.as_str()),
+            Component::Supply(c) => c.mount.as_deref(),
             Component::Warhead(_) => None,
         }
     }
@@ -103,6 +107,15 @@ impl Component {
             Component::Launcher(c) => c.count,
             Component::Gun(c) => c.rounds,
             _ => 0,
+        }
+    }
+
+    /// Time in which a supplier fills the component from empty, if it can.
+    pub fn refill(&self) -> Option<Duration> {
+        match self {
+            Component::Launcher(c) => c.refill,
+            Component::Gun(c) => c.refill,
+            _ => None,
         }
     }
 }

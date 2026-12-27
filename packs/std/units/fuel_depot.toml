@@ -5,3 +5,8 @@ model = "std:fuel_depot"
 health = 2
 signature = { front = "800m2", side = "800m2", rear = "800m2" }
 motion = { type = "fixed", body = ["36m", "9m", "25m"] }
+
+# Only a depot that a mission gives to a side serves anybody.
+[components.supply]
+type = "supply"
+gives = ["fuel"]

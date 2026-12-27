@@ -1444,6 +1444,17 @@
               "minItems": 2,
               "type": "array"
             },
+            "refill": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Time in which a supplier fills the launcher from empty. Without it nobody can fill it. Must be above 0s and at most 120min."
+            },
             "shown": {
               "default": false,
               "description": "Loaded units are visible on their mounts.",
@@ -1589,6 +1600,17 @@
               "format": "double",
               "maximum": 500.0,
               "type": "number"
+            },
+            "refill": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Time in which a supplier fills the gun from empty. Without it nobody can fill it. Must be above 0s and at most 120min."
             },
             "rounds": {
               "format": "uint32",
@@ -1821,6 +1843,53 @@
             "mounts",
             "length",
             "opening"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Restores units of the same side that stand near.",
+          "properties": {
+            "gives": {
+              "items": {
+                "$ref": "#/definitions/Goods"
+              },
+              "type": "array"
+            },
+            "mount": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "range": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Largest space between the hulls of both units. Must be between 0m and 500m."
+            },
+            "stock": {
+              "default": null,
+              "description": "Full loads of a launcher or gun, or full tanks, that the unit can hand over. Without it there is no end, and other suppliers beside the unit fill their own stock from it.",
+              "format": "uint32",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "type": {
+              "const": "supply",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "gives"
           ],
           "type": "object"
         },
@@ -2674,6 +2743,24 @@
               ],
               "description": "Shortest and longest distance to the target. Must be at least 0m. The second value must be above the first."
             },
+            "refill": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time in which a supplier fills the launcher from empty. Without it nobody can fill it. Must be above 0s and at most 120min."
+            },
             "shown": {
               "anyOf": [
                 {
@@ -2933,6 +3020,24 @@
                 }
               ],
               "description": "Rounds per second of all barrels together."
+            },
+            "refill": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time in which a supplier fills the gun from empty. Without it nobody can fill it. Must be above 0s and at most 120min."
             },
             "rounds": {
               "anyOf": [
@@ -3310,6 +3415,77 @@
             },
             "type": {
               "const": "hold",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Restores units of the same side that stand near.",
+          "properties": {
+            "gives": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/definitions/Goods"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "mount": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": null
+            },
+            "range": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Largest space between the hulls of both units. Must be between 0m and 500m."
+            },
+            "stock": {
+              "anyOf": [
+                {
+                  "format": "uint32",
+                  "maximum": 1000,
+                  "minimum": 1,
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": null,
+              "description": "Full loads of a launcher or gun, or full tanks, that the unit can hand over. Without it there is no end, and other suppliers beside the unit fill their own stock from it."
+            },
+            "type": {
+              "const": "supply",
               "type": "string"
             }
           },
@@ -3696,6 +3872,26 @@
       "description": "A number of 0 or more with one of the units N, kN, lbf, in quotes",
       "pattern": "^\\s*\\+?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(N|kN|lbf)\\s*$",
       "type": "string"
+    },
+    "Goods": {
+      "description": "What a supplier gives.",
+      "oneOf": [
+        {
+          "const": "ammunition",
+          "description": "Fills launchers and guns that have a `refill` time, one after the other.",
+          "type": "string"
+        },
+        {
+          "const": "fuel",
+          "description": "Fills the tanks of aircraft and helicopters. Vehicles and ships need no fuel.",
+          "type": "string"
+        },
+        {
+          "const": "repair",
+          "description": "Restores the health, and after that broken components. It takes nothing from the stock.",
+          "type": "string"
+        }
+      ]
     },
     "Id": {
       "description": "Name of a definition as \"pack:name\"",

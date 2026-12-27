@@ -114,7 +114,7 @@ fn build(library: &Library, kinds: &Kinds, base: &Mission, count: usize, hostile
         let ships: Vec<String> = units.iter().filter(|(_, p)| library.units[&p.unit].value.class == Class::Ship).map(|(name, _)| name.clone()).collect();
         units.values_mut().filter(|p| p.side == "blue").for_each(|p| p.orders.attack = ships.clone());
     }
-    let side = |name: &str, color: u32, enemy: &str| Side { name: Text::Plain(name.into()), color: Color::hex(color), enemies: if hostile { vec![enemy.into()] } else { vec![] } };
+    let side = |name: &str, color: u32, enemy: &str| Side { name: Text::Plain(name.into()), color: Color::hex(color), enemies: if hostile { vec![enemy.into()] } else { vec![] }, airfields: vec![] };
     Ok(Mission {
         name: Text::Plain(format!("Flight with {count} others")),
         briefing: Text::default(),

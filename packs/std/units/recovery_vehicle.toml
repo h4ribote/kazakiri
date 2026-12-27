@@ -1,0 +1,64 @@
+# Repair vehicle of the blue side on the chassis of its tank.
+name = { ja = "装甲回収車", en = "Armored recovery vehicle" }
+description = { ja = "そばに止まった味方の車両を修理し、壊れた装備も直す。戦車の車体を使い、装甲は戦車ほどではないが、前線まで出られる。武器は機関銃だけ。", en = "Repairs friends that halt beside it, and their broken equipment. On the chassis of a tank it goes up to the front, but it has less armor and only a machine gun." }
+class = "vehicle"
+model = "std:recovery_vehicle"
+health = 80
+armor = { front = 120, side = 60, rear = 40, top = 25 }
+signature = { front = "8m2", side = "17m2", rear = "10m2" }
+
+[motion]
+type = "vehicle"
+length = "7.8m"
+width = "3.5m"
+height = "2.8m"
+center = [0.0, 1.0, 3.57]
+contacts = [[-1.39, 0.0, 1.35], [1.39, 0.0, 1.35], [-1.39, 0.0, 5.55], [1.39, 0.0, 5.55]]
+max_speed = "62km/h"
+reverse_speed = "28km/h"
+response = "14s"
+steering = { pivot = "38deg/s" }
+climb = "32deg"
+ford = "1.4m"
+
+[components.lookout]
+type = "optic"
+mount = "eye"
+range = "2km"
+detects = ["vehicle", "aircraft", "ship", "submarine", "structure"]
+
+[components.link]
+type = "datalink"
+net = "tactical"
+range = "25km"
+
+[components.supply]
+type = "supply"
+gives = ["repair"]
+
+[components.roof_gun]
+type = "gun"
+mounts = ["roof_gun"]
+range = "1200m"
+rate = 9
+rounds = 500
+refill = "60s"
+caliber = "12.7mm"
+speed = "890m/s"
+drag = 0.0009
+lifetime = "4s"
+tracer = 5
+damage = 1.2
+penetration = 16
+spread = "0.12deg"
+error = "0.2deg"
+burst = "0.8s"
+pause = "0.6s"
+turret = { rate = "70deg/s", elevation = ["-10deg", "45deg"] }
+
+[components.crew]
+type = "fire_control"
+weapons = ["roof_gun"]
+engages = ["vehicle", "aircraft", "ship", "submarine"]
+reaction = "4s"
+rests_when_manned = true

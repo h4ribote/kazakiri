@@ -262,6 +262,11 @@ impl EquipmentState {
     pub(crate) fn held(&self, now: f64) -> bool {
         self.trigger || now < self.claimed
     }
+
+    /// Whether automatic fire has to wait for a human who uses the weapon or for a supplier who fills it.
+    pub(crate) fn is_occupied(&self, now: f64) -> bool {
+        self.held(now) || now < self.filling
+    }
 }
 
 impl World {

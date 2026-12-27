@@ -3,6 +3,7 @@
 use super::flight::grade;
 use super::map::report;
 use super::sight::{is_rapid, loading};
+use super::supply;
 use super::tactical::diamond;
 use super::{AMBER, BLUE, Caption, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, cue, right_column};
 use crate::canvas::{Align, Canvas, LINE, rows, width, wrap};
@@ -328,7 +329,7 @@ fn release(canvas: &mut Canvas, frame: &Frame) {
     let at = Vec2::new(canvas.size.x / 2.0, canvas.size.y * 0.69);
     let (name, ready, text) = state(frame, weapon);
     let size = if ready { 20.0 } else { 16.0 };
-    let further = report(frame);
+    let further: Vec<(Color, String)> = report(frame).into_iter().chain(supply::hint(frame, weapon)).collect();
     if frame.handling != Handling::Aircraft {
         // The own hull lies behind the text there.
         let half = further.iter().map(|(_, t)| width(t, 15.0)).fold(width(&name, 17.0).max(width(text, size)), f32::max) / 2.0;
@@ -415,6 +416,7 @@ pub fn equipment(frame: &Frame) -> Vec<Row> {
         rows.push(Row { key: "G".into(), name: words.setup.into(), value: words.unfolded(share, wanted), color });
     }
     rows.extend(cargo(frame));
+    rows.extend(supply::rows(frame));
     for i in &roles.countermeasures {
         rows.push(Row { key: "C".into(), name: name(frame, *i), value: count(*i), color: grade(usable(*i)) });
     }

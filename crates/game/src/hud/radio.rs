@@ -80,6 +80,7 @@ impl Radio {
                     let text = if is_hold && *reason == Refusal::Empty { words.nothing_carried } else { words.refusal(*reason) };
                     self.add(&name, text, AMBER, now - 3.0);
                 }
+                Event::Served { unit, goods, done } if *unit == session.world.player() => self.note(if *done { words.served(*goods) } else { words.service(*goods) }, now),
                 Event::Destroyed { unit, .. } => {
                     if let Some(member) = session.comrade(*unit).filter(|m| m.matters) {
                         self.add(member.label.get(language), words.fallen, RED, now);

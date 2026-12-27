@@ -3,6 +3,7 @@
 pub(crate) mod block;
 pub(crate) mod driver;
 pub(crate) mod duty;
+pub(crate) mod errand;
 pub(crate) mod lane;
 pub(crate) mod maneuver;
 pub(crate) mod plane;

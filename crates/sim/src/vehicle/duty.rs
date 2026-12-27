@@ -55,6 +55,15 @@ impl Taken {
     }
 }
 
+impl Post {
+    /// Gives up a position that has been taken, so that the next zone comes.
+    pub(super) fn leave(&mut self) {
+        if self.taken.is_some() {
+            *self = Post { zone: self.zone + 1, left: self.place, ..Post::default() };
+        }
+    }
+}
+
 /// Where a vehicle with such a duty belongs.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Duty {
@@ -72,11 +81,11 @@ impl World {
         let (now, at) = (self.time(), flat(unit.position));
         let has_arrived = driver.has_arrived();
         let post = &mut driver.post;
-        if let (Some(place), Some(taken)) = (post.place, &post.taken) {
+        if let Some(taken) = &post.taken {
             if !leaves(unit, taken) {
                 return Some(Duty::Stay);
             }
-            *post = Post { zone: post.zone + 1, left: Some(place), ..Post::default() };
+            post.leave();
         } else if let Some(place) = post.place {
             if has_arrived != Some(place) {
                 return Some(Duty::Go(place));

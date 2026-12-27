@@ -49,6 +49,7 @@ mounts = ["gun"]
 range = "2km"
 rate = 6
 rounds = 300
+refill = "90s"
 caliber = "25mm"
 speed = "1080m/s"
 drag = 0.0005

@@ -724,6 +724,31 @@ fn a_carrier_takes_a_team_along() {
 }
 
 #[test]
+fn an_empty_tank_finds_its_way_to_ammunition() {
+    let folder = trial_packs();
+    let mission = "extends = 'extra:patrol'\nunits.tank.unit = 'std:tank'\nunits.tank.loads = { gun = 0 }\nunits.mate = { unit = 'std:supply_truck', side = 'blue', name = 'Mule', playable = true, start = { at = [60, -316] } }";
+    std::fs::write(folder.path().join("extra/missions/store.toml"), mission).unwrap();
+    let mut game = Game::new(folder.path());
+    game.fly("extra:store");
+    let mate = game.named("mate").id;
+    let move_mate = |game: &mut Game, way: f64| game.0.world_mut().resource_mut::<Session>().world.get_mut(mate).unwrap().position.z += way;
+    move_mate(&mut game, 120.0);
+    game.run(150);
+    assert!(game.shows("SUPPLY: Mule  1") && !game.shows("TAKING AMMUNITION"), "the hint gives the distance and the bearing");
+    move_mate(&mut game, -120.0);
+    game.run(60 * 20);
+    assert!(game.shows("TAKING AMMUNITION") && !game.shows("SUPPLY: ") && (2..=4).contains(&game.equipment("gun").count));
+    for _ in 0..5 {
+        if game.unit().name != "mate" {
+            game.press(KeyCode::KeyN);
+            game.run(10);
+        }
+    }
+    let left = game.equipment("supply").stock;
+    assert!((5.8..5.95).contains(&left) && game.shows(&format!("{left:.1} / 6")), "the truck tells what it has left: {left}");
+}
+
+#[test]
 fn the_player_goes_on_in_another_unit() {
     let folder = trial_packs();
     let mut game = Game::new(folder.path());

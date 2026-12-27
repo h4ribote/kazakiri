@@ -47,6 +47,9 @@ pub struct Side {
     /// Names of hostile sides. Hostility is mutual.
     #[serde(default)]
     pub enemies: Vec<String>,
+    /// Names of airfields on which aircraft and helicopters of the side get ammunition, fuel and repair.
+    #[serde(default)]
+    pub airfields: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema)]

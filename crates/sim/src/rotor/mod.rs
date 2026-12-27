@@ -4,7 +4,7 @@
 
 mod world;
 
-pub(crate) use world::weaken;
+pub(crate) use world::{recover, weaken};
 
 use crate::air::{self, GRAVITY, SEA_DENSITY};
 use crate::flight::{Crash, STEP};

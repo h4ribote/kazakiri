@@ -12,6 +12,7 @@ mod radio;
 mod shells;
 mod ship;
 mod sight;
+mod supply;
 mod tactical;
 mod vehicle;
 

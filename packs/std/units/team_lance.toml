@@ -27,6 +27,7 @@ range = "15km"
 type = "launcher"
 unit = "std:lance"
 count = 4
+refill = "60s"
 mounts = ["lance"]
 against = ["vehicle", "ship", "submarine", "structure"]
 direct = true

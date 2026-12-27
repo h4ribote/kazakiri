@@ -955,6 +955,15 @@ fn only_vehicles_with_a_setup_stand_set_up() {
 }
 
 #[test]
+fn suppliers_give_something() {
+    let own = |gives: &str, more: &str| mistakes_with_van(&[("b/units/own.toml", &format!("extends = \"a:post\"\n[components.store]\ntype = \"supply\"\ngives = {gives}\n{more}"))]);
+    assert_eq!(own("[\"ammunition\", \"repair\"]", "stock = 3"), Vec::<String>::new());
+    assert_eq!(own("[]", ""), ["b/units/own.toml:4: components.store.gives: a supplier has to give something, as in [\"ammunition\", \"repair\"]"]);
+    assert_eq!(own("[\"fuel\", \"fuel\"]", ""), ["b/units/own.toml:4: components.store.gives[1]: this stands in the list already"]);
+    assert_eq!(own("[\"repair\"]", "stock = 3"), ["b/units/own.toml:5: components.store.stock: repair takes nothing from the stock, so that this has no effect; remove it"]);
+}
+
+#[test]
 fn carriers_carry_what_fits() {
     let truck = VAN.replace("name = \"Van\"", "name = \"Truck\"") + "[components.bay]\ntype = \"hold\"\nmounts = [\"low\"]\nlength = \"11m\"\nopening = [\"2.5m\", \"2.5m\"]\n";
     let crate_ = "extends = \"a:post\"\ncarried = [\"1m\", \"1m\", \"2m\"]";
@@ -1211,6 +1220,7 @@ fn missions_refer_to_existing_things() {
         ("player = \"herro\"", "player: the mission has no unit \"herro\"; did you mean \"hero\"?"),
         ("player = \"late\"\nunits.late = { unit = \"a:plane\", start.speed = \"90m/s\" }", "player: the unit \"late\" waits to be spawned"),
         ("sides.red.enemies = [\"blu\"]", "sides.red.enemies[0]: the mission has no side \"blu\"; did you mean \"blue\"?"),
+        ("sides.red.airfields = [\"hom\"]", "sides.red.airfields[0]: the map has no airfield \"hom\"; did you mean \"home\"?"),
         ("units.hero.unit = \"a:missle\"", "units.hero.unit: there is no unit \"a:missle\"; did you mean \"a:missile\"?"),
         ("units.hero.side = \"green\"", "units.hero.side: the mission has no side \"green\"; known: blue, red"),
         ("units.late.start = { runway = \"home\" }", "units.late.start: only aircraft can start on a runway"),

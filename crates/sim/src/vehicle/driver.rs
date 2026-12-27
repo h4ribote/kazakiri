@@ -2,6 +2,7 @@
 
 use super::block::{Block, ahead, flat, right_of};
 use super::duty::{Duty, Post};
+use super::errand::Errand;
 use super::lane::Knot;
 use super::maneuver::{Outcome, Place, Pose, Search, Stretch};
 use super::way::{Answer, Gait, Site, Surroundings, WINDOW, Ways};
@@ -154,6 +155,7 @@ pub(crate) struct Driver {
     trouble: Trouble,
     fight: Option<Fight>,
     pub(super) post: Post,
+    pub(super) errand: Errand,
 }
 
 /// What a vehicle has tried in vain in the surroundings of a place.
@@ -185,6 +187,15 @@ impl Driver {
     /// Goal that the vehicle has reached, or to which it cannot come nearer.
     pub(super) fn has_arrived(&self) -> Option<DVec2> {
         self.goal.filter(|_| self.arrived)
+    }
+
+    pub(super) fn is_fighting(&self) -> bool {
+        self.fight.is_some()
+    }
+
+    /// Notes that something leads the vehicle away from its route.
+    pub(super) fn stray(&mut self) {
+        self.strayed = true;
     }
 
     /// Whether others have kept the vehicle from any progress for so long that it no longer waits for them. Vehicles that wait for each other lose their patience one after the other.
@@ -432,8 +443,14 @@ impl World {
         let target = driver.fight.as_ref().map(|f| f.contact);
         let launch = target.and_then(|t| self.launch_at(unit, t));
 
+        let bound = driver.posted || orders.given.board.is_some() || self.awaits(unit);
+        let errand = if bound { None } else { self.errand(unit, driver) };
         let stays = driver.posted || driver.fight.as_ref().is_some_and(|f| f.halted) || self.waits_set_up(unit, driver) || self.awaits(unit);
-        let duty = if stays { Some(Duty::Stay) } else { self.duty(unit, spec, orders, driver) };
+        let duty = match errand {
+            None if stays => Some(Duty::Stay),
+            None => self.duty(unit, spec, orders, driver),
+            errand => errand,
+        };
         let leg = match duty {
             Some(Duty::Go(to)) => Some(Leg { to, speed: *spec.max_speed, slack: 0.0, ends: true }),
             Some(Duty::Stay) => None,
@@ -448,7 +465,7 @@ impl World {
                 return Decision { drive: HALT, target, launch, set_up: Some(false) };
             }
             // A weapon that works while the vehicle is packed fights without delay.
-            let sets_up = looks && unit.is_packed() && orders.given.board.is_none() && state.speed.abs() < CRAWL && driver.fight.as_ref().is_none_or(|f| f.folds || !f.halted) && self.can_set_up(unit);
+            let sets_up = looks && errand.is_none() && unit.is_packed() && orders.given.board.is_none() && state.speed.abs() < CRAWL && driver.fight.as_ref().is_none_or(|f| f.folds || !f.halted) && self.can_set_up(unit);
             return Decision { drive: self.face(unit, state, spec), target, launch, set_up: sets_up.then_some(true) };
         };
         if !unit.is_packed() {

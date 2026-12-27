@@ -8,7 +8,7 @@ use crate::plant::Growths;
 use crate::problem::{Item, Problem, guarded, hint};
 use crate::quantity::{Length, Point};
 use crate::surface::Border;
-use crate::unit::component::{Launcher, RadarRole};
+use crate::unit::component::{Goods, Launcher, RadarRole, Supply};
 use crate::unit::{Class, Component, Motion, Unit};
 use crate::{Composition, Id, IndexMap, Library, Map, Model, Plant, Prop, Style, Surface, fit, glb, instrument, model, sense, tint};
 use std::path::Path;
@@ -114,6 +114,7 @@ impl Library {
                 Component::Datalink(_) => {}
                 Component::Gun(_) => {}
                 Component::Hold(c) => found.extend(c.mounts.is_empty().then(|| (at.key("mounts"), "at least one exit is needed, as in [\"ramp\"]".into()))),
+                Component::Supply(c) => found.extend(supply(&at, c)),
                 Component::Warhead(_) => {}
             }
             let entry = at.key(component.mounting());
@@ -424,6 +425,9 @@ impl Library {
             for (i, enemy) in side.enemies.iter().enumerate() {
                 names.side(&top.key("sides").key(name).key("enemies").index(i), enemy);
             }
+            for (i, field) in side.airfields.iter().enumerate() {
+                names.airfield(&top.key("sides").key(name).key("airfields").index(i), field);
+            }
         }
         for (name, placement) in &mission.units {
             let at = top.key("units").key(name);
@@ -531,6 +535,20 @@ fn setup(unit: &Unit, model: Option<&Arc<Model>>) -> Found {
             None => {}
             Some(model) => found.extend([low, raised].into_iter().filter_map(|name| missing("the model has no mount", name, &model.mounts)).map(|message| (item.clone(), message))),
         }
+    }
+    found
+}
+
+/// Mistakes in what a supplier gives.
+fn supply(at: &Item, supply: &Supply) -> Found {
+    let gives = at.key("gives");
+    if supply.gives.is_empty() {
+        return vec![(gives, "a supplier has to give something, as in [\"ammunition\", \"repair\"]".into())];
+    }
+    let twice = supply.gives.iter().enumerate().filter(|(i, goods)| supply.gives[..*i].contains(goods));
+    let mut found: Found = twice.map(|(i, _)| (gives.index(i), "this stands in the list already".into())).collect();
+    if supply.stock.is_some() && supply.gives.iter().all(|g| *g == Goods::Repair) {
+        found.push((at.key("stock"), "repair takes nothing from the stock, so that this has no effect; remove it".into()));
     }
     found
 }

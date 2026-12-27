@@ -67,6 +67,10 @@ pub struct Gun {
     /// Turns the gun toward the target. Without it the gun is fixed: it fires along its mounts, and a human aims it with the whole unit.
     #[serde(default)]
     pub turret: Option<Turret>,
+    /// Time in which a supplier fills the gun from empty. Without it nobody can fill it.
+    #[serde(default)]
+    #[schemars(extend("above" = "0s", "most" = "120min"))]
+    pub refill: Option<Duration>,
 }
 
 fn caliber() -> Length {

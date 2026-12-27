@@ -34,7 +34,8 @@ impl World {
         if state.out < 1.0 {
             return Err(Refusal::Folded);
         }
-        if self.time() < state.ready || unit.grounded() {
+        // A human may take a weapon that is being filled.
+        if self.time() < state.ready || unit.grounded() || !unit.manned && self.time() < state.filling {
             return Err(Refusal::NotReady);
         }
         if unit.is_flooded(component) || (launcher.needs_target && target.and_then(|t| self.contact(unit, t)).is_some_and(|c| c.under)) {

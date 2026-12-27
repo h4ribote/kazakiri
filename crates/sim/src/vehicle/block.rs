@@ -109,6 +109,19 @@ impl Block {
         [self.ahead, right_of(self.ahead), other.ahead, right_of(other.ahead)].into_iter().map(along).fold(f64::NEG_INFINITY, f64::max)
     }
 
+    /// Length of the shortest way on the map from one box to the other, which is zero if they touch.
+    pub fn distance(&self, other: &Block) -> f64 {
+        if self.gap(other) <= 0.0 {
+            return 0.0;
+        }
+        // The shortest way between two boxes ends at a corner of one of them.
+        let nearest = |a: &Block, b: &Block| {
+            let corners = [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)].map(|(x, y)| a.center + right_of(a.ahead) * a.half.x * x + a.ahead * a.half.y * y);
+            corners.into_iter().map(|c| (b.own(c).abs() - b.half).max(DVec2::ZERO).length()).fold(f64::INFINITY, f64::min)
+        };
+        nearest(self, other).min(nearest(other, self))
+    }
+
     /// Whether a line meets the box with a frame of a given width around it.
     pub fn crosses(&self, from: DVec2, to: DVec2, frame: f64) -> bool {
         let (a, b, half) = (self.own(from), self.own(to), self.half + frame);
@@ -204,6 +217,15 @@ mod tests {
         assert!((touch.normal - DVec2::Y).length() < 1e-9 && (touch.arm.x - 1.0).abs() < 0.01, "{touch:?}");
         // One passes above the other.
         assert!(Block { height: [2.0, 4.0], ..slanted }.touch(&wall).is_none());
+    }
+
+    #[test]
+    fn boxes_are_as_far_apart_as_their_nearest_points() {
+        let wall = block(0.0, 0.0, 0.0, [10.0, 5.0]);
+        let away = |x: f64, y: f64, heading: f64| wall.distance(&block(x, y, heading, [2.0, 3.0]));
+        assert_eq!([away(0.0, 20.0, 0.0), away(15.0, 12.0, 0.0), away(11.0, 7.0, 0.0)], [12.0, 5.0, 0.0], "ahead, across the corners, and touching");
+        // The corner of a turned box points at the middle of the wall.
+        assert!((away(0.0, 20.0, 0.785) - (15.0 - 5.0 / 2f64.sqrt())).abs() < 1e-3);
     }
 
     #[test]

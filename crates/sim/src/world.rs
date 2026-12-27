@@ -16,6 +16,7 @@ use crate::sensors::{Airwaves, Senses};
 use crate::setup::{SETUP, SetupState};
 use crate::ship::ShipState;
 use crate::statics::Statics;
+use crate::supply::Service;
 use crate::unit::{EquipmentState, MotionState, SideId, Unit, UnitId};
 use crate::vehicle::way::Ways;
 use crate::vehicle::VehicleState;
@@ -237,6 +238,7 @@ impl World {
             cargo: vec![],
             transfer: None,
             halts: 0.0,
+            service: Service::default(),
             kind,
         });
         self.units.last_mut().unwrap().settle_components();
@@ -267,6 +269,7 @@ impl World {
         self.settle();
         self.steps += 1;
         if self.steps.is_multiple_of(STEPS_PER_TICK) {
+            self.supply();
             self.progress();
         }
     }

@@ -32,7 +32,7 @@ impl World {
                 Component::Launcher(l) if self.shell(spec).is_some() => (*l.range[0], *l.range[1], Some(l)),
                 _ => continue,
             };
-            if !state.active() || state.count == 0 || state.held(now) {
+            if !state.active() || state.count == 0 || state.is_occupied(now) {
                 continue;
             }
             // What does not get to the target yet is no reason to look away from it.

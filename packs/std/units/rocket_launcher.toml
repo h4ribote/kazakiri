@@ -36,6 +36,7 @@ range = "25km"
 type = "launcher"
 unit = "std:hail"
 count = 32
+refill = "180s"
 mounts = ["hail_1", "hail_2", "hail_3", "hail_4", "hail_5", "hail_6", "hail_7", "hail_8", "hail_9", "hail_10", "hail_11", "hail_12", "hail_13", "hail_14", "hail_15", "hail_16", "hail_17", "hail_18", "hail_19", "hail_20", "hail_21", "hail_22", "hail_23", "hail_24", "hail_25", "hail_26", "hail_27", "hail_28", "hail_29", "hail_30", "hail_31", "hail_32"]
 against = ["vehicle", "structure", "ship", "submarine"]
 interval = "0.6s"

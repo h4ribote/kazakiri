@@ -35,6 +35,7 @@ range = "15km"
 type = "launcher"
 unit = "std:condor"
 count = 4
+refill = "300s"
 mounts = ["condor_1", "condor_2", "condor_3", "condor_4"]
 against = ["aircraft", "missile"]
 guided = true
