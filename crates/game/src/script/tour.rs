@@ -16,7 +16,9 @@ use kazakiri_sim::flight::facing;
 use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::{Event, Kind, Order, Unit, UnitId, World as Sim};
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::fs::File;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 const STEP: f64 = 1.0 / 30.0;
@@ -53,9 +55,26 @@ struct Tour {
     /// Every unit that has existed, because events can name units that are already gone.
     cast: BTreeMap<UnitId, Actor>,
     ends: Option<f64>,
-    /// Everything that happened, as lines of text.
-    log: String,
+    log: Log,
     started: bool,
+}
+
+/// Everything that happened, line by line in `tour.txt`. A line is there as soon as it is added, so that an interrupted tour leaves its beginning.
+struct Log(Result<File, String>);
+
+impl Log {
+    fn new(folder: &Path) -> Log {
+        let path = folder.join("tour.txt");
+        Log(File::create(&path).map_err(|e| format!("{}: {e}", path.display())))
+    }
+
+    fn add(&mut self, now: f64, line: &str) {
+        if let Ok(file) = &mut self.0
+            && let Err(e) = writeln!(file, "{now:8.2} {line}")
+        {
+            self.0 = Err(format!("tour.txt: {e}"));
+        }
+    }
 }
 
 /// Carries out a mission without a window or a player. Pictures and `tour.txt` go to a folder.
@@ -67,7 +86,7 @@ pub struct TourPlugin {
 impl Plugin for TourPlugin {
     fn build(&self, app: &mut App) {
         draw_into_image(app, self.size);
-        app.insert_resource(Scripted).insert_resource(Tour { folder: self.folder.clone(), plans: vec![], current: None, calm: Calm::default(), taken: 0, met: BTreeMap::new(), cast: BTreeMap::new(), ends: None, log: String::new(), started: false });
+        app.insert_resource(Scripted).insert_resource(Tour { folder: self.folder.clone(), plans: vec![], current: None, calm: Calm::default(), taken: 0, met: BTreeMap::new(), cast: BTreeMap::new(), ends: None, log: Log::new(&self.folder), started: false });
         app.add_systems(Update, travel.after(Stage::Simulate).before(Stage::View).run_if(resource_exists::<State<Phase>>.and_then(not(in_state(Phase::Loading)))));
     }
 }
@@ -131,7 +150,7 @@ impl Tour {
         }
         for event in &session.events {
             if let Some(line) = self.report(session, event) {
-                self.log += &format!("{now:8.2} {line}\n");
+                self.log.add(now, &line);
             }
         }
         let over = world.mission().outcome.is_some() || world.seats().is_empty();
@@ -241,12 +260,11 @@ fn travel(world: &mut World) {
     if *world.resource::<State<Phase>>() == Phase::Result {
         // The last picture has been taken.
         let tour = world.resource::<Tour>();
-        let path = tour.folder.join("tour.txt");
         println!("{} pictures", tour.taken);
-        let exit = match std::fs::write(&path, &tour.log) {
-            Ok(()) => AppExit::Success,
+        let exit = match &tour.log.0 {
+            Ok(_) => AppExit::Success,
             Err(e) => {
-                eprintln!("error: {}: {e}", path.display());
+                eprintln!("error: {e}");
                 AppExit::error()
             }
         };
@@ -311,8 +329,7 @@ fn photograph(mut commands: Commands, mut tour: ResMut<Tour>, session: Res<Sessi
         let file = format!("{:03}-{name}.png", tour.taken);
         save_picture(&mut commands, &target, tour.folder.join(&file));
         tour.taken += 1;
-        let time = session.world.time();
-        tour.log += &format!("{time:8.2} picture {file}\n");
+        tour.log.add(session.world.time(), &format!("picture {file}"));
     }
 }
 
@@ -323,8 +340,20 @@ const PATIENCE: u32 = 6;
 mod tests {
     use super::*;
 
-    fn tour() -> Tour {
-        Tour { folder: PathBuf::new(), plans: vec![], current: None, calm: Calm::default(), taken: 0, met: BTreeMap::new(), cast: BTreeMap::new(), ends: None, log: String::new(), started: true }
+    fn tour(folder: &Path) -> Tour {
+        Tour { folder: folder.into(), plans: vec![], current: None, calm: Calm::default(), taken: 0, met: BTreeMap::new(), cast: BTreeMap::new(), ends: None, log: Log::new(folder), started: true }
+    }
+
+    #[test]
+    fn interrupted_tours_leave_what_has_happened() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut session = crate::session::tests::afloat();
+        let mut tour = tour(folder.path());
+        session.events = vec![Event::Ended { success: true }];
+        tour.watch(&session);
+        // The tour still goes on.
+        assert_eq!(std::fs::read_to_string(folder.path().join("tour.txt")).unwrap(), "    0.00 the mission ends with success\n");
+        assert!(tour.log.0.is_ok() && Log::new(&folder.path().join("none")).0.is_err());
     }
 
     #[test]
@@ -343,7 +372,8 @@ mod tests {
 
     #[test]
     fn number_of_pictures_is_limited() {
-        let mut tour = tour();
+        let folder = tempfile::tempdir().unwrap();
+        let mut tour = tour(folder.path());
         tour.taken = MOST_PICTURES - 2;
         (0..9).for_each(|i| tour.plan(i as f64, "x".into(), Subject::Player));
         assert_eq!(tour.plans.len(), 2);
@@ -351,7 +381,8 @@ mod tests {
 
     #[test]
     fn tours_end_after_the_mission_or_at_the_limit() {
-        let mut tour = tour();
+        let folder = tempfile::tempdir().unwrap();
+        let mut tour = tour(folder.path());
         assert!(!tour.over(LONGEST - 1.0) && tour.over(LONGEST + 1.0));
         tour.ends = Some(100.0);
         assert!(!tour.over(99.0) && tour.over(101.0));
