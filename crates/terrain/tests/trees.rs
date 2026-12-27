@@ -145,6 +145,28 @@ fn plants_hide_what_is_behind_them() {
 }
 
 #[test]
+fn plants_hide_two_places_from_each_other_alike() {
+    let library = kazakiri_testing::library();
+    let t = Terrain::new(&library.maps[&"test:country".into()], &library).unwrap();
+    let look = |p: DVec2| (t.ground(p.x, p.y), t.foliage(p));
+    let place = |i: i32, up: f64| {
+        let p = DVec2::new((i * 7919 % 2003 - 1000) as f64, (i * 104_729 % 2011 - 1000) as f64);
+        DVec3::new(p.x, t.surface(p.x, p.y) + up, p.y)
+    };
+    let mut hidden = 0;
+    for i in 0..600 {
+        let (a, b) = (place(i, 2.0), place(i + 1, 1.0 + (i % 5) as f64 * 4.0));
+        let near = a.lerp(b, 0.2).with_y(b.y);
+        for b in [b, near] {
+            let there = t.sight_through_plants(a, b, look);
+            assert_eq!(there, t.sight_through_plants(b, a, look), "from {a} to {b}");
+            hidden += usize::from(there < 1.0);
+        }
+    }
+    assert!(hidden > 50, "only {hidden} lines meet plants");
+}
+
+#[test]
 fn a_tree_falls_once() {
     let t = plain(100.0, 500.0);
     let trees: Vec<Tree> = t.trees_near(0.0, 0.0, 100.0).collect();

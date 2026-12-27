@@ -266,14 +266,20 @@ impl Terrain {
         if highest == 0.0 || self.overlooks(a - DVec3::Y * highest, b - DVec3::Y * highest) {
             return 1.0;
         }
-        let (mut way, mut loss) = (LOOK / 2.0, 0.0);
-        while way < length && loss < -DARK.ln() {
-            let p = a.lerp(b, way / length);
-            let (ground, foliage) = look(DVec2::new(p.x, p.z));
-            let above = p.y - ground;
-            loss += if above < foliage.top { foliage.loss * LOOK.min(length) } else { 0.0 };
-            way += LOOK.max((above - highest) / 2.0);
-        }
+        // Both halves are gone through from their ends, so that the way back passes the same places.
+        let mut half = |from: DVec3, to: DVec3| {
+            let end = length / 2.0;
+            let (mut way, mut loss) = (LOOK.min(end) / 2.0, 0.0);
+            while way < end && loss < -DARK.ln() {
+                let p = from.lerp(to, way / length);
+                let (ground, foliage) = look(DVec2::new(p.x, p.z));
+                let above = p.y - ground;
+                loss += if above < foliage.top { foliage.loss * LOOK.min(end - way + LOOK / 2.0).min(end) } else { 0.0 };
+                way += LOOK.max((above - highest) / 2.0);
+            }
+            loss
+        };
+        let loss = half(a, b) + half(b, a);
         if loss < -DARK.ln() { (-loss).exp() } else { 0.0 }
     }
 }
