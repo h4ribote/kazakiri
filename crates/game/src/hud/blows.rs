@@ -145,7 +145,8 @@ pub(super) fn draw(canvas: &mut Canvas, frame: &Frame, instruments: bool) {
     let (size, color) = if heavy > 0.0 { (24.0, RED) } else { (17.0, AMBER) };
     if let Some(text) = report(frame.words, frame.unit, frame.handling, blows, heavy > 0.0) {
         // The own unit lies behind the text, or in a cockpit the keys between the glass and the instruments.
-        let (at, half, strength) = (middle + Vec2::Y * (radius + 10.0), width(&text, size) / 2.0, opacity(now - last));
+        let (half, strength) = (width(&text, size) / 2.0, opacity(now - last));
+        let at = canvas.beside(middle + Vec2::Y * (radius + 10.0), half);
         canvas.plate(at - Vec2::X * half, at + Vec2::new(half, size), strength);
         canvas.text(at, Align::Center, size, color.with_alpha(strength), text);
     }

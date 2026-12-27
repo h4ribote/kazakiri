@@ -4,6 +4,7 @@ use super::combat::{comrades, paint, state_lines, summary};
 use super::shells::{self, next_impact, under_way};
 use super::supply::hint;
 use super::tactical::{Coast, bearings, diamond, plot, symbol};
+use super::vehicle::progress_line;
 use super::{AMBER, BLUE, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE};
 use crate::atlas::{area, pointed};
 use crate::canvas::{Align, Canvas, LINE, area as room, turned, width};
@@ -415,6 +416,7 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
 
     // What the corners hold keeps its room free of names.
     let mut lines: Vec<(Color, String)> = frame.selection.component(&frame.roles).map(|w| state_lines(frame, w)).into_iter().flatten().collect();
+    lines.extend(progress_line(frame).map(|text| (AMBER, text)));
     lines.extend(report(frame));
     lines.extend(frame.selection.component(&frame.roles).and_then(|w| hint(frame, w)));
     if !lines.is_empty() {

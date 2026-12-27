@@ -1,7 +1,7 @@
 //! What ships, vehicles and helicopters share: the compass of the view, and the reticle with the place that the chosen weapon would hit.
 
 use super::{AMBER, DIM, Frame, GREEN, RED, WHITE, hits};
-use crate::canvas::{Align, Canvas};
+use crate::canvas::{Align, BESIDE, Canvas};
 use crate::combat::{can_be_target, is_cannon, known, target};
 use crate::words::{bearing, degrees, distance};
 use bevy::prelude::{Alpha, Color, Vec2};
@@ -27,8 +27,9 @@ pub fn from_seat(canvas: &mut Canvas, frame: &Frame) {
     }
 }
 
-/// Units of the canvas per degree of the compass.
+/// Units of the canvas per degree of the compass, and half of the width of the bearing in its middle.
 const DEGREE: f32 = 1.7;
+const NUMBER: f32 = 16.5;
 
 /// Angle of a bearing to the right of another one, from -180 to 180 degrees.
 fn right_of(bearing: f64, other: f64) -> f64 {
@@ -50,25 +51,30 @@ fn compass(canvas: &mut Canvas, frame: &Frame) {
     let view = degrees(frame.forward());
     let half = half_compass(canvas);
     let middle = Vec2::new(canvas.size.x / 2.0, 44.0);
-    canvas.plate(middle - Vec2::new(half, 30.0), middle + Vec2::new(half, 27.0), 1.0);
+    // The large map cuts the band off at the right.
+    let right = half.min(canvas.edge() - BESIDE - middle.x);
+    if right < NUMBER {
+        return;
+    }
+    canvas.plate(middle - Vec2::new(half, 30.0), middle + Vec2::new(right, 27.0), 1.0);
     canvas.text(middle - Vec2::Y * 33.0, Align::Center, 22.0, WHITE, bearing(frame.forward()));
-    canvas.line(middle - Vec2::X * half, middle + Vec2::X * half, 1.2, DIM);
+    canvas.line(middle - Vec2::X * half, middle + Vec2::X * right, 1.2, DIM);
     for tick in (0..360).step_by(10) {
         let x = right_of(tick as f64, view) as f32 * DEGREE;
-        if x.abs() > half {
+        if x < -half || x > right {
             continue;
         }
         let named = tick % 30 == 0;
         canvas.line(middle + Vec2::X * x, middle + Vec2::new(x, if named { 9.0 } else { 5.0 }), 1.2, DIM);
-        if named && x.abs() < half - 10.0 {
+        if named && x > 10.0 - half && x < right - 10.0 {
             canvas.text(middle + Vec2::new(x, 11.0), Align::Center, 13.0, GREEN, format!("{tick:03}"));
         }
     }
     // Marks beyond the ends of the band stay there and are fainter.
     let mut mark = |direction: DVec3, color: Color, size: f32| {
         let x = right_of(degrees(direction), view) as f32 * DEGREE;
-        let color = if x.abs() > half { color.with_alpha(0.55) } else { color };
-        let at = middle + Vec2::X * x.clamp(-half, half);
+        let color = if x < -half || x > right { color.with_alpha(0.55) } else { color };
+        let at = middle + Vec2::X * x.clamp(-half, right);
         canvas.fill(&[at - Vec2::Y, at + Vec2::new(-size, -size * 1.6), at + Vec2::new(size, -size * 1.6)], color);
     };
     for goal in &frame.others {
@@ -124,14 +130,16 @@ fn reticle(canvas: &mut Canvas, frame: &Frame, middle: Vec2) {
         }
     }
 
-    let beside = middle + Vec2::new(gap + 22.0, 12.0);
+    // The large map begins just right of the middle, so that the numbers stand on the left while it is open.
+    let (side, align) = if canvas.edge() < canvas.size.x { (-1.0, Align::Right) } else { (1.0, Align::Left) };
+    let beside = middle + Vec2::new(side * (gap + 22.0), 12.0);
     let metres = goal.distance(frame.unit.position);
     // A line that meets neither land nor water measures nothing.
     let text = if metres < MEASURED { distance(metres) } else { "---".into() };
-    canvas.notice(beside, Align::Left, 17.0, GREEN, text);
+    canvas.notice(beside, align, 17.0, GREEN, text);
     if let Some((left, whole)) = weapon.and_then(|w| loading(frame, w)) {
         canvas.arc(middle, 32.0, 0.0, TAU * (1.0 - left / whole).clamp(0.0, 1.0) as f32, 3.0, AMBER);
-        canvas.notice(beside + Vec2::Y * 21.0, Align::Left, 15.0, AMBER, format!("{} {left:.1} s", frame.words.reloading));
+        canvas.notice(beside + Vec2::Y * 21.0, align, 15.0, AMBER, format!("{} {left:.1} s", frame.words.reloading));
     }
 }
 

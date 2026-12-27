@@ -304,10 +304,11 @@ fn draw(
     // The large map takes its part of the picture from everything else.
     let map = (show.large_map && session.player().is_some_and(|u| u.alive())).then(|| area(size, hands.handling));
     if let Some(map) = map {
-        canvas.reserve(map.min, map.max);
+        canvas.cover(map);
     }
     // Ships, vehicles and helicopters have a compass beside the messages, and a cockpit has its glass there.
     let room = match (map, hands.handling) {
+        (Some(map), Handling::Drone | Handling::Helicopter) if !instruments => sight::compass_edge(canvas).min(map.min.x - 12.0),
         (Some(map), _) => map.min.x - 12.0,
         _ if instruments => size.x / 2.0 - 160.0,
         (None, Handling::Aircraft) => f32::INFINITY,
@@ -343,9 +344,9 @@ fn draw(
         canvas.notice(Vec2::new(size.x / 2.0, size.y * 0.15), Align::Center, 34.0, if success { GREEN } else { RED }, if success { words.success } else { words.failure });
     }
     if pace.rate > 1 {
-        let at = Vec2::new(size.x / 2.0, if hands.handling == Handling::Aircraft { 54.0 } else { 88.0 });
         let text = format!("{} {}x", words.time, pace.rate);
         let half = width(&text, 18.0) / 2.0;
+        let at = canvas.beside(Vec2::new(size.x / 2.0, if hands.handling == Handling::Aircraft { 54.0 } else { 88.0 }), half);
         canvas.plate(at - Vec2::X * half, at + Vec2::new(half, 18.0), 1.0);
         canvas.text(at, Align::Center, 18.0, AMBER, text);
     }
@@ -411,11 +412,11 @@ fn draw(
         Handling::Drone => drone::draw(canvas, &frame),
         Handling::Helicopter => {
             helicopter::draw(canvas, &frame);
-            vehicle::passing(canvas, &frame);
+            vehicle::progress(canvas, &frame);
         }
         Handling::Ship => {
             ship::draw(canvas, &frame);
-            vehicle::passing(canvas, &frame);
+            vehicle::progress(canvas, &frame);
         }
         Handling::Vehicle => vehicle::draw(canvas, &frame),
     }
@@ -437,7 +438,8 @@ fn warning_place(canvas: &Canvas) -> Vec2 {
 
 fn missile_alarm(canvas: &mut Canvas, frame: &Frame) {
     if frame.session.world.threats(frame.unit.id).iter().any(|t| t.role == RadarRole::Seeker) {
-        let (at, half) = (warning_place(canvas) - Vec2::Y * 42.0, width(frame.words.missile_warning, 32.0) / 2.0);
+        let half = width(frame.words.missile_warning, 32.0) / 2.0;
+        let at = canvas.beside(warning_place(canvas) - Vec2::Y * 42.0, half);
         canvas.plate(at - Vec2::X * half, at + Vec2::new(half, 38.0), 1.0);
         canvas.notice(at, Align::Center, 32.0, frame.beat(RED), frame.words.missile_warning);
     }
@@ -495,10 +497,12 @@ fn state_rows(canvas: &mut Canvas, frame: &Frame, rows: &[(&str, (String, Color)
 const OUTSIDE: f32 = 0.63;
 const INSIDE: f32 = 0.17;
 
-/// Tells what an aircraft goes on doing while no key is held, at a share of the height of the picture.
+/// Tells what an aircraft goes on doing while no key is held, at a share of the height of the picture. Beside the large map its parts stand below each other.
 fn by_itself(canvas: &mut Canvas, text: &str, share: f32) {
-    let (at, half) = (Vec2::new(canvas.size.x / 2.0, canvas.size.y * share), width(text, 18.0) / 2.0);
-    canvas.plate(at - Vec2::X * half, at + Vec2::new(half, 18.0), 1.0);
+    let text = if canvas.edge() < canvas.size.x { text.replace("   ", "\n") } else { text.to_string() };
+    let half = text.lines().map(|l| width(l, 18.0)).fold(0.0, f32::max) / 2.0;
+    let at = canvas.beside(Vec2::new(canvas.size.x / 2.0, canvas.size.y * share), half);
+    canvas.plate(at - Vec2::X * half, at + Vec2::new(half, 18.0 * (1.0 + (rows(&text) - 1.0) * LINE)), 1.0);
     canvas.text(at, Align::Center, 18.0, AMBER, text);
 }
 

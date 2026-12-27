@@ -1,5 +1,6 @@
 //! The complete game without a renderer, played with synthetic keys and mouse movements.
 
+mod covering;
 mod drone;
 mod helicopter;
 mod landing;
@@ -187,6 +188,13 @@ impl Game {
     fn shows(&mut self, words: &str) -> bool {
         let world = self.0.world_mut();
         world.query::<(&Text, &Visibility)>().iter(world).any(|(t, v)| *v != Visibility::Hidden && t.0.contains(words))
+    }
+
+    /// Heights of the letters of all visible texts that contain some words.
+    fn letters(&mut self, words: &str) -> Vec<f32> {
+        let world = self.0.world_mut();
+        let all = world.query::<(&Text, &TextFont, &Visibility)>().iter(world).filter(|(t, _, v)| **v != Visibility::Hidden && t.0.contains(words)).collect::<Vec<_>>();
+        all.into_iter().map(|(_, font, _)| if let FontSize::Px(size) = font.font_size { size } else { panic!("the canvas measures letters in pixels") }).collect()
     }
 
     /// Area of a button in the window.
@@ -677,6 +685,15 @@ fn a_scout_sets_up_and_looks_from_its_mast() {
     assert!(game.shows("SETTING UP 5"), "half of the 12 s are over");
     game.hold(KeyCode::KeyW, ButtonState::Pressed);
     assert!(game.shows("PACK UP BEFORE MOVING"));
+    // The large map covers the place of the banner and names the progress in its own small letters.
+    let banner = game.letters("PACK UP BEFORE MOVING");
+    game.press(KeyCode::Tab);
+    game.run(2);
+    let line = game.letters("PACK UP BEFORE MOVING");
+    assert!(banner.len() == 1 && line.len() == 1 && line[0] < banner[0], "{banner:?} and {line:?}");
+    game.press(KeyCode::Tab);
+    game.run(2);
+    assert_eq!(game.letters("PACK UP BEFORE MOVING"), banner);
     let place = game.unit().position;
     game.run(60 * 7);
     assert!(game.unit().is_set_up() && game.shows("READY") && !game.shows("SETTING UP") && game.unit().position.distance(place) < 0.1);
@@ -707,6 +724,10 @@ fn a_carrier_takes_a_team_along() {
     pass(&mut game);
     let share = game.unit().transfer.unwrap().share();
     assert!(outside(&game) && game.shows("LOADING: Eagle Eye") && (0.45..0.6).contains(&share), "4 s for the ramp and half of the 8 s are over: {share}");
+    game.press(KeyCode::Tab);
+    game.run(2);
+    assert!(game.letters("LOADING: Eagle Eye").len() == 1 && game.shows("LOADING: Eagle Eye  (5"), "the map tells the share in the text");
+    game.press(KeyCode::Tab);
     game.run(60 * 5);
     assert!(!outside(&game) && !game.shows("LOADING:") && game.shows("Eagle Eye") && game.shows("UNLOAD"));
     pass(&mut game);
@@ -1345,6 +1366,9 @@ fn alarms_never_disappear_while_a_missile_attacks() {
         }
     };
     watch(&mut game, |g| g.shows("MISSILE"), "the picture from outside");
+    game.press(KeyCode::Tab);
+    watch(&mut game, |g| g.shows("MISSILE"), "the picture beside the large map");
+    game.press(KeyCode::Tab);
     game.press(KeyCode::KeyV);
     game.run(1);
     watch(&mut game, |g| g.get::<Written>().0.iter().any(|t| t.0.contains("MISSILE") && t.1.alpha() > 0.5) && g.reads("M"), "the glass and the scope");

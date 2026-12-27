@@ -275,7 +275,7 @@ pub fn draw(canvas: &mut Canvas, ink: &mut Ink, frame: &Frame, coast: &mut Coast
     if cabin.wings.is_none() {
         // The turret of a helicopter follows the eyes of the pilot.
         sight::from_seat(canvas, frame);
-        if !vehicle::passing(canvas, frame) {
+        if !vehicle::progress(canvas, frame) && !frame.show.large_map {
             combat::offers(canvas, frame);
         }
     }

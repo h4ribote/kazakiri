@@ -28,13 +28,15 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
         canvas.text(corner - Vec2::Y * row, Align::Left, 16.0, WHITE, note);
     }
     condition(canvas, frame, corner);
-    if !passing(canvas, frame) {
-        unfolding(canvas, frame);
-    }
+    progress(canvas, frame);
 }
 
-/// Text above a bar that is filled to a share.
-fn progress(canvas: &mut Canvas, text: String, share: f64) {
+/// Shows with a bar how far loading, unloading or setting up has come, and tells whether any of this is under way. The large map covers the place of the bar and names the progress itself.
+pub fn progress(canvas: &mut Canvas, frame: &Frame) -> bool {
+    let Some((text, share)) = passing(frame).or_else(|| unfolding(frame)) else { return false };
+    if frame.show.large_map {
+        return true;
+    }
     let at = warning_place(canvas);
     let half = SCALE.max(width(&text, 20.0) + 12.0) / 2.0;
     canvas.plate(at - Vec2::X * half, at + Vec2::new(half, 32.0), 1.0);
@@ -42,27 +44,33 @@ fn progress(canvas: &mut Canvas, text: String, share: f64) {
     let bar = at + Vec2::new(-SCALE / 2.0, 29.0);
     canvas.line(bar, bar + Vec2::X * SCALE, 1.4, DIM.with_alpha(0.3));
     canvas.line(bar, bar + Vec2::X * SCALE * share as f32, 3.0, AMBER);
-}
-
-/// Shows which unit gets into or out of the own one, or the own one into a carrier, and tells whether there is one.
-pub fn passing(canvas: &mut Canvas, frame: &Frame) -> bool {
-    let (world, own) = (&frame.session.world, frame.unit.id);
-    let Some((carrier, transfer)) = world.units().iter().filter_map(|u| Some((u, u.transfer?))).find(|(u, t)| u.id == own || t.unit == own) else { return false };
-    let other = if carrier.id == own { world.get(transfer.unit).or_else(|| world.carried(transfer.unit)) } else { Some(carrier) };
-    let name = other.map_or("", |u| u.label.get(frame.language));
-    progress(canvas, frame.words.passing(transfer.loads, name), transfer.share());
     true
 }
 
-/// Progress of setting up or packing with a bar, and what keeps a vehicle at rest that its driver wants to move.
-fn unfolding(canvas: &mut Canvas, frame: &Frame) {
-    let Some((share, wanted)) = frame.session.world.setup(frame.unit).filter(|_| !frame.unit.is_packed()) else { return };
+/// The same as a line for the large map.
+pub fn progress_line(frame: &Frame) -> Option<String> {
+    // The text about setting up has its share already.
+    passing(frame).map(|(text, share)| format!("{text}  ({:.0} %)", (share * 100.0).floor())).or_else(|| unfolding(frame).map(|(text, _)| text))
+}
+
+/// Which unit gets into or out of the own one, or the own one into a carrier, with the share that is done.
+fn passing(frame: &Frame) -> Option<(String, f64)> {
+    let (world, own) = (&frame.session.world, frame.unit.id);
+    let (carrier, transfer) = world.units().iter().filter_map(|u| Some((u, u.transfer?))).find(|(u, t)| u.id == own || t.unit == own)?;
+    let other = if carrier.id == own { world.get(transfer.unit).or_else(|| world.carried(transfer.unit)) } else { Some(carrier) };
+    let name = other.map_or("", |u| u.label.get(frame.language));
+    Some((frame.words.passing(transfer.loads, name), transfer.share()))
+}
+
+/// Progress of setting up or packing, or what keeps a vehicle at rest that its driver wants to move, with the share that is done.
+fn unfolding(frame: &Frame) -> Option<(String, f64)> {
+    let (share, wanted) = frame.session.world.setup(frame.unit).filter(|_| !frame.unit.is_packed())?;
     let drive = frame.hands.drive;
     let held = wanted && (drive.throttle != 0.0 || drive.turn != 0.0);
     if share >= 1.0 && wanted && !held {
-        return;
+        return None;
     }
-    progress(canvas, if held { frame.words.pack_first.to_string() } else { frame.words.unfolded(share, wanted) }, share);
+    Some((if held { frame.words.pack_first.to_string() } else { frame.words.unfolded(share, wanted) }, share))
 }
 
 /// The vehicle from above with the direction of the view at the top.

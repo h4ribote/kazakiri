@@ -117,6 +117,12 @@ struct Label {
     text: String,
 }
 
+impl Label {
+    fn area(&self) -> Rect {
+        area(self.at, self.align, self.size, &self.text)
+    }
+}
+
 #[derive(Default)]
 struct Shapes {
     points: Vec<Vec2>,
@@ -170,9 +176,19 @@ pub struct Canvas {
     /// Everything that was drawn before the picture of the map, and the picture itself.
     beneath: Option<([Shapes; 2], Chart)>,
     labels: Vec<Label>,
+    /// Number of the first of them that was written after the map.
+    inner: usize,
     /// Areas that captions keep free.
     taken: Vec<Rect>,
+    /// Area that the large map is going to cover.
+    covered: Option<Rect>,
+    /// Backgrounds of texts, which tests look at.
+    #[cfg(test)]
+    plates: Vec<Rect>,
 }
+
+/// Space between the large map and what makes room for it, which includes the frame of a background.
+pub const BESIDE: f32 = 10.0;
 
 /// Corners of a rectangle, clockwise from the upper left.
 fn corners(r: Rect) -> [Vec2; 4] {
@@ -227,6 +243,27 @@ impl Canvas {
         let (a, b) = (a - Vec2::new(8.0, 5.0), b + Vec2::new(8.0, 5.0));
         self.panel(a, b, PLATE.with_alpha((PLATE.alpha() * strength).min(DENSEST)));
         self.reserve(a, b);
+        #[cfg(test)]
+        self.plates.push(Rect::from_corners(a, b));
+    }
+
+    /// Announces the large map, which `chart` draws at the end. Captions keep away from its area.
+    pub fn cover(&mut self, area: Rect) {
+        self.covered = Some(area);
+        self.reserve(area.min, area.max);
+    }
+
+    /// Right edge of the free part of the picture beside the large map.
+    pub fn edge(&self) -> f32 {
+        self.covered.map_or(self.size.x, |map| map.min.x)
+    }
+
+    /// Place of the middle of something whose half width is given. It moves to the left where the large map would cover it.
+    pub fn beside(&self, at: Vec2, half: f32) -> Vec2 {
+        match self.covered {
+            Some(map) if at.y < map.max.y => at.with_x(at.x.min(map.min.x - BESIDE - half)),
+            _ => at,
+        }
     }
 
     /// Keeps captions away from an area between two corners.
@@ -259,9 +296,10 @@ impl Canvas {
         self.labels.push(Label { at, align, size, color, text: text.into() });
     }
 
-    /// Text that captions do not cover.
+    /// Text that captions do not cover. One around a middle makes room for the large map.
     pub fn notice(&mut self, at: Vec2, align: Align, size: f32, color: Color, text: impl Into<String>) {
         let text = text.into();
+        let at = if align == Align::Center { self.beside(at, area(at, align, size, &text).width() / 2.0) } else { at };
         self.taken.push(area(at, align, size, &text));
         self.text(at, align, size, color, text);
     }
@@ -285,10 +323,19 @@ impl Canvas {
         }
     }
 
-    /// Covers an area and every line in it with a color, and a part of the area with a part of the picture of the map, given in shares of its sides. What is drawn afterwards lies on top.
+    /// Covers an area and every line in it with a color, and a part of the area with a part of the picture of the map, given in shares of its sides. Texts that reach into the area disappear, because they always lie above all lines. What is drawn afterwards lies on top.
     pub fn chart(&mut self, whole: Rect, area: Rect, part: Rect, color: Color) {
+        self.labels.retain(|l| l.area().intersect(whole).is_empty());
+        self.inner = self.labels.len();
         self.above.area(&corners(whole), linear(color));
         self.beneath = Some(([std::mem::take(&mut self.below), std::mem::take(&mut self.above)], Chart { area, part }));
+    }
+
+    /// Texts beside the large map, and the backgrounds of texts, with the areas that they take.
+    #[cfg(test)]
+    pub fn around_map(&self) -> Vec<(String, Rect)> {
+        let texts = self.labels[..self.inner].iter().map(|l| (l.text.clone(), l.area()));
+        texts.chain(self.plates.iter().map(|p| ("a background".to_string(), *p))).collect()
     }
 
     /// Mesh of all lines and areas. It always contains something, which keeps the renderer prepared.
@@ -629,6 +676,24 @@ mod tests {
         let shown: Vec<usize> = (0..parts.len()).filter(|i| parts[*i][0] >= 0.0).collect();
         assert_eq!(shown.iter().map(|i| parts[*i]).collect::<Vec<_>>(), [[0.0, 0.25], [0.5, 0.25], [0.5, 0.75], [0.0, 0.75]]);
         assert!(shown[0] > 3 + 16 && shown[3] + 3 < parts.len(), "lines lie on both sides of it: {shown:?} of {}", parts.len());
+    }
+
+    #[test]
+    fn no_text_from_outside_lies_on_the_map() {
+        let mut canvas = Canvas { size: Vec2::new(1000.0, 600.0), ..default() };
+        let map = Rect::new(500.0, 10.0, 990.0, 500.0);
+        canvas.cover(map);
+        // One reaches into the map, one lies in it, one ends before it and one stands below it.
+        for (x, y) in [(480.0, 100.0), (700.0, 300.0), (400.0, 200.0), (700.0, 550.0)] {
+            canvas.text(Vec2::new(x, y), Align::Left, 20.0, Color::WHITE, format!("{x}"));
+        }
+        canvas.notice(Vec2::new(500.0, 400.0), Align::Center, 20.0, Color::WHITE, "moves aside");
+        canvas.chart(map, map, Rect::new(0.0, 0.0, 1.0, 1.0), Color::BLACK);
+        canvas.text(Vec2::new(700.0, 300.0), Align::Left, 20.0, Color::WHITE, "town");
+        let texts: Vec<&str> = canvas.labels.iter().map(|l| l.text.as_str()).collect();
+        assert_eq!(texts, ["400", "700", "moves aside", "town"]);
+        assert!(canvas.around_map().iter().all(|(_, area)| area.intersect(map).is_empty()) && canvas.around_map().len() == 3);
+        assert_eq!(canvas.beside(Vec2::new(500.0, 550.0), 90.0).x, 500.0, "below the map there is room");
     }
 
     #[test]
