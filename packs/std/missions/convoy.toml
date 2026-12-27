@@ -167,10 +167,12 @@ do = [
 
 [triggers.one_lost]
 when = { any = [{ destroyed = ["halcyon"] }, { destroyed = ["petrel"] }] }
-do = [
-    { fail = "both" },
-    { message = { from = { ja = "戦闘指揮所", en = "Combat center" }, text = { ja = "貨物船が 1 隻やられた。残りを守れ。", en = "One freighter is lost. Protect the other one." } } },
-]
+do = [{ fail = "both" }]
+
+# The other freighter may be home already.
+[triggers.one_left]
+when = { all = [{ done = "one_lost" }, { not = { complete = "arrive" } }, { not = { destroyed = ["halcyon", "petrel"] } }] }
+do = [{ message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "貨物船が 1 隻やられた。残りを守れ。", en = "One freighter is lost. Protect the other one." } } }]
 
 [triggers.all_lost]
 when = { destroyed = ["halcyon", "petrel"] }
@@ -180,5 +182,5 @@ do = [{ fail = "arrive" }]
 when = { destroyed = ["raider_1", "raider_2", "raider_3", "raider_4"] }
 do = [
     { complete = "raiders" },
-    { message = { from = { ja = "戦闘指揮所", en = "Combat center" }, text = { ja = "敵のミサイル艇はすべて沈んだ。", en = "All hostile missile boats are gone." } } },
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "敵のミサイル艇はすべて沈んだ。", en = "All hostile missile boats are gone." } } },
 ]

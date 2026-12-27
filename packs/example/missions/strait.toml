@@ -90,7 +90,7 @@ delay = "3s"
 do = [{ message = { from = { ja = "管制", en = "Control" }, text = { ja = "離陸を確認した。海峡を北へ抜けろ。", en = "Airborne. Head north through the strait." } } }]
 
 [triggers.warning]
-when = { inside = { unit = "viper", zone = "strait" } }
+when = { all = [{ inside = { unit = "viper", zone = "strait" } }, { not = { destroyed = ["blockade"] } }] }
 do = [{ message = { from = { ja = "管制", en = "Control" }, text = { ja = "この先は敵艦のレーダーに映る。低く飛べ。", en = "The ship's radar covers the area ahead. Stay low." } } }]
 
 [triggers.sunk]

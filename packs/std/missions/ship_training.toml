@@ -76,11 +76,19 @@ do = [
 
 [triggers.near_sunk]
 when = { destroyed = ["near_hulk"] }
+do = [{ complete = "near" }]
+
+[triggers.far_left]
+when = { all = [{ done = "near_sunk" }, { not = { destroyed = ["far_hulk"] } }] }
 do = [
-    { complete = "near" },
     { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "命中確認。次は北の標的だ。2 の対艦ミサイルなら、ここからでも届く。", en = "Good hits. The next one lies in the north, already within reach of your missiles. Take them with 2." } } },
 ]
 
 [triggers.far_sunk]
 when = { destroyed = ["far_hulk"] }
 do = [{ complete = "far" }, { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "標的の沈没を確認した。", en = "The hulk is going down." } } }]
+
+# Those who have sunk both from afar still have to sail.
+[triggers.back_to_buoys]
+when = { all = [{ destroyed = ["near_hulk", "far_hulk"] }, { not = { complete = "buoys" } }] }
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "標的は 2 隻とも沈んだ。あとは浮標まで走れ。", en = "Both hulks are gone. Now run to the buoys." } } }]

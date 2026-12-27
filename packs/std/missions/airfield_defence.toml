@@ -136,7 +136,7 @@ when = { any = [{ destroyed = ["lead_1", "lead_2"] }, { time = "6min" }] }
 delay = "20s"
 do = [
     { spawn = ["flank_1", "flank_2", "flank_3"] },
-    { message = { from = { ja = "ハンマー", en = "Hammer" }, text = { ja = "南東からも来るぞ。別の群れだ。", en = "More of them in the southeast. A second group." } } },
+    { message = { from = { ja = "管制", en = "Control" }, text = { ja = "南東からも来るぞ。別の群れだ。", en = "More of them in the southeast. A second group." } } },
 ]
 
 [triggers.won]

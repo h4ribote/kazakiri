@@ -88,10 +88,11 @@ do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "
 
 [triggers.at_flag]
 when = { inside = { unit = "anvil", zone = "flag" } }
-do = [
-    { complete = "flag" },
-    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "南東に標的が 3 両いる。止まって、右ボタンで拡大し、よく狙って撃て。正面は硬いぞ。", en = "Three targets in the southeast. Stop, magnify the sight with the right button, and aim well. Their front is hard." } } },
-]
+do = [{ complete = "flag" }]
+
+[triggers.aim]
+when = { all = [{ complete = "flag" }, { not = { done = "targets_gone" } }] }
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "南東に標的が見える。止まって、右ボタンで拡大し、よく狙って撃て。正面は硬いぞ。", en = "You can see the targets in the southeast. Stop, magnify the sight with the right button, and aim well. Their front is hard." } } }]
 
 [triggers.targets_gone]
 when = { destroyed = ["target_1", "target_2", "target_3"] }
@@ -106,3 +107,8 @@ do = [
 [triggers.runner_gone]
 when = { destroyed = ["runner"] }
 do = [{ complete = "runner" }]
+
+# Those who have shot everything from afar still have to drive.
+[triggers.back_to_flag]
+when = { all = [{ done = "runner_gone" }, { not = { complete = "flag" } }] }
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "標的はもうない。あとは目印まで走ってこい。", en = "No targets are left. Now drive to the marker." } } }]

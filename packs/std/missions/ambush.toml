@@ -99,7 +99,15 @@ delay = "2s"
 do = [{ message = { from = { ja = "マーリン", en = "Merlin" }, text = { ja = "こちらマーリン。レーダーを切って待機中。敵は海峡の西口にいるはずだ。", en = "Merlin here, waiting with silent radars. They should be at the western end of the channel by now." } } }]
 
 [triggers.in_channel]
-when = { any = [{ inside = { unit = "frigate", zone = "channel" } }, { detected = { unit = "frigate", by = "blue" } }, { detected = { unit = "kestrel", by = "red" } }, { launched = { by = "kestrel", class = "missile" } }, { time = "9min" }] }
+when = { any = [
+    { inside = { unit = "frigate", zone = "channel" } },
+    { detected = { unit = "frigate", by = "blue" } },
+    { detected = { unit = "kestrel", by = "red" } },
+    { detected = { unit = "merlin", by = "red" } },
+    { launched = { by = "kestrel", class = "missile" } },
+    { launched = { by = "merlin", class = "missile" } },
+    { time = "9min" },
+] }
 do = [
     { message = { from = { ja = "マーリン", en = "Merlin" }, text = { ja = "始めよう。レーダー、入れる。", en = "Here we go. Radar is on." } } },
     { order = { unit = "merlin", orders = { attack = ["frigate"], switches = { surface_radar = true } } } },
@@ -110,10 +118,14 @@ do = [
 when = { destroyed = ["frigate"] }
 do = [
     { complete = "frigate" },
-    { message = { from = { ja = "マーリン", en = "Merlin" }, text = { ja = "フリゲートが沈む。残りは丸腰だ。", en = "The frigate is going down. The others have no weapons." } } },
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "フリゲートが沈む。見事だ。", en = "The frigate is going down. Well done." } } },
     { order = { unit = "merlin", orders = { attack = ["supply_1", "supply_2"] } } },
     { order = { unit = "kestrel", orders = { attack = ["supply_1", "supply_2"] } } },
 ]
+
+[triggers.supplies_left]
+when = { all = [{ done = "sunk" }, { not = { destroyed = ["supply_1", "supply_2"] } }] }
+do = [{ message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "残った貨物船は丸腰だ。", en = "The freighters that are left have no weapons." } } }]
 
 [triggers.supplies_sunk]
 when = { destroyed = ["supply_1", "supply_2"] }

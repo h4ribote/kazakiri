@@ -123,15 +123,17 @@ points = [[-3000, -14000], [2000, -30000], [-3000, -14000]]
 speed = "240m/s"
 altitude = "200m"
 
+# The launcher of a lost aircraft counts as spent. Between the end of the first ship and the news of the second one nothing is left to miss.
 [triggers.missed]
 when = { all = [
     { spent = { unit = "viper", launcher = "gannet" } },
     { spent = { unit = "cobra", launcher = "gannet" } },
+    { any = [{ not = { destroyed = ["first"] } }, { done = "second_ship" }] },
     { not = { destroyed = ["first", "second"] } },
 ] }
 delay = "5s"
 do = [
-    { message = { from = { ja = "管制", en = "Control" }, text = { ja = "残弾なし、敵艦は健在。攻撃は失敗だ。帰投せよ。", en = "No missiles are left and the enemy still floats. The attack has failed, come home." } } },
+    { message = { from = { ja = "管制", en = "Control" }, text = { ja = "敵艦は健在、使えるミサイルはもうない。攻撃は失敗だ。帰投せよ。", en = "The enemy still floats, and no missile is left to use. The attack has failed, come home." } } },
     { end = { success = false } },
 ]
 

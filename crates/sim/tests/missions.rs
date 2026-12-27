@@ -20,18 +20,20 @@ fn announce(conditions: &[(&str, &str)]) -> String {
 
 const UNITS: &str = "[units.a]\nunit = 'test:target'\nside = 'red'\nstart = { at = [0, 0] }\n[units.b]\nunit = 'test:target'\nside = 'red'\nstart = { at = [1000, 0] }\n[units.jet]\nunit = 'std:interceptor'\nside = 'blue'\nstart = { at = [0, 20000], altitude = '2km', speed = '200m/s' }\n[zones.box]\nat = [5000, 5000]\nradius = '500m'\naltitude = ['100m', '200m']\n[objectives.one]\ntext = 'One'\n";
 
-fn kill(w: &mut World, name: &str) {
+/// Destroys a unit, and returns what happens meanwhile.
+fn kill(w: &mut World, name: &str) -> Vec<(f64, Event)> {
     let unit = id(w, name);
     let u = w.get_mut(unit).unwrap();
     u.health = 1.0;
     let at = u.position + DVec3::Y * (u.kind.hull.high.y + 8.0);
     let bomb = w.insert(&"test:bomb".into(), w.side("blue"), at, DVec3::ZERO).unwrap();
-    run(w, 1.2, |w| {
+    let events = run(w, 1.2, |w| {
         if w.get(bomb).is_some() {
             put(w, bomb, at, DVec3::ZERO);
         }
     });
     assert!(w.find(name).is_none_or(|u| !u.alive()));
+    events
 }
 
 #[test]
@@ -234,6 +236,18 @@ fn failed_objectives_and_the_end_action_decide() {
 }
 
 #[test]
+fn the_radio_is_silent_after_the_decision() {
+    let bonus = "[objectives.bonus]\ntext = 'Bonus'\nrequired = false\n[units.late]\nunit = 'test:target'\nside = 'red'\nstart = { at = [0, 9000] }\nwaits = true\n";
+    let decision = "[triggers.first]\nwhen = { time = '1s' }\ndo = [{ complete = 'one' }, { message = { text = 'won' } }]\n[triggers.same]\nwhen = { complete = 'one' }\ndo = [{ message = { text = 'well done' } }]\n";
+    let later = "[triggers.later]\nwhen = { time = '1s' }\ndelay = '1s'\ndo = [{ message = { text = 'too late' } }, { complete = 'bonus' }, { spawn = ['late'] }]\n";
+    let mut w = world(&format!("{UNITS}{bonus}{decision}{later}"));
+    let events = run(&mut w, 4.0, |_| {});
+    assert_eq!(messages(&events).into_iter().map(|m| m.1).collect::<Vec<_>>(), ["won", "well done"]);
+    assert_eq!((w.mission().outcome, w.mission().objectives[1]), (Some(true), Status::Complete), "the player who goes on may still do more");
+    assert!(w.find("late").is_some());
+}
+
+#[test]
 fn loss_of_the_player_fails_the_mission_unless_the_file_says_otherwise() {
     let mut w = world(UNITS);
     kill(&mut w, "player");
@@ -351,6 +365,107 @@ fn play(w: &mut World, minutes: f64) -> Vec<(f64, Event)> {
         all.extend(run(w, 1.0, |_| {}));
     }
     all
+}
+
+/// English messages of which a part is given.
+fn said(events: &[(f64, Event)], part: &str) -> usize {
+    messages(events).iter().filter(|m| m.1.contains(part)).count()
+}
+
+#[test]
+fn tank_training_can_be_done_in_any_order() {
+    let to_flag = |w: &mut World| {
+        let tank = w.player();
+        let y = w.terrain.ground(-6300.0, 3800.0) + 1.5;
+        w.get_mut(tank).unwrap().position = DVec3::new(-6300.0, y, 3800.0);
+        run(w, 1.0, |_| {})
+    };
+    for shoots_first in [false, true] {
+        let mut w = standard("std:tank_training", 1);
+        let mut events = run(&mut w, 3.0, |_| {});
+        if !shoots_first {
+            events.extend(to_flag(&mut w));
+        }
+        for target in ["target_1", "target_2", "target_3", "runner"] {
+            events.extend(kill(&mut w, target));
+        }
+        assert_eq!(w.mission().outcome, (!shoots_first).then_some(true));
+        if shoots_first {
+            assert_eq!(said(&events, "Now drive to the marker"), 1);
+            events.extend(to_flag(&mut w));
+        }
+        assert_eq!(w.mission().outcome, Some(true));
+        assert_eq!([said(&events, "in the southeast"), said(&events, "The last one drives"), said(&events, "Now drive to the marker")], [!shoots_first as usize, 1, shoots_first as usize]);
+    }
+}
+
+#[test]
+fn ship_training_does_not_name_targets_that_are_gone() {
+    let mut w = standard("std:ship_training", 1);
+    let events: Vec<_> = ["far_hulk", "near_hulk"].into_iter().flat_map(|t| kill(&mut w, t)).collect();
+    assert_eq!([said(&events, "The next one lies in the north"), said(&events, "Now run to the buoys")], [0, 1]);
+}
+
+#[test]
+fn a_crash_is_no_failed_attack() {
+    let mut w = standard("std:strike", 1);
+    let mut events = run(&mut w, 1.0, |_| {});
+    events.extend(kill(&mut w, "viper"));
+    assert_eq!(w.mission().outcome, Some(false));
+    events.extend(run(&mut w, 15.0, |_| {}));
+    assert_eq!([said(&events, "no missile left"), said(&events, "The attack has failed")], [0, 0]);
+}
+
+#[test]
+fn an_attack_without_missiles_fails_only_when_a_ship_is_left_to_sink() {
+    let mut w = standard("std:reinforcement", 1);
+    let mut events = kill(&mut w, "first");
+    for name in ["viper", "cobra"] {
+        let unit = id(&w, name);
+        let gannet = part(&w, unit, "gannet");
+        w.get_mut(unit).unwrap().equipment[gannet].count = 0;
+    }
+    events.extend(run(&mut w, 30.0, |_| {}));
+    let time = |part: &str| messages(&events).iter().find(|m| m.1.contains(part)).map(|m| m.0).unwrap_or_else(|| panic!("nobody says {part}"));
+    assert!((time("The attack has failed") - time("a second destroyer") - 5.0).abs() < 0.2);
+    assert_eq!(w.mission().outcome, Some(false));
+}
+
+#[test]
+fn nobody_asks_to_protect_a_freighter_that_is_home() {
+    let mut w = standard("std:convoy", 1);
+    let halcyon = id(&w, "halcyon");
+    let MotionState::Ship(_) = w.get(halcyon).unwrap().motion else { panic!("not a ship") };
+    w.get_mut(halcyon).unwrap().position = DVec3::new(300.0, 0.0, -9000.0);
+    run(&mut w, 0.5, |_| {});
+    let events = kill(&mut w, "petrel");
+    assert_eq!([said(&events, "At least one of them is safe"), said(&events, "Protect the other one")], [1, 0]);
+    let mut w = standard("std:convoy", 1);
+    let events = kill(&mut w, "petrel");
+    assert_eq!([said(&events, "At least one of them is safe"), said(&events, "Protect the other one")], [0, 1]);
+}
+
+#[test]
+fn the_trucks_do_not_turn_back_when_the_ridge_falls_late() {
+    let mut w = standard("std:relief", 1);
+    let route = |w: &World| w.find("mule_1").unwrap().orders.given.route.clone();
+    assert_eq!(route(&w), None);
+    // Everything but the ridge has fallen, which alone does not open the road.
+    for name in ["ring_1", "ring_2", "sentry"] {
+        kill(&mut w, name);
+    }
+    for name in ["ridge_1", "ridge_2", "ridge_3"] {
+        kill(&mut w, name);
+    }
+    run(&mut w, 31.0, |_| {});
+    assert_eq!(route(&w).as_deref(), Some("first_leg"));
+    run(&mut w, 31.0, |_| {});
+    for name in ["reserve_1", "reserve_2", "reserve_3"] {
+        kill(&mut w, name);
+    }
+    let events = run(&mut w, 6.0, |_| {});
+    assert_eq!(route(&w).as_deref(), Some("second_leg"));
+    assert_eq!(said(&events, "go for the enemy south"), 0, "nobody is left there");
 }
 
 fn lost(events: &[(f64, Event)], unit: UnitId) -> bool {

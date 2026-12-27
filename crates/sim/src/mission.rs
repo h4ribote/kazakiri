@@ -69,9 +69,11 @@ impl Progress {
 }
 
 impl World {
-    /// Runs the triggers whose conditions have become true.
+    /// Runs the triggers whose conditions have become true. After the decision the radio is silent, because its messages are about a course that is over, but everything else goes on.
     pub(crate) fn progress(&mut self) {
         self.remember();
+        // The messages of the moment of the decision belong to it.
+        let decided = self.progress.outcome.is_some();
         let mission = self.progress.mission.clone();
         for (i, trigger) in mission.triggers.values().enumerate() {
             let now = self.time();
@@ -85,7 +87,7 @@ impl World {
             state.due.retain(|t| *t > now);
             state.runs += ready as u32;
             for _ in 0..ready {
-                trigger.actions.iter().for_each(|a| self.act(a));
+                trigger.actions.iter().filter(|a| !(decided && matches!(a, Action::Message { .. }))).for_each(|a| self.act(a));
             }
         }
         self.judge();
@@ -144,7 +146,7 @@ impl World {
             Condition::Spent { unit, launcher } => id(unit).is_some_and(|by| {
                 let Some(Component::Launcher(l)) = self.kinds.get(&mission.units[unit].unit).ok().and_then(|k| k.def.components.get(launcher)) else { return false };
                 let silent = self.get(by).is_none_or(|u| !u.alive() || u.kind.component(launcher).is_none_or(|i| u.equipment[i].count == 0 || !u.equipment[i].working));
-                silent &&!self.units.iter().any(|u| u.kind.id == l.unit && u.launch.is_some_and(|launch| launch.by == by))
+                silent && !self.units.iter().any(|u| u.kind.id == l.unit && u.launch.is_some_and(|launch| launch.by == by))
             }),
             Condition::Airborne(unit) => alive(unit).is_some_and(|u| progress.grounded.contains(&u.id) && progress.flown.contains(&u.id) && u.flight().is_some_and(|s| !s.on_wheels)),
             Condition::Landed { unit, airfield } => alive(unit).is_some_and(|u| {

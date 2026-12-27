@@ -91,11 +91,12 @@ do = [
     { message = { from = { ja = "管制", en = "Control" }, text = { ja = "敵艦の沈没を確認。見事だ。帰投せよ。", en = "The ship is going down. Well done, come home." } } },
 ]
 
+# A launcher also counts as spent when it is broken, or when the aircraft is lost.
 [triggers.missed]
-when = { all = [{ spent = { unit = "viper", launcher = "gannet" } }, { not = { destroyed = ["destroyer"] } }] }
+when = { all = [{ spent = { unit = "viper", launcher = "gannet" } }, { not = { destroyed = ["viper"] } }, { not = { destroyed = ["destroyer"] } }] }
 delay = "5s"
 do = [
-    { message = { from = { ja = "管制", en = "Control" }, text = { ja = "全弾を防がれた。残弾なし、攻撃は失敗だ。帰投せよ。", en = "All missiles were stopped and none are left. The attack has failed, come home." } } },
+    { message = { from = { ja = "管制", en = "Control" }, text = { ja = "敵艦は健在、使えるミサイルはもうない。攻撃は失敗だ。帰投せよ。", en = "The ship is still afloat, and you have no missile left to use. The attack has failed, come home." } } },
     { fail = "sink" },
 ]
 

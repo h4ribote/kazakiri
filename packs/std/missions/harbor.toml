@@ -6,11 +6,11 @@ player = "anvil_1"
 [briefing]
 ja = """
 赤軍が東の港を占領し、沖のフリゲートが補給を守っている。陸からは戦車小隊アンビル、海からは駆逐艦ウォーデンとミサイル艇ケストレル、空からは戦闘機バイパーが攻める。
-フリゲートを沈め、港の車両をすべて撃破せよ。N でどの味方にも乗り換えられる。乗っていない味方は、それぞれの任務を自分で進める。
+フリゲートを沈め、港の戦闘車両をすべて撃破せよ。N でどの味方にも乗り換えられる。乗っていない味方は、それぞれの任務を自分で進める。
 """
 en = """
 The red side has taken the harbor in the east, and a frigate off the coast protects its supplies. The tank platoon Anvil attacks by land, the destroyer Warden and the missile boat Kestrel by sea, and the fighter Viper from the air.
-Sink the frigate and destroy all vehicles in the harbor. N changes to any of these units. The others carry out their tasks on their own.
+Sink the frigate and destroy all combat vehicles in the harbor. N changes to any of these units. The others carry out their tasks on their own.
 """
 
 [environment]
@@ -174,7 +174,7 @@ at = [12500, 0]
 radius = "3km"
 
 [objectives.harbor]
-text = { ja = "港の車両をすべて撃破する", en = "Destroy all vehicles in the harbor" }
+text = { ja = "港の戦闘車両をすべて撃破する", en = "Destroy all combat vehicles in the harbor" }
 mark = { zone = "harbor" }
 
 [objectives.frigate]
@@ -192,23 +192,24 @@ do = [{ message = { from = { ja = "司令部", en = "Headquarters" }, text = { j
 
 [triggers.sortie]
 when = { time = "90s" }
-do = [
-    { order = { unit = "viper", orders = { route = "sortie", attack = ["frigate", "boat_1", "boat_2"] } } },
-    { message = { from = { ja = "バイパー", en = "Viper" }, text = { ja = "バイパー、離陸する。北から回り込む。", en = "Viper is taking off and comes around from the north." } } },
-]
+do = [{ order = { unit = "viper", orders = { route = "sortie", attack = ["frigate", "boat_1", "boat_2"] } } }]
+
+[triggers.viper_up]
+when = { all = [{ done = "sortie" }, { airborne = "viper" }] }
+do = [{ message = { from = { ja = "バイパー", en = "Viper" }, text = { ja = "バイパー、離陸した。北から回り込む。", en = "Viper is in the air and comes around from the north." } } }]
 
 [triggers.frigate_sunk]
 when = { destroyed = ["frigate"] }
 do = [
     { complete = "frigate" },
-    { message = { from = { ja = "ウォーデン", en = "Warden" }, text = { ja = "フリゲートの沈没を確認。", en = "The frigate is going down." } } },
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "フリゲートの沈没を確認。", en = "The frigate is going down." } } },
 ]
 
 [triggers.harbor_clear]
 when = { destroyed = ["guard_1", "guard_2", "guard_3", "guard_4", "sentry"] }
 do = [
     { complete = "harbor" },
-    { message = { from = { ja = "ハンマー", en = "Hammer" }, text = { ja = "港に敵の車両はもういない。", en = "No hostile vehicles are left in the harbor." } } },
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "港に戦える敵の車両はもういない。", en = "No hostile vehicle in the harbor can fight any more." } } },
 ]
 
 [triggers.supply_sunk]

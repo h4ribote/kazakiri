@@ -268,14 +268,20 @@ do = [{ message = { from = { ja = "バスティオン 1", en = "Bastion 1" }, te
 
 [triggers.sortie]
 when = { time = "60s" }
-do = [
-    { order = { unit = "viper", orders = { route = "sortie", attack = ["frigate"] } } },
-    { message = { from = { ja = "バイパー", en = "Viper" }, text = { ja = "バイパー、離陸する。フリゲートは海側から狙う。", en = "Viper is taking off. I come in on the frigate from the sea." } } },
-]
+do = [{ order = { unit = "viper", orders = { route = "sortie", attack = ["frigate"] } } }]
+
+[triggers.viper_up]
+when = { all = [{ done = "sortie" }, { airborne = "viper" }, { not = { destroyed = ["frigate"] } }] }
+do = [{ message = { from = { ja = "バイパー", en = "Viper" }, text = { ja = "バイパー、離陸した。フリゲートは海側から狙う。", en = "Viper is in the air. I come in on the frigate from the sea." } } }]
 
 [triggers.boat]
 when = { any = [{ launched = { by = "viper", class = "missile" } }, { time = "5min" }] }
 delay = "20s"
+do = []
+
+# The first missiles of the aircraft may have been enough.
+[triggers.boat_leaves]
+when = { all = [{ done = "boat" }, { not = { any = [{ destroyed = ["frigate"] }, { destroyed = ["kestrel"] }] } }] }
 do = [
     { order = { unit = "kestrel", orders = { route = "around_islet", attack = ["frigate"], switches = { surface_radar = true } } } },
     { message = { from = { ja = "ケストレル", en = "Kestrel" }, text = { ja = "ケストレル、島陰を出る。レーダーを入れる。", en = "Kestrel is leaving the cover of the islet. Radar is on." } } },
@@ -285,7 +291,7 @@ do = [
 when = { destroyed = ["ridge_1", "ridge_2", "ridge_3"] }
 do = [
     { complete = "ridge" },
-    { message = { from = { ja = "ハンマー", en = "Hammer" }, text = { ja = "尾根に動くものはない。街道は使える。", en = "Nothing moves on the ridge any more. The road is ours." } } },
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "尾根に動くものはない。街道は使える。", en = "Nothing moves on the ridge any more. The road is ours." } } },
     { order = { unit = "anvil_1", orders = { route = "advance", attack = ["ring_1", "ring_2", "sentry", "reserve_1", "reserve_2"] } } },
     { order = { unit = "anvil_2", orders = { route = "advance", attack = ["ring_2", "ring_1", "sentry", "reserve_1", "reserve_2"] } } },
     { order = { unit = "anvil_3", orders = { route = "screen", attack = ["reserve_1", "reserve_3", "reserve_2"] } } },
@@ -300,7 +306,7 @@ do = [
     { order = { unit = "mule_1", orders = { route = "first_leg" } } },
     { order = { unit = "mule_2", orders = { route = "first_leg" } } },
     { order = { unit = "mule_3", orders = { route = "first_leg" } } },
-    { message = { from = { ja = "ミュール 1", en = "Mule 1" }, text = { ja = "ミュール、出発する。尾根の陰まで進んで、そこで待つ。", en = "Mule is on the move. We go as far as the ridge covers us, and wait there." } } },
+    { message = { from = { ja = "ミュール", en = "Mule" }, text = { ja = "ミュール、出発する。尾根の陰まで進んで、そこで待つ。", en = "Mule is on the move. We go as far as the ridge covers us, and wait there." } } },
 ]
 
 [triggers.reserve]
@@ -308,7 +314,7 @@ when = { done = "convoy" }
 delay = "30s"
 do = [
     { spawn = ["reserve_1", "reserve_2", "reserve_3"] },
-    { message = { from = { ja = "バスティオン 2", en = "Bastion 2" }, text = { ja = "モントリーヴァから車両が南へ出ていく。トラックを狙う気だ。カンペッサで止めてくれ。", en = "Vehicles are leaving Montriva to the south. They are after your trucks. Stop them at Campessa." } } },
+    { message = { from = { ja = "守備隊", en = "Garrison" }, text = { ja = "モントリーヴァから車両が南へ出ていく。トラックを狙う気だ。カンペッサで止めてくれ。", en = "Vehicles are leaving Montriva to the south. They are after your trucks. Stop them at Campessa." } } },
 ]
 
 [triggers.reserve_beaten]
@@ -317,25 +323,29 @@ delay = "5s"
 do = [
     { order = { unit = "anvil_3", orders = { route = "advance", attack = ["ring_1", "ring_2", "sentry"] } } },
     { order = { unit = "hammer", orders = { route = "advance", attack = ["sentry", "ring_2", "ring_1"] } } },
-    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "カンペッサは守られた。全車、トレヴァントの南の敵に向かえ。", en = "Campessa is held. All vehicles, go for the enemy south of Trevanto." } } },
 ]
 
+[triggers.ring_left]
+when = { all = [{ done = "reserve_beaten" }, { not = { destroyed = ["ring_1", "ring_2", "sentry"] } }] }
+do = [{ message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "カンペッサは守られた。全車、トレヴァントの南の敵に向かえ。", en = "Campessa is held. All vehicles, go for the enemy south of Trevanto." } } }]
+
+# Trucks that have not even set off yet do not go on.
 [triggers.go_on]
-when = { any = [{ destroyed = ["reserve_1", "reserve_2", "reserve_3", "ring_1", "ring_2", "sentry"] }, { time = "17min" }] }
+when = { all = [{ done = "convoy" }, { any = [{ destroyed = ["reserve_1", "reserve_2", "reserve_3", "ring_1", "ring_2", "sentry"] }, { time = "17min" }] }] }
 delay = "5s"
 do = [
     { order = { unit = "mule_1", orders = { route = "second_leg" } } },
     { order = { unit = "mule_2", orders = { route = "second_leg" } } },
     { order = { unit = "mule_3", orders = { route = "second_leg" } } },
-    { message = { from = { ja = "ミュール 1", en = "Mule 1" }, text = { ja = "ミュール、これより町へ向かう。", en = "This is Mule. We are driving on to the town now." } } },
+    { message = { from = { ja = "ミュール", en = "Mule" }, text = { ja = "ミュール、これより町へ向かう。", en = "This is Mule. We are driving on to the town now." } } },
 ]
 
 [triggers.assault]
-when = { time = "7min" }
+when = { all = [{ time = "7min" }, { not = { destroyed = ["ring_3", "ring_4"] } }] }
 do = [
     { order = { unit = "ring_3", orders = { route = "assault", attack = ["bastion_2", "bastion_1"] } } },
     { order = { unit = "ring_4", orders = { route = "assault", attack = ["bastion_2", "bastion_1"] } } },
-    { message = { from = { ja = "バスティオン 2", en = "Bastion 2" }, text = { ja = "敵が西と北から町へ入ってくる。", en = "They are coming into the town from the west and the north." } } },
+    { message = { from = { ja = "守備隊", en = "Garrison" }, text = { ja = "敵が西と北から町へ入ってくる。", en = "They are coming into the town from the west and the north." } } },
 ]
 
 [triggers.arrived]
@@ -346,7 +356,7 @@ when = { any = [
 ] }
 do = [
     { complete = "relief" },
-    { message = { from = { ja = "バスティオン 1", en = "Bastion 1" }, text = { ja = "トラックが広場に着いた。助かった。", en = "The trucks are on the square. You have saved us." } } },
+    { message = { from = { ja = "守備隊", en = "Garrison" }, text = { ja = "トラックが広場に着いた。助かった。", en = "The trucks are on the square. You have saved us." } } },
 ]
 
 [triggers.convoy_lost]
@@ -375,9 +385,13 @@ do = [
 when = { destroyed = ["frigate"] }
 do = [
     { complete = "frigate" },
-    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "フリゲートが沈む。ケストレル、湾に入って町の周りの敵を撃て。", en = "The frigate is going down. Kestrel, move into the bay and fire on the vehicles around the town." } } },
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "フリゲートが沈む。西の海は開いた。", en = "The frigate is going down. The sea in the west is open." } } },
     { order = { unit = "kestrel", orders = { route = "into_bay", attack = ["ring_3", "ring_4", "ring_1", "ring_2", "sentry"], switches = { surface_radar = true } } } },
 ]
+
+[triggers.into_bay]
+when = { all = [{ done = "frigate_sunk" }, { not = { any = [{ destroyed = ["kestrel"] }, { destroyed = ["ring_1", "ring_2", "ring_3", "ring_4", "sentry"] }] } }] }
+do = [{ message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "ケストレル、湾に入って町の周りの敵を撃て。", en = "Kestrel, move into the bay and fire on the vehicles around the town." } } }]
 
 # Without any vehicle left nobody opens the road.
 [triggers.no_army]
