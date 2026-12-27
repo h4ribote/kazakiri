@@ -126,6 +126,9 @@ pub struct Ground {
     pub cliff: Color,
     /// Height at which vegetation gives way to bare ground.
     pub tree_line: Length,
+    /// How much brighter crests and how much darker hollows are than even ground, from 0 to 1.
+    #[schemars(range(min = 0.0, max = 1.0))]
+    pub relief: f64,
     pub sea_deep: Color,
     pub sea_bright: Color,
     /// Water through which the bottom shines near the coast.
@@ -141,6 +144,7 @@ impl Default for Ground {
             high: Color::hex(0x8e887e),
             cliff: Color::hex(0x766e64),
             tree_line: Length(520.0),
+            relief: 0.0,
             sea_deep: Color::hex(0x1c527a),
             sea_bright: Color::hex(0x2c6c92),
             sea_shallow: Color::hex(0x5aa3a2),

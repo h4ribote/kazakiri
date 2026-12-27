@@ -828,6 +828,14 @@
         "low": {
           "$ref": "#/definitions/Color"
         },
+        "relief": {
+          "default": 0.0,
+          "description": "How much brighter crests and how much darker hollows are than even ground, from 0 to 1.",
+          "format": "double",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
         "sea_bright": {
           "$ref": "#/definitions/Color"
         },
@@ -906,6 +914,21 @@
               "$ref": "#/definitions/Remove"
             }
           ]
+        },
+        "relief": {
+          "anyOf": [
+            {
+              "format": "double",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": 0.0,
+          "description": "How much brighter crests and how much darker hollows are than even ground, from 0 to 1."
         },
         "sea_bright": {
           "anyOf": [

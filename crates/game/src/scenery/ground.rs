@@ -37,6 +37,8 @@ pub struct Land {
     high: Rgb,
     cliff: Rgb,
     shallow: Rgb,
+    /// Difference in brightness between a crest and even ground.
+    relief: f32,
 }
 
 /// Corner of a polygon with its height above the upper end of the beach.
@@ -111,7 +113,19 @@ impl Land {
         };
         let covers = layout.covers.iter().map(pair).collect();
         let paint = Paint::new(&terrain, LEVELS);
-        Land { terrain, paint, covers, beach: linear(g.beach), low: linear(g.low), forest: linear(g.forest), high: linear(g.high), cliff: linear(g.cliff), shallow: linear(g.sea_shallow) }
+        Land { terrain, paint, covers, beach: linear(g.beach), low: linear(g.low), forest: linear(g.forest), high: linear(g.high), cliff: linear(g.cliff), shallow: linear(g.sea_shallow), relief: g.relief as f32 }
+    }
+
+    /// Brightness of the land at a place. Crests are brighter and hollows darker, which shows the shape of hills from afar.
+    fn brightness(&self, p: DVec2, height: f64) -> f32 {
+        /// Distance at which the ground around the place is looked at, and the height above it at which a crest has its full brightness.
+        const AROUND: f64 = 140.0;
+        const CREST: f64 = 14.0;
+        if self.relief == 0.0 {
+            return 1.0;
+        }
+        let around = [DVec2::X, DVec2::NEG_X, DVec2::Y, DVec2::NEG_Y].map(|d| p + d * AROUND).iter().map(|q| self.terrain.ground(q.x, q.y).max(0.0)).sum::<f64>() / 4.0;
+        1.0 + self.relief * ((height - around) / CREST).clamp(-1.0, 1.0) as f32
     }
 
     /// Height of the upper end of the beach. Steep coasts have none.
@@ -127,9 +141,10 @@ impl Land {
         let bare = self.terrain.bareness(p, height) as f32;
         // Beside a road, the slope around a place tells nothing about the place itself.
         let banked = self.terrain.layout().road_at(p, BANKED).is_some();
+        let brightness = self.brightness(p, height);
         Soil {
-            grown: self.covered(p, mix(green, self.high, bare), covers, bare),
-            rock: mix(self.cliff, self.high, (fine - 0.3) * 0.8),
+            grown: scaled(self.covered(p, mix(green, self.high, bare), covers, bare), brightness),
+            rock: scaled(mix(self.cliff, self.high, (fine - 0.3) * 0.8), brightness),
             hold: 0.68 - (fine - 0.5) * 0.5,
             slope: (!banked).then(|| self.terrain.slope(p).length() as f32),
         }
@@ -317,5 +332,20 @@ mod tests {
         assert!(area(&low) > 0.0 && area(&high) > 0.0 && (area(&low) + area(&high) - area(&t)).abs() < 1e-4);
         let [none, all] = cut(&t, |_| 1.0);
         assert!(none.is_empty() && all.len() == 3);
+    }
+
+    #[test]
+    fn crests_are_brighter_than_hollows_where_the_map_asks_for_it() {
+        let library = kazakiri_testing::library();
+        // A hill and a pit in a plain.
+        let text = "name = 'Hill'\nsize = '12km'\n[layers]\nplain = { type = 'plateau', at = [0, 0], radius = '4km', height = '60m', blend = '500m' }\nhill = { type = 'plateau', at = [-1000, 0], radius = '20m', height = '160m', blend = '400m' }\npit = { type = 'plateau', at = [1000, 0], radius = '20m', height = '10m', blend = '300m' }";
+        let terrain = Arc::new(Terrain::new(&kazakiri_testing::entry(text), &library).unwrap());
+        let brightness = |relief: f64| {
+            let ground = kazakiri_data::map::Ground { relief, ..Default::default() };
+            let land = Land::new(terrain.clone(), &Look { environment: Default::default(), ground });
+            [-1000.0, 0.0, 1000.0].map(|x| land.brightness(DVec2::new(x, 0.0), terrain.ground(x, 0.0)))
+        };
+        assert_eq!(brightness(0.0), [1.0; 3]);
+        assert_eq!(brightness(0.2), [1.2, 1.0, 0.8]);
     }
 }
