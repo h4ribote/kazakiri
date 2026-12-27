@@ -1,4 +1,4 @@
-//! Measurement of the speed of the display: flights with growing numbers of units, and the largest town of all maps.
+//! Measurement of the speed of the display: flights with growing numbers of units, the largest town of all maps, and the bottom of the sea.
 
 use super::Calm;
 use super::scenario::{self, CROWDS};
@@ -24,15 +24,18 @@ enum Sight {
     Flight { crowd: usize, inside: bool },
     /// All around from a height in metres above a crossing in the town, looking down by an angle in degrees.
     Town { height: f64, down: f64 },
+    /// The same above the bottom of shallow water.
+    Bottom { height: f64, down: f64 },
 }
 
-const SIGHTS: [Sight; 6] = [
+const SIGHTS: [Sight; 7] = [
     Sight::Flight { crowd: 0, inside: false },
     Sight::Flight { crowd: 0, inside: true },
     Sight::Flight { crowd: 1, inside: false },
     Sight::Flight { crowd: 2, inside: false },
     Sight::Town { height: 2.0, down: 0.0 },
     Sight::Town { height: 150.0, down: 15.0 },
+    Sight::Bottom { height: 12.0, down: 5.0 },
 ];
 
 impl Sight {
@@ -40,6 +43,16 @@ impl Sight {
         match self {
             Sight::Flight { crowd, .. } => scenario::id(crowd),
             Sight::Town { .. } => scenario::town(),
+            Sight::Bottom { .. } => scenario::id(0),
+        }
+    }
+
+    /// Place, height above it and angle downward of a camera that turns around while it stands still.
+    fn stand(self, places: Places) -> Option<(Option<DVec3>, f64, f64)> {
+        match self {
+            Sight::Flight { .. } => None,
+            Sight::Town { height, down } => Some((places.town, height, down)),
+            Sight::Bottom { height, down } => Some((places.bottom, height, down)),
         }
     }
 
@@ -50,14 +63,23 @@ impl Sight {
                 format!("{:>2} in the air{}{}", count + 1, if hostile { ", fighting" } else { "" }, if inside { ", cockpit" } else { "" })
             }
             Sight::Town { height, .. } => format!("town from {height:.0} m"),
+            Sight::Bottom { .. } => "bottom of the sea".into(),
         }
     }
 }
 
+/// Where the camera stands still. What has no place is left out.
+#[derive(Clone, Copy)]
+pub struct Places {
+    /// Crossing in the mission `scenario::town`.
+    pub town: Option<DVec3>,
+    /// Place on the bottom of the sea on the map of the flights.
+    pub bottom: Option<DVec3>,
+}
+
 #[derive(Resource)]
 struct Bench {
-    /// Crossing in the town, if there is one.
-    town: Option<DVec3>,
+    places: Places,
     /// What is still to be shown, the present one first.
     sights: Vec<Sight>,
     time: f64,
@@ -67,30 +89,27 @@ struct Bench {
 }
 
 /// Shows the built-in missions one after the other and writes the frame times to `bench.txt`.
-pub struct BenchPlugin {
-    /// Crossing in the mission `scenario::town`. Without one the town is left out.
-    pub town: Option<DVec3>,
-}
+pub struct BenchPlugin(pub Places);
 
 impl Plugin for BenchPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Scripted).insert_resource(Show { details: true, ..default() });
-        app.insert_resource(Bench { town: self.town, sights: sights(self.town.is_some()), time: 0.0, calm: default(), frames: vec![], report: String::new() });
+        app.insert_resource(Bench { places: self.0, sights: sights(self.0), time: 0.0, calm: default(), frames: vec![], report: String::new() });
         app.add_systems(Update, run.in_set(Stage::Simulate).run_if(in_state(Phase::Running)));
     }
 }
 
-fn sights(town: bool) -> Vec<Sight> {
-    SIGHTS.into_iter().filter(|s| town || !matches!(s, Sight::Town { .. })).collect()
+fn sights(places: Places) -> Vec<Sight> {
+    SIGHTS.into_iter().filter(|s| s.stand(places).is_none_or(|(at, ..)| at.is_some())).collect()
 }
 
-/// Places the camera of a phase, which turns once around in the town.
-fn look(view: &mut View, sight: Sight, town: Option<DVec3>, time: f64) {
+/// Places the camera of a phase, which turns once around where it stands still.
+fn look(view: &mut View, sight: Sight, places: Places, time: f64) {
     view.cockpit = sight == Sight::Flight { crowd: 0, inside: true };
-    view.subject = match (sight, town) {
-        (Sight::Town { height, down }, Some(crossing)) => {
+    view.subject = match sight.stand(places) {
+        Some((Some(at), height, down)) => {
             let turn = DQuat::from_rotation_y(-std::f64::consts::TAU * time / PHASE_SECONDS) * DQuat::from_rotation_x(-down.to_radians());
-            Subject::Place { eye: crossing + DVec3::Y * height, turn }
+            Subject::Place { eye: at + DVec3::Y * height, turn }
         }
         _ => Subject::Player,
     };
@@ -102,16 +121,16 @@ fn run(world: &mut World) {
     let mut bench = world.resource_mut::<Bench>();
     // Nothing is left to measure in the frame in which the program ends.
     let Some(&sight) = bench.sights.first() else { return };
-    // The camera stands still in the town, so that the measurement begins when everything there is drawn.
-    let ready = bench.time > 0.0 || !matches!(sight, Sight::Town { .. }) || bench.calm.lasts(&Pending(pending), 30);
+    // Where the camera stands still, the measurement begins when everything there is drawn.
+    let ready = bench.time > 0.0 || sight.stand(bench.places).is_none() || bench.calm.lasts(&Pending(pending), 30);
     if ready {
         bench.time += dt;
     }
     if bench.time > WARM_UP {
         bench.frames.push(dt as f32 * 1000.0);
     }
-    let (town, time) = (bench.town, bench.time);
-    look(&mut world.resource_mut::<View>(), sight, town, time);
+    let (places, time) = (bench.places, bench.time);
+    look(&mut world.resource_mut::<View>(), sight, places, time);
     scenario::steer(world);
     tick(world, dt);
     if time < PHASE_SECONDS {
@@ -154,20 +173,24 @@ mod tests {
         assert!((0..CROWDS.len()).all(|crowd| SIGHTS.contains(&Sight::Flight { crowd, inside: false })));
         assert_eq!(SIGHTS.iter().filter(|s| matches!(s, Sight::Flight { inside: true, .. })).count(), 1);
         assert_eq!(SIGHTS[0].mission(), scenario::id(0), "the program starts with the first mission");
-        assert!(sights(true).len() == SIGHTS.len() && !sights(false).iter().any(|s| matches!(s, Sight::Town { .. })));
+        let place = Some(DVec3::ZERO);
+        assert_eq!(sights(Places { town: place, bottom: place }), SIGHTS);
+        assert_eq!(sights(Places { town: None, bottom: place }).len(), 5);
+        assert!(sights(Places { town: None, bottom: None }).iter().all(|s| matches!(s, Sight::Flight { .. })));
     }
 
     #[test]
     fn the_camera_turns_once_around_above_the_crossing() {
         let (mut view, crossing) = (View::default(), DVec3::new(100.0, 5.0, -200.0));
+        let places = Places { town: Some(crossing), bottom: None };
         let mut ahead = |time: f64| {
-            look(&mut view, Sight::Town { height: 2.0, down: 0.0 }, Some(crossing), time);
+            look(&mut view, Sight::Town { height: 2.0, down: 0.0 }, places, time);
             let Subject::Place { eye, turn } = view.subject else { panic!("the camera follows a unit") };
             assert_eq!(eye, crossing + DVec3::Y * 2.0);
             turn * DVec3::NEG_Z
         };
         assert!(ahead(0.0).distance(DVec3::NEG_Z) < 1e-9 && ahead(PHASE_SECONDS / 4.0).distance(DVec3::X) < 1e-9 && ahead(PHASE_SECONDS).distance(DVec3::NEG_Z) < 1e-9);
-        look(&mut view, SIGHTS[1], Some(crossing), 3.0);
+        look(&mut view, SIGHTS[1], places, 3.0);
         assert!(view.cockpit && view.subject == Subject::Player);
     }
 

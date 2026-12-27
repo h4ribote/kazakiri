@@ -6,7 +6,7 @@ pub mod scenario;
 mod shot;
 mod tour;
 
-pub use bench::BenchPlugin;
+pub use bench::{BenchPlugin, Places};
 pub use film::FilmPlugin;
 pub use shot::ShotPlugin;
 pub use tour::TourPlugin;

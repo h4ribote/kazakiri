@@ -28,8 +28,8 @@ pub fn is_built_in(id: &Id) -> bool {
     id.0.starts_with(PACK)
 }
 
-/// Adds one mission for every crowd. The map and, if there is one, the aircraft are those of an existing mission.
-pub fn add(library: &mut Library, kinds: &Kinds, model: &Id) -> Result<()> {
+/// Adds one mission for every crowd, and returns the terrain of their map. The map and, if there is one, the aircraft are those of an existing mission.
+pub fn add(library: &mut Library, kinds: &Kinds, model: &Id) -> Result<Terrain> {
     let base = library.missions.get(model).with_context(|| format!("mission \"{model}\" does not exist"))?.value.clone();
     let map = library.maps.get(&base.map).with_context(|| format!("map \"{}\" does not exist", base.map))?;
     let terrain = Terrain::new(map, library)?;
@@ -37,7 +37,7 @@ pub fn add(library: &mut Library, kinds: &Kinds, model: &Id) -> Result<()> {
         let mission = build(library, kinds, &base, &terrain, count, hostile)?;
         library.missions.insert(id(i), Entry { value: Arc::new(mission), folder: PathBuf::new() });
     }
-    Ok(())
+    Ok(terrain)
 }
 
 /// The mission of `add_town`.
@@ -60,6 +60,19 @@ pub fn add_town(library: &mut Library, kinds: &Kinds, model: &Id) -> Result<Opti
         return Ok(Some(crossing));
     }
     Ok(None)
+}
+
+/// Depths in metres between which light reaches the bottom of the sea and a camera has room above it.
+const LIT: [f64; 2] = [25.0, 60.0];
+
+/// Place on the bottom of the sea in shallow water, the nearest one to the middle of the map.
+pub fn bottom(terrain: &Terrain) -> Option<DVec3> {
+    let cells = (terrain.half_size / 500.0) as i32;
+    let grid = (-cells..=cells).flat_map(|k| (-cells..=cells).map(move |i| DVec2::new(i as f64, k as f64) * 500.0));
+    let deep = |p: DVec2| -terrain.ground(p.x, p.y);
+    let around = [DVec2::X, DVec2::NEG_X, DVec2::Y, DVec2::NEG_Y];
+    let suits = |p: &DVec2| (LIT[0]..LIT[1]).contains(&deep(*p)) && around.iter().all(|d| deep(*p + *d * 300.0) > LIT[0] / 2.0);
+    grid.filter(suits).min_by(|a, b| a.length().total_cmp(&b.length())).map(|p| DVec3::new(p.x, -deep(p), p.y))
 }
 
 fn point(p: DVec2) -> Point {
@@ -166,6 +179,13 @@ mod tests {
             let world = World::on(terrain, &library, &kinds, &id(0), 1).unwrap();
             assert!(world.get(world.player()).unwrap().flight().is_some(), "{mission}");
         }
+    }
+
+    #[test]
+    fn the_bottom_lies_in_shallow_water() {
+        let terrain = ready::terrain(&kazakiri_testing::library(), "test:archipelago");
+        let place = bottom(&terrain).expect("the map has a sea");
+        assert!((terrain.ground(place.x, place.z) - place.y).abs() < 1e-9 && (LIT[0]..LIT[1]).contains(&-place.y), "{place:?}");
     }
 
     #[test]
