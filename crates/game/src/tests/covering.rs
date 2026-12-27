@@ -1,10 +1,11 @@
-//! The large map shares the picture with the other displays.
+//! The displays share the picture with each other and with the large map.
 
 use super::*;
 use crate::canvas::Canvas;
 use crate::hud;
 use crate::words::Words;
 use bevy::window::WindowResized;
+use kazakiri_sim::Event;
 
 /// One unit of every kind that a player can lead, in the order of its key.
 const FLEET: &str = "
@@ -64,8 +65,49 @@ impl Game {
         let damage = 0.011* self.unit().kind.def.health;
         let mut session = self.0.world_mut().resource_mut::<Session>();
         session.world.get_mut(own).unwrap().health -= damage;
-        session.events = vec![kazakiri_sim::Event::Damaged { unit: own, by: None, damage, from: Some(DVec3::X) }];
+        session.events = vec![Event::Damaged { unit: own, by: None, damage, from: Some(DVec3::X) }];
         self.0.world_mut().run_schedule(crate::session::Tick);
+    }
+
+    /// Lets five messages arrive at once that begin with their numbers.
+    fn call(&mut self, text: &str) {
+        let plain = |text: String| kazakiri_data::Text::Plain(text);
+        self.0.world_mut().resource_mut::<Session>().events = (0..5).map(|i| Event::Message { from: Some(plain("HQ".into())), text: plain(format!("M{i} {text}")) }).collect();
+        self.0.world_mut().run_schedule(crate::session::Tick);
+        self.run(1);
+    }
+}
+
+#[test]
+fn messages_end_above_the_speed() {
+    let folder = packs(&[("missions/fleet.toml", FLEET)]);
+    let mut game = Game::new(folder.path());
+    game.0.world_mut().resource_mut::<Pace>().budget = f64::INFINITY;
+    game.fly("extra:fleet");
+    let long = "ケストレルは遠くから操る無人機だ。V でカメラからの景色になる。A と D で曲がり、城跡の円へ向かえ。";
+    let texts = [("ja", long), ("en", "Kestrel is a drone that you steer from afar. V shows what its camera sees. Turn with A and D, and head for the circle around the castle.")];
+    for _ in 0..5 {
+        for ((language, text), size, map) in texts.into_iter().flat_map(|t| [Vec2::new(960.0, 540.0), Vec2::new(1130.0, 850.0)].into_iter().flat_map(move |s| [false, true].map(|m| (t, s, m)))) {
+            game.speak(language);
+            game.resize(size);
+            if game.get::<hud::Show>().large_map != map {
+                game.press(KeyCode::Tab);
+            }
+            game.call(text);
+            let place = format!("{} in {language} at {size}, map: {map}", game.unit().name);
+            let canvas = game.get::<Canvas>();
+            let speed = [" kt", " km/h"].iter().find_map(|unit| canvas.background(unit)).unwrap_or_else(|| panic!("no speed for {place}"));
+            let shown: Vec<(usize, Rect)> = (0..5).filter_map(|i| Some((i, canvas.background(&format!("M{i} "))?))).collect();
+            assert!(shown.len() >= if map { 1 } else { 2 } && shown.iter().rev().zip((0..5).rev()).all(|((i, _), newest)| *i == newest), "{shown:?} for {place}");
+            for (i, area) in shown {
+                assert!(area.intersect(speed).is_empty(), "message {i} at {area:?} lies on the speed at {speed:?} for {place}");
+            }
+        }
+        if game.get::<hud::Show>().large_map {
+            game.press(KeyCode::Tab);
+        }
+        game.press(KeyCode::KeyN);
+        game.run(2);
     }
 }
 

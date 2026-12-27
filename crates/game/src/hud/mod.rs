@@ -335,7 +335,9 @@ fn draw(
             top = end + 20.0;
         }
     }
-    radio.draw(canvas, session.time(), room, top);
+    // A cockpit has no numbers on the left.
+    let bottom = if instruments { f32::INFINITY } else { numbers_top(canvas, hands.handling, &show) };
+    radio.draw(canvas, session.time(), room, [top, bottom]);
     // The map names the objectives at their places.
     if map.is_none() {
         objectives(canvas, &session, language, &words);
@@ -451,11 +453,24 @@ fn missile_alarm(canvas: &mut Canvas, frame: &Frame) {
 /// Strength of the background of small scales and texts that lie over bright foam.
 const DENSE: f32 = 1.25;
 
+/// Room above the speed of a ship or a vehicle for its heading.
+const HEADING: f32 = 22.0;
+
+/// Upper edge of the speed on the left, above which the messages stand.
+fn numbers_top(canvas: &Canvas, handling: Handling, show: &Show) -> f32 {
+    match handling {
+        Handling::Aircraft => flight::columns(canvas, show)[0].y,
+        Handling::Drone => drone::numbers_end(canvas).y - drone::NUMBERS.y,
+        Handling::Helicopter => helicopter::numbers_end(canvas).y - helicopter::NUMBERS.y,
+        Handling::Ship | Handling::Vehicle => left_column(canvas).y - HEADING,
+    }
+}
+
 /// Speed of a ship or a vehicle with the heading of its hull.
 fn speed(canvas: &mut Canvas, frame: &Frame, speed: String) {
     let Vec2 { x: left, y: top } = left_column(canvas);
-    canvas.plate(Vec2::new(left - 100.0, top - 22.0), Vec2::new(left, top + 54.0), DENSE);
-    canvas.text(Vec2::new(left, top - 22.0), Align::Right, 14.0, DIM, frame.words.speed);
+    canvas.plate(Vec2::new(left - 100.0, top - HEADING), Vec2::new(left, top + 54.0), DENSE);
+    canvas.text(Vec2::new(left, top - HEADING), Align::Right, 14.0, DIM, frame.words.speed);
     canvas.text(Vec2::new(left, top), Align::Right, 26.0, GREEN, speed);
     canvas.text(Vec2::new(left, top + 35.0), Align::Right, 17.0, GREEN, format!("{} {}", frame.words.heading, bearing(frame.unit.forward())));
 }

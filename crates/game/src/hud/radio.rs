@@ -19,6 +19,8 @@ const MOST_LINES: usize = 5;
 const SIZE: f32 = 17.0;
 const SMALL: f32 = 13.0;
 const WIDEST: f32 = 476.0;
+/// Space below a message.
+const GAP: f32 = 14.0;
 
 struct Line {
     from: String,
@@ -96,21 +98,30 @@ impl Radio {
         }
     }
 
-    /// Lists the messages at the left from a height on, up to an edge that belongs to other displays.
-    pub fn draw(&self, canvas: &mut Canvas, now: f64, edge: f32, top: f32) {
-        let mut y = top;
+    /// Lists the messages at the left between two heights, up to an edge that belongs to other displays. Without room for all, the newest ones are shown, and at least the last one.
+    pub fn draw(&self, canvas: &mut Canvas, now: f64, edge: f32, [top, bottom]: [f32; 2]) {
         // The plate reaches beyond the text.
         let widest = WIDEST.min(edge - 20.0 - 14.0);
-        for line in &self.lines {
-            let k = opacity(line.until, now);
+        let mut left = bottom - top;
+        let mut shown = vec![];
+        for line in self.lines.iter().rev() {
             let (from, text) = (wrap(&line.from, SMALL, widest), wrap(&line.text, SIZE, widest));
             let heading = if from.is_empty() { 0.0 } else { rows(&from) * SMALL * LINE + 1.4 };
             let height = heading + rows(&text) * SIZE * LINE;
+            left -= height + GAP;
+            if left < 0.0 && !shown.is_empty() {
+                break;
+            }
+            shown.push((line, from, text, heading, height));
+        }
+        let mut y = top;
+        for (line, from, text, heading, height) in shown.into_iter().rev() {
+            let k = opacity(line.until, now);
             let across = text.lines().map(|l| width(l, SIZE)).chain(from.lines().map(|l| width(l, SMALL))).fold(0.0, f32::max);
             canvas.plate(Vec2::new(20.0, y), Vec2::new(20.0 + across, y + height), k);
             canvas.text(Vec2::new(20.0, y), Align::Left, SMALL, AMBER.with_alpha(k), from);
             canvas.text(Vec2::new(20.0, y + heading), Align::Left, SIZE, line.color.with_alpha(k), text);
-            y += height + 14.0;
+            y += height + GAP;
         }
     }
 }
@@ -133,7 +144,7 @@ mod tests {
         let mut canvas = Canvas::default();
         canvas.size = Vec2::new(1138.0, 853.0);
         let edge = super::super::sight::compass_edge(&canvas);
-        radio.draw(&mut canvas, 0.0, edge, 40.0);
+        radio.draw(&mut canvas, 0.0, edge, [40.0, f32::INFINITY]);
         assert!(canvas.is_taken(bevy::math::Rect::new(20.0, 40.0, 60.0, 60.0)));
         assert!(!canvas.is_taken(bevy::math::Rect::new(edge, 0.0, canvas.size.x, canvas.size.y)));
     }

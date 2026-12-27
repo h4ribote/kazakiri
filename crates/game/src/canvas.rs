@@ -338,6 +338,13 @@ impl Canvas {
         texts.chain(self.plates.iter().map(|p| ("a background".to_string(), *p))).collect()
     }
 
+    /// Area of the first background behind a text that contains some words.
+    #[cfg(test)]
+    pub fn background(&self, words: &str) -> Option<Rect> {
+        let texts = self.labels.iter().filter(|l| l.text.contains(words)).map(|l| l.area().center());
+        texts.filter_map(|middle| self.plates.iter().copied().find(|p| p.contains(middle))).next()
+    }
+
     /// Mesh of all lines and areas. It always contains something, which keeps the renderer prepared.
     fn mesh(&self) -> Mesh {
         /// Place in the picture of the map for shapes that show nothing of it.

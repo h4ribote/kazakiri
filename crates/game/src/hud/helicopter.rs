@@ -89,12 +89,15 @@ pub fn numbers_end(canvas: &Canvas) -> Vec2 {
     left_column(canvas) + Vec2::Y * 42.0
 }
 
+/// Width and height of the numbers.
+pub const NUMBERS: Vec2 = Vec2::new(112.0, 134.0);
+
 /// Speed, and height above the ground with the rate of climb.
 fn numbers(canvas: &mut Canvas, frame: &Frame, state: &State, height: f64) {
     let words = frame.words;
     let end = numbers_end(canvas);
-    let Vec2 { x: left, y: top } = end - Vec2::Y * 112.0;
-    canvas.plate(Vec2::new(left - 112.0, top - 22.0), end, DENSE);
+    canvas.plate(end - NUMBERS, end, DENSE);
+    let (left, top) = (end.x, end.y - NUMBERS.y + 22.0);
     canvas.text(Vec2::new(left, top - 22.0), Align::Right, 14.0, DIM, words.speed);
     canvas.text(Vec2::new(left, top), Align::Right, 26.0, GREEN, format!("{:.0} kt", state.indicated_speed() * KNOTS));
     canvas.text(Vec2::new(left, top + 36.0), Align::Right, 14.0, DIM, words.height);

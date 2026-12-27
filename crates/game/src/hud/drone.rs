@@ -53,6 +53,10 @@ pub fn numbers_end(canvas: &Canvas) -> Vec2 {
     left_column(canvas) + Vec2::Y * 42.0
 }
 
+/// Width and height of the numbers, and height of each of the three.
+pub const NUMBERS: Vec2 = Vec2::new(172.0, 3.0 * ROW);
+const ROW: f32 = 44.0;
+
 fn numbers(canvas: &mut Canvas, frame: &Frame, state: &State) {
     let words = frame.words;
     let course = frame.hands.course;
@@ -68,11 +72,9 @@ fn numbers(canvas: &mut Canvas, frame: &Frame, state: &State) {
         (words.heading, beside(format!("{:03.0}", track.round() % 360.0), turned), ""),
     ];
     let end = numbers_end(canvas);
-    let row = 44.0;
-    let top = end.y - rows.len() as f32 * row;
-    canvas.plate(Vec2::new(end.x - 172.0, top), end, DENSE);
+    canvas.plate(end - NUMBERS, end, DENSE);
     for (i, (name, value, unit)) in rows.into_iter().enumerate() {
-        let y = top + i as f32 * row;
+        let y = end.y - NUMBERS.y + i as f32 * ROW;
         canvas.text(Vec2::new(end.x, y), Align::Right, 14.0, DIM, name);
         canvas.text(Vec2::new(end.x, y + 15.0), Align::Right, 22.0, if value.contains('>') { AMBER } else { GREEN }, value + unit);
     }
