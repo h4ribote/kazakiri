@@ -1,5 +1,6 @@
 # Mown in strips, with bales that wait for the trailer.
 name = { ja = "採草地", en = "Hay meadow" }
 colors = ["#87954f", "#7f8f4c", "#909a58"]
+dust = 0.4
 rows = { width = "5m", contrast = 0.1 }
 scatter.bales = { prop = "std:hay_bale", density = 500 }

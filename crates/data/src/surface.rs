@@ -17,6 +17,10 @@ pub struct Surface {
     #[serde(default = "resistance")]
     #[schemars(range(min = 1.0, max = 5.0))]
     pub resistance: f64,
+    /// Dust that vehicles raise, relative to dry earth.
+    #[serde(default = "one")]
+    #[schemars(range(min = 0.0, max = 1.0))]
+    pub dust: f64,
     /// Width of the irregular edge over which it passes into the natural ground. Without it, the edge is sharp.
     #[serde(default)]
     #[schemars(extend("least" = "0m", "most" = "1km"))]

@@ -1,6 +1,7 @@
 name = { ja = "北の町の地面", en = "Ground of a northern town" }
 colors = ["#87866b", "#7f8265"]
 resistance = 1.1
+dust = 0.4
 fade = "9m"
 growth.oaks = { plant = "std:oak", density = 350 }
 growth.birches = { plant = "std:birch", density = 250 }

@@ -6,16 +6,17 @@ mod sprites;
 use crate::combat::is_cannon;
 use crate::models::Posts;
 use crate::place::{Origin, Screen, Stage, Viewpoint};
-use crate::scenery::{ChangedThings, FallenTrees};
+use crate::scenery::{ChangedThings, FallenTrees, is_paved};
 use crate::session::{Session, Tick, begin};
 use crate::view::{Subject, View, extent};
 use bevy::camera::visibility::NoFrustumCulling;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
 use kazakiri_data::unit::{Class, Component as Spec, Motion};
-use kazakiri_sim::glam::DVec3;
+use kazakiri_sim::glam::{DVec2, DVec3};
 use kazakiri_sim::random::Random;
 use kazakiri_sim::{Event, Kind, Unit, UnitId};
+use kazakiri_terrain::Terrain;
 use sprites::{Batch, Puff, SHADER, SpriteMaterial, Tint, Trail, TrailStyle};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -340,18 +341,24 @@ impl Effects {
         let (position, attitude) = session.shown(unit);
         let end = if unit.velocity.dot(unit.forward()) < 0.0 { -end } else { end };
         let strength = (speed / 14.0).min(1.0) as f32;
+        // The player looks through the own dust.
+        let clear = if unit.id == session.world.player() { 0.55 } else { 1.0 };
         for x in [-side, side] {
-            for _ in 0..beats(now, dt, 5.0 + speed) {
+            for _ in 0..beats(now, dt, 4.0 + 0.6 * speed) {
                 let at = position + attitude * DVec3::new(x + between(&mut self.random, -0.3, 0.3), 0.0, end);
                 let ground = session.world.terrain.ground(at.x, at.z);
-                let velocity = unit.velocity * 0.25 + DVec3::Y * between(&mut self.random, 0.4, 1.6) + scatter(&mut self.random) * 0.8 + WIND * 0.6;
-                let life = between(&mut self.random, 1.6, 3.6) as f32;
-                let puff = Puff { at: at.with_y(ground.max(0.0) + 0.2), velocity, drag: 0.9, life, radius: [0.45, 1.2 + 2.0 * strength], ..default() };
-                self.puffs.push(if ground < 0.0 {
-                    Puff { tint: [FOAM.faded(0.8 * strength), FOAM.faded(0.0)], lift: -5.0, life: life * 0.35, ..puff }
-                } else {
-                    Puff { tint: DUST.map(|t| t.faded(0.25 + 0.5 * strength)), ..puff }
-                });
+                let velocity = unit.velocity * 0.25 + DVec3::Y * between(&mut self.random, 0.3, 1.2) + scatter(&mut self.random) * 0.8 + WIND * 0.6;
+                let life = between(&mut self.random, 1.4, 3.2) as f32;
+                let puff = Puff { at: at.with_y(ground.max(0.0) + 0.2), velocity, drag: 0.9, life, radius: [0.45, 1.1 + 1.6 * strength], ..default() };
+                if ground < 0.0 {
+                    self.puffs.push(Puff { tint: [FOAM.faded(0.8 * strength), FOAM.faded(0.0)], lift: -5.0, life: life * 0.35, ..puff });
+                    continue;
+                }
+                // Little dust rises in fewer and fainter puffs.
+                let share = dustiness(&session.world.terrain, at.x, at.z).sqrt();
+                if self.random.roll() < share {
+                    self.puffs.push(Puff { tint: DUST.map(|t| t.faded((0.2 + 0.4 * strength) * share as f32 * clear)), ..puff });
+                }
             }
         }
     }
@@ -406,6 +413,18 @@ impl Effects {
             }
         }
     }
+}
+
+/// Dust that vehicles raise at a place on land, relative to dry earth.
+fn dustiness(terrain: &Terrain, x: f64, z: f64) -> f64 {
+    /// Values for the pavement of airfields and for natural ground, which have no surface of their own.
+    const PAVED: f64 = 0.03;
+    const WILD: f64 = 0.6;
+    if terrain.strips.iter().any(|s| is_paved(s, x, z)) {
+        return PAVED;
+    }
+    let layout = terrain.layout();
+    layout.surface_at(DVec2::new(x, z)).map_or(WILD, |i| layout.surfaces[i].value.dust)
 }
 
 /// Size of a shell relative to that of a tank gun: from its width, or else from its warhead, whose damage counts for solid shells and whose radius for explosive ones.
@@ -558,6 +577,26 @@ mod tests {
         assert!(session.player().unwrap().velocity.length() < 1.0);
         let still = driven(&mut session, 0.0, 6.0);
         assert!(!still.trails.contains_key(&ship) && foam(&still) == 0, "a ship at rest makes waves");
+    }
+
+    #[test]
+    fn dust_depends_on_the_ground_below() {
+        let library = kazakiri_testing::library();
+        let terrain = Terrain::new(&library.maps[&"std:lowlands".into()], &library).unwrap();
+        let strip = &terrain.strips[0];
+        let on = |right: f64, back: f64| {
+            let p = strip.place(right, back);
+            dustiness(&terrain, p.x, p.z)
+        };
+        assert!(on(0.0, 0.0) < 0.1 && on(strip.half_width + 60.0, 0.0) < 0.1, "runways and taxiways are paved");
+        assert!(on(-strip.half_width - 60.0, 0.0) > 0.2, "the grass beside them is not");
+        let layout = terrain.layout();
+        let middle = |name: &str| {
+            let road = layout.roads.iter().find(|r| layout.surfaces[r.surface].id.0 == name).unwrap();
+            let p = road.points[road.points.len() / 2].at;
+            dustiness(&terrain, p.x, p.z)
+        };
+        assert!(middle("std:country_road") < 0.1 && middle("std:gravel_road") > 0.4);
     }
 
     #[test]

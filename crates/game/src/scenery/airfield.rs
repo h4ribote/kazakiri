@@ -71,6 +71,17 @@ fn pavement(slabs: &mut Slabs) {
     slabs.add([outer, outer + APRON], [middle - half, middle + half], concrete, 1.0);
 }
 
+/// Whether a place lies on the runway, a taxiway or the apron.
+pub fn is_paved(strip: &Strip, x: f64, z: f64) -> bool {
+    let p = strip.local(x, z);
+    let (length, inner) = (strip.half_length, strip.half_width + TAXIWAY);
+    let outer = inner + TAXI_WIDTH;
+    let (middle, half) = apron(length);
+    let on_apron = (outer..outer + APRON).contains(&p.x) && (p.y - middle).abs() < half;
+    let on_connection = (0.0..inner).contains(&p.x) && connections(length).any(|z| (p.y - z).abs() < TAXI_WIDTH / 2.0);
+    p.y.abs() < length && (p.x.abs() < strip.half_width || (inner..outer).contains(&p.x) || on_apron || on_connection)
+}
+
 /// Places along the runway where taxiways lead to it.
 fn connections(length: f64) -> impl Iterator<Item = f64> {
     let count = (length / 500.0).ceil() as i32;

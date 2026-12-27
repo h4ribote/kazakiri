@@ -2,4 +2,5 @@
 name = { ja = "町の通り", en = "Town street" }
 colors = ["#605f5d", "#686560"]
 resistance = 1
+dust = 0.03
 road = { width = "6m", shoulder = "2.1m", shoulder_color = "#a69d8b", steepest = "7deg", sign = "std:road_sign" }

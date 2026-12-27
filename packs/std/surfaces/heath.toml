@@ -2,6 +2,7 @@
 name = { ja = "荒れ野", en = "Heath" }
 colors = ["#757349", "#6d7a4c"]
 resistance = 1.6
+dust = 0.5
 fade = "60m"
 growth.shrubs = { plant = "std:bush", density = 900 }
 growth.birches = { plant = "std:birch", density = 50 }

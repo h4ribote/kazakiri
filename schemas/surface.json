@@ -154,6 +154,14 @@
           "minItems": 1,
           "type": "array"
         },
+        "dust": {
+          "default": 1.0,
+          "description": "Dust that vehicles raise, relative to dry earth.",
+          "format": "double",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
         "fade": {
           "allOf": [
             {
@@ -1238,6 +1246,21 @@
         }
       ],
       "description": "One of them is chosen for every road, field or area."
+    },
+    "dust": {
+      "anyOf": [
+        {
+          "format": "double",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "default": 1.0,
+      "description": "Dust that vehicles raise, relative to dry earth."
     },
     "extends": {
       "description": "This definition changes a copy of another one, named as `pack:name`.",

@@ -1,6 +1,7 @@
 # Fields and meadows of the north between hedges and rows of trees.
 name = { ja = "緑の農地", en = "Green farmland" }
 colors = ["#75824c"]
+dust = 0.4
 fade = "20m"
 growth.bushes = { plant = "std:bush", density = 160 }
 growth.oaks = { plant = "std:oak", density = 40 }

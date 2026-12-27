@@ -1,4 +1,5 @@
 # Dry grass beside a runway, mown in wide strips.
 name = { ja = "飛行場の草地", en = "Airfield grass" }
 colors = ["#8f8a5c"]
+dust = 0.5
 rows = { width = "24m", contrast = 0.07 }

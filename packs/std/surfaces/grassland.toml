@@ -1,6 +1,7 @@
 # Wide open grazing land with few trees.
 name = { ja = "草原", en = "Grassland" }
 colors = ["#76844d", "#6d7a4c"]
+dust = 0.4
 fade = "50m"
 growth.birches = { plant = "std:birch", density = 16 }
 growth.spruces = { plant = "std:spruce", density = 15 }

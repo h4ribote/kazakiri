@@ -1,4 +1,5 @@
 name = { ja = "砂利道", en = "Gravel road" }
 colors = ["#a89a78", "#b0a282"]
 resistance = 1.12
+dust = 0.7
 road = { width = "4.2m", shoulder = "0.6m", shoulder_color = "#958a62", steepest = "9deg" }

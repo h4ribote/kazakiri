@@ -1,4 +1,5 @@
 name = { ja = "石畳の路地", en = "Cobbled lane" }
 colors = ["#94897a", "#8c8377"]
 resistance = 1.1
+dust = 0.08
 road = { width = "3.6m", shoulder = "0.5m", shoulder_color = "#a1957e", steepest = "14deg" }

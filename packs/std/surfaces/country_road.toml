@@ -1,6 +1,7 @@
 name = { ja = "田舎道", en = "Country road" }
 colors = ["#66645f", "#6c6860"]
 resistance = 1
+dust = 0.05
 
 [road]
 width = "5.6m"
