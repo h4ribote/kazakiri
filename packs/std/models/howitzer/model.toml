@@ -14,6 +14,7 @@ lance_r = { remove = true }
 [animations]
 # Components with the names "gun" and "roof_gun" aim the weapons.
 roof_gun_azimuth = { parts = ["roof_gun_mount"], input = "roof_gun.azimuth", to = ["0rad", "-1rad"] }
+roof_gun_base = { parts = ["roof_gun_mount"], input = "gun.azimuth", to = ["0rad", "1rad"] }
 roof_gun_elevation = { parts = ["roof_gun"], input = "roof_gun.elevation", to = ["0rad", "1rad"] }
 launcher = { remove = true }
 road_l = { parts = ["road_0_l", "road_1_l", "road_2_l", "road_3_l", "road_4_l", "road_5_l", "road_6_l"] }

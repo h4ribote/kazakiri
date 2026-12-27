@@ -17,6 +17,7 @@ sight = { remove = true }
 turret = { parts = ["launcher_base"], input = "launcher.azimuth" }
 gun = { parts = ["launcher"], input = "launcher.elevation" }
 roof_gun_azimuth = { remove = true }
+roof_gun_base = { remove = true }
 roof_gun_elevation = { remove = true }
 
 [slides]
