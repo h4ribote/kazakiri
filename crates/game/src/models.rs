@@ -297,14 +297,16 @@ const SHADOWLESS: f32 = 0.8;
 
 fn find_parts(
     ready: On<WorldInstanceReady>, mut commands: Commands, bodies: Query<&ChildOf, With<Body>>, plain: Query<&Plain>, parents: Query<&ChildOf>, children: Query<&Children>, mut shown: Query<&mut Shown>,
-    nodes: Query<(&Name, &Transform, Option<&GltfExtras>)>, transforms: Query<&Transform>, bounds: Query<&Aabb>, mut checked: Local<BTreeSet<Id>>,
+    nodes: Query<(&Name, &Transform, Option<&GltfExtras>)>, transforms: Query<&Transform>, bounds: Query<&Aabb>, (paints, materials): (Query<&MeshMaterial3d<StandardMaterial>>, Res<Assets<StandardMaterial>>), mut checked: Local<BTreeSet<Id>>,
 ) {
+    // Glass and the disc of a turning rotor let the light through.
+    let clear = |entity| paints.get(entity).ok().and_then(|p| materials.get(&p.0)).is_some_and(|m| m.alpha_mode == AlphaMode::Blend);
     let mut simplify = |model: &Model| {
         for entity in children.iter_descendants(ready.entity) {
             if nodes.get(entity).is_ok_and(|(name, ..)| model.hidden.iter().any(|h| h == name.as_str())) {
                 commands.entity(entity).insert(Visibility::Hidden);
             }
-            if bounds.get(entity).is_ok_and(|b| Vec3::from(b.half_extents).length() < SHADOWLESS) {
+            if bounds.get(entity).is_ok_and(|b| Vec3::from(b.half_extents).length() < SHADOWLESS) || clear(entity) {
                 commands.entity(entity).insert(NotShadowCaster);
             }
         }
