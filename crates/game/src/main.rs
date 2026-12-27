@@ -29,7 +29,7 @@ use bevy::app::ScheduleRunnerPlugin;
 use bevy::prelude::*;
 use bevy::render::RenderPlugin;
 use bevy::render::settings::{PowerPreference, RenderCreation, WgpuSettings};
-use bevy::window::{ExitCondition, PresentMode, WindowMode, WindowResolution};
+use bevy::window::{ExitCondition, PresentMode, WindowMode, WindowResizeConstraints, WindowResolution};
 use bevy::winit::WinitPlugin;
 use kazakiri_check::Content;
 use kazakiri_data::Problem;
@@ -70,6 +70,8 @@ fn start() -> anyhow::Result<AppExit> {
     let window = Window {
         title: "Kazakiri".into(),
         resolution,
+        // In a smaller window the displays would cover each other.
+        resize_constraints: WindowResizeConstraints { min_width: options::SMALLEST[0] as f32, min_height: options::SMALLEST[1] as f32, ..default() },
         present_mode: if options.no_vsync || options.task == Task::Bench { PresentMode::AutoNoVsync } else { PresentMode::AutoVsync },
         mode: if options.fullscreen { WindowMode::BorderlessFullscreen(MonitorSelection::Current) } else { WindowMode::Windowed },
         ..default()

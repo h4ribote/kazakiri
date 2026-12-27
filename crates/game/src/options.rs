@@ -68,6 +68,9 @@ pub enum Scene {
     Result,
 }
 
+/// Width and height of the smallest window in which the displays have room.
+pub const SMALLEST: [u32; 2] = [960, 540];
+
 /// Size of the window or of pictures in pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Size {
@@ -166,6 +169,8 @@ pub fn read(mut args: impl Iterator<Item = String>) -> Result<Options> {
     }
     ensure!(o.camera.is_none() || o.follow.is_none(), "--camera and --follow exclude each other\n{USAGE}");
     ensure!(!o.fullscreen || o.size.is_none(), "--fullscreen and --size exclude each other\n{USAGE}");
+    let [width, height] = SMALLEST;
+    ensure!(o.task != Task::Play || o.size.is_none_or(|s| s.width >= width && s.height >= height), "a window needs at least {width}x{height} pixels, in which the displays have room\n{USAGE}");
     ensure!(o.look.is_none() || matches!(o.scene, Scene::Cockpit | Scene::Panel), "--look needs --screen cockpit or --screen panel\n{USAGE}");
     let in_menu = matches!(o.scene, Scene::Menu | Scene::Problems);
     if let Some(arg) = special.iter().find(|a| in_menu && ["--after", "--camera", "--follow"].contains(&a.as_str())) {
@@ -221,7 +226,7 @@ mod tests {
 
     #[test]
     fn mistakes_are_refused() {
-        for line in ["--shot x", "--shots", "--camera 1,2", "--size 100", "--size 0x10", "--size 10x10@", "--size 10x10@0", "--size 10x10 --fullscreen","--bench --film x", "--shots x --screen map", "--shots x --follow a --camera 1,2,3,4,5", "--shots x --look 1,2", "--shots x --screen cockpit --look 1", "--shots x --screen cockpit --look 1,2,0"] {
+        for line in ["--shot x", "--shots", "--camera 1,2", "--size 100", "--size 0x10", "--size 10x10@", "--size 10x10@0", "--size 10x10 --fullscreen", "--size 640x360", "--size 1600x500", "--bench --film x", "--shots x --screen map", "--shots x --follow a --camera 1,2,3,4,5", "--shots x --look 1,2", "--shots x --screen cockpit --look 1", "--shots x --screen cockpit --look 1,2,0"] {
             assert!(parse(line).is_err(), "{line}");
         }
     }

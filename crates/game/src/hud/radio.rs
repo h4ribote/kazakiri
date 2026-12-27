@@ -85,9 +85,9 @@ impl Radio {
         }
     }
 
-    /// Lists the messages at the left, up to an edge that belongs to other displays.
-    pub fn draw(&self, canvas: &mut Canvas, now: f64, edge: f32) {
-        let mut y = 40.0;
+    /// Lists the messages at the left from a height on, up to an edge that belongs to other displays.
+    pub fn draw(&self, canvas: &mut Canvas, now: f64, edge: f32, top: f32) {
+        let mut y = top;
         // The plate reaches beyond the text.
         let widest = WIDEST.min(edge - 20.0 - 14.0);
         for line in &self.lines {
@@ -122,7 +122,7 @@ mod tests {
         let mut canvas = Canvas::default();
         canvas.size = Vec2::new(1138.0, 853.0);
         let edge = super::super::sight::compass_edge(&canvas);
-        radio.draw(&mut canvas, 0.0, edge);
+        radio.draw(&mut canvas, 0.0, edge, 40.0);
         assert!(canvas.is_taken(bevy::math::Rect::new(20.0, 40.0, 60.0, 60.0)));
         assert!(!canvas.is_taken(bevy::math::Rect::new(edge, 0.0, canvas.size.x, canvas.size.y)));
     }

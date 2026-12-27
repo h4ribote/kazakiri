@@ -40,7 +40,9 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     let (Some(state), Some(craft)) = (unit.flight(), &unit.kind.aircraft) else { return };
     symbols(canvas, frame, state, frame.session.shown(unit).1);
     gunsight(canvas, frame);
-    canvas.notice(Vec2::new(canvas.size.x / 2.0, 14.0), Align::Center, 26.0, GREEN, bearing(state.forward()));
+    let (at, half) = (Vec2::new(canvas.size.x / 2.0, 14.0), Vec2::new(width("000", 26.0) / 2.0, 0.0));
+    canvas.plate(at - half, at + half + Vec2::Y * 28.0, 1.0);
+    canvas.text(at, Align::Center, 26.0, GREEN, bearing(state.forward()));
 
     let flow = state.flow();
     let height = height(frame, state, craft);
