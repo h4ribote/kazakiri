@@ -372,8 +372,8 @@ struct Plan {
 impl Plan {
     fn new(terrain: &Terrain, level: i32) -> Plan {
         let layout = terrain.layout();
-        let mut tiles: Vec<Tile> = terrain.strips.iter().flat_map(|s| airfield::tiles(s, pixel(level))).collect();
-        tiles.extend(areas(layout, level));
+        let mut tiles: Vec<Tile> = areas(layout, level).collect();
+        tiles.extend(terrain.strips.iter().flat_map(|s| airfield::tiles(s, pixel(level))));
         roads(terrain, level, &mut tiles);
         tiles.iter_mut().enumerate().filter(|(_, t)| t.name == 0).for_each(|(i, t)| t.name = i as u64 + 1);
         let mut squares: HashMap<[i32; 2], Vec<u32>> = HashMap::default();
@@ -743,6 +743,25 @@ pub mod tests {
             assert_eq!(painted_at(side * 14.0, 14.0), None);
         }
         assert_eq!(painted_at(5.0, -5.0), Some(0), "no road leads to the south");
+    }
+
+    #[test]
+    fn runways_lie_on_the_grass_of_an_area() {
+        let mut library = kazakiri_testing::library();
+        library.surfaces.insert("test:grass".into(), kazakiri_testing::entry("name = 'Grass'\ncolors = ['#8f8a5c']\nrows = { width = '24m' }"));
+        let map = "name = 'Field'\nsize = '12km'\nlayers.land = { type = 'plateau', at = [0, 0], radius = '4km', height = '30m', blend = '500m' }\nairfields.home = { name = 'Home', at = [0, 0], heading = '90deg', length = '2000m', elevation = '30m' }\nareas.grass = { cover = 'test:grass', outline = [[-1300, -250], [1300, -250], [1300, 250], [-1300, 250]] }";
+        let t = Terrain::new(&kazakiri_testing::entry(map), &library).unwrap();
+        let paint = Paint::new(&t, Square::FINEST..=4);
+        for level in Square::FINEST..=4 {
+            let green = |right: f64| {
+                let p = flat(t.strips[0].place(right, 0.0));
+                match paint.on(Square::at(level, p)).look(p, |on| on.map_or([0.0; 3], |(color, _)| color)) {
+                    Look::Painted(c) => c[1],
+                    Look::Wild => 0.0,
+                }
+            };
+            assert!((0.01..0.08).contains(&green(12.0)) && green(-200.0) > 0.2, "level {level}: {} and {}", green(12.0), green(-200.0));
+        }
     }
 
     #[test]
