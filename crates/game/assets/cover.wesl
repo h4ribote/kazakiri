@@ -1,4 +1,4 @@
-// Things and plants. Positions are scaled by the transform of the square, vertex colors are square roots, and squares that replace each other dissolve in complementary patterns.
+// Things and plants. Positions are scaled by the transform of the square, vertex colors are square roots, and squares that replace each other dissolve in complementary patterns. What stands between the outside camera and its unit dissolves as well.
 
 import bevy_pbr::render::{
     forward_io::{Vertex, VertexOutput, FragmentOutput, decompress_vertex},
@@ -8,6 +8,12 @@ import bevy_pbr::render::{
     view_transformations::position_world_to_clip,
 };
 @if(DISSOLVES) import bevy_pbr::render::mesh_view_bindings::globals;
+@if(CLEARS) import bevy_pbr::render::mesh_view_bindings::view;
+@if(CLEARS) import bevy_pbr::render::view_transformations::position_world_to_view;
+@if(CLEARS) import package::kazakiri::clearing::{Clearing, left};
+@if(DISSOLVES || CLEARS) import package::kazakiri::clearing::threshold;
+
+@if(CLEARS) @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> clearing: Clearing;
 
 @vertex
 fn vertex(in: Vertex) -> VertexOutput {
@@ -23,13 +29,13 @@ fn vertex(in: Vertex) -> VertexOutput {
     return out;
 }
 
-// Threshold from 0 to 1 that spreads evenly over neighboring pixels.
-fn threshold(pixel: vec2<f32>) -> f32 {
-    return fract(52.9829189 * fract(dot(floor(pixel), vec2(0.06711056, 0.00583715))));
-}
-
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+    @if(CLEARS) {
+        if threshold(in.position.xy) >= left(clearing, position_world_to_view(in.world_position.xyz), in.world_position.y - view.world_position.y) {
+            discard;
+        }
+    }
     @if(DISSOLVES) {
         // The upper bit tells whether the square vanishes, and the others hold the beginning in milliseconds.
         let tag = mesh_functions::get_tag(in.instance_index);

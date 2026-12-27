@@ -2,9 +2,12 @@
 
 import bevy_pbr::render::mesh_functions;
 import bevy_pbr::render::mesh_view_bindings::view;
-import bevy_pbr::render::view_transformations::position_world_to_clip;
+import bevy_pbr::render::view_transformations::{position_world_to_clip, position_world_to_view};
 @if(DISTANCE_FOG) import bevy_pbr::render::mesh_view_bindings::fog;
 @if(DISTANCE_FOG) import bevy_pbr::render::pbr_functions::apply_fog;
+import package::kazakiri::clearing::{Clearing, left};
+
+@group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> clearing: Clearing;
 
 const RADIUS: f32 = 0.018;
 const COLOR: vec3<f32> = vec3(0.022, 0.022, 0.024);
@@ -42,5 +45,5 @@ fn fragment(in: Point) -> @location(0) vec4<f32> {
     @if(DISTANCE_FOG) {
         color = apply_fog(fog, color, in.world, view.world_position.xyz, in.position.xy);
     }
-    return vec4(color.rgb, in.alpha);
+    return vec4(color.rgb, in.alpha * left(clearing, position_world_to_view(in.world), in.world.y - view.world_position.y));
 }

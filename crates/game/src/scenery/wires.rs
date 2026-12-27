@@ -4,6 +4,7 @@ use super::facets::Piece;
 use super::lost::{Loss, Lost};
 use super::tiles::{Builder, Square};
 use super::trees::local;
+use crate::clearing::Clearing;
 use bevy::asset::{RenderAssetUsages, uuid_handle};
 use bevy::mesh::{Indices, MeshVertexAttribute, MeshVertexBufferLayoutRef, PrimitiveTopology, VertexFormat};
 use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
@@ -111,8 +112,21 @@ impl Builder for Wires {
     }
 }
 
-#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
-pub struct WireMaterial {}
+#[derive(Asset, TypePath, AsBindGroup, Debug, Clone, Default)]
+pub struct WireMaterial {
+    /// Room in which wires vanish.
+    #[uniform(0)]
+    clearing: Clearing,
+}
+
+pub fn clear(clearing: Res<Clearing>, mut materials: ResMut<Assets<WireMaterial>>) {
+    let old: Vec<_> = materials.iter().filter(|(_, m)| m.clearing != *clearing).map(|(id, _)| id).collect();
+    for id in old {
+        if let Some(mut material) = materials.get_mut(id) {
+            material.clearing = *clearing;
+        }
+    }
+}
 
 impl Material for WireMaterial {
     fn vertex_shader() -> ShaderRef {

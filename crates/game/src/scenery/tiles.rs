@@ -35,6 +35,9 @@ const HEIGHT_WEIGHT: f64 = 0.6;
 /// The same for the height above the ground and the levels below 0, which vanish under a camera at a height of about 100 m.
 const CLEARANCE_WEIGHT: f64 = 3.5;
 
+/// Coarsest level of the cover that can lie between the outside camera and its unit.
+const CLEARED: i32 = -1;
+
 /// Square of the map. The lower the level, the finer it is, and `x` and `z` count the squares of its level from the center of the map.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Square {
@@ -300,13 +303,14 @@ impl Surface {
             Dress::Shade(material) => _ = entity.insert((MeshMaterial3d(material.clone()), RenderLayers::layer(SHADE_LAYER))),
             Dress::Wires(material) => _ = entity.insert((MeshMaterial3d(material.clone()), NotShadowCaster, NotShadowReceiver)),
             Dress::Cover(paints) => {
-                fade::paint(&mut entity, paints, slowly.then_some(self.now));
+                let near = square.level <= CLEARED;
+                fade::paint(&mut entity, paints, near, slowly.then_some(self.now));
                 for part in self.builder.turning(square, &self.lost) {
                     let turning = Turns { rest: part.rest.rotation, axis: part.axis, rate: part.rate, phase: part.phase };
                     // The transform of the square applies to its parts as well.
                     let place = Transform { translation: (part.rest.translation - center) / scale, rotation: part.rest.rotation, scale: part.rest.scale * part.piece.scale / scale };
                     let (mesh, reach) = (Mesh3d(meshes.add(part.piece.mesh)), Vec3::ONE);
-                    entity.with_children(|square| fade::paint(&mut square.spawn((mesh, place, turning, Aabb::from_min_max(-reach, reach))), paints, slowly.then_some(self.now)));
+                    entity.with_children(|square| fade::paint(&mut square.spawn((mesh, place, turning, Aabb::from_min_max(-reach, reach))), paints, near, slowly.then_some(self.now)));
                 }
             }
         }

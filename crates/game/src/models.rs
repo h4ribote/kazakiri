@@ -123,7 +123,7 @@ struct Plain(Arc<Model>);
 
 /// Entities of the shown units.
 #[derive(Resource, Default)]
-struct Cast(HashMap<UnitId, Entity>);
+pub struct Cast(pub HashMap<UnitId, Entity>);
 
 /// Scenes of every model that can appear in the mission, loaded before it starts.
 #[derive(Resource, Default)]
@@ -210,8 +210,9 @@ fn rehearse(mut commands: Commands, wardrobe: Res<Wardrobe>, view: Res<Viewpoint
     }
 }
 
+/// Shown only during the rehearsal.
 #[derive(Component)]
-struct Rehearsal;
+pub struct Rehearsal;
 
 /// Adds models of units that have appeared and removes those of units that are gone.
 fn match_units(mut commands: Commands, wardrobe: Res<Wardrobe>, content: Res<Content>, session: Res<Session>, mut cast: ResMut<Cast>) {

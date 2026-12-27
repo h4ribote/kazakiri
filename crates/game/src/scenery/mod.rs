@@ -17,6 +17,7 @@ mod tiles;
 mod trees;
 mod wires;
 
+use crate::clearing::Clearing;
 use crate::place::{Screen, Stage, place_anchors};
 use crate::session::{Content, Session, begin};
 use crate::settings::Settings;
@@ -67,6 +68,7 @@ impl Plugin for SceneryPlugin {
             .init_resource::<Settings>()
             .insert_resource(DirectionalLightShadowMap { size: 2048 })
             .add_systems(OnEnter(Screen::Mission), (look, (sky::light, sky::dome, sky::clouds, airfield::spawn, surfaces)).chain().after(begin).run_if(resource_exists::<Session>))
+            .init_resource::<Clearing>()
             .add_systems(OnExit(Screen::Mission), |mut commands: Commands| {
                 commands.remove_resource::<Surfaces>();
                 commands.remove_resource::<Paints>();
@@ -75,7 +77,7 @@ impl Plugin for SceneryPlugin {
                 commands.insert_resource(ChangedThings::default());
                 commands.insert_resource(Aimed::default());
             })
-            .add_systems(Update, (((fade::settle, stream).chain(), sky::surround).before(place_anchors), sky::move_dome, sea::move_backing, turn).in_set(Stage::Place));
+            .add_systems(Update, (((fade::settle, stream).chain(), sky::surround).before(place_anchors), sky::move_dome, sea::move_backing, turn, fade::clear, wires::clear).in_set(Stage::Place));
     }
 }
 
@@ -99,9 +101,9 @@ fn surfaces(
     let (paints, stock, detail) = (Paints::new(&mut covers), Arc::new(cover::Stock::new(terrain.clone(), content.library.clone())), settings.detail);
     let shown = cover::Cover { stock: stock.clone(), floor: facets::scaled(facets::linear(look.ground.forest), 0.9), detail };
     all.push(Surface::new(map(), cover::FINEST..=cover::COARSEST, &look, Dress::Cover(paints.clone()), shown));
-    all.push(Surface::new(map(), cover::SHADE_LEVEL..=cover::COARSEST, &look, Dress::Shade(paints.still.clone()), cover::Shade { stock, detail }));
+    all.push(Surface::new(map(), cover::SHADE_LEVEL..=cover::COARSEST, &look, Dress::Shade(paints.plain()), cover::Shade { stock, detail }));
     if !terrain.layout().wires.is_empty() {
-        all.push(Surface::new(map(), 0..=cover::COARSEST, &look, Dress::Wires(lines.add(WireMaterial {})), wires::Wires::new(terrain.clone())));
+        all.push(Surface::new(map(), 0..=cover::COARSEST, &look, Dress::Wires(lines.add(WireMaterial::default())), wires::Wires::new(terrain.clone())));
     }
     commands.insert_resource(paints);
     commands.insert_resource(Surfaces(all));

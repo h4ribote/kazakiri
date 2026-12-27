@@ -5,6 +5,7 @@
 
 mod canvas;
 mod checks;
+mod clearing;
 mod combat;
 mod effects;
 mod hud;
@@ -22,6 +23,7 @@ mod session;
 mod settings;
 #[cfg(test)]
 mod tests;
+mod veil;
 mod view;
 mod words;
 
@@ -126,7 +128,7 @@ fn start() -> anyhow::Result<AppExit> {
 /// Adds everything of the game to an app that has the plugins of the engine, a chosen mission and a first screen.
 fn furnish(app: &mut App, content: Content, settings: settings::Settings, menu: Menu) {
     app.insert_resource(content).insert_resource(words::Words::of(&settings.language)).insert_resource(settings).insert_resource(menu);
-    app.add_plugins((place::PlacePlugin, session::SessionPlugin, pace::PacePlugin, view::ViewPlugin, scenery::SceneryPlugin, models::ModelPlugin, effects::EffectsPlugin));
+    app.add_plugins((place::PlacePlugin, session::SessionPlugin, pace::PacePlugin, view::ViewPlugin, clearing::ClearingPlugin, scenery::SceneryPlugin, models::ModelPlugin, veil::VeilPlugin, effects::EffectsPlugin));
     app.add_plugins((canvas::CanvasPlugin, ink::InkPlugin, hud::HudPlugin, pilot::PilotPlugin, combat::CombatPlugin, panels::PanelPlugin, menu::MenuPlugin, checks::ChecksPlugin));
 }
 
