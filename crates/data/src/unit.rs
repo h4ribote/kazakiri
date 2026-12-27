@@ -129,6 +129,7 @@ impl Unit {
     pub fn center(&self) -> Vec3 {
         match &self.motion {
             Motion::Aircraft(m) => m.center,
+            Motion::Helicopter(m) => m.center,
             Motion::Ship(m) => m.center,
             Motion::Vehicle(m) => m.center,
             Motion::Missile(m) => m.center,
@@ -145,11 +146,13 @@ impl Unit {
         let center = self.center();
         // A box around the center to both sides and to both ends, between two heights in the model.
         let upright = |width: f64, length: f64, low: f64, high: f64| [Vec3::new(-width / 2.0, low - center.y, -length / 2.0), Vec3::new(width / 2.0, high - center.y, length / 2.0)];
+        let around = |points: &[Vec3]| {
+            let points = || points.iter().map(|p| *p - center);
+            [points().fold(Vec3::ZERO, Vec3::min), points().fold(Vec3::ZERO, Vec3::max)]
+        };
         match &self.motion {
-            Motion::Aircraft(m) => {
-                let points = || m.hull.iter().map(|p| *p - m.center);
-                [points().fold(Vec3::ZERO, Vec3::min), points().fold(Vec3::ZERO, Vec3::max)]
-            }
+            Motion::Aircraft(m) => around(&m.hull),
+            Motion::Helicopter(m) => around(&m.hull),
             // The superstructure of a ship is about as high as the ship is wide.
             Motion::Ship(m) => upright(*m.beam, *m.length, -*m.draft, *m.beam),
             Motion::Vehicle(m) => upright(*m.width, *m.length, 0.0, *m.height),

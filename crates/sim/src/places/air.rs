@@ -1,8 +1,28 @@
-//! Aircraft that start in the air without the speed that carries them, or on a runway without wheels.
+//! Aircraft that start in the air without the speed that carries them, or on a runway without wheels, and helicopters that start where they cannot stand.
 
-use super::Places;
-use kazakiri_data::mission::Start;
+use super::{Places, STANDING};
+use crate::kind::Kind;
+use crate::rotor::{SLOPE, State};
+use glam::{DQuat, DVec3};
+use kazakiri_data::mission::{Start, StartPoint};
 use kazakiri_data::problem::Item;
+use kazakiri_terrain::Terrain;
+use std::sync::Arc;
+
+/// What keeps a helicopter from starting on the ground at a place.
+pub(super) fn helicopter(terrain: &Terrain, kind: Option<&Arc<Kind>>, start: &StartPoint) -> Option<String> {
+    let craft = kind?.helicopter.as_ref()?;
+    let (x, z) = start.at.xz();
+    if *start.altitude > terrain.surface(x, z) + craft.spec.center.y + STANDING {
+        return None;
+    }
+    if terrain.ground(x, z) < 0.0 {
+        return Some("the helicopter starts on water; give it an \"altitude\" above it".into());
+    }
+    let stands = State::landed(craft, terrain, x, z, DQuat::from_rotation_y(-*start.heading));
+    let slope = (stands.attitude * DVec3::Y).angle_between(DVec3::Y);
+    (slope > SLOPE).then(|| format!("the helicopter starts on a slope of {:.0}deg; it can only stand on {:.0}deg", slope.to_degrees().ceil(), SLOPE.to_degrees()))
+}
 
 impl Places<'_> {
     pub(super) fn air_starts(&mut self) {

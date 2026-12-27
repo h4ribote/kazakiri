@@ -76,7 +76,7 @@ impl Block {
         let blocks = match &unit.motion {
             MotionState::Fixed => unit.alive(),
             MotionState::Vehicle(_) => true,
-            MotionState::Aircraft(s) => unit.grounded() || s.crash.is_some(),
+            MotionState::Aircraft(_) | MotionState::Helicopter(_) => unit.grounded() || unit.crash().is_some(),
             _ => false,
         };
         blocks.then(|| Block::new(&unit.kind.hull, unit.position, heading(unit.forward())))

@@ -1,0 +1,95 @@
+# Attack helicopter of the blue side.
+name = { ja = "攻撃ヘリコプター", en = "Attack helicopter" }
+description = { ja = "稜線の陰に隠れ、対戦車ミサイルと 30 mm 機関砲で地上の車両を狙う。どこにでも降りられるが、装甲は薄い。", en = "Hides behind ridges and attacks vehicles with anti-tank missiles and a 30 mm gun. It lands anywhere, but has thin armor." }
+class = "aircraft"
+model = "std:helicopter"
+health = 90
+armor = { front = 15, side = 12, rear = 5, top = 5 }
+signature = { front = "6m2", side = "15m2", rear = "8m2" }
+
+[motion]
+type = "helicopter"
+center = [0.0, 2.1, 6.0]
+hull = [
+    [0.0, 1.4, 0.3],
+    [0.0, 0.6, 4.0],
+    [0.0, 0.7, 8.0],
+    [-2.6, 1.9, 5.9],
+    [2.6, 1.9, 5.9],
+    [-1.7, 2.5, 12.2],
+    [1.7, 2.5, 12.2],
+    [0.0, 2.2, 15.4],
+    [0.0, 4.5, 14.6],
+]
+rotor = { at = [0.0, 4.35, 6.0], radius = "7.25m" }
+mass = { empty = "7.6t", fuel = "1.2t" }
+fuel_flow = "0.18kg/s"
+contacts = [[-1.12, 0.0, 4.35], [1.12, 0.0, 4.35], [0.0, 0.0, 14.78]]
+max_speed = "300km/h"
+climb_rate = "10m/s"
+ceiling = "4500m"
+turn_rate = "60deg/s"
+max_load = 2.5
+
+[components.lookout]
+type = "optic"
+mount = "sight"
+range = "5km"
+detects = ["vehicle", "aircraft", "ship", "submarine", "structure"]
+
+[components.warning]
+type = "warning"
+bands = ["S", "X"]
+
+# Keeps missiles informed about their target after the launch.
+[components.link]
+type = "datalink"
+net = "tactical"
+range = "40km"
+
+[components.gun]
+type = "gun"
+mounts = ["gun"]
+range = "2km"
+rate = 10
+rounds = 600
+caliber = "30mm"
+speed = "805m/s"
+drag = 0.0006
+lifetime = "7s"
+tracer = 3
+damage = 5
+penetration = 50
+spread = "0.2deg"
+error = "0.2deg"
+burst = "0.8s"
+pause = "0.8s"
+turret = { rate = "90deg/s", pivot = [0.0, 0.75, 1.95], azimuth = ["-110deg", "110deg"], elevation = ["-50deg", "8deg"] }
+
+[components.lance]
+type = "launcher"
+unit = "std:lance_air"
+count = 12
+mounts = ["antitank_1", "antitank_2", "antitank_3", "antitank_4", "antitank_5", "antitank_6", "antitank_7", "antitank_8", "antitank_9", "antitank_10", "antitank_11", "antitank_12"]
+against = ["vehicle", "ship", "submarine", "structure"]
+direct = true
+interval = "4s"
+range = ["300m", "5km"]
+speed = "60m/s"
+
+[components.chaff]
+type = "launcher"
+unit = "std:chaff"
+count = 30
+mounts = ["dispenser"]
+needs_target = false
+interval = "0.4s"
+speed = "20m/s"
+
+# Aims the weapons while no human sits in the helicopter.
+[components.crew]
+type = "fire_control"
+weapons = ["gun", "lance"]
+engages = ["vehicle", "aircraft", "ship", "submarine"]
+reaction = "4s"
+rests_when_manned = true

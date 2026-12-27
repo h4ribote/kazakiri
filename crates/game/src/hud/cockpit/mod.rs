@@ -5,9 +5,9 @@ mod glass;
 mod names;
 mod screens;
 
-use super::flight::{self, Danger, dangers};
+use super::flight::{self, Danger};
 use super::tactical::{Coast, fitting};
-use super::{Frame, GREEN, RED, combat, cue, missile_alarm, warning_place};
+use super::{Frame, GREEN, RED, combat, cue, helicopter, missile_alarm, sight, warning_place};
 use crate::canvas::{Align, Canvas, width};
 use crate::combat::target;
 use crate::ink::{Ink, Pen, Surface};
@@ -19,7 +19,7 @@ use kazakiri_data::instrument::{CLOCK, Page, Paint};
 use kazakiri_data::unit::component::RadarRole;
 use kazakiri_sim::glam::{DQuat, DVec2, DVec3};
 use kazakiri_sim::picture::Threat;
-use kazakiri_sim::{Aircraft, State, Unit};
+use kazakiri_sim::Unit;
 use std::collections::BTreeMap;
 
 /// Marks that are less important than others, and faces behind the glass of an instrument.
@@ -58,11 +58,36 @@ impl Pages {
     }
 }
 
+/// What only winged aircraft have.
+struct Wings {
+    mach: f64,
+    alpha: f64,
+    /// The angle of attack is of interest.
+    steep: bool,
+    flaps: f64,
+    airbrake: f64,
+    reheat: f64,
+}
+
 /// What the instruments of one frame read.
 struct Cabin<'a> {
     frame: &'a Frame<'a>,
-    state: &'a State,
-    craft: &'a Aircraft,
+    velocity: DVec3,
+    /// Speed that the instruments show, and altitude above the sea.
+    indicated: f64,
+    altitude: f64,
+    /// Load factor in g.
+    load: f64,
+    grounded: bool,
+    gear: f64,
+    /// Power of the engines as a share of the highest.
+    power: f64,
+    /// Fuel in kilograms, its share of the capacity, whether it is little, and how much is burnt per second.
+    fuel: f64,
+    full: f64,
+    thirsty: bool,
+    burns: f64,
+    wings: Option<Wings>,
     attitude: DQuat,
     /// Place of the eye in body axes.
     eye: Vec3,
@@ -99,9 +124,14 @@ impl Cabin<'_> {
         self.threats.iter().any(|t| t.role == role)
     }
 
-    /// Whether a condition holds. Those of components that the aircraft does not have never do.
+    /// Whether the aircraft does something by itself that the pilot has not in the hands.
+    fn flies_itself(&self) -> bool {
+        self.frame.hands.held.is_some() || (self.wings.is_none() && !self.grounded && helicopter::doing(self.frame).is_some())
+    }
+
+    /// Whether a condition holds. Those of components and wings that the aircraft does not have never do.
     fn holds(&self, when: &str) -> bool {
-        let (unit, state) = (self.frame.unit, self.state);
+        let unit = self.frame.unit;
         if let Some((name, part)) = when.split_once('.') {
             let Some(component) = unit.kind.component(name).map(|i| &unit.equipment[i]) else { return false };
             return match part {
@@ -111,23 +141,25 @@ impl Cabin<'_> {
             };
         }
         let extended = |now: f64| now > 0.01;
+        let winged = |holds: fn(&Wings) -> bool| self.wings.as_ref().is_some_and(holds);
         match when {
             "missile" => self.hears(RadarRole::Seeker),
             "lock" => self.hears(RadarRole::Fire),
             "searched" => self.hears(RadarRole::Search),
             "pull_up" => self.dangers.contains(&Danger::PullUp),
             "stall" => self.dangers.contains(&Danger::Stall),
-            "no_fuel" => state.fuel <= 0.0,
-            "low_fuel" => flight::is_thirsty(state, self.craft),
+            "engine_out" => unit.hover().is_some_and(|s| s.broken),
+            "no_fuel" => self.fuel <= 0.0,
+            "low_fuel" => self.thirsty,
             "gear_up" => self.dangers.contains(&Danger::GearUp),
-            "gear" => state.gear > 0.99,
-            "gear_moving" => extended(state.gear) && state.gear < 0.99,
-            "flaps" => extended(state.flaps),
+            "gear" => self.gear > 0.99,
+            "gear_moving" => extended(self.gear) && self.gear < 0.99,
+            "flaps" => winged(|w| w.flaps > 0.01),
             // On the ground the same lever works on the wheels.
-            "airbrake" => extended(state.airbrake) || (state.on_wheels && unit.controls.brake),
-            "reheat" => extended(state.reheat),
+            "airbrake" => winged(|w| w.airbrake > 0.01) || (self.grounded && unit.controls.brake),
+            "reheat" => winged(|w| w.reheat > 0.01),
             "damaged" => unit.health < unit.kind.def.health,
-            "autopilot" => self.frame.hands.held.is_some(),
+            "autopilot" => self.flies_itself(),
             "ready" => self.weapon().is_some_and(|w| combat::readiness(self.frame, w).is_ok()),
             _ => false,
         }
@@ -155,24 +187,67 @@ fn surface(instrument: &Instrument, unit: &Unit, posts: &Posts) -> Surface {
 
 pub fn draw(canvas: &mut Canvas, ink: &mut Ink, frame: &Frame, coast: &mut Coast, pages: &Pages, posts: &Posts) {
     let unit = frame.unit;
-    let (Some(state), Some(craft), Some(model)) = (unit.flight(), &unit.kind.aircraft, &unit.kind.model) else { return };
+    let Some(model) = &unit.kind.model else { return };
     let attitude = frame.session.shown(unit).1;
-    let height = flight::height(frame, state, craft);
     let range = fitting(frame);
-    let cabin = Cabin {
+    let common = Cabin {
         frame,
-        state,
-        craft,
+        velocity: unit.velocity,
+        indicated: 0.0,
+        altitude: unit.position.y,
+        load: 1.0,
+        grounded: unit.grounded(),
+        gear: 0.0,
+        power: 0.0,
+        fuel: 0.0,
+        full: 0.0,
+        thirsty: false,
+        burns: 0.0,
+        wings: None,
         attitude,
         eye: (attitude.inverse() * (frame.lens.eye - frame.position)).as_vec3(),
-        height,
+        height: 0.0,
         heading: degrees(attitude * DVec3::NEG_Z),
-        dangers: dangers(state, craft, height, unit.controls.gear),
+        dangers: vec![],
         threats: frame.session.world.threats(unit.id),
         range,
         // The map shows more in front of the aircraft than its range, and corners that lie farther away.
         coast: coast.within(DVec2::new(frame.position.x, frame.position.z), range * screens::CORNER),
         weapons: names::weapons(&unit.kind, &frame.roles.weapons, &frame.content.kinds),
+    };
+    let cabin = if let (Some(state), Some(craft)) = (unit.flight(), &unit.kind.aircraft) {
+        let (flow, height) = (state.flow(), flight::height(frame, state, craft));
+        Cabin {
+            indicated: state.indicated_speed(),
+            load: state.load.y,
+            gear: state.gear,
+            power: state.power,
+            fuel: state.fuel,
+            full: *craft.spec.mass.fuel,
+            thirsty: flight::is_thirsty(state, craft),
+            burns: state.consumption(craft),
+            wings: Some(Wings { mach: flow.mach, alpha: flow.alpha, steep: flight::is_steep(state, craft), flaps: state.flaps, airbrake: state.airbrake, reheat: state.reheat }),
+            height,
+            dangers: flight::dangers(state, craft, height, unit.controls.gear),
+            ..common
+        }
+    } else if let (Some(state), Some(craft)) = (unit.hover(), &unit.kind.helicopter) {
+        let terrain = &frame.session.world.terrain;
+        Cabin {
+            indicated: state.indicated_speed(),
+            load: state.load,
+            gear: state.gear,
+            power: state.effort * state.power,
+            fuel: state.fuel,
+            full: *craft.spec.mass.fuel,
+            thirsty: helicopter::is_thirsty(state, craft),
+            burns: state.consumption(craft),
+            height: helicopter::height(terrain, frame.position, craft),
+            dangers: helicopter::dangers(state, craft, terrain, unit.controls.wish.gear),
+            ..common
+        }
+    } else {
+        return;
     };
     ink.pose = (frame.position, attitude);
     let mut pane = None;
@@ -193,6 +268,10 @@ pub fn draw(canvas: &mut Canvas, ink: &mut Ink, frame: &Frame, coast: &mut Coast
         }
     }
     glass::beyond(ink, pane.as_ref(), &cabin);
+    if cabin.wings.is_none() {
+        // The turret of a helicopter follows the eyes of the pilot.
+        sight::from_seat(canvas, frame);
+    }
 
     // Without the glass in the picture the most important things stand on the picture itself. A model without a glass shows speed and altitude on its panel.
     let sees = |s: &Surface| frame.lens.inside(attitude * (s.at - cabin.eye).as_dvec3(), 0.0).is_some();
@@ -211,8 +290,8 @@ pub fn draw(canvas: &mut Canvas, ink: &mut Ink, frame: &Frame, coast: &mut Coast
 
 /// Speed, altitude and heading in one line at the lower edge, and whether the automatic pilot flies.
 fn state_line(canvas: &mut Canvas, cabin: &Cabin) {
-    let auto = if cabin.frame.hands.held.is_some() { "   AUTO" } else { "" };
-    let text = format!("{:.0} kt   {:.0} m   {}{auto}", cabin.state.indicated_speed() * flight::KNOTS, cabin.state.position.y, bearing(cabin.state.forward()));
+    let auto = if cabin.flies_itself() { "   AUTO" } else { "" };
+    let text = format!("{:.0} kt   {:.0} m   {}{auto}", cabin.indicated * flight::KNOTS, cabin.altitude, bearing(cabin.frame.unit.forward()));
     let (at, half) = (Vec2::new(canvas.size.x / 2.0, canvas.size.y - 36.0), width(&text, 18.0) / 2.0);
     canvas.plate(at - Vec2::X * half, at + Vec2::new(half, 20.0), 1.4);
     canvas.text(at, Align::Center, 18.0, GREEN, text);

@@ -3,6 +3,7 @@
 use crate::aircraft::Aircraft;
 use crate::flight::facing;
 use crate::logic::Program;
+use crate::rotor::Helicopter;
 use crate::vehicle::Drivetrain;
 use anyhow::{Context, Result};
 use glam::{DQuat, DVec3};
@@ -55,6 +56,7 @@ pub struct Kind {
     pub center: DVec3,
     pub hull: Hull,
     pub aircraft: Option<Aircraft>,
+    pub helicopter: Option<Helicopter>,
     pub drivetrain: Option<Drivetrain>,
     pub equipment: Vec<Equipment>,
     pub program: Program,
@@ -146,6 +148,10 @@ impl Kind {
             Motion::Aircraft(m) => Aircraft::solve((**m).clone()).map_err(|e| mistakes.0.extend(e.0)).ok(),
             _ => None,
         };
+        let helicopter = match &def.motion {
+            Motion::Helicopter(m) => Helicopter::solve((**m).clone()).map_err(|e| mistakes.0.extend(e.0)).ok(),
+            _ => None,
+        };
         let drivetrain = match &def.motion {
             Motion::Vehicle(m) => Drivetrain::new(m).map_err(|(entry, message)| mistakes.add(&["motion", entry], message)).ok(),
             _ => None,
@@ -204,7 +210,7 @@ impl Kind {
         if !mistakes.0.is_empty() {
             return Err(mistakes);
         }
-        Ok(Kind { id: id.clone(), hull, def, model, center, aircraft, drivetrain, equipment, program })
+        Ok(Kind { id: id.clone(), hull, def, model, center, aircraft, helicopter, drivetrain, equipment, program })
     }
 
     pub fn component(&self, name: &str) -> Option<usize> {

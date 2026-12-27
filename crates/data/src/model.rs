@@ -24,6 +24,9 @@ const UNIT: &[&str] = &[
     "airbrake",
     "power",
     "reheat",
+    // Helicopters.
+    "rotor",
+    "rotor_speed",
     // Ships.
     "speed",
     "helm",
@@ -123,7 +126,7 @@ fn forward() -> Vec3 {
 
 /// Turns parts about their hinges in proportion to an input. Several animations of one part add up.
 ///
-/// Inputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, `steer`, `travel_l` and `travel_r` (metres that each side of a vehicle has rolled), `swim` (0 on land to 1 while a vehicle is ready to swim), `screw` (metres that it has swum), and for components `<name>.azimuth`, `<name>.elevation` (radians), `<name>.scan` (turns), `<name>.count` (what is left), `<name>.recoil` (1 at a shot of a gun or cannon, and back to 0 until the next one), `<name>.recoil_1` and so on (the same for the barrel at a single mount), `<name>.spin` (rounds that a bundle of revolving barrels has moved on by, which starts and stops with the fire) and `<name>.out` (0 while a component with a `setup` is stowed, and 1 while it is ready). Vehicles with a `setup` give `setup.<stage>` (0 to 1 while the stage moves). The levers of the pilot give `stick_x`, `stick_y` (-1 to 1, to the right and back) and `throttle` (0 to 1, and 1.1 with full reheat). The state of flight gives `airspeed`, `climb` (metres per second), `altitude` (metres), `heading`, `pitch`, `bank`, `alpha` (radians), `mach`, `load`, `fuel` (kilograms) and `health` (0 to 1).
+/// Inputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, `steer`, `travel_l` and `travel_r` (metres that each side of a vehicle has rolled), `swim` (0 on land to 1 while a vehicle is ready to swim), `screw` (metres that it has swum), and for components `<name>.azimuth`, `<name>.elevation` (radians), `<name>.scan` (turns), `<name>.count` (what is left), `<name>.recoil` (1 at a shot of a gun or cannon, and back to 0 until the next one), `<name>.recoil_1` and so on (the same for the barrel at a single mount), `<name>.spin` (rounds that a bundle of revolving barrels has moved on by, which starts and stops with the fire) and `<name>.out` (0 while a component with a `setup` is stowed, and 1 while it is ready). Vehicles with a `setup` give `setup.<stage>` (0 to 1 while the stage moves). Helicopters have `rotor` (turns, from 0 to 1 and then from 0 again) and `rotor_speed` (0 to 1). The levers of the pilot give `stick_x`, `stick_y` (-1 to 1, to the right and back) and `throttle` (0 to 1, and 1.1 with full reheat). The state of flight gives `airspeed`, `climb` (metres per second), `altitude` (metres), `heading`, `pitch`, `bank`, `alpha` (radians), `mach`, `load`, `fuel` (kilograms) and `health` (0 to 1).
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Animation {

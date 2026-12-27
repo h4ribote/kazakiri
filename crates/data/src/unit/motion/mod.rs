@@ -3,6 +3,7 @@
 mod aircraft;
 mod cloud;
 mod fixed;
+mod helicopter;
 mod missile;
 mod ship;
 mod vehicle;
@@ -10,6 +11,7 @@ mod vehicle;
 pub use aircraft::{Aircraft, Engine, Leg, MassLimits, Overrides, Performance, Wing};
 pub use cloud::Cloud;
 pub use fixed::Fixed;
+pub use helicopter::{Helicopter, Rotor};
 pub use missile::{Missile, Stage};
 pub use ship::Ship;
 pub use vehicle::{Steering, Swims, Vehicle};
@@ -22,6 +24,8 @@ use serde::Deserialize;
 pub enum Motion {
     /// Winged aircraft with full flight dynamics, solved from its stated performance.
     Aircraft(Box<Aircraft>),
+    /// Hangs below a rotor, hovers and lands anywhere on level ground.
+    Helicopter(Box<Helicopter>),
     Ship(Ship),
     /// Drives over land on tracks or wheels.
     Vehicle(Vehicle),

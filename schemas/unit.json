@@ -3581,6 +3581,136 @@
         },
         {
           "additionalProperties": false,
+          "description": "Hangs below a rotor, hovers and lands anywhere on level ground.",
+          "properties": {
+            "ceiling": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Altitude at which the full helicopter can just hover. Must be above 0m and at most 12km."
+            },
+            "center": {
+              "description": "Center of mass, which hangs below the rotor.",
+              "items": {
+                "maximum": 1000,
+                "minimum": -1000,
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "climb_rate": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Speed"
+                }
+              ],
+              "description": "Highest rate of climb and of descent under power. Must be above 0m/s and at most 50m/s."
+            },
+            "contacts": {
+              "description": "Lowest points of the landing gear while the helicopter stands, at least three.",
+              "items": {
+                "items": {
+                  "maximum": 1000,
+                  "minimum": -1000,
+                  "type": "number"
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "type": "array"
+              },
+              "minItems": 3,
+              "type": "array"
+            },
+            "fuel_flow": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/MassFlow"
+                }
+              ],
+              "description": "Fuel that the engines burn while they carry the full helicopter."
+            },
+            "gear": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Time in which the landing gear comes out or goes in. Without it the gear is fixed. Must be above 0s and at most 1min."
+            },
+            "hull": {
+              "description": "Outermost points of the airframe without the rotors.",
+              "items": {
+                "items": {
+                  "maximum": 1000,
+                  "minimum": -1000,
+                  "type": "number"
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "type": "array"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "mass": {
+              "$ref": "#/definitions/MassLimits"
+            },
+            "max_load": {
+              "description": "Highest load factor in g.",
+              "format": "double",
+              "maximum": 10.0,
+              "minimum": 1.2,
+              "type": "number"
+            },
+            "max_speed": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Speed"
+                }
+              ],
+              "description": "Level speed near the sea with half fuel and the gear up. Must be above 0m/s and at most 600km/h."
+            },
+            "rotor": {
+              "$ref": "#/definitions/Rotor"
+            },
+            "turn_rate": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AngularRate"
+                }
+              ],
+              "description": "Rate of a turn in a hover. Must be above 0deg/s and at most 180deg/s."
+            },
+            "type": {
+              "const": "helicopter",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "center",
+            "hull",
+            "rotor",
+            "mass",
+            "fuel_flow",
+            "contacts",
+            "max_speed",
+            "climb_rate",
+            "ceiling",
+            "turn_rate",
+            "max_load"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "Ship whose model floats with the waterline at y = 0.",
           "properties": {
             "beam": {
@@ -4102,6 +4232,206 @@
                   "$ref": "#/definitions/Remove"
                 }
               ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Hangs below a rotor, hovers and lands anywhere on level ground.",
+          "properties": {
+            "ceiling": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Altitude at which the full helicopter can just hover. Must be above 0m and at most 12km."
+            },
+            "center": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 1000,
+                    "minimum": -1000,
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Center of mass, which hangs below the rotor."
+            },
+            "climb_rate": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Speed"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Highest rate of climb and of descent under power. Must be above 0m/s and at most 50m/s."
+            },
+            "contacts": {
+              "anyOf": [
+                {
+                  "items": {
+                    "items": {
+                      "maximum": 1000,
+                      "minimum": -1000,
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  },
+                  "minItems": 3,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Lowest points of the landing gear while the helicopter stands, at least three."
+            },
+            "fuel_flow": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/MassFlow"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Fuel that the engines burn while they carry the full helicopter."
+            },
+            "gear": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time in which the landing gear comes out or goes in. Without it the gear is fixed. Must be above 0s and at most 1min."
+            },
+            "hull": {
+              "anyOf": [
+                {
+                  "items": {
+                    "items": {
+                      "maximum": 1000,
+                      "minimum": -1000,
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Outermost points of the airframe without the rotors."
+            },
+            "mass": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/MassLimitsChanges"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "max_load": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "maximum": 10.0,
+                  "minimum": 1.2,
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Highest load factor in g."
+            },
+            "max_speed": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Speed"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Level speed near the sea with half fuel and the gear up. Must be above 0m/s and at most 600km/h."
+            },
+            "rotor": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/RotorChanges"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "turn_rate": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/AngularRate"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Rate of a turn in a hover. Must be above 0deg/s and at most 180deg/s."
+            },
+            "type": {
+              "const": "helicopter",
+              "type": "string"
             }
           },
           "type": "object"
@@ -5075,6 +5405,74 @@
       "required": [
         "remove"
       ],
+      "type": "object"
+    },
+    "Rotor": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "description": "Middle of the disc.",
+          "items": {
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "radius": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Must be between 2m and 25m."
+        }
+      },
+      "required": [
+        "at",
+        "radius"
+      ],
+      "type": "object"
+    },
+    "RotorChanges": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "items": {
+                "maximum": 1000,
+                "minimum": -1000,
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Middle of the disc."
+        },
+        "radius": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Must be between 2m and 25m."
+        }
+      },
       "type": "object"
     },
     "Setup": {

@@ -270,7 +270,13 @@ impl Effects {
                 let style = if stage.or(m.stages.last()).is_some_and(|s| s.speed.is_some()) { JET } else { ROCKET };
                 self.feed(unit.id, style, place(nozzle(unit)), now);
             }
-            Motion::Aircraft(_) => {
+            Motion::Helicopter(h) if unit.alive() => {
+                self.downwash(session, unit, h.rotor.at - h.center, *h.rotor.radius, now, dt);
+                if damage > 0.3 {
+                    self.feed(unit.id, LEAK, place(nozzle(unit)), now);
+                }
+            }
+            Motion::Aircraft(_) | Motion::Helicopter(_) => {
                 let flying = position.y > surface() + 4.0;
                 if !unit.alive() && flying {
                     self.feed(unit.id, FALL, position, now);
@@ -340,6 +346,42 @@ impl Effects {
                 let velocity = attitude * DVec3::X * side * speed * 0.16 + unit.velocity * 0.15;
                 let beam = beam as f32;
                 self.puffs.push(Puff { at, velocity, drag: 0.4, life: 5.0, radius: [beam * 0.08, beam * 0.30], tint: [FOAM.faded(0.9 * strength), Tint { alpha: 0.0, ..FOAM }], flat: true, ..default() });
+            }
+        }
+    }
+
+    /// Dust or spray that a rotor near the ground blows outward in a ring.
+    fn downwash(&mut self, session: &Session, unit: &Unit, hub: DVec3, radius: f64, now: f64, dt: f64) {
+        /// Height of the rotor in radii up to which its wind is felt on the ground.
+        const REACH: f64 = 3.0;
+        let (position, attitude) = session.shown(unit);
+        let (hub, terrain) = (position + attitude * hub, &session.world.terrain);
+        let height = (hub.y - terrain.surface(hub.x, hub.z)) / radius;
+        // A parked helicopter whose blades hardly carry anything raises nothing.
+        let lift = unit.hover().map_or(0.0, |s| s.effort * s.rotor);
+        let strength = (1.0 - height / REACH) * (lift / 0.5).min(1.0) * (1.0 - unit.velocity.with_y(0.0).length() / 30.0).max(0.0);
+        if strength <= 0.05 {
+            return;
+        }
+        // The player looks through the own dust.
+        let clear = if unit.id == session.world.player() { 0.7 } else { 1.0 };
+        for _ in 0..beats(now, dt, 90.0 * strength) {
+            let angle = between(&mut self.random, 0.0, std::f64::consts::TAU);
+            let out = DVec3::new(angle.cos(), 0.0, angle.sin());
+            let at = hub + out * radius * between(&mut self.random, 0.8, 1.3);
+            let ground = terrain.ground(at.x, at.z);
+            let velocity = out * between(&mut self.random, 9.0, 16.0) * strength + DVec3::Y * between(&mut self.random, 0.2, 1.4) + WIND * 0.5;
+            let life = between(&mut self.random, 1.0, 2.2) as f32;
+            let puff = Puff { at: at.with_y(ground.max(0.0) + 0.3), velocity, drag: 1.1, life, radius: [0.6, 3.2], ..default() };
+            let faint = strength as f32 * clear;
+            if ground < 0.0 {
+                self.puffs.push(Puff { tint: [FOAM.faded(0.7 * faint), FOAM.faded(0.0)], life: life * 0.7, ..puff });
+                self.puffs.push(Puff { at: at.with_y(0.15), velocity: out * 3.0, tint: [FOAM.faded(0.8 * faint), FOAM.faded(0.0)], flat: true, radius: [0.5, 2.6], ..puff });
+                continue;
+            }
+            let share = dustiness(terrain, at.x, at.z).sqrt();
+            if self.random.roll() < share {
+                self.puffs.push(Puff { tint: DUST.map(|t| t.faded(0.8 * share as f32 * faint)), ..puff });
             }
         }
     }

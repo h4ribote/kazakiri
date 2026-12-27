@@ -87,14 +87,14 @@ impl Hits {
 }
 
 /// Strokes toward the middle of the reticle, which grow with the effect, and its name above them.
-pub(super) fn draw(canvas: &mut Canvas, frame: &Frame) {
+pub(super) fn draw(canvas: &mut Canvas, frame: &Frame, middle: Vec2) {
     let Some((hit, opacity)) = frame.hits.shown(frame.session.time()) else { return };
     let (color, length, width) = match hit {
         Hit::Little => (GRAY, 6.0, 1.8),
         Hit::Full => (AMBER, 13.0, 3.0),
         Hit::Kill => (RED, 20.0, 4.0),
     };
-    let (middle, color) = (canvas.size / 2.0, color.with_alpha(opacity));
+    let color = color.with_alpha(opacity);
     for d in [Vec2::ONE, Vec2::NEG_ONE, Vec2::new(1.0, -1.0), Vec2::new(-1.0, 1.0)].map(|d| d.normalize()) {
         canvas.line(middle + d * 20.0, middle + d * (20.0 + length), width, color);
     }

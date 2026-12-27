@@ -59,7 +59,7 @@ impl Senses<'_> {
     /// Units that the player controls or may take over.
     fn seats(&mut self) {
         let mission = self.mission;
-        let has_seat = |m: &Motion| matches!(m, Motion::Aircraft(_) | Motion::Ship(_) | Motion::Vehicle(_));
+        let has_seat = |m: &Motion| matches!(m, Motion::Aircraft(_) | Motion::Helicopter(_) | Motion::Ship(_) | Motion::Vehicle(_));
         if self.motion(&mission.player).is_some_and(|m| !has_seat(m)) {
             self.add(Item::default().key("player"), format!("the player needs an aircraft, a ship or a vehicle, but \"{}\" is none", mission.player));
         }
@@ -108,6 +108,7 @@ impl Senses<'_> {
                         Some(Motion::Ship(m)) => too_fast("ship", *m.max_speed, "kt", 3600.0 / 1852.0),
                         Some(Motion::Vehicle(_)) if placement.set_up && speed > 0.0 => Some("a vehicle that is set up stands still; remove the speed or \"set_up\"".into()),
                         Some(Motion::Vehicle(m)) => too_fast("vehicle", *m.max_speed, "km/h", 3.6),
+                        Some(Motion::Helicopter(m)) => too_fast("helicopter", *m.max_speed, "km/h", 3.6),
                         _ => None,
                     };
                     mistake.into_iter().for_each(|message| self.add(at.key("speed"), message));
@@ -181,7 +182,7 @@ impl Senses<'_> {
             }
             _ => return,
         };
-        if self.motion(unit).is_some_and(|m| !matches!(m, Motion::Aircraft(_))) {
+        if self.motion(unit).is_some_and(|m| !matches!(m, Motion::Aircraft(_) | Motion::Helicopter(_))) {
             self.add(item, format!("the unit \"{unit}\" cannot fly, so that this never becomes true"));
         }
     }

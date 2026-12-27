@@ -2,6 +2,7 @@
 
 mod attack;
 mod evade;
+mod hover;
 mod route;
 
 pub(crate) use attack::{LAUNCH_SHARE, STALE};
@@ -113,6 +114,7 @@ impl World {
                     let threats = self.threats(id);
                     self.fly(id, &threats);
                 }
+                MotionState::Helicopter(_) => self.fly_helicopter(id),
                 MotionState::Ship(_) => self.sail(id),
                 _ => {}
             }

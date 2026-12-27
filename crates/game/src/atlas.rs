@@ -5,7 +5,7 @@ use crate::hands::{Handling, Hands, HandsSet, wheel};
 use crate::hud::{Radio, Show};
 use crate::place::Stage;
 use crate::session::{Content, Scripted, Session};
-use crate::view::View;
+use crate::settings::Settings;
 use crate::words::Words;
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
 use bevy::prelude::*;
@@ -31,9 +31,9 @@ const NOSE: f32 = 40.0;
 /// Share of the height of the picture that the map takes.
 const HEIGHT: f32 = 0.84;
 
-/// Area of the large map on the canvas, a square at the upper right. An aircraft keeps the view ahead beside it.
+/// Area of the large map on the canvas, a square at the upper right. Whoever flies keeps the view ahead beside it.
 pub fn area(size: Vec2, handling: Handling) -> Rect {
-    let widest = if handling == Handling::Aircraft { size.x / 2.0 - NOSE } else { size.x - LEFT - MARGIN };
+    let widest = if matches!(handling, Handling::Aircraft | Handling::Helicopter) { size.x / 2.0 - NOSE } else { size.x - LEFT - MARGIN };
     let side = (size.y * HEIGHT).min(widest);
     Rect::new(size.x - MARGIN - side, MARGIN, size.x - MARGIN, MARGIN + side)
 }
@@ -101,6 +101,7 @@ impl Atlas {
 fn first_look(session: &Session, unit: &Unit, weapon: Option<usize>) -> f64 {
     let usual: f64 = match Handling::of(&unit.kind) {
         Handling::Aircraft => 40_000.0,
+        Handling::Helicopter => 10_000.0,
         Handling::Ship => 20_000.0,
         Handling::Vehicle => 5_000.0,
     };
@@ -147,7 +148,7 @@ pub fn unfold(session: Res<Session>, show: Res<Show>, content: Res<Content>, sel
 }
 
 fn steer(
-    (keys, buttons, motion, scroll): (Res<ButtonInput<KeyCode>>, Res<ButtonInput<MouseButton>>, Res<AccumulatedMouseMotion>, Res<AccumulatedMouseScroll>), (time, scale, windows): (Res<Time>, Res<UiScale>, Query<&Window>), (hands, view, show, content, words): (Res<Hands>, Res<View>, Res<Show>, Res<Content>, Res<Words>),
+    (keys, buttons, motion, scroll): (Res<ButtonInput<KeyCode>>, Res<ButtonInput<MouseButton>>, Res<AccumulatedMouseMotion>, Res<AccumulatedMouseScroll>), (time, scale, windows): (Res<Time>, Res<UiScale>, Query<&Window>), (hands, settings, show, content, words): (Res<Hands>, Res<Settings>, Res<Show>, Res<Content>, Res<Words>),
     (mut atlas, mut selection, mut radio, mut session): (ResMut<Atlas>, ResMut<Selection>, ResMut<Radio>, ResMut<Session>),
 ) {
     let Some(unit) = session.player().filter(|u| u.alive() && show.large_map) else { return };
@@ -155,8 +156,9 @@ fn steer(
     let side = area(size, hands.handling).width();
     let land = session.world.terrain.half_size;
 
-    let right = buttons.pressed(MouseButton::Right);
-    if hands.captured && (view.free || right) {
+    // Where the mouse is the stick, the right button lends it to the cursor.
+    let (right, has_stick) = (buttons.pressed(MouseButton::Right), hands.handling.has_stick(settings.helicopter));
+    if hands.captured && (right || !has_stick) {
         atlas.shift((motion.delta / scale.0 / (side / 2.0)).as_dvec2(), land);
     }
     let held = |plus: KeyCode, minus: KeyCode| keys.pressed(plus) as u8 as f64 - keys.pressed(minus) as u8 as f64;
@@ -188,8 +190,7 @@ fn steer(
             }
         }
     }
-    // An aircraft holds the cursor with the right button.
-    if keys.just_pressed(KeyCode::Backspace) || (view.free && hands.captured && buttons.just_pressed(MouseButton::Right)) {
+    if keys.just_pressed(KeyCode::Backspace) || (!has_stick && hands.captured && buttons.just_pressed(MouseButton::Right)) {
         orders.extend([Order::Target(None), Order::Spot(None)]);
     }
     let id = unit.id;
@@ -233,7 +234,7 @@ mod tests {
     #[test]
     fn the_map_leaves_room_on_every_window() {
         for size in [Vec2::new(1130.0, 850.0), Vec2::new(1511.0, 850.0), Vec2::new(1984.0, 850.0)] {
-            for handling in [Handling::Aircraft, Handling::Ship, Handling::Vehicle] {
+            for handling in [Handling::Aircraft, Handling::Helicopter, Handling::Ship, Handling::Vehicle] {
                 let area = area(size, handling);
                 assert!((area.width() - area.height()).abs() < 0.01 && area.width() > 500.0, "{area:?}");
                 // The state of the unit stays free at the lower left.

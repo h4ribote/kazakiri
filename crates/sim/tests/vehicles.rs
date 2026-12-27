@@ -244,7 +244,7 @@ fn travel_counts_the_way_of_both_sides() {
 #[test]
 fn units_provide_the_inputs_that_models_may_use() {
     let mut world = land_world("test:meadow", "");
-    let kinds = ["std:interceptor", "std:destroyer", "std:tank", "test:charge"];
+    let kinds = ["std:interceptor", "std:helicopter", "std:destroyer", "std:tank", "test:charge"];
     let units = kinds.map(|kind| world.insert(&kind.into(), None, DVec3::Y * 900.0, DVec3::NEG_Z * 200.0).unwrap());
     let provided = |name: &str| units.iter().any(|u| world.get(*u).unwrap().input(name).is_some());
     for name in kazakiri_data::model::INPUTS {

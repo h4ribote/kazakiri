@@ -226,7 +226,7 @@ impl World {
         let sought = |u: &Unit| self.hostile(missile.side, u.side) || missile.prey() == Some(u.id);
         // Shells also break on neutral units and buildings, which no fuse looks for.
         let shell = missile.launch.is_some_and(|l| l.shell);
-        let blocks = |u: &Unit| shell && u.side != missile.side && matches!(u.kind.def.motion, Motion::Ship(_) | Motion::Vehicle(_) | Motion::Aircraft(_) | Motion::Fixed(_));
+        let blocks = |u: &Unit| shell && u.side != missile.side && matches!(u.kind.def.motion, Motion::Ship(_) | Motion::Vehicle(_) | Motion::Aircraft(_) | Motion::Helicopter(_) | Motion::Fixed(_));
         // Most units are far away, which is cheaper to find out than whom they belong to.
         let widest = armed.map_or(0.0, |(_, w)| *w.fuse) + missile.velocity.length() * STEP;
         let near = |u: &Unit| missile.position.distance(u.position) <= widest + u.velocity.length() * STEP + u.kind.hull.reach();
@@ -304,6 +304,7 @@ impl World {
     pub(crate) fn hurt(&mut self, id: UnitId, damage: f64, by: Option<UnitId>, from: Option<DVec3>) {
         let Some(unit) = self.get_mut(id).filter(|u| u.alive()) else { return };
         unit.health -= damage;
+        crate::rotor::weaken(unit);
         let dead = unit.health <= 0.0;
         self.events.push(Event::Damaged { unit: id, by, damage, from });
         if dead {
@@ -329,6 +330,11 @@ impl World {
                 s.spin = DVec3::new(0.6 * b, 0.4 * c, 3.0 * strong(a));
                 None
             }
+            (MotionState::Helicopter(s), _) => {
+                // Without the tail rotor the wreck turns about its mast.
+                s.spin = DVec3::new(0.4 * b, 3.5 * strong(a), 0.4 * c);
+                None
+            }
             _ => Some(now),
         };
         unit.leaves = leaves;
@@ -352,24 +358,34 @@ impl World {
         }
     }
 
-    /// Destroys aircraft that have crashed.
+    /// Destroys aircraft and helicopters that have crashed.
     fn crash(&mut self) {
-        let crashed: Vec<UnitId> = self.units.iter().filter(|u| u.alive() && u.flight().is_some_and(|s| s.crash.is_some())).map(|u| u.id).collect();
+        let crashed: Vec<UnitId> = self.units.iter().filter(|u| u.alive() && u.crash().is_some()).map(|u| u.id).collect();
         for id in crashed {
             self.destroy(id, None);
             self.wreck(id);
         }
     }
 
-    /// Moves a destroyed aircraft by one step.
+    /// Moves destroyed aircraft and helicopters by one step.
     pub(crate) fn drop_wrecks(&mut self) {
         let mut down = vec![];
         for unit in self.units.iter_mut().filter(|u| u.destroyed.is_some()) {
-            if let MotionState::Aircraft(state) = &mut unit.motion {
-                if fall(state, &self.terrain) {
-                    down.push(unit.id);
+            let hit = match &mut unit.motion {
+                MotionState::Aircraft(state) => {
+                    let hit = fall(state, &self.terrain);
+                    (unit.position, unit.velocity, unit.attitude) = (state.position, state.velocity, state.attitude);
+                    hit
                 }
-                (unit.position, unit.velocity, unit.attitude) = (state.position, state.velocity, state.attitude);
+                MotionState::Helicopter(state) => {
+                    let hit = state.fall(&self.terrain);
+                    (unit.position, unit.velocity, unit.attitude) = (state.position, state.velocity, state.attitude);
+                    hit
+                }
+                _ => false,
+            };
+            if hit {
+                down.push(unit.id);
             }
         }
         for id in down {
@@ -377,13 +393,17 @@ impl World {
         }
     }
 
-    /// Ends the fall of an aircraft: it burns on land for a while, or vanishes in the water.
+    /// Ends the fall of an aircraft or a helicopter: it burns on land for a while, or vanishes in the water.
     fn wreck(&mut self, id: UnitId) {
         let now = self.time();
         let unit = self.get_mut(id).unwrap();
-        let MotionState::Aircraft(state) = &mut unit.motion else { return };
-        (state.velocity, state.spin, unit.velocity) = (DVec3::ZERO, DVec3::ZERO, DVec3::ZERO);
-        let on_water = state.crash == Some(Crash::Water);
+        match &mut unit.motion {
+            MotionState::Aircraft(s) => (s.velocity, s.spin) = (DVec3::ZERO, DVec3::ZERO),
+            MotionState::Helicopter(s) => (s.velocity, s.spin, s.rotor) = (DVec3::ZERO, DVec3::ZERO, 0.0),
+            _ => return,
+        }
+        unit.velocity = DVec3::ZERO;
+        let on_water = unit.crash() == Some(Crash::Water);
         unit.leaves = Some(if on_water { now } else { now + WRECK_STAYS });
         let at = unit.position;
         self.events.push(Event::Exploded { at, radius: CRASH_RADIUS, on_water });

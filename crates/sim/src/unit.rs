@@ -1,13 +1,14 @@
 //! State of one unit.
 
 use crate::event::{Defence, Drive};
-use crate::flight::{Controls, State};
+use crate::flight::{Controls, Crash, State};
 use crate::kind::{Kind, Place};
 use crate::lob::Correction;
 use crate::logic::Signal;
 use crate::missile::MissileState;
 use crate::picture::ContactId;
 use crate::pilot::Orders;
+use crate::rotor;
 use crate::rounds::Fire;
 use crate::sensors::Senses;
 use crate::setup::{SetupState, settled};
@@ -105,6 +106,7 @@ pub struct Engagement {
 
 pub enum MotionState {
     Aircraft(Box<State>),
+    Helicopter(Box<rotor::State>),
     Ship(ShipState),
     Vehicle(VehicleState),
     Missile(MissileState),
@@ -263,14 +265,26 @@ impl Unit {
         }
     }
 
-    /// Whether an aircraft stands or rolls on the ground.
-    pub fn grounded(&self) -> bool {
-        self.flight().is_some_and(|s| s.on_wheels)
+    pub fn hover(&self) -> Option<&rotor::State> {
+        match &self.motion {
+            MotionState::Helicopter(s) => Some(s),
+            _ => None,
+        }
     }
 
-    /// Whether an aircraft is in the air.
+    /// Whether an aircraft or a helicopter stands or rolls on the ground.
+    pub fn grounded(&self) -> bool {
+        self.flight().is_some_and(|s| s.on_wheels) || self.hover().is_some_and(|s| s.on_ground)
+    }
+
+    /// Whether an aircraft or a helicopter is in the air.
     pub fn flies(&self) -> bool {
-        self.flight().is_some_and(|s| !s.on_wheels)
+        self.flight().is_some_and(|s| !s.on_wheels) || self.hover().is_some_and(|s| !s.on_ground)
+    }
+
+    /// How an aircraft or a helicopter has met the ground.
+    pub fn crash(&self) -> Option<Crash> {
+        self.flight().and_then(|s| s.crash).or_else(|| self.hover()?.crash)
     }
 
     /// Place of a mount of a component on the unit before its turret turns it. The setup of a vehicle may raise it.
@@ -367,6 +381,18 @@ impl Unit {
             (MotionState::Aircraft(s), "airbrake") => Some(s.airbrake),
             (MotionState::Aircraft(s), "power") => Some(s.power),
             (MotionState::Aircraft(s), "reheat") => Some(s.reheat),
+            (MotionState::Helicopter(s), "airspeed") => Some(s.indicated_speed()),
+            (MotionState::Helicopter(s), "load") => Some(s.load),
+            (MotionState::Helicopter(s), "fuel") => Some(s.fuel),
+            (MotionState::Helicopter(s), "gear") => Some(s.gear),
+            (MotionState::Helicopter(s), "power") => Some(s.effort * s.power),
+            (MotionState::Helicopter(s), "rotor") => Some(s.angle / std::f64::consts::TAU),
+            (MotionState::Helicopter(s), "rotor_speed") => Some(s.rotor),
+            (MotionState::Helicopter(s), "throttle") => Some(s.effort),
+            // The stick shows the tilt that the pilot or the assistance holds.
+            (MotionState::Helicopter(s), "stick_x") => Some(s.stick()[0]),
+            (MotionState::Helicopter(s), "stick_y") => Some(s.stick()[1]),
+            (MotionState::Helicopter(_), "rudder") => Some(self.controls.wish.turn),
             (MotionState::Ship(s), "speed") => Some(s.throttle),
             (MotionState::Ship(s), "helm") => Some(s.helm),
             (MotionState::Vehicle(s), "steer") => Some(s.steer),

@@ -16,14 +16,26 @@ pub struct Settings {
     pub look_speed: f32,
     /// The same for ships and vehicles, where guns follow the view. The sight divides it by its magnification.
     pub aim_speed: f32,
+    /// How helicopters are flown.
+    pub helicopter: Piloting,
     pub antialiasing: Antialiasing,
     pub detail: Detail,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { language: "ja".into(), stick_travel: 330.0, look_speed: 0.003, aim_speed: 0.0016, antialiasing: Antialiasing::Auto, detail: Detail::Medium }
+        Settings { language: "ja".into(), stick_travel: 330.0, look_speed: 0.003, aim_speed: 0.0016, helicopter: Piloting::Keys, antialiasing: Antialiasing::Auto, detail: Detail::Medium }
     }
+}
+
+/// What the mouse does in a helicopter.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum Piloting {
+    /// It looks around and aims, while the keys fly.
+    Keys,
+    /// It is the stick, and aims only while the right button is held.
+    Stick,
 }
 
 /// How finely and how densely things and plants are drawn.
@@ -110,7 +122,7 @@ mod tests {
     fn example_file_contains_the_defaults() {
         let text = include_str!("../../../docs/settings.toml");
         assert_eq!(Settings::read(text).unwrap(), Settings::default());
-        for name in ["language", "stick_travel", "look_speed", "aim_speed", "antialiasing", "detail"] {
+        for name in ["language", "stick_travel", "look_speed", "aim_speed", "helicopter", "antialiasing", "detail"] {
             assert!(text.lines().any(|l| l.starts_with(name)), "{name}");
         }
     }
@@ -127,6 +139,8 @@ mod tests {
         assert!(Settings::read("stick_travl = 3.0").unwrap_err().to_string().contains("stick_travl"));
         assert!(Settings::read("stick_travel = 0.0").is_err());
         assert_eq!(Settings::read("detail = 'low'").unwrap().detail, Detail::Low);
+        assert_eq!(Settings::read("helicopter = 'stick'").unwrap().helicopter, Piloting::Stick);
+        assert!(Settings::read("helicopter = 'mouse'").unwrap_err().to_string().contains("keys"));
         let mistake = Settings::read("detail = 'best'").unwrap_err().to_string();
         assert!(["low", "medium", "high"].iter().all(|name| mistake.contains(name)), "{mistake}");
         assert_eq!(Settings::read("\u{feff}language = 'en'").unwrap().language, "en");

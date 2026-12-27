@@ -466,9 +466,15 @@ impl World {
         let mut crashed: Vec<(UnitId, f64, ThingId)> = vec![];
         let mut broken: Vec<(ThingId, f64)> = vec![];
         for unit in &self.units {
-            let MotionState::Aircraft(state) = &unit.motion else { continue };
-            let (p, hull) = (unit.position, &unit.kind.hull);
-            if !unit.alive() || state.crash.is_some() || p.y - hull.reach() > self.statics.roof(p.x, p.z) || unit.velocity.length() < SCRAPING {
+            // Wings only scrape along things that they touch slowly, but the turning blades of a helicopter break at any speed.
+            let slowest = match &unit.motion {
+                MotionState::Aircraft(_) => SCRAPING,
+                MotionState::Helicopter(s) => if s.on_ground { SCRAPING } else { 0.0 },
+                _ => continue,
+            };
+            let p = unit.position;
+            let reach = unit.kind.hull.reach().max(unit.kind.helicopter.as_ref().map_or(0.0, |h| *h.spec.rotor.radius));
+            if !unit.alive() || unit.crash().is_some() || p.y - reach > self.statics.roof(p.x, p.z) || unit.velocity.length() < slowest {
                 continue;
             }
             let points = unit.kind.aircraft.iter().flat_map(|a| a.spec.hull.iter().map(|h| *h - a.spec.center));
@@ -477,9 +483,14 @@ impl World {
                 all.sort_by(|a, b| a[axis].total_cmp(&b[axis]));
                 Some((unit.place(*all.first()?), unit.place(*all.last()?)))
             };
-            // The lines from wing to wing and from nose to tail are as thick as the way of a step.
+            let lines: Vec<(DVec3, DVec3)> = match unit.hover().zip(unit.kind.helicopter.as_ref()) {
+                Some((state, craft)) => state.frame(craft).to_vec(),
+                // From wing to wing and from nose to tail.
+                None => [ends(0), ends(2)].into_iter().flatten().collect(),
+            };
+            // The lines are as thick as the way of a step.
             let frame = (unit.velocity.length() * crate::STEP / 2.0 + WING).min(GRACE);
-            for (a, b) in [ends(0), ends(2)].into_iter().flatten() {
+            for (a, b) in lines {
                 let solid = |t: ThingId, _: &Stand| self.statics.prop(t).is_some_and(|p| p.vehicles != Obstacle::Yields) && !broken.iter().any(|(b, _)| *b == t);
                 let Some(met) = self.statics.first(a, b, frame, solid, |_| true) else { continue };
                 let prop = self.statics.prop(met.thing).expect("only standing things are met");

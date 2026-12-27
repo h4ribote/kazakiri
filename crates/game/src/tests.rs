@@ -1,5 +1,7 @@
 //! The complete game without a renderer, played with synthetic keys and mouse movements.
 
+mod helicopter;
+
 use crate::atlas::Atlas;
 use crate::checks::Checks;
 use crate::combat::{DIGITS, Roles};

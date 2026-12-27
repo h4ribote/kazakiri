@@ -1,6 +1,4 @@
 file = "helicopter.glb"
-# The discs show the rotors when they turn too fast for the eye, in place of rotor_blades and tail_blades.
-hidden = ["rotor_disc", "tail_disc"]
 hidden_from_cockpit = ["pilot"]
 
 [mounts]
@@ -33,9 +31,9 @@ exhaust_r = { at = [1.2, 3.1, 8.25], direction = [0.0, 0.0, 1.0] }
 dispenser = { at = [-0.36, 2.3, 9.95], direction = [-1.0, 0.0, 0.0] }
 
 [animations]
-# A component with the name "rotor" counts the turns; the tail rotor makes five during one of the main rotor.
-main_rotor = { parts = ["main_rotor"], input = "rotor.scan", to = ["0deg", "360deg"] }
-tail_rotor = { parts = ["tail_rotor"], input = "rotor.scan", to = ["0deg", "-1800deg"] }
+# The tail rotor makes five turns during one of the main rotor.
+main_rotor = { parts = ["main_rotor"], input = "rotor", to = ["0deg", "360deg"] }
+tail_rotor = { parts = ["tail_rotor"], input = "rotor", to = ["0deg", "-1800deg"] }
 # Controls of the pilot.
 stick = { parts = ["stick"], input = "stick_y", from = [-1, 1], to = ["-9deg", "11deg"] }
 stick_roll = { parts = ["stick_roll"], input = "stick_x", from = [-1, 1], to = ["10deg", "-10deg"] }
@@ -47,6 +45,24 @@ gun_azimuth = { parts = ["gun_azimuth"], input = "gun.azimuth", to = ["0rad", "-
 gun_elevation = { parts = ["gun_elevation"], input = "gun.elevation", to = ["0rad", "1rad"] }
 sight_azimuth = { parts = ["sensor_azimuth"], input = "sight.azimuth", to = ["0rad", "-1rad"] }
 sight_elevation = { parts = ["sensor_elevation"], input = "sight.elevation", to = ["0rad", "1rad"] }
+
+[shows]
+# The discs take the place of the blades when these turn too fast for the eye.
+blades = { parts = ["rotor_blades", "tail_blades"], input = "rotor_speed", from = [0.0, 0.5] }
+discs = { parts = ["rotor_disc", "tail_disc"], input = "rotor_speed", from = [0.5, 2.0] }
+# Tubes of the component "lance" that are still loaded.
+antitank_1 = { parts = ["antitank_1"], input = "lance.count", from = [12, 12] }
+antitank_2 = { parts = ["antitank_2"], input = "lance.count", from = [11, 12] }
+antitank_3 = { parts = ["antitank_3"], input = "lance.count", from = [10, 12] }
+antitank_4 = { parts = ["antitank_4"], input = "lance.count", from = [9, 12] }
+antitank_5 = { parts = ["antitank_5"], input = "lance.count", from = [8, 12] }
+antitank_6 = { parts = ["antitank_6"], input = "lance.count", from = [7, 12] }
+antitank_7 = { parts = ["antitank_7"], input = "lance.count", from = [6, 12] }
+antitank_8 = { parts = ["antitank_8"], input = "lance.count", from = [5, 12] }
+antitank_9 = { parts = ["antitank_9"], input = "lance.count", from = [4, 12] }
+antitank_10 = { parts = ["antitank_10"], input = "lance.count", from = [3, 12] }
+antitank_11 = { parts = ["antitank_11"], input = "lance.count", from = [2, 12] }
+antitank_12 = { parts = ["antitank_12"], input = "lance.count", from = [1, 12] }
 
 # Instruments of the pilot, whose place is the mount "eye". Each face lies slightly in front of the floor of its recess.
 [instruments]
@@ -87,6 +103,6 @@ columns = 3
 missile = { when = "missile", text = "MISSILE", color = "red" }
 lock = { when = "lock", text = "LOCK" }
 damage = { when = "damaged", text = "DAMAGE" }
-stall = { when = "stall", text = "STALL", color = "red" }
+engine = { when = "engine_out", text = "ENGINE", color = "red" }
 pull_up = { when = "pull_up", text = "PULL UP", color = "red" }
 gun = { when = "gun.empty", text = "NO GUN" }

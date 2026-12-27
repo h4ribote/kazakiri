@@ -10,6 +10,7 @@ use crate::picture::{Contact, ContactId, Estimate, Measurement, Picture, Times, 
 use crate::pilot::Orders;
 use crate::places;
 use crate::random::Random;
+use crate::rotor;
 use crate::rounds::Round;
 use crate::sensors::{Airwaves, Senses};
 use crate::setup::{SETUP, SetupState};
@@ -112,7 +113,7 @@ impl World {
         let (position, attitude) = places::start(&self.terrain, &kind, &p.start)?;
         let speed = if let Start::At(s) = &p.start { *s.speed } else { 0.0 };
         let id = self.add(kind, name, Some(SideId(side)), position, attitude * DVec3::NEG_Z * speed, attitude);
-        let runway = matches!(p.start, Start::Runway(_));
+        let (runway, terrain) = (matches!(p.start, Start::Runway(_)), self.terrain.clone());
         let unit = self.get_mut(id).unwrap();
         if let Some(label) = &p.name {
             unit.label = label.clone();
@@ -121,16 +122,27 @@ impl World {
             let i = unit.kind.component(component).with_context(|| format!("loads: component \"{component}\" does not exist"))?;
             unit.equipment[i].count = *count;
         }
-        if let MotionState::Aircraft(s) = &mut unit.motion {
-            if runway {
+        match &mut unit.motion {
+            MotionState::Aircraft(s) if runway => {
                 (s.gear, s.on_wheels) = (1.0, true);
                 unit.controls.brake = true;
-            } else {
+            }
+            MotionState::Aircraft(s) => {
                 s.power = 0.8;
                 (unit.controls.gear, unit.controls.lever) = (false, 0.8);
             }
-        } else if runway {
-            bail!("only aircraft can start on a runway");
+            MotionState::Helicopter(s) => {
+                let craft = unit.kind.helicopter.as_ref().unwrap();
+                let height = position.y - craft.spec.center.y - terrain.surface(position.x, position.z);
+                if runway || height < places::STANDING {
+                    **s = rotor::State::landed(craft, &terrain, position.x, position.z, attitude);
+                    (unit.position, unit.attitude) = (s.position, s.attitude);
+                } else {
+                    unit.controls.wish.gear = false;
+                }
+            }
+            _ if runway => bail!("only aircraft can start on a runway"),
+            _ => {}
         }
         self.progress.appeared.insert(name.to_string(), id);
         let orders = self.progress.orders.get(name).unwrap_or(&p.orders).clone();
@@ -162,6 +174,7 @@ impl World {
         }
         let motion = match &kind.def.motion {
             Motion::Aircraft(_) => MotionState::Aircraft(Box::new(State { attitude, ..State::airborne(kind.aircraft.as_ref().unwrap(), position, velocity) })),
+            Motion::Helicopter(_) => MotionState::Helicopter(Box::new(rotor::State::airborne(kind.helicopter.as_ref().unwrap(), position, velocity, attitude))),
             Motion::Ship(spec) => MotionState::Ship(ShipState::new(crate::ship::heading(attitude * DVec3::NEG_Z), velocity.length(), spec)),
             Motion::Vehicle(_) => MotionState::Vehicle(VehicleState::new(attitude, velocity.length())),
             Motion::Missile(_) => MotionState::Missile(MissileState::default()),
@@ -309,6 +322,7 @@ impl World {
             state.step(unit.kind.aircraft.as_ref().unwrap(), &self.terrain, &unit.controls);
             (unit.position, unit.velocity, unit.attitude) = (state.position, state.velocity, state.attitude);
         }
+        self.move_helicopters();
         self.fly_into_things();
     }
 

@@ -57,6 +57,7 @@ impl Fits<'_> {
         let class = self.unit.class;
         let (name, proper) = match &self.unit.motion {
             Motion::Aircraft(_) => ("aircraft", Class::Aircraft),
+            Motion::Helicopter(_) => ("helicopter", Class::Aircraft),
             Motion::Ship(_) => ("ship", Class::Ship),
             Motion::Vehicle(_) => ("vehicle", Class::Vehicle),
             Motion::Cloud(_) => ("cloud", Class::Decoy),

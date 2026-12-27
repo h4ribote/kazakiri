@@ -1,7 +1,17 @@
 //! Meaning of the keys for every kind of controls.
 
 use super::Words;
-use crate::hands::Handling;
+use crate::settings::Piloting;
+
+/// Controls to explain, with what the explanation depends on.
+#[derive(Clone, Copy)]
+pub enum Lesson {
+    /// One that takes off learns how, for the speed in knots at which it lifts off.
+    Aircraft { takeoff: Option<f64> },
+    Helicopter { piloting: Piloting, retracts: bool },
+    Ship,
+    Vehicle,
+}
 
 /// The keys of an aircraft in both languages. In every such text, the line `{systems}` stands for the keys of decoys, jammer and radar, and `{panel}` for those of the instruments.
 const AIRCRAFT: [&str; 2] = [
@@ -38,6 +48,89 @@ N , .         next unit, speed of time
 Tab F3 F12    map, frame rate, screenshot
 H Esc         this help, pause",
 ];
+
+/// The keys of a helicopter that keys fly, where the line `{gear}` stands for a landing gear that can be retracted.
+const HELICOPTER: [&str; 2] = [
+    "\
+W S           前進、後退 (離すと止まる)
+W W           2 度押すと前進し続ける、B で停止
+A D           左右に向きを変える
+Q E           左右に動く
+Shift Ctrl    上昇、降下 (離すと高さを保つ)
+{gear}
+マウス        見回す。機関砲は画面の中央を狙う
+Space 左      発射 (機関砲は押している間続く)
+右ボタン      照準器で拡大 (ホイールで倍率)
+T             次の探知目標を選ぶ
+Y 中ボタン    中央の目標を選ぶ、もう一度で解除
+1 2 ... X     兵装を選ぶ
+{systems}
+V ホイール    コックピット、機体との距離
+{panel}
+N , .         次のユニットに移る、時間の加速
+Tab F3 F12    地図で目標や場所を選ぶ、性能、画像
+H Esc         この説明、一時停止",
+    "\
+W S           fly ahead, back (let go: stop)
+W W           pressed twice: keep going, B stops
+A D           turn left, right
+Q E           move left, right
+Shift Ctrl    climb, descend (let go: hold height)
+{gear}
+Mouse         look; the gun aims at the middle
+Space, left   fire (the gun goes on while held)
+Right button  magnify (wheel: strength)
+T             next contact
+Y, middle     contact in the middle, again: none
+1 2 ... X     select weapon
+{systems}
+V, wheel      cockpit, distance to the helicopter
+{panel}
+N , .         next unit, speed of time
+Tab F3 F12    map, frame rate, screenshot
+H Esc         this help, pause",
+];
+
+/// The same for one that the mouse flies.
+const HELICOPTER_STICK: [&str; 2] = [
+    "\
+マウス        操縦桿 (奥で前進、手前で後退)
+W S A D       操縦桿の代わり
+Q E           左右に向きを変える
+Shift Ctrl    上昇、降下 (離すと高さを保つ)
+B             止まって空中に留まる
+{gear}
+右ボタン      空中で止まり、照準器で狙う
+Space 左      発射 (機関砲は押している間続く)
+T             次の探知目標を選ぶ
+Y 中ボタン    中央の目標を選ぶ、もう一度で解除
+1 2 ... X     兵装を選ぶ
+{systems}
+V ホイール    コックピット、機体との距離
+{panel}
+N , .         次のユニットに移る、時間の加速
+Tab F3 F12    地図で目標や場所を選ぶ、性能、画像
+H Esc         この説明、一時停止",
+    "\
+Mouse         stick (push: ahead, pull: back)
+W S A D       the same with keys
+Q E           turn left, right
+Shift Ctrl    climb, descend (let go: hold height)
+B             stop and hover
+{gear}
+Right button  hover, aim through the sight
+Space, left   fire (the gun goes on while held)
+T             next contact
+Y, middle     contact in the middle, again: none
+1 2 ... X     select weapon
+{systems}
+V, wheel      cockpit, distance to the helicopter
+{panel}
+N , .         next unit, speed of time
+Tab F3 F12    map, frame rate, screenshot
+H Esc         this help, pause",
+];
+const GEAR: [&str; 2] = ["G             脚を出す、しまう", "G             landing gear"];
 
 const SHIP: [&str; 2] = [
     "\
@@ -105,12 +198,12 @@ Tab F3 F12    map, frame rate, screenshot
 H Esc         this help, pause",
 ];
 
-/// Keys of the large map. In an aircraft the mouse is the stick.
+/// Keys of the large map, and the same where the mouse is the stick.
 const MAP: [&str; 2] = [
     "左 Enter: 目標か場所を選ぶ   右 BackSpace: 解除\n矢印: カーソル   ホイール PgUp PgDn: 拡大   Home: 自分   Tab: 閉じる",
     "Left, Enter: choose target or place   Right, Backspace: clear\nArrows: cursor   Wheel, PgUp, PgDn: zoom   Home: own unit   Tab: close",
 ];
-const MAP_IN_THE_AIR: [&str; 2] = [
+const MAP_BESIDE_THE_STICK: [&str; 2] = [
     "右 + マウス 矢印: カーソル   左 Enter: 目標か場所を選ぶ\nBackSpace: 解除   ホイール PgUp PgDn: 拡大   Home: 自分   Tab: 閉じる",
     "Right + mouse, arrows: cursor   Left, Enter: choose target or place\nBackspace: clear   Wheel, PgUp, PgDn: zoom   Home: own unit   Tab: close",
 ];
@@ -129,28 +222,32 @@ const BETWEEN: [&str; 2] = ["、", ", "];
 const TAKEOFF: [&str; 2] = ["離陸: F、Shift を押し続ける、{speed} kt で軽く引く", "Takeoff: F, hold Shift, pull gently at {speed} kt"];
 
 impl Words {
-    /// Meaning of the keys while the large map is open.
-    pub fn map_keys(&self, handling: Handling) -> &'static str {
-        self.pick(if handling == Handling::Aircraft { MAP_IN_THE_AIR } else { MAP })
+    /// Meaning of the keys while the large map is open, with the mouse for the cursor or as a stick.
+    pub fn map_keys(&self, has_stick: bool) -> &'static str {
+        self.pick(if has_stick { MAP_BESIDE_THE_STICK } else { MAP })
     }
 
-    /// Meaning of the keys, as far as the unit has the systems and instruments for them, and the way to take off with an aircraft that lifts off at a speed in knots.
-    pub fn help(&self, handling: Handling, systems: [bool; SPECIAL_KEYS], instruments: bool, takeoff: Option<f64>) -> String {
+    /// Meaning of the keys, as far as the unit has the systems and instruments for them.
+    pub fn help(&self, lesson: Lesson, systems: [bool; SPECIAL_KEYS], instruments: bool) -> String {
+        let all = match lesson {
+            Lesson::Aircraft { .. } => AIRCRAFT,
+            Lesson::Helicopter { piloting: Piloting::Keys, .. } => HELICOPTER,
+            Lesson::Helicopter { piloting: Piloting::Stick, .. } => HELICOPTER_STICK,
+            Lesson::Ship => SHIP,
+            Lesson::Vehicle => VEHICLE,
+        };
         let present: Vec<_> = SYSTEMS.into_iter().zip(systems).filter(|(_, present)| *present).map(|(system, _)| system).collect();
         let keys: Vec<&str> = present.iter().map(|(key, _)| *key).collect();
         let names: Vec<&str> = present.iter().map(|(_, name)| self.pick(*name)).collect();
         let line = if present.is_empty() { String::new() } else { format!("{:<14}{}\n", keys.join(" "), names.join(self.pick(BETWEEN))) };
         let panel = if instruments { format!("{}\n", self.pick(PANEL)) } else { String::new() };
-        let all = match handling {
-            Handling::Aircraft => AIRCRAFT,
-            Handling::Ship => SHIP,
-            Handling::Vehicle => VEHICLE,
-        };
         let keys = self.pick(all).replace("{systems}\n", &line).replace("{panel}\n", &panel);
-        // The pilot only needs the speed to the nearest 5 knots.
-        let speed = takeoff.map(|knots| (knots / 5.0).round() * 5.0);
-        let way = speed.map(|s| format!("\n\n{}", self.pick(TAKEOFF).replace("{speed}", &format!("{s:.0}"))));
-        format!("{keys}{}", way.unwrap_or_default())
+        match lesson {
+            // The pilot only needs the speed to the nearest 5 knots.
+            Lesson::Aircraft { takeoff: Some(knots) } => format!("{keys}\n\n{}", self.pick(TAKEOFF).replace("{speed}", &format!("{:.0}", (knots / 5.0).round() * 5.0))),
+            Lesson::Helicopter { retracts, .. } => keys.replace("{gear}\n", &if retracts { format!("{}\n", self.pick(GEAR)) } else { String::new() }),
+            _ => keys,
+        }
     }
 }
 
@@ -162,7 +259,7 @@ mod tests {
     fn help_names_the_speed_of_the_aircraft() {
         for language in ["ja", "en"] {
             let words = Words::of(language);
-            let help = |takeoff| words.help(Handling::Aircraft, [true; SPECIAL_KEYS], true, takeoff);
+            let help = |takeoff| words.help(Lesson::Aircraft { takeoff }, [true; SPECIAL_KEYS], true);
             assert!(help(Some(97.8)).lines().last().unwrap().contains("100 kt"));
             assert!(!help(None).contains("kt") && !help(Some(138.0)).contains('{'));
         }
@@ -170,8 +267,9 @@ mod tests {
 
     #[test]
     fn both_languages_explain_the_same_keys() {
-        for handling in [Handling::Aircraft, Handling::Ship, Handling::Vehicle] {
-            let keys = |language: &str| Words::of(language).help(handling, [true; SPECIAL_KEYS], true, None).lines().map(|l| l.split_whitespace().next().unwrap().trim_end_matches(',').to_string()).collect::<Vec<_>>();
+        let helicopter = |piloting| Lesson::Helicopter { piloting, retracts: true };
+        for lesson in [Lesson::Aircraft { takeoff: None }, helicopter(Piloting::Keys), helicopter(Piloting::Stick), Lesson::Ship, Lesson::Vehicle] {
+            let keys = |language: &str| Words::of(language).help(lesson, [true; SPECIAL_KEYS], true).lines().map(|l| l.split_whitespace().next().unwrap().trim_end_matches(',').to_string()).collect::<Vec<_>>();
             let same = |(ja, en): (&String, &String)| ja == en || !ja.is_ascii();
             let (ja, en) = (keys("ja"), keys("en"));
             assert!(ja.len() == en.len() && ja.iter().zip(&en).all(same), "{ja:?} {en:?}");
@@ -180,13 +278,17 @@ mod tests {
 
     #[test]
     fn help_lists_only_what_a_unit_has() {
-        let line = |systems| Words::of("en").help(Handling::Vehicle, systems, false, None).lines().find(|l| l.contains("decoys") || l.contains("radar")).map(|l| l.to_string());
+        let line = |systems| Words::of("en").help(Lesson::Vehicle, systems, false).lines().find(|l| l.contains("decoys") || l.contains("radar")).map(|l| l.to_string());
         assert_eq!(line([true; SPECIAL_KEYS]).unwrap(), "G C J R       set up, pack, decoys, jammer, radar");
         assert_eq!(line([false, true, true, true]).unwrap(), "C J R         decoys, jammer, radar");
         assert_eq!(line([false, false, false, true]).unwrap(), "R             radar");
         assert_eq!(line([false; SPECIAL_KEYS]), None);
-        assert!(!Words::of("ja").help(Handling::Vehicle, [false; SPECIAL_KEYS], false, None).contains('{'));
-        let panel = |instruments| Words::of("en").help(Handling::Aircraft, [true; SPECIAL_KEYS], instruments, None);
+        assert!(!Words::of("ja").help(Lesson::Vehicle, [false; SPECIAL_KEYS], false).contains('{'));
+        let panel = |instruments| Words::of("en").help(Lesson::Aircraft { takeoff: None }, [true; SPECIAL_KEYS], instruments);
         assert!(panel(true).contains("Z M  ") && !panel(false).contains("Z M  ") && !panel(false).contains('{'));
+        for piloting in [Piloting::Keys, Piloting::Stick] {
+            let gear = |retracts| Words::of("en").help(Lesson::Helicopter { piloting, retracts }, [true; SPECIAL_KEYS], true);
+            assert!(gear(true).contains("landing gear") && !gear(false).contains("landing gear") && !gear(false).contains('{'));
+        }
     }
 }

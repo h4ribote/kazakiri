@@ -1,0 +1,33 @@
+# Anti-tank missile of helicopters, which burns longer than that of vehicles.
+extends = "std:lance"
+name = { ja = "空対地対戦車ミサイル", en = "Air-launched anti-tank missile" }
+description = { ja = "発射したヘリコプターが見ている目標へ導かれる。当たるまで目標を視界に入れておく。", en = "Guided to the target that the launching helicopter sees, which has to stay in view until the hit." }
+short = "LANCE"
+
+[motion]
+stages = [
+    { acceleration = "12g", time = "1.5s" },
+    { acceleration = "4g", time = "27s", speed = "230m/s" },
+]
+lifetime = "27s"
+
+[logic.low]
+block = "clear"
+input = "course"
+height = "1m"
+
+[logic.distance]
+block = "range"
+input = "target"
+
+[logic.near]
+block = "compare"
+input = "distance"
+below = "400m"
+
+# Ground that rises behind the target must not lift the missile over it.
+[logic.steer]
+block = "when"
+condition = "near"
+then = "course"
+otherwise = "low"

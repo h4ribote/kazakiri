@@ -14,7 +14,7 @@ pub const CLOCK: &str = "clock";
 pub const INSTRUMENT_INPUTS: [&str; 3] = ["height", "course", CLOCK];
 
 /// States of an aircraft that light lamps.
-pub const CONDITIONS: [&str; 16] = ["missile", "lock", "searched", "pull_up", "stall", "no_fuel", "low_fuel", "gear_up", "gear", "gear_moving", "flaps", "airbrake", "reheat", "damaged", "autopilot", "ready"];
+pub const CONDITIONS: [&str; 17] = ["missile", "lock", "searched", "pull_up", "stall", "engine_out", "no_fuel", "low_fuel", "gear_up", "gear", "gear_moving", "flaps", "airbrake", "reheat", "damaged", "autopilot", "ready"];
 /// States that every component provides, written behind its name and a dot.
 pub const COMPONENT_CONDITIONS: [&str; 3] = ["on", "broken", "empty"];
 

@@ -11,7 +11,6 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{TextureFormat, WgpuFeatures};
 use bevy::render::renderer::{RenderAdapter, RenderDevice};
 use kazakiri_data::unit::{Class, Motion};
-use kazakiri_data::unit::motion::Aircraft;
 use kazakiri_data::{Instrument, Model};
 use kazakiri_sim::flight::facing;
 use kazakiri_sim::glam::{DQuat, DVec2, DVec3};
@@ -59,11 +58,13 @@ pub struct View {
     /// The pilot looks at the instrument panel, and how far the head has come from its rest at 0 to there at 1.
     pub at_panel: bool,
     pub bent: f32,
+    /// Heading of a helicopter up to which a free view has gone along with its turns, as a yaw like that of `look`. Its seat is fixed to the airframe, as in an aircraft.
+    pub heading: Option<f32>,
 }
 
 impl Default for View {
     fn default() -> Self {
-        View { subject: Subject::Player, cockpit: false, chase: DQuat::IDENTITY, free: false, look: Vec2::ZERO, magnified: false, power: 6.0, distance: 27.0, reach: [14.0, 160.0], lift: 0.0, last: (DVec3::ZERO, DQuat::IDENTITY), lean: 0.0, closeness: 1.0, at_panel: false, bent: 0.0 }
+        View { subject: Subject::Player, cockpit: false, chase: DQuat::IDENTITY, free: false, look: Vec2::ZERO, magnified: false, power: 6.0, distance: 27.0, reach: [14.0, 160.0], lift: 0.0, last: (DVec3::ZERO, DQuat::IDENTITY), lean: 0.0, closeness: 1.0, at_panel: false, bent: 0.0, heading: None }
     }
 }
 
@@ -84,6 +85,8 @@ const SIDESTEP: f64 = 0.08;
 const BEND: f32 = 0.12;
 /// Weakest and strongest magnification of the sight.
 const POWERS: [f32; 2] = [4.0, 8.0];
+/// Pitch of the view that flies along behind a helicopter.
+const AHEAD: f32 = -0.06;
 /// Distance to which the line of sight is followed.
 const FARTHEST: f64 = 30_000.0;
 
@@ -93,11 +96,18 @@ pub struct Pose {
     pub eye: DVec3,
     pub turn: DQuat,
     pub fov: f32,
+    /// Angle in radians by which the middle of the picture lies above the line along which the player aims. It is negative before a panel, toward which the head bends.
+    pub bow: f64,
 }
 
 impl Pose {
     pub fn forward(&self) -> DVec3 {
         self.turn * DVec3::NEG_Z
+    }
+
+    /// Direction in which the player aims with a free view.
+    pub fn aim(&self) -> DVec3 {
+        self.turn * DQuat::from_rotation_x(-self.bow) * DVec3::NEG_Z
     }
 }
 
@@ -152,7 +162,28 @@ impl View {
         let ahead = angles(unit.forward().with_y(0.0));
         // The highest equipment tells how far masts rise above the hull.
         let top = unit.kind.model.iter().flat_map(|m| m.mounts.values()).map(|m| m.at.y - unit.kind.center.y).fold(unit.kind.hull.high.y, f64::max);
-        View { free: true, look: Vec2::new(ahead.x, -0.02), distance: size as f32 * 1.1 + 7.0, reach: [size as f32 * 0.6 + 4.0, size as f32 * 4.0 + 30.0], lift: top * 1.1 + size * 0.06, last, ..default() }
+        let heading = unit.hover().map(|_| ahead.x);
+        // The player looks over the rotor of a helicopter at what lies on the ground ahead.
+        let top = if heading.is_some() { top + size * 0.15 } else { top };
+        View { free: true, look: Vec2::new(ahead.x, -0.02), distance: size as f32 * 1.1 + 7.0, reach: [size as f32 * 0.6 + 4.0, size as f32 * 4.0 + 30.0], lift: top * 1.1 + size * 0.06, last, heading, ..default() }
+    }
+
+    /// Turns the free view together with the helicopter. The sight stays on what it shows.
+    pub fn go_along(&mut self, session: &Session) {
+        let Some((before, unit)) = self.heading.zip(session.player().filter(|u| u.alive())) else { return };
+        let now = angles((session.shown(unit).1 * DVec3::NEG_Z).with_y(0.0)).x;
+        if !self.magnified {
+            self.turn(Vec2::new(before - now, 0.0));
+        }
+        self.heading = Some(now);
+    }
+
+    /// Brings the free view back behind the nose of the helicopter during a time in seconds.
+    pub fn look_ahead(&mut self, seconds: f32) {
+        let Some(heading) = self.heading else { return };
+        let off = (self.look.x - heading + PI).rem_euclid(TAU) - PI;
+        let left = (-6.0 * seconds).exp();
+        self.look = Vec2::new(heading + off * left, AHEAD + (self.look.y - AHEAD) * left);
     }
 
     /// Shows a unit from behind, slightly to the side, at a distance that fits its size.
@@ -171,7 +202,7 @@ impl View {
     pub fn zoom(&mut self, lines: f32) {
         if self.magnified {
             self.power = (self.power * (1.0 + lines * 0.1)).clamp(POWERS[0], POWERS[1]);
-        } else if self.cockpit && !self.free {
+        } else if self.cockpit && (!self.free || self.heading.is_some()) {
             self.closeness = (self.closeness * (1.0 + lines * 0.1)).clamp(1.0, CLOSEST);
         } else {
             self.distance = (self.distance * (1.0 - lines * 0.1)).clamp(self.reach[0], self.reach[1]);
@@ -189,8 +220,8 @@ impl View {
 
     /// Whether the player sits before working instruments, which then replace the flat displays.
     pub fn has_instruments(&self, session: &Session) -> bool {
-        let equipped = |u: &&Unit| u.alive() && u.flight().is_some() && u.kind.model.as_ref().is_some_and(|m| !m.instruments.is_empty());
-        self.cockpit && self.subject == Subject::Player && session.player().filter(equipped).is_some()
+        let equipped = |u: &&Unit| u.alive() && (u.flight().is_some() || u.hover().is_some()) && u.kind.model.as_ref().is_some_and(|m| !m.instruments.is_empty());
+        self.cockpit && !self.magnified && self.subject == Subject::Player && session.player().filter(equipped).is_some()
     }
 
     /// Changes the place of the camera. A free view goes on showing the same place in its middle.
@@ -212,7 +243,7 @@ impl View {
     /// Place in the middle of the picture: on land, on water, or on a contact that is seen there.
     pub fn gaze(&self, session: &Session, posts: &Posts) -> DVec3 {
         let pose = self.pose(session, posts);
-        let along = pose.forward();
+        let along = pose.aim();
         // From outside only what lies beyond the unit is looked at.
         let start = if self.inside(session, posts) { 0.0 } else { self.distance as f64 };
         let surface = meets(&session.world.terrain, pose.eye, along, start);
@@ -227,7 +258,7 @@ impl View {
 
     pub fn pose(&self, session: &Session, posts: &Posts) -> Pose {
         if let Subject::Place { eye, turn } = self.subject {
-            return Pose { eye, turn, fov: 62.0 };
+            return Pose { eye, turn, fov: 62.0, bow: 0.0 };
         }
         let (position, attitude) = self.unit(session).map_or(self.last, |u| session.shown(u));
         let look = DQuat::from_rotation_y(self.look.x as f64) * DQuat::from_rotation_x(self.look.y as f64);
@@ -235,24 +266,28 @@ impl View {
         let magnified = |fov: f32| if self.magnified { 2.0 * ((fov / 2.0).to_radians().tan() / self.power).atan().to_degrees() } else { fov };
         if let Some(post) = self.post(session, posts) {
             let mut eye = position + attitude * post;
-            if !self.free {
-                eye += attitude * DVec3::X * -(self.look.x as f64).sin() * SIDESTEP;
+            let seated = self.heading.filter(|_| !self.magnified);
+            if !self.free || seated.is_some() {
+                let aside = (self.look.x - seated.unwrap_or(0.0)) as f64;
+                let look = DQuat::from_rotation_y(aside) * DQuat::from_rotation_x(self.look.y as f64);
+                eye += attitude * DVec3::X * -aside.sin() * SIDESTEP;
                 let model = session.player().and_then(|u| u.kind.model.as_ref()).filter(|_| self.has_instruments(session));
                 let [fov, pitch] = model.map_or([INSIDE as f64, 0.0], |m| {
                     let [rest, panel] = stances(m);
                     [0, 1].map(|i| rest[i] + (panel[i] - rest[i]) * self.bent as f64)
                 });
-                return Pose { eye, turn: attitude * look * DQuat::from_rotation_x(pitch.to_radians()), fov: fov as f32 / self.closeness };
+                let bow = pitch.to_radians();
+                return Pose { eye, turn: attitude * look * DQuat::from_rotation_x(bow), fov: fov as f32 / self.closeness, bow };
             }
             eye.y = eye.y.max(surface(eye) + 0.4);
             let lean = if self.magnified { 0.0 } else { self.lean };
-            return Pose { eye, turn: look * DQuat::from_rotation_z(lean), fov: if self.magnified { magnified(OUTSIDE) } else { INSIDE } };
+            return Pose { eye, turn: look * DQuat::from_rotation_z(lean), fov: if self.magnified { magnified(OUTSIDE) } else { INSIDE }, bow: 0.0 };
         }
         let turn = self.chase * look;
         let distance = self.distance as f64;
         let mut eye = position + turn * DVec3::new(0.0, (0.16 * distance).max(self.lift), distance);
         eye.y = eye.y.max(surface(eye) + 1.5);
-        Pose { eye, turn, fov: magnified(OUTSIDE) }
+        Pose { eye, turn, fov: magnified(OUTSIDE), bow: 0.0 }
     }
 
     /// Unit that is shown, as long as it exists.
@@ -316,22 +351,24 @@ fn level(attitude: DQuat) -> DQuat {
 /// Position of the seat relative to the center of a unit whose model has no mount `eye`, estimated from the dimensions.
 fn estimate(kind: &Kind) -> DVec3 {
     match &kind.def.motion {
-        Motion::Aircraft(a) => canopy(a) - kind.center,
+        Motion::Aircraft(a) => canopy(&a.hull, *a.length, a.center) - kind.center,
+        Motion::Helicopter(h) => canopy(&h.hull, extent(kind), h.center) - kind.center,
         _ => DVec3::Y * (kind.hull.high.y + 0.5),
     }
 }
 
-/// Usual place of the seat, below the highest point of the front half.
-fn canopy(a: &Aircraft) -> DVec3 {
-    let nose = a.hull.iter().map(|p| p.z).fold(f64::INFINITY, f64::min);
-    let top = a.hull.iter().filter(|p| p.z <= nose + *a.length / 2.0).map(|p| p.y).fold(a.center.y, f64::max);
-    DVec3::new(0.0, (top - 0.5).max(a.center.y), nose + *a.length * 0.28)
+/// Usual place of the seat in a hull of a length, below the highest point of the front half.
+fn canopy(hull: &[DVec3], length: f64, center: DVec3) -> DVec3 {
+    let nose = hull.iter().map(|p| p.z).fold(f64::INFINITY, f64::min);
+    let top = hull.iter().filter(|p| p.z <= nose + length / 2.0).map(|p| p.y).fold(center.y, f64::max);
+    DVec3::new(0.0, (top - 0.5).max(center.y), nose + length * 0.28)
 }
 
 /// Rough length of a unit in metres.
 pub fn extent(kind: &Kind) -> f64 {
     match &kind.def.motion {
         Motion::Aircraft(a) => *a.length,
+        Motion::Helicopter(_) => kind.hull.high.z - kind.hull.low.z,
         Motion::Ship(s) => *s.length,
         Motion::Vehicle(v) => *v.length,
         Motion::Missile(_) => 5.0,
@@ -395,7 +432,7 @@ pub struct Gaze(pub DVec3);
 
 /// Places the camera and settles the origin of this frame. A sight also tells the scenery at what it looks, unless that is the sky.
 fn show(session: Res<Session>, view: Res<View>, posts: Res<Posts>, mut viewpoint: ResMut<Viewpoint>, (mut gaze, mut aimed): (ResMut<Gaze>, ResMut<Aimed>), mut origin: ResMut<Origin>, camera: Single<(&mut Transform, &mut Projection), With<Camera3d>>) {
-    let Pose { eye, turn, fov } = view.pose(&session, &posts);
+    let Pose { eye, turn, fov, .. } = view.pose(&session, &posts);
     if view.free {
         gaze.0 = view.gaze(&session, &posts);
     }
@@ -506,7 +543,8 @@ mod tests {
         let library = Library::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")).unwrap();
         let kinds = Kinds::new(&library).unwrap();
         let kind = kinds.get(&"std:interceptor".into()).unwrap();
-        let guess = canopy(&kind.aircraft.as_ref().unwrap().spec);
+        let spec = &kind.aircraft.as_ref().unwrap().spec;
+        let guess = canopy(&spec.hull, *spec.length, spec.center);
         let eye = kind.model.as_ref().unwrap().mounts["eye"].at;
         assert!(guess.distance(eye) < 0.5, "{guess} instead of {eye}");
     }

@@ -1,4 +1,4 @@
-//! What ships and vehicles share: the compass of the view, and the reticle with the place that the chosen weapon would hit.
+//! What ships, vehicles and helicopters share: the compass of the view, and the reticle with the place that the chosen weapon would hit.
 
 use super::{AMBER, DIM, Frame, GREEN, RED, WHITE, hits};
 use crate::canvas::{Align, Canvas};
@@ -13,8 +13,18 @@ use std::f32::consts::TAU;
 pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     compass(canvas, frame);
     hand_lead(canvas, frame);
-    reticle(canvas, frame);
-    hits::draw(canvas, frame);
+    let middle = canvas.size / 2.0;
+    reticle(canvas, frame, middle);
+    hits::draw(canvas, frame, middle);
+}
+
+/// The reticle, the lead mark and the hits for a pilot who aims from the cockpit, where the instruments and not the aim take the middle of the picture.
+pub fn from_seat(canvas: &mut Canvas, frame: &Frame) {
+    hand_lead(canvas, frame);
+    if let Some(middle) = frame.lens.inside(frame.gaze - frame.lens.eye, 20.0) {
+        reticle(canvas, frame, middle);
+        hits::draw(canvas, frame, middle);
+    }
 }
 
 /// Units of the canvas per degree of the compass.
@@ -73,9 +83,8 @@ fn compass(canvas: &mut Canvas, frame: &Frame) {
     mark(frame.unit.forward(), GREEN, 7.0);
 }
 
-/// Cross in the middle, a ring where the barrel points or the shell would land, which is red and crossed out if that is land before the target, the measured distance, and the progress of loading.
-fn reticle(canvas: &mut Canvas, frame: &Frame) {
-    let middle = canvas.size / 2.0;
+/// Cross at the place at which the player aims, a ring where the barrel points or the shell would land, which is red and crossed out if that is land before the target, the measured distance, and the progress of loading.
+fn reticle(canvas: &mut Canvas, frame: &Frame, middle: Vec2) {
     let (gap, long, wide) = if frame.view.magnified { (14.0, 34.0, 130.0) } else { (9.0, 12.0, 12.0) };
     for (d, length) in [(Vec2::X, wide), (Vec2::NEG_X, wide), (Vec2::Y, long), (Vec2::NEG_Y, long)] {
         canvas.line(middle + d * gap, middle + d * (gap + length), 1.6, GREEN);
@@ -187,7 +196,7 @@ pub fn gunsight(canvas: &mut Canvas, frame: &Frame) {
     if let Some((contact, needed)) = needed {
         lead(canvas, frame, contact, needed);
     }
-    hits::draw(canvas, frame);
+    hits::draw(canvas, frame, canvas.size / 2.0);
 }
 
 /// Longest distance that is shown.

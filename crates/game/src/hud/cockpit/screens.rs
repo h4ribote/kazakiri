@@ -4,7 +4,7 @@ use super::super::combat::comrades;
 use super::super::tactical::plot;
 use super::super::{AMBER, BLUE, GREEN, RED};
 use super::dials::scope;
-use super::{Cabin, FACE, SOFT, WHITE, flight, names};
+use super::{Cabin, FACE, SOFT, WHITE, names};
 use crate::combat::{known, target};
 use crate::ink::{Ink, Pen, Surface, turned};
 use crate::models::is_loaded;
@@ -119,9 +119,12 @@ fn stores(sheet: &mut Sheet, cabin: &Cabin) {
     let (unit, roles) = (frame.unit, &frame.roles);
     // Right half from the nose to the tail, in shares of the half span.
     const OUTLINE: [(f32, f32); 8] = [(0.0, 0.92), (0.11, 0.62), (0.15, 0.22), (1.0, -0.22), (1.0, -0.38), (0.20, -0.38), (0.36, -0.74), (0.0, -0.66)];
+    // The same of a helicopter, whose stubs lie at the same height.
+    const HELICOPTER: [(f32, f32); 11] = [(0.0, 0.92), (0.20, 0.74), (0.24, 0.05), (1.0, -0.04), (1.0, -0.24), (0.24, -0.26), (0.09, -0.42), (0.06, -0.62), (0.32, -0.64), (0.32, -0.74), (0.0, -0.74)];
     let (span, middle) = (0.056 * u, Vec2::Y * 0.014 * u);
+    let outline = if cabin.wings.is_some() { &OUTLINE[..] } else { &HELICOPTER[..] };
     for side in [-1.0, 1.0] {
-        let points = OUTLINE.map(|p| middle + Vec2::new(p.0 * side, p.1) * span);
+        let points: Vec<Vec2> = outline.iter().map(|p| middle + Vec2::new(p.0 * side, p.1) * span).collect();
         points.windows(2).for_each(|w| sheet.line(w[0], w[1], 0.0007, SOFT));
     }
     let half_span = unit.kind.hull.high.x.max(1.0) as f32;
@@ -166,9 +169,10 @@ fn endurance(minutes: f64) -> String {
 
 /// Power and fuel as columns, the time that the fuel lasts, and what is extended or damaged.
 fn engine(sheet: &mut Sheet, cabin: &Cabin) {
-    let (u, h, state) = (sheet.u, sheet.on.half, cabin.state);
-    let share = state.fuel / *cabin.craft.spec.mass.fuel;
-    let columns = [("RPM", state.power, format!("{:.0}", state.power * 100.0), if state.reheat > 0.01 { AMBER } else { GREEN }), ("FUEL", share, format!("{:.1}", state.fuel / 1000.0), if flight::is_thirsty(state, cabin.craft) { AMBER } else { GREEN })];
+    let (u, h) = (sheet.u, sheet.on.half);
+    let reheats = cabin.wings.as_ref().is_some_and(|w| w.reheat > 0.01);
+    let name = if cabin.wings.is_some() { "RPM" } else { "TRQ" };
+    let columns = [(name, cabin.power, format!("{:.0}", cabin.power * 100.0), if reheats { AMBER } else { GREEN }), ("FUEL", cabin.fuel / cabin.full, format!("{:.1}", cabin.fuel / 1000.0), if cabin.thirsty { AMBER } else { GREEN })];
     let (low, high) = (-h.y + 0.030 * u, h.y - 0.036 * u);
     for (i, (name, value, text, color)) in columns.into_iter().enumerate() {
         let x = -h.x + (0.022 + i as f32 * 0.036) * u;
@@ -180,15 +184,16 @@ fn engine(sheet: &mut Sheet, cabin: &Cabin) {
         sheet.ink.text(sheet.on, Vec2::new(x, high + 0.006 * u), 0.0, Sheet::LETTER * u, pen, &text);
         sheet.ink.text(sheet.on, Vec2::new(x, low - 0.016 * u), 0.0, Sheet::LETTER * u * 0.9, Pen { color: SOFT, ..pen }, name);
     }
-    let minutes = state.fuel / state.consumption(cabin.craft).max(1e-3) / 60.0;
+    let minutes = cabin.fuel / cabin.burns.max(1e-3) / 60.0;
     let health = cabin.frame.unit.health / cabin.frame.unit.kind.def.health * 100.0;
     let moving = |now: f64, out: &'static str| if now < 0.01 { ("UP", SOFT) } else if now > 0.99 { (out, GREEN) } else { ("MOVES", AMBER) };
-    let ((gear, gear_color), (flaps, flaps_color)) = (moving(state.gear, "DOWN"), moving(state.flaps, "DOWN"));
+    let (gear, gear_color) = moving(cabin.gear, "DOWN");
+    let flaps = cabin.wings.as_ref().map(|w| moving(w.flaps, "DOWN"));
     let rows = [
-        if state.reheat > 0.01 { ("REHEAT".to_string(), AMBER) } else { (String::new(), SOFT) },
+        if reheats { ("REHEAT".to_string(), AMBER) } else { (String::new(), SOFT) },
         (endurance(minutes), if minutes < 10.0 { AMBER } else { GREEN }),
         (format!("GEAR {gear}"), gear_color),
-        (format!("FLAP {flaps}"), flaps_color),
+        flaps.map_or((String::new(), SOFT), |(flaps, color)| (format!("FLAP {flaps}"), color)),
         (format!("HULL {:.0}", health.floor().max(1.0)), if health < 100.0 { AMBER } else { SOFT }),
     ];
     for (i, (text, color)) in rows.iter().enumerate() {

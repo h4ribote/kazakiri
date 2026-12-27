@@ -40,8 +40,16 @@ impl World {
         if velocity.length() > 0.0 {
             unit.attitude = facing(velocity);
         }
-        if let MotionState::Aircraft(s) = &mut unit.motion {
-            (s.position, s.velocity, s.attitude) = (unit.position, unit.velocity, unit.attitude);
+        match &mut unit.motion {
+            MotionState::Aircraft(s) => (s.position, s.velocity, s.attitude) = (unit.position, unit.velocity, unit.attitude),
+            // Helicopters come to a new place in flight.
+            MotionState::Helicopter(s) => {
+                let craft = unit.kind.helicopter.as_ref().unwrap();
+                let fuel = s.fuel;
+                **s = crate::rotor::State::airborne(craft, unit.position, unit.velocity, unit.attitude);
+                s.fuel = fuel;
+            }
+            _ => {}
         }
     }
 }

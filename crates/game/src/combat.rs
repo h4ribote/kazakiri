@@ -208,7 +208,7 @@ impl Plugin for CombatPlugin {
     }
 }
 
-/// Points the turrets of ships and vehicles at the place in the middle of the picture. Its distance is that of the last picture. While the large map has the mouse, the line of sight stays as it is.
+/// Points the turrets of ships, vehicles and helicopters at the place at which the player aims, which lies in the middle of the picture outside of a cockpit. Its distance is that of the last picture. While the large map is open, the line of sight stays as it is.
 pub fn aim(view: Res<View>, posts: Res<Posts>, gaze: Res<Gaze>, show: Res<Show>, mut session: ResMut<Session>) {
     let Some(unit) = session.player().filter(|u| u.alive() && view.free) else { return };
     let id = unit.id;
@@ -216,7 +216,7 @@ pub fn aim(view: Res<View>, posts: Res<Posts>, gaze: Res<Gaze>, show: Res<Show>,
         return session.order(id, Order::Aim(Some(before)));
     }
     let pose = view.pose(&session, &posts);
-    let place = pose.eye + pose.forward() * gaze.0.distance(pose.eye);
+    let place = pose.eye + pose.aim() * gaze.0.distance(pose.eye);
     let direction = (place - unit.place(unit.lookout())).normalize_or(unit.forward());
     session.order(id, Order::Aim(Some(direction)));
 }
@@ -264,7 +264,7 @@ fn keys(keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>,
             // Guns follow a target by themselves, so the same key gives them back to the hand.
             let pose = view.pose(&session, &posts);
             let power = if view.magnified { view.power as f64 } else { 1.0 };
-            let picked = target_along(&choices(&session, unit, weapon), pose.eye, pose.forward(), PICKED / power, ASIDE.map(|a| a / power));
+            let picked = target_along(&choices(&session, unit, weapon), pose.eye, pose.aim(), PICKED / power, ASIDE.map(|a| a / power));
             orders.push(Order::Target(picked.filter(|t| Some(*t) != current(&[]))));
         } else if let Some(nearest) = target_along(&choices(&session, unit, weapon), unit.position, unit.forward(), f64::INFINITY, ASTRAY) {
             orders.push(Order::Target(Some(nearest)));

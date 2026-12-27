@@ -402,7 +402,7 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
         sheet.note(Vec2::new(-1.0, -1.0), 16.0, &lines);
     }
     sheet.scale_bar();
-    sheet.note(Vec2::new(-1.0, 1.0), 12.0, &frame.words.map_keys(frame.handling).lines().map(|l| (GRAY, l.to_string())).collect::<Vec<_>>());
+    sheet.note(Vec2::new(-1.0, 1.0), 12.0, &frame.words.map_keys(frame.handling.has_stick(frame.piloting)).lines().map(|l| (GRAY, l.to_string())).collect::<Vec<_>>());
 
     sheet.readout();
 

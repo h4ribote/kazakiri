@@ -58,9 +58,9 @@ fn reach(shot: Shot, height: f64, limits: [f64; 2]) -> f64 {
     (0..=ANGLES).filter_map(|i| way(low + (high - low) * i as f64 / ANGLES as f64)).fold(0.0, f64::max)
 }
 
-/// Finds cannons and guns with a turret whose `range` ends beyond the reach of what they fire. Those of aircraft are left out, because their reach depends on the altitude.
+/// Finds cannons and guns with a turret whose `range` ends beyond the reach of what they fire. Those of aircraft and helicopters are left out, because their reach depends on the altitude.
 pub fn check(library: &Library, kind: &Kind) -> Vec<(Item, String)> {
-    if matches!(kind.def.motion, Motion::Aircraft(_)) {
+    if matches!(kind.def.motion, Motion::Aircraft(_) | Motion::Helicopter(_)) {
         return vec![];
     }
     let mistake = |i: usize| {

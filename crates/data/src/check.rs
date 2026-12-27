@@ -433,7 +433,7 @@ impl Library {
             }
             names.orders(&at.key("orders"), name, &placement.orders);
             if let Some(unit) = self.units.get(&placement.unit) {
-                if matches!(placement.start, Start::Runway(_)) && !matches!(unit.value.motion, Motion::Aircraft(_)) {
+                if matches!(placement.start, Start::Runway(_)) && !matches!(unit.value.motion, Motion::Aircraft(_) | Motion::Helicopter(_)) {
                     names.found.push((at.key("start"), "only aircraft can start on a runway".into()));
                 }
                 for (name, count) in &placement.loads {

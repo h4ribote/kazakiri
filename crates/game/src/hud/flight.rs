@@ -196,6 +196,10 @@ pub enum Danger {
     Stall,
     NoFuel,
     GearUp,
+    /// The engines of a helicopter have failed.
+    Engine,
+    /// The ground below a helicopter is too steep to land on.
+    Steep,
 }
 
 /// Dangers to a flying aircraft, the most urgent one first.

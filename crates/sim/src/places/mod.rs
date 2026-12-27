@@ -22,6 +22,9 @@ use std::collections::BTreeSet;
 /// Depth in metres to which units may touch at the start.
 const CONTACT: f64 = 0.2;
 
+/// Height of the wheels in metres below which a helicopter starts on the ground.
+pub(crate) const STANDING: f64 = 1.0;
+
 /// Position and attitude of a unit of a mission at its start.
 pub(crate) fn start(terrain: &Terrain, kind: &Kind, start: &Start) -> Result<(DVec3, DQuat)> {
     Ok(match start {
@@ -35,6 +38,7 @@ pub(crate) fn start(terrain: &Terrain, kind: &Kind, start: &Start) -> Result<(DV
             let y = match kind.def.motion {
                 Motion::Ship(_) => kind.center.y,
                 Motion::Fixed(_) => terrain.surface(x, z),
+                Motion::Helicopter(_) => s.altitude.max(terrain.surface(x, z) + kind.center.y),
                 _ => *s.altitude,
             };
             standing(terrain, kind, x, z, *s.heading).unwrap_or((DVec3::new(x, y, z), DQuat::from_rotation_y(-*s.heading)))
@@ -101,6 +105,7 @@ impl Places<'_> {
                     let setup = self.library.units[&placement.unit].value.setup.as_ref().filter(|_| placement.set_up)?;
                     ground::set_up(terrain, start, spec, setup)
                 }),
+                Motion::Helicopter(_) => air::helicopter(terrain, self.kinds.get(&placement.unit).ok(), start),
                 Motion::Aircraft(_) | Motion::Missile(_) | Motion::Cloud(_) => None,
             };
             self.found.extend(mistake.map(|message| (item, message)));
@@ -147,7 +152,7 @@ impl Places<'_> {
             let Ok(kind) = self.kinds.get(&placement.unit) else { continue };
             let Ok((position, attitude)) = start(self.terrain, kind, &placement.start) else { continue };
             // Buildings of a mission may stand on or against what is there already.
-            if !matches!(kind.def.motion, Motion::Vehicle(_) | Motion::Aircraft(_) | Motion::Ship(_)) {
+            if !matches!(kind.def.motion, Motion::Vehicle(_) | Motion::Aircraft(_) | Motion::Helicopter(_) | Motion::Ship(_)) {
                 continue;
             }
             let block = Block::new(&kind.hull, position, heading(attitude * DVec3::NEG_Z));

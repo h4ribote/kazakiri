@@ -3,7 +3,7 @@
 mod help;
 mod names;
 
-pub use help::SPECIAL_KEYS;
+pub use help::{Lesson, SPECIAL_KEYS};
 
 use crate::hands::{TELEGRAPH, notch};
 use crate::hud::{Danger, Hindrance};
@@ -79,6 +79,19 @@ pub struct Words {
     under: &'static str,
     /// The automatic pilot flies until the stick is moved.
     pub held: &'static str,
+    /// State of a helicopter: power of the engines, height above the ground, engines that run up, positions of the landing gear, and what it does while no key is held.
+    pub torque: &'static str,
+    pub height: &'static str,
+    pub starting: &'static str,
+    pub down: &'static str,
+    pub up: &'static str,
+    pub moving: &'static str,
+    pub climb_to_start: &'static str,
+    pub cruises: &'static str,
+    pub hovers: &'static str,
+    pub engine_lost: &'static str,
+    /// The ground below is too steep to land on.
+    pub steep: &'static str,
     pub next_unit: &'static str,
     pub no_seat: &'static str,
     /// Another unit of the own side is lost, whose name stands before.
@@ -154,6 +167,8 @@ impl Words {
             Danger::Stall => self.stall,
             Danger::NoFuel => self.no_fuel,
             Danger::GearUp => self.gear_up,
+            Danger::Engine => self.engine_lost,
+            Danger::Steep => self.steep,
         }
     }
 
@@ -240,6 +255,17 @@ const JAPANESE: Words = Words {
     above: "、上",
     under: "、下",
     held: "自動操縦で水平飛行中   操縦桿を動かすと交代",
+    torque: "出力",
+    height: "高さ",
+    starting: "始動中",
+    down: "出ている",
+    up: "格納",
+    moving: "作動中",
+    climb_to_start: "Shift を押し続けると離陸",
+    cruises: "前進を維持中   W、S、B で解除",
+    hovers: "空中停止中   マウスを動かすと飛ぶ",
+    engine_lost: "エンジン停止",
+    steep: "着陸できない斜面",
     next_unit: "N: 次のユニットに移る",
     no_seat: "ほかに移れるユニットはない",
     fallen: "失われた",
@@ -335,6 +361,17 @@ const ENGLISH: Words = Words {
     above: " HIGH",
     under: " LOW",
     held: "AUTOPILOT HOLDS LEVEL   move the stick to take over",
+    torque: "POWER",
+    height: "HEIGHT",
+    starting: "STARTING",
+    down: "DOWN",
+    up: "UP",
+    moving: "MOVES",
+    climb_to_start: "hold Shift to lift off",
+    cruises: "KEEPS GOING   W, S or B to end",
+    hovers: "HOVERS   move the mouse to fly",
+    engine_lost: "ENGINES OUT",
+    steep: "TOO STEEP TO LAND",
     next_unit: "N: take over the next unit",
     no_seat: "There is no other unit to take over",
     fallen: "has been lost",

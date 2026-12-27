@@ -2,10 +2,15 @@
 //!
 //! The axes are those of `flight`. The assistance holds the height while the pilot asks for neither climb nor descent, and it never lets a descent under power end in a hard landing.
 
+mod world;
+
+pub(crate) use world::weaken;
+
 use crate::air::{self, GRAVITY, SEA_DENSITY};
 use crate::flight::{Crash, STEP};
 use crate::kind::Mistakes;
 use glam::{DMat3, DQuat, DVec2, DVec3};
+use kazakiri_data::unit::motion::Helicopter as Spec;
 use kazakiri_terrain::Terrain;
 use kazakiri_terrain::noise::smooth;
 use std::f64::consts::{PI, TAU};
@@ -14,7 +19,7 @@ use std::f64::consts::{PI, TAU};
 const TILT: f64 = 25.0 * PI / 180.0;
 const BANK: f64 = 40.0 * PI / 180.0;
 /// Highest speeds to the side and backward in m/s.
-const ASIDE: f64 = 12.0;
+pub const ASIDE: f64 = 12.0;
 const BACKWARD: f64 = 15.0;
 /// Acceleration for each m/s between the wanted and the present speed.
 const EAGERNESS: f64 = 0.8;
@@ -32,6 +37,8 @@ const FRESH_SPEED: f64 = 25.0;
 /// Power that turns the blades through the air relative to that which carries the full helicopter in a hover, and seconds of the latter that the spinning rotor stores.
 const PROFILE: f64 = 0.2;
 const STORE: f64 = 3.0;
+/// Power that the bearings and the gearbox take, relative to the same.
+const FRICTION: f64 = 0.02;
 /// Time in which engines that stop lose their power, and in which they bring a slow rotor back.
 const ENGINE_TIME: f64 = 1.5;
 const SPIN_UP: f64 = 5.0;
@@ -48,32 +55,12 @@ const ASKEW: f64 = 18.0 * PI / 180.0;
 const REFUSAL: f64 = 1.5;
 /// Climb that lifts a standing helicopter off, as a share of the highest rate.
 const LIFT_OFF: f64 = 0.2;
-/// Points on the edge of the rotor that are held against the ground, two in every step.
+/// Points on the edge of the rotor that are held against the ground.
 const RIM: usize = 8;
-
-/// What is stated about a helicopter, in SI units and model coordinates with the wheels on y = 0.
-#[derive(Clone, Debug)]
-pub struct Spec {
-    /// Center of mass.
-    pub center: DVec3,
-    /// Middle of the rotor disc.
-    pub rotor: DVec3,
-    pub radius: f64,
-    pub empty: f64,
-    pub fuel: f64,
-    /// Fuel that the engines burn with the thrust that carries the full helicopter.
-    pub fuel_flow: f64,
-    /// Lowest points of the landing gear.
-    pub contacts: Vec<DVec3>,
-    /// Level speed near the sea with half fuel.
-    pub max_speed: f64,
-    pub climb_rate: f64,
-    /// Altitude at which the full helicopter can just hover.
-    pub ceiling: f64,
-    /// Rate of a turn in a hover.
-    pub turn_rate: f64,
-    pub max_load: f64,
-}
+/// Drag with the landing gear out relative to that with the gear up, where it can be retracted.
+const GEAR_DRAG: f64 = 1.2;
+/// Height in metres by which a helicopter without wheels stands above its lowest point.
+const SKID: f64 = 0.1;
 
 /// Helicopter whose drag and thrust are solved from its stated performance.
 #[derive(Clone, Debug)]
@@ -87,40 +74,48 @@ pub struct Helicopter {
     hover: f64,
     /// Farthest contacts behind the center of mass, ahead of it and beside it.
     reach: [f64; 3],
+    /// Height by which the contacts rise when the gear goes up.
+    belly: f64,
 }
 
 impl Helicopter {
     pub fn solve(spec: Spec) -> Result<Helicopter, Mistakes> {
         let ensure = |holds: bool, item: &str, message: String| if holds { Ok(()) } else { Err(Mistakes::one(&["motion", item], message)) };
-        let weight = (spec.empty + spec.fuel) * GRAVITY;
-        let lift = weight * SEA_DENSITY / air::at(spec.ceiling).density;
+        let weight = (spec.mass.empty + *spec.mass.fuel) * GRAVITY;
+        let lift = weight * SEA_DENSITY / air::at(*spec.ceiling).density;
         ensure(lift * TILT.cos() > 1.05 * weight, "ceiling", "the ceiling is too low: near the sea the rotor could not carry the full helicopter while it tilts forward".into())?;
-        ensure(spec.max_speed > BACKWARD, "max_speed", format!("a helicopter flies faster than {:.0}km/h", BACKWARD * 3.6))?;
-        ensure(spec.rotor.y > spec.center.y, "rotor", "the rotor must be above the center of mass".into())?;
+        ensure(*spec.max_speed > BACKWARD, "max_speed", format!("a helicopter flies faster than {:.0}km/h", BACKWARD * 3.6))?;
+        ensure(spec.rotor.at.y > spec.center.y, "rotor", "the rotor must be above the center of mass".into())?;
         ensure(footing(&spec.contacts.iter().map(|c| *c - spec.center).collect::<Vec<_>>()).is_some(), "contacts", "at least three contacts that do not lie on one line are needed".into())?;
         let around = |side: fn(DVec3) -> f64| spec.contacts.iter().any(|c| side(*c - spec.center) < 0.0) && spec.contacts.iter().any(|c| side(*c - spec.center) > 0.0);
         ensure(around(|c| c.x) && around(|c| c.z), "contacts", "the center of mass must lie between the contacts".into())?;
-        let drag = 2.0 * (spec.empty + spec.fuel / 2.0) * GRAVITY * TILT.tan() / (SEA_DENSITY * spec.max_speed.powi(2));
+        let drag = 2.0 * (spec.mass.empty + spec.mass.fuel / 2.0) * GRAVITY * TILT.tan() / (SEA_DENSITY * spec.max_speed.powi(2));
         let farthest = |side: fn(DVec3) -> f64| spec.contacts.iter().map(|c| side(*c - spec.center)).fold(0.0, f64::max);
         let reach = [farthest(|c| c.z), farthest(|c| -c.z), farthest(|c| c.x.abs())];
-        let mut craft = Helicopter { drag, lift, hover: 0.0, reach, spec };
+        let belly = if spec.gear.is_some() { (spec.hull.iter().map(|p| p.y).fold(f64::MAX, f64::min) - SKID).max(0.0) } else { 0.0 };
+        let mut craft = Helicopter { drag, lift, hover: 0.0, reach, belly, spec };
         craft.hover = weight * craft.inflow(weight, SEA_DENSITY, 0.0);
         Ok(craft)
     }
 
     pub fn mass(&self, fuel: f64) -> f64 {
-        self.spec.empty + fuel
+        self.spec.mass.empty + fuel
     }
 
     /// Model position of a point on the edge of the rotor.
-    fn rim(&self, i: usize) -> DVec3 {
+    pub(crate) fn rim(&self, i: usize) -> DVec3 {
         let (s, c) = (i as f64 / RIM as f64 * TAU).sin_cos();
-        self.spec.rotor + DVec3::new(s, 0.0, c) * self.spec.radius
+        self.spec.rotor.at + DVec3::new(s, 0.0, c) * *self.spec.rotor.radius
+    }
+
+    /// Height of the center above the ground on which the helicopter stands.
+    pub fn stature(&self, gear: f64) -> f64 {
+        self.spec.center.y - (1.0 - gear) * self.belly
     }
 
     /// Speed of the air that the rotor draws down to give a thrust, at a speed across the rotor.
     fn inflow(&self, thrust: f64, density: f64, across: f64) -> f64 {
-        let hover = thrust.max(0.0) / (2.0 * density * PI * self.spec.radius.powi(2));
+        let hover = thrust.max(0.0) / (2.0 * density * PI * self.spec.rotor.radius.powi(2));
         let half = across * across / 2.0;
         (half.hypot(hover) - half).sqrt()
     }
@@ -128,8 +123,9 @@ impl Helicopter {
     /// Highest thrust of the rotor at full speed. The ground dams the air below the rotor when it is near, and speed brings fresh air.
     pub fn strongest(&self, density: f64, height: f64, speed: f64) -> f64 {
         let fresh = smooth(speed / FRESH_SPEED);
-        let disc = (height + self.spec.rotor.y).max(self.spec.radius / 2.0);
-        let dammed = 1.0 / (1.0 - (self.spec.radius / (4.0 * disc)).powi(2));
+        let radius = *self.spec.rotor.radius;
+        let disc = (height + self.spec.rotor.at.y).max(radius / 2.0);
+        let dammed = 1.0 / (1.0 - (radius / (4.0 * disc)).powi(2));
         self.lift * density / SEA_DENSITY * (1.0 + FRESH_AIR * fresh) * (dammed + (1.0 - dammed) * fresh)
     }
 }
@@ -151,16 +147,28 @@ pub struct Wish {
     pub climb: f64,
     /// Share of the highest rate of turn, positive to the right.
     pub turn: f64,
+    /// Landing gear out.
+    pub gear: bool,
+    /// Engines switched on.
+    pub engines: bool,
+}
+
+impl Default for Wish {
+    fn default() -> Wish {
+        Wish::HOVER
+    }
 }
 
 impl Wish {
     /// Stops, and stays in the air where it is.
-    pub const HOVER: Wish = Wish { steer: Steer::Speed { ahead: 0.0, aside: 0.0 }, climb: 0.0, turn: 0.0 };
+    pub const HOVER: Wish = Wish { steer: Steer::Speed { ahead: 0.0, aside: 0.0 }, climb: 0.0, turn: 0.0, gear: true, engines: true };
+}
 
-    /// Wish of a pilot with a stick that is positive to the right and for a raised nose, like that of an aircraft. The middle of its travel is less sensitive than its ends.
-    pub fn of_stick(stick: DVec2, climb: f64, turn: f64) -> Wish {
+impl Steer {
+    /// Tilt by a stick that is positive to the right and for a raised nose, like that of an aircraft. The middle of its travel is less sensitive than its ends.
+    pub fn of_stick(stick: DVec2) -> Steer {
         let soft = |v: f64| v * (0.35 + 0.65 * v.abs());
-        Wish { steer: Steer::Tilt { ahead: -soft(stick.y), aside: soft(stick.x) }, climb, turn }
+        Steer::Tilt { ahead: -soft(stick.y), aside: soft(stick.x) }
     }
 }
 
@@ -179,16 +187,19 @@ pub struct State {
     /// Speed of the rotor relative to the normal one, and the angle to which it has turned.
     pub rotor: f64,
     pub angle: f64,
-    /// Force along the mast in newtons.
+    /// Force along the mast in newtons, and its share of the highest one that is possible at the moment.
     pub thrust: f64,
+    pub effort: f64,
+    /// Position of the landing gear from 0 to 1.
+    pub gear: f64,
     pub on_ground: bool,
     pub crash: Option<Crash>,
     /// Acceleration along the mast without gravity, in g.
     pub load: f64,
     /// Altitude that is held.
     held: Option<f64>,
-    /// Next point on the edge of the rotor to be held against the ground.
-    rim: usize,
+    /// Next point of the rotor and the airframe to be held against the ground.
+    probe: usize,
 }
 
 /// Forces and places that one step works with.
@@ -207,31 +218,32 @@ struct Moment {
 }
 
 impl State {
-    /// Flying level with the nose along the velocity, or to the north without one.
-    pub fn airborne(craft: &Helicopter, position: DVec3, velocity: DVec3) -> State {
-        let heading = if velocity.with_y(0.0).length() > 0.1 { (-velocity.x).atan2(-velocity.z) } else { 0.0 };
+    /// Flying with running engines and the gear up.
+    pub fn airborne(craft: &Helicopter, position: DVec3, velocity: DVec3, attitude: DQuat) -> State {
         State {
             position,
             velocity,
-            attitude: DQuat::from_rotation_y(heading),
+            attitude,
             spin: DVec3::ZERO,
-            fuel: craft.spec.fuel,
+            fuel: *craft.spec.mass.fuel,
             power: 1.0,
             broken: false,
             rotor: 1.0,
             angle: 0.0,
-            thrust: craft.mass(craft.spec.fuel) * GRAVITY,
+            thrust: craft.mass(*craft.spec.mass.fuel) * GRAVITY,
+            effort: 0.0,
+            gear: if craft.spec.gear.is_some() { 0.0 } else { 1.0 },
             on_ground: false,
             crash: None,
             load: 1.0,
             held: None,
-            rim: 0,
+            probe: 0,
         }
     }
 
-    /// Standing on the ground with turning rotor, with the nose along an attitude.
+    /// Standing on the ground with the engines off, with the nose along an attitude.
     pub fn landed(craft: &Helicopter, terrain: &Terrain, x: f64, z: f64, attitude: DQuat) -> State {
-        let mut s = State { attitude, on_ground: true, thrust: 0.0, ..State::airborne(craft, DVec3::new(x, 0.0, z), DVec3::ZERO) };
+        let mut s = State { on_ground: true, gear: 1.0, thrust: 0.0, power: 0.0, rotor: 0.0, ..State::airborne(craft, DVec3::new(x, 0.0, z), DVec3::ZERO, attitude) };
         let (height, up) = s.stand(craft, terrain);
         s.position.y = height;
         s.attitude = upright(up, s.ahead());
@@ -246,6 +258,23 @@ impl State {
         self.position + self.attitude * (point - craft.spec.center)
     }
 
+    /// Model position of a contact with the present position of the gear.
+    fn foot(&self, craft: &Helicopter, contact: DVec3) -> DVec3 {
+        contact + DVec3::Y * (1.0 - self.gear) * craft.belly
+    }
+
+    /// Speed that gives the same dynamic pressure at sea level.
+    pub fn indicated_speed(&self) -> f64 {
+        self.velocity.length() * (air::at(self.position.y).density / SEA_DENSITY).sqrt()
+    }
+
+    /// Tilt to the right and back as shares of the steepest ones, like the position of a stick.
+    pub fn stick(&self) -> [f64; 2] {
+        let mast = self.attitude * DVec3::Y;
+        let (ahead, right) = (self.ahead(), self.ahead().cross(DVec3::Y));
+        [mast.dot(right).atan2(mast.y) / BANK, -mast.dot(ahead).atan2(mast.y) / TILT].map(|v| v.clamp(-1.0, 1.0))
+    }
+
     /// Whether the engines drive the rotor.
     pub fn driven(&self) -> bool {
         self.power > 0.5
@@ -253,7 +282,7 @@ impl State {
 
     /// Fuel that the engines burn at present, in kilograms per second.
     pub fn consumption(&self, craft: &Helicopter) -> f64 {
-        let full = craft.mass(craft.spec.fuel) * GRAVITY;
+        let full = craft.mass(*craft.spec.mass.fuel) * GRAVITY;
         craft.spec.fuel_flow * self.power * (0.5 + 0.5 * self.thrust / full)
     }
 
@@ -263,7 +292,13 @@ impl State {
             return;
         }
         let now = self.moment(craft, terrain);
-        self.turn_rotor(craft, &now);
+        self.turn_rotor(craft, &now, wish.engines);
+        if let Some(time) = craft.spec.gear {
+            // The gear stays out while it carries the helicopter.
+            let out = wish.gear || (self.on_ground && self.gear >= 1.0);
+            self.gear = (self.gear + if out { STEP } else { -STEP } / *time).clamp(0.0, 1.0);
+        }
+        self.effort = self.thrust / now.limit.max(1.0);
         if self.on_ground {
             self.rest(craft, terrain, wish, &now);
             return;
@@ -289,15 +324,16 @@ impl State {
         let ahead = self.ahead();
         let right = ahead.cross(DVec3::Y);
         let v = self.velocity;
-        let height = self.position.y - craft.spec.center.y - terrain.surface(self.position.x, self.position.z);
-        let drag = -(ahead * ahead.dot(v) + right * right.dot(v) * BLUFF.x + DVec3::Y * v.y * BLUFF.y) * v.length() * 0.5 * density * craft.drag / mass;
+        let height = self.position.y - craft.stature(self.gear) - terrain.surface(self.position.x, self.position.z);
+        let area = craft.drag * if craft.spec.gear.is_some() { 1.0 + (GEAR_DRAG - 1.0) * self.gear } else { 1.0 };
+        let drag = -(ahead * ahead.dot(v) + right * right.dot(v) * BLUFF.x + DVec3::Y * v.y * BLUFF.y) * v.length() * 0.5 * density * area / mass;
         let limit = craft.strongest(density, height, v.with_y(0.0).length()) * self.rotor.powi(2);
         Moment { density, mass, ahead, right, height, drag, limit }
     }
 
     /// Engines keep the speed of the rotor. Without them it lives on its store and on the air that streams up through it in a descent.
-    fn turn_rotor(&mut self, craft: &Helicopter, now: &Moment) {
-        let runs = !self.broken && self.fuel > 0.0;
+    fn turn_rotor(&mut self, craft: &Helicopter, now: &Moment, engines: bool) {
+        let runs = engines && !self.broken && self.fuel > 0.0;
         self.power = (self.power + if runs { STEP } else { -STEP } / ENGINE_TIME).clamp(0.0, 1.0);
         self.fuel = (self.fuel - self.consumption(craft) * STEP).max(0.0);
         if self.driven() {
@@ -306,10 +342,10 @@ impl State {
             let mast = self.attitude * DVec3::Y;
             let through = self.velocity.dot(mast);
             let across = (self.velocity - mast * through).length();
-            let needed = self.thrust * (craft.inflow(self.thrust, now.density, across) + through) + PROFILE * craft.hover * self.rotor.powi(3);
+            let needed = self.thrust * (craft.inflow(self.thrust, now.density, across) + through) + (PROFILE * self.rotor.powi(3) + FRICTION) * craft.hover;
             self.rotor = (self.rotor * self.rotor - needed * STEP / (STORE * craft.hover)).clamp(0.0, 1.1).sqrt();
         }
-        self.angle = (self.angle + self.rotor * TIP_SPEED / craft.spec.radius * STEP) % TAU;
+        self.angle = (self.angle + self.rotor * TIP_SPEED / *craft.spec.rotor.radius * STEP) % TAU;
     }
 
     /// Wanted acceleration upward.
@@ -332,7 +368,7 @@ impl State {
             let rate = -steady * (1.0 + 2.0 * (1.0 - self.rotor)) + 3.0 * wish.climb;
             return (1.2 * (rate - self.velocity.y)).clamp(-0.6 * GRAVITY, 0.5 * GRAVITY);
         }
-        let fastest = craft.spec.climb_rate;
+        let fastest = *craft.spec.climb_rate;
         let mut rate = if wish.climb.abs() > 0.02 {
             self.held = None;
             wish.climb * fastest
@@ -342,7 +378,7 @@ impl State {
             ((held - self.position.y) * 0.6).clamp(-fastest, fastest)
         };
         // The rotor reaches farther up beside a steep slope than the wheels reach down.
-        if rate < 0.0 && height < fastest / EASE + 3.0 * craft.spec.radius {
+        if rate < 0.0 && height < fastest / EASE + 3.0 * *craft.spec.rotor.radius {
             rate = rate.max(-TOUCH - EASE * height);
             if self.stand(craft, terrain).1.angle_between(DVec3::Y) > SLOPE {
                 rate = rate.max(EASE * (REFUSAL + self.obstacle(craft, terrain) - height));
@@ -356,7 +392,7 @@ impl State {
         let level = upright(DVec3::Y, self.ahead());
         let rise = |arm: DVec3| terrain.surface(self.position.x + arm.x, self.position.z + arm.z) - terrain.surface(self.position.x, self.position.z);
         let gear = craft.spec.contacts.iter().map(|c| rise(level * (*c - craft.spec.center)) - c.y);
-        let rim = (0..RIM).map(|i| rise(level * (craft.rim(i) - craft.spec.center)) - craft.spec.rotor.y);
+        let rim = (0..RIM).map(|i| rise(level * (craft.rim(i) - craft.spec.center)) - craft.spec.rotor.at.y);
         gear.chain(rim).fold(0.0, f64::max)
     }
 
@@ -368,12 +404,13 @@ impl State {
         const SETTLE: f64 = 12.0;
         const FIRM: f64 = 0.3;
         let (v, w) = (self.velocity.dot(now.ahead), self.velocity.dot(now.right));
-        let turn = wish.turn * craft.spec.turn_rate.min(GRAVITY * BANK.tan() * 0.9 / v.abs().max(1.0));
+        let fastest = *craft.spec.turn_rate;
+        let turn = wish.turn * fastest.min(GRAVITY * BANK.tan() * 0.9 / v.abs().max(1.0));
         // Both the drag and the turn of the path are met by the rotor, so that a speed is held and a turn does not slide.
         let (against, inward) = (-now.drag.dot(now.ahead), turn * v);
         let stop = |wanted: DVec2| DVec2::new((wanted.x - v) * EAGERNESS + against, (wanted.y - w) * EAGERNESS - now.drag.dot(now.right));
         let (mut push, rate) = match wish.steer {
-            Steer::Speed { ahead, aside } => (stop(DVec2::new(ahead * if ahead < 0.0 { BACKWARD } else { craft.spec.max_speed }, aside * ASIDE)) + DVec2::Y * inward, turn),
+            Steer::Speed { ahead, aside } => (stop(DVec2::new(ahead * if ahead < 0.0 { BACKWARD } else { *craft.spec.max_speed }, aside * ASIDE)) + DVec2::Y * inward, turn),
             Steer::Tilt { ahead, aside } => {
                 let settles = smooth(1.0 - v.hypot(w) / SETTLE) * (1.0 - ahead.hypot(aside) / FIRM).max(0.0);
                 let push = GRAVITY * DVec2::new((ahead * TILT).tan(), (aside * BANK).tan()) + DVec2::Y * inward;
@@ -381,7 +418,7 @@ impl State {
                 let follows = smooth((v - FOLLOW[0]) / (FOLLOW[1] - FOLLOW[0]));
                 // The nose goes with the path, and the wind on the tail takes out what is left of a slide.
                 let path = (push.y - inward) / v.max(FOLLOW[1]) + 1.5 * w / v.max(FOLLOW[1]);
-                (push, turn + follows * path.clamp(-craft.spec.turn_rate, craft.spec.turn_rate))
+                (push, turn + follows * path.clamp(-fastest, fastest))
             }
         };
         // Near the ground the tilt leaves room for the wheels, also after the descent of the next second.
@@ -404,18 +441,20 @@ impl State {
         self.attitude = (self.attitude * DQuat::from_scaled_axis(self.spin * STEP)).normalize();
     }
 
-    /// Finds out whether the landing gear or the rotor meets the ground, and how that ends.
+    /// Finds out whether the landing gear, the rotor or the airframe meets the ground, and how that ends. The latter two are looked at in turn, two points in every step.
     fn touch(&mut self, craft: &Helicopter, terrain: &Terrain, wish: &Wish) {
-        for i in [self.rim, self.rim + 1] {
-            let p = self.place(craft, craft.rim(i));
+        let probes = RIM + craft.spec.hull.len();
+        for i in [self.probe, (self.probe + 1) % probes] {
+            let p = self.place(craft, if i < RIM { craft.rim(i) } else { craft.spec.hull[i - RIM] });
             if below(terrain, p) {
                 self.crash = Some(if terrain.ground(p.x, p.z) < 0.0 { Crash::Water } else { Crash::Ground });
                 return;
             }
         }
-        self.rim = (self.rim + 2) % RIM;
+        self.probe = (self.probe + 2) % probes;
         for contact in &craft.spec.contacts {
-            let p = self.place(craft, *contact);
+            let contact = self.foot(craft, *contact);
+            let p = self.place(craft, contact);
             if !below(terrain, p) {
                 continue;
             }
@@ -424,7 +463,7 @@ impl State {
                 return;
             }
             let normal = self.stand(craft, terrain).1;
-            let speed = self.velocity + self.attitude * self.spin.cross(*contact - craft.spec.center);
+            let speed = self.velocity + self.attitude * self.spin.cross(contact - craft.spec.center);
             let sink = -speed.dot(normal);
             if wish.climb > LIFT_OFF && sink < 1.0 {
                 continue;
@@ -451,7 +490,7 @@ impl State {
             .contacts
             .iter()
             .map(|c| {
-                let arm = level * (*c - craft.spec.center);
+                let arm = level * (self.foot(craft, *c) - craft.spec.center);
                 arm.with_y(terrain.ground(self.position.x + arm.x, self.position.z + arm.z) - arm.y)
             })
             .collect();

@@ -1,7 +1,7 @@
 //! Head-up display. Its symbols lie where the lines of sight pass through the glass, so that they cover what they stand for from every place of the eye.
 
 use super::super::combat::{Hindrance, approach, paint, readiness};
-use super::super::flight::{Danger, KNOTS, LOW, is_steep};
+use super::super::flight::{Danger, KNOTS, LOW};
 use super::super::hits::Hit;
 use super::super::sight::barrel;
 use super::super::{AMBER, GREEN, RED};
@@ -128,7 +128,7 @@ pub fn draw(ink: &mut Ink, on: &Surface, cabin: &Cabin) {
     let glass = Glass { on, eye: cabin.eye, k, fine: new(FINE), letter: new(LETTER), taken: RefCell::default() };
     ink.area(on, &on.outline(), TINT);
     ladder(ink, &glass, cabin);
-    if cabin.state.gear > 0.5 && !cabin.state.on_wheels {
+    if cabin.wings.is_some() && cabin.gear > 0.5 && !cabin.grounded {
         runway(ink, &glass, cabin);
     }
     flight(ink, &glass, cabin);
@@ -213,7 +213,7 @@ fn ladder(ink: &mut Ink, glass: &Glass, cabin: &Cabin) {
     }
 
     // The cross of a gun takes the place of the mark of the nose.
-    if let Some(p) = seen(nose).filter(|_| barrel(cabin.frame).is_none()) {
+    if let Some(p) = seen(nose).filter(|_| cabin.wings.is_none() || barrel(cabin.frame).is_none()) {
         let points = [(-0.011, 0.0), (-0.004, 0.0), (0.0, -0.005), (0.004, 0.0), (0.011, 0.0)].map(|d| p + Vec2::from(d) * k);
         ink.path(on, &points, glass.fine);
     }
@@ -221,10 +221,10 @@ fn ladder(ink: &mut Ink, glass: &Glass, cabin: &Cabin) {
 
 /// Mark of the flight path. At the edge the mark of the target, whose place is given, needs the same room more.
 fn path(ink: &mut Ink, glass: &Glass, cabin: &Cabin, aimed: Option<Vec2>) {
-    if cabin.state.velocity.length() <= 15.0 {
+    if cabin.velocity.length() <= 15.0 {
         return;
     }
-    let (k, (p, inside)) = (glass.k, glass.place(cabin.body(cabin.state.velocity)));
+    let (k, (p, inside)) = (glass.k, glass.place(cabin.body(cabin.velocity)));
     let r = 0.006 * k;
     let p = if inside { p } else { glass.beside(p, r * 2.1) };
     if !inside && aimed.is_some_and(|t| t.distance(p) < 0.024 * k) {
@@ -239,22 +239,47 @@ fn path(ink: &mut Ink, glass: &Glass, cabin: &Cabin, aimed: Option<Vec2>) {
 
 /// Speed and altitude, and what else matters at the moment.
 fn flight(ink: &mut Ink, glass: &Glass, cabin: &Cabin) {
-    let (k, state) = (glass.k, cabin.state);
-    let flow = state.flow();
-    glass.number(ink, -1.0, 0.030 * k, state.indicated_speed() * KNOTS);
-    glass.number(ink, 1.0, 0.030 * k, state.position.y);
-    let steep = is_steep(state, cabin.craft);
-    let mut left = vec![format!("M {:.2}", flow.mach), format!("G {:.1}", state.load.y)];
+    let k = glass.k;
+    glass.number(ink, -1.0, 0.030 * k, cabin.indicated * KNOTS);
+    glass.number(ink, 1.0, 0.030 * k, cabin.altitude);
+    let mut left = vec![format!("G {:.1}", cabin.load)];
     let mut right = vec![];
-    if steep {
-        left.push(format!("A {:.0}", flow.alpha.to_degrees()));
+    if let Some(wings) = &cabin.wings {
+        left.insert(0, format!("M {:.2}", wings.mach));
+        if wings.steep {
+            left.push(format!("A {:.0}", wings.alpha.to_degrees()));
+        }
+    } else {
+        left.insert(0, format!("P {:.0}", cabin.power * 100.0));
     }
     if cabin.height < LOW {
         right.push(format!("R {:.0}", cabin.height));
     }
-    right.push(format!("{:+}", state.velocity.y.round() as i32));
+    right.push(format!("{:+}", cabin.velocity.y.round() as i32));
     glass.lines(ink, -1.0, 0.008 * k, &left);
     glass.lines(ink, 1.0, 0.008 * k, &right);
+    if cabin.wings.is_none() {
+        drift(ink, glass, cabin);
+    }
+}
+
+/// Speed in m/s that belongs to the end of the line of the drift.
+const DRIFT: f32 = 12.0;
+
+/// Drift of a slow helicopter over the ground, as a line from the middle of a small ring: up is ahead.
+fn drift(ink: &mut Ink, glass: &Glass, cabin: &Cabin) {
+    let ahead = (cabin.attitude * DVec3::NEG_Z).with_y(0.0).normalize_or(DVec3::NEG_Z);
+    let v = Vec2::new(cabin.velocity.dot(ahead.cross(DVec3::Y)) as f32, cabin.velocity.dot(ahead) as f32);
+    if cabin.grounded || v.length() > 15.0 {
+        return;
+    }
+    // The aim of the gun usually lies near the middle of the glass.
+    let (k, middle) = (glass.k, Vec2::NEG_Y * 0.045 * glass.k);
+    let way = (v / DRIFT).clamp_length_max(1.0) * 0.028 * k;
+    ink.arc(glass.on, middle, 0.0025 * k, 0.0, TAU, glass.fine);
+    if way.length() > 0.0035 * k {
+        ink.line(glass.on, middle + way.normalize() * 0.0025 * k, middle + way, glass.letter);
+    }
 }
 
 /// Angle to the right of the heading in degrees, from -180 to 180.
@@ -317,7 +342,8 @@ fn attack(ink: &mut Ink, glass: &Glass, cabin: &Cabin) -> Option<Vec2> {
         let ready = readiness(frame, weapon).map_or_else(hindrance, |_| "READY");
         glass.lines(ink, -1.0, low, &[format!("{} {}", cabin.weapons[frame.selection.weapon], state.count), ready.into()]);
     }
-    if let Some((direction, needed)) = barrel(frame) {
+    // A gun in a turret has the reticle that follows the eyes of the pilot.
+    if let Some((direction, needed)) = barrel(frame).filter(|_| cabin.wings.is_some()) {
         // The barrel is fixed to the aircraft of the last tick, and not to the one that is shown between two ticks.
         let cross = (frame.unit.attitude.inverse() * direction).as_vec3();
         let lead = needed.map(|(contact, needed)| [cabin.body(contact.at(frame.session.time()) - frame.lens.eye), cabin.body(needed)]);
@@ -388,6 +414,8 @@ fn alarm(ink: &mut Ink, glass: &Glass, cabin: &Cabin) {
             Danger::Stall => "STALL",
             Danger::NoFuel => "NO FUEL",
             Danger::GearUp => "GEAR",
+            Danger::Engine => "ENGINE",
+            Danger::Steep => "STEEP",
         }
         .to_string()
     });
@@ -399,7 +427,7 @@ fn alarm(ink: &mut Ink, glass: &Glass, cabin: &Cabin) {
         glass.block(ink, Vec2::new(-half - 0.006 * k, y - 0.006 * k), Vec2::new(half + 0.006 * k, y + height + 0.006 * k));
         let pen = Pen { width: 0.0024 * k, color: cabin.frame.beat(GREEN), rim: RIM };
         ink.text(glass.on, Vec2::new(0.0, y), 0.0, height, pen, &text);
-    } else if cabin.frame.hands.held.is_some() {
+    } else if cabin.flies_itself() {
         ink.text(glass.on, Vec2::new(0.0, y), 0.0, SMALL * k, glass.letter, "AUTO");
     }
 }

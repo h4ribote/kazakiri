@@ -1,27 +1,17 @@
 //! Flights of helicopters in the hands of a pilot, from the hover to landings without engines.
 
+use kazakiri_data::quantity::{Duration, Length, Speed};
+use kazakiri_data::unit::motion::Helicopter as Spec;
 use kazakiri_sim::flight::Crash;
 use kazakiri_sim::glam::{DQuat, DVec2, DVec3};
-use kazakiri_sim::rotor::{Helicopter, SLOPE, Spec, State, Steer, Wish};
+use kazakiri_sim::rotor::{Helicopter, SLOPE, State, Steer, Wish};
 use kazakiri_sim::{STEP, air};
 use kazakiri_terrain::Terrain;
 use kazakiri_testing::{entry, library};
 
 fn spec() -> Spec {
-    Spec {
-        center: DVec3::new(0.0, 2.2, 6.6),
-        rotor: DVec3::new(0.0, 4.6, 6.6),
-        radius: 7.25,
-        empty: 7600.0,
-        fuel: 1200.0,
-        fuel_flow: 0.18,
-        contacts: vec![DVec3::new(-1.12, 0.0, 4.35), DVec3::new(1.12, 0.0, 4.35), DVec3::new(0.0, 0.0, 14.78)],
-        max_speed: 300.0 / 3.6,
-        climb_rate: 10.0,
-        ceiling: 4500.0,
-        turn_rate: 60f64.to_radians(),
-        max_load: 2.5,
-    }
+    let text = "center = [0, 2.2, 6.6]\nhull = [[0, 1, 0.3], [0, 0.6, 5], [0, 2, 15.4], [-2.6, 1.9, 6], [2.6, 1.9, 6], [0, 4, 14]]\nrotor = { at = [0, 4.6, 6.6], radius = '7.25m' }\nmass = { empty = '7.6t', fuel = '1.2t' }\nfuel_flow = '0.18kg/s'\ncontacts = [[-1.12, 0, 4.35], [1.12, 0, 4.35], [0, 0, 14.78]]\nmax_speed = '300km/h'\nclimb_rate = '10m/s'\nceiling = '4500m'\nturn_rate = '60deg/s'\nmax_load = 2.5";
+    (*entry::<Spec>(text).value).clone()
 }
 
 fn craft() -> Helicopter {
@@ -51,7 +41,7 @@ fn fly(craft: &Helicopter, land: &Terrain, s: &mut State, seconds: f64, pilot: i
 }
 
 fn flying(craft: &Helicopter, altitude: f64, speed: f64) -> State {
-    State::airborne(craft, DVec3::Y * altitude, DVec3::NEG_Z * speed)
+    State::airborne(craft, DVec3::Y * altitude, DVec3::NEG_Z * speed, DQuat::IDENTITY)
 }
 
 /// Above the level ground with the wheels at a height.
@@ -75,13 +65,13 @@ fn a_hover_stays_where_it_is() {
     let mut s = flying(&craft, 100.0, 0.0);
     let start = s.position;
     fly(&craft, &sea, &mut s, 60.0, |_| Wish::HOVER, |_, s| assert!(s.position.distance(start) < 0.2 && tilt(s) < 0.5, "{:?}", s.position));
-    assert!((s.load - 1.0).abs() < 1e-3 && s.fuel < craft.spec.fuel - 5.0);
+    assert!((s.load - 1.0).abs() < 1e-3 && s.fuel < *craft.spec.mass.fuel - 5.0);
 }
 
 #[test]
 fn stated_speeds_are_reached_and_left_again() {
     let (craft, sea) = (craft(), Terrain::sea());
-    let fastest = craft.spec.max_speed;
+    let fastest = *craft.spec.max_speed;
     let mut s = flying(&craft, 300.0, 0.0);
     let mut quick = None;
     let level = |s: &State| assert!((s.position.y - 300.0).abs() < 2.0 && tilt(s) < 26.0, "{:.1} m, tilt {:.1}", s.position.y, tilt(s));
@@ -155,7 +145,7 @@ fn turns_do_not_slide() {
     for v in [20.0, 45.0, 75.0] {
         for turn in [1.0, -1.0] {
             let mut s = flying(&craft, 200.0, v);
-            let share = v / craft.spec.max_speed;
+            let share = v / *craft.spec.max_speed;
             let (mut slide, mut most) = (0.0f64, 0.0f64);
             fly(&craft, &sea, &mut s, 6.0, |_| Wish { turn, ..speed(share, 0.0) }, |t, s| {
                 (slide, most) = (slide.max(if t > 3.0 { slip(s).abs() } else { 0.0 }), most.max(tilt(s)));
@@ -172,7 +162,7 @@ fn turns_do_not_slide() {
 #[test]
 fn the_stick_tilts_the_helicopter() {
     let (craft, sea) = (craft(), Terrain::sea());
-    let stick = |x: f64, y: f64| Wish::of_stick(DVec2::new(x, y), 0.0, 0.0);
+    let stick = |x: f64, y: f64| Wish { steer: Steer::of_stick(DVec2::new(x, y)), ..Wish::HOVER };
     // Pushed forward it reaches the stated speed, half way less.
     let [full, half] = [-1.0, -0.6].map(|y| {
         let mut s = flying(&craft, 200.0, 0.0);
@@ -180,7 +170,7 @@ fn the_stick_tilts_the_helicopter() {
         assert!(slip(&s).abs() < 0.5);
         s
     });
-    assert!((full.velocity.length() / craft.spec.max_speed - 1.0).abs() < 0.07, "{:.1} m/s", full.velocity.length());
+    assert!((full.velocity.length() / *craft.spec.max_speed - 1.0).abs() < 0.07, "{:.1} m/s", full.velocity.length());
     assert!((0.4..0.85).contains(&(half.velocity.length() / full.velocity.length())));
 
     // To the side it banks, and the nose follows the path.
@@ -206,7 +196,7 @@ fn the_stick_tilts_the_helicopter() {
 fn a_released_stick_ends_a_slow_flight() {
     let (craft, sea) = (craft(), Terrain::sea());
     let mut s = flying(&craft, 50.0, 8.0);
-    fly(&craft, &sea, &mut s, 15.0, |_| Wish::of_stick(DVec2::ZERO, 0.0, 0.0), |_, s| assert!(tilt(s) < 25.0));
+    fly(&craft, &sea, &mut s, 15.0, |_| Wish { steer: Steer::of_stick(DVec2::ZERO), ..Wish::HOVER }, |_, s| assert!(tilt(s) < 25.0));
     assert!(s.velocity.length() < 0.2, "{:.2} m/s", s.velocity.length());
 }
 
@@ -240,8 +230,7 @@ fn slopes_decide_whether_it_can_land() {
         for heading in [0.0, 1.3, 2.9] {
             let (x, z) = (60.0, -north as f64);
             let slope = land.normal(x, z).angle_between(DVec3::Y);
-            let mut s = State::airborne(&craft, DVec3::new(x, land.ground(x, z) + 60.0, z), DVec3::ZERO);
-            s.attitude = DQuat::from_rotation_y(heading);
+            let mut s = State::airborne(&craft, DVec3::new(x, land.ground(x, z) + 60.0, z), DVec3::ZERO, DQuat::from_rotation_y(heading));
             fly(&craft, &land, &mut s, 60.0, |_| climb(-1.0), |_, _| {});
             let degrees = slope.to_degrees();
             assert!(s.crash.is_none(), "{:?} on a slope of {degrees:.0} degrees", s.crash);
@@ -264,7 +253,7 @@ fn without_engines(craft: &Helicopter, land: &Terrain, height: f64, v: f64, flar
     let mut steps = 0;
     while !s.on_ground && s.crash.is_none() {
         let low = s.position.y - 20.0 < flare;
-        s.step(craft, land, &speed(if low { 0.0 } else { 30.0 / craft.spec.max_speed }, 0.0));
+        s.step(craft, land, &speed(if low { 0.0 } else { 30.0 / *craft.spec.max_speed }, 0.0));
         steps += 1;
         assert!(steps < 120 * 120, "never comes down");
     }
@@ -276,7 +265,7 @@ fn a_descent_without_engines_is_steady() {
     let (craft, sea) = (craft(), Terrain::sea());
     let mut s = flying(&craft, 1500.0, 30.0);
     s.broken = true;
-    fly(&craft, &sea, &mut s, 60.0, |_| speed(30.0 / craft.spec.max_speed, 0.0), |t, s| {
+    fly(&craft, &sea, &mut s, 60.0, |_| speed(30.0 / *craft.spec.max_speed, 0.0), |t, s| {
         assert!(t < 15.0 || (-14.0..-9.0).contains(&s.velocity.y) && (0.9..1.05).contains(&s.rotor), "after {t:.0} s: {:.1} m/s, rotor {:.2}", s.velocity.y, s.rotor);
     });
     // Falling straight down costs much more height than gliding.
@@ -320,7 +309,7 @@ fn flying_into_something_ends_the_flight() {
     s.position.z = -760.0;
     fly(&craft, &land, &mut s, 60.0, |_| speed(0.03, 0.0), |_, _| {});
     assert_eq!(s.crash, Some(Crash::Ground));
-    assert!(land.ground(s.position.x, s.position.z) < 21.0 && land.ground(s.position.x, s.position.z - craft.spec.radius) > 30.0, "at {:?}", s.position);
+    assert!(land.ground(s.position.x, s.position.z) < 21.0 && land.ground(s.position.x, s.position.z - *craft.spec.rotor.radius) > 30.0, "at {:?}", s.position);
     let place = s.position;
     fly(&craft, &land, &mut s, 1.0, |_| climb(1.0), |_, _| {});
     assert_eq!(s.position, place, "a wreck does not fly");
@@ -339,15 +328,53 @@ fn braking_near_the_ground_keeps_the_tail_up() {
 }
 
 #[test]
+fn engines_have_to_run_up_before_it_lifts_off() {
+    let (craft, land) = (craft(), land());
+    let mut s = State::landed(&craft, &land, 0.0, 0.0, DQuat::IDENTITY);
+    let place = s.position;
+    fly(&craft, &land, &mut s, 5.0, |_| Wish { climb: 1.0, engines: false, ..Wish::HOVER }, |_, s| assert!(s.on_ground && s.rotor == 0.0));
+    let mut off = None;
+    fly(&craft, &land, &mut s, 15.0, |_| climb(1.0), |t, s| off = off.or((!s.on_ground).then_some(t)));
+    assert!(off.is_some_and(|t| (3.0..9.0).contains(&t)), "{off:?}");
+    assert!(s.crash.is_none() && s.position.y > place.y + 20.0);
+}
+
+#[test]
+fn a_retractable_gear_folds_in_the_air_and_not_under_the_helicopter() {
+    let mut spec = spec();
+    spec.gear = Some(Duration(4.0));
+    let (craft, land) = (Helicopter::solve(spec).unwrap(), land());
+    let up = |climb: f64| Wish { climb, gear: false, ..Wish::HOVER };
+    let mut s = State::landed(&craft, &land, 0.0, 0.0, DQuat::IDENTITY);
+    fly(&craft, &land, &mut s, 6.0, |_| up(0.0), |_, s| assert!(s.on_ground && s.gear == 1.0));
+    fly(&craft, &land, &mut s, 12.0, |_| up(1.0), |_, _| {});
+    assert!(!s.on_ground && s.gear == 0.0);
+    // Without wheels the hull lies on the ground, and the helicopter can leave again.
+    fly(&craft, &land, &mut s, 30.0, |_| up(-1.0), |_, _| {});
+    let lying = s.position.y - 20.0;
+    assert!(s.on_ground && s.crash.is_none() && lying < craft.spec.center.y - 0.4, "center at {lying:.2} m");
+    fly(&craft, &land, &mut s, 5.0, |_| climb(1.0), |_, _| {});
+    fly(&craft, &land, &mut s, 40.0, |_| climb(-1.0), |_, _| {});
+    assert!(s.on_ground && s.crash.is_none() && s.gear == 1.0 && (s.position.y - 20.0 - craft.spec.center.y).abs() < 0.02);
+    // The gear brakes a fast flight.
+    let speeds = [false, true].map(|gear| {
+        let mut s = flying(&craft, 200.0, 80.0);
+        fly(&craft, &land, &mut s, 60.0, |s| Wish { gear, turn: 0.1, climb: 0.5 * (s.position.y < 200.0) as u8 as f64, ..speed(1.0, 0.0) }, |_, _| {});
+        s.velocity.with_y(0.0).length()
+    });
+    assert!(speeds[1] < 0.96 * speeds[0], "{speeds:?}");
+}
+
+#[test]
 fn definitions_that_cannot_fly_are_refused() {
     let mistake = |change: fn(&mut Spec)| {
         let mut spec = spec();
         change(&mut spec);
         Helicopter::solve(spec).unwrap_err().to_string()
     };
-    assert!(mistake(|s| s.ceiling = 500.0).contains("ceiling is too low"));
-    assert!(mistake(|s| s.max_speed = 10.0).contains("flies faster than 54km/h"));
-    assert!(mistake(|s| s.rotor.y = 1.0).contains("rotor must be above"));
+    assert!(mistake(|s| s.ceiling = Length(500.0)).contains("ceiling is too low"));
+    assert!(mistake(|s| s.max_speed = Speed(10.0)).contains("flies faster than 54km/h"));
+    assert!(mistake(|s| s.rotor.at.y = 1.0).contains("rotor must be above"));
     assert!(mistake(|s| s.contacts[2] = DVec3::new(3.0, 0.0, 4.35)).contains("do not lie on one line"));
     assert!(mistake(|s| s.center.z = 1.0).contains("between the contacts"));
 }
