@@ -2,7 +2,7 @@
 
 use super::combat::Row;
 use super::{AMBER, DIM, Frame, GRAY, GREEN, RED, WHITE, warning_place};
-use crate::canvas::{Align, Canvas};
+use crate::canvas::{Align, BESIDE, Canvas, wrap};
 use crate::words::{Hearing, bearing, distance};
 use bevy::prelude::{Alpha, Color, Vec2};
 use kazakiri_data::unit::component::Sonar;
@@ -115,17 +115,27 @@ pub fn notices(canvas: &mut Canvas, frame: &Frame) {
     let (now, sounds) = (world.time(), world.sounds(frame.unit.id));
     let below = warning_place(canvas) - Vec2::Y * 42.0;
     if let Some(s) = sounds.iter().filter(|s| s.pinged.is_some_and(|t| now - t < ANNOUNCED)).max_by(|a, b| a.pinged.partial_cmp(&b.pinged).unwrap()) {
-        canvas.notice(below, Align::Center, 24.0, frame.beat(AMBER), format!("{} {}", frame.words.hearing(Hearing::Pinged), bearing(s.direction)));
+        announce(canvas, below, 24.0, frame.beat(AMBER), &format!("{} {}", frame.words.hearing(Hearing::Pinged), bearing(s.direction)));
     } else if sounds.iter().any(|s| !s.is_fixed() && (TEACHING[0]..TEACHING[1]).contains(&(now - s.since))) {
-        canvas.notice(below, Align::Center, 16.0, WHITE, frame.words.hearing(Hearing::TurnToFind));
+        announce(canvas, below, 16.0, WHITE, frame.words.hearing(Hearing::TurnToFind));
     }
+}
+
+/// Writes a notice in as many lines as the free part of the picture needs.
+fn announce(canvas: &mut Canvas, at: Vec2, size: f32, color: Color, text: &str) {
+    let text = wrap(text, size, canvas.edge() - 2.0 * BESIDE);
+    canvas.notice(at, Align::Center, size, color, text);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::atlas::area;
+    use crate::hands::Handling;
     use crate::session::Session;
     use crate::session::tests::trial;
+    use crate::words::Words;
+    use bevy::prelude::Rect;
     use kazakiri_data::unit::Class;
     use kazakiri_sim::{Drive, Order};
 
@@ -139,6 +149,24 @@ mod tests {
             session.advance(0.1);
         }
         session
+    }
+
+    #[test]
+    fn notices_fit_beside_the_large_map() {
+        for (size, language) in [Vec2::new(1477.0, 831.0), Vec2::new(1130.0, 850.0)].into_iter().flat_map(|s| ["ja", "en"].map(|l| (s, l))) {
+            let words = Words::of(language);
+            for (letters, text) in [(24.0, format!("{} 270", words.hearing(Hearing::Pinged))), (16.0, words.hearing(Hearing::TurnToFind).to_string())] {
+                let mut canvas = Canvas::default();
+                canvas.size = size;
+                let map = area(size, Handling::Ship);
+                canvas.cover(map);
+                let at = warning_place(&canvas) - Vec2::Y * 42.0;
+                announce(&mut canvas, at, letters, WHITE, &text);
+                canvas.chart(map, map, Rect::new(0.0, 0.0, 1.0, 1.0), WHITE);
+                let shown = canvas.around_map();
+                assert!(shown.len() == 1 && shown[0].1.min.x >= 0.0 && shown[0].1.max.x <= map.min.x, "{shown:?} beside {map:?} in {size}");
+            }
+        }
     }
 
     #[test]
