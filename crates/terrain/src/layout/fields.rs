@@ -149,17 +149,18 @@ impl Furnishing<'_> {
         for part in convex_parts(outline) {
             cut(part, &cuts, &mut parts);
         }
-        // Towns and later areas cover this one.
+        // Towns and later areas cover this one, and its own edge may be irregular.
         let above: Vec<&Cover> = self.covers[area + 1..].iter().filter(|c| c.low.cmplt(high).all() && c.high.cmpgt(low).all()).collect();
+        let is_own = |p: DVec2| self.covers[area].share(p) > 0.5 && above.iter().all(|c| c.share(p) < 0.5);
         let mut found = vec![];
         for part in parts {
-            self.part(plots, &above, part, 0, dice, &mut found);
+            self.part(plots, &is_own, part, 0, dice, &mut found);
         }
         found
     }
 
     /// Divides a convex area until its parts have about the size of a field. Parts on steep or taken ground are divided further, and the smallest of them are left out.
-    fn part(&self, plots: &Plots, above: &[&Cover], mut part: Convex, depth: usize, dice: &mut Dice, out: &mut Vec<Plot>) {
+    fn part(&self, plots: &Plots, is_own: &dyn Fn(DVec2) -> bool, mut part: Convex, depth: usize, dice: &mut Dice, out: &mut Vec<Plot>) {
         // Lines along which a road has cut the area lead on where the road has ended or turned away.
         let has_road = |a: DVec2, b: DVec2, inset: f64| (0..=8).any(|i| self.terrain.layout().road_at(a.lerp(b, i as f64 / 8.0), inset).is_some());
         let insets: Vec<f64> = part.sides().map(|(a, b, inset)| if inset > 0.0 && has_road(a, b, COURSE + VERGE) { inset } else { 0.0 }).collect();
@@ -188,7 +189,7 @@ impl Furnishing<'_> {
             Some(lengthwise(&part))
         } else {
             let middles = area.sides().map(|(a, b, _)| a.midpoint(b).lerp(center, 0.3));
-            let sound = |p: DVec2| above.iter().all(|c| c.share(p) < 0.5) && self.is_arable(p) && self.rise(p).length() < plots.steepest.tan();
+            let sound = |p: DVec2| is_own(p) && self.is_arable(p) && self.rise(p).length() < plots.steepest.tan();
             let free = slope < plots.steepest.tan() && self.walls.leaves(&area) && self.yards.leaves(&area) && !self.is_crossed(&area);
             if width < NARROWEST || length < NARROWEST {
                 None
@@ -202,7 +203,7 @@ impl Furnishing<'_> {
             }
         };
         for half in halves.into_iter().flatten().filter(|h| h.0.len() > 2) {
-            self.part(plots, above, half, depth + 1, dice, out);
+            self.part(plots, is_own, half, depth + 1, dice, out);
         }
     }
 

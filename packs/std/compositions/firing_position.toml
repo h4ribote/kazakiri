@@ -1,0 +1,15 @@
+# Level open ground for a battery of artillery or air defence, with a low cover of sandbags at the front.
+name = { ja = "射撃陣地", en = "Firing position" }
+pad = { radius = "38m", blend = "30m" }
+
+[floors]
+ground = { surface = "std:packed_earth", outline = [[-30, -18], [-18, -30], [18, -30], [30, -18], [30, 18], [18, 30], [-18, 30], [-30, 18]] }
+
+[props]
+crates_1 = { prop = "std:ammunition_crates", at = [-33, -8], heading = "85deg" }
+crates_2 = { prop = "std:ammunition_crates", at = [-33.5, -2], heading = "95deg" }
+post = { prop = "std:sandbag_post", at = [33, 12], heading = "60deg" }
+
+[lines]
+bags_left = { prop = "std:sandbags", points = [[-22, 33], [-8, 33]] }
+bags_right = { prop = "std:sandbags", points = [[8, 33], [22, 33]] }

@@ -1,4 +1,4 @@
 name = { ja = "野菜畑", en = "Vegetable field" }
-colors = ["#6d7f40", "#7a8a48", "#64783e"]
+colors = ["#6a754c", "#747f55", "#616d47"]
 resistance = 1.5
 rows = { width = "2.5m", contrast = 0.2 }

@@ -1,4 +1,4 @@
 name = { ja = "ブドウ畑", en = "Vineyard" }
-colors = ["#a88f66", "#a08a60"]
+colors = ["#978668", "#8f7f63"]
 resistance = 1.5
-growth.vines = { plant = "std:vine", spacing = ["3m", "2.4m"] }
+growth.vines = { plant = "std:vine", spacing = ["3.2m", "4.6m"] }

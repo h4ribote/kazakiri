@@ -236,10 +236,10 @@ impl Surface {
         square.distance(view, height) < near * margin * square.side()
     }
 
-    /// Whether a square is close enough to the place in the magnified sight, which has the given clearance.
+    /// Whether a square is close enough to the place in the magnified sight, which has the given clearance. The finest squares of the ground are fine enough for a sight.
     fn is_aimed_at(&self, square: Square, place: SimVec, clearance: f64) -> bool {
         let margin = if self.magnified.contains(&square) { MARGIN } else { 1.0 };
-        square.distance(place, clearance) < AIMED * margin
+        square.level > Square::FINEST && square.distance(place, clearance) < AIMED * margin
     }
 
     /// Squares to show for a camera position and the place in the magnified sight.
@@ -566,7 +566,7 @@ mod tests {
                 let shown: Vec<Square> = surface.squares.iter().filter(|(_, s)| matches!(s, State::Shown(_))).map(|(s, _)| *s).collect();
                 assert!(surface.squares.values().all(|s| !matches!(s, State::Shown(Some(e)) if app.world().get_entity(*e).is_err())));
                 for (center, x, z) in centers().flat_map(|c| (-6..=6).flat_map(move |x| (-6..=6).map(move |z| (c, x as f64 * spacing + 1.0, z as f64 * spacing + 1.0)))) {
-                    let place = Square::at(Square::FINEST, DVec2::new(center.x + x, center.z + z));
+                    let place = Square::at(*surface.levels.start(), DVec2::new(center.x + x, center.z + z));
                     assert_eq!(shown.iter().filter(|s| s.overlaps(place)).count(), 1, "frame {frame}, {x} {z} from {center}");
                 }
             }
@@ -931,10 +931,35 @@ mod tests {
             let worst = costs.max_by_key(Cost::seen).unwrap();
             println!("from {x} {z} at {height} m: {worst:?}");
             // The houses are there, and they leave room for the ground.
-            assert!((100_000..600_000).contains(&worst.cover.triangles), "from {x} {z} at {height} m: {worst:?}");
+            assert!((50_000..600_000).contains(&worst.cover.triangles), "from {x} {z} at {height} m: {worst:?}");
             assert!(worst.seen() < 1_000_000 && worst.ground.bytes + worst.cover.bytes < 60_000_000, "from {x} {z} at {height} m: {worst:?}");
             assert!(worst.shade.triangles < 150_000, "from {x} {z} at {height} m: {worst:?}");
         }
+    }
+
+    #[test]
+    #[ignore = "takes minutes without optimization"]
+    fn the_largest_map_keeps_to_the_budget() {
+        let mission = "name = 'Look'\nmap = 'std:kalvessa'\nplayer = 'own'\nsides.blue = { name = 'Blue', color = '#0000ff' }\nunits.own = { unit = 'std:interceptor', side = 'blue', start = { at = [0, 0], altitude = '2km', speed = '200m/s' } }";
+        let mut app = game_with(|library| {
+            library.missions.insert("test:look".into(), kazakiri_testing::entry(mission));
+        });
+        app.insert_resource(Settings::default());
+        app.update();
+        enter(&mut app, "test:look");
+        let mut excess = vec![];
+        for (name, east, north, height) in [("street in the port", 5905.0, 712.0, 2.0), ("over the port", 5900.0, 300.0, 150.0), ("market town", -3900.0, 700.0, 2.0), ("farmland", -4500.0, -300.0, 2.0), ("over the farmland", -4000.0, -500.0, 150.0), ("macchia", 4500.0, 400.0, 2.0), ("over the pines", -1000.0, 5200.0, 300.0), ("high", 0.0, -3000.0, 3000.0)] {
+            let start = std::time::Instant::now();
+            let view = look_from(&mut app, east, height, -north);
+            settle(&mut app);
+            let built = start.elapsed().as_secs_f64();
+            let worst = (0..12).map(|i| cost(&app, view, i as f32 * 30.0, if height > 100.0 { -20.0 } else { -3.0 })).max_by_key(Cost::seen).unwrap();
+            println!("{name}: built in {built:.1} s, {} triangles in view, {:.1} MB, {worst:?}", worst.seen(), (worst.ground.bytes + worst.cover.bytes + worst.shade.bytes) as f64 / 1e6);
+            if worst.seen() >= 1_000_000 || worst.ground.bytes + worst.cover.bytes >= 100_000_000 {
+                excess.push(name);
+            }
+        }
+        assert_eq!(excess, Vec::<&str>::new());
     }
 
     #[test]

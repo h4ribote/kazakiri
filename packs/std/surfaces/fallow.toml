@@ -1,0 +1,6 @@
+# A field that nobody has worked for years, on which the thickets return.
+name = { ja = "休耕地", en = "Fallow land" }
+colors = ["#938c62", "#8b865d", "#9a9068"]
+growth.thickets = { plant = "std:macchia", density = 2600 }
+growth.bushes = { plant = "std:bush", density = 1100 }
+growth.trees = { plant = "std:broadleaf", density = 130 }

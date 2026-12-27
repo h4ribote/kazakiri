@@ -15,7 +15,7 @@ use std::ops::RangeInclusive;
 /// Width of a road in pixels below which it is drawn wider.
 const ROAD_PIXELS: f64 = 1.5;
 /// Width of a field or a yard in pixels below which it is left out.
-const PATCH_PIXELS: f64 = 1.2;
+const PATCH_PIXELS: f64 = 2.0;
 /// Width of a strip in pixels below which it is joined to its neighbour.
 const STRIP_PIXELS: f64 = 6.0;
 /// Share of the drawn width below which something narrow is left out.

@@ -29,7 +29,7 @@ use kazakiri_terrain::Felled;
 pub use lost::Changes;
 use std::sync::Arc;
 pub use tiles::Pending;
-use tiles::{Dress, Extent, Square, Surface, Surfaces, stream, turn};
+use tiles::{Dress, Extent, Surface, Surfaces, stream, turn};
 use wires::WireMaterial;
 
 /// Layer of meshes that only the sun sees.
@@ -98,7 +98,7 @@ fn surfaces(
     let mut all = vec![Surface::new(map(), ground::LEVELS, &look, facets::matte(&mut materials), land), Surface::new(Extent::Endless, 0..=6, &look, water, sea)];
     let (paints, stock, detail) = (Paints::new(&mut covers), Arc::new(cover::Stock::new(terrain.clone(), content.library.clone())), settings.detail);
     let shown = cover::Cover { stock: stock.clone(), floor: facets::scaled(facets::linear(look.ground.forest), 0.9), detail };
-    all.push(Surface::new(map(), Square::FINEST..=cover::COARSEST, &look, Dress::Cover(paints.clone()), shown));
+    all.push(Surface::new(map(), cover::FINEST..=cover::COARSEST, &look, Dress::Cover(paints.clone()), shown));
     all.push(Surface::new(map(), cover::SHADE_LEVEL..=cover::COARSEST, &look, Dress::Shade(paints.still.clone()), cover::Shade { stock, detail }));
     if !terrain.layout().wires.is_empty() {
         all.push(Surface::new(map(), 0..=cover::COARSEST, &look, Dress::Wires(lines.add(WireMaterial {})), wires::Wires::new(terrain.clone())));

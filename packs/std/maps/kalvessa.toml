@@ -1,0 +1,464 @@
+name = { ja = "カルヴェッサ島", en = "Kalvessa" }
+description = { ja = "乾いた丘と農地の島。東に港町、南に大きな飛行場、北に松林の山地がある。", en = "Island of dry hills and farmland with a port in the east, a large airfield in the south and pine covered mountains in the north." }
+size = "24km"
+depth = "220m"
+
+# The heights come from tools/maps/kalvessa.py. A row of level areas gives the harbor a straight edge, as high as the deck of a pier.
+[layers]
+island = { type = "heightmap", file = "kalvessa.png", at = [0, 0], size = ["24km", "24km"], height = ["-230m", "470m"], blend = "600m" }
+quay_1 = { type = "plateau", at = [6240, 420], radius = "120m", height = "2.5m", blend = "25m" }
+quay_2 = { type = "plateau", at = [6240, 480], radius = "120m", height = "2.5m", blend = "25m" }
+quay_3 = { type = "plateau", at = [6240, 540], radius = "120m", height = "2.5m", blend = "25m" }
+quay_4 = { type = "plateau", at = [6240, 600], radius = "120m", height = "2.5m", blend = "25m" }
+quay_5 = { type = "plateau", at = [6240, 660], radius = "120m", height = "2.5m", blend = "25m" }
+quay_6 = { type = "plateau", at = [6240, 720], radius = "120m", height = "2.5m", blend = "25m" }
+quay_7 = { type = "plateau", at = [6240, 780], radius = "120m", height = "2.5m", blend = "25m" }
+quay_8 = { type = "plateau", at = [6240, 840], radius = "120m", height = "2.5m", blend = "25m" }
+quay_9 = { type = "plateau", at = [6240, 900], radius = "120m", height = "2.5m", blend = "25m" }
+quay_10 = { type = "plateau", at = [6240, 960], radius = "120m", height = "2.5m", blend = "25m" }
+
+[ground]
+beach = "#c4b793"
+low = "#847f58"
+forest = "#565d42"
+high = "#a0988a"
+cliff = "#94887a"
+tree_line = "415m"
+sea_deep = "#1a4f7c"
+sea_bright = "#2a6f98"
+sea_shallow = "#58aeb0"
+
+[environment]
+sun_heading = "215deg"
+sun_elevation = "52deg"
+sun_color = "#fff4e0"
+haze = "#c3cfd8"
+sky = "#2a5f9e"
+clouds = 0.06
+
+[wild.open]
+bushes = { plant = "std:bush", density = 260 }
+thickets = { plant = "std:macchia", density = 420 }
+trees = { plant = "std:broadleaf", density = 18 }
+pines = { plant = "std:stone_pine", density = 14 }
+
+[wild.woods]
+pines = { plant = "std:stone_pine", density = 330 }
+trees = { plant = "std:broadleaf", density = 260 }
+bushes = { plant = "std:bush", density = 700 }
+
+[airfields]
+main = { name = { ja = "カルヴェッサ飛行場", en = "Kalvessa airfield" }, at = [0, -4700], heading = "90deg", length = "2600m", width = "48m", elevation = "31m" }
+castrana = { name = { ja = "カストラーナ滑走路", en = "Castrana strip" }, at = [-1400, 300], heading = "130deg", length = "1000m", width = "24m", elevation = "45m" }
+
+[places]
+port = [5930, 720]
+trevanto = [-3900, 900]
+oldrana = [2500, -3000]
+capolene = [2900, 6300]
+pinessa = [-2600, 5700]
+roventa = [-4600, 5200]
+saltera = [-6600, 2950]
+olivane = [-6000, 400]
+granessa = [-5200, -1600]
+ventarra = [-6700, -2600]
+costarel = [-4300, -5200]
+campessa = [-2300, -1900]
+montriva = [-2000, 2100]
+fontarel = [900, 3000]
+valdessa = [2600, 1600]
+rocchina = [2900, 3200]
+faranta = [5900, 3600]
+scaliva = [4600, 5000]
+merulla = [6600, -1700]
+tavorne = [3000, -1000]
+corvane = [4300, -5200]
+lidessa = [1200, -6200]
+arenola = [-2300, -6100]
+castrana = [1000, -800]
+airfield_gate = [300, -5320]
+north_base = [800, 6000]
+summit = { at = [-540, 4140], name = { ja = "モンテ・カルヴォーネ", en = "Monte Calvone" } }
+castle = { at = [1070, 235], name = { ja = "カストラーナ城跡", en = "Castrana castle" } }
+north_beach = [-950, 6420]
+west_beach = [-7720, -3750]
+south_beach = [250, -6720]
+harbor = [6700, 750]
+roads = [9500, 1000]
+deep_water = [11000, 900]
+
+# The coastal road leads around the island and through its western plain.
+[roads.south_coast]
+surface = "std:main_road"
+through = ["port", "merulla", "oldrana", "airfield_gate", "arenola", "costarel"]
+course = "search"
+beside.poles = { prop = "std:power_pole", spacing = "46m", side = "left", offset = "4m" }
+
+[roads.north_coast]
+surface = "std:main_road"
+through = ["port", "faranta", "scaliva", "capolene", "north_base", "pinessa", "roventa", "saltera"]
+course = "search"
+
+[roads.western_plain]
+surface = "std:main_road"
+through = ["saltera", "olivane", "trevanto", "campessa", "oldrana"]
+course = "search"
+beside.poplars = { plant = "std:poplar", spacing = "13m", offset = "2.5m" }
+
+[roads.quay]
+surface = "std:main_road"
+through = ["port", [6112, 690]]
+
+# The road through the middle climbs over the ridge behind the port.
+[roads.middle]
+surface = "std:country_road"
+through = ["port", "tavorne", "castrana", [-500, -400], "campessa"]
+course = "search"
+beside.cypresses = { plant = "std:cypress", spacing = "11m", side = "right" }
+
+[roads.southwest]
+surface = "std:country_road"
+through = ["trevanto", "granessa", "ventarra", "costarel"]
+course = "search"
+beside.cypresses = { plant = "std:cypress", spacing = "14m", side = "left" }
+
+[roads.valley]
+surface = "std:country_road"
+through = ["tavorne", "valdessa", "rocchina", "fontarel", "montriva", "trevanto"]
+course = "search"
+beside.poles = { prop = "std:power_pole", spacing = "46m", side = "right", offset = "3m" }
+
+[roads.southeast]
+surface = "std:country_road"
+through = ["oldrana", "corvane", [2940, -5625], "lidessa", "airfield_gate"]
+course = "search"
+
+[roads.airfield]
+surface = "std:country_road"
+through = ["airfield_gate", [300, -5010]]
+
+[roads.pass]
+surface = "std:gravel_road"
+through = ["rocchina", "scaliva"]
+course = "search"
+
+[roads.summit]
+surface = "std:gravel_road"
+through = ["montriva", "summit"]
+course = "search"
+
+[roads.castle]
+surface = "std:gravel_road"
+through = ["castrana", [1070, 185]]
+course = "search"
+
+[roads.salt]
+surface = "std:gravel_road"
+through = ["olivane", [-6920, -760]]
+course = "search"
+
+[roads.wind_farm]
+surface = "std:gravel_road"
+through = ["saltera", [-6480, 2130]]
+course = "search"
+
+[roads.quarry]
+surface = "std:gravel_road"
+through = ["pinessa", [-3150, 4950]]
+course = "search"
+
+[roads.strip]
+surface = "std:gravel_road"
+through = ["campessa", [-1590, 70]]
+course = "search"
+
+[roads.lighthouse]
+surface = "std:gravel_road"
+through = ["faranta", [7770, 2520]]
+course = "search"
+
+[roads.power_station]
+surface = "std:country_road"
+through = [[6190, 2117], [6300, 2130], [6430, 2040]]
+
+[roads.west_beach]
+surface = "std:gravel_road"
+through = ["ventarra", [-7560, -3600]]
+course = "search"
+
+[roads.south_beach]
+surface = "std:gravel_road"
+through = ["lidessa", [420, -6580]]
+course = "search"
+
+[roads.north_beach]
+surface = "std:gravel_road"
+through = ["north_base", [-850, 6260]]
+course = "search"
+
+[roads.fishing_harbor]
+surface = "std:gravel_road"
+through = [[5914, 1243], [6376, 1433]]
+course = "search"
+
+# Lanes between the farms.
+[roads.lane_southeast_ridge]
+surface = "std:dirt_track"
+through = ["corvane", [4720, -3200], "merulla"]
+course = "search"
+
+[roads.lane_port_ridge]
+surface = "std:dirt_track"
+through = ["valdessa", [4260, 1500], "port"]
+course = "search"
+
+[roads.lane_olivane]
+surface = "std:dirt_track"
+through = ["olivane", [-5240, 1290], [-4400, 1950], [-2700, 1770], "montriva"]
+course = "search"
+
+[roads.lane_granessa]
+surface = "std:dirt_track"
+through = ["granessa", [-5740, -1010], [-4540, -330], "trevanto"]
+course = "search"
+
+[roads.lane_strip]
+surface = "std:dirt_track"
+through = ["trevanto", [-2720, 50], [-2940, -1030], [-3340, -1790], "granessa"]
+course = "search"
+
+[roads.lane_valley]
+surface = "std:dirt_track"
+through = ["tavorne", [2240, -430], [2180, 590], [1780, 1290], "valdessa"]
+course = "search"
+
+[roads.lane_north_of_airfield]
+surface = "std:dirt_track"
+through = ["oldrana", [1700, -3830], [-1460, -3930], [-3220, -4850], "costarel"]
+course = "search"
+
+[roads.lane_arenola]
+surface = "std:dirt_track"
+through = ["arenola", [-1420, -5790], [-900, -5290]]
+course = "search"
+
+[roads.lane_merulla]
+surface = "std:dirt_track"
+through = ["merulla", [7040, -1310], [7920, -1240]]
+course = "search"
+
+[roads.lane_faranta]
+surface = "std:dirt_track"
+through = ["faranta", [6460, 4210], [7780, 4350]]
+course = "search"
+
+[roads.lane_capolene]
+surface = "std:dirt_track"
+through = ["capolene", [3140, 6890], [2260, 7230], [1420, 6980], "north_base"]
+course = "search"
+
+[roads.lane_roventa]
+surface = "std:dirt_track"
+through = ["pinessa", [-3260, 6190], [-4300, 6100], [-5500, 5700]]
+course = "search"
+
+[roads.lane_corvane]
+surface = "std:dirt_track"
+through = ["corvane", [5190, -6230]]
+course = "search"
+
+[towns]
+marsavel = { name = { ja = "マルサヴェル", en = "Marsavel" }, at = "port", radius = "950m", houses = 640, style = "std:coast_town" }
+trevanto = { name = { ja = "トレヴァント", en = "Trevanto" }, at = "trevanto", radius = "750m", houses = 340, style = "std:coast_town" }
+oldrana = { name = { ja = "オルドラーナ", en = "Oldrana" }, at = "oldrana", radius = "750m", houses = 300, style = "std:coast_town" }
+capolene = { name = { ja = "カポレーネ", en = "Capolene" }, at = "capolene", radius = "400m", houses = 110, style = "std:hill_village" }
+pinessa = { name = { ja = "ピネッサ", en = "Pinessa" }, at = "pinessa", radius = "330m", houses = 70, style = "std:hill_village" }
+roventa = { name = { ja = "ロヴェンタ", en = "Roventa" }, at = "roventa", radius = "330m", houses = 62, style = "std:hill_village" }
+saltera = { name = { ja = "サルテーラ", en = "Saltera" }, at = "saltera", radius = "350m", houses = 85, style = "std:hill_village" }
+olivane = { name = { ja = "オリヴァーネ", en = "Olivane" }, at = "olivane", radius = "350m", houses = 80, style = "std:hill_village" }
+granessa = { name = { ja = "グラネッサ", en = "Granessa" }, at = "granessa", radius = "350m", houses = 75, style = "std:farm_hamlet" }
+ventarra = { name = { ja = "ヴェンタッラ", en = "Ventarra" }, at = "ventarra", radius = "330m", houses = 60, style = "std:hill_village" }
+costarel = { name = { ja = "コスタレル", en = "Costarel" }, at = "costarel", radius = "350m", houses = 80, style = "std:hill_village" }
+campessa = { name = { ja = "カンペッサ", en = "Campessa" }, at = "campessa", radius = "360m", houses = 90, style = "std:farm_hamlet" }
+montriva = { name = { ja = "モントリーヴァ", en = "Montriva" }, at = "montriva", radius = "330m", houses = 60, style = "std:hill_village" }
+fontarel = { name = { ja = "フォンタレル", en = "Fontarel" }, at = "fontarel", radius = "300m", houses = 45, style = "std:hill_village" }
+valdessa = { name = { ja = "ヴァルデッサ", en = "Valdessa" }, at = "valdessa", radius = "330m", houses = 65, style = "std:farm_hamlet" }
+rocchina = { name = { ja = "ロッキーナ", en = "Rocchina" }, at = "rocchina", radius = "300m", houses = 45, style = "std:hill_village" }
+faranta = { name = { ja = "ファランタ", en = "Faranta" }, at = "faranta", radius = "350m", houses = 85, style = "std:hill_village" }
+scaliva = { name = { ja = "スカリーヴァ", en = "Scaliva" }, at = "scaliva", radius = "330m", houses = 62, style = "std:hill_village" }
+merulla = { name = { ja = "メルッラ", en = "Merulla" }, at = "merulla", radius = "350m", houses = 80, style = "std:hill_village" }
+tavorne = { name = { ja = "タヴォルネ", en = "Tavorne" }, at = "tavorne", radius = "330m", houses = 60, style = "std:farm_hamlet" }
+corvane = { name = { ja = "コルヴァーネ", en = "Corvane" }, at = "corvane", radius = "340m", houses = 65, style = "std:hill_village" }
+lidessa = { name = { ja = "リデッサ", en = "Lidessa" }, at = "lidessa", radius = "340m", houses = 70, style = "std:hill_village" }
+arenola = { name = { ja = "アレノーラ", en = "Arenola" }, at = "arenola", radius = "340m", houses = 70, style = "std:farm_hamlet" }
+castrana = { name = { ja = "カストラーナ", en = "Castrana" }, at = "castrana", radius = "330m", houses = 55, style = "std:hill_village" }
+
+# Later areas cover earlier ones: first the farmland, then the woods, the thickets on the ridges, and small places at last.
+[areas]
+western_fields = { cover = "std:farmland", outline = [[-7000, 1100], [-5900, 2700], [-3700, 2900], [-2400, 2500], [-900, 1700], [-350, 600], [-500, -700], [-900, -1500], [-1500, -2700], [-3300, -2900], [-5400, -2500], [-6100, -2900], [-7600, -2900], [-8300, -2100], [-6700, -1500], [-6500, -300], [-7200, 0]] }
+southern_fields = { cover = "std:farmland", outline = [[-3700, -4400], [-1700, -3100], [700, -2500], [1900, -2100], [3700, -2200], [3600, -3900], [5300, -4700], [5700, -5700], [4000, -7000], [2300, -6600], [-800, -6550], [-1700, -7300], [-3200, -7100], [-3700, -6000], [-5000, -5800], [-5500, -4950]] }
+central_fields = { cover = "std:farmland", outline = [[-350, 600], [-200, 1700], [1100, 2500], [3500, 2500], [3700, 1200], [3500, -400], [3900, -1900], [2000, -1500], [300, -1500], [-500, -700]] }
+eastern_fields = { cover = "std:farmland", outline = [[5050, 2000], [6000, 2300], [6500, 1800], [6300, 1450], [5900, -1000], [7000, -650], [7800, -1050], [8150, -2050], [7300, -2600], [6700, -2250], [5400, -2250], [5100, -1300], [4950, 200]] }
+northeastern_groves = { cover = "std:hill_groves", outline = [[5200, 2300], [6700, 2300], [7700, 2900], [7650, 4400], [6500, 4850], [5400, 5000], [4900, 5900], [4500, 6700], [3600, 6950], [2700, 7700], [1200, 7500], [1900, 5900], [3700, 5300], [4300, 4300], [5000, 3500]] }
+northwestern_groves = { cover = "std:hill_groves", outline = [[-5450, 4600], [-5450, 6000], [-4300, 7100], [-2700, 7100], [-1800, 6300], [-1900, 5400], [-3200, 5300], [-4100, 4600]] }
+saltera_groves = { cover = "std:hill_groves", outline = [[-7700, 2350], [-6950, 3900], [-5800, 4350], [-5000, 4100], [-4900, 3100], [-5900, 2700], [-6900, 2400]] }
+southwestern_groves = { cover = "std:hill_groves", outline = [[-7600, -3000], [-6300, -2300], [-4500, -2600], [-3900, -3900], [-4400, -4500], [-5700, -4900], [-7100, -4500]] }
+western_brook = { cover = "std:broadleaf_wood", outline = [[-3450, 2950], [-4240, 1920], [-4840, 920], [-5250, -170], [-5860, -660], [-6480, -1200], [-6540, -1290], [-5930, -750], [-5340, -240], [-4940, 890], [-4340, 1870], [-3560, 2930]] }
+southern_brook = { cover = "std:broadleaf_wood", outline = [[-560, -2480], [-1960, -3650], [-2850, -4250], [-3440, -5470], [-3820, -6230], [-3910, -6200], [-3540, -5500], [-2940, -4330], [-2030, -3730], [-640, -2550]] }
+central_brook = { cover = "std:broadleaf_wood", outline = [[1440, 2480], [760, 1480], [360, 690], [170, -300], [-120, -1290], [-210, -1270], [80, -280], [270, 730], [670, 1530], [1350, 2530]] }
+copse_1 = { cover = "std:pine_wood", at = [-5800, 1650], radius = "170m" }
+copse_2 = { cover = "std:pine_wood", at = [-3900, -950], radius = "190m" }
+copse_3 = { cover = "std:broadleaf_wood", at = [-2150, 1000], radius = "150m" }
+copse_4 = { cover = "std:pine_wood", at = [-3050, -2350], radius = "210m" }
+copse_5 = { cover = "std:pine_wood", at = [3000, 450], radius = "170m" }
+copse_6 = { cover = "std:broadleaf_wood", at = [3150, -4650], radius = "190m" }
+copse_7 = { cover = "std:pine_wood", at = [450, -3350], radius = "200m" }
+copse_8 = { cover = "std:broadleaf_wood", at = [-2350, -5500], radius = "150m" }
+copse_9 = { cover = "std:pine_wood", at = [2300, -6350], radius = "210m" }
+copse_10 = { cover = "std:macchia", at = [-7300, -2050], radius = "260m" }
+copse_11 = { cover = "std:macchia", at = [5550, -900], radius = "200m" }
+northern_pines = { cover = "std:pine_wood", outline = [[-4200, 4500], [-3100, 5100], [-1900, 5200], [-900, 5700], [400, 5500], [1700, 5700], [3300, 5200], [4100, 4300], [3700, 3700], [2500, 4100], [900, 4100], [-200, 4700], [-1500, 4400], [-3000, 3900]] }
+southern_pines = { cover = "std:pine_wood", outline = [[-4900, 3200], [-3700, 3900], [-1900, 3600], [-900, 3500], [200, 3700], [2000, 3800], [2300, 3500], [400, 3300], [-200, 2300], [-1300, 2700], [-2900, 2900]] }
+cape_pines_south = { cover = "std:pine_wood", at = [-2500, -7350], radius = "330m" }
+cape_pines_southeast = { cover = "std:pine_wood", at = [3900, -7250], radius = "380m" }
+cape_pines_north = { cover = "std:pine_wood", at = [2350, 7850], radius = "330m" }
+cape_pines_northwest = { cover = "std:pine_wood", at = [-3600, 7150], radius = "300m" }
+fontarel_wood = { cover = "std:broadleaf_wood", outline = [[1300, 2700], [1500, 3050], [1800, 2980], [2080, 3130], [2150, 2750], [1950, 2600], [1900, 2350], [1550, 2380], [1480, 2560]] }
+merulla_wood = { cover = "std:broadleaf_wood", outline = [[5050, -1500], [5350, -1250], [5600, -1380], [5900, -1300], [5980, -1600], [5800, -1800], [5850, -2080], [5500, -2180], [5300, -1950], [5000, -1900]] }
+ventarra_wood = { cover = "std:broadleaf_wood", outline = [[-3900, -3250], [-3500, -3050], [-3150, -3120], [-2950, -3300], [-2700, -3350], [-2780, -3650], [-3050, -3720], [-3150, -4000], [-3450, -3880], [-3650, -3600]] }
+high_meadow = { cover = "std:meadow", outline = [[-5050, 3450], [-4850, 3800], [-4500, 3850], [-4330, 3600], [-4500, 3400], [-4450, 3150], [-4800, 3150]] }
+eastern_ridge = { cover = "std:macchia", outline = [[3800, 2900], [4900, 2700], [5100, 1700], [4900, 300], [5100, -1200], [4300, -1700], [3900, -900], [3700, 300], [3700, 1700]] }
+southeastern_ridge = { cover = "std:macchia", outline = [[3900, -4100], [4000, -3000], [5100, -2300], [6700, -2300], [6900, -3000], [6700, -4200], [5700, -4400]] }
+middle_ridge = { cover = "std:macchia", outline = [[-500, -1700], [1100, -1650], [2100, -1600], [2200, -2100], [900, -2350], [-600, -2300]] }
+castle_hill = { cover = "std:macchia", at = [1200, 150], radius = "480m" }
+western_ridge = { cover = "std:macchia", at = [-6700, 1850], radius = "620m" }
+western_cape = { cover = "std:macchia", at = [-8100, 1700], radius = "550m" }
+lighthouse_cape = { cover = "std:macchia", outline = [[6700, 2250], [7400, 2150], [7750, 2350], [8000, 2900], [7850, 3500], [7700, 3300], [7650, 2850], [7000, 2550]] }
+southeastern_cape = { cover = "std:macchia", outline = [[7300, -2500], [8300, -2050], [8250, -1750], [7950, -1500], [7750, -1900], [7200, -2250]] }
+southwestern_cape = { cover = "std:macchia", at = [-8300, -2900], radius = "420m" }
+eastern_islet = { cover = "std:macchia", at = [9750, 6850], radius = "800m" }
+western_islet = { cover = "std:macchia", at = [-9800, -6100], radius = "1000m" }
+summit_rocks = { cover = "std:rocky_ground", at = [-600, 4150], radius = "430m" }
+ridge_rocks = { cover = "std:rocky_ground", at = [700, 4650], radius = "330m" }
+eastern_rocks = { cover = "std:rocky_ground", at = [4250, 1450], radius = "260m" }
+southern_rocks = { cover = "std:rocky_ground", at = [4900, -3150], radius = "280m" }
+quarry = { cover = "std:quarry_ground", at = [-3250, 4850], radius = "190m" }
+salt = { cover = "std:salt_flats", at = [-7000, -930], radius = "480m" }
+reeds = { cover = "std:reeds", at = [-6600, -1430], radius = "150m" }
+north_sand = { cover = "std:sand", outline = [[-1350, 6440], [-550, 6440], [-560, 6350], [-1340, 6350]] }
+west_sand = { cover = "std:sand", at = [-7720, -3750], radius = "150m" }
+south_sand = { cover = "std:sand", outline = [[-100, -6660], [650, -6660], [650, -6760], [-100, -6760]] }
+
+[groups]
+quay = { composition = "std:container_quay", at = [6240, 690] }
+factory = { composition = "std:factory_yard", at = [6120, 180] }
+factory_south = { composition = "std:factory_yard", at = [6070, -430], heading = "60deg" }
+power_substation = { composition = "std:substation", at = [6280, 2050] }
+valley_substation = { composition = "std:substation", at = [2300, 1950], heading = "180deg" }
+west_substation = { composition = "std:substation", at = [-3250, 1420], heading = "180deg" }
+castle = { composition = "std:castle_ruin", at = [1070, 235], heading = "180deg" }
+radar = { composition = "std:radar_station", at = [-524, 4186], heading = "200deg" }
+quarry = { composition = "std:quarry", at = [-3230, 4870], heading = "20deg" }
+wind_west = { composition = "std:wind_farm", at = [-6550, 2050], heading = "250deg" }
+wind_south = { composition = "std:wind_farm", at = [-5200, -3400], heading = "210deg" }
+salt_1 = { composition = "std:salt_pans", at = [-6980, -870], heading = "10deg" }
+salt_2 = { composition = "std:salt_pans", at = [-6950, -1020], heading = "10deg" }
+fishing_marsavel = { composition = "std:small_harbor", at = [6426, 1442], heading = "100deg" }
+fishing_roventa = { composition = "std:small_harbor", at = [-5547, 5697], heading = "280deg" }
+fishing_faranta = { composition = "std:small_harbor", at = [7806, 4354], heading = "80deg" }
+fishing_corvane = { composition = "std:small_harbor", at = [5210, -6265], heading = "150deg" }
+fishing_merulla = { composition = "std:small_harbor", at = [7951, -1200], heading = "40deg" }
+# Farms stand beside the lanes and open toward them.
+farm_1 = { composition = "std:farm_yard", at = [-5240, 1345], heading = "180deg" }
+farm_2 = { composition = "std:orchard_farm", at = [-2700, 1830], heading = "180deg" }
+farm_3 = { composition = "std:farm_yard", at = [-5740, -1065], heading = "0deg" }
+farm_4 = { composition = "std:greenhouses", at = [-4540, -275], heading = "180deg" }
+farm_5 = { composition = "std:orchard_farm", at = [-2720, 110], heading = "180deg" }
+farm_6 = { composition = "std:farmstead", at = [-3340, -1740], heading = "180deg" }
+farm_7 = { composition = "std:farm_yard", at = [2240, -375], heading = "180deg" }
+farm_8 = { composition = "std:orchard_farm", at = [2180, 664], heading = "180deg" }
+farm_9 = { composition = "std:farmstead", at = [1760, 1366], heading = "180deg" }
+farm_10 = { composition = "std:farm_yard", at = [1700, -3770], heading = "180deg" }
+farm_11 = { composition = "std:orchard_farm", at = [-1460, -3870], heading = "180deg" }
+farm_12 = { composition = "std:greenhouses", at = [-3220, -4900], heading = "0deg" }
+farm_13 = { composition = "std:farm_yard", at = [2940, -5565], heading = "180deg" }
+farm_14 = { composition = "std:greenhouses", at = [-1420, -5735], heading = "180deg" }
+farm_15 = { composition = "std:orchard_farm", at = [7040, -1250], heading = "180deg" }
+farm_16 = { composition = "std:farmstead", at = [6460, 4255], heading = "180deg" }
+farm_17 = { composition = "std:orchard_farm", at = [3140, 6945], heading = "180deg" }
+farm_18 = { composition = "std:farmstead", at = [-3260, 6235], heading = "180deg" }
+# The base beside the main airfield in the south, with positions for guns and launchers around it.
+gate = { composition = "std:checkpoint", at = [300, -5170], heading = "180deg" }
+shelter_1 = { composition = "std:fighter_shelter", airfield = "main", at = [-215, -980], heading = "90deg" }
+shelter_2 = { composition = "std:fighter_shelter", airfield = "main", at = [-215, -860], heading = "90deg" }
+shelter_3 = { composition = "std:fighter_shelter", airfield = "main", at = [-215, -740], heading = "90deg" }
+shelter_4 = { composition = "std:fighter_shelter", airfield = "main", at = [-215, 740], heading = "90deg" }
+shelter_5 = { composition = "std:fighter_shelter", airfield = "main", at = [-215, 860], heading = "90deg" }
+shelter_6 = { composition = "std:fighter_shelter", airfield = "main", at = [-215, 980], heading = "90deg" }
+south_camp = { composition = "std:base_camp", at = [-900, -5230] }
+south_fuel = { composition = "std:fuel_dump", at = [-1010, -5230] }
+south_defence_1 = { composition = "std:air_defence_site", at = [-2580, -4940], heading = "20deg" }
+south_defence_2 = { composition = "std:air_defence_site", at = [2220, -4720], heading = "340deg" }
+south_guns_1 = { composition = "std:firing_position", at = [780, -5700] }
+south_guns_2 = { composition = "std:firing_position", at = [-680, -2860] }
+south_guns_3 = { composition = "std:firing_position", at = [3540, -2180], heading = "350deg" }
+middle_guns_1 = { composition = "std:firing_position", at = [-840, -1460] }
+middle_guns_2 = { composition = "std:firing_position", at = [-2990, -1000], heading = "20deg" }
+# The base in the north, which overlooks the flat beach.
+north_camp = { composition = "std:base_camp", at = [760, 5920] }
+north_fuel = { composition = "std:fuel_dump", at = [660, 5920] }
+north_tower = { composition = "std:watchtower_corner", at = [570, 5930], heading = "270deg" }
+north_defence_1 = { composition = "std:air_defence_site", at = [1420, 7045], heading = "180deg" }
+north_defence_2 = { composition = "std:air_defence_site", at = [-3720, 6300], heading = "150deg" }
+north_guns_1 = { composition = "std:firing_position", at = [-50, 6060], heading = "330deg" }
+north_guns_2 = { composition = "std:firing_position", at = [2260, 7290], heading = "180deg" }
+north_guns_3 = { composition = "std:firing_position", at = [3560, 5700], heading = "160deg" }
+north_guns_4 = { composition = "std:firing_position", at = [-4540, 6360], heading = "210deg" }
+north_guns_5 = { composition = "std:firing_position", at = [-5080, 5480], heading = "190deg" }
+
+[lines]
+power_valley = { prop = "std:pylon", points = [[6250, 2050], [5300, 2350], [4500, 2650], [3600, 2350], [2700, 2050], [2330, 1950]], spacing = "240m" }
+power_west = { prop = "std:pylon", points = [[2270, 1950], [900, 1950], [-300, 1500], [-1700, 1500], [-3000, 1400], [-3220, 1420]], spacing = "250m" }
+power_south = { prop = "std:pylon", points = [[6250, 2050], [5250, 700], [5100, -700], [4000, -2000], [3200, -2500]], spacing = "240m" }
+north_breakwater = { prop = "std:breakwater", points = [[6720, 1770], [7080, 1560], [7330, 1290]] }
+south_breakwater = { prop = "std:breakwater", points = [[7080, -470], [7420, -160], [7560, 260], [7500, 700]] }
+lights_west = { prop = "std:approach_light", points = [[-1360, -4700], [-1900, -4700]], spacing = "60m" }
+lights_east = { prop = "std:approach_light", points = [[1360, -4700], [1900, -4700]], spacing = "60m" }
+
+[objects]
+lighthouse = { prop = "std:lighthouse", at = [7790, 2470], heading = "100deg" }
+lighthouse_west = { prop = "std:lighthouse", at = [-10340, -7300], heading = "220deg" }
+power_station = { prop = "std:power_station", at = [6480, 2060], heading = "140deg" }
+power_chimney_1 = { prop = "std:chimney", at = [6440, 2100], scale = 1.3 }
+power_chimney_2 = { prop = "std:chimney", at = [6410, 2075], scale = 1.3 }
+water_trevanto = { prop = "std:water_tower", at = [-4300, 1150] }
+water_oldrana = { prop = "std:water_tower", at = [2250, -2650] }
+water_airfield = { prop = "std:water_tower", airfield = "main", at = [330, 100] }
+pier_1 = { unit = "std:pier", at = [6370, 420] }
+pier_2 = { unit = "std:pier", at = [6370, 480] }
+pier_3 = { unit = "std:pier", at = [6370, 540] }
+pier_4 = { unit = "std:pier", at = [6370, 600] }
+pier_5 = { unit = "std:pier", at = [6370, 660] }
+pier_6 = { unit = "std:pier", at = [6370, 720] }
+pier_7 = { unit = "std:pier", at = [6370, 780] }
+pier_8 = { unit = "std:pier", at = [6370, 840] }
+pier_9 = { unit = "std:pier", at = [6370, 900] }
+pier_10 = { unit = "std:pier", at = [6370, 960] }
+crane_1 = { unit = "std:crane", at = [6370, 560], height = "2.5m" }
+crane_2 = { unit = "std:crane", at = [6370, 700], height = "2.5m" }
+crane_3 = { unit = "std:crane", at = [6370, 860], height = "2.5m" }
+warehouse_1 = { unit = "std:hangar", at = [6260, 540], heading = "90deg" }
+warehouse_2 = { unit = "std:hangar", at = [6260, 830], heading = "90deg" }
+warehouse_3 = { unit = "std:hangar", at = [6260, 900], heading = "90deg" }
+harbor_fuel = { unit = "std:fuel_depot", at = [6270, 440], heading = "90deg" }
+hangar_1 = { unit = "std:hangar", airfield = "main", at = [200, -225], heading = "270deg" }
+hangar_2 = { unit = "std:hangar", airfield = "main", at = [200, -305], heading = "270deg" }
+hangar_3 = { unit = "std:hangar", airfield = "main", at = [200, -385], heading = "270deg" }
+hangar_4 = { unit = "std:hangar", airfield = "main", at = [200, -465], heading = "270deg" }
+tower = { unit = "std:tower", airfield = "main", at = [180, -140], heading = "270deg" }
+fuel_depot = { unit = "std:fuel_depot", airfield = "main", at = [150, -590], heading = "270deg" }
+radio_mast = { unit = "std:radio_mast", airfield = "main", at = [220, 20], heading = "270deg" }
+windsock = { prop = "std:windsock", airfield = "main", at = [60, 900] }
+strip_hangar = { unit = "std:hangar", airfield = "castrana", at = [130, 80], heading = "270deg" }
+strip_windsock = { prop = "std:windsock", airfield = "castrana", at = [40, 200] }
+strip_drums = { prop = "std:fuel_drums", airfield = "castrana", at = [95, 30] }

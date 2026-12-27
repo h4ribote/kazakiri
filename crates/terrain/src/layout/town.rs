@@ -343,18 +343,18 @@ impl Furnishing<'_> {
         let free = |slab: &Slab| self.yards.is_free(&slab.grown(-0.2), None) && self.walls.is_free(&slab.grown(-0.2), Some(own)) && !self.meets_road(&slab.grown(-0.4), 0.0);
         let Some(plot) = slabs.into_iter().find(free) else { return Ok(()) };
         self.yards.add(plot);
-        if let Some(yard) = &style.yard {
-            let surface = index(&mut self.surfaces, &self.library.surfaces, "surface", yard)?;
-            let color = self.color(surface, dice);
-            self.patches.push(Patch::new(surface, color, plot.corners().to_vec()));
-        }
-
         let fence = dice.roll() as f64;
         let mut sum = 0.0;
         let border = style.fences.values().find(|b| {
             sum += b.share;
             fence < sum
         });
+        // Open plots show the ground of the town.
+        if let Some(yard) = style.yard.as_ref().filter(|_| border.is_some() || style.fences.is_empty()) {
+            let surface = index(&mut self.surfaces, &self.library.surfaces, "surface", yard)?;
+            let color = self.color(surface, dice);
+            self.patches.push(Patch::new(surface, color, plot.corners().to_vec()));
+        }
         if let Some(border) = border {
             let row = Row { prop: border.prop.as_ref(), plant: border.plant.as_ref(), spacing: border.spacing };
             // The whole width of the fence stands on the plot.

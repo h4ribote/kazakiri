@@ -1,4 +1,4 @@
 name = { ja = "小麦畑", en = "Wheat field" }
-colors = ["#c9ae62", "#c2a558", "#d0b66e", "#baa056"]
+colors = ["#b5a26d", "#ad9a65", "#bdab78", "#a49160"]
 resistance = 1.45
 rows = { width = "3m" }

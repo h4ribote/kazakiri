@@ -1,8 +1,8 @@
 name = { ja = "マキ", en = "Macchia" }
-colors = ["#7b7a48"]
+colors = ["#6f6d47", "#77724c"]
 resistance = 1.8
-fade = "35m"
-growth.thickets = { plant = "std:macchia", density = 11000 }
-growth.bushes = { plant = "std:bush", density = 2000 }
-growth.pines = { plant = "std:stone_pine", density = 40 }
+fade = "45m"
+growth.thickets = { plant = "std:macchia", density = 20000 }
+growth.bushes = { plant = "std:bush", density = 3500 }
+growth.pines = { plant = "std:stone_pine", density = 70 }
 scatter.rocks = { prop = "std:rock_2", density = 60, scale = [0.7, 1.5] }

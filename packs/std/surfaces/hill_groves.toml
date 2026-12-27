@@ -1,21 +1,24 @@
 # Small terraced plots of olives and vines on the slopes around hill villages.
 name = { ja = "段々畑", en = "Terraced groves" }
-colors = ["#9a9058"]
-fade = "20m"
-growth.bushes = { plant = "std:macchia", density = 700 }
+colors = ["#8f895f"]
+fade = "45m"
+growth.bushes = { plant = "std:macchia", density = 1800 }
+growth.pines = { plant = "std:stone_pine", density = 60 }
 
 [plots]
 size = ["42m", "95m"]
 steepest = "24deg"
-terraces = { prop = "std:stone_wall", from = "8deg", rise = "5m" }
+terraces = { prop = "std:stone_wall", from = "8deg", rise = "7m" }
 
 [plots.fields]
 olives = { surface = "std:olive_grove", weight = 4 }
 vines = { surface = "std:vineyard", weight = 2 }
-vegetables = { surface = "std:vegetables", weight = 0.8, slope = ["0deg", "10deg"] }
-pasture = { surface = "std:pasture", weight = 1 }
+vegetables = { surface = "std:vegetables", weight = 0.7, slope = ["0deg", "10deg"] }
+pasture = { surface = "std:pasture", weight = 0.9 }
+fallow = { surface = "std:fallow", weight = 2 }
+pines = { surface = "std:pine_wood", weight = 0.5 }
 
 [plots.borders]
-wall = { prop = "std:stone_wall", share = 0.12 }
-broken = { prop = "std:stone_wall_broken", share = 0.05 }
+wall = { prop = "std:stone_wall", share = 0.1 }
+broken = { prop = "std:stone_wall_broken", share = 0.02 }
 cypresses = { plant = "std:cypress", spacing = "4.5m", share = 0.05 }

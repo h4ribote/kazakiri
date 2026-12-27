@@ -15,7 +15,7 @@ const FINEST_CELLS: usize = CELLS >> -Square::FINEST;
 /// Error in metres at which an edge of the finest level is divided. Every coarser level allows four times as much, like the squares of its cells.
 const TOLERANCE: f64 = 0.04;
 /// Greatest distance by which painted ground may miss its exact shape to save triangles: in metres at the finest level, on which wheels stand, and in pixels at all others.
-const SLACK: [f64; 2] = [0.015, 0.25];
+const SLACK: [f64; 2] = [0.015, 0.4];
 /// Slope of the ground beyond which no vehicle comes close enough to notice an error.
 const CLIMBABLE: f64 = 0.85;
 /// Times that an edge may be divided because of its error.

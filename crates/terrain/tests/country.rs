@@ -135,10 +135,12 @@ fn plots_have_what_their_style_asks_for() {
     let cottages = count("test:cottage");
     assert!(count("test:lamp") > 15, "{} lamps", count("test:lamp"));
     let yards: Vec<_> = l.patches.iter().filter(|p| l.surfaces[p.surface].id.0 == "test:soil").collect();
-    assert!(yards.len() > cottages * 3 / 4, "{} yards for {cottages} cottages", yards.len());
-    // Six of ten plots have a fence, except for those without room beside the house.
+    // Six of ten plots have a fence, and only these have a yard.
+    let share = yards.len() as f64 / cottages as f64;
+    assert!((0.4..0.75).contains(&share), "{} yards for {cottages} cottages", yards.len());
+    // There is not always room for a fence beside the house.
     let fenced = yards.iter().filter(|y| things(l, "test:hedge").filter(|t| y.contains(flat(t.at))).count() > 3).count() as f64 / yards.len() as f64;
-    assert!((0.35..0.7).contains(&fenced), "{:.0}% of the plots are fenced", 100.0 * fenced);
+    assert!(fenced > 0.6, "{:.0}% of the yards are fenced", 100.0 * fenced);
     let on_plots = things(l, "test:car").filter(|t| yards.iter().any(|y| y.contains(flat(t.at)))).count();
     let parked = things(l, "test:car").filter(|t| l.road_at(flat(t.at), 2.0).is_some()).count();
     // Many front yards are too small for a car.
@@ -149,7 +151,7 @@ fn plots_have_what_their_style_asks_for() {
     let garden = |t: &&kazakiri_terrain::Tree| t.plant == tree && l.patches.iter().any(|p| l.surfaces[p.surface].id.0 == "test:soil" && p.contains(flat(t.foot)));
     let groves = (-31..-16).flat_map(|x| (0..15).map(move |z| [x, z]));
     let trees: Vec<_> = groves.flat_map(|g| COUNTRY.grove(g, 1.0)).collect();
-    assert!(trees.iter().filter(garden).count() > cottages / 2, "{} trees in the gardens of {cottages} cottages", trees.iter().filter(garden).count());
+    assert!(trees.iter().filter(garden).count() > yards.len() / 2, "{} trees in {} yards", trees.iter().filter(garden).count(), yards.len());
 }
 
 #[test]

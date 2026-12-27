@@ -15,18 +15,19 @@ use kazakiri_terrain::{GROVE, Terrain, Tree};
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
-/// Coarsest level of the squares.
+/// Finest and coarsest level of the squares. The finest one is finer than that of the ground, because the models near the camera have most triangles.
+pub const FINEST: i32 = Square::FINEST - 1;
 pub const COARSEST: i32 = 4;
 /// Distances in metres within which squares are divided, for the levels from the second finest to the coarsest.
-const REACH: [f64; 6] = [110.0, 330.0, 1000.0, 2400.0, 5200.0, 11_000.0];
-/// Most plants of a grove that squares of these levels show. Those that are left stand for the others with wider crowns.
-const CROWD: [f64; 5] = [120.0, 32.0, 8.0, 3.0, 1.0];
+const REACH: [f64; 7] = [80.0, 110.0, 300.0, 950.0, 2300.0, 5000.0, 11_000.0];
+/// Most plants of a grove that squares of the levels from -1 on show. Those that are left stand for the others with wider crowns.
+const CROWD: [f64; 5] = [120.0, 24.0, 5.5, 2.0, 1.0];
 /// Greatest factor by which a crown becomes wider.
 const WIDEST: f64 = 4.0;
 /// Height of a plant relative to its distance below which it is left out.
 const LOWEST: f64 = 0.0011;
 /// Size of a thing relative to its distance from which its finest and its second model are shown, and below which it is left out.
-const FINE: f64 = 0.11;
+const FINE: f64 = 0.15;
 const COARSE: f64 = 0.01;
 const VISIBLE: f64 = 0.0012;
 /// Coarsest level whose squares show parts that turn.
@@ -47,7 +48,7 @@ const FERNS: f64 = 30_000.0;
 
 /// Distance from which on squares of a level are shown at the medium detail.
 fn nearest(level: i32) -> f64 {
-    if level < -1 { 0.0 } else { REACH[(level + 1) as usize] }
+    if level <= FINEST { 0.0 } else { REACH[(level - FINEST - 1) as usize] }
 }
 
 /// Models and plants of a map, shared by the squares that are shown and those that cast shadows.
@@ -153,7 +154,11 @@ impl Stock {
         let covered: f64 = kinds.values().map(|k| k.1).sum();
         let mut chosen = vec![];
         for (mut trees, own) in kinds.into_values() {
-            let most = ((crowd * own / covered).round() as usize).max(1);
+            // Far away, a kind that covers little of the grove is left to the others.
+            let most = ((crowd * own / covered).round() as usize).max((level < 2) as usize);
+            if most == 0 {
+                continue;
+            }
             trees.sort_by(|a, b| a.rank.total_cmp(&b.rank));
             // The rank of the first plant that is left out is the share of those that remain.
             let mut kept = trees.get(most).map_or(part, |t| t.rank).max(1e-6);
@@ -189,7 +194,7 @@ impl Stock {
 /// Model of a thing with a size that squares of a level show, if they show the thing at all.
 fn choose(size: f32, level: i32, models: usize) -> Option<usize> {
     let share = size as f64 / nearest(level).max(1.0);
-    let wanted = if level < -1 || share > FINE { 0 } else if share > COARSE { 1 } else { 2 };
+    let wanted = if level <= FINEST || share > FINE { 0 } else if share > COARSE { 1 } else { 2 };
     (share > VISIBLE && models > 0).then(|| wanted.min(models - 1))
 }
 
@@ -229,8 +234,8 @@ impl Cover {
 /// Plants by the level of the squares.
 fn detail(level: i32) -> Detail {
     match level {
-        ..=-2 => Detail::Near,
-        -1 => Detail::Middle,
+        ..=FINEST => Detail::Near,
+        -2..=-1 => Detail::Middle,
         0 => Detail::Far,
         _ => Detail::Distant,
     }
@@ -249,7 +254,7 @@ impl Builder for Cover {
             self.stock.thing(&mut f, thing, corner, look, level, level == 0 && !(turns && square.level <= TURNING), Vec3::ONE);
         }
         self.stock.plants(&mut f, square, square.level, detail(square.level), self.detail.share(), 1.0, lost);
-        if square.level == Square::FINEST {
+        if square.level == FINEST {
             self.undergrowth(&mut f, square);
         }
         f.packed()
@@ -376,7 +381,7 @@ mod tests {
             felled.fell(*tree, heading);
             let fallen = Lost { trees: felled, ..Lost::default() };
             let top = tree.foot + DVec3::new(heading.sin(), 0.0, -heading.cos()) * tree.height;
-            for level in Square::FINEST..=0 {
+            for level in FINEST..=0 {
                 let square = Square::at(level, DVec2::new(tree.foot.x, tree.foot.z));
                 // Places in the mesh with their height above the ground.
                 let points = |lost: &Lost| -> Vec<DVec3> {
@@ -486,11 +491,11 @@ mod tests {
 
     #[test]
     fn small_things_vanish_before_large_ones() {
-        let farthest = |size: f32| (Square::FINEST..=COARSEST).filter(|l| choose(size, *l, 3).is_some()).max().unwrap_or(-9);
+        let farthest = |size: f32| (FINEST..=COARSEST).filter(|l| choose(size, *l, 3).is_some()).max().unwrap_or(-9);
         let (bench, house, church) = (farthest(0.9), farthest(7.0), farthest(14.0));
         assert!(bench < house && house < church, "levels {bench}, {house} and {church}");
         for size in [0.9, 7.0, 14.0] {
-            let models: Vec<usize> = (Square::FINEST..=COARSEST).filter_map(|l| choose(size, l, 3)).collect();
+            let models: Vec<usize> = (FINEST..=COARSEST).filter_map(|l| choose(size, l, 3)).collect();
             assert!(models[0] == 0 && models.is_sorted(), "{models:?}");
         }
         assert_eq!((choose(7.0, 2, 1), choose(7.0, 0, 0)), (Some(0), None));

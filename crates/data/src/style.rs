@@ -32,7 +32,7 @@ pub struct Style {
     pub back: [Length; 2],
     /// Surface of the whole town between streets and plots.
     pub ground: Id,
-    /// Surface of the plots.
+    /// Surface of the plots with a fence, or of all plots if the style has no fences.
     #[serde(default)]
     pub yard: Option<Id>,
     /// Walls, fences and hedges around the plots.

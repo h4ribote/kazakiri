@@ -13,7 +13,7 @@
 | `schemas/` | パックの TOML を編集するときの補完と検査に使う JSON Schema |
 | `crates/` | プログラム。構成は `docs/architecture.md` を参照 |
 | `art/` | モデルの定義と確認用画像 |
-| `tools/` | モデル制作ツール (`tools/README.md` を参照)、確認用の撮影、配布物の作成 |
+| `tools/` | モデル制作ツール (`tools/README.md` を参照)、マップの標高画像を作る `maps/`、確認用の撮影、配布物の作成 |
 
 ## 準備
 
@@ -30,6 +30,7 @@ cargo run -p kazakiri-check
 cargo run -p kazakiri-check -- --map std:archipelago archipelago.png
 tools/shot.sh /tmp/shot --mission std:training
 tools/check-models.sh
+python3 tools/maps/kalvessa.py packs/std/maps/kalvessa.png
 tools/package.sh
 ```
 

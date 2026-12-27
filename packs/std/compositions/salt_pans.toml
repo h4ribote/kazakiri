@@ -1,0 +1,23 @@
+# Shallow basins between low dams, with the harvest in heaps along the middle dam; a flat shore suits it best.
+name = { ja = "塩田", en = "Salt pans" }
+
+[floors]
+a_1 = { surface = "std:salt_pan", outline = [[-118, 6], [-82, 6], [-82, 66], [-118, 66]] }
+a_2 = { surface = "std:salt_pan", outline = [[-78, 6], [-42, 6], [-42, 66], [-78, 66]] }
+a_3 = { surface = "std:salt_pan", outline = [[-38, 6], [-2, 6], [-2, 66], [-38, 66]] }
+a_4 = { surface = "std:salt_pan", outline = [[2, 6], [38, 6], [38, 66], [2, 66]] }
+a_5 = { surface = "std:salt_pan", outline = [[42, 6], [78, 6], [78, 66], [42, 66]] }
+a_6 = { surface = "std:salt_pan", outline = [[82, 6], [118, 6], [118, 66], [82, 66]] }
+b_1 = { surface = "std:salt_pan", outline = [[-118, -66], [-82, -66], [-82, -6], [-118, -6]] }
+b_2 = { surface = "std:salt_pan", outline = [[-78, -66], [-42, -66], [-42, -6], [-78, -6]] }
+b_3 = { surface = "std:salt_pan", outline = [[-38, -66], [-2, -66], [-2, -6], [-38, -6]] }
+b_4 = { surface = "std:salt_pan", outline = [[2, -66], [38, -66], [38, -6], [2, -6]] }
+b_5 = { surface = "std:salt_pan", outline = [[42, -66], [78, -66], [78, -6], [42, -6]] }
+b_6 = { surface = "std:salt_pan", outline = [[82, -66], [118, -66], [118, -6], [82, -6]] }
+
+[props]
+heap_1 = { prop = "std:salt_heap", at = [-80, 0] }
+heap_2 = { prop = "std:salt_heap", at = [-40, 0], heading = "90deg" }
+heap_3 = { prop = "std:salt_heap", at = [0, 0], heading = "180deg" }
+heap_4 = { prop = "std:salt_heap", at = [40, 0], heading = "270deg" }
+shed = { prop = "std:shed", at = [100, 0] }
