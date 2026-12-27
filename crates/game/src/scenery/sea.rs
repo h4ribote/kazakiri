@@ -43,18 +43,34 @@ impl Sea {
         mix(mix(self.deep, self.bright, 0.5 + patches as f32), self.shallow, clear.powi(3) as f32)
     }
 
-    /// Short streaks of foam give a sense of speed and height above the water.
+    /// Short streaks of foam give a sense of speed and height above the water. Those that a camera can come close to are torn into flakes, which stay small in the picture.
     fn whitecaps(&self, f: &mut Facets, square: Square, dice: &mut Dice) {
         const FOAM: Rgb = [0.68, 0.79, 0.83];
+        /// Flakes of a streak, and the shortest and longest half of a flake in metres.
+        const FLAKES: usize = 9;
+        const FLAKE: [f32; 2] = [0.4, 1.6];
         let side = square.side();
         for _ in 0..(WHITECAPS * (side / 1000.0).powi(2)) as usize {
             let p = DVec2::new(dice.roll() as f64, dice.roll() as f64) * side;
             let (long, wide, turn) = (dice.between(5.0, 17.0), dice.between(0.8, 2.2), dice.between(-0.5, 0.5));
             let q = square.corner() + p;
-            if self.terrain.ground(q.x, q.y) < -3.0 {
-                let p = Vec3::new(p.x as f32, 0.2, p.y as f32);
-                let along = Vec3::new(turn.cos(), 0.0, turn.sin()) * long;
-                f.shaded([p - along, p + Vec3::Z * wide, p + along], Vec3::Y, [FOAM; 3]);
+            if self.terrain.ground(q.x, q.y) >= -3.0 {
+                continue;
+            }
+            let p = Vec3::new(p.x as f32, 0.2, p.y as f32);
+            let (along, across) = (Vec3::new(turn.cos(), 0.0, turn.sin()), Vec3::new(-turn.sin(), 0.0, turn.cos()));
+            if square.level > 0 {
+                f.shaded([p - along * long, p + Vec3::Z * wide, p + along * long], Vec3::Y, [FOAM; 3]);
+                continue;
+            }
+            for _ in 0..FLAKES {
+                let place = dice.between(-1.0, 1.0);
+                // The streak is a shallow bow whose ends are thin.
+                let center = p + along * place * long + across * ((1.0 - place * place) * wide + dice.between(-0.3, 0.3));
+                let half = dice.between(FLAKE[0], FLAKE[1]) * (1.2 - place.abs()).min(1.0);
+                let (ahead, beside) = (along * half, across * half * dice.between(0.12, 0.26));
+                f.shaded([center - ahead, center + beside, center + ahead], Vec3::Y, [FOAM; 3]);
+                f.shaded([center - ahead, center + ahead, center - beside * 0.6], Vec3::Y, [FOAM; 3]);
             }
         }
     }
@@ -116,5 +132,29 @@ pub fn spawn_backing(commands: &mut Commands, mesh: Handle<Mesh>, water: Handle<
 pub fn move_backing(origin: Res<Origin>, view: Res<Viewpoint>, mut backing: Query<&mut Transform, With<Backing>>) {
     for mut t in &mut backing {
         t.translation = origin.local(view.0.with_y(0.0));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kazakiri_data::map::{Environment, Ground};
+
+    #[test]
+    fn foam_near_the_camera_consists_of_small_flakes() {
+        let library = kazakiri_testing::library();
+        let terrain = Arc::new(Terrain::new(&library.maps[&"test:archipelago".into()], &library).unwrap());
+        let sea = Sea::new(terrain, &Look { environment: Environment::default(), ground: Ground::default() });
+        // Longest edge of the foam in a square on the open sea.
+        let longest = |level: i32| {
+            let square = Square::at(level, DVec2::new(-44_000.0, 44_000.0));
+            let mut f = Facets::default();
+            sea.whitecaps(&mut f, square, &mut Dice::new(3));
+            let corners = f.corners();
+            assert!(corners.len() > 60, "{} corners on level {level}", corners.len());
+            corners.as_chunks::<3>().0.iter().flat_map(|t| [t[0].distance(t[1]), t[1].distance(t[2]), t[2].distance(t[0])]).fold(0.0, f32::max)
+        };
+        assert!(longest(0) < 3.5, "{} m", longest(0));
+        assert!(longest(1) > 10.0, "far away a streak is one facet");
     }
 }
