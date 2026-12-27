@@ -80,7 +80,7 @@ impl Plugin for SceneryPlugin {
                 commands.insert_resource(ChangedThings::default());
                 commands.insert_resource(Aimed::default());
             })
-            .add_systems(Update, (((fade::settle, stream).chain(), sky::surround).before(place_anchors), sky::move_dome, sea::move_backing, turn, fade::clear, wires::clear).in_set(Stage::Place));
+            .add_systems(Update, (((fade::settle, stream).chain(), sky::surround).before(place_anchors), sky::move_dome, sky::stretch_shadows, sea::move_backing, turn, fade::clear, wires::clear).in_set(Stage::Place));
     }
 }
 

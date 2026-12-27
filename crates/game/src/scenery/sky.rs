@@ -3,9 +3,11 @@
 use super::facets::{Facets, Rgb, linear, mix, scaled};
 use super::{Look, SHADE_LAYER};
 use crate::place::{Anchor, Origin, Screen, Viewpoint};
+use crate::session::Session;
 use bevy::camera::visibility::RenderLayers;
-use bevy::light::{CascadeShadowConfigBuilder, NotShadowCaster, NotShadowReceiver};
+use bevy::light::{CascadeShadowConfig, CascadeShadowConfigBuilder, NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
+use kazakiri_data::unit::Motion;
 use kazakiri_sim::glam::DVec3 as SimVec;
 use kazakiri_terrain::noise::Dice;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -17,6 +19,8 @@ const SUNLIGHT: f32 = 3900.0;
 const SUNLIGHT_SHOWN: f32 = 3.9;
 /// Width of the glow around a low sun; larger values make it narrower.
 const GLOW: f32 = 12.0;
+/// Distance in metres up to which shadows are usually drawn.
+const SHADE: f32 = 260.0;
 
 /// Follows the camera horizontally.
 #[derive(Component)]
@@ -142,7 +146,7 @@ pub fn light(mut commands: Commands, look: Res<Look>, mut clear: ResMut<ClearCol
         commands.spawn((
             DespawnOnExit(Screen::Mission),
             DirectionalLight { illuminance: SUNLIGHT * strength, color: Color::linear_rgb(r, g, b), shadow_maps_enabled: true, ..default() },
-            CascadeShadowConfigBuilder { num_cascades: 2, minimum_distance: 0.1, first_cascade_far_bound: 28.0, maximum_distance: 260.0, ..default() }.build(),
+            CascadeShadowConfigBuilder { num_cascades: 2, minimum_distance: 0.1, first_cascade_far_bound: 28.0, maximum_distance: SHADE, ..default() }.build(),
             Transform::default().looking_to(-direction, Vec3::Y),
             RenderLayers::from_layers(&[0, SHADE_LAYER]),
         ));
@@ -287,6 +291,25 @@ fn puff(f: &mut Facets, center: Vec3, size: Vec3, dice: &mut Dice) {
     }
 }
 
+/// Distance up to which shadows are drawn, given the distances and lengths of the ships in the world. That of a long ship reaches farther than the usual ones.
+fn shade(ships: impl Iterator<Item = (f64, f64)>) -> f32 {
+    /// Distance in lengths up to which the shadow of a ship is worth it, and the steps in metres in which the limit changes, so that edges do not flicker all the time.
+    const WORTH: f64 = 3.0;
+    const STEPS: f64 = 100.0;
+    let reach = ships.filter(|(distance, length)| *distance < (WORTH + 0.5) * length).map(|(distance, length)| (distance + length).min(WORTH * length)).fold(0.0, f64::max);
+    SHADE.max(((reach / STEPS).ceil() * STEPS) as f32)
+}
+
+pub fn stretch_shadows(session: Res<Session>, view: Res<Viewpoint>, mut lights: Query<&mut CascadeShadowConfig>) {
+    let ships = session.world.units().iter().filter_map(|u| if let Motion::Ship(s) = &u.kind.def.motion { Some((u.position.distance(view.0), *s.length)) } else { None });
+    let limit = shade(ships);
+    for mut config in &mut lights {
+        if config.bounds.last() != Some(&limit) {
+            *config.bounds.last_mut().unwrap() = limit;
+        }
+    }
+}
+
 /// Repeats the pattern of the clouds around the camera.
 pub fn surround(view: Res<Viewpoint>, mut clouds: Query<(&Cloud, &mut Anchor)>) {
     for (cloud, mut anchor) in &mut clouds {
@@ -322,6 +345,14 @@ mod tests {
         assert!(tones[60] < tones[0] * 0.03 && tones[60] > 0.0, "nights are dark but not black");
         let night = seen(-30.0);
         assert!(night[2] / night[0] > haze[2] / haze[0] * 2.0, "and bluer than the day");
+    }
+
+    #[test]
+    fn the_shadow_of_a_long_ship_is_drawn_as_a_whole() {
+        let reach = |ships: &[(f64, f64)]| shade(ships.iter().copied());
+        assert_eq!([reach(&[]), reach(&[(100.0, 30.0)]), reach(&[(5000.0, 285.0)])], [SHADE; 3]);
+        assert!([200.0, 400.0, 560.0].iter().all(|d| reach(&[(*d, 285.0)]) as f64 >= d + 285.0));
+        assert_eq!(reach(&[(300.0, 285.0), (100.0, 30.0)]), reach(&[(300.0, 285.0)]));
     }
 
     #[test]
