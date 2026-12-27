@@ -152,6 +152,7 @@ fn a_lost_swimmer_sinks_to_the_ground() {
     let (mut world, unit) = alone("test:strait", "test:otter", [0.0, 0.0], 0.0, "");
     drive(&mut world, unit, AHEAD, 10.0, |_| {});
     let place = world.get(unit).unwrap().position;
+    assert!(state(&world, unit).is_afloat() && place.y > -DRAFT);
     world.release(&"test:charge".into(), unit, place + DVec3::Y * 4.0, DVec3::NEG_Y * 60.0, None).unwrap();
     run(&mut world, 0.5, |_| {});
     assert!(!world.get(unit).unwrap().alive());
