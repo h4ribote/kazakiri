@@ -807,6 +807,7 @@ turret = { rate = "30deg/s", azimuth = ["-140deg", "140deg"], elevation = ["-5de
 <!-- fields: Component.gun -->
 | 項目 | 値 | 既定 | 意味 |
 | --- | --- | --- | --- |
+| `name` | 文 | なし | 画面に出る名前。無ければ「機関砲」になる。同じ名前の砲が複数あるときだけ、番号が付く。操縦席の計器には、英語の名前を大文字で 10 文字までに縮めて書く |
 | `mounts` | 取り付け位置の配列 | `[]` | 砲口。複数あれば順に 1 発ずつ撃つ。向きは最初のものに従い、狙いはその中央から定める |
 | `range` | 長さ | 必須 | 目標を撃ち始める距離。0 より大きい。弾はその先へも飛ぶ |
 | `rate` | 数 | 必須 | すべての砲口を合わせた 1 秒間の発射数。0 より大きい |
@@ -816,6 +817,7 @@ turret = { rate = "30deg/s", azimuth = ["-140deg", "140deg"], elevation = ["-5de
 | `drag` | 数 | `0.0005` | 弾の空気抵抗 (抗力係数 x 面積 / 質量、m2/kg)。0 以上 |
 | `lifetime` | 時間 | `"5s"` | 弾が自爆するまでの時間。0 より大きく 30 秒以下 |
 | `tracer` | 整数 | `5` | 何発に 1 発が曳光弾か。0 なら無い |
+| `tracer_color` | 色 | `"#ff832c"` | 曳光弾の光の色。明るさは色に関わらず同じ |
 | `damage` | 数 | 必須 | 1 発の損傷。0 以上 |
 | `penetration` | 数 | `0` | 1 発が貫く装甲 (mm)。0 以上 |
 | `spread` | 角度 | 必須 | 弾の散らばりの標準偏差。0 より大きい |
@@ -831,6 +833,8 @@ turret = { rate = "30deg/s", azimuth = ["-140deg", "140deg"], elevation = ["-5de
 ```toml in=aircraft
 [components.cannon]
 type = "gun"
+name = { ja = "機関砲 27 mm", en = "Cannon 27 mm" }
+tracer_color = "#60ff60"
 range = "1500m"
 rate = 100
 rounds = 500

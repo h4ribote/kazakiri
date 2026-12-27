@@ -4,7 +4,7 @@ use crate::flight::Controls;
 use crate::picture::ContactId;
 use crate::unit::{SideId, UnitId};
 use glam::DVec3;
-use kazakiri_data::Text;
+use kazakiri_data::{Color, Text};
 use kazakiri_terrain::layout::ThingId;
 
 /// Order of a human or a program to one unit.
@@ -70,8 +70,8 @@ pub enum Event {
     Refused { unit: UnitId, component: String, reason: Refusal },
     /// A round has left a barrel of a gun, whose muzzle and direction are given in world axes.
     Fired { by: UnitId, component: usize, from: DVec3, direction: DVec3 },
-    /// The flight of a round has ended. The caliber is given in metres.
-    Struck { by: UnitId, at: DVec3, velocity: DVec3, caliber: f64, what: Struck },
+    /// The flight of a round has ended. The caliber is given in metres, and the color is that of the tracers of its gun.
+    Struck { by: UnitId, at: DVec3, velocity: DVec3, caliber: f64, color: Color, what: Struck },
     Exploded { at: DVec3, radius: f64, on_water: bool },
     Damaged { unit: UnitId, by: Option<UnitId>, damage: f64 },
     ComponentLost { unit: UnitId, component: usize },

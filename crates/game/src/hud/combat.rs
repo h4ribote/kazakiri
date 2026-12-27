@@ -9,6 +9,7 @@ use crate::combat::{is_cannon, known, suits, target};
 use crate::pilot::Handling;
 use crate::words::{Words, bearing, distance};
 use bevy::prelude::{Alpha, Color, Vec2};
+use kazakiri_data::unit::component::Gun;
 use kazakiri_data::unit::{Class, Component};
 use kazakiri_sim::event::Refusal;
 use kazakiri_sim::glam::DVec3;
@@ -210,16 +211,20 @@ fn describe(canvas: &mut Canvas, frame: &Frame, contact: &Contact) {
     }
 }
 
-/// Name of what a launcher releases, or a number for each of several guns.
+/// Name of what a launcher releases, or of a gun. Guns that would have the same name are numbered.
 pub fn loaded_name(kind: &Kind, component: usize, kinds: &Kinds, words: &Words, language: &str) -> String {
     let equipment = &kind.equipment;
     if let Component::Launcher(l) = &equipment[component].spec {
         return kinds.get(&l.unit).map_or(equipment[component].name.clone(), |k| k.def.name.get(language).to_string());
     }
-    let guns: Vec<usize> = (0..equipment.len()).filter(|i| matches!(equipment[*i].spec, Component::Gun(_))).collect();
-    let name = words.component(&equipment[component].spec);
-    match guns.iter().position(|g| *g == component) {
-        Some(i) if guns.len() > 1 => format!("{name} {}", i + 1),
+    let own = |i: usize| match &equipment[i].spec {
+        Component::Gun(Gun { name: Some(name), .. }) => name.get(language),
+        spec => words.component(spec),
+    };
+    let name = own(component);
+    let alike: Vec<usize> = (0..equipment.len()).filter(|i| matches!(equipment[*i].spec, Component::Gun(_)) && own(*i) == name).collect();
+    match alike.iter().position(|g| *g == component) {
+        Some(i) if alike.len() > 1 => format!("{name} {}", i + 1),
         _ => name.into(),
     }
 }

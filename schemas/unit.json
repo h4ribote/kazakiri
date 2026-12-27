@@ -840,6 +840,12 @@
         }
       ]
     },
+    "Color": {
+      "description": "Color as \"#rrggbb\"",
+      "format": "color",
+      "pattern": "^#[0-9a-fA-F]{6}$",
+      "type": "string"
+    },
     "Complete": {
       "additionalProperties": false,
       "properties": {
@@ -1401,6 +1407,17 @@
               },
               "type": "array"
             },
+            "name": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Text"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Name on the displays, such as its type. Guns without one, and those with the same name, are numbered."
+            },
             "pause": {
               "allOf": [
                 {
@@ -1457,6 +1474,14 @@
               "format": "uint32",
               "minimum": 0,
               "type": "integer"
+            },
+            "tracer_color": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Color"
+                }
+              ],
+              "description": "Color in which tracers glow."
             },
             "turret": {
               "anyOf": [
@@ -2408,6 +2433,24 @@
               "default": [],
               "description": "Muzzles of the barrels, which fire in turn."
             },
+            "name": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/TextChanges"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Name on the displays, such as its type. Guns without one, and those with the same name, are numbered."
+            },
             "pause": {
               "anyOf": [
                 {
@@ -2520,6 +2563,21 @@
               ],
               "default": 5,
               "description": "One of this many rounds is a tracer; 0 means none."
+            },
+            "tracer_color": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Color"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Color in which tracers glow."
             },
             "turret": {
               "anyOf": [

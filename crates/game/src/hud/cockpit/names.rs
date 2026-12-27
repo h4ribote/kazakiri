@@ -2,6 +2,7 @@
 
 use kazakiri_data::instrument::LETTERS;
 use kazakiri_data::unit::Component;
+use kazakiri_data::unit::component::Gun;
 use kazakiri_sim::{Kind, Kinds};
 
 /// Most characters of a name.
@@ -35,6 +36,7 @@ fn unit(kind: &Kind) -> String {
 pub fn load(kind: &Kind, component: usize, kinds: &Kinds) -> String {
     match &kind.equipment[component].spec {
         Component::Launcher(l) => kinds.get(&l.unit).map(|k| unit(k)).unwrap_or_default(),
+        Component::Gun(Gun { name: Some(name), .. }) => shorten(name.get("en")),
         _ => "GUN".into(),
     }
 }
@@ -52,6 +54,20 @@ mod tests {
     fn long_names_lose_the_ends_of_their_words() {
         let names = ["Chaff", "Anti-ship missile", "Long range anti-ship missile", "Supercalifragilistic", "Mk. 82", "A b c d e f g h i j", "爆弾 500 kg"];
         assert_eq!(names.map(shorten), ["CHAFF", "ANTI MISS", "L R A M", "SUPERCALIF", "MK. 82", "ABCDEFGHIJ", "500 KG"]);
+    }
+
+    #[test]
+    fn guns_have_names_and_numbers_only_where_they_are_alike() {
+        let gun = |name: &str| format!("{{ type = 'gun', {name}range = '1km', rate = 9, rounds = 9, speed = '900m/s', damage = 1, spread = '1deg' }}");
+        let unit = format!("extends = 'std:interceptor'\n[components]\na = {}\nb = {}\nc = {}\nd = {}", gun("name = { ja = '機関砲 27 mm', en = 'Revolver 27 mm' }, "), gun(""), gun(""), gun("name = 'Pod', "));
+        let packs = crate::tests::packs(&[("units/own.toml", &unit), ("units/bare.toml", "extends = 'extra:own'\ncomponents.cannon = { remove = true }")]);
+        let kinds = Kinds::new(&kazakiri_data::Library::load(packs.path()).unwrap()).unwrap();
+        let kind = kinds.get(&"extra:bare".into()).unwrap();
+        let guns = ["a", "b", "c", "d"].map(|c| kind.component(c).unwrap());
+        let shown = |language: &str| guns.map(|i| crate::hud::combat::loaded_name(kind, i, &kinds, &crate::words::Words::of(language), language));
+        assert_eq!(shown("en"), ["Revolver 27 mm", "GUN 1", "GUN 2", "Pod"]);
+        assert_eq!(shown("ja"), ["機関砲 27 mm", "機関砲 1", "機関砲 2", "Pod"]);
+        assert_eq!(weapons(kind, &guns, &kinds), ["REVO 27 MM", "GUN 2", "GUN 3", "POD"], "the numbers are those of the keys");
     }
 
     #[test]

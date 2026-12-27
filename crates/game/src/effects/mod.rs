@@ -115,9 +115,10 @@ impl Effects {
             }
             Event::Fired { by, component, from, direction } => {
                 let Some(shooter) = world.get(*by) else { return };
-                self.fire(shooter, *component, *from, *direction, world.terrain.ground(from.x, from.z));
+                let shown = *from + lag(session, shooter, *component, *from);
+                self.fire(shooter, *component, [*from, shown], *direction, world.terrain.ground(from.x, from.z));
             }
-            Event::Struck { by, at, velocity, caliber, what } => self.strike(session, *at, *velocity, *caliber, *what, *by == world.player()),
+            Event::Struck { by, at, velocity, caliber, color, what } => self.strike(session, *at, *velocity, (*caliber, *color), *what, *by == world.player()),
             Event::Exploded { at, radius, on_water } => {
                 let size = (radius * 0.35).clamp(0.5, 20.0);
                 self.explode(*at, size, world.terrain.surface(at.x, at.z), *on_water);
@@ -406,6 +407,14 @@ impl Effects {
             }
         }
     }
+}
+
+/// Way that a unit has moved in the picture since one of its guns fired at a place. With it, all rounds of a picture flash at the muzzle where it is shown, however far the unit has flown between them.
+fn lag(session: &Session, shooter: &Unit, component: usize, from: DVec3) -> DVec3 {
+    let (position, attitude) = session.shown(shooter);
+    let muzzle = position + attitude * (shooter.attitude.inverse() * (shooter.muzzle(component).0 - shooter.position));
+    // Several barrels count as one in their middle, so that only the way along the course tells the time.
+    (muzzle - from).project_onto_normalized(shooter.velocity.try_normalize().unwrap_or(DVec3::NEG_Z)) * (shooter.velocity.length() > 1.0) as u8 as f64
 }
 
 /// Size of a shell relative to that of a tank gun: from its width, or else from its warhead, whose damage counts for solid shells and whose radius for explosive ones.

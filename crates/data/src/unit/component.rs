@@ -2,7 +2,7 @@
 
 use super::Class;
 use crate::quantity::*;
-use crate::{Id, Vec3};
+use crate::{Color, Id, Text, Vec3};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -216,6 +216,9 @@ pub struct Launcher {
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Gun {
+    /// Name on the displays, such as its type. Guns without one, and those with the same name, are numbered.
+    #[serde(default)]
+    pub name: Option<Text>,
     /// Muzzles of the barrels, which fire in turn.
     #[serde(default)]
     pub mounts: Vec<String>,
@@ -244,6 +247,9 @@ pub struct Gun {
     /// One of this many rounds is a tracer; 0 means none.
     #[serde(default = "tracer")]
     pub tracer: u32,
+    /// Color in which tracers glow.
+    #[serde(default = "tracer_color")]
+    pub tracer_color: Color,
     /// Damage of one round.
     #[schemars(range(min = 0.0))]
     pub damage: f64,
@@ -386,6 +392,10 @@ fn round_life() -> Duration {
 
 fn tracer() -> u32 {
     5
+}
+
+fn tracer_color() -> Color {
+    Color::hex(0xff832c)
 }
 
 fn arming() -> Duration {
