@@ -49,6 +49,8 @@ fn shoal(depth: f64) -> String {
 fn on_map(map: &str, text: &str) -> World {
     let mut library = library();
     add_unit(&mut library, "test:frigate", FRIGATE);
+    let mole = "name = 'Mole'\nmodel = 'std:bunker'\nhealth = 5000\narmor = 300\njoint = '10m'\nsolids.stones = { at = [0, -6, 0], size = ['10m', '9m', '10m'] }";
+    library.props.insert("test:mole".into(), kazakiri_testing::entry(mole));
     add_map(&mut library, "test:map", map);
     try_world(library, "test:map", text, 1).unwrap()
 }
@@ -126,6 +128,50 @@ fn ships_pass_where_the_water_is_deep_enough() {
     let ship = id(&w, "ship");
     let events = drive(&mut w, ship, 1.0, 0.0, 400.0);
     assert!(w.get(ship).unwrap().position.z < -4500.0 && events.is_empty() && !state(&w, ship).aground);
+}
+
+/// Sea with some things on it.
+fn port(things: &str) -> String {
+    format!("name = 'Port'\nsize = '20km'\n{things}")
+}
+
+#[test]
+fn a_ship_keeps_its_whole_hull_clear_of_moles_and_piers() {
+    // The end of the mole and the corner of the pier lie beside the straight way, but within the beam of the ship.
+    for (thing, [west, east]) in [("lines.a = { prop = 'test:mole', points = [[12, 2000], [30, 2000]] }", [7.0, 35.0]), ("objects.a = { unit = 'std:pier', at = [-14, 2000] }", [-22.0, -6.0])] {
+        let text = ship("ship", "red", "at = [0, 0], speed = '20kt'", "route = 'north'") + "[routes.north]\npoints = [[0, 6000]]\nspeed = '20kt'\n";
+        let mut w = on_map(&port(thing), &text);
+        let id = id(&w, "ship");
+        let mut aside = f64::MAX;
+        let events = run(&mut w, 420.0, |w| {
+            let at = w.get(id).unwrap().position;
+            if (at.z + 2000.0).abs() < 75.0 {
+                aside = aside.min((west - at.x).max(at.x - east));
+            }
+        });
+        let u = w.get(id).unwrap();
+        assert!(damage(&events, id) == 0.0 && u.position.z < -3000.0 && aside > 12.0, "{thing}: at {:.0}, {aside:.1} m from the middle of the ship", u.position);
+    }
+}
+
+#[test]
+fn piers_stop_ships() {
+    let mut w = on_map(&port("objects.a = { unit = 'std:pier', at = [0, 600], heading = '90deg' }"), &ship("ship", "red", "at = [0, 0]", ""));
+    let id = id(&w, "ship");
+    let events = drive(&mut w, id, 0.4, 0.0, 200.0);
+    let front = -w.get(id).unwrap().position.z + 75.0;
+    assert!((590.0..592.5).contains(&front) && damage(&events, id) > 0.0, "the bow is at {front:.1} m");
+}
+
+#[test]
+fn a_ship_without_room_ahead_goes_astern_and_turns() {
+    // The bow lies closer to the shoal than the ship needs to turn away, and the goal is behind it.
+    let text = ship("ship", "red", "at = [0, 1350], heading = '0deg'", "route = 'back'") + "[routes.back]\npoints = [[0, -3000]]\nspeed = '15kt'\n";
+    let mut w = on_map(&shoal(2.0), &text);
+    let id = id(&w, "ship");
+    let events = run(&mut w, 1100.0, |_| {});
+    let at = w.get(id).unwrap().position;
+    assert!(damage(&events, id) == 0.0 && at.z > 1500.0, "at {at:.0}");
 }
 
 #[test]

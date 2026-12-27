@@ -359,12 +359,6 @@ impl Statics {
         found
     }
 
-    /// Things that stand on the sea in the way of a ship between two places.
-    pub(crate) fn bars_ships(&self, from: DVec3, to: DVec3) -> bool {
-        let stops = |t: ThingId, _: &Stand| self.prop(t).is_some_and(|p| p.vehicles == Obstacle::Stops);
-        self.first(from.with_y(1.0), to.with_y(1.0), 0.0, stops, |_| true).is_some()
-    }
-
     /// Standing things with a body within a distance of a place, whatever their height, in the order of their ids.
     pub(crate) fn near(&self, at: DVec2, reach: f64) -> Vec<ThingId> {
         let side = SQUARE / CELLS as f64;
