@@ -273,11 +273,15 @@ fn helicopters_load_close_to_the_ground() {
 fn automatic_helicopters_wait_for_a_team_and_set_it_down_where_they_land() {
     let text = [
         "[units.lifter]\nunit = 'std:red_helicopter'\nside = 'blue'\nstart = { at = [0, 0] }\norders = { route = 'over', unload = true }\n".to_string(),
-        placed("team", "std:red_team_lance", [-14.0, 0.0], "orders = { board = 'lifter' }"),
+        placed("team", "std:red_team_lance", [-100.0, 0.0], "orders = { board = 'lifter' }"),
         "[units.watchers]\nunit = 'std:red_team_watch'\nside = 'blue'\nstart = { aboard = 'lifter' }\n[routes.over]\npoints = [[0, 1500]]\nspeed = '50m/s'\n".to_string(),
     ];
     let (mut world, _) = world_with("test:meadow", "test:tank", [800.0, 0.0], &text.concat());
     let (lifter, team) = (id(&world, "lifter"), id(&world, "team"));
+    run(&mut world, 60.0, |_| {});
+    assert!(world.get(lifter).unwrap().grounded(), "it waits for the team, which is still too far away");
+    let place = world.get(team).unwrap().position;
+    put(&mut world, team, place + DVec3::X * 86.0, DVec3::ZERO);
     let mut left_with = None;
     let events = run(&mut world, 200.0, |w| {
         let unit = w.get(lifter).unwrap();
