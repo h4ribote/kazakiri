@@ -2,6 +2,8 @@
 //!
 //! The strength of a sound is its loudness relative to the least that a listener notices. It falls with the square of the distance.
 
+pub mod trace;
+
 use glam::DVec3;
 use kazakiri_terrain::Terrain;
 use kazakiri_terrain::noise::smooth;
