@@ -3,6 +3,7 @@
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Deserializer, de::Error};
 use std::borrow::Cow;
+use std::fmt;
 
 /// Red, green and blue in sRGB.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -12,6 +13,29 @@ impl Color {
     /// Color from a number such as `0xc4b68c`.
     pub const fn hex(rgb: u32) -> Color {
         Color([(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8])
+    }
+
+    /// Strength of the light from 0 to 1.
+    pub fn linear(self) -> [f32; 3] {
+        self.0.map(|v| {
+            let v = v as f32 / 255.0;
+            if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+        })
+    }
+
+    pub fn from_linear(light: [f32; 3]) -> Color {
+        Color(light.map(|v| {
+            let v = v.clamp(0.0, 1.0);
+            let v = if v <= 0.0031308 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
+            (v * 255.0).round() as u8
+        }))
+    }
+}
+
+impl fmt::Display for Color {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let [r, g, b] = self.0;
+        write!(f, "#{r:02x}{g:02x}{b:02x}")
     }
 }
 
@@ -42,6 +66,15 @@ mod tests {
     #[derive(Deserialize)]
     struct One {
         v: Color,
+    }
+
+    #[test]
+    fn light_and_back_gives_the_same_color() {
+        for color in [0x000000, 0xffffff, 0x0a0b0c, 0x803a2e, 0x0280fe].map(Color::hex) {
+            assert_eq!(Color::from_linear(color.linear()), color);
+        }
+        assert_eq!(Color::hex(0x0a803e).to_string(), "#0a803e");
+        assert!((Color::hex(0x808080).linear()[0] - 0.216).abs() < 1e-3);
     }
 
     #[test]

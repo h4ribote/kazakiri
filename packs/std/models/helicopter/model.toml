@@ -53,7 +53,7 @@ sight_elevation = { parts = ["sensor_elevation"], input = "sight.elevation", to 
 head_up = { type = "head_up", at = [0.0, 2.91, 3.113], facing = [0.0, -0.2873, 0.9578], size = ["0.196m", "0.196m"] }
 attitude = { type = "attitude", at = [0.0, 2.59, 3.0683], size = "0.105m" }
 compass = { type = "situation", at = [0.0, 2.45, 3.0676], size = "0.092m" }
-clock = { type = "digits", at = [0.0, 2.365, 3.066], size = ["0.102m", "0.019m"], input = "clock", label = "TIME" }
+clock = { type = "digits", at = [0.0, 2.364, 3.066], size = ["0.102m", "0.017m"], input = "clock", label = "TIME" }
 left = { type = "screen", at = [-0.183, 2.56, 3.067], size = ["0.164m", "0.164m"], pages = ["stores", "engine"] }
 right = { type = "screen", at = [0.183, 2.56, 3.067], size = ["0.164m", "0.164m"], pages = ["map", "radar"] }
 speed = { type = "gauge", at = [-0.347, 2.61, 3.0666], size = "0.072m", input = "airspeed", unit = "kt", label = "KNOTS", range = [0, 200], step = 40, red = [175, 200] }

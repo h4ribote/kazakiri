@@ -384,8 +384,8 @@ fn unit_mistake(input: &str, unit: Option<DisplayUnit>) -> Option<String> {
     Some(format!("\"{input}\" is not measured in \"{name}\"; {advice}"))
 }
 
-/// Mistakes in the instruments of a model that need no file, with the entries that contain them.
-pub(crate) fn mistakes(model: &Model) -> Vec<(Item, String)> {
+/// Mistakes in the instruments of a model that need no file, with the entries that contain them. Of several entries that contradict each other, `cause` chooses the one to blame.
+pub(crate) fn mistakes(model: &Model, cause: &dyn Fn(&[Item]) -> Item) -> Vec<(Item, String)> {
     let mut found: Vec<(Item, String)> = vec![];
     let top = Item::default().key("instruments");
     if model.instruments.is_empty() {
@@ -447,14 +447,24 @@ pub(crate) fn mistakes(model: &Model) -> Vec<(Item, String)> {
         if let Some(eye) = eye
             && (eye - face.at).dot(face.normal) <= 0.0
         {
-            // The default is no entry that could be changed, so that the whole instrument is wrong.
-            let item = if *facing == backward() { at.clone() } else { at.key("facing") };
-            found.push((item, "the face looks away from the mount \"eye\", so that the pilot would not see it".into()));
+            let behind = face.at.z - eye.z;
+            found.push(if behind >= 0.0 {
+                (at.key("at"), format!("the instrument lies {behind:.2}m behind the mount \"eye\", so that the pilot would not see it; its third value must be below {:.2}", eye.z))
+            } else {
+                // The default is no entry that could be changed, so that the whole instrument is wrong.
+                let item = if *facing == backward() { at.clone() } else { at.key("facing") };
+                (item, "the face looks away from the mount \"eye\", so that the pilot would not see it".into())
+            });
             continue;
         }
         // Faces on different moving parts may pass each other.
-        let covered = faces.iter().find(|(_, other, part)| *part == instrument.part() && face.overlaps(other));
-        found.extend(covered.map(|(other, ..)| (at.key("at"), format!("the instrument overlaps with \"{other}\"; move one of them or make it smaller"))));
+        for (other, ..) in faces.iter().filter(|(_, other, part)| *part == instrument.part() && face.overlaps(other)) {
+            let entries = |name: &str| ["at", "size", "type"].map(|entry| top.key(name).key(entry));
+            let item = cause(&[entries(name), entries(other)].concat());
+            // The other one of both is named.
+            let other: &str = if item.0.starts_with(&top.key(other).0) { name } else { other };
+            found.push((item, format!("the instrument overlaps with \"{other}\"; move one of them or make it smaller")));
+        }
         faces.push((name, face, instrument.part()));
     }
     found
@@ -464,11 +474,15 @@ pub(crate) fn mistakes(model: &Model) -> Vec<(Item, String)> {
 mod tests {
     use super::*;
 
+    fn first(items: &[Item]) -> Item {
+        items[0].clone()
+    }
+
     /// Mistakes of a model with a seat and the given instruments, as lines of text.
     fn check(instruments: &str) -> Vec<String> {
         let text = format!("file = 'a.glb'\nmounts.eye = {{ at = [0, 3, 5] }}\n[instruments]\n{instruments}");
         let model: Model = toml::from_str(&text).unwrap_or_else(|e| panic!("{e}\n{text}"));
-        mistakes(&model).into_iter().map(|(item, message)| format!("{item}: {message}")).collect()
+        mistakes(&model, &first).into_iter().map(|(item, message)| format!("{item}: {message}")).collect()
     }
 
     fn only(instruments: &str) -> String {
@@ -535,10 +549,11 @@ mod tests {
     #[test]
     fn faces_have_to_be_seen() {
         assert!(only(&GAUGE.replace("size =", "facing = [0, 0, -1], size =")).starts_with("instruments.a.facing: the face looks away from the mount \"eye\""));
-        assert!(only(&GAUGE.replace("4.4]", "5.4]")).starts_with("instruments.a: the face looks away"), "the default direction is no entry of the file");
+        assert_eq!(only(&GAUGE.replace("4.4]", "5.4]")), "instruments.a.at: the instrument lies 0.40m behind the mount \"eye\", so that the pilot would not see it; its third value must be below 5.00");
+        assert!(check(&GAUGE.replace("4.4]", "5.4], facing = [0, 0, -1]")).is_empty(), "the pilot sees it over the shoulder");
         assert!(only(&GAUGE.replace("size =", "facing = [0, 0, 0], size =")).contains("needs a length above 0"));
         let model: Model = toml::from_str(&format!("file = 'a.glb'\n[instruments]\n{GAUGE}")).unwrap();
-        assert!(mistakes(&model)[0].1.contains("which the model does not have"));
+        assert!(mistakes(&model, &first)[0].1.contains("which the model does not have"));
     }
 
     #[test]

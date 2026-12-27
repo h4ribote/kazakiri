@@ -28,6 +28,7 @@ cargo run -p kazakiri
 cargo test --workspace
 cargo run -p kazakiri-check
 cargo run -p kazakiri-check -- --map std:archipelago archipelago.png
+cargo run -p kazakiri-check -- --model std:fighter
 tools/shot.sh /tmp/shot --mission std:training
 tools/check-models.sh
 python3 tools/maps/kalvessa.py packs/std/maps/kalvessa.png

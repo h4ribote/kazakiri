@@ -1,5 +1,7 @@
 //! Checks everything about content packs that can be known without playing: files, references, units, maps and the start of every mission. The game starts with what this leaves over.
 
+mod aim;
+pub mod anatomy;
 pub mod chart;
 mod font;
 
@@ -45,6 +47,7 @@ pub fn load(packs: &Path) -> Content {
     for kind in kinds.iter() {
         problems.extend(reach::check(&library, kind).into_iter().map(|(item, message)| library.problem("unit", &kind.id, item, message)));
     }
+    problems.extend(aim::check(&library, &kinds));
     let mut maps = BTreeMap::new();
     for (id, map) in &library.maps {
         match Terrain::new(map, &library) {
