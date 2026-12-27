@@ -200,7 +200,9 @@ fn a_contact_that_fades_leaves_its_place() {
     let contact = w.observe(blue, foe);
     order(&mut w, own, &[Order::Target(contact)]);
     let place = w.get(foe).unwrap().position;
-    run(&mut w, 20.0, |_| {});
+    run(&mut w, 55.0, |_| {});
+    assert!(w.get(own).unwrap().target == contact && w.get(own).unwrap().spot.is_none(), "a vehicle is remembered");
+    run(&mut w, 7.0, |_| {});
     let u = w.get(own).unwrap();
     assert!(w.known(own).is_empty() && u.target.is_none() && flat(u.spot.expect("a place") - place) < 1.0);
     let impacts = fire(&mut w, own, 60.0, 1);

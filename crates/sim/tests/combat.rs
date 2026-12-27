@@ -499,7 +499,7 @@ fn contact_after_the_end(components: &str, class: &str, distance: f64, own: bool
     let first = has(&w);
     run(&mut w, 2.0, |_| {});
     let second = has(&w);
-    run(&mut w, 8.0, |_| {});
+    run(&mut w, 30.0, |_| {});
     assert_eq!(has(&w), [false; 2], "every contact fades at last");
     [first, second]
 }

@@ -50,6 +50,17 @@ impl Times {
 /// Time constant in seconds with which the expected movement of a contact on the surface dies away that is no longer measured.
 const SETTLING: f64 = 1.0;
 
+/// Shortest time in seconds after which a contact without a measurement is given up. What moves slowly is remembered for longer, because it is still near the place.
+pub(crate) fn memory(class: Class) -> f64 {
+    match class {
+        Class::Aircraft | Class::Missile | Class::Torpedo | Class::Shell | Class::Decoy => 6.0,
+        Class::Ship | Class::Submarine => 30.0,
+        Class::Vehicle => 60.0,
+        Class::Structure => 600.0,
+        Class::Mine => f64::INFINITY,
+    }
+}
+
 /// Whether units of a class are in the air as long as they exist.
 pub(crate) fn flies(class: Class) -> bool {
     matches!(class, Class::Aircraft | Class::Missile | Class::Shell | Class::Decoy)

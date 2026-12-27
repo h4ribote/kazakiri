@@ -300,6 +300,24 @@ fn contacts_follow_a_turning_target_and_fade() {
 }
 
 #[test]
+fn slow_targets_are_remembered_for_longer() {
+    for (kind, seconds) in [("test:plane", 6.0), ("test:ferry", 30.0), ("std:truck", 60.0), ("test:listener", 600.0)] {
+        let mut w = sea();
+        let radar = add(&mut w, "test:station", BLUE, at(0.0, 0.0, 25.0), DVec3::ZERO);
+        let target = add(&mut w, kind, RED, at(0.0, 5.0, 10.0), DVec3::ZERO);
+        let id = {
+            run(&mut w, 2.0);
+            only(&w, radar).id
+        };
+        w.put(target, at(0.0, 200.0, 5.0), DVec3::ZERO);
+        run(&mut w, seconds - 1.0);
+        assert_eq!(only(&w, radar).id, id, "{kind}");
+        run(&mut w, 2.0);
+        assert!(w.known(radar).is_empty() && w.picture(SideId(0)).contacts.is_empty(), "{kind}");
+    }
+}
+
+#[test]
 fn contacts_on_the_surface_come_to_rest_when_nobody_measures_them() {
     // Way of a contact and its speed in every half second after the last measurement.
     let after_the_last = |kind: &str, height: f64, speed: f64| {

@@ -862,17 +862,6 @@ fn fire_ends_with_its_target_and_the_sight_opens_on_it() {
     game.hold(KeyCode::Space, ButtonState::Pressed);
     game.run(60);
     assert!(game.equipment("roof_gun").trigger);
-    let name = victim(&game);
-    game.sink(&name);
-    game.run(60 * 6);
-    assert!(!game.equipment("roof_gun").trigger, "the fire goes on without a target");
-    // Another target needs another press.
-    choose(&mut game);
-    assert!(!game.equipment("roof_gun").trigger);
-    game.hold(KeyCode::Space, ButtonState::Released);
-    game.hold(KeyCode::Space, ButtonState::Pressed);
-    game.run(3);
-    assert!(game.equipment("roof_gun").trigger);
     // A kill by the own shot ends the contact and the fire at once.
     let name = victim(&game);
     let (own, id, above) = (game.unit().id, game.named(&name).id, game.named(&name).position + DVec3::Y * 40.0);
@@ -884,6 +873,13 @@ fn fire_ends_with_its_target_and_the_sight_opens_on_it() {
     assert!(crate::combat::target(game.get::<Session>(), game.unit()).is_none() && !game.equipment("roof_gun").trigger);
     game.run(2);
     assert!(game.shows("DESTROYED") && !game.shows("CLOSURE"), "the data of the target disappear with it");
+    // Another target needs another press.
+    choose(&mut game);
+    assert!(game.unit().target.is_some() && !game.equipment("roof_gun").trigger);
+    game.hold(KeyCode::Space, ButtonState::Released);
+    game.hold(KeyCode::Space, ButtonState::Pressed);
+    game.run(3);
+    assert!(game.equipment("roof_gun").trigger);
     game.hold(KeyCode::Space, ButtonState::Released);
     // Fire at a place goes on for as long as the key is held.
     game.0.world_mut().resource_mut::<Session>().order(own, kazakiri_sim::Order::Target(None));

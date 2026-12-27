@@ -624,7 +624,10 @@ impl World {
         let distance = |c: &Contact| c.at(now).distance(unit.position);
         // Weapons deal with aircraft from wherever the vehicle is.
         let on_ground = |c: &&Contact| matches!(c.class, Class::Vehicle | Class::Ship | Class::Submarine | Class::Structure);
-        let prey = self.attackable(unit).filter(on_ground).filter_map(|c| Some((c, self.longest_weapon(unit, c.class)?))).min_by(|a, b| distance(a.0).total_cmp(&distance(b.0)));
+        // A target in sight goes before one that is only remembered. Where a remembered one is not found, it is no longer there.
+        let old = |c: &Contact| now - c.seen >= STALE;
+        let prey = self.attackable(unit).filter(on_ground).filter(|c| !old(c) || distance(c) >= SEARCHED).filter_map(|c| Some((c, self.longest_weapon(unit, c.class)?)));
+        let prey = prey.min_by(|a, b| old(a.0).cmp(&old(b.0)).then(distance(a.0).total_cmp(&distance(b.0))));
         let Some((contact, (weapon, range))) = prey else {
             driver.fight.take_if(|f| {
                 f.halted = false;

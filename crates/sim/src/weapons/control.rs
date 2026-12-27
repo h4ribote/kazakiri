@@ -12,6 +12,8 @@ use std::collections::BTreeSet;
 
 /// Age of a measurement beyond which automatic fire control does not shoot at a contact.
 const STALE: f64 = 8.0;
+/// Time after a measurement has become overdue from which a target surprises the crew again when it comes back.
+const MISSED: f64 = 3.0;
 /// The same for fire in a high arc at targets at rest, and the measured speed up to which they count as such.
 const REMEMBERED: f64 = 60.0;
 const RESTING: f64 = 3.0;
@@ -34,8 +36,9 @@ const LOOK_SPEED: f64 = 5000.0;
 #[derive(Clone, Debug)]
 pub(crate) struct Noticed {
     pub contact: ContactId,
-    /// Time at which it did, from which the reaction time counts.
+    /// Time at which it did, and that from which its measurements have been fresh. The reaction time counts from there, so that what appears again after a while surprises the crew again.
     since: f64,
+    fresh: f64,
     /// Components that need a free way to the contact and have one, with the height above its expected place at which they hit it.
     pub exposed: Vec<(usize, f64)>,
     /// Time of the next look at that.
@@ -53,7 +56,9 @@ pub(super) struct Candidate {
     pub distance: f64,
     /// Time until it arrives, longer for classes of less importance. The smallest value is the most dangerous.
     pub urgency: f64,
-    /// The reaction time is over and the measurement is fresh.
+    /// The measurement is fresh, which every weapon needs except those with a high arc.
+    pub fresh: bool,
+    /// The same, and the reaction time is over.
     pub ready: bool,
     /// The reaction time is over, and it was at rest at a measurement that is not too old for fire in a high arc.
     pub stays: bool,
@@ -120,8 +125,11 @@ impl World {
         let mut before = before.into_iter().peekable();
         for c in self.known(id).iter().filter(|c| c.hostile || targets.contains(&c.unit)) {
             while before.next_if(|n| n.contact < c.id).is_some() {}
-            let mut n = before.next_if(|n| n.contact == c.id).unwrap_or(Noticed { contact: c.id, since: now, exposed: vec![], look: now, ordered: false });
+            let mut n = before.next_if(|n| n.contact == c.id).unwrap_or(Noticed { contact: c.id, since: now, fresh: now, exposed: vec![], look: now, ordered: false });
             n.ordered = targets.contains(&c.unit);
+            if now >= c.times.steady + MISSED {
+                n.fresh = now;
+            }
             if now >= n.look {
                 let distance = c.at(now).distance(unit.position);
                 let near: Vec<usize> = weapons.iter().filter(|(i, range)| distance <= *range && useful(*i, c.class)).map(|(i, _)| *i).collect();
@@ -168,9 +176,9 @@ impl World {
                 let closing = (unit.velocity - velocity).dot(line.normalize_or_zero());
                 let urgency = line.length() / closing.max(30.0) * (1 + rank) as f64;
                 let mark = Mark { contact: Some(c.id), at, velocity };
-                let (reacts, age) = (now - n.since >= *control.reaction, now - c.seen);
-                let stays = reacts && age < REMEMBERED && c.velocity.length() < RESTING;
-                Some(Candidate { contact: c.id, class: c.class, mark, distance: line.length(), urgency, ready: reacts && age < STALE, stays })
+                let (age, reacts) = (now - c.seen, |since: f64| now - since >= *control.reaction);
+                let (fresh, stays) = (age < STALE, reacts(n.since) && age < REMEMBERED && c.velocity.length() < RESTING);
+                Some(Candidate { contact: c.id, class: c.class, mark, distance: line.length(), urgency, fresh, ready: fresh && reacts(n.fresh), stays })
             })
             .collect();
         all.sort_by(|a, b| a.urgency.total_cmp(&b.urgency).then(a.contact.cmp(&b.contact)));
@@ -188,7 +196,7 @@ impl World {
             let farthest = c.distance.max(unit.position.distance(later));
             // A launcher that is not out leaves the target to others.
             let loaded = state.active() && state.out >= 1.0 && state.count > 0 && !state.held(self.time());
-            loaded && self.open(unit, *i, c.contact) && suits(l, c.class) && c.distance >= *l.range[0] && farthest <= *l.range[1] && self.shell(spec).is_none() && self.can_point(unit, *i, &c.mark)
+            c.fresh && loaded && self.open(unit, *i, c.contact) && suits(l, c.class) && c.distance >= *l.range[0] && farthest <= *l.range[1] && self.shell(spec).is_none() && self.can_point(unit, *i, &c.mark)
         })
     }
 

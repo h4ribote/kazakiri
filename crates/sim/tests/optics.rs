@@ -265,6 +265,25 @@ fn others_hear_rarely_about_what_stands_still() {
 }
 
 #[test]
+fn others_hear_at_once_of_a_remembered_target_that_comes_back() {
+    let mut w = world_with(scouts(), "test:meadow", "");
+    stand(&mut w, "test:linked_scout", BLUE, [0.0, 0.0], DVec3::NEG_Z);
+    let friend = stand(&mut w, "test:listener", BLUE, [100.0, 0.0], DVec3::NEG_Z);
+    let tank = stand(&mut w, "test:tank", RED, [0.0, 900.0], DVec3::X);
+    run(&mut w, 2.0, |_| {});
+    let place = w.get(tank).unwrap().position;
+    // The tank comes back at different moments between two of the rare reports.
+    for hidden in [9.3, 10.1, 10.9, 11.7] {
+        run(&mut w, hidden, |w| put(w, tank, place + DVec3::X * 9000.0, DVec3::ZERO));
+        let known = w.known(friend);
+        assert!(known.len() == 1 && w.time() - known[0].seen > 8.0, "it is remembered");
+        // The next look comes within half a second, and the report takes another one.
+        run(&mut w, 1.7, |w| put(w, tank, place, DVec3::ZERO));
+        assert!(w.time() - w.known(friend)[0].seen < 1.7, "{hidden} s");
+    }
+}
+
+#[test]
 fn sightings_are_shared_over_datalinks() {
     let mut w = world_with(scouts(), "test:ridge", "");
     let eyes = stand(&mut w, "test:linked_scout", BLUE, [0.0, 400.0], DVec3::NEG_Z);

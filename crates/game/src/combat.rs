@@ -124,6 +124,9 @@ struct Choice {
     worth: Use,
 }
 
+/// Age of a measurement in seconds from which a contact is only remembered.
+const REMEMBERED: f64 = 8.0;
+
 /// Whether a weapon is made for a class, even if it can be fired without a target.
 fn is_made_for(weapon: &Component, class: Class) -> bool {
     if let Component::Launcher(l) = weapon { class.attacked(&l.against) } else { suits(weapon, class) }
@@ -133,7 +136,8 @@ fn is_made_for(weapon: &Component, class: Class) -> bool {
 fn choices(session: &Session, unit: &Unit, weapon: Option<usize>) -> Vec<Choice> {
     let now = session.world.time();
     let worth = |c: &Contact| match weapon.filter(|w| is_made_for(&unit.kind.equipment[*w].spec, c.class)) {
-        Some(w) if session.world.within_reach(unit.id, w, c) => Use::Now,
+        // Only what is fired at places also serves against a target that is no longer seen.
+        Some(w) if session.world.within_reach(unit.id, w, c) && (now - c.seen < REMEMBERED || at_places(&unit.kind.equipment[w].spec)) => Use::Now,
         Some(_) => Use::Later,
         None => Use::Other,
     };
@@ -422,6 +426,19 @@ mod tests {
         // The first looks along the line of fire need a moment.
         (0..20).for_each(|_| all.iter().for_each(|u| _ = worth(&mut session, *u)));
         assert_eq!(all.map(|u| worth(&mut session, u)), [Use::Now, Use::Later, Use::Other]);
+        // Under the ground nobody sees the tank, whose last place stays known.
+        let place = session.world.get(tank).unwrap().position;
+        let contact = session.world.observe(blue, tank).unwrap();
+        let mut unseen = |seconds: f64| {
+            for _ in 0..(seconds / 0.05) as usize {
+                session.world.get_mut(tank).unwrap().position = place - DVec3::Y * 300.0;
+                session.advance(0.05);
+            }
+            let player = session.player().unwrap();
+            choices(&session, player, player.kind.component("gun")).into_iter().find(|c| c.id == contact).unwrap().worth
+        };
+        assert_eq!([unseen(6.0), unseen(4.0)], [Use::Now, Use::Later], "a cannon does not serve against what is only remembered");
+        session.world.get_mut(tank).unwrap().position = place;
         let home = session.world.get(own).unwrap().position - line.normalize() * 3500.0;
         session.world.get_mut(own).unwrap().position = home;
         assert_eq!(worth(&mut session, tank), Use::Later, "too far away");

@@ -39,8 +39,8 @@ impl World {
             let aims = |c: &Candidate, hits: bool| {
                 let mark = self.aim(unit, i, Some(c.contact))?;
                 let bearing = self.bearing(unit, i, &mark).or_else(|| (!hits).then(|| self.straight(unit, i, &mark)));
-                // The long flight of a high arc only suits targets that stay where they are, away from the own side.
-                let lands = |b: &Bearing| b.charge.is_none() || !hits || (c.stays && !self.spares(unit, mark.at));
+                // The long flight of a high arc only suits targets that stay where they are, away from the own side. A flat shot needs to know where the target is now.
+                let lands = |b: &Bearing| !hits || if b.charge.is_some() { c.stays && !self.spares(unit, mark.at) } else { c.fresh };
                 bearing.filter(|b| self.allows(unit, i, b) && lands(b)).map(|b| (mark, b))
             };
             let suitable = |c: &Candidate, reach: f64| (shortest..=reach).contains(&c.distance) && launcher.is_none_or(|l| suits(l, c.class));
@@ -51,9 +51,9 @@ impl World {
             let stays = |u: &Candidate| first(longest, &|c| Some(c.contact) == state.aim && open(c), true).filter(|(c, _)| c.urgency <= u.urgency * REPLACE_IDLE);
             let target = urgent.map(|(u, aim)| if Some(u.contact) == state.aim { (u, aim) } else { stays(u).unwrap_or((u, aim)) });
             let within = target.is_some();
-            // Without anything to shoot at, barrels turn toward targets behind land, or a little before they come into range. An order to bombard leaves them something to shoot at.
+            // Without anything to shoot at, barrels turn toward targets behind land, or a little before they come into range, or toward the last place of one that is out of sight. An order to bombard leaves them something to shoot at.
             let bombards = launcher.is_some_and(|l| l.releases_at_places()) && unit.orders.given.bombard.is_some() && !unit.manned;
-            let waits = || first(longest, &|_| true, false).or_else(|| first(longest * AHEAD, &|_| true, false)).filter(|_| !bombards);
+            let waits = || first(longest, &|c| c.fresh, false).or_else(|| first(longest * AHEAD, &|c| c.fresh, false)).or_else(|| first(longest, &|_| true, false)).filter(|_| !bombards);
             let Some((c, (mark, bearing))) = target.or_else(waits) else { continue };
             let place = mark.at + mark.velocity * bearing.time;
             let ready = if bearing.charge.is_some() { c.stays } else { c.ready };

@@ -230,6 +230,41 @@ fn the_fire_control_and_orders_to_attack_use_cannons() {
 }
 
 #[test]
+fn flat_shots_need_a_target_that_is_seen_now() {
+    let slow = CONTROL.replace("reaction = '1s'", "reaction = '4s'");
+    let (mut w, boat) = range(&format!("{BOAT}{slow}"), &(enemy("near", "test:box", "[0, 2000]") + &enemy("far", "test:box", "[0, 5000]")));
+    let (red, near, far) = (w.side("red").unwrap(), id(&w, "near"), id(&w, "far"));
+    let contact = w.observe(red, near);
+    // Targets of the shots of a time, during which the far one is always seen and the near one only if it is said so.
+    let mut fired_at = |seconds: f64, both: bool| {
+        let begin = w.time();
+        let events = run(&mut w, seconds, |w| {
+            w.observe(red, far);
+            if both {
+                w.observe(red, near);
+            }
+        });
+        let shots = events.iter().filter_map(|(t, e)| if let Event::Launched { by, .. } = e { (*by == boat).then_some(*t - begin) } else { None });
+        let last = w.get(boat).unwrap().equipment[part(&w, boat, "cannon")].aim;
+        (shots.collect::<Vec<f64>>(), last == contact)
+    };
+    let (shots, at_near) = fired_at(7.0, false);
+    assert!(!shots.is_empty() && at_near, "the near one is the more dangerous");
+    let (shots, at_near) = fired_at(9.0, false);
+    assert!(!shots.is_empty() && !at_near, "it may be gone, although it is remembered");
+    let (_, at_near) = fired_at(9.0, true);
+    assert!(at_near);
+    // Alone, a target that appears again surprises the crew again.
+    let (mut w, boat) = range(&format!("{BOAT}{slow}"), &enemy("near", "test:box", "[0, 2000]"));
+    let (red, near) = (w.side("red").unwrap(), id(&w, "near"));
+    w.observe(red, near);
+    run(&mut w, 30.0, |_| {});
+    let first = |w: &mut World| run(w, 9.0, |w| _ = w.observe(red, near)).iter().find_map(|(t, e)| matches!(e, Event::Launched { .. }).then_some(*t)).unwrap();
+    let begin = w.time();
+    assert!((3.9..5.0).contains(&(first(&mut w) - begin)), "{boat:?}");
+}
+
+#[test]
 fn land_shelters_from_guns_and_flat_shots() {
     // A ridge between the boat and its target, over which a shell flies only from far away.
     let fire = |north: f64, height: f64| {

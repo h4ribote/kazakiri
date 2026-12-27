@@ -14,7 +14,7 @@ use crate::event::Event;
 use crate::flight::facing;
 use crate::kind::{Hull, Kind};
 use crate::logic::{Signal, Source};
-use crate::picture::{Contact, Estimate, Measurement, Threat, Times, find, merge};
+use crate::picture::{Contact, Estimate, Measurement, Threat, Times, find, memory, merge};
 use crate::sight::Relief;
 use crate::statics::Statics;
 use crate::unit::{SideId, Unit, UnitId};
@@ -39,8 +39,6 @@ const LINK_SHIFT: f64 = 0.015;
 /// Time after which a line of sight that nobody uses is forgotten, and the ticks between two looks for such lines.
 const SIGHT_MEMORY: f64 = 5.0;
 const TIDYING: u64 = 40;
-/// Shortest time after which a contact without a measurement is given up.
-const FADE: f64 = 6.0;
 /// Shortest time after which the movement of a contact without a measurement is no longer trusted. Targets disappear for shorter times behind trees and houses.
 const TRUST: f64 = 3.0;
 /// Time between two reports over a datalink about a target that stands still.
@@ -366,16 +364,17 @@ impl World {
             _ => unreachable!("only radars and optics report"),
         };
         let watched = now + period + TICK;
-        let times = Times { steady: now + TRUST.max(2.0 * period), fades: now + FADE.max(3.0 * period), watched, viewed: if optical { watched } else { f64::NEG_INFINITY } };
+        let times = |class: Class| Times { steady: now + TRUST.max(2.0 * period), fades: now + memory(class).max(3.0 * period), watched, viewed: if optical { watched } else { f64::NEG_INFINITY } };
         let mut contacts = vec![];
         for Sighting { body, hostile, class, measurement: m } in found {
-            let target = &scene.bodies[body];
+            let (target, times) = (&scene.bodies[body], times(class));
             let (id, new) = picture.number(target.id);
-            // Others hear rarely about what stands still.
+            // Others hear rarely about what stands still, but at once about what comes into sight, also when the unit remembers it.
             let turn = |time: f64| (time / RESTING + target.id.phase()).floor();
             let mut tells = target.velocity.length() > 0.1 || turn(now) > turn(now - period);
             let estimate = match find(&unit.senses.known, id) {
                 Some(c) => {
+                    tells |= now - c.seen > RESTING;
                     let mut e = c.estimate;
                     e.measure(&m);
                     e
@@ -406,8 +405,8 @@ impl World {
         for (component, e) in unit.kind.equipment.iter().enumerate() {
             if let Component::Datalink(link) = &e.spec {
                 // Reports count as fresh from their arrival, and their receivers do not watch the target themselves.
-                let times = Times { steady: times.steady + *link.delay, fades: times.fades + *link.delay, watched: f64::NEG_INFINITY, viewed: f64::NEG_INFINITY };
-                let contacts = contacts.iter().map(|c| Contact { times, ..c.clone() }).collect();
+                let later = |t: &Times| Times { steady: t.steady + *link.delay, fades: t.fades + *link.delay, watched: f64::NEG_INFINITY, viewed: f64::NEG_INFINITY };
+                let contacts = contacts.iter().map(|c| Contact { times: later(&c.times), ..c.clone() }).collect();
                 self.airwaves.reports.push(Report { due: now + *link.delay, from: unit.id, component, contacts, lost: None });
             }
         }
