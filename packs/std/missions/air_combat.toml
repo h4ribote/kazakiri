@@ -1,0 +1,155 @@
+name = { ja = "編隊空戦", en = "Air combat" }
+order = 25
+map = "std:archipelago"
+player = "viper"
+
+[briefing]
+ja = """
+赤軍の戦闘機 2 機が北から本島に向かっている。僚機コブラとともに迎え撃ち、2 機とも撃墜するか追い払え。飛行場のレーダー車が敵の位置を知らせる。
+中距離ミサイルは高く速く飛ぶほど遠くまで届く。敵の枠の右に出る目盛りで、三角が太い緑の部分に入ってから放つ。放った後は、命中まで敵をレーダーの範囲に入れたまま、横に逸れて飛ぶ。
+近づいたら短距離ミサイルに替える。熱を追うので、敵の後ろから撃つほどよく当たる。敵も同じものを積んでいる。「ミサイル接近」が出たら、Ctrl で推力を絞り、C で囮を撒きながら横へ旋回する。
+ミサイルが尽きたら L で本島の飛行場に降りる。推力を絞って止まっている間に、弾薬と燃料が補充される。
+"""
+en = """
+Two red fighters approach the main island from the north. Meet them together with your wingman Cobra, and shoot both down or drive them off. The radar truck on the airfield reports where they are.
+The higher and faster you fly, the farther your medium range missiles get. Watch the scale beside the mark of the enemy, and launch when the arrow lies in the thick green part. Then turn aside, but keep the enemy in your radar until the missile has arrived.
+Change to the short range missiles when you are near. They follow heat, and hit best from behind. The enemy carries the same ones: when the warning MISSILE appears, idle the engine with Ctrl, release decoys with C and turn hard to the side.
+When your missiles are used up, L lands you on the airfield of the main island. While you stand there with an idle engine, you get ammunition and fuel.
+"""
+
+[environment]
+clouds = 0.25
+
+[sides.blue]
+name = { ja = "青軍", en = "Blue" }
+color = "#4f9dff"
+enemies = ["red"]
+airfields = ["home"]
+
+[sides.red]
+name = { ja = "赤軍", en = "Red" }
+color = "#ff5a4f"
+
+[units.viper]
+unit = "std:interceptor_air"
+side = "blue"
+name = { ja = "バイパー", en = "Viper" }
+start = { at = [-2000, -9000], altitude = "4000m", speed = "250m/s" }
+orders = { route = "station", hunt = { classes = ["aircraft"], zone = "sky" }, land = "home" }
+
+[units.cobra]
+unit = "std:interceptor_air"
+side = "blue"
+name = { ja = "コブラ", en = "Cobra" }
+start = { at = [-3200, -10200], altitude = "4300m", speed = "250m/s" }
+orders = { escort = "viper", route = "station", land = "home" }
+playable = true
+
+[units.watch]
+unit = "std:radar_truck"
+side = "blue"
+name = { ja = "レーダー車", en = "Radar truck" }
+start = { at = [140, -480], heading = "0deg" }
+
+[units.rook]
+unit = "std:red_fighter"
+side = "red"
+name = { ja = "敵 1 番機", en = "First fighter" }
+loads = { falcon = 4, kite = 2 }
+start = { at = [6000, 40000], heading = "185deg", altitude = "4500m", speed = "240m/s" }
+orders = { route = "raid", hunt = { classes = ["aircraft"], zone = "sky" } }
+
+[units.knight]
+unit = "std:red_fighter"
+side = "red"
+name = { ja = "敵 2 番機", en = "Second fighter" }
+loads = { falcon = 4, kite = 2 }
+start = { at = [9000, 46000], heading = "185deg", altitude = "3800m", speed = "240m/s" }
+orders = { route = "raid", hunt = { classes = ["aircraft"], zone = "sky" } }
+
+[routes.station]
+points = [[-2000, 8000], [4000, 8000], [4000, -4000], [-2000, -4000]]
+repeat = true
+speed = "250m/s"
+altitude = "5000m"
+
+[routes.raid]
+points = [[2000, 12000], [0, 0], [4000, 62000]]
+speed = "250m/s"
+altitude = "4000m"
+
+[zones.sky]
+at = [2000, 14000]
+radius = "45km"
+
+[zones.north]
+at = [4000, 24000]
+radius = "8km"
+
+[zones.away]
+at = [4000, 62000]
+radius = "12km"
+
+[objectives.clear]
+text = { ja = "赤軍の戦闘機 2 機を撃墜するか追い払う", en = "Shoot down or drive off both red fighters" }
+mark = { zone = "north" }
+
+[objectives.together]
+text = { ja = "僚機コブラを失わない", en = "Do not lose your wingman Cobra" }
+required = false
+
+[triggers.welcome]
+when = "start"
+delay = "2s"
+do = [{ message = { from = { ja = "管制", en = "Control" }, text = { ja = "バイパー、敵戦闘機 2 機が北から接近中。高度を取り、北へ向かえ。レーダー車が位置を知らせる。", en = "Viper, two hostile fighters from the north. Climb and head north. The radar truck reports their position." } } }]
+
+[triggers.wingman]
+when = { time = "9s" }
+do = [{ message = { from = { ja = "コブラ", en = "Cobra" }, text = { ja = "コブラ、横に付いた。近づく敵は引き受ける。", en = "Cobra, at your side. I take whoever comes near." } } }]
+
+[triggers.found]
+when = { any = [{ detected = { unit = "rook", by = "blue" } }, { detected = { unit = "knight", by = "blue" } }] }
+delay = "6s"
+do = [{ message = { from = { ja = "管制", en = "Control" }, text = { ja = "敵機を捕捉。T で選び、2 で中距離ミサイルに替えろ。三角が緑の部分に入ったら撃て。", en = "Bandits located. Choose one with T and the medium range missile with 2. Launch when the arrow is in the green part." } } }]
+
+[triggers.guide]
+when = { launched = { by = "viper", class = "missile" } }
+delay = "3s"
+do = [{ message = { from = { ja = "管制", en = "Control" }, text = { ja = "ミサイルが飛んでいる間は、横に逸れても敵をレーダーに入れておけ。", en = "Turn aside while the missile flies, but keep the enemy in your radar." } } }]
+
+[triggers.fired_upon]
+when = { any = [{ launched = { by = "rook", class = "missile" } }, { launched = { by = "knight", class = "missile" } }] }
+delay = "2s"
+do = [{ message = { from = { ja = "管制", en = "Control" }, text = { ja = "敵がミサイルを放った。警報が鳴ったら真横に置き、囮を撒け。熱を追うものなら推力も絞れ。", en = "They have launched. When the alarm sounds, put it at your side and release decoys. Against heat, idle the engine as well." } } }]
+
+[triggers.first_down]
+when = { any = [{ all = [{ destroyed = ["rook"] }, { not = { destroyed = ["knight"] } }] }, { all = [{ destroyed = ["knight"] }, { not = { destroyed = ["rook"] } }] }] }
+do = [{ message = { from = { ja = "管制", en = "Control" }, text = { ja = "1 機撃墜。もう 1 機残っている。", en = "One of them is down. The other one is still there." } } }]
+
+[triggers.cobra_lost]
+when = { destroyed = ["cobra"] }
+do = [
+    { fail = "together" },
+    { message = { from = { ja = "管制", en = "Control" }, text = { ja = "コブラを失った。", en = "We have lost Cobra." } } },
+]
+
+# A fighter without missiles, with damage or with little fuel gives up and flies far to the north.
+[triggers.rook_gone]
+when = { any = [{ destroyed = ["rook"] }, { inside = { unit = "rook", zone = "away" } }] }
+do = []
+
+[triggers.knight_gone]
+when = { any = [{ destroyed = ["knight"] }, { inside = { unit = "knight", zone = "away" } }] }
+do = []
+
+# Whether the wingman is saved is known only when the last enemy is gone.
+[triggers.saved]
+when = { all = [{ done = "rook_gone" }, { done = "knight_gone" }, { not = { destroyed = ["cobra"] } }] }
+do = [{ complete = "together" }]
+
+[triggers.clear]
+when = { all = [{ done = "rook_gone" }, { done = "knight_gone" }] }
+do = [
+    { complete = "clear" },
+    { message = { from = { ja = "管制", en = "Control" }, text = { ja = "敵機はもういない。空は晴れた。見事だ。", en = "No enemy is left. The sky is clear. Well done." } } },
+]
