@@ -289,13 +289,14 @@ impl Effects {
                     self.wake(session, unit, [*s.beam, *s.length], 12.0, now, dt);
                 }
                 let funnels = unit.kind.model.iter().filter(|_| unit.alive()).flat_map(|m| &m.mounts).filter(|(name, _)| name.starts_with("funnel"));
+                let size = (*s.length / 130.0).clamp(0.25, 1.3);
                 for (_, funnel) in funnels {
                     for _ in 0..beats(now, dt, 2.0) {
-                        let velocity = unit.velocity * 0.4 + DVec3::Y * between(&mut self.random, 4.0, 6.0) + WIND + scatter(&mut self.random) * 0.6;
-                        self.puffs.push(Puff { at: place(funnel.at - unit.kind.center), velocity, drag: 0.3, life: 4.5, radius: [1.2, 6.0], tint: [Tint::new(0.20, 0.20, 0.21, 0.20), Tint::new(0.4, 0.4, 0.42, 0.0)], ..default() });
+                        let velocity = unit.velocity * 0.4 + attitude * funnel.direction * between(&mut self.random, 4.0, 6.0) * size.sqrt() + WIND + scatter(&mut self.random) * 0.6 * size;
+                        let radius = [1.2, 6.0].map(|r| (r * size) as f32);
+                        self.puffs.push(Puff { at: place(funnel.at - unit.kind.center), velocity, drag: 0.3, life: 4.5, radius, tint: [Tint::new(0.20, 0.20, 0.21, 0.20), Tint::new(0.4, 0.4, 0.42, 0.0)], ..default() });
                     }
                 }
-                let size = (*s.length / 130.0).clamp(0.25, 1.3);
                 self.burn(unit, &fires(unit, place), if unit.alive() { damage } else { 1.0 }, size, now, dt);
             }
             Motion::Vehicle(v) => {
