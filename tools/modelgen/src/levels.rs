@@ -13,8 +13,9 @@ pub const COUNT: usize = 2;
 /// Largest deviation of the bounds from the near model at each level, as a share of the size.
 const LIMITS: [f32; COUNT] = [0.08, 0.15];
 
-/// Distances at which the levels take over, in lengths of the model.
-const DISTANCES: [f32; COUNT] = [15.0, 55.0];
+/// Distances in metres at which the squares of the game become coarser at its medium detail, and the size of a model relative to such a distance below which a level takes over, as in `crates/game/src/scenery/cover.rs`.
+const SQUARES: [f32; 7] = [80.0, 110.0, 300.0, 950.0, 2300.0, 5000.0, 11_000.0];
+const SHARES: [f32; COUNT] = [0.15, 0.01];
 
 /// Points at which the near model is looked up for the color of a face.
 const SAMPLES: f32 = 400.0;
@@ -182,6 +183,12 @@ fn tint(node: &mut Node, level: &[Tri], near: &[Tri], grounded: bool) -> Result<
     Ok(())
 }
 
+/// Distances at which the levels take over in the game, which measures a model by its surface.
+fn takeovers(near: &[Tri]) -> [f32; COUNT] {
+    let size = (near.iter().map(|t| t.cross().length() / 2.0).sum::<f32>() / 6.0).sqrt();
+    SHARES.map(|share| SQUARES.into_iter().find(|d| size <= d * share).unwrap_or(SQUARES[SQUARES.len() - 1]))
+}
+
 /// Picture of the levels in columns: large, then in the pixels of a screen at the two distances at which one takes over from the other.
 pub fn picture(near: &[Tri], levels: &[Node]) -> image::RgbImage {
     const SIZE: (u32, u32) = (560, 350);
@@ -190,7 +197,10 @@ pub fn picture(near: &[Tri], levels: &[Node]) -> image::RgbImage {
     let shown: Vec<&[Tri]> = std::iter::once(near).chain(levels.iter().map(|n| &n.tris[..])).collect();
     // Height of a pixel at a distance of 1 with a field of view of 58 degrees on 1080 lines.
     let pixel = 2.0 * 29f32.to_radians().tan() / 1080.0;
-    let rows = [(size * 1.7, 1), (size * DISTANCES[0], 5), (size * DISTANCES[1], 14)];
+    // Every model fills about half of its picture, which each of these factors divides evenly.
+    let zoom = |distance: f32| [35, 14, 10, 7, 5, 2, 1].into_iter().find(|z| *z as f32 * size < SIZE.1 as f32 * 0.7 * pixel * distance).unwrap_or(1);
+    let [first, second] = takeovers(near);
+    let rows = [(size * 1.7, 1), (first, zoom(first)), (second, zoom(second))];
     let mut out = image::RgbImage::new(SIZE.0 * shown.len() as u32, SIZE.1 * rows.len() as u32);
     for (row, (distance, zoom)) in rows.into_iter().enumerate() {
         let eye = center + Vec3::new(-0.7, 0.28, -1.0).normalize() * distance;
@@ -280,6 +290,16 @@ mod tests {
         let model: Model = crate::load::parse(text).unwrap();
         let nodes = Builder { model: &model, detail: Detail::Near }.parts(&model.parts).unwrap();
         assert!(build(&model, &nodes[0].children[0].tris).unwrap().is_empty());
+    }
+
+    #[test]
+    fn larger_models_keep_their_detail_for_a_longer_distance() {
+        let cube = |side: f32| {
+            let text = format!("(name: \"t\", palette: {{\"a\": (9, 9, 9)}}, parts: [Block(name: \"cube\", color: \"a\", at: (0.0, 0.0, 0.0), size: ({side:.1}, {side:.1}, {side:.1}))])");
+            let model: Model = crate::load::parse(&text).unwrap();
+            takeovers(&Builder { model: &model, detail: Detail::Near }.parts(&model.parts).unwrap()[0].tris)
+        };
+        assert_eq!([1.0, 8.0, 14.0, 40.0].map(cube), [[80.0, 110.0], [80.0, 950.0], [110.0, 2300.0], [300.0, 5000.0]]);
     }
 
     #[test]
