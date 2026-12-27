@@ -1,10 +1,11 @@
 //! Head-up display. Its symbols lie where the lines of sight pass through the glass, so that they cover what they stand for from every place of the eye.
 
-use super::super::combat::{Hindrance, approach, paint, readiness};
+use super::super::combat::{Hindrance, approach, lies, paint, readiness};
 use super::super::flight::{Danger, KNOTS, LOW};
 use super::super::glide::{guide, shade, speed_shade};
 use super::super::hits::Hit;
 use super::super::sight::barrel;
+use super::super::zone;
 use super::super::{AMBER, GREEN, RED};
 use super::Cabin;
 use crate::combat::{known, target};
@@ -320,6 +321,8 @@ fn hindrance(hindrance: Hindrance) -> &'static str {
         Hindrance::Turning => "TURNING",
         Hindrance::NoPlace => "NO PLACE",
         Hindrance::Packed => "SETUP",
+        Hindrance::Loose => "FAR",
+        Hindrance::Beyond => "NO REACH",
         Hindrance::Refused(reason) => match reason {
             Refusal::Unknown | Refusal::NoRunway | Refusal::NoGround => "---",
             Refusal::Empty => "EMPTY",
@@ -342,7 +345,7 @@ fn attack(ink: &mut Ink, glass: &Glass, cabin: &Cabin) -> Option<Vec2> {
     let low = -glass.on.half.y + 0.024 * k;
     if let Some(weapon) = cabin.weapon() {
         let state = &frame.unit.equipment[weapon];
-        let ready = readiness(frame, weapon).map_or_else(hindrance, |_| "READY");
+        let ready = readiness(frame, weapon).map_or_else(hindrance, |_| if lies(frame).is_some() { "IN ZONE" } else { "READY" });
         glass.lines(ink, -1.0, low, &[format!("{} {}", cabin.weapons[frame.selection.weapon], state.count), ready.into()]);
     }
     // A gun in a turret has the reticle that follows the eyes of the pilot.
@@ -366,6 +369,8 @@ fn attack(ink: &mut Ink, glass: &Glass, cabin: &Cabin) -> Option<Vec2> {
     ink.ring(glass.on, &square(p, r), glass.fine);
     if !inside {
         glass.strike(ink, p, r);
+    } else if let Some(envelope) = &frame.zone.envelope {
+        zone::write(ink, glass.on, glass.fine, k, p, envelope, metres);
     }
     Some(p)
 }

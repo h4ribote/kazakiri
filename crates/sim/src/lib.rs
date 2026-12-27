@@ -8,6 +8,7 @@ mod ballistics;
 pub mod cargo;
 pub mod damage;
 pub mod deck;
+mod envelope;
 pub mod evasion;
 pub mod event;
 pub mod flight;
@@ -38,6 +39,7 @@ pub mod weapons;
 pub mod world;
 
 pub use aircraft::Aircraft;
+pub use envelope::Envelope;
 pub use event::{Command, Defence, Drive, Event, Order, Struck};
 pub use flight::{Controls, Course, Crash, STEP, State, Way};
 pub use glam;

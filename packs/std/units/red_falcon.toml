@@ -1,0 +1,13 @@
+# The red side's medium range missile: heavier, with an engine that burns longer.
+extends = "std:falcon"
+name = { ja = "中距離空対空ミサイル (赤軍)", en = "Red medium range missile" }
+short = "R FALCON"
+model = "std:red_falcon"
+
+[motion]
+center = [0.0, -0.15, 0.0]
+stages = [
+    { acceleration = "0g", time = "0.3s" },
+    { acceleration = "18g", time = "4.5s" },
+    { acceleration = "9g", time = "4s" },
+]

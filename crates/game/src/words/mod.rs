@@ -170,6 +170,9 @@ pub struct Words {
     pub waits: &'static str,
     pub halt_to_fill: &'static str,
     pub airfield: &'static str,
+    /// The missile arrives only if the target does not turn away, or not at all.
+    loose: &'static str,
+    beyond: &'static str,
     pub target: &'static str,
     pub distance: &'static str,
     pub bearing: &'static str,
@@ -200,6 +203,8 @@ impl Words {
             Hindrance::Turning => self.turning,
             Hindrance::NoPlace => self.no_place,
             Hindrance::Packed => self.set_up_first,
+            Hindrance::Loose => self.loose,
+            Hindrance::Beyond => self.beyond,
             Hindrance::Refused(reason) => self.refusal(reason),
         }
     }
@@ -367,6 +372,8 @@ const JAPANESE: Words = Words {
     waits: "待機",
     halt_to_fill: "止まると補給を受けられる",
     airfield: "飛行場",
+    loose: "遠い: 逃げられると届かない",
+    beyond: "ミサイルが届かない",
     target: "攻撃目標",
     distance: "距離",
     bearing: "方位",
@@ -501,6 +508,8 @@ const ENGLISH: Words = Words {
     waits: "WAITING",
     halt_to_fill: "HALT HERE TO BE SUPPLIED",
     airfield: "AIRFIELD",
+    loose: "FAR: IT CAN STILL RUN AWAY",
+    beyond: "THE MISSILE DOES NOT GET THERE",
     target: "TARGET",
     distance: "RANGE",
     bearing: "BEARING",

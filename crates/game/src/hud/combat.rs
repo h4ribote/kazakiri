@@ -5,6 +5,7 @@ use super::map::report;
 use super::sight::{is_rapid, loading};
 use super::supply;
 use super::tactical::diamond;
+use super::zone::{self, Place, place};
 use super::{AMBER, BLUE, Caption, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, cue, right_column, warning_place};
 use crate::canvas::{Align, Canvas, LINE, rows, width, wrap};
 use crate::combat::{at_places, is_cannon, known, lacks_place, suits, target};
@@ -158,6 +159,9 @@ fn designate(canvas: &mut Canvas, frame: &Frame, contact: &Contact, chosen: bool
         canvas.path(&[corner - Vec2::X * x * arm, corner, corner - Vec2::Y * y * arm], if chosen { 2.2 } else { 1.6 }, color);
     }
     canvas.reserve(at - r, at + r);
+    if chosen {
+        zone::draw(canvas, frame, at, metres);
+    }
     let text = if chosen && frame.handling == Handling::Aircraft { format!("{kind} {:+} m/s", closing.round() as i32) } else { kind };
     Some(Caption { places: around(at, r, 14.0, 1.0, [0, 3, 1, 2]), size: 14.0, color, text })
 }
@@ -275,12 +279,22 @@ pub enum Hindrance {
     NoPlace,
     /// The weapon works only after the vehicle has set up.
     Packed,
+    /// The missile gets there only as long as the target does not turn away.
+    Loose,
+    /// The missile does not get there.
+    Beyond,
     Refused(Refusal),
 }
 
 /// Whether a component waits for the crew to set the vehicle up.
 fn is_put_away(unit: &Unit, component: usize) -> bool {
     unit.unfolds(component) && unit.setup.is_some_and(|s| !s.wanted)
+}
+
+/// Where the target lies for the chosen missile, if that depends on more than the range of the launcher.
+pub fn lies(frame: &Frame) -> Option<Place> {
+    let contact = target(frame.session, frame.unit)?;
+    Some(place(frame.zone.envelope.as_ref()?, approach(frame, contact).0))
 }
 
 /// Whether a weapon of the unit could be used now with a sensible result, or the most fundamental reason against it: first the weapon itself, then the kind of the target, its distance, and at last what only takes time.
@@ -300,7 +314,12 @@ pub fn readiness(frame: &Frame, weapon: usize) -> Result<(), Hindrance> {
         // The simulation leaves the choice to the player, who should know that it makes no sense.
         _ if !fits => Err(Hindrance::Unsuitable),
         Ok(()) if blocked => Err(Hindrance::Blocked),
-        Ok(()) => Ok(()),
+        Ok(()) => match lies(frame) {
+            None | Some(Place::Sure) => Ok(()),
+            Some(Place::Near) => Err(Hindrance::Refused(Refusal::TooClose)),
+            Some(Place::Loose) => Err(Hindrance::Loose),
+            Some(Place::Beyond) => Err(Hindrance::Beyond),
+        },
         // The unit is busy with one of two things that take time.
         Err(Refusal::NotReady) if loading(frame, weapon).is_some() => Err(Hindrance::Loading),
         Err(Refusal::NotReady) if frame.lay.is_some_and(|l| l.outside) => Err(Hindrance::Outside),

@@ -1,0 +1,21 @@
+# Medium range air-to-air missile, guided like the surface-to-air missile: first by the reports of its launcher, then by its own radar.
+extends = "std:shrike"
+name = { ja = "中距離空対空ミサイル", en = "Medium range missile" }
+short = "FALCON"
+description = { ja = "放った機体が目標を捉えている間はその情報で飛び、目標の近くでは自分のレーダーで追う。高く速く飛ぶほど遠くまで届く。", en = "Follows the reports of its launcher, and its own radar near the target. The higher and faster it is launched, the farther it gets." }
+model = "std:falcon"
+
+[motion]
+center = [0.0, -0.13, 0.0]
+stages = [
+    { acceleration = "0g", time = "0.3s" },
+    { acceleration = "20g", time = "3.5s" },
+    { acceleration = "9g", time = "4s" },
+]
+max_load = 22.0
+lifetime = "60s"
+
+[components.warhead]
+damage = 160
+radius = "24m"
+fuse = "10m"

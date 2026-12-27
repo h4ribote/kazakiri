@@ -19,6 +19,7 @@ mod sight;
 mod supply;
 mod tactical;
 mod vehicle;
+mod zone;
 
 use crate::atlas::{Atlas, area};
 use crate::chart::Chart;
@@ -52,6 +53,7 @@ use hits::Hits;
 use shells::Shells;
 use ship::Advice;
 use tactical::Coast;
+use zone::Zone;
 
 pub use combat::Hindrance;
 pub use flight::Danger;
@@ -164,6 +166,8 @@ struct Frame<'a> {
     selection: &'a Selection,
     /// Where the selected weapon points.
     lay: Option<Lay>,
+    /// Distances from which the selected missile reaches the target.
+    zone: &'a Zone,
     show: &'a Show,
     /// Place of the nearest open objective that the unit can reach, and those of all others.
     goal: Option<Goal>,
@@ -255,6 +259,7 @@ impl Plugin for HudPlugin {
             .init_resource::<Advice>()
             .init_resource::<Shells>()
             .init_resource::<Pages>()
+            .init_resource::<Zone>()
             .add_systems(OnEnter(Screen::Mission), (|mut radio: ResMut<Radio>, mut hits: ResMut<Hits>, mut blows: ResMut<Blows>, mut advice: ResMut<Advice>, mut shells: ResMut<Shells>| (*radio, *hits, *blows, *advice, *shells) = default(), (tactical::survey, arrive).run_if(resource_exists::<Session>)).after(begin))
             .add_systems(Tick, |session: Res<Session>, mut hits: ResMut<Hits>, mut blows: ResMut<Blows>, mut advice: ResMut<Advice>, mut shells: ResMut<Shells>| {
                 hits.watch(&session);
@@ -272,7 +277,7 @@ impl Plugin for HudPlugin {
             })
             .add_systems(Update, (switch, seek_seat, turn_page.run_if(input_just_pressed(KeyCode::KeyM))).chain().in_set(Stage::Input).run_if(not(resource_exists::<Scripted>)))
             .add_systems(Update, photograph.run_if(input_just_pressed(KeyCode::F12).and_then(not(resource_exists::<Scripted>))))
-            .add_systems(Update, draw.in_set(Draw).run_if(not(in_state(Phase::Loading))));
+            .add_systems(Update, (zone::measure, draw).chain().in_set(Draw).run_if(not(in_state(Phase::Loading))));
     }
 }
 
@@ -288,7 +293,7 @@ fn arrive(session: Res<Session>, mut arrival: ResMut<Arrival>, mut show: ResMut<
 fn draw(
     (session, content, words, settings): (Res<Session>, Res<Content>, Res<Words>, Res<Settings>), (hands, selection, show, view, gaze): (Res<Hands>, Res<Selection>, Res<Show>, Res<View>, Res<Gaze>),
     (radio, hits, mut coast, phase, arrival, pace): (Res<Radio>, Res<Hits>, ResMut<Coast>, Res<State<Phase>>, Res<Arrival>, Res<Pace>), (viewpoint, camera): (Res<Viewpoint>, Single<(&Transform, &Projection), With<Camera3d>>), diagnostics: Res<DiagnosticsStore>, adapter: Option<Res<RenderAdapterInfo>>,
-    (pages, posts, blows, advice, atlas, chart, shells): (Res<Pages>, Res<Posts>, Res<Blows>, Res<Advice>, Res<Atlas>, Res<Chart>, Res<Shells>), (mut canvas, mut ink): (ResMut<Canvas>, ResMut<Ink>),
+    (pages, posts, blows, advice, atlas, chart, shells, zone): (Res<Pages>, Res<Posts>, Res<Blows>, Res<Advice>, Res<Atlas>, Res<Chart>, Res<Shells>, Res<Zone>), (mut canvas, mut ink): (ResMut<Canvas>, ResMut<Ink>),
 ) {
     let canvas = &mut *canvas;
     let instruments = view.has_instruments(&session);
@@ -385,6 +390,7 @@ fn draw(
         lens: lens(canvas, &viewpoint, *camera),
         position,
         lay: selection.component(&roles).and_then(|w| session.world.lay(unit.id, w)),
+        zone: &zone,
         roles,
         goal: nearest(&mut others, (handling, goes_anywhere(&unit.kind)), position, &session.world.terrain),
         others,

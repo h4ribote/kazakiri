@@ -80,30 +80,51 @@ fn limited(holding: DVec3, turn: DVec3, limit: f64) -> DVec3 {
     holding + turn * share.clamp(0.0, 1.0)
 }
 
+/// Way of a missile through the air.
+pub(crate) struct Course {
+    pub position: DVec3,
+    pub velocity: DVec3,
+    /// Direction of the nose, which counts only without a speed.
+    pub nose: DVec3,
+    pub lift: DVec3,
+    /// Share of the burning time of a rocket in a high arc.
+    pub charge: Option<f64>,
+}
+
+impl Course {
+    /// Moves on by a time with a wanted acceleration to the side. Returns whether an engine burns, and the direction of the nose.
+    pub fn advance(&mut self, spec: &Missile, steering: Option<DVec3>, age: f64, time: f64) -> (bool, DVec3) {
+        let air = air::at(self.position.y);
+        let speed = self.velocity.length();
+        let along = if speed > 1.0 { self.velocity / speed } else { self.nose };
+
+        let possible = agility(spec, air.density, speed);
+        let wanted = steering.map_or(DVec3::ZERO, |turn| limited((DVec3::Y - along * along.y) * GRAVITY, turn - along * turn.dot(along), possible.min(spec.max_load * GRAVITY)));
+        self.lift += (wanted - self.lift) * (time / spec.response.max(time));
+        self.lift -= along * self.lift.dot(along);
+        let lift = self.lift.length();
+        let attack = if possible > 0.0 { STEEPEST_ATTACK * (lift / possible).min(1.0) } else { 0.0 };
+
+        // Drag takes at most the whole speed within a step.
+        let drag = (0.5 * air.density * speed * speed * spec.drag + lift * attack.sin()).min(speed / time);
+        let (strongest, held) = thrust(spec, age, self.charge, air.sound);
+        let push = held.map_or(strongest, |v| (drag + GRAVITY * along.y + 2.0 * (v - speed)).clamp(0.0, strongest));
+
+        self.velocity += (along * push - self.velocity.normalize_or_zero() * drag + self.lift - DVec3::Y * GRAVITY) * time;
+        self.position += self.velocity * time;
+        (strongest > 0.0, along + self.lift.normalize_or_zero() * attack.tan())
+    }
+}
+
 fn fly(unit: &mut Unit, spec: &Missile, time: f64) {
-    let steering = unit.steering();
-    let (age, charge) = (time - unit.born, unit.launch.and_then(|l| l.lobbed).map(|l| l.charge));
+    let (steering, nose, age) = (unit.steering(), unit.forward(), time - unit.born);
+    let charge = unit.launch.and_then(|l| l.lobbed).map(|l| l.charge);
     let MotionState::Missile(state) = &mut unit.motion else { return };
-    let air = air::at(unit.position.y);
-    let speed = unit.velocity.length();
-    let along = if speed > 1.0 { unit.velocity / speed } else { unit.attitude * DVec3::NEG_Z };
-
-    let possible = agility(spec, air.density, speed);
-    let wanted = steering.map_or(DVec3::ZERO, |turn| limited((DVec3::Y - along * along.y) * GRAVITY, turn - along * turn.dot(along), possible.min(spec.max_load * GRAVITY)));
-    state.lift += (wanted - state.lift) * (STEP / spec.response.max(STEP));
-    state.lift -= along * state.lift.dot(along);
-    let lift = state.lift.length();
-    let attack = if possible > 0.0 { STEEPEST_ATTACK * (lift / possible).min(1.0) } else { 0.0 };
-
-    // Drag takes at most the whole speed within a step.
-    let drag = (0.5 * air.density * speed * speed * spec.drag + lift * attack.sin()).min(speed / STEP);
-    let (strongest, held) = thrust(spec, age, charge, air.sound);
-    let push = held.map_or(strongest, |v| (drag + GRAVITY * along.y + 2.0 * (v - speed)).clamp(0.0, strongest));
-    state.burning = strongest > 0.0;
-
-    unit.velocity += (along * push - unit.velocity.normalize_or_zero() * drag + state.lift - DVec3::Y * GRAVITY) * STEP;
-    unit.position += unit.velocity * STEP;
-    unit.attitude = turned(unit.attitude, along + state.lift.normalize_or_zero() * attack.tan());
+    let mut course = Course { position: unit.position, velocity: unit.velocity, nose, lift: state.lift, charge };
+    let (burning, nose) = course.advance(spec, steering, age, STEP);
+    (state.burning, state.lift) = (burning, course.lift);
+    (unit.position, unit.velocity) = (course.position, course.velocity);
+    unit.attitude = turned(unit.attitude, nose);
 }
 
 /// Attitude with the nose along a direction, reached the shortest way while the wings slowly become level.
