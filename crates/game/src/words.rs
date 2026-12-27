@@ -12,6 +12,8 @@ use kazakiri_sim::event::{Refusal, Status};
 #[derive(Resource)]
 pub struct Words {
     pub missions: &'static str,
+    pub awaited: &'static str,
+    pub awaited_note: &'static str,
     pub unplayable: &'static str,
     pub unplayable_note: &'static str,
     pub problems: &'static str,
@@ -239,6 +241,8 @@ impl Words {
 
 const JAPANESE: Words = Words {
     missions: "ミッション",
+    awaited: "確認中",
+    awaited_note: "マップを確認している。終わると出撃できる。",
     unplayable: "誤りがあるため開始できない",
     unplayable_note: "このミッションには誤りがあり、開始できない。理由は「問題」に書いてある。",
     problems: "問題",
@@ -376,6 +380,8 @@ H Esc         この説明、一時停止",
 
 const ENGLISH: Words = Words {
     missions: "MISSIONS",
+    awaited: "being checked",
+    awaited_note: "The map is being checked. After that the mission can be started.",
     unplayable: "cannot be started because of mistakes",
     unplayable_note: "This mission has mistakes and cannot be started. The page \"Problems\" tells the reasons.",
     problems: "Problems",

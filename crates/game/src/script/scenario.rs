@@ -136,7 +136,7 @@ mod tests {
     fn missions_of_ships_and_vehicles_lend_an_aircraft() {
         let kazakiri_check::Content { mut library, kinds, .. } = kazakiri_check::load(crate::tests::trial_packs().path());
         for mission in ["extra:convoy", "extra:patrol"] {
-            add(&mut library, &kinds, &mission.into()).unwrap();
+            add(Arc::make_mut(&mut library), &kinds, &mission.into()).unwrap();
             let world = World::new(&library, &kinds, &id(0), 1).unwrap();
             assert!(world.get(world.player()).unwrap().flight().is_some(), "{mission}");
         }

@@ -1,5 +1,6 @@
 //! The complete game without a renderer, played with synthetic keys and mouse movements.
 
+use crate::checks::Checks;
 use crate::combat::{DIGITS, Roles};
 use crate::hud::Show;
 use crate::menu::Menu;
@@ -32,7 +33,6 @@ use kazakiri_sim::glam::{DQuat, DVec3};
 use kazakiri_sim::unit::{EquipmentState, MotionState};
 use kazakiri_sim::{Defence, Unit};
 use std::path::Path;
-use std::sync::Arc;
 use std::time::Duration;
 
 const WINDOW: Vec2 = Vec2::new(1280.0, 720.0);
@@ -69,8 +69,15 @@ struct Game(App);
 
 impl Game {
     fn new(packs: &Path) -> Game {
-        let kazakiri_check::Content { library, kinds, playable, problems, .. } = kazakiri_check::load(packs);
-        let menu = Menu::new(&library, "en", playable, problems.iter().map(|p| p.to_string()).collect());
+        let mut game = Game::early(packs, |_| false);
+        game.run(1);
+        assert!(!game.0.world().contains_resource::<Checks>());
+        game
+    }
+
+    /// The game as soon as enough is known of the missions, while the checks go on.
+    fn early(packs: &Path, enough: impl Fn(&Menu) -> bool) -> Game {
+        let (content, menu, checks) = crate::open(packs.into(), "en", None, None, enough);
         let window = Window { resolution: WindowResolution::new(WINDOW.x as u32, WINDOW.y as u32), ..default() };
         let plugins = DefaultPlugins
             .set(AssetPlugin { file_path: packs.to_string_lossy().into_owned(), ..default() })
@@ -82,8 +89,8 @@ impl Game {
         let mut app = App::new();
         app.add_plugins(plugins);
         app.insert_resource(Chosen(menu.missions[0].clone())).insert_resource(Seed(Some(1))).insert_state(Screen::Menu);
-        furnish(&mut app, Content { library: Arc::new(library), kinds, packs: packs.into() }, Settings { language: "en".into(), ..default() }, menu);
-        app.insert_resource(Show::at_first()).insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(1.0 / 60.0)));
+        furnish(&mut app, content, Settings { language: "en".into(), ..default() }, menu);
+        app.insert_resource(checks).insert_resource(Show::at_first()).insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(1.0 / 60.0)));
         app.world_mut().spawn(view::camera());
         app.finish();
         app.cleanup();
@@ -320,6 +327,37 @@ fn missions_with_mistakes_are_explained() {
     game.0.world_mut().resource_mut::<NextState<Screen>>().set(Screen::Mission);
     game.run(4);
     assert!(game.phase().is_none() && !game.get::<Notice>().0.is_empty());
+}
+
+#[test]
+fn missions_become_startable_while_the_menu_is_open() {
+    // The map has all places of the mission, and land that only its terrain shows to be too far away.
+    let wide = "extends = 'std:archipelago'\nlayers.far = { type = 'plateau', at = ['36km', 0], radius = '5km', height = '5m', blend = '100m' }";
+    let folder = packs(&[("maps/wide.toml", wide), ("missions/wide.toml", "extends = 'std:training'\nname = 'Wide'\nmap = 'extra:wide'\norder = -5")]);
+    let (_, menu, _) = crate::open(folder.path().into(), "en", None, None, |_| true);
+    assert!(menu.missions[0].0 == "extra:wide" && menu.missions.len() > 5 && menu.problems.is_empty());
+    assert!(menu.playable.is_empty() && menu.awaited.len() == menu.missions.len());
+
+    // Results may arrive during the first frames.
+    let mut game = Game::early(folder.path(), |_| true);
+    let menu = game.get::<Menu>();
+    assert_eq!(menu.problems.is_empty(), menu.awaited.contains(&menu.missions[0]));
+    for _ in 0..60_000 {
+        let menu = game.get::<Menu>();
+        // A mission is either awaited, startable or one of those with a mistake.
+        assert!(menu.awaited.is_disjoint(&menu.playable));
+        if menu.awaited.is_empty() {
+            break;
+        }
+        game.run(1);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    game.run(1);
+    let menu = game.get::<Menu>();
+    assert_eq!(menu.missions.iter().filter(|m| !menu.playable.contains(*m)).map(|m| m.0.as_str()).collect::<Vec<_>>(), ["extra:wide"]);
+    assert!(menu.problems.len() == 1 && menu.problems[0].replace('\\', "/").contains("extra/maps/wide.toml") && menu.problems[0].contains("beyond the size of the map"), "{:?}", menu.problems);
+    assert!(!game.0.world().contains_resource::<Checks>() && game.get::<Content>().terrains.len() > 2);
+    game.fly("std:training");
 }
 
 #[test]

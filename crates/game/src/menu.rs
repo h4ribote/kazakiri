@@ -22,22 +22,25 @@ pub struct Menu {
     pub missions: Vec<Id>,
     /// Those of them that can be started.
     pub playable: BTreeSet<Id>,
+    /// Those of them that are still being checked.
+    pub awaited: BTreeSet<Id>,
     /// Mistakes in the packs and the settings.
-    problems: Vec<String>,
+    pub problems: Vec<String>,
     /// Shows the mistakes instead of the missions.
     pub listing_problems: bool,
     pub chosen: usize,
 }
 
 impl Menu {
-    pub fn new(library: &Library, language: &str, playable: BTreeSet<Id>, problems: Vec<String>) -> Menu {
+    /// Menu for all missions of a library before any of them is known to start. The awaited ones may turn out to.
+    pub fn new(library: &Library, language: &str, awaited: BTreeSet<Id>, problems: Vec<String>) -> Menu {
         let mut missions: Vec<Id> = library.missions.keys().cloned().collect();
         missions.sort_by_key(|id| {
             let mission = &library.missions[id].value;
             (mission.order, mission.name.get(language).to_string(), id.clone())
         });
-        let chosen = missions.iter().position(|id| playable.contains(id)).unwrap_or(0);
-        Menu { missions, playable, problems, listing_problems: false, chosen }
+        let chosen = missions.iter().position(|id| awaited.contains(id)).unwrap_or(0);
+        Menu { missions, playable: BTreeSet::new(), awaited, problems, listing_problems: false, chosen }
     }
 
     /// The chosen mission, if it can be started.
@@ -196,7 +199,9 @@ fn row(c: &mut ChildSpawnerCommands, menu: &Menu, i: usize, library: &Library, w
         if let Some(pack) = pack_of(library, id, language) {
             c.spawn(text(pack, 12.0, FAINT));
         }
-        if !menu.playable.contains(id) {
+        if menu.awaited.contains(id) {
+            c.spawn(text(words.awaited, 12.0, FAINT));
+        } else if !menu.playable.contains(id) {
             c.spawn(text(words.unplayable, 12.0, RED));
         }
     });
@@ -223,7 +228,9 @@ fn missions(c: &mut ChildSpawnerCommands, menu: &Menu, offset: f32, library: &Li
             }
             // The button to start keeps its place, so that no other one gets the key meant for it.
             let startable = menu.startable().is_some();
-            if !startable {
+            if menu.missions.get(menu.chosen).is_some_and(|id| menu.awaited.contains(id)) {
+                c.spawn(text(words.awaited_note, 15.0, FAINT));
+            } else if !startable {
                 c.spawn(text(words.unplayable_note, 15.0, RED));
             }
             c.spawn(Node { column_gap: px(16), ..default() }).with_children(|c| {
@@ -239,6 +246,7 @@ fn missions(c: &mut ChildSpawnerCommands, menu: &Menu, offset: f32, library: &Li
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
 
     #[test]
     fn lists_move_only_as_far_as_needed() {
@@ -246,11 +254,10 @@ mod tests {
         assert_eq!([(100.0, 140.0), (460.0, 500.0), (480.0, 520.0), (60.0, 100.0)].map(|row| missing(list, row)), [0.0, 0.0, 20.0, -40.0]);
     }
 
-    /// Menu for the standard pack together with another one.
-    fn menu(files: &[(&str, &str)]) -> (Library, Menu) {
+    /// Menu for the standard pack together with another one after all checks.
+    fn menu(files: &[(&str, &str)]) -> (Arc<Library>, Menu) {
         let folder = crate::tests::packs(files);
-        let content = kazakiri_check::load(folder.path());
-        let menu = Menu::new(&content.library, "ja", content.playable, content.problems.iter().map(|p| p.to_string()).collect());
+        let (content, menu, _) = crate::open(folder.path().into(), "ja", None, None, |_| false);
         (content.library, menu)
     }
 

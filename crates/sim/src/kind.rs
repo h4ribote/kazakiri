@@ -6,7 +6,7 @@ use crate::logic::Program;
 use crate::vehicle::Drivetrain;
 use anyhow::{Context, Result};
 use glam::{DQuat, DVec3};
-use kazakiri_data::problem::{Item, Step, hint, list};
+use kazakiri_data::problem::{Item, Step, guarded, hint, list};
 use kazakiri_data::unit::component::{Gun, Launcher, Turret};
 use kazakiri_data::unit::{Component, Motion};
 use kazakiri_data::{Id, Library, Model};
@@ -297,7 +297,7 @@ impl Kinds {
     pub fn prepare(library: &Library) -> (Kinds, Vec<(Id, Mistakes)>) {
         let (mut kinds, mut failed) = (BTreeMap::new(), vec![]);
         for id in library.units.keys() {
-            match Kind::new(id, library) {
+            match guarded(|| Kind::new(id, library)).unwrap_or_else(|message| Err(Mistakes::one(&[], message))) {
                 Ok(kind) => _ = kinds.insert(id.clone(), Arc::new(kind)),
                 Err(e) => failed.push((id.clone(), e)),
             }

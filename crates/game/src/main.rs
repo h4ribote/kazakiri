@@ -4,6 +4,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod canvas;
+mod checks;
 mod combat;
 mod effects;
 mod hud;
@@ -31,35 +32,48 @@ use bevy::render::RenderPlugin;
 use bevy::render::settings::{PowerPreference, RenderCreation, WgpuSettings};
 use bevy::window::{ExitCondition, PresentMode, WindowMode, WindowResolution};
 use bevy::winit::WinitPlugin;
-use kazakiri_check::Content;
-use kazakiri_data::Problem;
+use checks::{Checks, Notes};
+use kazakiri_data::Id;
+use menu::Menu;
 use options::{Scene, Size, Task};
-use std::sync::Arc;
+use session::Content;
+use std::path::PathBuf;
+use std::sync::{Arc, Once};
 use std::time::Duration;
+
+/// Reads the packs and makes the menu of their missions. The maps are checked until a condition is met or all of them are, and the rest of the checks goes on behind the menu.
+fn open(packs: PathBuf, language: &str, mistake: Option<String>, wanted: Option<&Id>, enough: impl Fn(&Menu) -> bool) -> (Content, Menu, Checks) {
+    let definitions = Arc::new(kazakiri_check::read(&packs));
+    let mut content = Content { library: definitions.library.clone(), kinds: definitions.kinds.clone(), terrains: Default::default(), packs };
+    // Mistakes in the packs and the settings only cost what they concern.
+    let notes = Notes::new(&content, mistake, definitions.problems.clone());
+    let mut menu = Menu::new(&content.library, language, definitions.open_missions(), notes.lines());
+    let mut checks = Checks::begin(&definitions, &menu, wanted, notes);
+    checks.wait(&mut menu, &mut content, enough);
+    (content, menu, checks)
+}
 
 fn start() -> anyhow::Result<AppExit> {
     let options = options::read(std::env::args().skip(1))?;
     let packs = options::packs()?;
-    // Mistakes in the packs and the settings only cost what they concern.
-    let Content { mut library, kinds, playable, problems, .. } = kazakiri_check::load(&packs);
     let (settings, mistake) = settings::Settings::load(&packs.with_file_name("settings.toml"));
-    // Paths are shown from the folder of the game on.
-    let home = packs.parent().map_or(String::new(), |p| format!("{}{}", p.display(), std::path::MAIN_SEPARATOR));
-    let problems: Vec<String> = mistake.into_iter().chain(problems.iter().map(Problem::to_string)).map(|p| p.replace(&home, "").trim().to_string()).collect();
-    problems.iter().for_each(|p| eprintln!("warning: {p}"));
-    let menu = menu::Menu::new(&library, &settings.language, playable, problems.clone());
     if let Task::Shots(folder) | Task::Film(folder) | Task::Tour(folder) = &options.task {
         Context::with_context(std::fs::create_dir_all(folder), || folder.display().to_string())?;
     }
+    // A human waits only for the mission that begins at once, and scripts for everything.
+    let plays = options.task == Task::Play;
+    let (mut content, menu, checks) = open(packs, &settings.language, mistake, options.mission.as_ref(), |menu| plays && options.mission.as_ref().is_none_or(|m| !menu.awaited.contains(m)));
 
+    let problems = || menu.problems.join("\n");
     // The first mission lends its map and aircraft to the built-in ones.
-    let first = menu.missions.iter().find(|id| menu.playable.contains(*id));
-    let Some(mut chosen) = options.mission.clone().or_else(|| first.cloned()) else { anyhow::bail!("no pack contains a mission that can be started\n{}", problems.join("\n")) };
-    if !menu.playable.contains(&chosen) {
-        anyhow::bail!("mission \"{chosen}\" cannot be started; possible are {}\n{}", menu.playable.iter().map(|m| m.0.as_str()).collect::<Vec<_>>().join(", "), problems.join("\n"));
+    let first = menu.missions.iter().find(|id| menu.playable.contains(*id) || (plays && options.mission.is_none()));
+    let Some(mut chosen) = options.mission.clone().or_else(|| first.cloned()) else { anyhow::bail!("no pack contains a mission that can be started\n{}", problems()) };
+    if options.mission.is_some() && !menu.playable.contains(&chosen) {
+        let possible = menu.missions.iter().filter(|id| menu.playable.contains(*id) || menu.awaited.contains(*id));
+        anyhow::bail!("mission \"{chosen}\" cannot be started; possible are {}\n{}", possible.map(|m| m.0.as_str()).collect::<Vec<_>>().join(", "), problems());
     }
     if options.task == Task::Bench || (matches!(options.task, Task::Film(_)) && options.mission.is_none()) {
-        script::scenario::add(&mut library, &kinds, &chosen)?;
+        script::scenario::add(Arc::make_mut(&mut content.library), &content.kinds, &chosen)?;
         chosen = script::scenario::id(if options.task == Task::Bench { 0 } else { 1 });
     }
     let in_menu = if options.task == Task::Play { options.mission.is_none() } else { matches!(options.scene, Scene::Menu | Scene::Problems) };
@@ -76,7 +90,7 @@ fn start() -> anyhow::Result<AppExit> {
     };
     let headless = options.headless();
     let plugins = DefaultPlugins
-        .set(AssetPlugin { file_path: packs.to_string_lossy().into_owned(), ..default() })
+        .set(AssetPlugin { file_path: content.packs.to_string_lossy().into_owned(), ..default() })
         .set(RenderPlugin { render_creation: RenderCreation::Automatic(Box::new(WgpuSettings { power_preference: power, ..default() })), ..default() })
         .set(WindowPlugin { primary_window: (!headless).then_some(window), exit_condition: if headless { ExitCondition::DontExit } else { ExitCondition::OnPrimaryClosed }, ..default() });
 
@@ -90,7 +104,8 @@ fn start() -> anyhow::Result<AppExit> {
     let seed = options.seed.or((options.task != Task::Play).then_some(1));
     app.insert_resource(session::Chosen(chosen)).insert_resource(session::Seed(seed)).insert_resource(view::Samples(settings.antialiasing.samples(options.igpu)));
     app.insert_state(if in_menu { place::Screen::Menu } else { place::Screen::Mission });
-    furnish(&mut app, session::Content { library: Arc::new(library), kinds, packs }, settings, menu);
+    furnish(&mut app, content, settings, menu);
+    app.insert_resource(checks);
 
     let size = options.size.unwrap_or(Size { width: 1280, height: 720, scale: None });
     match options.task {
@@ -109,22 +124,44 @@ fn start() -> anyhow::Result<AppExit> {
 }
 
 /// Adds everything of the game to an app that has the plugins of the engine, a chosen mission and a first screen.
-fn furnish(app: &mut App, content: session::Content, settings: settings::Settings, menu: menu::Menu) {
+fn furnish(app: &mut App, content: Content, settings: settings::Settings, menu: Menu) {
     app.insert_resource(content).insert_resource(words::Words::of(&settings.language)).insert_resource(settings).insert_resource(menu);
     app.add_plugins((place::PlacePlugin, session::SessionPlugin, pace::PacePlugin, view::ViewPlugin, scenery::SceneryPlugin, models::ModelPlugin, effects::EffectsPlugin));
-    app.add_plugins((canvas::CanvasPlugin, ink::InkPlugin, hud::HudPlugin, pilot::PilotPlugin, combat::CombatPlugin, panels::PanelPlugin, menu::MenuPlugin));
+    app.add_plugins((canvas::CanvasPlugin, ink::InkPlugin, hud::HudPlugin, pilot::PilotPlugin, combat::CombatPlugin, panels::PanelPlugin, menu::MenuPlugin, checks::ChecksPlugin));
 }
 
-/// Prints a message and keeps it in a file, because the Windows program has no console.
+/// Shows a message in a window of the system, because the Windows program has no console.
+#[cfg(all(windows, not(debug_assertions)))]
+fn show(message: &str) {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn MessageBoxW(owner: *mut std::ffi::c_void, text: *const u16, title: *const u16, kind: u32) -> i32;
+    }
+    const ERROR_IN_FRONT: u32 = 0x0001_0010;
+    let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (text, title) = (wide(message), wide("Kazakiri"));
+    // SAFETY: both texts end with a zero and outlive the call, and the window needs no owner.
+    unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), ERROR_IN_FRONT) };
+}
+
+#[cfg(not(all(windows, not(debug_assertions))))]
+fn show(_: &str) {}
+
+/// Prints the message with which the program ends, keeps it in a file, and shows the first one to the player.
 fn report(message: &str) {
+    static SHOWN: Once = Once::new();
     eprintln!("error: {message}");
     let _ = std::fs::write("error.txt", format!("{message}\n"));
+    SHOWN.call_once(|| show(message));
 }
 
 fn main() -> AppExit {
     let print = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        report(&info.to_string());
+        // What fails while definitions are checked becomes one of the problems in the menu, and the game goes on.
+        if std::thread::current().name() != Some(kazakiri_check::THREAD) {
+            report(&info.to_string());
+        }
         print(info);
     }));
     start().unwrap_or_else(|e| {

@@ -363,6 +363,22 @@ fn towns_and_roads_that_do_not_fit_are_reported() {
     assert!(found("a/maps/map.toml:4: roads.main.through: the road turns with a radius of ", "; move the points around this place farther apart"), "{lines:#?}");
     assert!(found("a/maps/map.toml:5: towns.big.houses: only ", " of 400 houses find a place within 60m; raise the radius, "), "{lines:#?}");
     assert_eq!(lines[2], "1 pack, 0 units, 1 model, 1 prop, 1 surface, 1 style, 1 map, 0 missions: 2 problems");
+
+    // A town that is smaller than a street, and a map that is not to blame for a group with a mistake.
+    write(file("maps/map.toml"), "name = \"Map\"\nsize = \"10km\"\nlayers.flat = { type = \"plateau\", at = [0, 0], radius = \"2km\", height = \"20m\", blend = \"300m\" }\ntowns.tiny = { name = \"Tiny\", at = [0, 0], radius = \"20m\", houses = 3, style = \"a:town\" }\n");
+    write(file("compositions/yard.toml"), "name = \"Yard\"\nprops.hut = { prop = \"a:hut\", at = [\"9km\", 0] }");
+    write(file("maps/other.toml"), "extends = \"a:map\"\ntowns.tiny = { remove = true }\ngroups.yard = { composition = \"a:yard\", at = [0, 0] }\nlines.huts = { prop = \"a:hut\", spacing = \"0.5m\", points = [[0, 0], [1, 0]] }");
+    let (_, lines) = run(&[folder.path()]);
+    let found = |line: &str, start: &str| lines.iter().any(|l| l.replace('\\', "/").contains(line) && l.contains(start));
+    assert!(lines.len() == 3 && found("a/maps/map.toml:4: towns.tiny.houses: only 0 of 3 houses", "") && found("a/compositions/yard.toml:2: props.hut.at[0]: ", "between -5km and 5km"), "{lines:#?}");
+
+    // Whatever cannot be built names its line.
+    write(file("compositions/yard.toml"), "name = \"Yard\"\nprops.hut = { prop = \"a:hut\", at = [0, 0] }");
+    write(file("maps/map.toml"), "name = \"Map\"\nsize = \"400km\"\nlines.huts = { prop = \"a:hut\", spacing = \"0.5m\", points = [[0, 0], [190000, 0], [0, 190000]] }");
+    write(file("maps/other.toml"), "extends = \"a:map\"\nlines.huts = { remove = true }\nroads.r = { surface = \"a:street\", through = [[0, 0], [0, 900]] }");
+    let (_, lines) = run(&[folder.path()]);
+    let found = |line: &str, start: &str| lines.iter().any(|l| l.replace('\\', "/").contains(line) && l.contains(start));
+    assert!(lines.len() == 3 && found("a/maps/map.toml:3: lines.huts: with this entry", "more than 500000 things") && found("a/maps/other.toml:3: roads.r: the road leads through the sea", ""), "{lines:#?}");
 }
 
 #[test]

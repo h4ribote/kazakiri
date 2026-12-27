@@ -7,6 +7,7 @@ use kazakiri_data::mission::Condition;
 use kazakiri_data::{Id, Library, Text};
 use kazakiri_sim::glam::{DQuat, DVec3};
 use kazakiri_sim::{Command, Event, Kinds, Order, Round, STEP, SideId, Unit, UnitId, World as Sim};
+use kazakiri_terrain::Terrain;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -16,8 +17,21 @@ use std::sync::Arc;
 pub struct Content {
     pub library: Arc<Library>,
     pub kinds: Kinds,
+    /// Terrain of the maps that have been checked.
+    pub terrains: BTreeMap<Id, Arc<Terrain>>,
     /// The folder with the packs, which is also the root of the asset server.
     pub packs: PathBuf,
+}
+
+impl Content {
+    /// Sets up a mission, on the finished terrain if there is one.
+    fn start(&self, mission: &Id, seed: u64) -> anyhow::Result<Sim> {
+        let terrain = self.library.missions.get(mission).and_then(|m| self.terrains.get(&m.value.map));
+        match terrain {
+            Some(terrain) => Sim::on(terrain.clone(), &self.library, &self.kinds, mission, seed),
+            None => Sim::new(&self.library, &self.kinds, mission, seed),
+        }
+    }
 }
 
 /// Mission that starts when the screen changes to it.
@@ -103,7 +117,7 @@ impl Plugin for SessionPlugin {
 
 /// Starts the chosen mission. Other plugins that set up the scene run after it.
 pub fn begin(mut commands: Commands, content: Res<Content>, chosen: Res<Chosen>, seed: Res<Seed>, mut notice: ResMut<Notice>, mut screen: ResMut<NextState<Screen>>) {
-    match Sim::new(&content.library, &content.kinds, &chosen.0, seed.next()) {
+    match content.start(&chosen.0, seed.next()) {
         Ok(world) => {
             notice.0.clear();
             commands.insert_resource(Session::new(world));

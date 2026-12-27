@@ -56,12 +56,19 @@ pub struct World {
 impl World {
     /// Sets up a mission. Equal seeds and commands lead to equal worlds.
     pub fn new(library: &Library, kinds: &Kinds, mission: &Id, seed: u64) -> Result<World> {
+        let map = &library.missions.get(mission).with_context(|| format!("mission \"{mission}\" does not exist"))?.value.map;
+        let entry = library.maps.get(map).with_context(|| format!("map \"{map}\" does not exist"))?;
+        let terrain = Terrain::new(entry, library).with_context(|| format!("map \"{map}\""))?;
+        World::on(Arc::new(terrain), library, kinds, mission, seed)
+    }
+
+    /// Sets up a mission on the finished terrain of its map, which many worlds can share.
+    pub fn on(terrain: Arc<Terrain>, library: &Library, kinds: &Kinds, mission: &Id, seed: u64) -> Result<World> {
         let id = mission;
         let mission = library.missions.get(id).with_context(|| format!("mission \"{id}\" does not exist"))?.value.clone();
         let mistakes = library.check_mission(&mission);
         ensure!(mistakes.is_empty(), "mission \"{id}\": {}", mistakes.join("\n"));
         let map = library.maps.get(&mission.map).with_context(|| format!("map \"{}\" does not exist", mission.map))?;
-        let terrain = Arc::new(Terrain::new(map, library).with_context(|| format!("map \"{}\"", mission.map))?);
         let mut world = World {
             kinds: kinds.clone(),
             statics: Statics::new(terrain.clone(), library),
