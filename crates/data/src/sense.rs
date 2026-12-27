@@ -276,6 +276,18 @@ impl Senses<'_> {
                 }
                 return;
             }
+            Condition::Manned(unit) => {
+                if *unit != self.mission.player && self.mission.units.get(unit).is_some_and(|p| !p.playable) {
+                    self.add(item.key("manned"), format!("the player cannot take over \"{unit}\", so that this never becomes true; the unit needs \"playable = true\""));
+                }
+                return;
+            }
+            Condition::Carried(unit) => {
+                if self.definition(unit).is_some_and(|u| u.parcel().is_none()) {
+                    self.add(item.key("carried"), format!("the unit \"{unit}\" cannot be carried, so that this never becomes true"));
+                }
+                return;
+            }
             _ => return,
         };
         if self.motion(unit).is_some_and(|m| !matches!(m, Motion::Aircraft(_) | Motion::Helicopter(_))) {

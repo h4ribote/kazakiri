@@ -4,9 +4,9 @@ mod support;
 
 use kazakiri_data::unit::Class;
 use kazakiri_sim::event::Status;
-use kazakiri_sim::glam::DVec3;
+use kazakiri_sim::glam::{DQuat, DVec2, DVec3};
 use kazakiri_sim::unit::MotionState;
-use kazakiri_sim::{Command, Controls, Defence, Drive, Event, Kinds, Order, STEP, UnitId, World};
+use kazakiri_sim::{Command, Controls, Course, Defence, Drive, Event, Kinds, Order, STEP, UnitId, Way, World, rotor};
 use support::*;
 
 fn messages(events: &[(f64, Event)]) -> Vec<(f64, String)> {
@@ -465,6 +465,145 @@ fn the_guards_of_the_diving_practice_find_only_a_boat_that_comes_up() {
         assert_eq!((progress.outcome, status), (Some(true), Some(unseen)), "at {depth} m after {:.0} s", w.time());
         assert_eq!(said(&events, "Submarine sighted"), (unseen == Status::Failed) as usize);
     }
+}
+
+/// State of an objective of the mission by its name.
+fn objective(w: &World, name: &str) -> Status {
+    let progress = w.mission();
+    progress.objectives[progress.mission.objectives.get_index_of(name).unwrap()]
+}
+
+#[test]
+fn nobody_disturbs_the_practice_of_a_player_who_waits() {
+    let mut w = standard("std:practice", 1);
+    let events = run(&mut w, 1200.0, |_| {});
+    assert_eq!(messages(&events).len(), 1, "only the welcome is said: {:?}", messages(&events));
+    let losses = events.iter().filter(|(_, e)| matches!(e, Event::Damaged { .. } | Event::Destroyed { .. } | Event::Launched { .. } | Event::Fired { .. })).count();
+    assert_eq!((losses, w.mission().outcome), (0, None));
+    // The ferry and the carrier are under way all the time.
+    for name in ["ferry", "carrier"] {
+        assert!(w.get(id(&w, name)).unwrap().velocity.length() > 2.0, "{name} stands still");
+    }
+}
+
+#[test]
+fn every_seat_of_the_practice_has_its_own_lesson() {
+    let mut w = standard("std:practice", 1);
+    run(&mut w, 30.0, |_| {});
+    let lessons = [("kestrel", "guide from afar"), ("badger", "carries two teams"), ("otter", "Otter floats"), ("picket", "tall mast"), ("boulder", "Boulder fires"), ("hailstone", "32 rockets"), ("gull", "nimble patrol boat"), ("ferry", "ferry is heavy"), ("carrier", "285 metres")];
+    let board = |w: &mut World, name: &str| {
+        let unit = id(w, name);
+        w.step(&[Command { unit, order: Order::Board }]);
+        assert_eq!(w.player(), unit);
+        unit
+    };
+    let drive = |w: &mut World, unit: UnitId, throttle: f64| w.step(&[Command { unit, order: Order::Drive(Drive { throttle, brake: throttle == 0.0, ..Drive::default() }) }]);
+    for (name, lesson) in lessons {
+        board(&mut w, name);
+        let said = messages(&run(&mut w, 2.0, |_| {}));
+        assert!(said.len() == 1 && said[0].1.contains(lesson), "{name}: {said:?}");
+    }
+
+    // Straight ahead the carrier that swims crosses the bay.
+    let otter = board(&mut w, "otter");
+    drive(&mut w, otter, 1.0);
+    let mut afloat = false;
+    for _ in 0..320 {
+        run(&mut w, 1.0, |_| {});
+        afloat |= w.terrain.ground(w.get(otter).unwrap().position.x, w.get(otter).unwrap().position.z) < -1.5;
+        if objective(&w, "bay") == Status::Complete {
+            break;
+        }
+    }
+    assert!(afloat && objective(&w, "bay") == Status::Complete, "at {}", w.get(otter).unwrap().position);
+    drive(&mut w, otter, 0.0);
+
+    // The scout car packs, drives to the shore and raises the mast again.
+    let picket = board(&mut w, "picket");
+    drive(&mut w, picket, 0.0);
+    w.step(&[Command { unit: picket, order: Order::SetUp(false) }]);
+    run(&mut w, 15.0, |_| {});
+    drive(&mut w, picket, 1.0);
+    let shore = |w: &World| w.mission().mission.zones["shore"].at.xz();
+    let mut events = vec![];
+    while w.time() < 1500.0 && said(&events, "That is the place") == 0 {
+        events.extend(run(&mut w, 0.2, |_| {}));
+        let (at, (x, z)) = (w.get(picket).unwrap().position, shore(&w));
+        assert!((at.x - x).hypot(at.z - z) < 460.0, "it drives past the circle: {at}");
+    }
+    drive(&mut w, picket, 0.0);
+    run(&mut w, 5.0, |_| {});
+    w.step(&[Command { unit: picket, order: Order::SetUp(true) }]);
+    run(&mut w, 15.0, |_| {});
+    assert_eq!(objective(&w, "mast"), Status::Complete);
+
+    // The crew of the howitzer has set it up long ago, and the range is within its reach.
+    let boulder = board(&mut w, "boulder");
+    let (x, z) = w.mission().mission.zones["range"].at.xz();
+    w.step(&[Command { unit: boulder, order: Order::Spot(Some(DVec2::new(x, z))) }]);
+    run(&mut w, 25.0, |_| {});
+    w.step(&[Command { unit: boulder, order: Order::Launch("gun".into()) }]);
+    let events = run(&mut w, 100.0, |_| {});
+    assert_eq!((objective(&w, "shells"), said(&events, "Rounds out")), (Status::Complete, 1));
+    let falls: Vec<DVec3> = events.iter().filter_map(|(_, e)| if let Event::Exploded { at, .. } = e { Some(*at) } else { None }).collect();
+    assert!(falls.len() == 1 && (falls[0].x - x).hypot(falls[0].z - z) < 900.0, "{falls:?}");
+
+    // A vehicle in the last circle ends the practice, but only with the player in it.
+    let badger = id(&w, "badger");
+    let end = DVec3::new(-1200.0, 32.2, 4590.0);
+    put(&mut w, badger, end, DVec3::ZERO);
+    run(&mut w, 5.0, |_| {});
+    assert_eq!(w.mission().outcome, None);
+    board(&mut w, "badger");
+    run(&mut w, 5.0, |_| {});
+    assert_eq!(w.mission().outcome, Some(true));
+}
+
+#[test]
+fn the_practice_teaches_to_fly_the_helicopter_and_the_drone() {
+    let mut w = standard("std:practice", 1);
+    let heron = w.player();
+    let place = |w: &mut World, x: f64, z: f64, height: f64| {
+        let ground = w.terrain.ground(x, z);
+        let terrain = w.terrain.clone();
+        let unit = w.get_mut(heron).unwrap();
+        let craft = unit.kind.helicopter.clone().unwrap();
+        let state = if height > 0.0 { rotor::State::airborne(&craft, DVec3::new(x, ground + height, z), DVec3::ZERO, DQuat::IDENTITY) } else { rotor::State::landed(&craft, &terrain, x, z, DQuat::IDENTITY) };
+        (unit.position, unit.velocity, unit.attitude) = (state.position, state.velocity, state.attitude);
+        unit.motion = MotionState::Helicopter(Box::new(state));
+    };
+    run(&mut w, 4.0, |_| {});
+    // Each step from the start over the circles in the north and beside the runway to the landing by itself opens the next one.
+    let steps = [(-150.0, 4590.0, 60.0, "rise", "That is the hover"), (-150.0, 3400.0, 60.0, "field", "Return to the airfield"), (450.0, 4580.0, 0.0, "pad", "A fine landing"), (450.0, 4580.0, 40.0, "", "Now press L"), (430.0, 4600.0, 0.0, "by_itself", "mastered the helicopter")];
+    for (x, z, height, exercise, lesson) in steps {
+        place(&mut w, x, z, height);
+        let events = run(&mut w, 8.0, |_| {});
+        assert!(said(&events, lesson) == 1 && (exercise.is_empty() || objective(&w, exercise) == Status::Complete), "{lesson}: {:?}", messages(&events));
+    }
+
+    // The drone starts toward the castle. Straight on it leaves the circle too early, and around the castle it stays inside.
+    let kestrel = id(&w, "kestrel");
+    w.step(&[Command { unit: kestrel, order: Order::Board }]);
+    let (x, z) = w.mission().mission.zones["castle"].at.xz();
+    let center = DVec2::new(x, z);
+    let guide = |w: &mut World, way: Way| w.step(&[Command { unit: kestrel, order: Order::Fly(Controls { course: Some(Course { way, altitude: 900.0, speed: 45.0 }), ..Controls::default() }) }]);
+    let at = w.get(kestrel).unwrap().position;
+    guide(&mut w, Way::Heading((x - at.x).atan2(at.z - z)));
+    run(&mut w, 200.0, |_| {});
+    assert_eq!(objective(&w, "castle"), Status::Open);
+    guide(&mut w, Way::Around { center, radius: 800.0 });
+    let events = run(&mut w, 200.0, |_| {});
+    assert_eq!((objective(&w, "castle"), said(&events, "A good view")), (Status::Complete, 1));
+}
+
+#[test]
+fn the_practice_cannot_fail() {
+    let mut w = standard("std:practice", 1);
+    for name in ["heron", "kestrel", "badger", "otter", "picket", "boulder", "hailstone", "gull", "ferry", "carrier"] {
+        kill(&mut w, name);
+    }
+    run(&mut w, 30.0, |_| {});
+    assert_eq!(w.mission().outcome, None);
 }
 
 #[test]

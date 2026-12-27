@@ -566,6 +566,32 @@
         },
         {
           "additionalProperties": false,
+          "description": "The player sits in the unit.",
+          "properties": {
+            "manned": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "manned"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The unit is in the hold of another one.",
+          "properties": {
+            "carried": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "carried"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "Another trigger has run.",
           "properties": {
             "done": {
@@ -969,6 +995,40 @@
           "description": "A vehicle with a `setup` is unfolded, and all of its components can work.",
           "properties": {
             "set_up": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The player sits in the unit.",
+          "properties": {
+            "manned": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The unit is in the hold of another one.",
+          "properties": {
+            "carried": {
               "anyOf": [
                 {
                   "type": "string"

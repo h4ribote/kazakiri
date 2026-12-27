@@ -234,6 +234,10 @@ pub enum Condition {
     Landed { unit: String, airfield: String },
     /// A vehicle with a `setup` is unfolded, and all of its components can work.
     SetUp(String),
+    /// The player sits in the unit.
+    Manned(String),
+    /// The unit is in the hold of another one.
+    Carried(String),
     /// Another trigger has run.
     Done(String),
     /// An objective is complete.

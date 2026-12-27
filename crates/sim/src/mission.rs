@@ -168,6 +168,8 @@ impl World {
                 progress.flown.contains(&u.id) && u.grounded() && u.velocity.length() < STANDING && there(u.position.x, u.position.z)
             }),
             Condition::SetUp(unit) => alive(unit).is_some_and(|u| u.is_set_up()),
+            Condition::Manned(unit) => alive(unit).is_some_and(|u| u.id == self.player()),
+            Condition::Carried(unit) => id(unit).is_some_and(|u| self.carried(u).is_some()),
             Condition::Done(trigger) => mission.triggers.get_index_of(trigger).is_some_and(|i| progress.triggers[i].runs > 0),
             Condition::Complete(objective) => mission.objectives.get_index_of(objective).is_some_and(|i| progress.objectives[i] == Status::Complete),
         }

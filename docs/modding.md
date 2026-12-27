@@ -2981,6 +2981,8 @@ visibility = "30km"
 | `{ airborne = "viper" }` | 地上にいた航空機が飛んでいる |
 | `{ landed = { unit = "viper", airfield = "home" } }` | 一度飛んだ航空機が、滑走路の上で止まっている。ヘリコプターは、滑走路の周りの平らな土地でもよい |
 | `{ set_up = "radar" }` | `setup` のある車両が展開を終えていて、撤収を始めていない |
+| `{ manned = "viper" }` | プレイヤーがそのユニットに乗っている。`player` のユニットか、`playable = true` のユニットに限る |
+| `{ carried = "team" }` | ユニットが、別のユニットの `hold` の中にいる |
 | `{ done = "begin" }` | 別のきっかけが動作を行った |
 | `{ complete = "sink" }` | 目標が達成された |
 

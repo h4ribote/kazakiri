@@ -747,6 +747,8 @@ impl Names<'_> {
                 self.airfield(&item.key("landed").key("airfield"), airfield);
             }
             Condition::SetUp(unit) => self.unit(&item.key("set_up"), unit),
+            Condition::Manned(unit) => self.unit(&item.key("manned"), unit),
+            Condition::Carried(unit) => self.unit(&item.key("carried"), unit),
             Condition::Done(trigger) => self.add(&item.key("done"), missing("the mission has no trigger", trigger, &self.mission.triggers)),
             Condition::Complete(objective) => self.objective(&item.key("complete"), objective),
             Condition::Spent { unit, launcher: name } => {

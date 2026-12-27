@@ -3,6 +3,7 @@
 mod drone;
 mod helicopter;
 mod landing;
+mod practice;
 
 use crate::atlas::Atlas;
 use crate::checks::Checks;

@@ -1,0 +1,482 @@
+name = { ja = "乗り物の練習", en = "Practice with everything" }
+order = 12
+map = "std:kalvessa"
+player = "heron"
+player_must_survive = false
+
+[briefing]
+ja = """
+敵のいない島で、ヘリコプター、無人機、車両、艦船を好きなだけ試す。失敗はない。
+ヘリコプターから始まる。N で次の乗り物に、Shift + N で前の乗り物に移ると、教官がその乗り物の使い方を 1 つずつ教える。目標はどれも練習で、飛ばしてもよい。
+ヘリコプターと無人機の操縦は、settings.toml の helicopter で選べる。"keys" ではキーで飛び、マウスで狙う。"stick" ではマウスが操縦桿になる。
+終わるときは、ヘリコプターか車両で、飛行場の西の端にある円「練習を終える」に入る。長い道のりは . で時間を速められる。
+"""
+en = """
+Try the helicopter, the drone, vehicles and ships for as long as you like, on an island without any enemy. You cannot fail.
+You begin in the helicopter. N changes to the next seat and Shift + N to the one before, and the instructor explains each of them one step at a time. All tasks are exercises that you may skip.
+The entry helicopter in settings.toml chooses how the helicopter and the drone are flown. With "keys" you fly by the keys and aim with the mouse. With "stick" the mouse is the stick.
+To finish, bring the helicopter or a vehicle into the circle "End the practice" at the western end of the airfield. The key . speeds up time on long ways.
+"""
+
+[sides.blue]
+name = { ja = "青軍", en = "Blue" }
+color = "#4f9dff"
+
+# N leads through the seats in this order.
+[units.heron]
+unit = "std:helicopter"
+side = "blue"
+name = { ja = "ヘロン (ヘリコプター)", en = "Heron (helicopter)" }
+start = { at = [-150, -4590], heading = "0deg" }
+
+[units.kestrel]
+unit = "std:drone"
+side = "blue"
+name = { ja = "ケストレル (無人機)", en = "Kestrel (drone)" }
+start = { at = [1100, -3000], altitude = "900m", heading = "0deg", speed = "45m/s" }
+orders = { orbit = "castle" }
+playable = true
+
+[units.badger]
+unit = "std:apc"
+side = "blue"
+name = { ja = "バジャー (兵員輸送車)", en = "Badger (troop carrier)" }
+start = { at = [400, -4860], heading = "90deg" }
+playable = true
+
+[units.team_1]
+unit = "std:team_watch"
+side = "blue"
+name = { ja = "観測班", en = "Observers" }
+start = { aboard = "badger" }
+
+[units.team_2]
+unit = "std:team_lance"
+side = "blue"
+name = { ja = "対戦車班", en = "Anti-tank team" }
+start = { aboard = "badger" }
+
+[units.otter]
+unit = "std:apc"
+side = "blue"
+name = { ja = "オッター (水陸両用)", en = "Otter (swims)" }
+start = { at = [690, -6640], heading = "94deg" }
+playable = true
+
+[units.picket]
+unit = "std:scout_car"
+side = "blue"
+name = { ja = "ピケット (偵察車)", en = "Picket (scout car)" }
+start = { at = [-400, -6200], heading = "190deg" }
+playable = true
+
+[units.boulder]
+unit = "std:howitzer"
+side = "blue"
+name = { ja = "ボルダー (榴弾砲)", en = "Boulder (howitzer)" }
+start = { at = [820, -5640], heading = "310deg" }
+playable = true
+
+[units.hailstone]
+unit = "std:rocket_launcher"
+side = "blue"
+name = { ja = "ヘイルストーン (ロケット砲)", en = "Hailstone (rocket launcher)" }
+start = { at = [760, -5600], heading = "310deg" }
+playable = true
+
+[units.gull]
+unit = "std:patrol_boat"
+side = "blue"
+name = { ja = "ガル (哨戒艇)", en = "Gull (patrol boat)" }
+start = { at = [6900, 850], heading = "85deg" }
+playable = true
+
+[units.ferry]
+unit = "std:ferry"
+side = "blue"
+name = { ja = "フェリー", en = "Ferry" }
+start = { at = [9000, 300], heading = "180deg", speed = "6kt" }
+orders = { route = "crossing" }
+playable = true
+
+[units.carrier]
+unit = "std:carrier"
+side = "blue"
+name = { ja = "空母", en = "Carrier" }
+start = { at = [-1000, -10000], heading = "90deg", speed = "8kt" }
+orders = { route = "patrol" }
+playable = true
+
+# Watches where the shells come down.
+[units.lookout]
+unit = "std:team_watch"
+side = "blue"
+name = { ja = "弾着観測所", en = "Range observers" }
+start = { at = [-7150, 1250], heading = "300deg" }
+
+[routes.crossing]
+points = [[9000, -1200], [9400, -1200], [9400, 2200], [9000, 2200]]
+repeat = true
+speed = "6kt"
+
+[routes.patrol]
+points = [[5000, -10000], [5000, -11500], [-3000, -11500], [-3000, -10000]]
+repeat = true
+speed = "8kt"
+
+# The altitudes count from the sea, and the airfield lies 31 m high.
+[zones.hover]
+at = [-150, -4590]
+radius = "500m"
+altitude = ["70m", "300m"]
+
+[zones.field]
+at = [-150, -3400]
+radius = "250m"
+
+[zones.pad]
+at = [450, -4580]
+radius = "45m"
+
+[zones.above_pad]
+at = [450, -4580]
+radius = "800m"
+altitude = ["45m", "300m"]
+
+[zones.finish]
+at = [-1200, -4590]
+radius = "45m"
+altitude = ["0m", "40m"]
+
+[zones.castle]
+at = "castle"
+radius = "1500m"
+
+[zones.camp]
+at = [800, -4860]
+radius = "50m"
+
+[zones.bay]
+at = [1230, -6680]
+radius = "70m"
+
+[zones.shore]
+at = [-470, -6600]
+radius = "60m"
+
+# Nobody lives on the western cape.
+[zones.range]
+at = [-8100, 1700]
+radius = "250m"
+
+[zones.harbor_mouth]
+at = [7900, 1000]
+radius = "200m"
+
+[zones.buoy]
+at = [9800, 1000]
+radius = "250m"
+
+[zones.open_sea]
+at = [2500, -9200]
+radius = "500m"
+
+[objectives.finish]
+text = { ja = "練習を終える (いつでもよい)", en = "End the practice (whenever you like)" }
+mark = { zone = "finish" }
+
+[objectives.rise]
+text = { ja = "空中に止まる", en = "Hover in the air" }
+required = false
+
+[objectives.field]
+text = { ja = "北の円まで飛ぶ", en = "Fly to the circle in the north" }
+required = false
+hidden = true
+mark = { zone = "field" }
+
+[objectives.pad]
+text = { ja = "円の中に着陸する", en = "Land in the circle" }
+required = false
+hidden = true
+mark = { zone = "pad" }
+
+[objectives.by_itself]
+text = { ja = "L で自動で着陸する", en = "Land by itself with L" }
+required = false
+hidden = true
+
+[objectives.castle]
+text = { ja = "無人機で城跡の周りを回る", en = "Circle the castle with the drone" }
+required = false
+hidden = true
+mark = { zone = "castle" }
+
+[objectives.teams]
+text = { ja = "円の中で班を 2 つとも降ろす", en = "Set down both teams in the circle" }
+required = false
+hidden = true
+mark = { zone = "camp" }
+
+[objectives.bay]
+text = { ja = "入り江を泳いで渡る", en = "Swim across the bay" }
+required = false
+hidden = true
+mark = { zone = "bay" }
+
+[objectives.mast]
+text = { ja = "海岸の円でマストを上げる", en = "Raise the mast in the circle at the shore" }
+required = false
+hidden = true
+mark = { zone = "shore" }
+
+[objectives.shells]
+text = { ja = "西の岬の空き地を撃つ", en = "Fire at the empty ground on the western cape" }
+required = false
+hidden = true
+mark = { zone = "range" }
+
+[objectives.boat]
+text = { ja = "哨戒艇で港の外へ出る", en = "Leave the harbor with the patrol boat" }
+required = false
+hidden = true
+mark = { zone = "harbor_mouth" }
+
+[objectives.ferry]
+text = { ja = "フェリーを沖の円へ進める", en = "Steer the ferry into the circle offshore" }
+required = false
+hidden = true
+mark = { zone = "buoy" }
+
+[objectives.carrier]
+text = { ja = "空母を北の円へ進める", en = "Steer the carrier into the circle in the north" }
+required = false
+hidden = true
+mark = { zone = "open_sea" }
+
+# The helicopter.
+[triggers.welcome]
+when = "start"
+delay = "2s"
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "ヘロン、敵はいない。気楽にいこう。Shift を押し続けろ。エンジンがかかり、機体が浮く。", en = "Heron, there is no enemy here, so take your time. Hold Shift. The engine starts, and you rise." } } }]
+
+[triggers.up]
+when = { all = [{ manned = "heron" }, { airborne = "heron" }] }
+delay = "1s"
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "浮いた。40 m ほどまで上がったら、手を離せ。機体は自分でその場に止まる。", en = "You are flying. Let go of everything at about 40 metres. The helicopter stops and hovers by itself." } } }]
+
+[triggers.hovers]
+when = { all = [{ manned = "heron" }, { inside = { unit = "heron", zone = "hover" } }] }
+delay = "5s"
+do = [
+    { complete = "rise" },
+    { reveal = "field" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "それが空中停止だ。次は W を押し続けて前へ飛べ。A と D で向きを変える。北の円の上を通れ。", en = "That is the hover. Now hold W to fly ahead, and turn with A and D. Pass over the circle in the north." } } },
+]
+
+[triggers.over_field]
+when = { all = [{ done = "hovers" }, { manned = "heron" }, { inside = { unit = "heron", zone = "field" } }] }
+do = [
+    { complete = "field" },
+    { reveal = "pad" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "いいぞ。飛行場へ戻り、滑走路の北の円に降りろ。B で止まり、Ctrl を押し続けると沈む。地面の近くでは、自動で遅くなる。", en = "Good. Return to the airfield and land in the circle north of the runway. B stops you, and holding Ctrl lets you sink, slower and slower near the ground." } } },
+]
+
+[triggers.on_pad]
+when = { all = [{ done = "over_field" }, { manned = "heron" }, { inside = { unit = "heron", zone = "pad" } }, { landed = { unit = "heron", airfield = "main" } }] }
+do = [
+    { complete = "pad" },
+    { reveal = "by_itself" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "見事な着陸だ。もう一度 Shift で浮き上がれ。", en = "A fine landing. Rise once more with Shift." } } },
+]
+
+[triggers.up_again]
+when = { all = [{ done = "on_pad" }, { manned = "heron" }, { airborne = "heron" }, { inside = { unit = "heron", zone = "above_pad" } }] }
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "今度は L を押して、手を離せ。近くの平らな場所を選んで、自動で降りる。", en = "Now press L and let go. It chooses a level place nearby and lands by itself." } } }]
+
+[triggers.landed_by_itself]
+when = { all = [{ done = "up_again" }, { manned = "heron" }, { landed = { unit = "heron", airfield = "main" } }] }
+do = [
+    { complete = "by_itself" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "ヘリコプターは卒業だ。N でほかの乗り物も試せ。終えるときは、西の端の円に入ればいい。", en = "You have mastered the helicopter. Try the other seats with N. To finish, enter the circle at the western end." } } },
+]
+
+# The drone.
+[triggers.in_kestrel]
+when = { manned = "kestrel" }
+delay = "1s"
+do = [
+    { reveal = "castle" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "ケストレルは遠くから操る無人機だ。V でカメラからの景色になる。A と D で曲がり、城跡の円へ向かえ。", en = "Kestrel is a drone that you guide from afar. V shows what its camera sees. Turn with A and D, and head for the circle around the castle." } } },
+]
+
+[triggers.at_castle]
+when = { all = [{ done = "in_kestrel" }, { manned = "kestrel" }, { inside = { unit = "kestrel", zone = "castle" } }] }
+delay = "6s"
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "カメラを城跡に向けて B を押せ。見ている場所の周りを、自分で回り続ける。", en = "Point the camera at the castle and press B. The drone keeps circling the place that you look at." } } }]
+
+# In this time a straight flight leads out of the circle again.
+[triggers.castle_time]
+when = { done = "at_castle" }
+delay = "80s"
+do = []
+
+[triggers.circles]
+when = { all = [{ done = "castle_time" }, { manned = "kestrel" }, { inside = { unit = "kestrel", zone = "castle" } }] }
+do = [
+    { complete = "castle" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "よく見えるだろう。右ボタンとホイールで拡大できる。帰るときは L だ。飛行場に自動で着陸する。", en = "A good view, is it not? The right button and the wheel magnify it. L brings the drone back and lands it on the airfield." } } },
+]
+
+# The carrier of teams.
+[triggers.in_badger]
+when = { manned = "badger" }
+delay = "1s"
+do = [
+    { reveal = "teams" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "バジャーは班を 2 つ乗せている。W で走り、A と D で曲がる。東の円の中で B を押して止まれ。", en = "Badger carries two teams. Drive with W and turn with A and D. Stop with B in the circle to the east." } } },
+]
+
+[triggers.at_camp]
+when = { all = [{ done = "in_badger" }, { manned = "badger" }, { inside = { unit = "badger", zone = "camp" } }, { carried = "team_1" }, { carried = "team_2" }] }
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "止まって F を押せ。後ろの扉が開き、班が 1 つ降りる。もう一度 F で、残りも降ろせ。", en = "Stop and press F. The door in the rear opens and one team gets out. Press F again for the other one." } } }]
+
+[triggers.teams_out]
+when = { all = [{ manned = "badger" }, { inside = { unit = "team_1", zone = "camp" } }, { inside = { unit = "team_2", zone = "camp" } }, { not = { carried = "team_1" } }, { not = { carried = "team_2" } }] }
+delay = "2s"
+do = [
+    { complete = "teams" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "2 つとも配置についた。空のまま近くで F を押すと、また乗せられる。", en = "Both are in place. Press F near them while the carrier is empty, and they come aboard again." } } },
+]
+
+[triggers.team_back]
+when = { all = [{ done = "teams_out" }, { manned = "badger" }, { any = [{ carried = "team_1" }, { carried = "team_2" }] }] }
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "乗った。もう 1 つも乗せるなら Shift + F だ。", en = "They are aboard. Shift + F also takes the other team." } } }]
+
+# The carrier that swims.
+[triggers.in_otter]
+when = { manned = "otter" }
+delay = "1s"
+do = [
+    { reveal = "bay" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "オッターは水に浮く。そのまま海へ入り、入り江の向こうの円まで泳げ。水の上は遅いので、. で時間を速めるといい。", en = "Otter floats. Just drive into the sea and swim to the circle on the other side of the bay. It is slow in the water, so speed up time with the key ." } } },
+]
+
+[triggers.across]
+when = { all = [{ done = "in_otter" }, { manned = "otter" }, { inside = { unit = "otter", zone = "bay" } }] }
+do = [
+    { complete = "bay" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "渡りきった。岸へは、なだらかな所から上がれ。水の上ではブレーキが効かないことも覚えておけ。", en = "You are across. Leave the water where the shore is gentle, and remember that the brake does nothing afloat." } } },
+]
+
+# The scout car.
+[triggers.in_picket]
+when = { manned = "picket" }
+delay = "1s"
+do = [
+    { reveal = "mast" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "ピケットは高いマストを持つ。マストが出ている間は走れないので、G でしまってから、海岸の円へ走れ。", en = "Picket has a tall mast and cannot drive while it is up. Lower it with G, and then drive to the circle at the shore." } } },
+]
+
+[triggers.at_shore]
+when = { all = [{ done = "in_picket" }, { manned = "picket" }, { inside = { unit = "picket", zone = "shore" } }, { not = { set_up = "picket" } }] }
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "そこだ。B で止まり、G でマストを上げろ。", en = "That is the place. Stop with B and raise the mast with G." } } }]
+
+[triggers.mast_up]
+when = { all = [{ done = "at_shore" }, { manned = "picket" }, { inside = { unit = "picket", zone = "shore" } }, { set_up = "picket" }] }
+do = [
+    { complete = "mast" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "右ボタンでマストの上からのぞけ。ホイールで拡大できる。沖に空母が見えるはずだ。", en = "Look through the sight on the mast with the right button, and magnify with the wheel. The carrier should be out at sea." } } },
+]
+
+# The howitzer and the rocket launcher share the range.
+[triggers.in_boulder]
+when = { manned = "boulder" }
+delay = "1s"
+do = [
+    { reveal = "shells" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "ボルダーは遠くを撃つ砲だ。「展開が必要」と出ていたら G。Tab で地図を開き、西の岬の印を左ボタンで選べ。", en = "Boulder fires far away. If you read SET UP FIRST, press G. Open the map with Tab, and click the mark on the western cape." } } },
+]
+
+[triggers.boulder_ready]
+when = { all = [{ done = "in_boulder" }, { manned = "boulder" }, { set_up = "boulder" }, { not = { done = "fired" } }] }
+delay = "12s"
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "「射撃可能」と出たら Space だ。弾は 1 分近く飛ぶ。観測所が弾着を見ているので、撃つほど正確になる。", en = "Hold Space when you are ready to fire. The shells fly for almost a minute. Observers watch them fall, so that every shot becomes more precise." } } }]
+
+[triggers.in_hailstone]
+when = { manned = "hailstone" }
+delay = "1s"
+do = [
+    { reveal = "shells" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "ヘイルストーンは 32 発のロケット弾を一度に撃つ。Tab で地図を開き、西の岬の印を左ボタンで選び、Space を押し続けろ。", en = "Hailstone fires 32 rockets in one volley. Open the map with Tab, click the mark on the western cape, and hold Space." } } },
+]
+
+[triggers.fired]
+when = { any = [{ all = [{ manned = "boulder" }, { launched = { by = "boulder", class = "shell" } }] }, { all = [{ manned = "hailstone" }, { launched = { by = "hailstone", class = "shell" } }] }] }
+delay = "3s"
+do = [
+    { complete = "shells" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "撃った。地図で弾の道筋と、落ちるまでの秒数が見える。落ちた場所には、白いばつ印が残る。", en = "Rounds out. The map shows their way and the seconds until they fall, and white crosses mark where they came down." } } },
+]
+
+# The ships.
+[triggers.in_gull]
+when = { manned = "gull" }
+delay = "1s"
+do = [
+    { reveal = "boat" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "ガルは小回りのきく哨戒艇だ。W を押すたびに速くなり、S で遅くなる。A と D で舵を取り、防波堤の間から港を出ろ。", en = "Gull is a nimble patrol boat. Every press of W makes it faster and S slower. Steer with A and D, and leave the harbor between the breakwaters." } } },
+]
+
+[triggers.out_of_harbor]
+when = { all = [{ done = "in_gull" }, { manned = "gull" }, { inside = { unit = "gull", zone = "harbor_mouth" } }] }
+do = [
+    { complete = "boat" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "港を出た。広い海で、最大の速力と急な旋回を試してみろ。止まるには S を何度か押す。", en = "You are out. Try full speed and sharp turns on the open sea. Press S several times to stop." } } },
+]
+
+[triggers.in_ferry]
+when = { manned = "ferry" }
+delay = "1s"
+do = [
+    { reveal = "ferry" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "フェリーは重く、曲がるのも止まるのも遅い。早めに舵を取り、沖の円へ入れ。", en = "The ferry is heavy, and slow to turn and to stop. Steer early, and bring it into the circle offshore." } } },
+]
+
+[triggers.at_buoy]
+when = { all = [{ done = "in_ferry" }, { manned = "ferry" }, { inside = { unit = "ferry", zone = "buoy" } }] }
+do = [
+    { complete = "ferry" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "うまい操船だ。離れれば、フェリーは自分の航路に戻る。", en = "Well steered. When you leave the ferry, it returns to its own route." } } },
+]
+
+[triggers.in_carrier]
+when = { manned = "carrier" }
+delay = "1s"
+do = [
+    { reveal = "carrier" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "空母は全長 285 m だ。舵がきくまで長くかかる。北の円へ向けろ。急ぐなら . で時間を速めるといい。", en = "The carrier is 285 metres long and takes a long time to answer the rudder. Bring it into the circle in the north, and speed up time with the key . if you like." } } },
+]
+
+[triggers.at_open_sea]
+when = { all = [{ done = "in_carrier" }, { manned = "carrier" }, { inside = { unit = "carrier", zone = "open_sea" } }] }
+do = [
+    { complete = "carrier" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "大きな艦も操れたな。V で艦橋からの眺めも見ておけ。", en = "You can handle large ships as well. Have a look from the bridge with V." } } },
+]
+
+# The player ends the practice.
+[triggers.finish]
+when = { any = [
+    { all = [{ manned = "heron" }, { inside = { unit = "heron", zone = "finish" } }] },
+    { all = [{ manned = "badger" }, { inside = { unit = "badger", zone = "finish" } }] },
+    { all = [{ manned = "otter" }, { inside = { unit = "otter", zone = "finish" } }] },
+    { all = [{ manned = "picket" }, { inside = { unit = "picket", zone = "finish" } }] },
+    { all = [{ manned = "boulder" }, { inside = { unit = "boulder", zone = "finish" } }] },
+    { all = [{ manned = "hailstone" }, { inside = { unit = "hailstone", zone = "finish" } }] },
+] }
+delay = "2s"
+do = [
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "今日はここまでだ。ご苦労だった。", en = "That is all for today. Well done." } } },
+    { complete = "finish" },
+]

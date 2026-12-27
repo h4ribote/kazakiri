@@ -1001,6 +1001,10 @@ fn carriers_carry_what_fits() {
     assert_eq!(held("area", "blue"), Vec::<String>::new());
     assert_eq!(held("aera", "blue"), message(5, "triggers.t.when.held.zone: the mission has no zone \"aera\"; did you mean \"area\"?"));
     assert_eq!(held("area", "bleu"), message(5, "triggers.t.when.held.side: the mission has no side \"bleu\"; did you mean \"blue\"?"));
+    let asks = |condition: &str| mission("b:crate", &format!("triggers.t = {{ when = {{ {condition} }}, do = [] }}"));
+    assert_eq!((asks("carried = \"x\""), asks("manned = \"hero\"")), (vec![], vec![]));
+    assert_eq!(asks("carried = \"hero\""), message(4, "triggers.t.when.carried: the unit \"hero\" cannot be carried, so that this never becomes true"));
+    assert_eq!(asks("manned = \"t\""), message(4, "triggers.t.when.manned: the player cannot take over \"t\", so that this never becomes true; the unit needs \"playable = true\""));
 }
 
 #[test]
