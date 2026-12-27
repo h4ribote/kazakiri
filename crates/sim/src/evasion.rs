@@ -1,5 +1,6 @@
 //! What automatic ships do under attack by missiles: they turn so that their weapons bear, and release decoys.
 
+use crate::approach::closest;
 use crate::kind::Kind;
 use crate::sensors::cross_section;
 use crate::ship::{along, heading, wrap};
@@ -167,9 +168,7 @@ impl World {
         let now = self.time();
         let known = self.known(unit.id).iter().chain(&unit.senses.fallen).filter(|c| c.hostile && c.class == Class::Missile).filter_map(|c| {
             let line = c.at(now) - unit.position;
-            let speed = c.velocity_at(now) - unit.velocity;
-            let time = -line.dot(speed) / speed.length_squared().max(1.0);
-            let passes = (line + speed * time).length();
+            let (time, passes) = closest(line, c.velocity_at(now) - unit.velocity);
             (time > 0.0 && time < FORESIGHT && passes < PASSES).then(|| Threat { from: heading(line), distance: Some(line.length()), weight: 1.0 / (time + 5.0) })
         });
         let heard = unit.senses.threats.iter().filter(|t| t.role == RadarRole::Seeker).map(|t| Threat { from: heading(t.direction), distance: None, weight: 1.0 / (HEARD + 5.0) });
