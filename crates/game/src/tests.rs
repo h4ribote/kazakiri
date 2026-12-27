@@ -1045,7 +1045,7 @@ fn a_howitzer_is_led_by_the_map() {
     let folder = packs(&[(
         "missions/battery.toml",
         "name = 'Battery'\nmap = 'std:lowlands'\nplayer = 'howitzer'\nsides = { blue = { name = 'Blue', color = '#4f9dff', enemies = ['red'] }, red = { name = 'Red', color = '#ff5a4f' } }
-        units.howitzer = { unit = 'std:howitzer', side = 'blue', start = { at = [-6450, -3300] } }
+        units.howitzer = { unit = 'std:howitzer', side = 'blue', start = { at = [-6450, -3300] }, set_up = true }
         units.scout = { unit = 'std:tank', side = 'blue', start = { at = [-6550, -3300] } }
         units.foe = { unit = 'std:truck', side = 'red', start = { at = [-5240, -4094] } }",
     )]);

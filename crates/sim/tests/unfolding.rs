@@ -5,7 +5,7 @@ mod support;
 
 use kazakiri_data::Library;
 use kazakiri_sim::event::Refusal;
-use kazakiri_sim::glam::DVec3;
+use kazakiri_sim::glam::{DVec2, DVec3};
 use kazakiri_sim::unit::MotionState;
 use kazakiri_sim::{Command, Drive, Event, Order, UnitId, World};
 use land::*;
@@ -326,6 +326,32 @@ fn a_folded_launcher_leaves_the_target_to_others() {
     let events = run(&mut world, 15.0, |w| show_all(w, "blue"));
     let launches = |from: UnitId| events.iter().filter(|(_, e)| matches!(e, Event::Launched { by, .. } if *by == from)).count();
     assert!(launches(unit) == 0 && launches(other) > 0);
+}
+
+#[test]
+fn howitzers_fire_only_after_they_have_set_up() {
+    for kind in ["std:howitzer", "std:red_howitzer"] {
+        // The gun is folded away while the machine gun on the roof always works.
+        let (mut world, unit) = alone("test:meadow", kind, [0.0, 0.0], "");
+        drive(&mut world, unit, REST, 1.0);
+        assert_eq!((out(&world, unit, "gun"), out(&world, unit, "roof_gun")), (0.0, 1.0));
+        order(&mut world, unit, Order::Spot(Some(DVec2::new(0.0, -3500.0))));
+        let events = order(&mut world, unit, Order::Launch("gun".into()));
+        assert!(events.iter().any(|e| matches!(e, Event::Refused { reason: Refusal::Folded, .. })), "{events:?}");
+        // An automatic crew that is to bombard a zone sets up by itself.
+        let text = format!("[units.battery]\nunit = '{kind}'\nside = 'blue'\nstart = {{ at = [0, 0] }}\norders = {{ bombard = 'woods' }}\n[zones.woods]\nat = [0, 3000]\nradius = '300m'");
+        let mut world = try_world(armory(), "test:meadow", &text, 1).unwrap();
+        let battery = id(&world, "battery");
+        let mut raised = None;
+        let events = run(&mut world, 60.0, |w| {
+            if w.get(battery).unwrap().is_set_up() {
+                raised.get_or_insert(w.time());
+            }
+        });
+        let first = events.iter().find(|(_, e)| matches!(e, Event::Launched { by, .. } if *by == battery)).expect("it does not fire").0;
+        let raised = raised.unwrap();
+        assert!((raised - 20.0).abs() < 2.0 && first > raised, "{kind}: set up after {raised:.1} s, fires after {first:.1} s");
+    }
 }
 
 #[test]

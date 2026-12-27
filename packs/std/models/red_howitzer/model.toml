@@ -26,6 +26,10 @@ roller_l = { to = ["0rad", "-11.111rad"] }
 roller_r = { to = ["0rad", "-11.111rad"] }
 sprocket_l = { from = [0, 0.1822] }
 sprocket_r = { from = [0, 0.1822] }
+# The lock of the barrel opens and falls forward, and two spades dig in behind the hull.
+lock_clamp = { parts = ["lock_clamp"], input = "setup.lock", to = ["0deg", "-150deg"] }
+travel_lock = { parts = ["travel_lock"], input = "setup.lock", to = ["0deg", "72deg"] }
+spade = { parts = ["spade_l", "spade_r"], input = "setup.spade", to = ["0deg", "148deg"] }
 
 # The barrels slide back with every shot.
 [slides]

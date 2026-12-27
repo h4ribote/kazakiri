@@ -7,6 +7,11 @@ health = 80
 armor = { front = 30, side = 22, rear = 18, top = 12 }
 signature = { front = "9m2", side = "18m2", rear = "11m2" }
 
+# The crew frees the barrel and lowers the spade behind the hull, while the roof gun always works.
+[setup]
+stages = { lock = "5s", spade = "15s" }
+needs = ["gun"]
+
 [motion]
 type = "vehicle"
 length = "6.6m"

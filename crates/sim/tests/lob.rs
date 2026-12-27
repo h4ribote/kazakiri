@@ -22,12 +22,13 @@ layers.b = { type = 'plateau', at = [-300, 2000], radius = '150m', height = '650
 layers.c = { type = 'plateau', at = [300, 2000], radius = '150m', height = '650m', blend = '500m' }
 layers.d = { type = 'plateau', at = [900, 2000], radius = '150m', height = '650m', blend = '500m' }";
 
-/// The standard pack with that land and a howitzer whose arc has the given scatter and error.
+/// The standard pack with that land and a howitzer that fires without setting up, whose arc has the given scatter and error.
 fn arsenal(scatter: f64, error: f64) -> Library {
     let mut library = land_library();
     add_map(&mut library, "test:wide", LAND);
     let mut entry = library.units[&"std:howitzer".into()].clone();
     let mut unit = (*entry.value).clone();
+    unit.setup = None;
     let Component::Launcher(gun) = &mut unit.components["gun"] else { panic!("the gun is no launcher") };
     let lob = gun.lob.as_mut().unwrap();
     (lob.scatter, lob.error) = (scatter, error);

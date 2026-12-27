@@ -49,6 +49,9 @@ gun = { parts = ["launcher"], input = "launcher.elevation" }
 roof_gun_azimuth = { remove = true }
 roof_gun_base = { remove = true }
 roof_gun_elevation = { remove = true }
+lock_clamp = { remove = true }
+travel_lock = { remove = true }
+spade = { remove = true }
 
 [slides]
 gun = { remove = true }

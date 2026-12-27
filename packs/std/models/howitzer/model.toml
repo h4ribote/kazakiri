@@ -21,6 +21,10 @@ road_l = { parts = ["road_0_l", "road_1_l", "road_2_l", "road_3_l", "road_4_l", 
 road_r = { parts = ["road_0_r", "road_1_r", "road_2_r", "road_3_r", "road_4_r", "road_5_r", "road_6_r"] }
 sprocket_l = { from = [0, 0.1802] }
 sprocket_r = { from = [0, 0.1802] }
+# The lock of the barrel opens and falls forward, and the spade digs in behind the hull.
+lock_clamp = { parts = ["lock_clamp"], input = "setup.lock", to = ["0deg", "-150deg"] }
+travel_lock = { parts = ["travel_lock"], input = "setup.lock", to = ["0deg", "66deg"] }
+spade = { parts = ["spade"], input = "setup.spade", to = ["0deg", "145deg"] }
 
 # The barrels slide back with every shot.
 [slides]
