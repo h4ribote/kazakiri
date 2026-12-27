@@ -250,14 +250,7 @@ impl View {
         let turn = self.chase * look;
         let distance = self.distance as f64;
         let mut eye = position + turn * DVec3::new(0.0, (0.16 * distance).max(self.lift), distance);
-        let top = position + DVec3::Y * self.lift.min(0.16 * distance) * 0.5;
-        // The line to the unit passes above every crest between them.
-        let over = |k: f64| {
-            let place = eye.lerp(top, k);
-            (surface(place) + 0.5 - top.y * k) / (1.0 - k)
-        };
-        let clear = [0.15, 0.3, 0.45, 0.6].map(over).into_iter().fold(surface(eye) + 1.5, f64::max);
-        eye.y = eye.y.max(clear);
+        eye.y = eye.y.max(surface(eye) + 1.5);
         Pose { eye, turn, fov: magnified(OUTSIDE) }
     }
 
@@ -492,25 +485,6 @@ mod tests {
                 assert!(eye.y >= session.world.terrain.surface(eye.x, eye.z) + 1.0, "{eye} at {pitch}");
             }
         }
-    }
-
-    #[test]
-    fn no_crest_hides_a_vehicle_from_the_outside_camera() {
-        let session = crate::session::tests::ashore();
-        let terrain = &session.world.terrain;
-        let mut view = View::behind(session.player().unwrap());
-        // Without its unit the view shows the last known place, which can be anywhere.
-        view.subject = Subject::Unit(UnitId(9999));
-        let mut hidden = 0;
-        for i in 0..4000 {
-            let (x, z) = ((i % 80) as f64 * 97.0 - 3900.0, (i / 80) as f64 * 141.0 - 3500.0);
-            view.last.0 = DVec3::new(x, terrain.surface(x, z) + 1.2, z);
-            view.look = Vec2::new(i as f32 * 0.7, -0.02);
-            let eye = view.pose(&session, &Posts::default()).eye;
-            let line = |k: f64| eye.lerp(view.last.0 + DVec3::Y * 1.5, k);
-            hidden += (1..15).map(|k| line(k as f64 / 20.0)).any(|p| p.y < terrain.surface(p.x, p.z)) as usize;
-        }
-        assert!(hidden < 8, "hidden at {hidden} places");
     }
 
     #[test]
