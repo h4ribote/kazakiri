@@ -6,7 +6,7 @@ use super::tactical::diamond;
 use super::{AMBER, BLUE, Caption, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, cue, right_column};
 use crate::canvas::{Align, Canvas, LINE, rows, width, wrap};
 use crate::combat::{is_cannon, known, suits, target};
-use crate::pilot::Handling;
+use crate::hands::Handling;
 use crate::words::{Words, bearing, distance};
 use bevy::prelude::{Alpha, Color, Vec2};
 use kazakiri_data::unit::component::Gun;

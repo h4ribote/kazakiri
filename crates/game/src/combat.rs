@@ -1,7 +1,7 @@
 //! Targets, weapons and switches of the player's unit. What a key means follows from the types of the components.
 
+use crate::hands::{Handling, Hands, HandsSet};
 use crate::models::{Posts, resting};
-use crate::pilot::{Handling, Hands, PilotSet};
 use crate::place::{Phase, Screen, Stage};
 use crate::session::{Content, Scripted, Session, Tick, begin, boarded};
 use crate::view::{Gaze, View};
@@ -189,7 +189,7 @@ impl Plugin for CombatPlugin {
             .add_systems(OnEnter(Screen::Mission), fresh.after(begin))
             .add_systems(Tick, fresh.run_if(boarded))
             .add_systems(OnExit(Phase::Running), cease_fire.run_if(resource_exists::<Session>))
-            .add_systems(Update, (aim, keys).chain().after(PilotSet).in_set(Stage::Input).run_if(not(resource_exists::<Scripted>)));
+            .add_systems(Update, (aim, keys).chain().after(HandsSet).in_set(Stage::Input).run_if(not(resource_exists::<Scripted>)));
     }
 }
 

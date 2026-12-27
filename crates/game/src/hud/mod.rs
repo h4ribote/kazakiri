@@ -13,10 +13,10 @@ mod vehicle;
 
 use crate::canvas::{Align, Canvas, Draw, LINE, Lens, lens, rows, width, wrap};
 use crate::combat::{Roles, Selection};
+use crate::hands::{Handling, Hands, wheel};
 use crate::ink::Ink;
 use crate::models::Posts;
 use crate::pace::Pace;
-use crate::pilot::{Handling, Hands, wheel};
 use crate::place::{Phase, Screen, Stage, Viewpoint};
 use crate::session::{Content, Scripted, Session, Tick, begin, boarded};
 use crate::settings::Settings;

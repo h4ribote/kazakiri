@@ -1,7 +1,7 @@
 //! The camera. Behind an aircraft it trails the attitude; around a ship or a vehicle it looks where the mouse looks, whatever the hull does.
 
+use crate::hands::Handling;
 use crate::models::Posts;
-use crate::pilot::Handling;
 use crate::place::{Origin, Screen, Stage, Viewpoint};
 use crate::scenery::Aimed;
 use crate::session::{Session, Tick, begin, boarded};

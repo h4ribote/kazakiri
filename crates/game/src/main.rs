@@ -8,6 +8,7 @@ mod checks;
 mod clearing;
 mod combat;
 mod effects;
+mod hands;
 mod hud;
 mod ink;
 mod menu;
@@ -15,7 +16,6 @@ mod models;
 mod options;
 mod pace;
 mod panels;
-mod pilot;
 mod place;
 mod scenery;
 mod script;
@@ -136,7 +136,7 @@ fn start() -> anyhow::Result<AppExit> {
 fn furnish(app: &mut App, content: Content, settings: settings::Settings, menu: Menu) {
     app.insert_resource(content).insert_resource(words::Words::of(&settings.language)).insert_resource(settings).insert_resource(menu);
     app.add_plugins((place::PlacePlugin, session::SessionPlugin, pace::PacePlugin, view::ViewPlugin, clearing::ClearingPlugin, scenery::SceneryPlugin, models::ModelPlugin, veil::VeilPlugin, effects::EffectsPlugin));
-    app.add_plugins((canvas::CanvasPlugin, ink::InkPlugin, hud::HudPlugin, pilot::PilotPlugin, combat::CombatPlugin, panels::PanelPlugin, menu::MenuPlugin, checks::ChecksPlugin));
+    app.add_plugins((canvas::CanvasPlugin, ink::InkPlugin, hud::HudPlugin, hands::HandsPlugin, combat::CombatPlugin, panels::PanelPlugin, menu::MenuPlugin, checks::ChecksPlugin));
 }
 
 /// Shows a message in a window of the system, because the Windows program has no console.

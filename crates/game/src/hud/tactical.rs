@@ -4,7 +4,7 @@ use super::combat::{comrades, paint};
 use super::{AMBER, BLUE, DIM, Frame, GREEN, RED, WHITE};
 use crate::canvas::{Align, Canvas, LINE, area, turned};
 use crate::combat::{known, target};
-use crate::pilot::Handling;
+use crate::hands::Handling;
 use crate::session::Session;
 use crate::words::degrees;
 use bevy::prelude::{Alpha, Color, Rect, Res, ResMut, Resource, Vec2};

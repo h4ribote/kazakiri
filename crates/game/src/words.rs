@@ -1,8 +1,8 @@
 //! Every text of the interface in both languages. Texts of missions and units come from the packs.
 
+use crate::hands::{Handling, TELEGRAPH, notch};
 use crate::hud::hits::Hit;
 use crate::hud::{Danger, Hindrance};
-use crate::pilot::{Handling, TELEGRAPH, notch};
 use bevy::prelude::Resource;
 use kazakiri_data::unit::component::RadarRole;
 use kazakiri_data::unit::{Class, Component};

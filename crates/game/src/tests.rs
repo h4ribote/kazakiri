@@ -2,12 +2,12 @@
 
 use crate::checks::Checks;
 use crate::combat::{DIGITS, Roles};
+use crate::hands::{Handling, Hands};
 use crate::hud::Show;
 use crate::menu::Menu;
 use crate::models::Shown;
 use crate::pace::Pace;
 use crate::panels::{Act, Button};
-use crate::pilot::{Handling, Hands};
 use crate::place::{Phase, Screen};
 use crate::scenery::Aimed;
 use crate::session::{Chosen, Content, Notice, Seed, Session};

@@ -1,0 +1,213 @@
+//! Mouse and keyboard for the unit of the player. In an aircraft the mouse is the stick; on a ship and in a vehicle it turns the view, which guns follow.
+
+mod aircraft;
+mod ship;
+mod vehicle;
+
+pub use ship::{TELEGRAPH, notch};
+
+use crate::combat::target;
+use crate::hud::Show;
+use crate::models::Posts;
+use crate::place::{Phase, Screen, Stage};
+use crate::session::{Scripted, Session, Tick, begin, boarded};
+use crate::settings::Settings;
+use crate::view::View;
+use aircraft::{fly, push_stick};
+use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit};
+use bevy::prelude::*;
+use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow, WindowFocused};
+use kazakiri_data::unit::Motion;
+use kazakiri_sim::glam::DVec3;
+use kazakiri_sim::{Controls, Defence, Drive, Kind, Order};
+
+/// Kind of controls and displays that a unit has.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Handling {
+    #[default]
+    Aircraft,
+    Ship,
+    Vehicle,
+}
+
+impl Handling {
+    pub fn of(kind: &Kind) -> Handling {
+        match kind.def.motion {
+            Motion::Ship(_) => Handling::Ship,
+            Motion::Vehicle(_) => Handling::Vehicle,
+            _ => Handling::Aircraft,
+        }
+    }
+}
+
+/// What the hands of the player hold.
+#[derive(Resource, Default)]
+pub struct Hands {
+    pub handling: Handling,
+    pub controls: Controls,
+    /// Stick held by the mouse: X to the right, Y toward the pilot, within a circle of radius 1.
+    pub stick: Vec2,
+    /// Controls of a ship or a vehicle.
+    pub drive: Drive,
+    /// A vehicle keeps the speed that it had before the player came, until a key moves it.
+    rolls_on: bool,
+    /// Horizontal course on which the automatic pilot holds an aircraft that the player has just taken over, until the stick is moved.
+    pub held: Option<DVec3>,
+    /// The mouse belongs to the game.
+    pub captured: bool,
+    /// The left button was pressed in this frame while the mouse already belonged to the game.
+    pub fires: bool,
+    /// The left button has been held since such a press.
+    pub holds: bool,
+}
+
+pub struct HandsPlugin;
+
+impl Plugin for HandsPlugin {
+    fn build(&self, app: &mut App) {
+        let human = not(resource_exists::<Scripted>);
+        app.init_resource::<Hands>()
+            .add_systems(OnEnter(Screen::Mission), take_seat.after(begin))
+            .add_systems(Tick, take_seat.run_if(boarded))
+            .add_systems(OnEnter(Phase::Running), take_mouse.run_if(human.clone()))
+            .add_systems(OnExit(Phase::Running), release_mouse)
+            .add_systems(Update, (change_seat, capture_mouse, look, fly, drive).chain().in_set(HandsSet).in_set(Stage::Input).run_if(human));
+    }
+}
+
+/// Everything that the hands do, before weapons are used.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct HandsSet;
+
+/// Takes the controls of the player's unit as they stand. The fire control of a vehicle leaves the guns to the player.
+fn take_seat(mut hands: ResMut<Hands>, mut session: Option<ResMut<Session>>) {
+    let captured = hands.captured;
+    let Some(unit) = session.as_ref().and_then(|s| s.player()) else {
+        *hands = Hands::default();
+        return;
+    };
+    let id = unit.id;
+    // The direction in which an automatic pilot was flying ends with it.
+    let controls = Controls { aim: None, ..unit.controls.clone() };
+    // At the start of a mission an aircraft flies straight anyway.
+    let flies = session.as_ref().is_some_and(|s| s.time() > 0.0) && unit.flight().is_some_and(|s| !s.on_wheels);
+    let held = flies.then(|| unit.forward().with_y(0.0).normalize_or(DVec3::NEG_Z));
+    *hands = Hands { handling: Handling::of(&unit.kind), controls, drive: unit.drive, rolls_on: true, held, captured, ..default() };
+    if hands.handling == Handling::Vehicle
+        && let Some(session) = &mut session
+    {
+        session.order(id, Order::Defend(Defence::Hold));
+    }
+}
+
+/// Goes to the next unit that the player may take over, or back.
+fn change_seat(keys: Res<ButtonInput<KeyCode>>, mut session: ResMut<Session>) {
+    if keys.just_pressed(KeyCode::KeyN)
+        && let Some(seat) = session.seat(if keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) { -1 } else { 1 })
+    {
+        session.board(seat);
+    }
+}
+
+fn grab(cursor: &mut CursorOptions, captured: bool) {
+    let mode = if captured { CursorGrabMode::Locked } else { CursorGrabMode::None };
+    if cursor.grab_mode != mode {
+        cursor.grab_mode = mode;
+        cursor.visible = !captured;
+    }
+}
+
+/// Holds the mouse from the start. A player who has gone to another window meanwhile finds the mission paused.
+fn take_mouse(mut hands: ResMut<Hands>, mut phase: ResMut<NextState<Phase>>, window: Option<Single<(&Window, &mut CursorOptions), With<PrimaryWindow>>>) {
+    if let Some(window) = window {
+        let (window, mut cursor) = window.into_inner();
+        hands.captured = window.focused;
+        grab(&mut cursor, hands.captured);
+        if !window.focused {
+            phase.set(Phase::Paused);
+        }
+    }
+}
+
+/// Lets go of the mouse. A button that comes up in another window is never reported, so that all of them count as released.
+fn release_mouse(mut hands: ResMut<Hands>, mut buttons: ResMut<ButtonInput<MouseButton>>, cursor: Option<Single<&mut CursorOptions, With<PrimaryWindow>>>) {
+    (hands.captured, hands.fires, hands.holds) = (false, false, false);
+    buttons.release_all();
+    if let Some(mut cursor) = cursor {
+        grab(&mut cursor, false);
+    }
+}
+
+fn capture_mouse(mut hands: ResMut<Hands>, keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>, mut focus: MessageReader<WindowFocused>, mut phase: ResMut<NextState<Phase>>, mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>) {
+    let left = focus.read().any(|f| !f.focused);
+    if keys.just_pressed(KeyCode::Escape) || left {
+        phase.set(Phase::Paused);
+    }
+    let pressed = buttons.just_pressed(MouseButton::Left);
+    hands.fires = pressed && hands.captured;
+    hands.holds = hands.fires || (hands.holds && buttons.pressed(MouseButton::Left));
+    hands.captured |= pressed;
+    grab(&mut cursor, hands.captured);
+}
+
+/// Difference of two keys, or `None` while neither is held.
+fn axis(keys: &ButtonInput<KeyCode>, plus: KeyCode, minus: KeyCode) -> Option<f64> {
+    let held = |k: KeyCode| keys.pressed(k) as u8 as f64;
+    keys.any_pressed([plus, minus]).then_some(held(plus) - held(minus))
+}
+
+fn drive(keys: Res<ButtonInput<KeyCode>>, mut hands: ResMut<Hands>, mut session: ResMut<Session>) {
+    let Some(unit) = session.player().filter(|u| u.alive()) else { return };
+    let (id, defence) = (unit.id, unit.defence);
+    let turn = axis(&keys, KeyCode::KeyD, KeyCode::KeyA).unwrap_or(0.0);
+    match hands.handling {
+        Handling::Aircraft => return,
+        Handling::Ship => ship::steer(&keys, &mut hands, &mut session, (id, defence), turn),
+        Handling::Vehicle => vehicle::steer(&keys, &mut hands, turn),
+    }
+    session.order(id, Order::Drive(hands.drive));
+}
+
+/// Movement of the wheel in lines.
+pub fn wheel(scroll: &AccumulatedMouseScroll) -> f32 {
+    if scroll.unit == MouseScrollUnit::Line { scroll.delta.y } else { scroll.delta.y / 40.0 }
+}
+
+/// Turns the view and moves the stick.
+fn look(
+    keys: Res<ButtonInput<KeyCode>>, (motion, scroll, buttons): (Res<AccumulatedMouseMotion>, Res<AccumulatedMouseScroll>, Res<ButtonInput<MouseButton>>), time: Res<Time>, settings: Res<Settings>, session: Res<Session>, posts: Res<Posts>, show: Res<Show>, mut view: ResMut<View>,
+    mut hands: ResMut<Hands>,
+) {
+    let lines = wheel(&scroll);
+    let delta = if hands.captured { motion.delta } else { Vec2::ZERO };
+    let right = buttons.pressed(MouseButton::Right);
+    let cockpit = view.cockpit ^ keys.just_pressed(KeyCode::KeyV);
+    if cockpit != view.cockpit {
+        (view.at_panel, view.bent, view.closeness) = (false, 0.0, 1.0);
+    } else if keys.just_pressed(KeyCode::KeyZ) && view.has_instruments(&session) {
+        view.at_panel = !view.at_panel;
+    }
+    view.bend(time.delta_secs());
+    let magnified = view.free && right && hands.captured;
+    if (cockpit, magnified) != (view.cockpit, view.magnified) {
+        let opened = magnified && !view.magnified;
+        view.move_eye(&session, &posts, |v| (v.cockpit, v.magnified) = (cockpit, magnified));
+        // The sight opens on the chosen target.
+        if opened && let Some(contact) = session.player().and_then(|u| target(&session, u)) {
+            view.face(contact.at(session.time()), &session, &posts);
+        }
+    }
+    // The wheel belongs to the large tactical display while it is open, except in the sight.
+    if view.magnified || !show.large_map {
+        view.zoom(lines);
+    }
+    if view.free {
+        let slower = if view.magnified { view.power } else { 1.0 };
+        view.turn(delta * settings.aim_speed / slower);
+    } else if right {
+        view.turn(delta * settings.look_speed);
+    } else {
+        view.look = Vec2::new(view.look.x % std::f32::consts::TAU, view.look.y) * (-8.0 * time.delta_secs()).exp();
+        hands.stick = push_stick(hands.stick, delta, settings.stick_travel);
+    }
+}

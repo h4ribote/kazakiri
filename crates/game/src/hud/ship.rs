@@ -4,7 +4,7 @@ use super::flight::KNOTS;
 use super::{AMBER, DENSE, DIM, Frame, GREEN, RED, condition, sight, speed, status_corner, warning_place};
 use crate::canvas::{Align, Canvas};
 use crate::combat::known;
-use crate::pilot::{TELEGRAPH, notch};
+use crate::hands::{TELEGRAPH, notch};
 use crate::session::Session;
 use crate::words::distance;
 use bevy::prelude::{Resource, Vec2};

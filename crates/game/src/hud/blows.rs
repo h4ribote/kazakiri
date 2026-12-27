@@ -2,7 +2,7 @@
 
 use super::{AMBER, Frame, RED};
 use crate::canvas::{Align, Canvas, turned, width};
-use crate::pilot::Handling;
+use crate::hands::Handling;
 use crate::session::Session;
 use crate::words::Words;
 use bevy::prelude::{Alpha, Color, Resource, Vec2};
