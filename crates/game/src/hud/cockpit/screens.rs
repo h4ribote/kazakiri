@@ -156,6 +156,14 @@ fn stores(sheet: &mut Sheet, cabin: &Cabin) {
     }
 }
 
+/// Longest time in minutes that is told. An idling engine would need many hours, which no flight does.
+const LONGEST: f64 = 240.0;
+
+/// Time that the fuel lasts at the present power.
+fn endurance(minutes: f64) -> String {
+    if minutes > LONGEST { "--- MIN".into() } else { format!("{minutes:.0} MIN") }
+}
+
 /// Power and fuel as columns, the time that the fuel lasts, and what is extended or damaged.
 fn engine(sheet: &mut Sheet, cabin: &Cabin) {
     let (u, h, state) = (sheet.u, sheet.on.half, cabin.state);
@@ -178,7 +186,7 @@ fn engine(sheet: &mut Sheet, cabin: &Cabin) {
     let ((gear, gear_color), (flaps, flaps_color)) = (moving(state.gear, "DOWN"), moving(state.flaps, "DOWN"));
     let rows = [
         if state.reheat > 0.01 { ("REHEAT".to_string(), AMBER) } else { (String::new(), SOFT) },
-        (format!("{:.0} MIN", minutes.min(999.0)), if minutes < 10.0 { AMBER } else { GREEN }),
+        (endurance(minutes), if minutes < 10.0 { AMBER } else { GREEN }),
         (format!("GEAR {gear}"), gear_color),
         (format!("FLAP {flaps}"), flaps_color),
         (format!("HULL {:.0}", health.floor().max(1.0)), if health < 100.0 { AMBER } else { SOFT }),
@@ -253,6 +261,11 @@ fn map(sheet: &mut Sheet, cabin: &Cabin) {
 mod tests {
     use super::*;
     use crate::ink::tests::surface;
+
+    #[test]
+    fn only_sensible_times_are_told() {
+        assert_eq!([9.6, 239.0, 504.0, f64::INFINITY].map(endurance), ["10 MIN", "239 MIN", "--- MIN", "--- MIN"]);
+    }
 
     #[test]
     fn the_letter_for_the_north_steps_aside() {

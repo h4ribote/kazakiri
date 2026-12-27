@@ -15,7 +15,7 @@ use std::f32::consts::TAU;
 const SKY: Color = Color::srgb(0.18, 0.40, 0.64);
 const EARTH: Color = Color::srgb(0.35, 0.23, 0.12);
 const DARK: Color = Color::srgb(0.085, 0.10, 0.105);
-const UNLIT: Color = Color::srgb(0.38, 0.41, 0.42);
+const UNLIT: Color = Color::srgb(0.56, 0.60, 0.61);
 
 /// Part of a convex shape on one side of a line: where the depth of a point is not negative.
 fn half_of(corners: &[Vec2], depth: impl Fn(Vec2) -> f32) -> Vec<Vec2> {
@@ -225,7 +225,7 @@ pub fn lamps(ink: &mut Ink, on: &Surface, l: &Lamps, cabin: &Cabin) {
         let (face, letters, share) = match (lit, urgent) {
             (true, true) => (color(lamp.color), Color::BLACK, 0.17),
             (true, false) => (DARK, color(lamp.color), 0.15),
-            (false, _) => (DARK, UNLIT, 0.10),
+            (false, _) => (DARK, UNLIT, 0.13),
         };
         ink.area(on, &[Vec2::new(-half.x, -half.y), Vec2::new(half.x, -half.y), half, Vec2::new(-half.x, half.y)].map(|c| at + c), face);
         ink.text(on, at - Vec2::Y * height / 2.0, 0.0, height, crate::ink::Pen::new(height * share, letters), &lamp.text);

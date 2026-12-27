@@ -123,7 +123,8 @@ impl Cabin<'_> {
             "gear" => state.gear > 0.99,
             "gear_moving" => extended(state.gear) && state.gear < 0.99,
             "flaps" => extended(state.flaps),
-            "airbrake" => extended(state.airbrake),
+            // On the ground the same lever works on the wheels.
+            "airbrake" => extended(state.airbrake) || (state.on_wheels && unit.controls.brake),
             "reheat" => extended(state.reheat),
             "damaged" => unit.health < unit.kind.def.health,
             "autopilot" => self.frame.hands.held.is_some(),
@@ -202,14 +203,16 @@ pub fn draw(canvas: &mut Canvas, ink: &mut Ink, frame: &Frame, coast: &mut Coast
     if !pane.as_ref().is_some_and(sees) {
         away(canvas, &cabin);
     }
-    if frame.hands.held.is_some() {
-        flight::held(canvas, frame, 0.91);
+    // The glass tells by itself that the automatic pilot flies.
+    if frame.hands.held.is_some() && pane.is_none() {
+        flight::held(canvas, frame, 0.17);
     }
 }
 
-/// Speed, altitude and heading in one line at the lower edge.
+/// Speed, altitude and heading in one line at the lower edge, and whether the automatic pilot flies.
 fn state_line(canvas: &mut Canvas, cabin: &Cabin) {
-    let text = format!("{:.0} kt   {:.0} m   {}", cabin.state.indicated_speed() * flight::KNOTS, cabin.state.position.y, bearing(cabin.state.forward()));
+    let auto = if cabin.frame.hands.held.is_some() { "   AUTO" } else { "" };
+    let text = format!("{:.0} kt   {:.0} m   {}{auto}", cabin.state.indicated_speed() * flight::KNOTS, cabin.state.position.y, bearing(cabin.state.forward()));
     let (at, half) = (Vec2::new(canvas.size.x / 2.0, canvas.size.y - 36.0), width(&text, 18.0) / 2.0);
     canvas.plate(at - Vec2::X * half, at + Vec2::new(half, 20.0), 1.4);
     canvas.text(at, Align::Center, 18.0, GREEN, text);

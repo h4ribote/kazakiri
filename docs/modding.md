@@ -1545,7 +1545,7 @@ start /wait kazakiri.exe --shots panel --mission my_mod:long_shot --screen panel
 | `gear` | 脚が下りている |
 | `gear_moving` | 脚が動いている |
 | `flaps` | フラップが出ている |
-| `airbrake` | エアブレーキが開いている |
+| `airbrake` | エアブレーキが開いている。地上では、車輪のブレーキがかかっている |
 | `reheat` | 再燃焼している |
 | `damaged` | 機体が損傷している |
 | `autopilot` | 乗り換えた後、自動操縦が水平に飛ばしている |
