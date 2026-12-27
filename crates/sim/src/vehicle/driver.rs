@@ -591,7 +591,7 @@ impl World {
         } else {
             PASSING + state.speed.abs()
         };
-        let point = self.next_point(unit, orders, reach)?;
+        let point = self.next_point(orders, |p| p.distance(unit.position.with_y(0.0)) < reach)?;
         Some(Leg { to: flat(point), speed, slack: 0.0, ends: is_last(orders.next) })
     }
 

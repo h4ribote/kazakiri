@@ -25,7 +25,13 @@ impl World {
         let Motion::Ship(spec) = &unit.kind.def.motion else { return };
         let mut orders = unit.orders.clone();
         let route = orders.given.route.as_ref().and_then(|r| self.progress.mission.routes.get(r));
-        let point = self.next_point(unit, &mut orders, (spec.turning_radius * 0.7).max(*spec.length));
+        // A ship would circle for ever around a point inside of its sharpest turn.
+        let abeam = unit.forward().with_y(0.0).normalize_or(DVec3::X).cross(DVec3::Y) * *spec.turning_radius;
+        let reached = |p: DVec3| {
+            let line = p - unit.position.with_y(0.0);
+            line.length() < (spec.turning_radius * 0.7).max(*spec.length) || [abeam, -abeam].iter().any(|center| line.distance(*center) < 0.95 * *spec.turning_radius)
+        };
+        let point = self.next_point(&mut orders, reached);
         let course = route.map(|r| point.map_or((None, 0.0), |p| (Some(heading(p - unit.position)), *r.speed)));
 
         let controlled = |name: &str| unit.kind.equipment.iter().any(|e| matches!(&e.spec, Component::FireControl(f) if f.weapons.iter().any(|w| w == name)));
@@ -49,6 +55,7 @@ impl World {
         (unit.orders, unit.target) = (orders, target);
         if let MotionState::Ship(state) = &mut unit.motion {
             (state.course, state.order) = ordered;
+            state.goal = point.filter(|_| answer.course.is_none()).map_or(f64::INFINITY, |p| p.distance(unit.position));
             state.defensive = answer.course;
         }
         if let Some(launcher) = answer.decoy {

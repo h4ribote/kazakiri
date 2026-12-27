@@ -130,14 +130,14 @@ impl World {
         self.assigned(unit).filter_map(|id| self.known(unit.id).iter().find(|c| c.unit == id))
     }
 
-    /// Moves the index of the route on at its points. Returns the point to go to, or `None` behind the last one.
-    pub(crate) fn next_point(&self, unit: &Unit, orders: &mut Orders, reach: f64) -> Option<DVec3> {
+    /// Moves the index of the route on at points that count as reached. Returns the point to go to, or `None` behind the last one.
+    pub(crate) fn next_point(&self, orders: &mut Orders, reached: impl Fn(DVec3) -> bool) -> Option<DVec3> {
         let route = self.progress.mission.routes.get(orders.given.route.as_ref()?)?;
         let place = |i: usize| {
             let (x, z) = route.points[i].xz();
             DVec3::new(x, 0.0, z)
         };
-        if orders.next < route.points.len() && place(orders.next).distance(unit.position.with_y(0.0)) < reach {
+        if orders.next < route.points.len() && reached(place(orders.next)) {
             orders.next += 1;
         }
         if orders.next >= route.points.len() && route.repeat {

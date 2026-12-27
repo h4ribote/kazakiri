@@ -174,6 +174,35 @@ fn a_ship_without_room_ahead_goes_astern_and_turns() {
     assert!(damage(&events, id) == 0.0 && at.z > 1500.0, "at {at:.0}");
 }
 
+/// Sails the frigate along a route and returns how close its middle came to each point, and its place and speed at the end.
+fn sail(map: &str, points: &[[f64; 2]], seconds: f64) -> (Vec<f64>, DVec3, f64) {
+    let text = ship("ship", "red", "at = [0, -3000], speed = '12kt'", "route = 'way'") + &format!("[routes.way]\npoints = {points:?}\nspeed = '14kt'\n");
+    let mut w = on_map(map, &text);
+    let id = id(&w, "ship");
+    let mut closest = vec![f64::MAX; points.len()];
+    let events = run(&mut w, seconds, |w| {
+        let at = w.get(id).unwrap().position;
+        closest.iter_mut().zip(points).for_each(|(c, [east, north])| *c = c.min(at.distance(DVec3::new(*east, at.y, -north))));
+    });
+    assert!(damage(&events, id) == 0.0 && !state(&w, id).aground);
+    (closest, w.get(id).unwrap().position, state(&w, id).speed)
+}
+
+#[test]
+fn a_route_leads_a_ship_into_a_bay_and_out_again() {
+    let bank = |name: &str, east: f64, north: f64| format!("[layers.{name}]\ntype = 'plateau'\nat = [{east}, {north}]\nradius = '1300m'\nheight = '-2m'\nblend = '200m'\n");
+    let bay = format!("name = 'Bay'\nsize = '20km'\n{}{}{}", bank("west", -2100.0, 1500.0), bank("north", 0.0, 2900.0), bank("east", 2100.0, 1500.0));
+    let (closest, end, speed) = sail(&bay, &[[0.0, 200.0], [0.0, 1100.0], [0.0, -3000.0]], 2400.0);
+    assert!(closest[1] < 350.0, "stays {:.0} m away from the point in the bay", closest[1]);
+    assert!(speed < 1.0 && end.distance(DVec3::new(0.0, end.y, 3000.0)) < 500.0, "ends at {end} with {speed:.1} m/s");
+}
+
+#[test]
+fn a_ship_does_not_circle_around_a_point_inside_of_its_turn() {
+    let (_, end, speed) = sail("name = 'Sea'\nsize = '20km'", &[[0.0, 0.0], [450.0, -300.0]], 1200.0);
+    assert!(speed < 1.0 && end.z.abs() < 1200.0, "still sails with {speed:.1} m/s at {end}");
+}
+
 #[test]
 fn the_automatic_pilot_takes_over_without_a_jolt() {
     let mut w = world(&ship("ship", "red", "at = [0, 0]", ""));

@@ -96,7 +96,8 @@ fn ship_stops_in_front_of_land_without_a_way_out() {
     // A lagoon that is too narrow to turn in.
     let map = "name = 'Lagoon'\nsize = '40km'\n[layers.land]\ntype = 'plateau'\nat = [0, 0]\nradius = '15km'\nheight = '20m'\nblend = '500m'\n[layers.hole]\ntype = 'plateau'\nat = [0, 0]\nradius = '600m'\nheight = '-45m'\nblend = '100m'";
     let text = format!("{DESTROYER}start = {{ at = [0, 0], speed = '10kt' }}\norders = {{ route = 'out' }}\n[routes.out]\npoints = [[0, 16000]]\nspeed = '10kt'");
-    let (shallowest, w, ship) = voyage(map, &text, 900.0);
+    // It goes back and forth until the bow gets no closer to the way out.
+    let (shallowest, w, ship) = voyage(map, &text, 2100.0);
     let u = w.get(ship).unwrap();
     assert!(shallowest > 5.1, "only {shallowest:.1} m of water");
     assert!(u.alive() && u.velocity.length() < 0.3, "still moves at {:.2} m/s", u.velocity.length());

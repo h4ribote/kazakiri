@@ -108,7 +108,8 @@ impl World {
             orders.next = orders.next.max(r.points.len() - 1);
         }
         // Points count as reached at a distance that leaves room for the turn to the next one.
-        let point = self.next_point(unit, orders, (speed * speed / 15.0).max(800.0));
+        let reach = (speed * speed / 15.0).max(800.0);
+        let point = self.next_point(orders, |p| p.distance(unit.position.with_y(0.0)) < reach);
         let direction = match point {
             Some(p) => (p - unit.position).with_y(0.0).normalize_or(unit.forward()),
             None => {

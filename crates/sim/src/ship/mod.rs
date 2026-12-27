@@ -63,6 +63,10 @@ const PARTING: f64 = 0.3;
 const FORESIGHT: f64 = 120.0;
 /// Longest way that an automatic pilot goes astern from a shoal, in turning radii.
 const LONGEST_RETREAT: f64 = 4.0;
+/// Turn toward the wanted course that makes it worth to go astern once more.
+const GAIN: f64 = 0.3;
+/// Speed with which a ship approaches a point that has hardly any room around it.
+const CREEPING: f64 = 1.5;
 /// Turn away from a ship on a collision course.
 const DODGE: f64 = 0.6;
 
@@ -75,6 +79,8 @@ pub struct ShipState {
     /// Ordered heading, clockwise from north, and ordered speed of the automatic pilot.
     pub course: f64,
     pub order: f64,
+    /// Distance of the next point of the route to which the ship is on its way, infinite without one.
+    goal: f64,
     /// Course and speed that replace them under attack.
     pub(crate) defensive: Option<(f64, f64)>,
     pub heading: f64,
@@ -88,8 +94,10 @@ pub struct ShipState {
     drift: DVec3,
     /// Way that the automatic pilot still goes astern to get away from a shoal.
     retreat: f64,
-    /// Place in front of land from which it has gone astern, and the course that was wanted there.
-    trapped: Option<(DVec3, f64)>,
+    /// Rudder and speed astern on that way.
+    backing: (f64, f64),
+    /// Where it has begun to go astern.
+    trapped: Option<Trap>,
     /// Lean to the left and rise of the bow.
     heel: f64,
     trim: f64,
@@ -97,6 +105,14 @@ pub struct ShipState {
     clear: (f64, f64),
     /// Which way a wreck lists and trims, from -1 to 1 each.
     pub(crate) list: [f64; 2],
+}
+
+/// Place in front of land without a free course, the course that was wanted there, and the angle between it and the bow.
+#[derive(Clone, Copy, Debug)]
+struct Trap {
+    at: DVec3,
+    wanted: f64,
+    off: f64,
 }
 
 /// Angle between -PI and PI.
@@ -127,6 +143,11 @@ fn inertia(spec: &Ship) -> f64 {
 /// Way over which a ship looks for shallow water ahead: enough to stop or to turn away.
 fn look_ahead(spec: &Ship, speed: f64) -> f64 {
     3.0 * spec.turning_radius + 1.5 * speed * inertia(spec) + *spec.length
+}
+
+/// Highest speed from which a ship can stop within a free way.
+fn stopping(spec: &Ship, free: f64) -> f64 {
+    (free - spec.length * 1.5) / (1.3 * inertia(spec))
 }
 
 /// Points on the outline of the hull relative to its middle: to the right and toward the bow.
@@ -217,7 +238,7 @@ struct Neighbor {
 
 impl ShipState {
     pub fn new(heading: f64, speed: f64, spec: &Ship) -> ShipState {
-        ShipState { throttle: speed / spec.max_speed, course: heading, order: speed, heading, speed, clear: (heading, speed), ..ShipState::default() }
+        ShipState { throttle: speed / spec.max_speed, course: heading, order: speed, goal: f64::INFINITY, heading, speed, clear: (heading, speed), ..ShipState::default() }
     }
 
     /// Orders the automatic pilot to stay on the present course and speed.
@@ -312,8 +333,10 @@ impl ShipState {
                 for sign in if i == 0 { &[1.0][..] } else { &[1.0, -1.0][..] } {
                     let course = wanted + side * sign * i as f64 * PI / 24.0;
                     let free = self.free(waters, spec, from, course, limit, care);
-                    if free >= limit {
-                        (self.clear, self.retreat, self.trapped) = ((course, order), 0.0, None);
+                    // A ship goes to a point of its route even if there is no more room behind it, but only as fast as it can stop there.
+                    let speed = if free >= limit { order } else { order.min(stopping(spec, free).max(CREEPING)) };
+                    if free >= limit || i <= 2 && free >= self.goal {
+                        (self.clear, self.retreat, self.trapped) = ((course, speed), 0.0, None);
                         return;
                     }
                     if free > best.1 {
@@ -322,33 +345,56 @@ impl ShipState {
                 }
             }
         }
-        let speed = (best.1 - spec.length * 1.5) / (1.3 * inertia(spec));
+        let speed = stopping(spec, best.1);
         self.clear = (best.0, if speed < 0.3 { 0.0 } else { speed.min(order) });
-        // The way astern ends where the ship could not stop any more.
-        let behind = from - along(self.heading) * (spec.length + self.speed.abs() * inertia(spec));
-        if waters.terrain.ground(behind.x, behind.z) > -(spec.draft + CLEARANCE * CLOSE) || waters.bar(spec, &hull(spec, (from, self.heading)), &hull(spec, (behind, self.heading)), 0.0) {
+        self.backing = self.astern(waters, spec, from, wanted);
+        if self.backing.1 == 0.0 {
             self.retreat = 0.0;
-        }
-        if self.retreat > 0.0 {
+        } else if self.retreat > 0.0 {
             return;
         }
-        // From where the way astern has led to no free course either, the ship waits for another order.
-        self.trapped = self.trapped.filter(|(p, c)| p.distance(from) < 2.0 * LONGEST_RETREAT * spec.turning_radius && wrap(c - wanted).abs() < DODGE);
-        if self.trapped.is_some() {
+        // Where the bow points no closer to the wanted course than at the last stop, the ship waits for another order.
+        let off = wrap(wanted - self.heading).abs();
+        self.trapped = self.trapped.filter(|t| t.at.distance(from) < 2.0 * LONGEST_RETREAT * spec.turning_radius && wrap(t.wanted - wanted).abs() < DODGE);
+        if self.trapped.is_some_and(|t| off > t.off - GAIN) {
             self.clear.1 = 0.0;
-        } else if self.clear.1 == 0.0 && order > 0.0 && self.speed.abs() < AFLOAT {
-            (self.trapped, self.retreat) = (Some((from, wanted)), LONGEST_RETREAT * spec.turning_radius);
+        } else if self.clear.1 == 0.0 && order > 0.0 && self.speed.abs() < AFLOAT && self.backing.1 > 0.0 {
+            (self.trapped, self.retreat) = (Some(Trap { at: from, wanted, off }), LONGEST_RETREAT * spec.turning_radius);
         }
+    }
+
+    /// Rudder and speed with which a ship can go astern and stop again without touching anything. Where there is room, the rudder swings the bow toward a course. The speed is zero without a way.
+    fn astern(&self, waters: Waters, spec: &Ship, from: DVec3, course: f64) -> (f64, f64) {
+        const STRIDE: f64 = 20.0;
+        let (now, time, fastest) = ((from, self.heading), 1.3 * inertia(spec), ASTERN * *spec.max_speed);
+        let way = |helm: f64| {
+            let (mut at, mut heading, mut way) = (from, self.heading, 0.0);
+            while way < fastest * time {
+                heading -= helm * STRIDE / *spec.turning_radius;
+                at -= along(heading) * STRIDE;
+                if strands(waters.terrain, spec, spec.draft + CLEARANCE * CLOSE, now, (at, heading)) || waters.bar(spec, &hull(spec, now), &hull(spec, (at, heading)), 0.0) {
+                    break;
+                }
+                way += STRIDE;
+            }
+            way
+        };
+        // Astern, the rudder turns the ship the other way.
+        let over = (-EASING[0] * wrap(course - self.heading)).clamp(-1.0, 1.0);
+        let (turning, straight) = (way(over), way(0.0));
+        let (helm, way) = if turning >= straight / 2.0 { (over, turning) } else { (0.0, straight) };
+        let speed = (way / time).min(fastest);
+        (helm, if speed < AFLOAT { 0.0 } else { speed })
     }
 
     /// Follows the course and speed that keep clear of land. After running aground, the ship goes astern until it has room to turn.
     fn follow(&mut self, spec: &Ship) {
         if self.aground && self.retreat <= 0.0 {
-            self.retreat = LONGEST_RETREAT * spec.turning_radius;
+            (self.retreat, self.backing) = (LONGEST_RETREAT * spec.turning_radius, (0.0, ASTERN * *spec.max_speed));
         }
         if self.retreat > 0.0 {
             self.retreat += self.speed.min(0.0) * STEP;
-            return self.steer(spec, 0.0, -ASTERN * *spec.max_speed);
+            return self.steer(spec, self.backing.0, -self.backing.1);
         }
         let (course, order) = self.clear;
         let circle = spec.turning_radius / self.speed.max(0.5);
