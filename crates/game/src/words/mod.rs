@@ -51,6 +51,7 @@ pub struct Words {
     pub fuel: &'static str,
     pub gear: &'static str,
     pub flaps: &'static str,
+    pub hook: &'static str,
     pub brake: &'static str,
     /// The vehicle swims.
     pub afloat: &'static str,
@@ -258,6 +259,7 @@ const JAPANESE: Words = Words {
     fuel: "燃料",
     gear: "脚",
     flaps: "フラップ",
+    hook: "フック",
     brake: "ブレーキ",
     afloat: "浮航中",
     heading: "針路",
@@ -381,6 +383,7 @@ const ENGLISH: Words = Words {
     fuel: "FUEL",
     gear: "GEAR",
     flaps: "FLAPS",
+    hook: "HOOK",
     brake: "BRAKE",
     afloat: "SWIMMING",
     heading: "HDG",

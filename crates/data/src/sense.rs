@@ -2,6 +2,7 @@
 
 use crate::mission::{Action, Condition, Mission, Orders, Start};
 use crate::problem::{Item, hint};
+use crate::unit::component::Deck;
 use crate::unit::{Component, Motion, Unit};
 use crate::{IndexMap, Library, Map};
 use std::collections::BTreeSet;
@@ -79,17 +80,29 @@ impl Senses<'_> {
         }
     }
 
-    /// Why a unit can never stand on the deck of another one, if both and their definitions exist.
-    fn no_deck(&self, name: &str, ship: &str) -> Option<String> {
+    /// Why a unit can never stand on the deck of another one, or land there, if both and their definitions exist.
+    fn no_deck(&self, name: &str, ship: &str, lands: bool) -> Option<String> {
         let (unit, other) = (self.definition(name)?, self.definition(ship)?);
         let side = |name: &str| &self.mission.units[name].side;
-        if !matches!(unit.motion, Motion::Helicopter(_)) {
-            Some(format!("\"{name}\" is no helicopter, and only these use the decks of ships"))
-        } else if side(name) != side(ship) {
-            Some(format!("\"{ship}\" belongs to the other side \"{}\"", side(ship)))
-        } else {
-            other.deck().is_none().then(|| format!("\"{ship}\" has no component of the type \"deck\""))
+        if !matches!(unit.motion, Motion::Aircraft(_) | Motion::Helicopter(_)) {
+            return Some(format!("\"{name}\" is no aircraft, and only these use the decks of ships"));
         }
+        if side(name) != side(ship) {
+            return Some(format!("\"{ship}\" belongs to the other side \"{}\"", side(ship)));
+        }
+        let Some(deck) = other.deck() else { return Some(format!("\"{ship}\" has no component of the type \"deck\"")) };
+        match &unit.motion {
+            Motion::Aircraft(a) if a.legs.is_empty() => Some(format!("\"{name}\" has no \"legs\" on which it could stand")),
+            Motion::Aircraft(a) if lands && a.hook.is_none() => Some(format!("\"{name}\" has no \"hook\", with which aircraft with wings stop on a deck")),
+            Motion::Aircraft(_) if lands && deck.landing.is_none() => Some(format!("the deck of \"{ship}\" has no \"landing\" for aircraft with wings")),
+            Motion::Aircraft(_) if !lands && deck.starts.is_empty() => Some(format!("the deck of \"{ship}\" has no \"starts\" for aircraft with wings")),
+            _ => None,
+        }
+    }
+
+    /// Places on a deck at which a unit may start.
+    fn places<'b>(&self, name: &str, deck: &'b Deck) -> Vec<&'b str> {
+        if matches!(self.motion(name), Some(Motion::Aircraft(_))) { deck.starts.keys().chain(&deck.parking).map(String::as_str).collect() } else { deck.mounts.iter().map(String::as_str).collect() }
     }
 
     /// Units that start inside of other ones.
@@ -179,16 +192,16 @@ impl Senses<'_> {
                 Start::Deck(berth) => {
                     let at = at.key("deck");
                     let taken = mission.units.iter().take_while(|(other, _)| *other != name).find(|(_, p)| matches!(&p.start, Start::Deck(b) if b == berth) && p.waits == placement.waits && !p.waits);
-                    if let Some(mistake) = self.no_deck(name, &berth.ship) {
+                    if let Some(mistake) = self.no_deck(name, &berth.ship, false) {
                         self.add(at.key("ship"), mistake);
                     } else if matches!(mission.units.get(&berth.ship).map(|p| &p.start), Some(Start::Aboard(_))) {
                         self.add(at.key("ship"), format!("\"{}\" starts inside of another unit itself", berth.ship));
                     } else if mission.units.get(&berth.ship).is_some_and(|p| p.waits && !placement.waits) {
                         self.add(at.key("ship"), format!("\"{}\" waits to be spawned, so that nobody can stand on it from the start; add \"waits = true\" and spawn both together", berth.ship));
                     } else if let Some(deck) = self.definition(&berth.ship).and_then(Unit::deck)
-                        && !deck.mounts.contains(&berth.place)
+                        && !self.places(name, deck).contains(&berth.place.as_str())
                     {
-                        let mistake = format!("the deck of \"{}\" has no place \"{}\"; {}", berth.ship, berth.place, hint(&berth.place, deck.mounts.iter().map(String::as_str)));
+                        let mistake = format!("the deck of \"{}\" has no place \"{}\" for this unit; {}", berth.ship, berth.place, hint(&berth.place, self.places(name, deck)));
                         self.add(at.key("place"), mistake);
                     } else if let Some((other, _)) = taken {
                         self.add(at.key("place"), format!("the unit \"{other}\" already starts there"));
@@ -257,7 +270,7 @@ impl Senses<'_> {
         }
         if let Some(goal) = &orders.land {
             let mistake = match self.motion(unit) {
-                Some(Motion::Aircraft(_) | Motion::Helicopter(_)) if self.mission.units.contains_key(goal) => self.no_deck(unit, goal),
+                Some(Motion::Aircraft(_) | Motion::Helicopter(_)) if self.mission.units.contains_key(goal) => self.no_deck(unit, goal, true),
                 Some(Motion::Aircraft(a)) if a.legs.is_empty() => Some(format!("\"{unit}\" has no \"legs\" on which it could land")),
                 Some(Motion::Aircraft(_) | Motion::Helicopter(_)) | None => None,
                 Some(_) => Some(format!("\"{unit}\" is no aircraft, so that the order has no effect")),
@@ -306,7 +319,7 @@ impl Senses<'_> {
             Condition::Airborne(unit) => (item.key("airborne"), unit),
             Condition::Landed { unit, .. } => (item.key("landed").key("unit"), unit),
             Condition::OnDeck { unit, ship } => {
-                let mistake = self.no_deck(unit, ship);
+                let mistake = self.no_deck(unit, ship, true);
                 return mistake.into_iter().for_each(|message| self.add(item.key("on_deck"), message));
             }
             Condition::SetUp(unit) => {

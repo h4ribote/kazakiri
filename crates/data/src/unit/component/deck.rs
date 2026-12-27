@@ -1,23 +1,83 @@
+use crate::IndexMap;
 use crate::quantity::*;
 use glam::{DVec2, DVec3};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-/// Level surface on which helicopters land and stand while the ship is under way.
+/// Surface on which helicopters and aircraft with a hook land, stand and start while the ship is under way.
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Deck {
     /// Places in the model on which helicopters stand, with the nose along the direction of the mount. The first free ones are used first.
     pub mounts: Vec<String>,
+    /// The same for aircraft with wings, whose nose stands at the mount.
+    #[serde(default)]
+    pub parking: Vec<String>,
+    /// Places at which aircraft with wings start, by the mount at which the front wheel stands. The first free ones are used first.
+    #[serde(default)]
+    pub starts: IndexMap<String, DeckStart>,
+    #[serde(default)]
+    pub landing: Option<DeckLanding>,
     /// Height of the surface in the model.
     #[schemars(extend("above" = "0m", "most" = "100m"))]
     pub height: Length,
+    /// Part at the bow that rises like a ski jump.
+    #[serde(default)]
+    pub rise: Option<DeckRise>,
     /// Corners of the surface as the way to the right and to the stern in the model, in order around it.
     #[schemars(length(min = 3, max = 64))]
     pub outline: Vec<[f64; 2]>,
     /// Structures on the surface.
     #[serde(default)]
     pub obstacles: Vec<DeckObstacle>,
+}
+
+/// Start with a catapult, or a free run without the entries.
+#[derive(Clone, Debug, Default, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct DeckStart {
+    /// Mount at the end of a catapult.
+    pub to: Option<String>,
+    /// Speed relative to the ship that the catapult gives.
+    #[schemars(extend("above" = "0m/s", "most" = "200m/s"))]
+    pub speed: Option<Speed>,
+}
+
+/// Area in which aircraft with a hook touch down, and the wires that stop them.
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DeckLanding {
+    /// Mount at the stern on the middle line, along whose direction aircraft land.
+    pub from: String,
+    #[schemars(extend("above" = "0m", "most" = "500m"))]
+    pub length: Length,
+    #[schemars(extend("above" = "0m", "most" = "100m"))]
+    pub width: Length,
+    /// Way from the mount to the place at which the wheels touch.
+    #[schemars(extend("least" = "0m", "most" = "500m"))]
+    pub aim: Length,
+    /// Slope of the approach.
+    #[serde(default = "steep")]
+    #[schemars(extend("least" = "1deg", "most" = "10deg"))]
+    pub slope: Angle,
+    /// Mounts at the middles of the wires, from the stern on.
+    pub wires: Vec<String>,
+    #[schemars(extend("above" = "0m", "most" = "100m"))]
+    pub wire_length: Length,
+}
+
+fn steep() -> Angle {
+    Angle(3.5f64.to_radians())
+}
+
+/// Curve of a ski jump.
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DeckRise {
+    /// Way to the stern in the model at which it begins.
+    pub from: f64,
+    #[schemars(extend("least" = "50m", "most" = "10km"))]
+    pub radius: Length,
 }
 
 /// Structure on a deck, as a box between two opposite corners.
@@ -41,6 +101,20 @@ impl DeckObstacle {
 }
 
 impl Deck {
+    /// Mounts on the surface, each with the entry that names it.
+    pub fn places(&self) -> impl Iterator<Item = (&'static str, &str)> {
+        let landing = self.landing.iter().flat_map(|l| l.wires.iter().map(|w| ("landing", w.as_str())).chain([("landing", l.from.as_str())]));
+        let starts = self.starts.iter().flat_map(|(from, s)| [Some(from.as_str()), s.to.as_deref()].into_iter().flatten().map(|m| ("starts", m)));
+        self.mounts.iter().map(|m| ("mounts", m.as_str())).chain(self.parking.iter().map(|m| ("parking", m.as_str()))).chain(starts).chain(landing)
+    }
+
+    /// Height of the surface in the model, and its slope toward the bow, at a way to the stern.
+    pub fn profile(&self, z: f64) -> (f64, f64) {
+        let Some(rise) = &self.rise else { return (*self.height, 0.0) };
+        let way = (rise.from - z).max(0.0);
+        (*self.height + way * way / (2.0 * *rise.radius), way / *rise.radius)
+    }
+
     /// Whether a place in the model lies on the surface as seen from above.
     pub fn covers(&self, p: DVec2) -> bool {
         let corners = self.outline.iter().map(|c| DVec2::from(*c));
@@ -69,5 +143,14 @@ mod tests {
         }
         assert!(deck.has_room(DVec3::new(7.0, 9.0, 10.0), 5.0) && !deck.has_room(DVec3::new(4.0, 9.0, 10.0), 5.0), "the second one reaches over the edge");
         assert!(!deck.has_room(DVec3::new(12.0, 9.0, 8.0), 4.0), "a structure is in the way");
+        assert_eq!(deck.profile(-5.0), (9.0, 0.0));
+    }
+
+    #[test]
+    fn a_ski_jump_rises_toward_the_bow() {
+        let deck: Deck = toml::from_str("mounts = []\nheight = '16m'\noutline = [[0, 0], [20, 0], [20, 90]]\nrise = { from = 62, radius = '273m' }").unwrap();
+        assert_eq!(deck.profile(70.0), (16.0, 0.0));
+        let (height, slope) = deck.profile(2.0);
+        assert!((height - 22.6).abs() < 0.05 && (slope.atan().to_degrees() - 12.4).abs() < 0.1, "{height} m, slope {slope}");
     }
 }

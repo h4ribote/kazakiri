@@ -7,7 +7,7 @@ mod world;
 pub(crate) use world::{recover, weaken};
 
 use crate::air::{self, GRAVITY, SEA_DENSITY};
-use crate::deck::{Deck, Floor, Lashing};
+use crate::deck::{Floor, Lashing};
 use crate::flight::{Crash, STEP};
 use crate::kind::Mistakes;
 use glam::{DMat3, DQuat, DVec2, DVec3};
@@ -263,21 +263,9 @@ impl State {
         s
     }
 
-    /// Standing at a place on the deck of a ship with the engines off. The place and the direction of the nose are those of the model of the ship.
-    pub(crate) fn on_deck(craft: &Helicopter, deck: &Deck, at: DVec3, nose: DVec3) -> State {
-        let mut s = State { on_ground: true, gear: 1.0, thrust: 0.0, power: 0.0, rotor: 0.0, ..State::airborne(craft, deck.world(at), DVec3::ZERO, DQuat::IDENTITY) };
-        s.lashed = Some(Lashing { ship: deck.ship, at: at + DVec3::Y * craft.stature(1.0), nose });
-        s.follow(deck);
-        s
-    }
-
-    /// Moves with the deck to which it is tied.
-    fn follow(&mut self, deck: &Deck) {
-        let Some(l) = self.lashed else { return };
-        self.position = deck.world(l.at);
-        self.velocity = deck.velocity_at(self.position);
-        let nose = deck.along(l.nose).with_y(0.0).normalize_or(DVec3::NEG_Z);
-        self.attitude = upright(deck.along(DVec3::Y), nose);
+    /// Tied to the deck of a ship with the engines off, in a pose in the world.
+    pub(crate) fn on_deck(craft: &Helicopter, lash: Lashing, (position, attitude, velocity): (DVec3, DQuat, DVec3)) -> State {
+        State { on_ground: true, gear: 1.0, thrust: 0.0, power: 0.0, rotor: 0.0, lashed: Some(lash), ..State::airborne(craft, position, velocity, attitude) }
     }
 
     fn ahead(&self) -> DVec3 {
@@ -554,8 +542,8 @@ impl State {
         self.load = 1.0;
         self.spin = DVec3::ZERO;
         self.on_ground = !(lifts && self.thrust > 1.02 * weight);
-        if let Some(deck) = self.lashed.and_then(|l| floor.deck_of(l.ship)) {
-            self.follow(&deck);
+        if let Some((l, deck)) = self.lashed.and_then(|l| Some((l, floor.deck_of(l.ship)?))) {
+            (self.position, self.attitude, self.velocity) = deck.pose(&l);
             self.lashed = self.lashed.filter(|_| self.on_ground);
             return;
         }
@@ -575,7 +563,7 @@ impl State {
         self.position.y += (height - self.position.y) * SETTLING * STEP;
         self.attitude = self.attitude.slerp(upright(up, self.ahead()), SETTLING * STEP);
         let settled = slowed == DVec3::ZERO && (height - self.position.y).abs() < SETTLED && (self.attitude * DVec3::Y).angle_between(up) < LEVEL;
-        self.lashed = deck.filter(|_| settled && self.on_ground).map(|d| Lashing { ship: d.ship, at: d.local(self.position), nose: d.along_model(self.ahead()) });
+        self.lashed = deck.filter(|_| settled && self.on_ground).map(|d| d.tie(self.position, self.attitude));
     }
 }
 

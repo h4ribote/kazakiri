@@ -67,10 +67,14 @@ type = "datalink"
 net = "tactical"
 range = "150km"
 
-# Helicopters stand on every second place for aircraft, because their rotors need more room.
 [components.flight_deck]
 type = "deck"
-mounts = ["park_15", "park_11", "park_13", "park_9", "park_7", "park_5", "park_3", "park_1"]
+mounts = ["pad_1", "pad_2", "pad_3", "pad_4", "pad_5", "pad_6", "pad_7", "pad_8"]
+# The places beside the first catapult come last, because aircraft on them block it.
+parking = ["park_7", "park_9", "park_11", "park_6", "park_8", "park_10", "park_12", "park_13", "park_14", "park_16", "park_17", "park_18", "park_15", "park_19", "park_5", "park_4", "park_3", "park_2", "park_1"]
+# The last two lie in the landing area.
+starts = { catapult_1 = { to = "catapult_1_end", speed = "150kt" }, catapult_2 = { to = "catapult_2_end", speed = "150kt" }, catapult_3 = { to = "catapult_3_end", speed = "150kt" }, catapult_4 = { to = "catapult_4_end", speed = "150kt" } }
+landing = { from = "landing", length = "200m", width = "24m", aim = "72m", slope = "3.5deg", wires = ["wire_1", "wire_2", "wire_3", "wire_4"], wire_length = "26.8m" }
 height = "18.5m"
 outline = [
     [9.5, 0.0],

@@ -11,7 +11,7 @@ use bevy::light::NotShadowCaster;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy::world_serialization::{WorldAsset, WorldInstanceReady};
-use kazakiri_data::model::{SETUP_INPUT, barrel};
+use kazakiri_data::model::{SETUP_INPUT, numbered};
 use kazakiri_data::unit::{Component as Spec, Motion};
 use kazakiri_data::{Id, Model};
 use kazakiri_sim::flight::facing;
@@ -387,7 +387,7 @@ fn place_units(session: Res<Session>, origin: Res<Origin>, mut shown: Query<(&Sh
 
 /// Whether an input changes only once per tick, as the directions of components and the stages of a setup do.
 fn ticks(input: &str) -> bool {
-    input.starts_with(SETUP_INPUT) || input.rsplit_once('.').is_some_and(|(_, part)| !matches!(part, "recoil" | "spin") && barrel(part).is_none())
+    input.starts_with(SETUP_INPUT) || input.rsplit_once('.').is_some_and(|(_, part)| !matches!(part, "recoil" | "spin") && numbered(part).is_none())
 }
 
 /// Value between two ends that belongs to an input between two others.

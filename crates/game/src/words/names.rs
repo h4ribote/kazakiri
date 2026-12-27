@@ -6,6 +6,7 @@ use crate::hud::hits::Hit;
 use kazakiri_data::unit::component::{Goods, RadarRole};
 use kazakiri_data::unit::{Class, Component};
 use kazakiri_sim::Defence;
+use kazakiri_sim::deck::Held;
 use kazakiri_sim::event::{Refusal, Status};
 use kazakiri_sim::ship::Stage;
 
@@ -70,19 +71,32 @@ impl Words {
             Refusal::NoExit => ["出口の先に降ろせる場所がない", "NO FREE GROUND AT THE EXIT"],
             Refusal::Moving => ["両方が止まっている必要がある", "BOTH HAVE TO STAND STILL"],
             Refusal::TooHigh => ["地面の近くまで降りる必要がある", "COME DOWN TO THE GROUND"],
-            Refusal::NoRunway => ["自動で着陸できる滑走路がない", "NO RUNWAY FOR AN AUTOMATIC LANDING"],
+            Refusal::NoRunway => ["自動で着陸できる滑走路も甲板もない", "NO RUNWAY OR DECK FOR AN AUTOMATIC LANDING"],
             Refusal::NoGround => ["近くに降りられる場所がない", "NO PLACE TO LAND NEAR"],
         })
     }
 
-    /// Landing by the automatic pilot, with the airfield and the distance to it, and how the player takes over.
-    pub fn lands(&self, goal: Option<(&str, f64)>, has_stick: bool) -> String {
-        let what = self.pick(["自動で着陸中", "LANDS BY ITSELF"]);
+    /// Landing by the automatic pilot, which may wait for its turn, with the airfield or the ship and the distance to it, and how the player takes over.
+    pub fn lands(&self, goal: Option<(&str, f64)>, waits: bool, has_stick: bool) -> String {
+        let what = self.pick(if waits { ["着陸の順番待ち", "WAITS TO LAND"] } else { ["自動で着陸中", "LANDS BY ITSELF"] });
         let how = self.pick(if has_stick { ["操縦桿を動かすと交代", "move the stick to take over"] } else { ["操縦のキーで交代", "a key for flying takes over"] });
         match goal {
             Some((name, way)) => format!("{what}: {name} {}   {how}", distance(way)),
             None => format!("{what}   {how}"),
         }
+    }
+
+    /// What the crew of a deck does with the own aircraft, and what it waits for. During a launch there is no time to read.
+    pub fn crew(&self, held: Held) -> Option<String> {
+        let text = match held {
+            Held::Parked => ["甲板に駐機中   Shift で出力を 100 % にすると発艦位置へ運ばれる", "PARKED ON DECK   full power (Shift) brings you to a start"],
+            Held::Towed => ["甲板員が機体を移動中", "TOWED BY THE DECK CREW"],
+            Held::Ready { reheat: false } => ["発艦位置   F でフラップ、Shift で出力を 100 % にすると射出", "READY TO LAUNCH   flaps (F), then full power (Shift)"],
+            Held::Ready { reheat: true } => ["発艦位置   F でフラップ、Shift で出力 100 %、もう一度 Shift で再燃焼", "READY TO LAUNCH   flaps (F), full power (Shift), Shift again for reheat"],
+            Held::Waits => ["発艦待ち: ほかの機体が進路にいる", "WAITS UNTIL THE WAY IS CLEAR"],
+            Held::Launched => return None,
+        };
+        Some(self.pick(text).into())
     }
 
     /// Loading or unloading of a unit that is under way. Its share stands in a bar below, because names often end with a number.

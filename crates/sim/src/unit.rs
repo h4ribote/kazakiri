@@ -1,6 +1,7 @@
 //! State of one unit.
 
 use crate::cargo::{Cargo, Transfer};
+use crate::deck::{Lashing, StartState};
 use crate::event::{Defence, Drive};
 use crate::flight::{Controls, Crash, State};
 use crate::kind::{Kind, Place};
@@ -20,7 +21,7 @@ use crate::vehicle::driver::Driver;
 use crate::weapons::Noticed;
 use glam::{DQuat, DVec3};
 use kazakiri_data::Text;
-use kazakiri_data::model::{SETUP_INPUT, barrel};
+use kazakiri_data::model::{SETUP_INPUT, numbered};
 use kazakiri_data::unit::component::{Gun, Launcher};
 use kazakiri_data::unit::{Class, Component, Motion};
 use std::sync::Arc;
@@ -196,6 +197,8 @@ pub struct EquipmentState {
     pub(crate) claimed: f64,
     /// For every barrel of a gun or launcher, how far it has not yet come back from the last shot: 1 at the shot and 0 at rest.
     pub recoil: Vec<f64>,
+    /// Moving parts of the starts of a deck, in their order.
+    pub(crate) starts: Vec<StartState>,
     /// Rounds that revolving barrels have moved on by.
     pub spin: f64,
     /// The present fire of a gun.
@@ -228,6 +231,7 @@ impl EquipmentState {
             trigger: false,
             claimed: 0.0,
             recoil: vec![0.0; barrels],
+            starts: if let Component::Deck(d) = spec { vec![StartState::default(); d.starts.len()] } else { vec![] },
             spin: 0.0,
             fire: Fire::default(),
             correction: Correction::default(),
@@ -300,6 +304,11 @@ impl Unit {
     /// Whether an aircraft or a helicopter stands or rolls on the ground.
     pub fn grounded(&self) -> bool {
         self.flight().is_some_and(|s| s.on_wheels) || self.hover().is_some_and(|s| s.on_ground)
+    }
+
+    /// How an aircraft is tied to the deck of a ship, if it stands still on one.
+    pub fn lashed(&self) -> Option<Lashing> {
+        self.flight().and_then(|s| s.tied).map(|t| t.lash).or_else(|| self.hover()?.lashed)
     }
 
     /// Whether the unit is steady enough for the crew to fire in a high arc, for which vehicles stop.
@@ -385,7 +394,11 @@ impl Unit {
                 "recoil" => Some(e.recoil.iter().copied().fold(0.0, f64::max)),
                 "spin" => Some(e.spin),
                 "out" => Some(e.out),
-                part => e.recoil.get(barrel(part)?).copied(),
+                part => match numbered(part)? {
+                    ("shuttle", i) => e.starts.get(i).map(|s| s.shuttle),
+                    ("shield", i) => e.starts.get(i).map(|s| s.shield),
+                    (_, i) => e.recoil.get(i).copied(),
+                },
             };
         }
         let (ahead, right) = (self.forward(), self.attitude * DVec3::X);
@@ -416,6 +429,7 @@ impl Unit {
             (MotionState::Aircraft(s), "flaps") => Some(s.flaps),
             (MotionState::Aircraft(s), "gear") => Some(s.gear),
             (MotionState::Aircraft(s), "airbrake") => Some(s.airbrake),
+            (MotionState::Aircraft(s), "hook") => Some(s.hook),
             (MotionState::Aircraft(s), "power") => Some(s.power),
             (MotionState::Aircraft(s), "reheat") => Some(s.reheat),
             (MotionState::Helicopter(s), "airspeed") => Some(s.indicated_speed()),

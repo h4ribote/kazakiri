@@ -2,19 +2,19 @@
 
 use super::super::combat::{Hindrance, approach, paint, readiness};
 use super::super::flight::{Danger, KNOTS, LOW};
+use super::super::glide::{guide, shade};
 use super::super::hits::Hit;
 use super::super::sight::barrel;
 use super::super::{AMBER, GREEN, RED};
 use super::Cabin;
 use crate::combat::{known, target};
-use crate::ink::{Ink, Pen, Surface, width};
+use crate::ink::{Ink, Pen, Surface, circle, width};
 use crate::words::degrees;
 use bevy::prelude::{Alpha, Color, Vec2, Vec3};
 use kazakiri_data::unit::component::RadarRole;
 use kazakiri_data::unit::Class;
 use kazakiri_sim::event::Refusal;
 use kazakiri_sim::glam::DVec3;
-use kazakiri_terrain::Strip;
 use std::cell::RefCell;
 use std::f32::consts::TAU;
 
@@ -128,9 +128,7 @@ pub fn draw(ink: &mut Ink, on: &Surface, cabin: &Cabin) {
     let glass = Glass { on, eye: cabin.eye, k, fine: new(FINE), letter: new(LETTER), taken: RefCell::default() };
     ink.area(on, &on.outline(), TINT);
     ladder(ink, &glass, cabin);
-    if cabin.wings.is_some() && cabin.gear > 0.5 && !cabin.grounded {
-        runway(ink, &glass, cabin);
-    }
+    landing(ink, &glass, cabin);
     flight(ink, &glass, cabin);
     strip(ink, &glass, cabin);
     let aimed = attack(ink, &glass, cabin);
@@ -138,16 +136,22 @@ pub fn draw(ink: &mut Ink, on: &Surface, cabin: &Cabin) {
     alarm(ink, &glass, cabin);
 }
 
-/// Distance in metres up to which a runway is outlined.
-const APPROACH: f64 = 12_000.0;
-
-/// Outline of the nearest runway ahead, with a line across the end where the wheels should touch it. It is seen through the nose as well.
-fn runway(ink: &mut Ink, glass: &Glass, cabin: &Cabin) {
-    let (eye, ahead) = (cabin.frame.lens.eye, cabin.attitude * DVec3::NEG_Z);
-    let far = |s: &&Strip| s.center.distance(eye);
-    let near = cabin.frame.session.world.terrain.strips.iter().filter(|s| far(s) < APPROACH && (s.center - eye).dot(ahead) > 0.0).min_by(|a, b| far(a).total_cmp(&far(b)));
-    let Some(strip) = near else { return };
-    for [a, b] in edges(strip, eye) {
+/// Outline of the nearest runway or deck ahead, with a line across where the wheels should touch it, and the ball of the landing lamp beside that line. It is seen through the nose as well.
+fn landing(ink: &mut Ink, glass: &Glass, cabin: &Cabin) {
+    let unit = cabin.frame.unit;
+    let Some(guide) = unit.flight().zip(unit.kind.aircraft.as_ref()).and_then(|(state, craft)| guide(cabin.frame, state, craft)) else { return };
+    let eye = cabin.frame.lens.eye;
+    if let Some(ball) = guide.ball
+        && let Some(at) = glass.on.seen(glass.eye, cabin.body(guide.edges[4][0] - eye))
+    {
+        let (k, middle) = (glass.k, at - Vec2::X * 0.016 * glass.k);
+        for side in [-1.0, 1.0] {
+            ink.line(glass.on, middle + Vec2::X * side * 0.004 * k, middle + Vec2::X * side * 0.010 * k, glass.fine);
+        }
+        let color = shade(ball);
+        ink.ring(glass.on, &circle(0.0024 * k).iter().map(|p| middle + Vec2::Y * ball as f32 * 0.012 * k + *p).collect::<Vec<_>>(), Pen { color, ..glass.letter });
+    }
+    for [a, b] in guide.edges {
         // Behind the eye a line has no place on the glass, so that it is drawn in pieces.
         let seen: Vec<Option<Vec2>> = (0..=16).map(|i| glass.on.seen(glass.eye, cabin.body(a.lerp(b, i as f64 / 16.0) - eye))).collect();
         for pair in seen.windows(2) {
@@ -156,16 +160,6 @@ fn runway(ink: &mut Ink, glass: &Glass, cabin: &Cabin) {
             }
         }
     }
-}
-
-/// Lines of a runway for someone who comes from a place: both sides, both ends, and the line behind the nearer end on which to land.
-fn edges(strip: &Strip, from: DVec3) -> [[DVec3; 2]; 5] {
-    let (right, ahead) = (strip.attitude() * DVec3::X * strip.half_width, strip.attitude() * DVec3::NEG_Z);
-    // Someone who comes from the far side lands in the other direction.
-    let ahead = if (strip.center - from).dot(ahead) < 0.0 { -ahead } else { ahead };
-    let across = |way: f64| [-1.0, 1.0].map(|side| strip.center + ahead * way + right * side);
-    let ([a, b], [c, d]) = (across(-strip.half_length), across(strip.half_length));
-    [[a, b], [c, d], [a, c], [b, d], across((300.0 - strip.half_length).min(0.0))]
 }
 
 /// Horizon and pitch ladder around the heading, and the mark of the nose.
@@ -489,20 +483,6 @@ mod tests {
             }
             let free = Vec2::new(side * (0.1 - MARGIN), -0.05);
             assert_eq!(glass.beside(free, 0.0095), free);
-        }
-    }
-
-    #[test]
-    fn runways_are_outlined_from_where_the_aircraft_comes() {
-        let session = crate::session::tests::flight();
-        let strip = &session.world.terrain.strips[0];
-        let ahead = strip.attitude() * DVec3::NEG_Z;
-        for side in [-1.0, 1.0] {
-            let from = strip.center + ahead * side * 5000.0 + DVec3::Y * 200.0;
-            let [near, far, .., touch] = edges(strip, from);
-            let way = |line: [DVec3; 2]| line[0].midpoint(line[1]).distance(from);
-            assert!(way(near) < way(touch) && way(touch) < way(far));
-            assert!((way(far) - way(near) - 2.0 * strip.half_length).abs() < 5.0 && (near[0].distance(near[1]) - 2.0 * strip.half_width).abs() < 1e-6);
         }
     }
 

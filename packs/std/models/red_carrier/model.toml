@@ -148,10 +148,17 @@ park_6 = { at = [10.2, 16.0, 208.0], direction = [-1.0, 0.0, 0.0] }
 # These two places are the elevators.
 park_7 = { at = [24.05, 16.0, 100.9] }
 park_8 = { at = [24.05, 16.0, 180.9] }
+# Middles of the places for helicopters, whose rotors stay clear of the landing area and whose tails can turn beside the island. The places 2 and 3 block the first starting place.
+pad_1 = { at = [18.5, 16.0, 208.0], direction = [-1.0, 0.0, 0.0] }
+pad_2 = { at = [8.5, 16.0, 84.0], direction = [-1.0, 0.0, 0.0] }
+pad_3 = { at = [8.5, 16.0, 108.0], direction = [-1.0, 0.0, 0.0] }
 wake = { at = [0.0, 0.0, 242.0], direction = [0.0, 0.0, 1.0] }
 flag = { at = [0.0, 20.6, 245.65] }
 
 [animations]
+# The deck lists its second starting place first.
+shield_1 = { parts = ["blast_2.deflector"], input = "flight_deck.shield_1", to = ["0deg", "-50deg"] }
+shield_2 = { parts = ["blast_1.deflector"], input = "flight_deck.shield_2", to = ["0deg", "-50deg"] }
 air_radar = { parts = ["air_radar.air_search_rotor"], input = "air_radar.scan", to = ["0deg", "-360deg"] }
 surface_radar = { parts = ["surface_radar.surface_search_rotor", "nav_radar.nav_rotor"], input = "surface_radar.scan", to = ["0deg", "-360deg"] }
 director_fore_azimuth = { parts = ["director_fore.director_azimuth"], input = "director_fore.azimuth", to = ["0rad", "-1rad"] }

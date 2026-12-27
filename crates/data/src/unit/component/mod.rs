@@ -16,7 +16,7 @@ mod warhead;
 mod warning;
 
 pub use datalink::Datalink;
-pub use deck::{Deck, DeckObstacle};
+pub use deck::{Deck, DeckLanding, DeckObstacle, DeckRise, DeckStart};
 pub use fire_control::FireControl;
 pub use gun::Gun;
 pub use hold::Hold;

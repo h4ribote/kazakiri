@@ -9,15 +9,17 @@ mod land;
 mod route;
 
 pub use guide::orbit_radius;
-pub use land::{Approach, Landing};
+pub use land::{Approach, Field, Landing};
 pub(crate) use land::runway_needed;
 pub(crate) use attack::{LAUNCH_SHARE, STALE};
 pub(crate) use route::circle;
 
 use crate::air;
+use crate::deck::Act;
 use crate::evasion::Alarm;
 use crate::flight::Controls;
 use crate::picture::{Contact, ContactId, Threat};
+use crate::ship::heading;
 use crate::unit::{MotionState, Unit, UnitId};
 use crate::vehicle::driver::Driver;
 use crate::world::World;
@@ -199,6 +201,15 @@ impl World {
         let mut d = Decision { controls: Controls { pitch: None, roll: None, yaw: 0.0, ..unit.controls.clone() }, orders: unit.orders.clone(), target: unit.target, launches: vec![], jam: false };
         let orders = &mut d.orders;
 
+        // On a deck full power tells the crew to launch the aircraft, and to bring it to a start before.
+        if let Some(tied) = &state.tied
+            && unit.approach().is_none()
+        {
+            let stays = orders.given.route.is_none() && orders.given.orbit.is_none() && orders.given.attack.is_empty();
+            orders.phase = Phase::Takeoff { heading: heading(state.forward()) };
+            d.controls = Controls { aim: None, landing: None, lever: if stays { 0.0 } else { craft.full_power() }, flaps: !stays, gear: true, brake: tied.act == Act::Hold, ..d.controls };
+            return d;
+        }
         // From the approach on nothing else counts, not even a threat.
         if unit.approach().is_some_and(Approach::is_committed) {
             self.go_down(unit, craft, state, &mut d.controls);
@@ -243,7 +254,7 @@ impl World {
 
         if homeward && orders.phase == Phase::Follow {
             if d.controls.landing.is_none() {
-                d.controls.landing = self.approach_to(craft, state, orders.given.land.as_deref());
+                d.controls.landing = self.approach_to(unit, craft, state, orders.given.land.as_deref());
             }
             if d.controls.landing.is_some() {
                 self.go_down(unit, craft, state, &mut d.controls);

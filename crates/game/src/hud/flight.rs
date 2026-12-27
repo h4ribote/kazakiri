@@ -2,24 +2,26 @@
 
 use super::combat::{ROW, Row, equipment};
 use super::sight::{barrel, gunsight};
-use super::{AMBER, DIM, Frame, GREEN, OUTSIDE, RED, Show, WHITE, beside_map, by_itself, warning_place};
+use super::{AMBER, DIM, Frame, GREEN, OUTSIDE, RED, Show, WHITE, beside_map, by_itself, glide, warning_place};
 use crate::canvas::{Align, Canvas, turned, width};
 use crate::hands::Handling;
 use crate::words::bearing;
 use bevy::prelude::{Color, Vec2};
 use kazakiri_sim::glam::{DQuat, DVec2, DVec3};
-use kazakiri_sim::pilot::Landing;
-use kazakiri_sim::{Aircraft, State};
+use kazakiri_sim::pilot::{Approach, Field, Landing};
+use kazakiri_sim::{Aircraft, State, UnitId};
 use kazakiri_terrain::layout::NameKind;
 
 pub const KNOTS: f64 = 3600.0 / 1852.0;
+/// Place of the landing lamp beside the altitude.
+const LAMP: Vec2 = Vec2::new(-40.0, 36.0);
 /// Share of the fuel capacity that counts as little.
 const LITTLE_FUEL: f64 = 0.15;
 
-/// Height of the wheels above ground or water.
+/// Height of the wheels above ground, water or a deck.
 pub fn height(frame: &Frame, state: &State, craft: &Aircraft) -> f64 {
-    let ground = frame.session.world.terrain.surface(state.position.x, state.position.z);
-    (state.position.y - ground - craft.spec.center.y).max(0.0)
+    let wheels = state.position - DVec3::Y * craft.spec.center.y;
+    (wheels.y - frame.session.world.floor(wheels).surface(wheels.x, wheels.z)).max(0.0)
 }
 
 pub fn is_thirsty(state: &State, craft: &Aircraft) -> bool {
@@ -35,6 +37,7 @@ pub fn columns(canvas: &Canvas, show: &Show) -> [Vec2; 2] {
 pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     let unit = frame.unit;
     let (Some(state), Some(craft)) = (unit.flight(), &unit.kind.aircraft) else { return };
+    glide::draw(canvas, frame, state, craft, columns(canvas, frame.show)[1] + LAMP);
     symbols(canvas, frame, state, frame.session.shown(unit).1);
     gunsight(canvas, frame);
     let (at, half) = (Vec2::new(canvas.size.x / 2.0, 14.0), Vec2::new(width("000", 26.0) / 2.0, 0.0));
@@ -84,23 +87,31 @@ fn column(canvas: &mut Canvas, at: Vec2, align: Align, large: String, small: &[S
 
 /// What the automatic pilot does with the aircraft while the player has not the stick.
 pub fn held(frame: &Frame) -> Option<String> {
-    landing(frame).or_else(|| frame.hands.held.map(|_| frame.words.held.into()))
+    let crew = frame.session.world.held_on_deck(frame.unit).and_then(|c| frame.words.crew(c));
+    crew.or_else(|| landing(frame)).or_else(|| frame.hands.held.map(|_| frame.words.held.into()))
 }
 
 /// Landing that the automatic pilot carries out for the player.
 pub fn landing(frame: &Frame) -> Option<String> {
     let layout = frame.session.world.terrain.layout();
+    let by_ship = |ship: UnitId| frame.session.world.get(ship).map(|s| (s.label.get(frame.language), (s.position - frame.position).with_y(0.0).length()));
     let goal = match frame.unit.controls.landing.as_ref()? {
         Landing::Runway(approach) => {
-            let center = frame.session.world.terrain.strips[approach.strip()].center;
-            let far = |at: DVec2| at.distance(DVec2::new(center.x, center.z));
-            let name = layout.names.iter().filter(|n| n.kind == NameKind::Airfield).min_by(|a, b| far(a.at).total_cmp(&far(b.at)));
-            name.map(|n| (n.text.get(frame.language), (center - frame.position).with_y(0.0).length()))
+            match approach.field() {
+                Field::Strip(i) => {
+                    let center = frame.session.world.terrain.strips[i].center;
+                    let far = |at: DVec2| at.distance(DVec2::new(center.x, center.z));
+                    let name = layout.names.iter().filter(|n| n.kind == NameKind::Airfield).min_by(|a, b| far(a.at).total_cmp(&far(b.at)));
+                    name.map(|n| (n.text.get(frame.language), (center - frame.position).with_y(0.0).length()))
+                }
+                Field::Ship(ship) => by_ship(ship),
+            }
         }
-        Landing::Deck(ship, _) => frame.session.world.get(*ship).map(|s| (s.label.get(frame.language), (s.position - frame.position).with_y(0.0).length())),
+        Landing::Deck(ship, _) => by_ship(*ship),
         Landing::Place(_) => None,
     };
-    Some(frame.words.lands(goal, frame.handling.has_stick(frame.piloting)))
+    let blocked = frame.unit.approach().is_some_and(Approach::is_blocked);
+    Some(frame.words.lands(goal, blocked, frame.handling.has_stick(frame.piloting)))
 }
 
 fn symbols(canvas: &mut Canvas, frame: &Frame, state: &State, attitude: DQuat) {
@@ -184,7 +195,7 @@ fn block(canvas: &mut Canvas, frame: &Frame, state: &State, craft: &Aircraft) {
     if !frame.show.help {
         all.extend(equipment(frame));
     }
-    let extended: Vec<(&str, Color)> = [(words.gear, controls.gear, state.gear), (words.flaps, controls.flaps, state.flaps), (words.brake, controls.brake, 1.0)]
+    let extended: Vec<(&str, Color)> = [(words.gear, controls.gear, state.gear), (words.flaps, controls.flaps, state.flaps), (words.hook, state.hook > 0.98, state.hook), (words.brake, controls.brake, 1.0)]
         .into_iter()
         .filter(|(_, wanted, now)| *wanted || (*now > 0.01 && *now < 1.0))
         .map(|(name, wanted, now)| (name, if (now - wanted as u8 as f64).abs() > 0.02 { AMBER } else { WHITE }))

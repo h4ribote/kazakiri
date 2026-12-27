@@ -150,7 +150,7 @@ pub struct Orders {
     pub unload: bool,
     /// Name of a zone along whose edge an aircraft circles as soon as it has no route or has reached the end of it.
     pub orbit: Option<String>,
-    /// Name of an airfield, or for helicopters also of a ship with a deck, on which an aircraft lands when its route is over, its weapons are used up or its fuel only lasts for the way.
+    /// Name of an airfield, or of a ship with a deck that suits the aircraft, on which an aircraft lands when its route is over, its weapons are used up or its fuel only lasts for the way.
     pub land: Option<String>,
     /// Names of zones in which a vehicle takes a firing position, one after the other. It then neither follows its route nor closes in on what it shall attack.
     pub positions: Vec<String>,
@@ -259,7 +259,7 @@ pub enum Condition {
     Airborne(String),
     /// An aircraft stands still on a runway, after having flown.
     Landed { unit: String, airfield: String },
-    /// A helicopter that has flown stands on the deck of a ship.
+    /// An aircraft that has flown stands on the deck of a ship.
     OnDeck { unit: String, ship: String },
     /// A vehicle with a `setup` is unfolded, and all of its components can work.
     SetUp(String),

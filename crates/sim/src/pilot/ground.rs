@@ -2,6 +2,7 @@
 
 use super::route::lever;
 use crate::aircraft::Aircraft;
+use crate::deck::Area;
 use crate::flight::{Controls, State};
 use crate::ship::{along, heading, wrap};
 use crate::unit::Unit;
@@ -43,6 +44,11 @@ impl Line {
 
     fn right(&self) -> DVec3 {
         self.ahead.cross(DVec3::Y)
+    }
+
+    /// Middle line of the landing area of a deck.
+    pub fn on_deck(area: &Area) -> Line {
+        Line { begin: area.begin, ahead: area.ahead, length: area.length }
     }
 
     pub fn place(&self, way: f64, right: f64) -> DVec3 {

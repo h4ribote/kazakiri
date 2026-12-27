@@ -4,7 +4,7 @@
 //! A comment `<!-- fields: Type -->` or `<!-- variants: Type -->` stands before the table that describes a type; `Type.tag` is one form of a type.
 
 use kazakiri_data::instrument::{COMPONENT_CONDITIONS, CONDITIONS, DisplayUnit, INSTRUMENT_INPUTS, LETTERS};
-use kazakiri_data::model::{BARREL_INPUT, COMPONENT_INPUTS, INPUTS, SETUP_INPUT};
+use kazakiri_data::model::{COMPONENT_INPUTS, INPUTS, NUMBERED_INPUTS, SETUP_INPUT};
 use kazakiri_data::pack::PackInfo;
 use kazakiri_data::unit::logic::SignalType;
 use kazakiri_data::unit::{Component, Motion};
@@ -235,7 +235,7 @@ fn inputs_of_models_are_those_of_the_program() {
     let document = document();
     let (_, rest) = document.split_once("使える入力:\n").unwrap();
     let described: BTreeSet<&str> = rest.lines().skip(3).take_while(|l| l.starts_with('|')).flat_map(|l| l.split('|').nth(1).unwrap().split(", ")).map(|w| w.trim().trim_matches('`')).collect();
-    let components: Vec<String> = COMPONENT_INPUTS.iter().chain([&BARREL_INPUT]).map(|part| format!("<部品>.{part}")).collect();
+    let components: Vec<String> = COMPONENT_INPUTS.iter().chain(&NUMBERED_INPUTS).map(|part| format!("<部品>.{part}")).collect();
     let stage = format!("{SETUP_INPUT}<段階>");
     assert_eq!(described, INPUTS.into_iter().chain(components.iter().map(String::as_str)).chain([stage.as_str()]).collect());
 }
@@ -472,6 +472,7 @@ const HOSTS: &[(&str, &str, &str)] = &[
     ("Component.hold", "component", "type = 'hold', mounts = [], length = '1m', opening = ['1m', '1m'], @"),
     ("Component.supply", "component", "type = 'supply', gives = [], @"),
     ("Component.deck", "component", "type = 'deck', mounts = [], height = '1m', outline = [], @"),
+    ("DeckLanding", "component", "type = 'deck', mounts = [], height = '1m', outline = [], landing = { from = 'a', length = '9m', width = '9m', aim = '9m', wires = [], wire_length = '9m', @ }"),
     ("Component.warhead", "component", "type = 'warhead', damage = 1, radius = '1m', fuse = '1m', @"),
     ("Model", "model", "file = 'x.glb'\n@"),
     ("Mount", "model", "file = 'x.glb'\nmounts.a = { at = [0, 0, 0], @ }"),

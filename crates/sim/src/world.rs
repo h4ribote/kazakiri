@@ -1,5 +1,6 @@
 //! The world and the order of events within a step.
 
+use crate::deck::{Deck, Floor};
 use crate::event::{Command, Defence, Drive, Event, Order, Refusal};
 use crate::flight::{Controls, STEP, State};
 use crate::kind::{Kind, Kinds};
@@ -127,10 +128,11 @@ impl World {
             }
             _ => None,
         };
-        let on_deck = if let Start::Deck(b) = &p.start { Some(self.stand_on_deck(&kind, b).context("start")?) } else { None };
+        let on_deck = if let Start::Deck(b) = &p.start { Some(self.start_on_deck(&kind, b).context("start")?) } else { None };
+        let on_deck = on_deck.and_then(|l| Some((l, self.get(l.ship).and_then(Deck::of)?.pose(&l))));
         let (position, attitude) = match (&carrier, &on_deck) {
             (Some((.., position, attitude)), _) => (*position, *attitude),
-            (_, Some(s)) => (s.position, s.attitude),
+            (_, Some((_, (position, attitude, _)))) => (*position, *attitude),
             _ => places::start(&self.terrain, &kind, &p.start)?,
         };
         let speed = if let Start::At(s) = &p.start { *s.speed } else { 0.0 };
@@ -144,7 +146,14 @@ impl World {
             let i = unit.kind.component(component).with_context(|| format!("loads: component \"{component}\" does not exist"))?;
             unit.equipment[i].count = *count;
         }
+        if let Some((_, (.., velocity))) = on_deck {
+            unit.velocity = velocity;
+        }
         match &mut unit.motion {
+            MotionState::Aircraft(s) if let Some((lash, pose)) = on_deck => {
+                **s = State::on_deck(unit.kind.aircraft.as_ref().unwrap(), lash, pose);
+                unit.controls.brake = true;
+            }
             MotionState::Aircraft(s) if runway => {
                 (s.gear, s.on_wheels) = (1.0, true);
                 unit.controls.brake = true;
@@ -156,9 +165,8 @@ impl World {
             MotionState::Helicopter(s) => {
                 let craft = unit.kind.helicopter.as_ref().unwrap();
                 let height = position.y - craft.spec.center.y - terrain.surface(position.x, position.z);
-                if let Some(stands) = on_deck {
-                    unit.velocity = stands.velocity;
-                    **s = stands;
+                if let Some((lash, pose)) = on_deck {
+                    **s = rotor::State::on_deck(craft, lash, pose);
                 } else if runway || height < places::STANDING {
                     **s = rotor::State::landed(craft, &terrain, position.x, position.z, attitude);
                     (unit.position, unit.attitude) = (s.position, s.attitude);
@@ -268,6 +276,7 @@ impl World {
             self.sense();
             self.think();
             self.steer();
+            self.serve_decks();
             self.defend();
         }
         self.fire_rounds();
@@ -380,11 +389,23 @@ impl World {
 
     pub(crate) fn move_aircraft(&mut self) {
         self.drop_wrecks();
-        for unit in self.units.iter_mut().filter(|u| u.alive()) {
-            let MotionState::Aircraft(state) = &mut unit.motion else { continue };
-            state.step(unit.kind.aircraft.as_ref().unwrap(), &self.terrain, &unit.controls);
-            (unit.position, unit.velocity, unit.attitude) = (state.position, state.velocity, state.attitude);
+        let decks = self.decks();
+        let mut moved = vec![];
+        for unit in self.units.iter().filter(|u| u.alive()) {
+            let MotionState::Aircraft(state) = &unit.motion else { continue };
+            let craft = unit.kind.aircraft.as_ref().unwrap();
+            let mut state = (**state).clone();
+            state.step(craft, Floor::below(&self.terrain, &decks, state.position - DVec3::Y * craft.spec.center.y), &unit.controls);
+            moved.push((unit.id, state));
         }
+        for (id, moved) in moved {
+            let unit = self.get_mut(id).unwrap();
+            (unit.position, unit.velocity, unit.attitude) = (moved.position, moved.velocity, moved.attitude);
+            if let MotionState::Aircraft(state) = &mut unit.motion {
+                **state = moved;
+            }
+        }
+        self.work_starts();
         self.move_helicopters();
         self.fly_into_things();
     }

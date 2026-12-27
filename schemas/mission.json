@@ -627,7 +627,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "A helicopter that has flown stands on the deck of a ship.",
+          "description": "An aircraft that has flown stands on the deck of a ship.",
           "properties": {
             "on_deck": {
               "additionalProperties": false,
@@ -1132,7 +1132,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "A helicopter that has flown stands on the deck of a ship.",
+          "description": "An aircraft that has flown stands on the deck of a ship.",
           "properties": {
             "on_deck": {
               "anyOf": [
@@ -1762,7 +1762,7 @@
         },
         "land": {
           "default": null,
-          "description": "Name of an airfield, or for helicopters also of a ship with a deck, on which an aircraft lands when its route is over, its weapons are used up or its fuel only lasts for the way.",
+          "description": "Name of an airfield, or of a ship with a deck that suits the aircraft, on which an aircraft lands when its route is over, its weapons are used up or its fuel only lasts for the way.",
           "type": [
             "string",
             "null"
@@ -1891,7 +1891,7 @@
             }
           ],
           "default": null,
-          "description": "Name of an airfield, or for helicopters also of a ship with a deck, on which an aircraft lands when its route is over, its weapons are used up or its fuel only lasts for the way."
+          "description": "Name of an airfield, or of a ship with a deck that suits the aircraft, on which an aircraft lands when its route is over, its weapons are used up or its fuel only lasts for the way."
         },
         "orbit": {
           "anyOf": [

@@ -1,6 +1,7 @@
 //! Fuses, explosions, damage and the end of units.
 
 use crate::air::GRAVITY;
+use crate::deck::{Deck, Lashing, Tied};
 use crate::event::Event;
 use crate::flight::{Crash, STEP, State};
 use crate::kind::Hull;
@@ -15,6 +16,8 @@ use kazakiri_terrain::Terrain;
 const COMPONENT_TOUGHNESS: f64 = 60.0;
 /// Time for which the wreck of an aircraft lies on land.
 const WRECK_STAYS: f64 = 20.0;
+/// Height in metres above the ground from which a wreck falls instead of lying there.
+const HANGING: f64 = 6.0;
 /// Distance from an explosion within which the crew of a vehicle takes it for fire at its position.
 const SHELLED: f64 = 300.0;
 /// Radius of the fireball of an aircraft that hits the ground.
@@ -380,10 +383,32 @@ impl World {
         }
     }
 
-    /// Moves destroyed aircraft and helicopters by one step.
+    /// Moves destroyed aircraft and helicopters by one step. Those that are tied to a deck go along with the ship.
     pub(crate) fn drop_wrecks(&mut self) {
         let mut down = vec![];
-        for unit in self.units.iter_mut().filter(|u| u.destroyed.is_some()) {
+        let tied: Vec<(UnitId, Lashing)> = self.units.iter().filter(|u| u.destroyed.is_some()).filter_map(|u| Some((u.id, u.lashed()?))).collect();
+        for (id, lash) in tied {
+            let pose = self.get(lash.ship).and_then(Deck::of).map(|d| d.pose(&lash));
+            let unit = self.get_mut(id).unwrap();
+            let state = match &mut unit.motion {
+                MotionState::Aircraft(s) => {
+                    s.tied = s.tied.filter(|_| pose.is_some());
+                    (&mut s.position, &mut s.attitude, &mut s.velocity, &mut s.crash)
+                }
+                MotionState::Helicopter(s) => {
+                    s.lashed = s.lashed.filter(|_| pose.is_some());
+                    (&mut s.position, &mut s.attitude, &mut s.velocity, &mut s.crash)
+                }
+                _ => continue,
+            };
+            match pose {
+                Some(pose) => (*state.0, *state.1, *state.2) = pose,
+                // Without the ship it falls into the sea.
+                None => *state.3 = None,
+            }
+            (unit.position, unit.attitude, unit.velocity) = (*state.0, *state.1, *state.2);
+        }
+        for unit in self.units.iter_mut().filter(|u| u.destroyed.is_some() && u.lashed().is_none()) {
             let hit = match &mut unit.motion {
                 MotionState::Aircraft(state) => {
                     let hit = fall(state, &self.terrain);
@@ -401,23 +426,37 @@ impl World {
                 down.push(unit.id);
             }
         }
-        for id in down {
+        // The fall ends on a deck as well, and the wreck stays there.
+        let decks = self.decks();
+        let caught = |u: &Unit| {
+            let low = u.position - DVec3::Y * u.kind.center.y;
+            let falls = u.destroyed.is_some() && u.leaves.is_none() && matches!(u.motion, MotionState::Aircraft(_) | MotionState::Helicopter(_));
+            falls && (u.lashed().is_some() || decks.iter().any(|d| d.is_touched(low)))
+        };
+        let landed: Vec<UnitId> = self.units.iter().filter(|u| caught(u)).map(|u| u.id).collect();
+        for id in landed.into_iter().chain(down) {
             self.wreck(id);
         }
     }
 
-    /// Ends the fall of an aircraft or a helicopter: it burns on land for a while, or vanishes in the water.
+    /// Ends the fall of an aircraft or a helicopter: it burns on land or on a deck for a while, or vanishes in the water.
     fn wreck(&mut self, id: UnitId) {
         let now = self.time();
+        let u = self.get(id).unwrap();
+        let low = u.position - DVec3::Y * u.kind.center.y;
+        let lash = u.lashed().or_else(|| self.decks().iter().find(|d| d.is_touched(low)).map(|d| d.tie(u.position, u.attitude)));
+        // What has met the side or the island of a ship falls on from there.
+        let hangs = lash.is_none() && low.y > self.terrain.surface(low.x, low.z) + HANGING;
         let unit = self.get_mut(id).unwrap();
+        let crash = if hangs { None } else { lash.map(|_| Crash::Ground).or(unit.crash()) };
         match &mut unit.motion {
-            MotionState::Aircraft(s) => (s.velocity, s.spin) = (DVec3::ZERO, DVec3::ZERO),
-            MotionState::Helicopter(s) => (s.velocity, s.spin, s.rotor) = (DVec3::ZERO, DVec3::ZERO, 0.0),
+            MotionState::Aircraft(s) => (s.velocity, s.spin, s.tied, s.crash) = (DVec3::ZERO, DVec3::ZERO, lash.map(Tied::new), crash),
+            MotionState::Helicopter(s) => (s.velocity, s.spin, s.rotor, s.lashed, s.crash) = (DVec3::ZERO, DVec3::ZERO, 0.0, lash, crash),
             _ => return,
         }
         unit.velocity = DVec3::ZERO;
-        let on_water = unit.crash() == Some(Crash::Water);
-        unit.leaves = Some(if on_water { now } else { now + WRECK_STAYS });
+        let on_water = crash == Some(Crash::Water);
+        unit.leaves = (!hangs).then_some(if on_water { now } else { now + WRECK_STAYS });
         let at = unit.position;
         self.events.push(Event::Exploded { at, radius: CRASH_RADIUS, on_water });
     }
@@ -436,5 +475,51 @@ impl World {
             }
             !gone
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::flight::Controls;
+    use crate::kind::Kinds;
+    use crate::rotor::Wish;
+    use crate::{Command, Order};
+    use kazakiri_data::Mission;
+
+    #[test]
+    fn wrecks_lie_on_a_deck_until_the_ship_sinks() {
+        let text = "name = 'Test'\nmap = 'test:sea'\nplayer = 'bird'\n[sides.blue]\nname = 'Blue'\ncolor = '#0000ff'\n[units.carrier]\nunit = 'std:carrier'\nside = 'blue'\nstart = { at = [0, 0], speed = '28kt' }\norders = { route = 'way' }\n[routes.way]\npoints = [[0, 60000]]\nspeed = '28kt'\n";
+        let stand = |name: &str, kind: &str, place: &str| format!("[units.{name}]\nunit = 'std:{kind}'\nside = 'blue'\nstart = {{ deck = {{ ship = 'carrier', place = '{place}' }} }}\n");
+        let text = [text.into(), stand("bird", "helicopter", "pad_1"), stand("high", "helicopter", "pad_3"), stand("jet", "interceptor", "park_7")].concat();
+        let mut library = kazakiri_testing::library();
+        library.maps.insert("test:sea".into(), kazakiri_testing::entry("name = 'Sea'\nsize = '200km'"));
+        library.missions.insert("test:deck".into(), kazakiri_testing::entry::<Mission>(&text));
+        let mut w = World::new(&library, &Kinds::new(&library).unwrap(), &"test:deck".into(), 1).unwrap();
+        let run = |w: &mut World, seconds: f64| (0..(seconds / STEP) as usize).for_each(|_| w.step(&[]));
+        let [ship, bird, high, jet] = ["carrier", "bird", "high", "jet"].map(|n| w.find(n).unwrap().id);
+        let place = |w: &World, id: UnitId| Deck::of(w.get(ship).unwrap()).unwrap().local(w.get(id).unwrap().position);
+
+        w.step(&[Command { unit: high, order: Order::Fly(Controls { wish: Wish { climb: 1.0, ..Wish::HOVER }, ..Controls::default() }) }]);
+        run(&mut w, 8.0);
+        assert!(w.get(high).unwrap().flies());
+        let before = [bird, jet].map(|id| place(&w, id));
+        [bird, high, jet].into_iter().for_each(|id| w.destroy(id, None));
+        run(&mut w, 20.0);
+        for (id, before) in [bird, jet].into_iter().zip(before) {
+            assert!(place(&w, id).distance(before) < 0.3, "from {before:.1} to {:.1}", place(&w, id));
+        }
+        let fallen = place(&w, high);
+        assert!((17.0..23.0).contains(&fallen.y) && w.get(high).unwrap().lashed().is_some(), "it lies at {fallen:.1}");
+        // One that has met the island falls down beside it.
+        let above = Deck::of(w.get(ship).unwrap()).unwrap().world(DVec3::new(37.0, 40.0, 160.0));
+        w.put(high, above, DVec3::ZERO);
+        w.get_mut(high).unwrap().leaves = None;
+        w.wreck(high);
+        run(&mut w, 1.0);
+        assert!((5.0..39.0).contains(&w.get(high).unwrap().position.y), "at {:.1}", w.get(high).unwrap().position);
+        w.destroy(ship, None);
+        run(&mut w, 8.0);
+        assert!([bird, high, jet].iter().all(|id| w.get(*id).is_none_or(|u| u.lashed().is_none() && u.position.y < 5.0)));
     }
 }

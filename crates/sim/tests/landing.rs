@@ -4,6 +4,7 @@ mod support;
 
 use kazakiri_sim::event::Refusal;
 use kazakiri_sim::glam::DVec3;
+use kazakiri_sim::pilot::Field;
 use kazakiri_sim::{Command, Controls, Course, Event, Order, UnitId, Way, World};
 use support::*;
 
@@ -172,7 +173,8 @@ fn a_human_hands_the_aircraft_over_and_takes_it_back() {
     assert!(w.get(me).unwrap().approach().is_none());
     // The nearest runway is too short, so that the other one is chosen.
     assert_eq!(ask(&mut w, None), None);
-    assert_eq!(w.terrain.strips[w.get(me).unwrap().approach().unwrap().strip()].name, "home");
+    let field = w.get(me).unwrap().approach().unwrap().field();
+    assert!(matches!(field, Field::Strip(i) if w.terrain.strips[i].name == "home"), "{field:?}");
     w.step(&[Command { unit: me, order: Order::Fly(Controls { lever: 0.8, ..w.get(me).unwrap().controls.clone() }) }]);
     w.step(&[Command { unit: me, order: Order::Fly(Controls { lever: 0.8, gear: false, ..Controls::default() }) }]);
     assert!(w.get(me).unwrap().approach().is_none(), "the stick ends the landing");

@@ -94,6 +94,15 @@ park_16 = { at = [26.15, 18.5, 87.8] }
 park_17 = { at = [26.15, 18.5, 119.8] }
 park_18 = { at = [26.15, 18.5, 199.8] }
 park_19 = { at = [-30.55, 18.5, 199.8] }
+# Middles of the places for helicopters, whose rotors stay clear of the landing area and whose tails can turn beside the island. The places 6 to 8 block the first catapult.
+pad_1 = { at = [-26.0, 18.5, 229.0], direction = [-0.148, 0.0, -0.989] }
+pad_2 = { at = [5.0, 18.5, 186.0], direction = [-1.0, 0.0, 0.0] }
+pad_3 = { at = [20.0, 18.5, 244.0], direction = [-1.0, 0.0, 0.0] }
+pad_4 = { at = [2.0, 18.5, 160.0], direction = [-1.0, 0.0, 0.0] }
+pad_5 = { at = [4.0, 18.5, 134.0], direction = [-1.0, 0.0, 0.0] }
+pad_6 = { at = [7.5, 18.5, 84.0], direction = [-1.0, 0.0, 0.0] }
+pad_7 = { at = [7.5, 18.5, 58.0], direction = [-1.0, 0.0, 0.0] }
+pad_8 = { at = [7.5, 18.5, 32.0], direction = [-1.0, 0.0, 0.0] }
 wake = { at = [0.0, 0.0, 278.0], direction = [0.0, 0.0, 1.0] }
 flag = { at = [-21.4, 22.6, 283.9] }
 
@@ -117,3 +126,14 @@ missile_r_azimuth = { parts = ["sam_aft.launcher_azimuth_r"], input = "missile_r
 missile_r_elevation = { parts = ["sam_aft.launcher_elevation_r"], input = "missile_r.elevation", to = ["0rad", "1rad"] }
 rudder_l = { parts = ["rudder_l"], input = "helm", from = [-1, 1], to = ["-25deg", "25deg"] }
 rudder_r = { parts = ["rudder_r"], input = "helm", from = [-1, 1], to = ["25deg", "-25deg"] }
+shield_1 = { parts = ["blast_1.deflector"], input = "flight_deck.shield_1", to = ["0deg", "-50deg"] }
+shield_2 = { parts = ["blast_2.deflector"], input = "flight_deck.shield_2", to = ["0deg", "-50deg"] }
+shield_3 = { parts = ["blast_3.deflector"], input = "flight_deck.shield_3", to = ["0deg", "-50deg"] }
+shield_4 = { parts = ["blast_4.deflector"], input = "flight_deck.shield_4", to = ["0deg", "-50deg"] }
+
+# The shuttles run to the ends of their catapults.
+[slides]
+shuttle_1 = { parts = ["shuttle_1"], input = "flight_deck.shuttle_1", to = ["0m", "80m"], direction = [0.0, 0.0, -1.0] }
+shuttle_2 = { parts = ["shuttle_2"], input = "flight_deck.shuttle_2", to = ["0m", "80m"], direction = [0.0, 0.0, -1.0] }
+shuttle_3 = { parts = ["shuttle_3"], input = "flight_deck.shuttle_3", to = ["0m", "80.05m"], direction = [-0.1362, 0.0, -0.9907] }
+shuttle_4 = { parts = ["shuttle_4"], input = "flight_deck.shuttle_4", to = ["0m", "80.34m"], direction = [-0.0921, 0.0, -0.9957] }

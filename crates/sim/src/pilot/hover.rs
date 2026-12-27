@@ -91,7 +91,7 @@ impl World {
             (None, _) => {
                 if let Some(ship) = home.and_then(|name| self.home_ship(name)) {
                     if orders.berth.as_ref().is_none_or(|b| b.0 != ship.id) {
-                        orders.berth = self.free_berth(ship, unit.id, *craft.spec.rotor.radius).map(|place| (ship.id, place));
+                        orders.berth = self.free_berth(ship, unit.id).map(|place| (ship.id, place));
                     }
                     self.goal_on_deck(ship.id, orders.berth.as_ref().map(|b| b.1.as_str())).unwrap_or(Goal::still(unit.position, false))
                 } else {
@@ -138,7 +138,7 @@ impl World {
     fn goal_on_deck(&self, ship: UnitId, place: Option<&str>) -> Option<Goal> {
         let ship = self.get(ship)?;
         let deck = Deck::of(ship)?;
-        let berth = place.and_then(|name| self.place_on_deck(ship, name)).map(|(at, nose)| (deck.world(at), Some(deck.along(nose))));
+        let berth = place.and_then(|name| deck.mount(name)).map(|(at, nose)| (deck.world(at), Some(deck.along(nose))));
         let beside = || (ship.position + ship.attitude * DVec3::NEG_X * BESIDE, None);
         let (at, nose) = berth.unwrap_or_else(beside);
         Some(Goal { place: at, velocity: deck.velocity_at(at), nose, ship: Some(deck.ship), lands: berth.is_some() })

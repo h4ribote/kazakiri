@@ -119,6 +119,12 @@ impl Library {
                 Component::Deck(c) => {
                     found.extend(c.mounts.is_empty().then(|| (at.key("mounts"), "at least one place for a helicopter is needed, as in [\"helipad\"]".into())));
                     found.extend((!matches!(unit.motion, Motion::Ship(_))).then(|| (at.key("type"), "only ships have a deck".into())));
+                    let halves = c.starts.iter().filter(|(_, s)| s.to.is_some() != s.speed.is_some());
+                    found.extend(halves.map(|(name, _)| (at.key("starts").key(name), "a catapult needs both \"to\" and \"speed\", and a free run has neither".into())));
+                    if let Some(Some(model)) = &model {
+                        let others = c.places().filter(|(entry, _)| *entry != "mounts");
+                        found.extend(others.filter_map(|(entry, mount)| Some((at.key(entry), missing("the model has no mount", mount, &model.mounts)?))));
+                    }
                 }
                 Component::Warhead(_) => {}
             }
@@ -579,9 +585,9 @@ pub(crate) fn input_mistake(input: &str) -> Option<String> {
     if input.strip_prefix(model::SETUP_INPUT).is_some_and(|stage| !stage.is_empty()) {
         return None;
     }
-    let known = || model::COMPONENT_INPUTS.into_iter().chain([model::BARREL_INPUT]);
+    let known = || model::COMPONENT_INPUTS.into_iter().chain(model::NUMBERED_INPUTS);
     match input.split_once('.') {
-        Some((_, part)) => (!model::COMPONENT_INPUTS.contains(&part) && model::barrel(part).is_none()).then(|| format!("components have no input \"{part}\"; {}", hint(part, known()))),
+        Some((_, part)) => (!model::COMPONENT_INPUTS.contains(&part) && model::numbered(part).is_none()).then(|| format!("components have no input \"{part}\"; {}", hint(part, known()))),
         None => (!model::INPUTS.contains(&input)).then(|| {
             let parts: Vec<String> = known().map(|part| format!("<component>.{part}")).collect();
             format!("there is no input \"{input}\"; {}", hint(input, model::INPUTS.into_iter().chain(parts.iter().map(String::as_str))))

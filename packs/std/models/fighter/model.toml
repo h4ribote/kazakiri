@@ -33,6 +33,7 @@ tail_roll_r = { parts = ["tailplane_r"], input = "aileron", from = [-1, 1], to =
 rudder_l = { parts = ["rudder_l"], input = "rudder", from = [-1, 1], to = ["25deg", "-25deg"] }
 rudder_r = { parts = ["rudder_r"], input = "rudder", from = [-1, 1], to = ["-25deg", "25deg"] }
 airbrake = { parts = ["airbrake"], input = "airbrake", to = ["0deg", "-52deg"] }
+hook = { parts = ["hook"], input = "hook", to = ["0deg", "32deg"] }
 # The model stands on its lowered gear, so that angles belong to the raised position.
 nose_gear = { parts = ["nose_gear"], input = "gear", to = ["-93deg", "0deg"] }
 nose_brace = { parts = ["nose_brace"], input = "gear", to = ["43deg", "0deg"] }

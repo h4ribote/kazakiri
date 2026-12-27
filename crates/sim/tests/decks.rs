@@ -45,10 +45,10 @@ fn alive(w: &World, id: UnitId) -> bool {
 
 #[test]
 fn a_tied_helicopter_stays_on_its_place_while_the_ship_turns() {
-    let mut w = fleet(TURNING, &helicopter("bird", "std:helicopter", "{ deck = { ship = 'carrier', place = 'park_11' } }", ""));
+    let mut w = fleet(TURNING, &helicopter("bird", "std:helicopter", "{ deck = { ship = 'carrier', place = 'pad_2' } }", ""));
     let bird = id(&w, "bird");
     let (at, heading) = (on_ship(&w, bird), w.find("carrier").unwrap().forward());
-    assert!((at - mount(&w, "park_11")).with_y(0.0).length() < 1e-6 && w.get(bird).unwrap().grounded());
+    assert!((at - mount(&w, "pad_2")).with_y(0.0).length() < 1e-6 && w.get(bird).unwrap().grounded());
     let mut farthest = 0.0f64;
     run(&mut w, 600.0, |w| farthest = farthest.max(on_ship(w, bird).distance(at)));
     let (ship, u) = (w.find("carrier").unwrap(), w.get(bird).unwrap());
@@ -73,7 +73,7 @@ fn an_automatic_helicopter_lands_on_a_ship_under_way_and_starts_again() {
             });
             let place = on_ship(&w, bird);
             assert!(down.is_some(), "{kind} from {start} is still at {place:.0}");
-            assert!((place - mount(&w, "park_15")).with_y(0.0).length() < 3.5, "{kind} from {start} stands at {place:.1}");
+            assert!((place - mount(&w, "pad_1")).with_y(0.0).length() < 3.5, "{kind} from {start} stands at {place:.1}");
             assert_eq!(w.get(bird).unwrap().input("rotor_speed"), Some(0.0));
         }
     }
@@ -86,8 +86,10 @@ fn helicopters_share_the_places_and_orders_lead_away_again() {
     let mut w = fleet(STRAIGHT, &[birds, triggers.into()].concat());
     let all = [0, 1, 2].map(|i| id(&w, &format!("bird_{i}")));
     let mut left = None;
+    let mut before = [DVec3::NAN; 3];
     run(&mut w, 480.0, |w| {
-        assert!(all.iter().all(|b| alive(w, *b)));
+        assert!(all.iter().all(|b| alive(w, *b)), "lost after {:.0} s, one of {before:.1?}", w.time());
+        before = all.map(|b| on_ship(w, b));
         let u = w.get(all[0]).unwrap();
         if w.time() > 100.0 && u.flies() && w.mission().objectives.is_empty() {
             left.get_or_insert(w.time());
@@ -106,7 +108,7 @@ fn hold(w: &mut World, id: UnitId, seconds: f64, wish: Wish) {
 
 #[test]
 fn a_human_lifts_off_hovers_over_the_deck_and_lands() {
-    let mut w = fleet(STRAIGHT, &helicopter("player", "std:helicopter", "{ deck = { ship = 'carrier', place = 'park_15' } }", ""));
+    let mut w = fleet(STRAIGHT, &helicopter("player", "std:helicopter", "{ deck = { ship = 'carrier', place = 'pad_1' } }", ""));
     let me = id(&w, "player");
     let start = on_ship(&w, me);
     hold(&mut w, me, 9.0, Wish { climb: 0.6, ..Wish::HOVER });
@@ -176,15 +178,19 @@ fn starts_and_landings_that_cannot_work_are_mistakes() {
     let ship = "[units.carrier]\nunit = 'std:carrier'\nside = 'blue'\nstart = { at = [0, 0] }\n[units.boat]\nunit = 'std:missile_boat'\nside = 'blue'\nstart = { at = [2000, 0] }\n[units.foe]\nunit = 'std:red_carrier'\nside = 'red'\nstart = { at = [9000, 0] }\n";
     let stands = |ship: &str, place: &str| helicopter("bird", "std:helicopter", &format!("{{ deck = {{ ship = '{ship}', place = '{place}' }} }}"), "");
     let cases = [
-        (stands("carrier", "park_15"), ""),
-        (stands("carrier", "park_51"), "units.bird.start.deck.place: the deck of \"carrier\" has no place \"park_51\""),
-        (stands("boat", "park_15"), "units.bird.start.deck.ship: \"boat\" has no component of the type \"deck\""),
-        (stands("foe", "park_6"), "units.bird.start.deck.ship: \"foe\" belongs to the other side \"red\""),
-        (stands("carier", "park_15"), "units.bird.start.deck.ship: the mission has no unit \"carier\""),
-        (stands("carrier", "park_15").replace("std:helicopter", "std:interceptor"), "units.bird.start.deck.ship: \"bird\" is no helicopter"),
-        ([stands("carrier", "park_15"), stands("carrier", "park_15").replace("bird", "other")].concat(), "units.other.start.deck.place: the unit \"bird\" already starts there"),
+        (stands("carrier", "pad_1"), ""),
+        (stands("carrier", "pad_51"), "units.bird.start.deck.place: the deck of \"carrier\" has no place \"pad_51\""),
+        (stands("boat", "pad_1"), "units.bird.start.deck.ship: \"boat\" has no component of the type \"deck\""),
+        (stands("foe", "pad_1"), "units.bird.start.deck.ship: \"foe\" belongs to the other side \"red\""),
+        (stands("carier", "pad_1"), "units.bird.start.deck.ship: the mission has no unit \"carier\""),
+        (stands("carrier", "park_15").replace("std:helicopter", "std:interceptor"), ""),
+        (stands("carrier", "catapult_2").replace("std:helicopter", "std:interceptor"), ""),
+        (stands("carrier", "catapult_2"), "units.bird.start.deck.place: the deck of \"carrier\" has no place \"catapult_2\" for this unit"),
+        (stands("carrier", "pad_1").replace("std:helicopter", "std:tank"), "units.bird.start.deck.ship: \"bird\" is no aircraft"),
+        ([stands("carrier", "pad_1"), stands("carrier", "pad_1").replace("bird", "other")].concat(), "units.other.start.deck.place: the unit \"bird\" already starts there"),
         (helicopter("bird", "std:helicopter", "{ at = [0, 900], altitude = '90m' }", "land = 'boat'"), "units.bird.orders.land: \"boat\" has no component of the type \"deck\""),
-        (helicopter("bird", "std:interceptor", "{ at = [0, 900], altitude = '900m', speed = '200m/s' }", "land = 'carrier'"), "units.bird.orders.land: \"bird\" is no helicopter"),
+        (helicopter("bird", "std:interceptor", "{ at = [0, 900], altitude = '900m', speed = '200m/s' }", "land = 'carrier'"), ""),
+        (helicopter("bird", "std:drone", "{ at = [0, 900], altitude = '900m', speed = '50m/s' }", "land = 'carrier'"), "units.bird.orders.land: \"bird\" has no \"hook\""),
     ];
     // All missions are checked together, because a check goes through the whole library.
     let mut library = library();

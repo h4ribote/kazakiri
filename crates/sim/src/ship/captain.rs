@@ -48,14 +48,16 @@ impl World {
         let on_route = course.is_some();
         let course = course.or_else(|| self.hunt(unit, &mut orders, spec).map(|(course, speed)| (Some(course), speed)));
         let MotionState::Ship(state) = &unit.motion else { return };
-        let ordered = course.map_or((state.course, state.order), |(course, speed)| (course.unwrap_or(state.heading), speed));
+        // Aircraft that come down to the deck need a ship that goes straight on.
+        let steady = self.expects_landing(id);
+        let ordered = course.filter(|_| !steady).map_or((state.course, state.order), |(course, speed)| (course.unwrap_or(state.heading), speed));
         let answer = self.answer_attack(unit, spec, ordered, on_route, &mut orders.alarm);
 
         let unit = self.get_mut(id).unwrap();
         (unit.orders, unit.target) = (orders, target);
         if let MotionState::Ship(state) = &mut unit.motion {
             (state.course, state.order) = ordered;
-            state.goal = point.filter(|_| answer.course.is_none()).map_or(f64::INFINITY, |p| p.distance(unit.position));
+            state.goal = point.filter(|_| answer.course.is_none() && !steady).map_or(f64::INFINITY, |p| p.distance(unit.position));
             state.defensive = answer.course;
         }
         if let Some(launcher) = answer.decoy {

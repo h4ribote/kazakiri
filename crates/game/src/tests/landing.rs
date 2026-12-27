@@ -71,7 +71,7 @@ fn a_key_lands_a_drone_that_keys_guide() {
 
 #[test]
 fn keys_lift_a_helicopter_off_a_carrier_and_bring_it_back() {
-    let fleet = "name = 'Fleet'\norder = 905\nmap = 'std:lowlands'\nplayer = 'me'\n[sides.blue]\nname = 'Blue'\ncolor = '#4f9dff'\nenemies = ['red']\n[sides.red]\nname = 'Red'\ncolor = '#ff5a4f'\n[units.carrier]\nunit = 'std:carrier'\nside = 'blue'\nstart = { at = [-26000, -9000], heading = '0deg', speed = '25kt' }\n[units.me]\nunit = 'std:helicopter'\nside = 'blue'\nstart = { deck = { ship = 'carrier', place = 'park_15' } }\n[units.truck]\nunit = 'std:truck'\nside = 'red'\nstart = { at = [-3500, -2000] }\n";
+    let fleet = "name = 'Fleet'\norder = 905\nmap = 'std:lowlands'\nplayer = 'me'\n[sides.blue]\nname = 'Blue'\ncolor = '#4f9dff'\nenemies = ['red']\n[sides.red]\nname = 'Red'\ncolor = '#ff5a4f'\n[units.carrier]\nunit = 'std:carrier'\nside = 'blue'\nstart = { at = [-26000, -9000], heading = '0deg', speed = '25kt' }\n[units.me]\nunit = 'std:helicopter'\nside = 'blue'\nstart = { deck = { ship = 'carrier', place = 'pad_1' } }\n[units.truck]\nunit = 'std:truck'\nside = 'red'\nstart = { at = [-3500, -2000] }\n";
     let folder = packs(&[("missions/fleet.toml", fleet)]);
     let mut game = Game::new(folder.path());
     game.fly("extra:fleet");
@@ -90,6 +90,31 @@ fn keys_lift_a_helicopter_off_a_carrier_and_bring_it_back() {
     game.until("the landing on the carrier", 150, |g| g.unit().grounded());
     game.run(120);
     assert!(over(&game) < 150.0 && game.unit().alive() && game.shows("hold Shift to lift off"));
+}
+
+#[test]
+fn a_catapult_throws_a_fighter_off_a_carrier_and_a_key_brings_it_back() {
+    let fleet = "name = 'Fleet'\norder = 906\nmap = 'std:lowlands'\nplayer = 'me'\n[sides.blue]\nname = 'Blue'\ncolor = '#4f9dff'\nenemies = ['red']\n[sides.red]\nname = 'Red'\ncolor = '#ff5a4f'\n[units.carrier]\nunit = 'std:carrier'\nside = 'blue'\nstart = { at = [-26000, -9000], heading = '0deg', speed = '25kt' }\n[units.me]\nunit = 'std:interceptor'\nside = 'blue'\nstart = { deck = { ship = 'carrier', place = 'park_7' } }\n[units.truck]\nunit = 'std:truck'\nside = 'red'\nstart = { at = [-3500, -2000] }\n";
+    let folder = packs(&[("missions/fleet.toml", fleet)]);
+    let mut game = Game::new(folder.path());
+    game.fly("extra:fleet");
+    assert!(game.unit().grounded() && game.shows("PARKED ON DECK"));
+    game.press(KeyCode::KeyF);
+    game.keep(KeyCode::ShiftLeft, "full power", 6, |g| g.unit().controls.lever >= 1.0);
+    game.until("the tow to a start", 12, |g| g.shows("TOWED BY THE DECK CREW"));
+    game.until("the launch", 60, |g| g.unit().flies());
+    assert!(game.unit().velocity.length() > 80.0, "{:.0} m/s", game.unit().velocity.length());
+    game.keep(KeyCode::KeyS, "the climb", 12, |g| g.unit().forward().y > 0.15);
+    game.press(KeyCode::KeyG);
+    game.until("some height", 40, |g| g.unit().position.y > 300.0);
+    game.press(KeyCode::KeyL);
+    game.run(60);
+    assert!(game.shows("LANDS BY ITSELF: Aircraft carrier"));
+    game.until("the wire", 500, |g| g.unit().flight().unwrap().wire.is_some());
+    assert!(game.shows("HOOK"));
+    game.until("the tow off the landing area", 30, |g| g.shows("TOWED BY THE DECK CREW"));
+    game.until("the parking place", 120, |g| g.shows("PARKED ON DECK"));
+    assert!(game.unit().alive() && game.get::<Hands>().lands.is_none() && game.unit().controls.lever == 0.0);
 }
 
 #[test]

@@ -2020,7 +2020,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "Level surface on which helicopters land and stand while the ship is under way.",
+          "description": "Surface on which helicopters and aircraft with a hook land, stand and start while the ship is under way.",
           "properties": {
             "height": {
               "allOf": [
@@ -2029,6 +2029,16 @@
                 }
               ],
               "description": "Height of the surface in the model. Must be above 0m and at most 100m."
+            },
+            "landing": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DeckLanding"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "mounts": {
               "description": "Places in the model on which helicopters stand, with the nose along the direction of the mount. The first free ones are used first.",
@@ -2058,6 +2068,36 @@
               "maxItems": 64,
               "minItems": 3,
               "type": "array"
+            },
+            "parking": {
+              "default": [],
+              "description": "The same for aircraft with wings, whose nose stands at the mount.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "rise": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DeckRise"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Part at the bow that rises like a ski jump."
+            },
+            "starts": {
+              "additionalProperties": {
+                "$ref": "#/definitions/DeckStart"
+              },
+              "description": "Places at which aircraft with wings start, by the mount at which the front wheel stands. The first free ones are used first.",
+              "propertyNames": {
+                "description": "lowercase letters, digits, \"_\" and \"-\"",
+                "pattern": "^[a-z0-9_-]+$"
+              },
+              "type": "object"
             },
             "type": {
               "const": "deck",
@@ -3866,7 +3906,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "Level surface on which helicopters land and stand while the ship is under way.",
+          "description": "Surface on which helicopters and aircraft with a hook land, stand and start while the ship is under way.",
           "properties": {
             "height": {
               "anyOf": [
@@ -3882,6 +3922,23 @@
                 }
               ],
               "description": "Height of the surface in the model. Must be above 0m and at most 100m."
+            },
+            "landing": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/DeckLandingChanges"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
             },
             "mounts": {
               "anyOf": [
@@ -3932,6 +3989,64 @@
                 }
               ],
               "description": "Corners of the surface as the way to the right and to the stern in the model, in order around it."
+            },
+            "parking": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": [],
+              "description": "The same for aircraft with wings, whose nose stands at the mount."
+            },
+            "rise": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/DeckRiseChanges"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Part at the bow that rises like a ski jump."
+            },
+            "starts": {
+              "anyOf": [
+                {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/definitions/DeckStartChanges"
+                      },
+                      {
+                        "$ref": "#/definitions/Remove"
+                      }
+                    ]
+                  },
+                  "propertyNames": {
+                    "description": "lowercase letters, digits, \"_\" and \"-\"",
+                    "pattern": "^[a-z0-9_-]+$"
+                  },
+                  "type": "object"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Places at which aircraft with wings start, by the mount at which the front wheel stands. The first free ones are used first."
             },
             "type": {
               "const": "deck",
@@ -4039,6 +4154,179 @@
         }
       ]
     },
+    "DeckLanding": {
+      "additionalProperties": false,
+      "description": "Area in which aircraft with a hook touch down, and the wires that stop them.",
+      "properties": {
+        "aim": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Way from the mount to the place at which the wheels touch. Must be between 0m and 500m."
+        },
+        "from": {
+          "description": "Mount at the stern on the middle line, along whose direction aircraft land.",
+          "type": "string"
+        },
+        "length": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Must be above 0m and at most 500m."
+        },
+        "slope": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Angle"
+            }
+          ],
+          "description": "Slope of the approach. Must be between 1deg and 10deg."
+        },
+        "width": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Must be above 0m and at most 100m."
+        },
+        "wire_length": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Must be above 0m and at most 100m."
+        },
+        "wires": {
+          "description": "Mounts at the middles of the wires, from the stern on.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "from",
+        "length",
+        "width",
+        "aim",
+        "wires",
+        "wire_length"
+      ],
+      "type": "object"
+    },
+    "DeckLandingChanges": {
+      "additionalProperties": false,
+      "description": "Area in which aircraft with a hook touch down, and the wires that stop them.",
+      "properties": {
+        "aim": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Way from the mount to the place at which the wheels touch. Must be between 0m and 500m."
+        },
+        "from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Mount at the stern on the middle line, along whose direction aircraft land."
+        },
+        "length": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Must be above 0m and at most 500m."
+        },
+        "slope": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Slope of the approach. Must be between 1deg and 10deg."
+        },
+        "width": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Must be above 0m and at most 100m."
+        },
+        "wire_length": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Must be above 0m and at most 100m."
+        },
+        "wires": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Mounts at the middles of the wires, from the stern on."
+        }
+      },
+      "type": "object"
+    },
     "DeckObstacle": {
       "additionalProperties": false,
       "description": "Structure on a deck, as a box between two opposite corners.",
@@ -4075,6 +4363,130 @@
         "to",
         "top"
       ],
+      "type": "object"
+    },
+    "DeckRise": {
+      "additionalProperties": false,
+      "description": "Curve of a ski jump.",
+      "properties": {
+        "from": {
+          "description": "Way to the stern in the model at which it begins.",
+          "format": "double",
+          "type": "number"
+        },
+        "radius": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Must be between 50m and 10km."
+        }
+      },
+      "required": [
+        "from",
+        "radius"
+      ],
+      "type": "object"
+    },
+    "DeckRiseChanges": {
+      "additionalProperties": false,
+      "description": "Curve of a ski jump.",
+      "properties": {
+        "from": {
+          "anyOf": [
+            {
+              "format": "double",
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Way to the stern in the model at which it begins."
+        },
+        "radius": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Must be between 50m and 10km."
+        }
+      },
+      "type": "object"
+    },
+    "DeckStart": {
+      "additionalProperties": false,
+      "description": "Start with a catapult, or a free run without the entries.",
+      "properties": {
+        "speed": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Speed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Speed relative to the ship that the catapult gives. Must be above 0m/s and at most 200m/s."
+        },
+        "to": {
+          "default": null,
+          "description": "Mount at the end of a catapult.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "DeckStartChanges": {
+      "additionalProperties": false,
+      "description": "Start with a catapult, or a free run without the entries.",
+      "properties": {
+        "speed": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Speed"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Speed relative to the ship that the catapult gives. Must be above 0m/s and at most 200m/s."
+        },
+        "to": {
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": null,
+          "description": "Mount at the end of a catapult."
+        }
+      },
       "type": "object"
     },
     "Dive": {
@@ -4693,6 +5105,21 @@
             },
             "engine": {
               "$ref": "#/definitions/Engine"
+            },
+            "hook": {
+              "default": null,
+              "description": "End of the hook that hangs down with the landing gear before a landing on a deck, where it catches a wire.",
+              "items": {
+                "maximum": 1000,
+                "minimum": -1000,
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": [
+                "array",
+                "null"
+              ]
             },
             "hull": {
               "description": "Outermost points of the airframe, which scrape over the ground or break.",
@@ -5328,6 +5755,28 @@
                   "$ref": "#/definitions/Remove"
                 }
               ]
+            },
+            "hook": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 1000,
+                    "minimum": -1000,
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": null,
+              "description": "End of the hook that hangs down with the landing gear before a landing on a deck, where it catches a wire."
             },
             "hull": {
               "anyOf": [

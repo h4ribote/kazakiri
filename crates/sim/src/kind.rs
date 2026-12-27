@@ -208,9 +208,9 @@ impl Kind {
             }
             check_component(name, spec, &def, &mut mistakes);
             if let Component::Deck(deck) = spec {
-                for (mount, at) in deck.mounts.iter().filter_map(|m| Some((m, model.as_ref()?.mounts.get(m)?.at))) {
-                    if !deck.covers(DVec2::new(at.x, at.z)) || (at.y - *deck.height).abs() > 0.5 {
-                        mistakes.add(&["components", name, "mounts"], format!("the mount \"{mount}\" at [{}, {}, {}] does not lie on the surface that \"outline\" and \"height\" describe", at.x, at.y, at.z));
+                for (entry, mount, at) in deck.places().filter_map(|(entry, m)| Some((entry, m, model.as_ref()?.mounts.get(m)?.at))) {
+                    if !deck.covers(DVec2::new(at.x, at.z)) || (at.y - deck.profile(at.z).0).abs() > 0.5 {
+                        mistakes.add(&["components", name, entry], format!("the mount \"{mount}\" at [{}, {}, {}] does not lie on the surface that \"outline\" and \"height\" describe", at.x, at.y, at.z));
                     }
                 }
             }

@@ -30,6 +30,7 @@ hull = [
     [-1.0, 5.0, 17.0],
     [1.0, 5.0, 17.0],
 ]
+hook = [0.0, 0.0, 17.1]
 
 [motion.performance]
 dry_speed = "0.93mach"

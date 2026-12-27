@@ -5,6 +5,7 @@ mod cockpit;
 mod combat;
 mod drone;
 mod flight;
+mod glide;
 mod helicopter;
 pub mod hits;
 mod map;
@@ -319,11 +320,11 @@ fn draw(
     // At the panel, the first help would lie on the instruments.
     if show.help && !(instruments && view.at_panel && show.introduction > 0.0) {
         let unit = session.player();
-        let takeoff = unit.and_then(|u| u.flight().zip(u.kind.aircraft.as_ref())).map(|(state, craft)| craft.approach_speed(state.mass(craft)) * flight::KNOTS);
+        let speed = unit.and_then(|u| u.flight().zip(u.kind.aircraft.as_ref())).map(|(state, craft)| craft.approach_speed(state.mass(craft)) * flight::KNOTS);
         let roles = unit.map(|u| Roles::of(&u.kind, &content.kinds)).unwrap_or_default();
         let equipped = unit.and_then(|u| u.kind.model.as_ref()).is_some_and(|m| !m.instruments.is_empty());
         let lesson = match hands.handling {
-            Handling::Aircraft => Lesson::Aircraft { takeoff },
+            Handling::Aircraft => Lesson::Aircraft { flies: unit.is_some_and(|u| u.flies()), speed },
             Handling::Drone => Lesson::Drone { piloting: settings.helicopter },
             Handling::Helicopter => Lesson::Helicopter { piloting: settings.helicopter, retracts: unit.and_then(|u| u.kind.helicopter.as_ref()).is_some_and(|h| h.spec.gear.is_some()) },
             Handling::Ship if unit.is_some_and(|u| u.dive().is_some()) => Lesson::Submarine,
@@ -615,7 +616,7 @@ mod tests {
     fn help_leaves_the_state_of_the_unit_visible() {
         for size in [Vec2::new(1477.0, 831.0), Vec2::new(1506.0, 847.0), Vec2::new(1130.0, 850.0)] {
             let helicopter = |piloting| Lesson::Helicopter { piloting, retracts: true };
-            let lessons = [Lesson::Aircraft { takeoff: Some(140.0) }, helicopter(Piloting::Keys), helicopter(Piloting::Stick), Lesson::Drone { piloting: Piloting::Keys }, Lesson::Drone { piloting: Piloting::Stick }, Lesson::Ship, Lesson::Submarine, Lesson::Vehicle];
+            let lessons = [Lesson::Aircraft { flies: false, speed: Some(140.0) }, Lesson::Aircraft { flies: true, speed: Some(140.0) }, helicopter(Piloting::Keys), helicopter(Piloting::Stick), Lesson::Drone { piloting: Piloting::Keys }, Lesson::Drone { piloting: Piloting::Stick }, Lesson::Ship, Lesson::Submarine, Lesson::Vehicle];
             for (language, lesson) in ["ja", "en"].into_iter().flat_map(|l| lessons.map(|lesson| (l, lesson))) {
                 let mut canvas = Canvas::default();
                 canvas.size = size;
@@ -642,7 +643,7 @@ mod tests {
     fn help_in_a_cockpit_leaves_the_glass_and_the_panel_visible() {
         for size in [Vec2::new(1477.0, 831.0), Vec2::new(1130.0, 850.0)] {
             let helicopter = |piloting| Lesson::Helicopter { piloting, retracts: true };
-            let lessons = [Lesson::Aircraft { takeoff: Some(140.0) }, helicopter(Piloting::Keys), helicopter(Piloting::Stick)];
+            let lessons = [Lesson::Aircraft { flies: false, speed: Some(140.0) }, Lesson::Aircraft { flies: true, speed: Some(140.0) }, helicopter(Piloting::Keys), helicopter(Piloting::Stick)];
             for (language, lesson) in ["ja", "en"].into_iter().flat_map(|l| lessons.map(|lesson| (l, lesson))) {
                 let mut canvas = Canvas::default();
                 canvas.size = size;

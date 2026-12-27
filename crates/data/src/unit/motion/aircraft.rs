@@ -20,6 +20,10 @@ pub struct Aircraft {
     /// Outermost points of the airframe, which scrape over the ground or break.
     #[schemars(with = "Vec<ModelPoint>", length(min = 1))]
     pub hull: Vec<Vec3>,
+    /// End of the hook that hangs down with the landing gear before a landing on a deck, where it catches a wire.
+    #[serde(default)]
+    #[schemars(with = "Option<ModelPoint>")]
+    pub hook: Option<Vec3>,
     /// A human flies it from afar, and gives course, height and speed while looking through its camera.
     #[serde(default)]
     pub remote: bool,

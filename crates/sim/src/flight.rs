@@ -6,10 +6,11 @@
 use crate::air::{self, GRAVITY};
 use crate::aircraft::{Aircraft, ROLL_DAMPING};
 use crate::assist;
+use crate::deck::{Deck, Floor, Lashing, Tied};
 use crate::pilot::Landing;
 use crate::rotor::Wish;
 use glam::{DQuat, DVec2, DVec3};
-use kazakiri_terrain::{Strip, Terrain};
+use kazakiri_terrain::Strip;
 
 /// Length of one simulation step in seconds.
 pub const STEP: f64 = 1.0 / 120.0;
@@ -107,7 +108,14 @@ pub struct State {
     pub flaps: f64,
     pub gear: f64,
     pub airbrake: f64,
+    pub hook: f64,
+    /// Whether the hook belongs down as soon as the gear is.
+    pub(crate) hooks: bool,
     pub on_wheels: bool,
+    /// Held, towed or launched by the crew of a deck.
+    pub tied: Option<Tied>,
+    /// Deceleration in m/s2 by a wire that has caught the hook.
+    pub wire: Option<f64>,
     pub crash: Option<Crash>,
     /// Acceleration along the body axes without gravity, in g; Y is the load factor.
     pub load: DVec3,
@@ -123,6 +131,11 @@ impl State {
     /// Standing at the end of a runway, ready for takeoff.
     pub fn parked(craft: &Aircraft, strip: &Strip) -> State {
         State { gear: 1.0, on_wheels: true, attitude: strip.attitude(), ..State::airborne(craft, strip.start() + DVec3::Y * craft.spec.center.y, DVec3::ZERO) }
+    }
+
+    /// Tied to the deck of a ship with the engines at rest, in a pose in the world.
+    pub(crate) fn on_deck(craft: &Aircraft, lash: Lashing, (position, attitude, velocity): (DVec3, DQuat, DVec3)) -> State {
+        State { gear: 1.0, on_wheels: true, attitude, tied: Some(Tied::new(lash)), ..State::airborne(craft, position, velocity) }
     }
 
     /// Flying along `velocity` with level wings.
@@ -142,7 +155,11 @@ impl State {
             flaps: 0.0,
             gear: 0.0,
             airbrake: 0.0,
+            hook: 0.0,
+            hooks: false,
             on_wheels: false,
+            tied: None,
+            wire: None,
             crash: None,
             load: DVec3::Y,
             endless_fuel: false,
@@ -186,15 +203,19 @@ impl State {
         self.position.y + self.velocity.length_squared() / (2.0 * GRAVITY)
     }
 
-    /// Advances by `STEP`.
-    pub fn step(&mut self, craft: &Aircraft, terrain: &Terrain, controls: &Controls) {
+    /// Advances by `STEP` over the land and the sea, or over the deck of a ship.
+    pub fn step<'a>(&mut self, craft: &Aircraft, floor: impl Into<Floor<'a>>, controls: &Controls) {
         if self.crash.is_some() {
             return;
         }
+        let floor = &floor.into();
         let dt = STEP;
         self.move_systems(craft, controls, dt);
+        if self.ride(floor) {
+            return;
+        }
         let flow = self.flow();
-        let wish = assist::surfaces(craft, self, &flow, controls, self.steepest(craft, terrain));
+        let wish = assist::surfaces(craft, self, &flow, controls, self.steepest(craft, floor));
         // Actuators need about a quarter of a second for the whole travel.
         self.elevator = approach(self.elevator, wish.pitch, 8.0 * dt);
         self.aileron = approach(self.aileron, wish.roll, 8.0 * dt);
@@ -204,8 +225,8 @@ impl State {
         let inertia = craft.inertia(mass);
         let (mut force, mut torque) = self.aerodynamics(craft, &flow);
         force += DVec3::NEG_Z * craft.thrust(self.power, self.reheat, flow.mach, flow.density);
-        let (ground_force, ground_torque) = self.ground(craft, terrain, controls);
-        let (hull_force, hull_torque) = self.scrape(craft, terrain);
+        let (ground_force, ground_torque) = self.ground(craft, floor, controls);
+        let (hull_force, hull_torque) = self.scrape(craft, floor);
         if self.crash.is_some() {
             return;
         }
@@ -214,16 +235,59 @@ impl State {
 
         self.load = force / (mass * GRAVITY);
         self.velocity += (self.attitude * force / mass + DVec3::NEG_Y * GRAVITY) * dt;
+        let hook = craft.spec.hook.filter(|_| self.hook > 0.95);
+        let before = hook.map(|h| self.place(craft, h));
         self.position += self.velocity * dt;
         self.spin += (torque - self.spin.cross(inertia * self.spin)) / inertia * dt;
         self.attitude = (self.attitude * DQuat::from_scaled_axis(self.spin * dt)).normalize();
+        match (before, hook, floor.wires()) {
+            (Some(before), Some(hook), Some(deck)) => self.arrest(&deck, before, self.place(craft, hook)),
+            _ => self.wire = None,
+        }
+    }
+
+    /// Moves with the deck to which the aircraft is tied. Returns false as soon as it is free.
+    fn ride(&mut self, floor: &Floor) -> bool {
+        let Some(mut tied) = self.tied else { return false };
+        // A ship that has sunk holds nothing any more.
+        let Some(deck) = floor.deck_of(tied.lash.ship) else {
+            self.tied = None;
+            return false;
+        };
+        let released = tied.step();
+        (self.position, self.attitude, self.velocity) = deck.pose(&tied.lash);
+        (self.on_wheels, self.wire, self.spin, self.load) = (true, None, DVec3::ZERO, DVec3::new(0.0, 1.0, -tied.push() / GRAVITY));
+        self.tied = Some(tied);
+        if let Some(velocity) = released {
+            (self.tied, self.velocity) = (None, self.velocity + deck.along(velocity));
+        }
+        true
+    }
+
+    /// Lets a wire catch the hook, which has moved between two places, and slows the aircraft down until the crew ties it to the deck.
+    fn arrest(&mut self, deck: &Deck, before: DVec3, after: DVec3) {
+        /// Way in metres on which a wire stops an aircraft, and speed relative to the ship below which it holds nothing.
+        const RUN: f64 = 90.0;
+        const LEAST: f64 = 5.0;
+        let carried = deck.velocity_at(self.position);
+        let over = (self.velocity - carried).with_y(0.0);
+        if self.wire.is_none() && over.length() > LEAST && deck.catches(before, after) {
+            self.wire = Some(over.length_squared() / (2.0 * RUN));
+        }
+        let Some(brake) = self.wire else { return };
+        let left = (over.length() - brake * STEP).max(0.0);
+        self.velocity += over.normalize_or_zero() * left - over;
+        self.load.z += brake / GRAVITY;
+        if left < 0.3 && self.on_wheels {
+            (self.wire, self.tied) = (None, Some(Tied::new(deck.tie(self.position, self.attitude))));
+        }
     }
 
     /// Highest angle of the nose above the horizon that keeps the tail off the ground during takeoff and landing.
-    fn steepest(&self, craft: &Aircraft, terrain: &Terrain) -> Option<f64> {
+    fn steepest(&self, craft: &Aircraft, floor: &Floor) -> Option<f64> {
         let tail = craft.tail.filter(|_| self.gear > 0.5)?;
         let wheels = self.place(craft, tail.wheels);
-        Some(tail.steepest(wheels.y - terrain.surface(wheels.x, wheels.z)))
+        Some(tail.steepest(wheels.y - floor.surface(wheels.x, wheels.z)))
     }
 
     fn move_systems(&mut self, craft: &Aircraft, controls: &Controls, dt: f64) {
@@ -238,6 +302,7 @@ impl State {
         // The gear stays down while it carries the aircraft.
         self.gear = approach(self.gear, ((controls.gear || self.on_wheels) && craft.has_gear()) as u8 as f64, dt / 4.0);
         self.airbrake = approach(self.airbrake, (controls.brake && !self.on_wheels) as u8 as f64, dt / 1.2);
+        self.hook = approach(self.hook, (self.hooks && controls.gear && self.tied.is_none() && craft.spec.hook.is_some()) as u8 as f64, dt / 2.0);
     }
 
     /// Force and moment of the air in body axes.
@@ -262,7 +327,7 @@ impl State {
     }
 
     /// Force and moment of the wheels in body axes.
-    fn ground(&mut self, craft: &Aircraft, terrain: &Terrain, controls: &Controls) -> (DVec3, DVec3) {
+    fn ground(&mut self, craft: &Aircraft, floor: &Floor, controls: &Controls) -> (DVec3, DVec3) {
         self.on_wheels = false;
         if self.gear < 0.95 {
             return (DVec3::ZERO, DVec3::ZERO);
@@ -273,7 +338,7 @@ impl State {
             // The tire hangs lower than on the standing aircraft by the static compression.
             let arm = leg.at - DVec3::Y * *sag - craft.spec.center;
             let foot = self.position + self.attitude * arm;
-            let level = terrain.ground(foot.x, foot.z);
+            let level = floor.ground(foot.x, foot.z);
             if foot.y >= level.max(0.0) {
                 continue;
             }
@@ -281,8 +346,8 @@ impl State {
                 self.crash = Some(Crash::Water);
                 return (DVec3::ZERO, DVec3::ZERO);
             }
-            let normal = terrain.normal(foot.x, foot.z);
-            let speed = self.velocity + self.attitude * self.spin.cross(arm);
+            let normal = floor.normal(foot.x, foot.z);
+            let speed = self.velocity - floor.velocity(foot) + self.attitude * self.spin.cross(arm);
             let sink = -speed.dot(normal);
             if sink > GEAR_SINK {
                 self.crash = Some(Crash::HardLanding);
@@ -307,22 +372,26 @@ impl State {
     }
 
     /// Force and moment of hull points that scrape over the ground, in body axes; a harder contact is a crash.
-    fn scrape(&mut self, craft: &Aircraft, terrain: &Terrain) -> (DVec3, DVec3) {
+    fn scrape(&mut self, craft: &Aircraft, floor: &Floor) -> (DVec3, DVec3) {
         let (mut force, mut torque) = (DVec3::ZERO, DVec3::ZERO);
-        // High above the ground no point can touch anything.
-        if self.position.y > terrain.surface(self.position.x, self.position.z) + craft.spec.length * 3.0 {
+        // High above the ground and far from ships no point can touch anything.
+        if !floor.is_near_deck() && self.position.y > floor.surface(self.position.x, self.position.z) + craft.spec.length * 3.0 {
             return (force, torque);
         }
         let weight = self.mass(craft) * GRAVITY;
         for point in &craft.spec.hull {
             let arm = *point - craft.spec.center;
             let p = self.position + self.attitude * arm;
-            let level = terrain.ground(p.x, p.z);
+            if floor.blocks(p) {
+                self.crash = Some(Crash::Ground);
+                return (DVec3::ZERO, DVec3::ZERO);
+            }
+            let level = floor.ground(p.x, p.z);
             if p.y >= level.max(0.0) {
                 continue;
             }
-            let normal = terrain.normal(p.x, p.z);
-            let speed = self.velocity + self.attitude * self.spin.cross(arm);
+            let normal = floor.normal(p.x, p.z);
+            let speed = self.velocity - floor.velocity(p) + self.attitude * self.spin.cross(arm);
             let sink = -speed.dot(normal);
             if level < 0.0 || sink > HULL_SINK {
                 self.crash = Some(if level < 0.0 { Crash::Water } else { Crash::Ground });

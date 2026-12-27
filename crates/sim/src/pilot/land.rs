@@ -4,6 +4,7 @@ use super::ground::{CORNER, Line, taxi};
 use super::route::{circle, lever, navigate, slope_over, usual_speed};
 use super::{DIVE, Leg, Orders, launchers};
 use crate::aircraft::Aircraft;
+use crate::deck::Deck;
 use crate::event::Refusal;
 use crate::flight::{Controls, State};
 use crate::ship::{along, heading, wrap};
@@ -32,6 +33,11 @@ const OVER: f64 = 20.0;
 /// Height at which an approach has to be in order, as seconds of flight, and largest error of the height there.
 const DECISION: f64 = 0.6;
 const OFF: f64 = 25.0;
+/// The same error above a deck, and speed of the approach to it, relative to the lowest one with flaps, for the sake of the wires.
+const PRECISE: f64 = 4.0;
+const SLOW: f64 = 1.02;
+/// Rate in radians per second above which a ship counts as turning.
+const SWING: f64 = 0.001;
 /// Seconds of flight within which an aircraft comes back to the center line.
 const BACK: f64 = 5.0;
 /// Height at which an aircraft turns away after an approach that has failed.
@@ -62,16 +68,26 @@ pub enum Landing {
     Deck(UnitId, String),
 }
 
-/// Landing of an aircraft on a runway.
+/// Where an aircraft with wings lands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Field {
+    /// Index among the runways of the map.
+    Strip(usize),
+    /// Ship whose deck has wires.
+    Ship(UnitId),
+}
+
+/// Landing of an aircraft with wings on a runway or on a deck.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Approach {
-    /// Index among the runways of the map.
-    strip: usize,
+    field: Field,
     /// It leads against the direction of takeoff.
     reversed: bool,
     /// Way from the beginning of the runway to the end of the slope.
     aim: f64,
     stage: Stage,
+    /// It waits because others use the place or stand in the way, or because the ship turns.
+    blocked: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -87,6 +103,18 @@ enum Stage {
     /// Rolls to a place beside the runway.
     Leave(DVec3),
     Rest,
+}
+
+/// The place of a landing at one moment.
+struct Track {
+    line: Line,
+    half_width: f64,
+    slope: f64,
+    /// Velocity of the place, which may lie on a ship.
+    velocity: DVec3,
+    on_ship: bool,
+    /// The ship is in a turn, so that the place swings around.
+    swings: bool,
 }
 
 /// Speed in the air at which an aircraft approaches a runway.
@@ -107,9 +135,12 @@ pub(crate) fn runway_needed(craft: &Aircraft, mass: f64) -> f64 {
 }
 
 impl Approach {
-    /// Runway of the landing, as an index among those of the map.
-    pub fn strip(&self) -> usize {
-        self.strip
+    pub fn field(&self) -> Field {
+        self.field
+    }
+
+    pub fn is_blocked(&self) -> bool {
+        self.blocked
     }
 
     /// Whether the aircraft stands on the runway or beside it.
@@ -120,6 +151,11 @@ impl Approach {
     /// Whether nothing but the landing counts any more.
     pub(super) fn is_committed(&self) -> bool {
         !matches!(self.stage, Stage::Join)
+    }
+
+    /// Whether the landing area of a ship belongs to this landing until the aircraft is held.
+    pub(crate) fn uses(&self, ship: UnitId) -> bool {
+        self.field == Field::Ship(ship) && self.is_committed() && !self.is_over()
     }
 
     /// Whether the runway belongs to this landing.
@@ -148,13 +184,12 @@ impl World {
     pub(crate) fn begin_landing(&mut self, id: UnitId, airfield: Option<&str>) -> Result<(), Refusal> {
         let unit = self.get(id).ok_or(Refusal::Unknown)?;
         let landing = match &unit.motion {
-            MotionState::Aircraft(state) => self.approach_to(unit.kind.aircraft.as_ref().unwrap(), state, airfield).ok_or(Refusal::NoRunway)?,
+            MotionState::Aircraft(state) => self.approach_to(unit, unit.kind.aircraft.as_ref().unwrap(), state, airfield).ok_or(Refusal::NoRunway)?,
             MotionState::Helicopter(state) => {
                 let craft = unit.kind.helicopter.as_ref().unwrap();
-                let rotor = *craft.spec.rotor.radius;
                 let deck = match airfield {
-                    Some(name) => self.home_ship(name).and_then(|ship| Some((ship.id, self.free_berth(ship, id, rotor)?))),
-                    None => self.deck_near(unit.side, id, state.position, rotor, SHIPS),
+                    Some(name) => self.home_ship(name).and_then(|ship| Some((ship.id, self.free_berth(ship, id)?))),
+                    None => self.deck_near(unit.side, id, state.position, SHIPS),
                 };
                 let ground = || airfield.map_or_else(|| self.landing_place(craft, state.position), |name| self.helipad(craft, id, name));
                 deck.map(|(ship, place)| Landing::Deck(ship, place)).or_else(|| ground().map(Landing::Place)).ok_or(Refusal::NoGround)?
@@ -166,8 +201,8 @@ impl World {
         Ok(())
     }
 
-    /// Landing on the nearest runway that is long enough, or on that of an airfield, from the end that is easier to reach.
-    pub(super) fn approach_to(&self, craft: &Aircraft, state: &State, airfield: Option<&str>) -> Option<Landing> {
+    /// Landing on the nearest runway that is long enough or deck with wires of the own side, or on the one that is named. A runway is used from the end that is easier to reach.
+    pub(super) fn approach_to(&self, unit: &Unit, craft: &Aircraft, state: &State, airfield: Option<&str>) -> Option<Landing> {
         let needed = runway_needed(craft, state.mass(craft));
         let v = approach_speed(craft, state);
         let strips = self.terrain.strips.iter().enumerate().filter(|(_, s)| craft.has_gear() && airfield.is_none_or(|a| a == s.name) && 2.0 * s.half_length >= needed);
@@ -176,8 +211,34 @@ impl World {
             let start = line.place(MARGIN - v * APPROACH, 0.0);
             (start - state.position).with_y(0.0).length() + if self.is_clear(line, v * APPROACH) { 0.0 } else { DETOUR }
         };
-        let (_, strip, reversed) = ways.map(|(i, reversed, line)| (cost(&line), i, reversed)).min_by(|a, b| a.0.total_cmp(&b.0))?;
-        Some(Landing::Runway(Box::new(Approach { strip, reversed, aim: MARGIN, stage: Stage::Join })))
+        let runways = ways.map(|(i, reversed, line)| (cost(&line), Field::Strip(i), reversed, MARGIN));
+        let ships = self.units.iter().filter(|u| craft.has_gear() && craft.spec.hook.is_some() && u.side == unit.side && airfield.is_none_or(|a| a == u.name) && self.deck_works(u));
+        let decks = ships.filter_map(|u| {
+            let area = Deck::of(u)?.area()?;
+            Some((cost(&Line::on_deck(&area)), Field::Ship(u.id), false, area.aim))
+        });
+        let (_, field, reversed, aim) = runways.chain(decks).min_by(|a, b| a.0.total_cmp(&b.0))?;
+        Some(Landing::Runway(Box::new(Approach { field, reversed, aim, stage: Stage::Join, blocked: false })))
+    }
+
+    /// Where a landing leads at the moment, or `None` when the ship has sunk.
+    fn track(&self, field: Field, reversed: bool) -> Option<Track> {
+        match field {
+            Field::Strip(i) => {
+                let strip = &self.terrain.strips[i];
+                Some(Track { line: Line::of(strip, reversed), half_width: strip.half_width, slope: SLOPE, velocity: DVec3::ZERO, on_ship: false, swings: false })
+            }
+            Field::Ship(id) => {
+                let deck = Deck::of(self.get(id)?)?;
+                let area = deck.area()?;
+                Some(Track { velocity: deck.velocity_at(area.begin), line: Line::on_deck(&area), half_width: area.half_width, slope: area.slope, on_ship: true, swings: deck.turning().abs() > SWING })
+            }
+        }
+    }
+
+    /// Whether another aircraft of the own side comes down to a ship, so that it should hold its course.
+    pub(crate) fn expects_landing(&self, ship: UnitId) -> bool {
+        self.units.iter().filter(|u| u.alive()).filter_map(Unit::approach).any(|a| a.uses(ship))
     }
 
     /// Ship that floats, by the name that an order to land gives. An airfield with the same name comes first.
@@ -208,8 +269,10 @@ impl World {
 
     /// Goes on with the landing that the controls of an aircraft carry.
     pub(super) fn go_down(&self, unit: &Unit, craft: &Aircraft, state: &State, c: &mut Controls) {
-        if let Some(Landing::Runway(mut approach)) = c.landing.take() {
-            self.land(unit, craft, state, &mut approach, c);
+        if let Some(Landing::Runway(mut approach)) = c.landing.take()
+            && let Some(track) = self.track(approach.field, approach.reversed)
+        {
+            self.land(unit, craft, state, &track, &mut approach, c);
             c.landing = Some(Landing::Runway(approach));
         }
     }
@@ -226,7 +289,7 @@ impl World {
     /// Whether another aircraft comes down to the runway at a place, or has just landed on it.
     pub(super) fn runway_is_taken(&self, unit: &Unit) -> bool {
         let here = self.terrain.strips.iter().position(|s| s.outside(unit.position.x, unit.position.z) == 0.0);
-        here.is_some_and(|strip| self.units.iter().filter(|u| u.alive() && u.id != unit.id).filter_map(Unit::approach).any(|a| a.strip == strip && a.occupies()))
+        here.is_some_and(|strip| self.units.iter().filter(|u| u.alive() && u.id != unit.id).filter_map(Unit::approach).any(|a| a.field == Field::Strip(strip) && a.occupies()))
     }
 
     /// Whether the slope leads over the land and the things before a runway.
@@ -240,16 +303,23 @@ impl World {
     }
 
     /// Way from the beginning of a runway to the end of the slope that leaves enough free runway behind it, or `None` while others use it or stand in the way.
-    fn free_run(&self, id: UnitId, approach: &Approach, reversed: bool, needed: f64) -> Option<f64> {
-        let strip = &self.terrain.strips[approach.strip];
-        let line = Line::of(strip, reversed);
+    fn free_run(&self, id: UnitId, craft: &Aircraft, approach: &Approach, reversed: bool, needed: f64) -> Option<f64> {
+        let Track { line, half_width, .. } = self.track(approach.field, reversed)?;
+        let occupied = self.units.iter().filter(|u| u.alive() && u.id != id).filter_map(Unit::approach).any(|a| a.field == approach.field && a.occupies());
+        if let Field::Ship(ship) = approach.field {
+            // The way of the wires has to be free of everything that stands on the deck.
+            let deck = Deck::of(self.get(ship).filter(|s| self.deck_works(s))?)?;
+            let lane = deck.landing_lane(craft)?;
+            let free = !occupied && !self.taken(&deck, id).iter().any(|t| lane.touch(t).is_some());
+            return free.then_some(approach.aim);
+        }
         let mut standing = vec![];
         for u in self.units.iter().filter(|u| u.alive() && u.id != id) {
-            if u.approach().is_some_and(|a| a.strip == approach.strip && a.occupies()) {
+            if occupied {
                 return None;
             }
             let (way, right) = line.local(u.position);
-            if u.position.y < line.begin.y + 15.0 && right.abs() < strip.half_width + 10.0 && (0.0..line.length).contains(&way) {
+            if u.position.y < line.begin.y + 15.0 && right.abs() < half_width + 10.0 && (0.0..line.length).contains(&way) {
                 if u.velocity.length() > CORNER {
                     return None;
                 }
@@ -262,9 +332,10 @@ impl World {
     }
 
     /// Flies an aircraft on its way down for one moment. Under a human it stays where it has come to rest.
-    pub(super) fn land(&self, unit: &Unit, craft: &Aircraft, state: &State, a: &mut Approach, c: &mut Controls) {
-        let strip = &self.terrain.strips[a.strip];
-        let line = Line::of(strip, a.reversed);
+    fn land(&self, unit: &Unit, craft: &Aircraft, state: &State, track: &Track, a: &mut Approach, c: &mut Controls) {
+        let line = &track.line;
+        // Speeds in the air count for the wing, and those over the runway or the deck for the way.
+        let over = state.velocity - track.velocity;
         let v = state.velocity.length();
         let slowest = approach_speed(craft, state);
         let height = state.position.y - craft.spec.center.y - line.begin.y;
@@ -277,15 +348,19 @@ impl World {
                 let entry = line.place(a.aim - length - 2.0 * radius, 0.0);
                 let distance = (entry - state.position).with_y(0.0).length();
                 let near = distance < 2.5 * radius;
-                let waits = self.units.iter().filter(|u| u.alive() && u.id < unit.id && u.position.distance(line.begin) < AROUND).filter_map(Unit::approach).filter(|o| o.strip == a.strip && o.stage == Stage::Join).count();
+                let waits = self.units.iter().filter(|u| u.alive() && u.id < unit.id && u.position.distance(line.begin) < AROUND).filter_map(Unit::approach).filter(|o| o.field == a.field && o.stage == Stage::Join).count();
                 let altitude = line.begin.y + SLOPE * length + LAYER * waits as f64;
-                if near && waits == 0 && state.position.y - altitude < 0.4 * SLOPE * length && v < 1.25 * joining {
+                a.blocked = near && (waits > 0 || track.swings);
+                if near && !a.blocked && state.position.y - altitude < 0.4 * SLOPE * length && v < 1.25 * joining {
                     let needed = stopping(craft, state.mass(craft));
-                    let run = |reversed| self.free_run(unit.id, a, reversed, needed);
+                    let run = |reversed| self.free_run(unit.id, craft, a, reversed, needed);
+                    let other = || !track.on_ship && run(!a.reversed).is_some() && self.track(a.field, !a.reversed).is_some_and(|t| self.is_clear(&t.line, length));
                     if let Some(aim) = run(a.reversed) {
                         (a.aim, a.stage) = (aim, Stage::Descend);
-                    } else if run(!a.reversed).is_some() && self.is_clear(&Line::of(strip, !a.reversed), length) {
+                    } else if other() {
                         a.reversed = !a.reversed;
+                    } else {
+                        a.blocked = true;
                     }
                 }
                 let direction = if distance < 2.0 * radius { circle(state.position, entry, radius) } else { (entry - state.position).with_y(0.0).normalize() };
@@ -296,13 +371,17 @@ impl World {
             }
             Stage::Descend => {
                 let before = a.aim - way;
-                let slope = SLOPE * before;
-                let fails = v > 1.3 * FINAL * slowest || right.abs() > 0.6 * strip.half_width || (height - slope).abs() > OFF;
-                let flare = FLARE * v;
-                let taken = || self.free_run(unit.id, a, a.reversed, stopping(craft, state.mass(craft))).is_none();
+                let slope = track.slope * before;
+                // The wires leave less room for errors than a runway.
+                let [aside, off] = if track.on_ship { [0.35 * track.half_width, PRECISE] } else { [0.6 * track.half_width, OFF] };
+                let fails = v > 1.3 * FINAL * slowest || right.abs() > aside || (height - slope).abs() > off;
+                // On a deck the wheels touch at the end of the slope, without a flare.
+                let flare = if track.on_ship { 0.0 } else { FLARE * v };
+                let decides = height < if track.on_ship { DECISION / 2.0 * v } else { DECISION * v };
+                let taken = || self.free_run(unit.id, craft, a, a.reversed, stopping(craft, state.mass(craft))).is_none();
                 if state.on_wheels {
                     a.stage = Stage::Roll;
-                } else if height > flare && (before < -OFF / SLOPE || (height < DECISION * v && fails) || taken()) {
+                } else if height > flare && (before < -OFF / SLOPE || (decides && fails) || taken()) {
                     a.stage = Stage::Abandon;
                 }
                 let nose = line.toward(right, BACK * v);
@@ -312,19 +391,24 @@ impl World {
                     (c.lever, c.brake, c.gear, c.flaps) = (0.0, false, true, true);
                     return;
                 }
+                // The wanted way leads over the deck, and the path in the air follows from it with the motion of the ship.
+                let pace = over.with_y(0.0).length();
                 let path = state.velocity.with_y(0.0).normalize_or(line.ahead);
-                let turn = wrap(heading(nose) - heading(path)).clamp(-TURN, TURN);
+                let turn = wrap(heading(nose * pace + track.velocity) - heading(path)).clamp(-TURN, TURN);
                 let direction = along(heading(path) + turn);
                 let top = SLOPE * length;
-                let steady = if slope < top { -SLOPE } else { 0.0 };
-                let mut climb = (steady + (slope.min(top) - height) / (6.0 * v)).clamp(-0.12, 0.08);
+                let steady = if slope < top { -track.slope } else { 0.0 };
+                let ease = if track.on_ship { 3.0 } else { 6.0 };
+                let sink = steady + (slope.min(top) - height) / (ease * pace.max(1.0));
+                let mut climb = (sink * pace / state.velocity.with_y(0.0).length().max(1.0)).clamp(-0.12, 0.08);
                 if before > 0.3 * length {
                     climb = climb.max(slope_over(&self.terrain, &self.statics, state.position, direction, v, CLEAR).min(0.15));
                 }
                 c.aim = Some((direction + DVec3::Y * climb).normalize());
                 // The speed falls to that of the approach in the first half of it.
                 let share = ((before / length - 0.5) / 0.5).clamp(0.0, 1.0);
-                let speed = slowest * (FINAL + (JOINING - FINAL) * share);
+                let last = if track.on_ship { SLOW } else { FINAL };
+                let speed = slowest * (last + (JOINING - last) * share);
                 c.lever = lever(craft, state, ((speed - v) * 0.3).clamp(-4.0, 3.0));
                 (c.gear, c.flaps, c.brake) = (true, before < length, v > speed + 10.0);
             }
@@ -332,6 +416,17 @@ impl World {
                 self.take_off(craft, state, heading(line.ahead), height, c);
                 if height > AWAY {
                     a.stage = Stage::Join;
+                }
+            }
+            // Until a wire holds, the engines run up for another approach.
+            Stage::Roll if track.on_ship => {
+                let held = state.wire.is_some() || state.tied.is_some();
+                c.aim = Some((line.ahead + DVec3::Y * if held { 0.0 } else { 0.05 }).normalize());
+                (c.lever, c.brake, c.gear, c.flaps) = (if held { 0.0 } else { craft.full_power() }, held, true, true);
+                if state.tied.is_some() {
+                    a.stage = Stage::Rest;
+                } else if !held && (way > line.length || height > OFF) {
+                    a.stage = Stage::Abandon;
                 }
             }
             Stage::Roll => {
@@ -345,8 +440,11 @@ impl World {
             }
             Stage::Stand(since) => {
                 (c.lever, c.brake, c.aim) = (0.0, true, None);
-                if !unit.manned && self.time() - since > PAUSE {
-                    a.stage = self.stand(unit, craft, strip, &line, way).map_or(Stage::Rest, Stage::Leave);
+                if let Field::Strip(i) = a.field
+                    && !unit.manned
+                    && self.time() - since > PAUSE
+                {
+                    a.stage = self.stand(unit, craft, &self.terrain.strips[i], line, way).map_or(Stage::Rest, Stage::Leave);
                 }
             }
             Stage::Leave(place) => {
