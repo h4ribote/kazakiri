@@ -129,8 +129,7 @@ impl Sheet<'_, '_> {
         let [low, high] = self.frame.atlas.bounds();
         let edge = terrain.half_size;
         let (from, to) = (low.max(DVec2::splat(-edge)), high.min(DVec2::splat(edge)));
-        let part = |p: DVec2| ((p + edge) / (2.0 * edge)).as_vec2();
-        self.canvas.chart(self.area, Rect::from_corners(self.at(from), self.at(to)), Rect::from_corners(part(from), part(to)), Color::srgb_from_array(SEA[1]));
+        self.canvas.chart(self.area, Rect::from_corners(self.at(from), self.at(to)), self.frame.chart.part(edge, from, to), Color::srgb_from_array(SEA[1]));
 
         let half = self.frame.atlas.half;
         for line in coast.within((low + high) / 2.0, half * std::f64::consts::SQRT_2).to_vec() {

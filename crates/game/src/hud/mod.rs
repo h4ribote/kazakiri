@@ -16,6 +16,7 @@ mod tactical;
 mod vehicle;
 
 use crate::atlas::{Atlas, area};
+use crate::chart::Chart;
 use crate::canvas::{Align, Canvas, Draw, LINE, Lens, lens, rows, width, wrap};
 use crate::combat::{Roles, Selection};
 use crate::hands::{Handling, Hands};
@@ -172,6 +173,7 @@ struct Frame<'a> {
     blows: &'a Blows,
     advice: &'a Advice,
     atlas: &'a Atlas,
+    chart: &'a Chart,
     shells: &'a Shells,
 }
 
@@ -281,7 +283,7 @@ fn arrive(session: Res<Session>, mut arrival: ResMut<Arrival>, mut show: ResMut<
 fn draw(
     (session, content, words, settings): (Res<Session>, Res<Content>, Res<Words>, Res<Settings>), (hands, selection, show, view, gaze): (Res<Hands>, Res<Selection>, Res<Show>, Res<View>, Res<Gaze>),
     (radio, hits, mut coast, phase, arrival, pace): (Res<Radio>, Res<Hits>, ResMut<Coast>, Res<State<Phase>>, Res<Arrival>, Res<Pace>), (viewpoint, camera): (Res<Viewpoint>, Single<(&Transform, &Projection), With<Camera3d>>), diagnostics: Res<DiagnosticsStore>, adapter: Option<Res<RenderAdapterInfo>>,
-    (pages, posts, blows, advice, atlas, shells): (Res<Pages>, Res<Posts>, Res<Blows>, Res<Advice>, Res<Atlas>, Res<Shells>), (mut canvas, mut ink): (ResMut<Canvas>, ResMut<Ink>),
+    (pages, posts, blows, advice, atlas, chart, shells): (Res<Pages>, Res<Posts>, Res<Blows>, Res<Advice>, Res<Atlas>, Res<Chart>, Res<Shells>), (mut canvas, mut ink): (ResMut<Canvas>, ResMut<Ink>),
 ) {
     let canvas = &mut *canvas;
     let instruments = view.has_instruments(&session);
@@ -392,6 +394,7 @@ fn draw(
         blows: &blows,
         advice: &advice,
         atlas: &atlas,
+        chart: &chart,
         shells: &shells,
     };
     blows::draw(canvas, &frame, instruments);

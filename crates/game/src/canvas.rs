@@ -470,8 +470,8 @@ fn spread_sheet(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut ma
 }
 
 /// Hands a new picture of the map to the renderer, which keeps the one that a material had when it was made.
-fn renew(chart: Res<crate::chart::Chart>, mut materials: ResMut<Assets<Overlay>>, mut painted: Local<bool>) {
-    if std::mem::replace(&mut *painted, chart.is_done()) != chart.is_done() {
+fn renew(chart: Res<crate::chart::Chart>, mut materials: ResMut<Assets<Overlay>>, mut painted: Local<u32>) {
+    if std::mem::replace(&mut *painted, chart.version) != chart.version {
         materials.iter_mut().for_each(drop);
     }
 }
