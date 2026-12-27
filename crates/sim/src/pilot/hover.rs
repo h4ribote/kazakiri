@@ -41,6 +41,10 @@ impl World {
     }
 
     fn decide_hover(&self, unit: &Unit, state: &State, craft: &Helicopter, orders: &mut Orders) -> Wish {
+        // On the ground it waits for those who are to get in, and while somebody gets in or out.
+        if state.on_ground && (self.time() < unit.halts || self.awaits(unit)) {
+            return Wish { engines: false, ..Wish::HOVER };
+        }
         // A human has handed it over for a landing at a place.
         let asked = if let Some(Landing::Place(p)) = unit.controls.landing.as_ref().filter(|_| unit.manned) { Some(*p) } else { None };
         let homeward = asked.is_none() && self.turns_home(unit, orders);

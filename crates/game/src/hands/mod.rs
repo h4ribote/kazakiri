@@ -198,7 +198,10 @@ fn drive(keys: Res<ButtonInput<KeyCode>>, time: Res<Time>, (settings, view, gaze
     match hands.handling {
         Handling::Aircraft => return,
         Handling::Drone => return drone::steer(&keys, time.delta_secs_f64(), (view.magnified, gaze.0), &settings, &mut hands, &mut session),
-        Handling::Helicopter => return helicopter::steer(&keys, view.magnified, &settings, &mut hands, &mut session),
+        Handling::Helicopter => {
+            cargo::pass(&keys, &mut session);
+            return helicopter::steer(&keys, view.magnified, &settings, &mut hands, &mut session);
+        }
         Handling::Ship => {
             cargo::pass(&keys, &mut session);
             ship::steer(&keys, &mut hands, &mut session, (id, defence), turn);

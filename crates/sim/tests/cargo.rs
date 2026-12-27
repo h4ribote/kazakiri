@@ -257,14 +257,8 @@ fn carriers_beside_each_other_hand_units_over() {
 
 #[test]
 fn helicopters_load_close_to_the_ground() {
-    let mut library = depot();
-    let mut entry = library.units[&"std:red_helicopter".into()].clone();
-    let mut unit = (*entry.value).clone();
-    unit.components.insert("cabin".into(), toml::from_str("type = 'hold'\nmounts = ['door_l', 'door_r']\nlength = '5m'\nopening = ['1.7m', '1.7m']").unwrap());
-    entry.value = unit.into();
-    library.units.insert("test:lifter".into(), entry);
-    let text = format!("{}{}[units.lifter]\nunit = 'test:lifter'\nside = 'blue'\nstart = {{ at = [0, 0], altitude = '100m' }}\n", placed("player", "test:tank", [90.0, 0.0], ""), placed("post", "test:post", [-12.0, 0.0], ""));
-    let mut world = try_world(library, "test:meadow", &text, 1).unwrap();
+    let text = format!("{}{}[units.lifter]\nunit = 'std:red_helicopter'\nside = 'blue'\nstart = {{ at = [0, 0], altitude = '100m' }}\n", placed("player", "test:tank", [90.0, 0.0], ""), placed("post", "test:post", [-12.0, 0.0], ""));
+    let mut world = try_world(depot(), "test:meadow", &text, 1).unwrap();
     let (lifter, post) = (id(&world, "lifter"), id(&world, "post"));
     let on_wheels = world.terrain.ground(0.0, 0.0) + world.get(lifter).unwrap().kind.center.y;
     let mut at_height = |height: f64, speed: f64| {
@@ -272,7 +266,36 @@ fn helicopters_load_close_to_the_ground() {
         world.can_load(lifter, post)
     };
     assert!(at_height(1.5, 0.0).is_ok());
-    assert_eq!([at_height(1.5, 3.0), at_height(8.0, 0.0)], [Err(Refusal::Moving); 2]);
+    assert_eq!([at_height(1.5, 3.0), at_height(8.0, 0.0)], [Err(Refusal::Moving), Err(Refusal::TooHigh)]);
+}
+
+#[test]
+fn automatic_helicopters_wait_for_a_team_and_set_it_down_where_they_land() {
+    let text = [
+        "[units.lifter]\nunit = 'std:red_helicopter'\nside = 'blue'\nstart = { at = [0, 0] }\norders = { route = 'over', unload = true }\n".to_string(),
+        placed("team", "std:red_team_lance", [-14.0, 0.0], "orders = { board = 'lifter' }"),
+        "[units.watchers]\nunit = 'std:red_team_watch'\nside = 'blue'\nstart = { aboard = 'lifter' }\n[routes.over]\npoints = [[0, 1500]]\nspeed = '50m/s'\n".to_string(),
+    ];
+    let (mut world, _) = world_with("test:meadow", "test:tank", [800.0, 0.0], &text.concat());
+    let (lifter, team) = (id(&world, "lifter"), id(&world, "team"));
+    let mut left_with = None;
+    let events = run(&mut world, 200.0, |w| {
+        let unit = w.get(lifter).unwrap();
+        if unit.flies() && left_with.is_none() {
+            left_with = Some(unit.cargo.len());
+        }
+    });
+    let order: Vec<(bool, UnitId)> = events.iter().filter_map(|(_, e)| match e {
+        Event::Loaded { unit, .. } if *unit == team => Some((true, *unit)),
+        Event::Unloaded { unit, .. } => Some((false, *unit)),
+        _ => None,
+    }).collect();
+    assert_eq!(left_with, Some(2), "it does not leave without the team");
+    assert!(order.len() == 3 && order[0].0 && !order[1].0 && order[2] == (false, team), "{order:?}");
+    for name in ["team", "watchers"] {
+        let at = world.find(name).unwrap().position;
+        assert!(at.distance(DVec3::new(0.0, at.y, -1500.0)) < 60.0 && (at.y - world.terrain.ground(at.x, at.z)).abs() < 0.1, "{name} at {at}");
+    }
 }
 
 #[test]

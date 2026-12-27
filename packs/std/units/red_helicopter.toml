@@ -1,7 +1,7 @@
 # Large attack helicopter of the red side with a retractable landing gear.
 extends = "std:helicopter"
 name = { ja = "赤軍攻撃ヘリコプター", en = "Red attack helicopter" }
-description = { ja = "大きく速い攻撃ヘリコプター。脚を引き込んで飛ぶ。小回りは利かない。", en = "A large and fast attack helicopter that retracts its landing gear. It turns slowly." }
+description = { ja = "大きく速い攻撃ヘリコプター。脚を引き込んで飛び、2 つの班を運べる。小回りは利かない。", en = "A large and fast attack helicopter that retracts its landing gear and carries two teams. It turns slowly." }
 model = "std:red_helicopter"
 health = 120
 armor = { front = 20, side = 15, rear = 6, top = 5 }
@@ -56,3 +56,12 @@ count = 40
 
 [components.crew]
 reaction = "5s"
+
+# Cabin for two teams with a door on each side, which needs no time to open.
+[components.hold]
+type = "hold"
+mounts = ["door_l", "door_r"]
+length = "5m"
+opening = ["1.7m", "1.7m"]
+interval = "10s"
+on = true

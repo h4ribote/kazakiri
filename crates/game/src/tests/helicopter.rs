@@ -143,6 +143,39 @@ fn keys_fly_a_helicopter_over_a_ridge_and_back() {
 }
 
 #[test]
+fn a_helicopter_takes_a_team_along() {
+    let mate = "[units.mate]\nunit = 'std:red_team_lance'\nside = 'blue'\nname = 'Hammer'\nstart = { at = [-5900, -2014] }\n";
+    let folder = packs(&[("missions/sortie.toml", &(SORTIE.replace("std:helicopter", "std:red_helicopter") + mate))]);
+    let mut game = Game::new(folder.path());
+    game.fly("extra:sortie");
+    let mate = game.named("mate").id;
+    let outside = |game: &Game| game.get::<Session>().world.get(mate).is_some();
+    assert!(game.shows("load, unload") && game.shows("Hammer") && game.shows("LOAD"));
+    game.press(KeyCode::KeyF);
+    game.run(60 * 5);
+    assert!(outside(&game) && game.shows("LOADING: Hammer"));
+    game.run(60 * 6);
+    assert!(!outside(&game) && game.shows("UNLOAD"));
+    // The cockpit has no list of the systems, but tells what the key does.
+    game.press(KeyCode::KeyV);
+    game.run(10);
+    assert!(game.shows("Hammer") && game.shows("UNLOAD"));
+    game.press(KeyCode::KeyV);
+
+    game.keep(KeyCode::ShiftLeft, "the start", 40, |g| g.height() > 25.0);
+    game.keep(KeyCode::KeyW, "the way", 30, |g| g.unit().position.x > -5700.0);
+    game.until("the stop", 20, |g| g.pace() < 0.3);
+    assert!(!game.shows("UNLOAD"));
+    game.press(KeyCode::KeyF);
+    game.run(5);
+    assert!(!outside(&game) && game.shows("COME DOWN TO THE GROUND"));
+    game.land();
+    game.press(KeyCode::KeyF);
+    game.run(60 * 11);
+    assert!(outside(&game) && game.named("mate").position.x > -5800.0);
+}
+
+#[test]
 fn a_stick_flies_a_helicopter_over_a_ridge_and_back() {
     let (_folder, mut game) = Game::sortie(Piloting::Stick);
     game.keep(KeyCode::ShiftLeft, "the start", 40, |g| g.height() > 35.0);

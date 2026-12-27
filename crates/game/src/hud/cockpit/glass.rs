@@ -331,7 +331,7 @@ fn hindrance(hindrance: Hindrance) -> &'static str {
             Refusal::TooFar => "TOO FAR",
             Refusal::UnderWater => "SUBMERGED",
             Refusal::Unlit => "NO LOCK",
-            Refusal::NoRoom | Refusal::NoExit | Refusal::Moving => "HOLD",
+            Refusal::NoRoom | Refusal::NoExit | Refusal::Moving | Refusal::TooHigh => "HOLD",
         },
     }
 }

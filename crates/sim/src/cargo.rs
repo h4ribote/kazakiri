@@ -97,10 +97,13 @@ impl World {
         }
     }
 
-    /// Whether a unit moves slowly enough and near enough to the ground for others to pass.
-    fn rests(&self, unit: &Unit) -> bool {
+    /// Whether a unit is near enough to the ground and moves slowly enough for others to pass, or why not.
+    fn rests(&self, unit: &Unit) -> Result<(), Refusal> {
         let height = || unit.position.y - unit.kind.center.y - self.terrain.surface(unit.position.x, unit.position.z);
-        unit.velocity.length() < STILL && (!unit.flies() || height() < HOVERING)
+        if unit.flies() && height() > HOVERING {
+            return Err(Refusal::TooHigh);
+        }
+        if unit.velocity.length() < STILL { Ok(()) } else { Err(Refusal::Moving) }
     }
 
     /// Hold in which a unit finds room beside what is there already.
@@ -137,7 +140,7 @@ impl World {
         if !passenger.is_packed() || self.units.iter().any(|u| u.transfer.is_some_and(|t| u.id == carrier.id || t.unit == unit)) {
             return Err(Refusal::NotReady);
         }
-        if self.rests(carrier) && self.rests(other.unwrap_or(passenger)) { Ok(place) } else { Err(Refusal::Moving) }
+        self.rests(carrier).and_then(|_| self.rests(other.unwrap_or(passenger))).map(|_| place)
     }
 
     /// Unit around a carrier, or in another carrier beside it, that it would load next: the nearest that can come in now, or else the nearest of all, which shows why none can.
@@ -168,9 +171,7 @@ impl World {
         if carrier.transfer.is_some() {
             return Err(Refusal::NotReady);
         }
-        if !self.rests(carrier) {
-            return Err(Refusal::Moving);
-        }
+        self.rests(carrier)?;
         self.landing(carrier, cargo).map(|_| cargo.unit.id).ok_or(Refusal::NoExit)
     }
 

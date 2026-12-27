@@ -5,7 +5,7 @@ use super::map::report;
 use super::sight::{is_rapid, loading};
 use super::supply;
 use super::tactical::diamond;
-use super::{AMBER, BLUE, Caption, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, cue, right_column};
+use super::{AMBER, BLUE, Caption, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, cue, right_column, warning_place};
 use crate::canvas::{Align, Canvas, LINE, rows, width, wrap};
 use crate::combat::{at_places, is_cannon, known, lacks_place, suits, target};
 use crate::hands::{Handling, Passage, passage};
@@ -388,6 +388,18 @@ fn cargo(frame: &Frame) -> Vec<Row> {
     rows.extend((more > 0).then(|| row("", &format!("+{more}"), "", DIM)));
     rows.extend(near.map(|name| row("", &format!("Shift F  {name}"), words.load, GREEN)));
     rows
+}
+
+/// Whatever could be loaded or unloaded now, above the glass for a pilot who sees no list of the systems.
+pub fn offers(canvas: &mut Canvas, frame: &Frame) {
+    let rows: Vec<Row> = cargo(frame).into_iter().filter(|r| r.color == GREEN).collect();
+    if rows.is_empty() {
+        return;
+    }
+    let across = rows.iter().map(|r| 40.0 + width(&r.name, 16.0) + width(&r.value, 16.0)).fold(0.0, f32::max);
+    let at = warning_place(canvas) - Vec2::X * across / 2.0;
+    canvas.plate(at, at + Vec2::new(across, rows.len() as f32 * ROW - 4.0), 1.4);
+    rows.iter().enumerate().for_each(|(i, row)| row.draw(canvas, at + Vec2::Y * i as f32 * ROW, across));
 }
 
 /// Weapons, countermeasures and switches with the keys that belong to them, and what else is broken.

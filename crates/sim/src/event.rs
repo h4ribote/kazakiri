@@ -143,6 +143,8 @@ pub enum Refusal {
     NoExit,
     /// Units only pass from one to the other while both stand still.
     Moving,
+    /// Units only pass while a helicopter is close to the ground.
+    TooHigh,
     /// No runway is long enough for the aircraft, or it has no wheels.
     NoRunway,
     /// No level and free ground is near enough for the helicopter.

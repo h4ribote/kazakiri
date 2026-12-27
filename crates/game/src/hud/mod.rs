@@ -409,7 +409,10 @@ fn draw(
     match frame.handling {
         Handling::Aircraft => flight::draw(canvas, &frame),
         Handling::Drone => drone::draw(canvas, &frame),
-        Handling::Helicopter => helicopter::draw(canvas, &frame),
+        Handling::Helicopter => {
+            helicopter::draw(canvas, &frame);
+            vehicle::passing(canvas, &frame);
+        }
         Handling::Ship => {
             ship::draw(canvas, &frame);
             vehicle::passing(canvas, &frame);
@@ -594,9 +597,9 @@ mod tests {
             for (language, lesson) in ["ja", "en"].into_iter().flat_map(|l| lessons.map(|lesson| (l, lesson))) {
                 let mut canvas = Canvas::default();
                 canvas.size = size;
-                // Pilots do not load with keys, only vehicles set up, and only submarines have masts.
+                // Aircraft and drones do not load with keys, only vehicles set up, and only submarines have masts.
                 let mut systems = [true; SPECIAL_KEYS];
-                systems[0] = matches!(lesson, Lesson::Ship { .. } | Lesson::Vehicle);
+                systems[0] = matches!(lesson, Lesson::Helicopter { .. } | Lesson::Ship { .. } | Lesson::Vehicle);
                 systems[1] = matches!(lesson, Lesson::Vehicle);
                 systems[SPECIAL_KEYS - 1] = matches!(lesson, Lesson::Ship { .. });
                 help(&mut canvas, &Words::of(language).help(lesson, systems, true), false);
@@ -614,16 +617,15 @@ mod tests {
 
     #[test]
     fn help_in_a_cockpit_leaves_the_glass_and_the_panel_visible() {
-        // Pilots neither load nor set up with keys, and only submarines have masts.
-        let mut systems = [true; SPECIAL_KEYS];
-        systems[..2].fill(false);
-        systems[SPECIAL_KEYS - 1] = false;
         for size in [Vec2::new(1477.0, 831.0), Vec2::new(1130.0, 850.0)] {
             let helicopter = |piloting| Lesson::Helicopter { piloting, retracts: true };
             let lessons = [Lesson::Aircraft { takeoff: Some(140.0) }, helicopter(Piloting::Keys), helicopter(Piloting::Stick)];
             for (language, lesson) in ["ja", "en"].into_iter().flat_map(|l| lessons.map(|lesson| (l, lesson))) {
                 let mut canvas = Canvas::default();
                 canvas.size = size;
+                // Only helicopters load, and nothing that flies sets up or has masts.
+                let mut systems = [true; SPECIAL_KEYS];
+                (systems[0], systems[1], systems[SPECIAL_KEYS - 1]) = (matches!(lesson, Lesson::Helicopter { .. }), false, false);
                 let end = help(&mut canvas, &Words::of(language).help(lesson, systems, true), true);
                 assert!(end < size.y * 0.42, "the help ends at {end} of {}", size.y);
                 assert!(!canvas.is_taken(Rect::from_corners(Vec2::new(0.0, end), size)), "the panel at {size}");

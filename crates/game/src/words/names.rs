@@ -67,6 +67,7 @@ impl Words {
             Refusal::NoRoom => ["載せる場所がない", "NO ROOM FOR IT"],
             Refusal::NoExit => ["出口の先に降ろせる場所がない", "NO FREE GROUND AT THE EXIT"],
             Refusal::Moving => ["両方が止まっている必要がある", "BOTH HAVE TO STAND STILL"],
+            Refusal::TooHigh => ["地面の近くまで降りる必要がある", "COME DOWN TO THE GROUND"],
             Refusal::NoRunway => ["自動で着陸できる滑走路がない", "NO RUNWAY FOR AN AUTOMATIC LANDING"],
             Refusal::NoGround => ["近くに降りられる場所がない", "NO PLACE TO LAND NEAR"],
         })

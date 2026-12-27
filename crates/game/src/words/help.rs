@@ -294,7 +294,7 @@ pub const SPECIAL_KEYS: usize = SYSTEMS.len();
 const SYSTEMS: [(&str, [&str; 2]); 6] = [
     ("F", ["積み降ろし", "load, unload"]),
     ("G", ["展開と撤収", "set up, pack"]),
-    ("C", ["チャフなどの囮", "decoys"]),
+    ("C", ["チャフ、囮", "decoys"]),
     ("J", ["電波妨害", "jammer"]),
     ("R", ["レーダー", "radar"]),
     ("Z", ["潜望鏡などのマスト", "masts"]),

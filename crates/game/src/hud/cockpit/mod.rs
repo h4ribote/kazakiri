@@ -7,7 +7,7 @@ mod screens;
 
 use super::flight::{self, Danger};
 use super::tactical::{Coast, fitting};
-use super::{Frame, GREEN, INSIDE, RED, by_itself, combat, cue, helicopter, missile_alarm, sight, warning_place};
+use super::{Frame, GREEN, INSIDE, RED, by_itself, combat, cue, helicopter, missile_alarm, sight, vehicle, warning_place};
 use crate::canvas::{Align, Canvas, width};
 use crate::combat::target;
 use crate::ink::{Ink, Pen, Surface};
@@ -271,6 +271,9 @@ pub fn draw(canvas: &mut Canvas, ink: &mut Ink, frame: &Frame, coast: &mut Coast
     if cabin.wings.is_none() {
         // The turret of a helicopter follows the eyes of the pilot.
         sight::from_seat(canvas, frame);
+        if !vehicle::passing(canvas, frame) {
+            combat::offers(canvas, frame);
+        }
     }
 
     // Without the glass in the picture the most important things stand on the picture itself. A model without a glass shows speed and altitude on its panel.
