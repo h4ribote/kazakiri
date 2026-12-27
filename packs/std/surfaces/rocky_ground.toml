@@ -1,5 +1,5 @@
 name = { ja = "岩場", en = "Rocky ground" }
-colors = ["#a2977c"]
+colors = ["#978d78", "#8b816b"]
 resistance = 1.7
 fade = "30m"
 growth.thickets = { plant = "std:macchia", density = 900 }

@@ -1,5 +1,5 @@
 name = { ja = "採石場の地面", en = "Quarry ground" }
-colors = ["#c4b9a0"]
+colors = ["#a49a86", "#998f7b"]
 resistance = 1.4
 fade = "12m"
 

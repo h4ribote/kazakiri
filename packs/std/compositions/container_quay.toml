@@ -1,59 +1,60 @@
-# Paved ground along a quay on its right side, with stacks of containers; there is room for warehouses and cranes between them.
+# Paved ground along a quay on its right side, with a gate at the left, sheds, trailers and loose freight. Stacks of containers, warehouses and cranes find room between them.
 name = { ja = "コンテナ埠頭", en = "Container quay" }
 
 [floors]
 ground = { surface = "std:concrete", outline = [[-118, -335], [120, -335], [120, 335], [-118, 335]] }
 
 [props]
-a_1 = { prop = "std:container", at = [-6, -40] }
-a_2 = { prop = "std:container_blue", at = [-3, -40] }
-a_3 = { prop = "std:container", at = [0, -40] }
-a_4 = { prop = "std:container", at = [3, -40] }
-a_5 = { prop = "std:container_blue", at = [-3, -40], heading = "1deg", height = "2.6m" }
-a_6 = { prop = "std:container", at = [0, -40], height = "2.6m" }
-b_1 = { prop = "std:container_blue", at = [16, -40] }
-b_2 = { prop = "std:container", at = [19, -40] }
-b_3 = { prop = "std:container_blue", at = [22, -40] }
-b_4 = { prop = "std:container", at = [19, -40], heading = "-1deg", height = "2.6m" }
-c_1 = { prop = "std:container", at = [-6, -24] }
-c_2 = { prop = "std:container", at = [-3, -24] }
-c_3 = { prop = "std:container_blue", at = [0, -24] }
-c_4 = { prop = "std:container", at = [-3, -24], height = "2.6m" }
-d_1 = { prop = "std:container", at = [16, -24] }
-d_2 = { prop = "std:container_blue", at = [19, -24] }
-d_3 = { prop = "std:container", at = [22, -24] }
-d_4 = { prop = "std:container_blue", at = [25, -24] }
-d_5 = { prop = "std:container", at = [22, -24], height = "2.6m" }
-d_6 = { prop = "std:container_blue", at = [22, -24], heading = "2deg", height = "5.2m" }
-e_1 = { prop = "std:container_blue", at = [-6, 20] }
-e_2 = { prop = "std:container", at = [-3, 20] }
-e_3 = { prop = "std:container_blue", at = [-6, 20], height = "2.6m" }
-f_1 = { prop = "std:container", at = [16, 20] }
-f_2 = { prop = "std:container", at = [19, 20] }
-f_3 = { prop = "std:container_blue", at = [22, 20] }
-f_4 = { prop = "std:container", at = [25, 20] }
-f_5 = { prop = "std:container_blue", at = [16, 20], height = "2.6m" }
-f_6 = { prop = "std:container", at = [19, 20], heading = "1deg", height = "2.6m" }
-g_1 = { prop = "std:container", at = [0, 38] }
-g_2 = { prop = "std:container_blue", at = [3, 38] }
-g_3 = { prop = "std:container", at = [6, 38] }
-g_4 = { prop = "std:container_blue", at = [0, 38], height = "2.6m" }
-h_1 = { prop = "std:container", at = [70, -118], heading = "90deg" }
-h_2 = { prop = "std:container_blue", at = [70, -114], heading = "91deg" }
-h_3 = { prop = "std:container", at = [68, 96], heading = "88deg" }
-van_1 = { prop = "std:van", at = [-40, -6], heading = "85deg" }
-van_2 = { prop = "std:van", at = [44, 2], heading = "20deg" }
-trailer_1 = { prop = "std:trailer", at = [52, -60], heading = "4deg" }
-trailer_2 = { prop = "std:trailer", at = [57, -60], heading = "2deg" }
+gate = { prop = "std:checkpoint", at = [-117, 0], heading = "90deg" }
+gatehouse = { prop = "std:shed", at = [-108, 10], heading = "180deg" }
+sheds_1 = { prop = "std:warehouse", at = [-96, 62], heading = "90deg" }
+sheds_2 = { prop = "std:warehouse", at = [-96, 96], heading = "90deg" }
+sheds_3 = { prop = "std:warehouse", at = [-96, 130], heading = "90deg" }
+sheds_4 = { prop = "std:warehouse", at = [-96, -112], heading = "90deg" }
+sheds_5 = { prop = "std:warehouse", at = [-96, -146], heading = "90deg" }
+hall = { prop = "std:factory_hall", at = [-88, -270], heading = "90deg" }
+# Loose freight between the stacks and the water.
+freight_1 = { prop = "std:container", at = [72, -118], heading = "90deg" }
+freight_2 = { prop = "std:container_blue", at = [72, -114], heading = "91deg" }
+freight_3 = { prop = "std:container", at = [74, 96], heading = "88deg" }
+freight_4 = { prop = "std:container_blue", at = [74, 6], heading = "3deg" }
+freight_5 = { prop = "std:container", at = [77, 7], heading = "1deg" }
+freight_6 = { prop = "std:container", at = [73, 262], heading = "92deg" }
+timber_1 = { prop = "std:wood_pile", at = [58, 150] }
+timber_2 = { prop = "std:wood_pile", at = [58, 154], heading = "2deg" }
+timber_3 = { prop = "std:wood_pile", at = [58, 158], heading = "-2deg" }
+timber_4 = { prop = "std:wood_pile", at = [64, 151] }
+timber_5 = { prop = "std:wood_pile", at = [64, 155], heading = "1deg" }
+drums_1 = { prop = "std:fuel_drums", at = [62, 190] }
+drums_2 = { prop = "std:fuel_drums", at = [66, 191], heading = "40deg" }
+drums_3 = { prop = "std:fuel_drums", at = [-78, 80], heading = "20deg" }
+drums_4 = { prop = "std:fuel_drums", at = [-78, -130], heading = "70deg" }
+# Trucks wait beside the gate and at the stacks.
+trailer_1 = { prop = "std:trailer", at = [-80, 26], heading = "90deg" }
+trailer_2 = { prop = "std:trailer", at = [-80, 30], heading = "91deg" }
+trailer_3 = { prop = "std:trailer", at = [-80, 34], heading = "89deg" }
+tractor_1 = { prop = "std:tractor", at = [-75, 26], heading = "90deg" }
+tractor_2 = { prop = "std:tractor", at = [40, -20], heading = "2deg" }
+trailer_4 = { prop = "std:trailer", at = [40, -25], heading = "2deg" }
+tractor_3 = { prop = "std:tractor", at = [56, 118], heading = "181deg" }
+trailer_5 = { prop = "std:trailer", at = [56, 123], heading = "181deg" }
+trailer_6 = { prop = "std:trailer", at = [57, -62], heading = "4deg" }
+trailer_7 = { prop = "std:trailer", at = [61, -62], heading = "2deg" }
+van_1 = { prop = "std:van", at = [-55, -4], heading = "88deg" }
+van_2 = { prop = "std:van", at = [-76, 100], heading = "80deg" }
+van_3 = { prop = "std:van", at = [-74, -108], heading = "-84deg" }
+van_4 = { prop = "std:van", at = [82, 44], heading = "3deg" }
+pickup_1 = { prop = "std:pickup", at = [70, -170], heading = "12deg" }
+pickup_2 = { prop = "std:pickup", at = [-96, -22], heading = "90deg" }
 car_1 = { prop = "std:car_1", at = [-96, -60], heading = "90deg" }
 car_2 = { prop = "std:car_2", at = [-96, -56], heading = "90deg" }
 car_3 = { prop = "std:car_1", at = [-96, -48], heading = "90deg" }
 car_4 = { prop = "std:car_2", at = [-96, -40], heading = "-90deg" }
-pickup = { prop = "std:pickup", at = [-96, -36], heading = "90deg" }
-drums = { prop = "std:fuel_drums", at = [62, 190] }
+car_5 = { prop = "std:car_1", at = [-96, -36], heading = "90deg" }
+car_6 = { prop = "std:car_2", at = [-96, -30], heading = "90deg" }
 
 [lines]
 lights_sea = { prop = "std:floodlight", points = [[84, -300], [84, 300]], spacing = "75m" }
 lights_land = { prop = "std:street_lamp", points = [[-70, 300], [-70, -300]], spacing = "50m" }
-fence_north = { prop = "std:wire_fence", points = [[-119, 12], [-119, 336], [90, 336]] }
-fence_south = { prop = "std:wire_fence", points = [[90, -336], [-119, -336], [-119, -12]] }
+fence_north = { prop = "std:wire_fence", points = [[-119, 8], [-119, 336], [90, 336]] }
+fence_south = { prop = "std:wire_fence", points = [[90, -336], [-119, -336], [-119, -8]] }

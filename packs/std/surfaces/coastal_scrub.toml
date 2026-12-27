@@ -1,0 +1,8 @@
+# Bushes and tamarisks that hold the sand behind a beach.
+name = { ja = "海岸の低木林", en = "Coastal scrub" }
+colors = ["#938a63", "#a0956c"]
+resistance = 1.7
+fade = "40m"
+growth.thickets = { plant = "std:macchia", density = 5200 }
+growth.bushes = { plant = "std:bush", density = 2200 }
+growth.tamarisks = { plant = "std:tamarisk", density = 1100 }

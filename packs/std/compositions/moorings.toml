@@ -1,0 +1,19 @@
+# A jetty with boats on both sides. Its middle belongs on the shore and its front toward the sea.
+name = { ja = "係留桟橋", en = "Moorings" }
+
+[props]
+boat_1 = { prop = "std:fishing_boat", at = [-4, 18], heading = "2deg" }
+boat_2 = { prop = "std:fishing_boat", at = [4, 22], heading = "178deg" }
+boat_3 = { prop = "std:fishing_boat", at = [-4, 30], heading = "-2deg" }
+boat_4 = { prop = "std:fishing_boat", at = [4, 34], heading = "1deg" }
+sloop_1 = { prop = "std:sailing_boat", at = [-3.8, 42], heading = "181deg" }
+sloop_2 = { prop = "std:sailing_boat", at = [3.8, 46], heading = "1deg" }
+dinghy_1 = { prop = "std:rowing_boat", at = [2.8, 12], heading = "-5deg" }
+dinghy_2 = { prop = "std:rowing_boat", at = [3, 28], heading = "8deg" }
+lamp = { prop = "std:street_lamp", at = [3.5, -5] }
+bench = { prop = "std:bench", at = [-6, -6] }
+drums = { prop = "std:fuel_drums", at = [6, -9], heading = "30deg" }
+shed = { prop = "std:shed", at = [-11, -10] }
+
+[lines]
+jetty = { prop = "std:jetty", points = [[0, -2], [0, 52]] }

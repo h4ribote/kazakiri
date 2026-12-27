@@ -41,6 +41,8 @@ RIDGES = [
 ]
 # Ground that rises evenly from the quay of the port to the town: two corners, and the heights at the eastern and at the western side.
 SLOPE = ((5.35, 0.05), (6.36, 1.45), 2.5, 34.0)
+# Middle of the quay from south to north, and half of its length.
+QUAY = (0.69, 0.345)
 # Level places for towns and other sites: middle, radius of the calm ground and way to the ground around it.
 SITES = [
     ((5.6, 1.8), 0.3, 0.3), ((5.8, -0.5), 0.35, 0.3), ((-3.9, 0.9), 0.5, 0.5), ((2.5, -3.0), 0.5, 0.5),
@@ -175,6 +177,8 @@ def wild(x, y):
         return max(-depth, DEPTH)
     hills = layered(x / 1.25 + 3.0, y / 1.25, 5)
     ground = 2.0 + 26.0 * (1.0 - math.exp(-d / 0.8)) + cliff * 24.0 * smooth(d / 0.07) + (hills - 0.42) * 78.0 * smooth(d / 0.9)
+    # A bank behind the beach, which keeps the sand narrow.
+    ground += 4.0 * smooth(d / 0.09) * (1.0 - smooth((d - 0.25) / 0.5))
     mountains = 0.0
     for (points, width) in RIDGES:
         near, total, weights = 1e9, 0.0, 0.0
@@ -223,6 +227,9 @@ def height(x, y):
         # The quay itself is level.
         share = min(max((east - 0.24 - x) / (east - 0.24 - west), 0.0), 1.0)
         h = mix(h, low + (high - low) * share ** 1.25 + (h - 20.0) * 0.06 * share, smooth(1.0 - away / 0.35))
+        # Beside the quay the shore has a bank as everywhere.
+        beside = smooth((abs(y - QUAY[0]) - QUAY[1]) / 0.055)
+        h = max(h, 8.0 * smooth(shore_distance(x, y) / 0.11) * beside * smooth(1.0 - away / 0.35))
     (cx, cy), radius = SALT
     away = math.hypot(x - cx, y - cy)
     if away < radius + 0.35:

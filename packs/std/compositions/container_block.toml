@@ -1,0 +1,33 @@
+# Stacks of containers in four lanes, which cranes and trucks reach from both sides.
+name = { ja = "コンテナの山", en = "Container block" }
+
+[props]
+a_1 = { prop = "std:container", at = [-4.2, -9.6] }
+a_2 = { prop = "std:container_blue", at = [-4.2, -9.6], heading = "1deg", height = "2.6m" }
+a_3 = { prop = "std:container", at = [-1.4, -9.6] }
+a_4 = { prop = "std:container", at = [-1.4, -9.6], height = "2.6m" }
+a_5 = { prop = "std:container_blue", at = [-1.4, -9.6], heading = "-1deg", height = "5.2m" }
+a_6 = { prop = "std:container_blue", at = [1.4, -9.6] }
+a_7 = { prop = "std:container", at = [1.4, -9.6], height = "2.6m" }
+a_8 = { prop = "std:container", at = [4.2, -9.6] }
+b_1 = { prop = "std:container_blue", at = [-4.2, -3.2] }
+b_2 = { prop = "std:container", at = [-4.2, -3.2], height = "2.6m" }
+b_3 = { prop = "std:container", at = [-4.2, -3.2], heading = "1deg", height = "5.2m" }
+b_4 = { prop = "std:container", at = [-1.4, -3.2] }
+b_5 = { prop = "std:container_blue", at = [-1.4, -3.2], height = "2.6m" }
+b_6 = { prop = "std:container", at = [1.4, -3.2] }
+b_7 = { prop = "std:container", at = [1.4, -3.2], heading = "-1deg", height = "2.6m" }
+b_8 = { prop = "std:container_blue", at = [4.2, -3.2], heading = "1deg" }
+c_1 = { prop = "std:container", at = [-4.2, 3.2] }
+c_2 = { prop = "std:container_blue", at = [-4.2, 3.2], height = "2.6m" }
+c_3 = { prop = "std:container_blue", at = [-1.4, 3.2] }
+c_4 = { prop = "std:container", at = [-1.4, 3.2], heading = "1deg", height = "2.6m" }
+c_5 = { prop = "std:container", at = [1.4, 3.2] }
+d_1 = { prop = "std:container", at = [-4.2, 9.6], heading = "-1deg" }
+d_2 = { prop = "std:container", at = [-1.4, 9.6] }
+d_3 = { prop = "std:container_blue", at = [-1.4, 9.6], height = "2.6m" }
+d_4 = { prop = "std:container", at = [-1.4, 9.6], heading = "1deg", height = "5.2m" }
+d_5 = { prop = "std:container_blue", at = [1.4, 9.6] }
+d_6 = { prop = "std:container_blue", at = [1.4, 9.6], height = "2.6m" }
+d_7 = { prop = "std:container", at = [4.2, 9.6] }
+d_8 = { prop = "std:container_blue", at = [4.2, 9.6], heading = "-1deg", height = "2.6m" }

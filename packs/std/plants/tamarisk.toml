@@ -1,0 +1,9 @@
+name = { ja = "ギョリュウ", en = "Tamarisk" }
+form = "loose"
+height = ["2.2m", "4.5m"]
+width = 0.95
+crown = 0.12
+trunk = "0.16m"
+leaves = ["#6f7d62", "#98a07c"]
+bark = "#5e5145"
+opacity = 0.55

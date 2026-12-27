@@ -1,5 +1,5 @@
 name = { ja = "マキ", en = "Macchia" }
-colors = ["#6f6d47", "#77724c"]
+colors = ["#5f623f", "#6b6a45"]
 resistance = 1.8
 fade = "45m"
 growth.thickets = { plant = "std:macchia", density = 20000 }

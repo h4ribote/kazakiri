@@ -1,5 +1,5 @@
 name = { ja = "松林", en = "Pine wood" }
-colors = ["#676443", "#706a49"]
+colors = ["#4b5335", "#545a3a"]
 fade = "45m"
 growth.pines = { plant = "std:stone_pine", density = 1100 }
 growth.bushes = { plant = "std:bush", density = 900 }

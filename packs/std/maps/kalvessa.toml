@@ -6,6 +6,8 @@ depth = "220m"
 # The heights come from tools/maps/kalvessa.py. A row of level areas gives the harbor a straight edge, as high as the deck of a pier.
 [layers]
 island = { type = "heightmap", file = "kalvessa.png", at = [0, 0], size = ["24km", "24km"], height = ["-230m", "470m"], blend = "600m" }
+# The quarry is cut into the slope, so that rock stands behind it.
+quarry = { type = "plateau", at = [-3230, 4846], radius = "62m", height = "133m", blend = "24m" }
 quay_1 = { type = "plateau", at = [6240, 420], radius = "120m", height = "2.5m", blend = "25m" }
 quay_2 = { type = "plateau", at = [6240, 480], radius = "120m", height = "2.5m", blend = "25m" }
 quay_3 = { type = "plateau", at = [6240, 540], radius = "120m", height = "2.5m", blend = "25m" }
@@ -19,11 +21,12 @@ quay_10 = { type = "plateau", at = [6240, 960], radius = "120m", height = "2.5m"
 
 [ground]
 beach = "#c4b793"
-low = "#847f58"
+low = "#87805a"
 forest = "#565d42"
-high = "#a0988a"
-cliff = "#94887a"
-tree_line = "415m"
+high = "#a0968a"
+cliff = "#91867a"
+tree_line = "330m"
+relief = 0.16
 sea_deep = "#1a4f7c"
 sea_bright = "#2a6f98"
 sea_shallow = "#58aeb0"
@@ -303,6 +306,12 @@ northeastern_groves = { cover = "std:hill_groves", outline = [[5200, 2300], [670
 northwestern_groves = { cover = "std:hill_groves", outline = [[-5450, 4600], [-5450, 6000], [-4300, 7100], [-2700, 7100], [-1800, 6300], [-1900, 5400], [-3200, 5300], [-4100, 4600]] }
 saltera_groves = { cover = "std:hill_groves", outline = [[-7700, 2350], [-6950, 3900], [-5800, 4350], [-5000, 4100], [-4900, 3100], [-5900, 2700], [-6900, 2400]] }
 southwestern_groves = { cover = "std:hill_groves", outline = [[-7600, -3000], [-6300, -2300], [-4500, -2600], [-3900, -3900], [-4400, -4500], [-5700, -4900], [-7100, -4500]] }
+# Scrub behind the beaches of the port, and mown grass beside the runways.
+northern_shore = { cover = "std:coastal_scrub", outline = [[6130, 1060], [6290, 1080], [6290, 1300], [6350, 1500], [6520, 1660], [6800, 1880], [7050, 2050], [6700, 2200], [6400, 1850], [6050, 1480], [5990, 1200]] }
+southern_shore = { cover = "std:coastal_scrub", outline = [[6130, 330], [6280, 300], [6300, 170], [6420, 20], [6680, -200], [7000, -440], [7300, -620], [7000, -700], [6400, -500], [6180, -200], [6060, 50]] }
+southwestern_shore = { cover = "std:coastal_scrub", outline = [[-6050, -4980], [-5450, -5950], [-4000, -6150], [-3900, -6000], [-5000, -5750], [-5500, -4950], [-5900, -4700]] }
+main_grass = { cover = "std:airfield_grass", outline = [[-1500, -4940], [-1500, -4460], [1500, -4460], [1500, -4940]] }
+castrana_grass = { cover = "std:airfield_grass", outline = [[-717, 25], [-1011, -325], [-2083, 575], [-1789, 925]] }
 western_brook = { cover = "std:broadleaf_wood", outline = [[-3450, 2950], [-4240, 1920], [-4840, 920], [-5250, -170], [-5860, -660], [-6480, -1200], [-6540, -1290], [-5930, -750], [-5340, -240], [-4940, 890], [-4340, 1870], [-3560, 2930]] }
 southern_brook = { cover = "std:broadleaf_wood", outline = [[-560, -2480], [-1960, -3650], [-2850, -4250], [-3440, -5470], [-3820, -6230], [-3910, -6200], [-3540, -5500], [-2940, -4330], [-2030, -3730], [-640, -2550]] }
 central_brook = { cover = "std:broadleaf_wood", outline = [[1440, 2480], [760, 1480], [360, 690], [170, -300], [-120, -1290], [-210, -1270], [80, -280], [270, 730], [670, 1530], [1350, 2530]] }
@@ -351,6 +360,27 @@ south_sand = { cover = "std:sand", outline = [[-100, -6660], [650, -6660], [650,
 
 [groups]
 quay = { composition = "std:container_quay", at = [6240, 690] }
+containers_1 = { composition = "std:container_block", at = [6206, 555] }
+containers_2 = { composition = "std:container_block", at = [6206, 595], heading = "180deg" }
+containers_3 = { composition = "std:container_block", at = [6206, 635] }
+containers_4 = { composition = "std:container_block", at = [6206, 735], heading = "180deg" }
+containers_5 = { composition = "std:container_block", at = [6206, 775] }
+containers_6 = { composition = "std:container_block", at = [6206, 815], heading = "180deg" }
+containers_7 = { composition = "std:container_block", at = [6250, 600] }
+containers_8 = { composition = "std:container_block", at = [6250, 640], heading = "180deg" }
+containers_9 = { composition = "std:container_block", at = [6250, 710] }
+containers_10 = { composition = "std:container_block", at = [6250, 750], heading = "180deg" }
+containers_11 = { composition = "std:container_block", at = [6292, 595], heading = "180deg" }
+containers_12 = { composition = "std:container_block", at = [6292, 730] }
+containers_13 = { composition = "std:container_block", at = [6206, 470] }
+containers_14 = { composition = "std:container_block", at = [6206, 510], heading = "180deg" }
+containers_15 = { composition = "std:container_block", at = [6206, 870] }
+containers_16 = { composition = "std:container_block", at = [6206, 910], heading = "180deg" }
+containers_17 = { composition = "std:container_block", at = [6206, 960] }
+containers_18 = { composition = "std:container_block", at = [6290, 975], heading = "180deg" }
+containers_19 = { composition = "std:container_block", at = [6300, 480] }
+moorings_south = { composition = "std:moorings", at = [6344, 262], heading = "90deg" }
+moorings_north = { composition = "std:moorings", at = [6334, 1130], heading = "90deg" }
 factory = { composition = "std:factory_yard", at = [6120, 180] }
 factory_south = { composition = "std:factory_yard", at = [6070, -430], heading = "60deg" }
 power_substation = { composition = "std:substation", at = [6280, 2050] }
@@ -358,7 +388,7 @@ valley_substation = { composition = "std:substation", at = [2300, 1950], heading
 west_substation = { composition = "std:substation", at = [-3250, 1420], heading = "180deg" }
 castle = { composition = "std:castle_ruin", at = [1070, 235], heading = "180deg" }
 radar = { composition = "std:radar_station", at = [-524, 4186], heading = "200deg" }
-quarry = { composition = "std:quarry", at = [-3230, 4870], heading = "20deg" }
+quarry = { composition = "std:quarry", at = [-3230, 4852], heading = "10deg" }
 wind_west = { composition = "std:wind_farm", at = [-6550, 2050], heading = "250deg" }
 wind_south = { composition = "std:wind_farm", at = [-5200, -3400], heading = "210deg" }
 salt_1 = { composition = "std:salt_pans", at = [-6980, -870], heading = "10deg" }
