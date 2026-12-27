@@ -20,10 +20,12 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     figure(canvas, frame, (*spec.width / *spec.length) as f32);
 
     let corner = status_corner(canvas) + Vec2::Y * 79.0;
-    let brake = if unit.drive.brake { 23.0 } else { 0.0 };
-    canvas.plate(corner - Vec2::Y * (4.0 + brake), corner + Vec2::new(176.0, 19.0), DENSE);
-    if unit.drive.brake {
-        canvas.text(corner - Vec2::Y * brake, Align::Left, 16.0, WHITE, frame.words.brake);
+    // Water knows no brakes.
+    let note = if state.is_afloat() { Some(frame.words.afloat) } else { unit.drive.brake.then_some(frame.words.brake) };
+    let row = if note.is_some() { 23.0 } else { 0.0 };
+    canvas.plate(corner - Vec2::Y * (4.0 + row), corner + Vec2::new(SCALE, 19.0), DENSE);
+    if let Some(note) = note {
+        canvas.text(corner - Vec2::Y * row, Align::Left, 16.0, WHITE, note);
     }
     condition(canvas, frame, corner);
     unfolding(canvas, frame);

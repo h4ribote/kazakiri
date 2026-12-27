@@ -372,6 +372,8 @@ impl Unit {
             (MotionState::Vehicle(s), "steer") => Some(s.steer),
             (MotionState::Vehicle(s), "travel_l") => Some(s.travel[0]),
             (MotionState::Vehicle(s), "travel_r") => Some(s.travel[1]),
+            (MotionState::Vehicle(s), "swim") => Some(s.swim),
+            (MotionState::Vehicle(s), "screw") => Some(s.screw),
             (MotionState::Missile(s), "power") => Some(s.burning as u8 as f64),
             _ => None,
         }

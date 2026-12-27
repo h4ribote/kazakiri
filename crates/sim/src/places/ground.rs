@@ -33,8 +33,11 @@ pub(super) fn building(height: f64) -> Option<String> {
 pub(super) fn vehicle(terrain: &Terrain, start: &StartPoint, spec: &Vehicle) -> Option<String> {
     let (x, z) = start.at.xz();
     let height = terrain.ground(x, z);
+    if spec.swims.is_some_and(|s| -height > *s.draft) {
+        return None;
+    }
     let slope = steepness(terrain, spec, x, z);
-    if -height > *spec.ford {
+    if spec.swims.is_none() && -height > *spec.ford {
         Some(format!("the vehicle starts in water that is {:.1}m deep; it can only wade through {:.1}m", -height, *spec.ford))
     } else {
         (slope > *spec.climb).then(|| format!("the vehicle starts on a slope of {:.0}deg; it can only climb {:.0}deg", slope.to_degrees().ceil(), spec.climb.to_degrees()))
@@ -53,7 +56,7 @@ pub(super) fn set_up(terrain: &Terrain, start: &StartPoint, spec: &Vehicle, setu
 
 /// Mistake in a point of the route of a vehicle above ground with a given height.
 pub(super) fn point(unit: &str, height: f64, spec: &Vehicle) -> Option<String> {
-    (-height > *spec.ford).then(|| format!("the vehicle \"{unit}\" cannot reach this point in water that is {:.1}m deep; it can only wade through {:.1}m", -height, *spec.ford))
+    (-height > *spec.ford && spec.swims.is_none()).then(|| format!("the vehicle \"{unit}\" cannot reach this point in water that is {:.1}m deep; it can only wade through {:.1}m", -height, *spec.ford))
 }
 
 /// Mistake in a point of a route that lies inside of a thing of the map. Half of the width of the unit fits between the point and whatever stands beside it.

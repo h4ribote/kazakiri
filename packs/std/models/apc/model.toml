@@ -16,6 +16,10 @@ lance_r = { remove = true }
 
 [animations]
 launcher = { remove = true }
+# The vane on the bow rises in the water, and the propellers turn with the way through it in metres.
+trim_vane = { parts = ["trim_vane"], input = "swim", to = ["0deg", "-75deg"] }
+propeller_l = { parts = ["propeller_l"], input = "screw", to = ["0rad", "12rad"] }
+propeller_r = { parts = ["propeller_r"], input = "screw", to = ["0rad", "-12rad"] }
 
 [slides]
 gun = { to = ["0m", "0.05m"] }

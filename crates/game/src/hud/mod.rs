@@ -32,11 +32,12 @@ use bevy::render::renderer::RenderAdapterInfo;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use kazakiri_data::mission::Mark;
 use kazakiri_data::quantity::Point;
+use kazakiri_data::unit::Motion;
 use kazakiri_data::unit::component::RadarRole;
 use kazakiri_sim::event::Status;
 use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::gunnery::Lay;
-use kazakiri_sim::{Unit, World as Sim};
+use kazakiri_sim::{Kind, Unit, World as Sim};
 use kazakiri_terrain::Terrain;
 use blows::Blows;
 use cockpit::Pages;
@@ -208,9 +209,19 @@ fn goals(world: &Sim, language: &str) -> Vec<Goal> {
     .collect()
 }
 
-/// Takes out the nearest place that a kind of unit can reach: water for ships, land for vehicles, and any for aircraft.
-fn nearest(goals: &mut Vec<Goal>, handling: Handling, from: DVec3, terrain: &Terrain) -> Option<Goal> {
+/// Whether a unit crosses the border between land and water: an aircraft or a vehicle that swims.
+fn goes_anywhere(kind: &Kind) -> bool {
+    match &kind.def.motion {
+        Motion::Ship(_) => false,
+        Motion::Vehicle(v) => v.swims.is_some(),
+        _ => true,
+    }
+}
+
+/// Takes out the nearest place that a kind of unit can reach: water for ships, land for vehicles, and any for those that go anywhere.
+fn nearest(goals: &mut Vec<Goal>, (handling, anywhere): (Handling, bool), from: DVec3, terrain: &Terrain) -> Option<Goal> {
     let suits = |g: &Goal| match handling {
+        _ if anywhere => true,
         Handling::Aircraft => true,
         Handling::Ship => terrain.ground(g.at.x, g.at.z) < 0.0,
         Handling::Vehicle => terrain.ground(g.at.x, g.at.z) >= 0.0,
@@ -353,7 +364,7 @@ fn draw(
         position,
         lay: selection.component(&roles).and_then(|w| session.world.lay(unit.id, w)),
         roles,
-        goal: nearest(&mut others, handling, position, &session.world.terrain),
+        goal: nearest(&mut others, (handling, goes_anywhere(&unit.kind)), position, &session.world.terrain),
         others,
         session: &session,
         content: &content,
@@ -569,9 +580,11 @@ mod tests {
         assert!(terrain.ground(places[0].1.x, places[0].1.z) < 0.0 && terrain.ground(places[1].1.x, places[1].1.z) > 0.0);
         let main = |handling, count: usize, from| {
             let mut goals: Vec<Goal> = places.iter().rev().take(count).map(|(text, at)| Goal { text: text.to_string(), at: *at, radius: None }).collect();
-            let first = nearest(&mut goals, handling, from, terrain).map(|g| g.text);
+            let first = nearest(&mut goals, (handling, false), from, terrain).map(|g| g.text);
             (first, goals.len())
         };
+        let swimmer = nearest(&mut vec![Goal { text: "sea".into(), at: places[0].1, radius: None }], (Handling::Vehicle, true), DVec3::ZERO, terrain);
+        assert_eq!(swimmer.map(|g| g.text), Some("sea".into()));
         let ashore = DVec3::new(0.0, 20.0, 0.0);
         assert_eq!(main(Handling::Ship, 3, ashore), (Some("sea".into()), 2));
         assert_eq!(main(Handling::Vehicle, 3, ashore), (Some("land".into()), 2));

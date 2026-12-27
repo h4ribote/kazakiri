@@ -745,7 +745,7 @@ impl World {
         // Between two places on roads the way along them is better than the direct one.
         let layout = self.terrain.layout();
         let by_road = [at, goal].iter().all(|p| layout.road_at(*p, 0.0).is_some());
-        if goal.distance(at) < DIRECT && !by_road && open(&goal) {
+        if goal.distance(at) < DIRECT && !by_road && open(&goal) && !gait.crosses_water(&self.terrain, at, goal) {
             driver.detour.clear();
             (driver.aim, driver.on_road) = (Some(goal), false);
             return;
@@ -809,7 +809,7 @@ impl World {
         let cuts = |i: usize| driver.way[1..i].iter().any(|k| k.paved && aside(k.at, at, driver.way[i].at) > SHORTCUT);
         let next: Vec<DVec2> = (1..driver.way.len().min(OUTLOOK + 1)).take_while(|i| *i == 1 || !cuts(*i)).map(|i| driver.way[i].at).collect();
         // Shortcuts keep the reserve that the way has on slopes, as long as the vehicle is not already on worse ground.
-        let easy = |p: &&DVec2| gait.careful().passes(&self.terrain, at, **p) && open(p);
+        let easy = |p: &&DVec2| gait.careful().passes(&self.terrain, at, **p) && open(p) && !gait.crosses_water(&self.terrain, at, **p);
         if let Some(p) = next.iter().rfind(easy).or_else(|| next.iter().rfind(|p| open(p))) {
             driver.aim = Some(*p);
             return;

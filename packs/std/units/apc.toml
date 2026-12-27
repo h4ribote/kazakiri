@@ -1,0 +1,43 @@
+# Tracked armored personnel carrier of the blue side, which swims.
+extends = "std:ifv"
+name = { ja = "装甲兵員輸送車", en = "Armored personnel carrier" }
+description = { ja = "水に浮いて川や入り江を渡る輸送車。武器は 12.7 mm 機関銃だけ。", en = "Carrier that floats and crosses rivers and bays. Its only weapon is a 12.7 mm machine gun." }
+model = "std:apc"
+health = 45
+armor = { front = 28, side = 18, rear = 14, top = 12 }
+signature = { front = "8m2", side = "13m2", rear = "9m2" }
+
+[motion]
+length = "6.4m"
+width = "3.1m"
+height = "2.7m"
+center = [0.0, 1.15, 3.2]
+contacts = [[-1.24, 0.0, 1.3], [1.24, 0.0, 1.3], [-1.24, 0.0, 4.95], [1.24, 0.0, 4.95]]
+max_speed = "66km/h"
+reverse_speed = "20km/h"
+swims = { speed = "7km/h", draft = "1.2m" }
+
+[components.lookout]
+range = "2.4km"
+
+[components.gun]
+range = "1500m"
+rate = 9
+rounds = 900
+caliber = "12.7mm"
+speed = "890m/s"
+drag = 0.0009
+lifetime = "5s"
+tracer = 5
+damage = 1.2
+penetration = 16
+spread = "0.1deg"
+error = "0.2deg"
+burst = "0.8s"
+turret = { rate = "60deg/s", pivot = [0.0, 2.33, 2.74], elevation = ["-10deg", "60deg"] }
+
+[components.lance]
+remove = true
+
+[components.crew]
+weapons = ["gun"]

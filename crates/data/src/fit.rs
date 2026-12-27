@@ -92,6 +92,9 @@ impl Fits<'_> {
             return false;
         }
         let Motion::Vehicle(vehicle) = &self.unit.motion else { return true };
+        if let Some(swims) = vehicle.swims.filter(|s| *s.draft >= high) {
+            self.add(&[motion("swims").key("draft"), motion("height")], format!("a vehicle that swims with a draft of {:.1}m lies under water with its whole height of {high:.1}m", *swims.draft));
+        }
         let at = |i: usize| motion("contacts").index(i);
         if let Some((i, contact)) = vehicle.contacts.iter().enumerate().find(|(_, c)| c.y.abs() > GROUNDED) {
             self.add(&[at(i)], format!("the contact lies at the height {}m of the model, whose ground is at 0; the second value must be within {GROUNDED}m of it", contact.y));

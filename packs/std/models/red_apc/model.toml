@@ -20,3 +20,7 @@ second_steer_l = { parts = ["second.steer_l"], input = "steer", from = [-1, 1], 
 second_steer_r = { parts = ["second.steer_r"], input = "steer", from = [-1, 1], to = ["20deg", "-20deg"] }
 wheel_l = { parts = ["front_wheel_l", "second.front_wheel_l", "third.wheel_l", "fourth.wheel_l"] }
 wheel_r = { parts = ["front_wheel_r", "second.front_wheel_r", "third.wheel_r", "fourth.wheel_r"] }
+jet_lid = { remove = true }
+# Angles after one metre through the water.
+propeller_l = { parts = ["propeller_l"], input = "screw", to = ["0rad", "9rad"] }
+propeller_r = { parts = ["propeller_r"], input = "screw", to = ["0rad", "-9rad"] }

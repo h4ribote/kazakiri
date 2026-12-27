@@ -12,7 +12,7 @@ pub use cloud::Cloud;
 pub use fixed::Fixed;
 pub use missile::{Missile, Stage};
 pub use ship::Ship;
-pub use vehicle::{Steering, Vehicle};
+pub use vehicle::{Steering, Swims, Vehicle};
 
 use schemars::JsonSchema;
 use serde::Deserialize;

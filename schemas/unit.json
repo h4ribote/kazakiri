@@ -3757,6 +3757,17 @@
             "steering": {
               "$ref": "#/definitions/Steering"
             },
+            "swims": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Swims"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The vehicle floats in deeper water and swims through it, so that `ford` does not limit it."
+            },
             "type": {
               "const": "vehicle",
               "type": "string"
@@ -4388,6 +4399,24 @@
                   "$ref": "#/definitions/Remove"
                 }
               ]
+            },
+            "swims": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/SwimsChanges"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "The vehicle floats in deeper water and swims through it, so that `ford` does not limit it."
             },
             "type": {
               "const": "vehicle",
@@ -5400,6 +5429,70 @@
         }
       ],
       "description": "How a vehicle turns."
+    },
+    "Swims": {
+      "additionalProperties": false,
+      "description": "How a vehicle swims.",
+      "properties": {
+        "draft": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Depth of the lowest point below the surface while the vehicle floats. Must be above 0m and at most 10m."
+        },
+        "speed": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Speed"
+            }
+          ],
+          "description": "Highest speed through the water. Must be above 0m/s and at most 100km/h."
+        }
+      },
+      "required": [
+        "speed",
+        "draft"
+      ],
+      "type": "object"
+    },
+    "SwimsChanges": {
+      "additionalProperties": false,
+      "description": "How a vehicle swims.",
+      "properties": {
+        "draft": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Depth of the lowest point below the surface while the vehicle floats. Must be above 0m and at most 10m."
+        },
+        "speed": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Speed"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Highest speed through the water. Must be above 0m/s and at most 100km/h."
+        }
+      },
+      "type": "object"
     },
     "Text": {
       "anyOf": [

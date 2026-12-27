@@ -37,9 +37,24 @@ pub struct Vehicle {
     #[serde(default = "ford")]
     #[schemars(extend("least" = "0m"))]
     pub ford: Length,
+    /// The vehicle floats in deeper water and swims through it, so that `ford` does not limit it.
+    #[serde(default)]
+    pub swims: Option<Swims>,
     /// Time for which the burning wreck stays.
     #[serde(default = "wreck")]
     pub wreck_stays: Duration,
+}
+
+/// How a vehicle swims.
+#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Swims {
+    /// Highest speed through the water.
+    #[schemars(extend("above" = "0m/s", "most" = "100km/h"))]
+    pub speed: Speed,
+    /// Depth of the lowest point below the surface while the vehicle floats.
+    #[schemars(extend("above" = "0m", "most" = "10m"))]
+    pub draft: Length,
 }
 
 /// How a vehicle turns.

@@ -39,6 +39,10 @@ const BASE: f64 = 5.0;
 const UNIT: f64 = 16.0;
 /// Additional cost of the steepest passable ground relative to level ground.
 const EFFORT: f64 = 4.0;
+/// Effort of swimming in shares of that of the steepest passable ground, which makes water six times as costly as level ground.
+const SWIMMING: f64 = 1.118;
+/// Cells that a search for a vehicle that swims visits at most, because the sea has no end.
+const VOYAGE: usize = 400_000;
 /// Additional cost of a dense wood relative to open ground for vehicles on tracks and on wheels.
 const WOODS: [f64; 2] = [0.6, 2.0];
 /// Cost of a road relative to open level ground.
@@ -135,6 +139,8 @@ pub(crate) struct Gait {
     /// Steepest slope as rise per metre.
     slope: f64,
     ford: f64,
+    /// Depth from which the vehicle floats, if it swims.
+    draft: Option<f64>,
     /// Half of the length of the vehicle.
     half: f64,
     /// Half of the width of the narrowest free way, and of one on which the vehicle can turn everywhere.
@@ -151,7 +157,9 @@ impl Gait {
         let (length, width) = (*spec.length / 2.0, *spec.width / 2.0);
         let tracks = matches!(spec.steering, Steering::Pivot(_));
         let woods = if tracks { WOODS[0] } else { WOODS[1] };
-        Gait { slope: (0.9 * *spec.climb).tan(), ford: *spec.ford, half: length, width: width + BESIDE, room: length.hypot(width) + CORNER, woods, tracks }
+        // What floats has no water that is too deep for it.
+        let (ford, draft) = spec.swims.map_or((*spec.ford, None), |s| (f64::INFINITY, Some(*s.draft)));
+        Gait { slope: (0.9 * *spec.climb).tan(), ford, draft, half: length, width: width + BESIDE, room: length.hypot(width) + CORNER, woods, tracks }
     }
 
     /// Whether a driver goes around a thing instead of driving over it or through it. Wheels could break a fence, but a driver does not count on it.
@@ -186,15 +194,32 @@ impl Gait {
         Gait { slope: 0.85 * self.slope, ..self }
     }
 
-    /// Slope at a place as a share of the steepest passable one, or `None` where the vehicle cannot go.
+    /// Whether the vehicle swims above ground of a height.
+    fn floats(&self, height: f64) -> bool {
+        self.draft.is_some_and(|d| height < -d)
+    }
+
+    /// Slope at a place as a share of the steepest passable one, or that which swimming is worth, or `None` where the vehicle cannot go.
     fn effort(&self, terrain: &Terrain, p: DVec2) -> Option<f64> {
         let height = terrain.ground(p.x, p.y);
-        if height < -self.ford { None } else { self.strain(height, steepness(terrain, p, height)) }
+        if height < -self.ford { None } else { self.strain(height, if self.floats(height) { 0.0 } else { steepness(terrain, p, height) }) }
     }
 
     /// The same for ground of a height and a slope.
     fn strain(&self, height: f64, slope: f64) -> Option<f64> {
+        if self.floats(height) {
+            return Some(SWIMMING);
+        }
         (slope <= self.slope && height - slope * self.half > -self.ford).then_some(slope / self.slope)
+    }
+
+    /// Whether a line leads from the shore into water in which the vehicle swims, and out again. Such a line looks short, but the way around may be better.
+    pub fn crosses_water(&self, terrain: &Terrain, from: DVec2, to: DVec2) -> bool {
+        if self.draft.is_none() || [from, to].iter().any(|p| self.floats(terrain.ground(p.x, p.y))) {
+            return false;
+        }
+        let parts = (from.distance(to) / BASE).ceil().max(1.0) as usize;
+        (1..parts).map(|i| from.lerp(to, i as f64 / parts as f64)).any(|p| self.floats(terrain.ground(p.x, p.y)))
     }
 
     /// Whether the ground is passable along a line. The place at its start does not count.
@@ -276,6 +301,8 @@ struct Field {
     wanted: Vec<(UnitId, Cell)>,
     toward: Cell,
     barred: Barred,
+    /// Number of visited cells.
+    visited: usize,
     /// Time of the last question.
     used: f64,
 }
@@ -491,7 +518,7 @@ impl Field {
     fn new(gait: Gait, to: Cell, goal: Cell, cheapest: [u32; 2], barred: Barred, now: f64) -> Field {
         let mut marks = Plane::default();
         *marks.slot(goal) = Mark { stage: Stage::Open, ..Mark::default() };
-        Field { gait, to, goal, cheapest, marks, open: vec![(Reverse(0), Reverse(0), goal)].into(), wanted: vec![], toward: goal, barred, used: now }
+        Field { gait, to, goal, cheapest, marks, open: vec![(Reverse(0), Reverse(0), goal)].into(), wanted: vec![], toward: goal, barred, visited: 0, used: now }
     }
 
     /// Barred cells that count at a time, because vehicles that stood in the way may have gone on.
@@ -523,6 +550,10 @@ impl Field {
             return;
         }
         lots.work += 1;
+        self.visited += 1;
+        if self.visited > VOYAGE && self.gait.draft.is_some() {
+            return self.open.clear();
+        }
         let (cost, steps, gait, lot) = (mark.cost, steps(COARSE), self.gait, lots.walked(site, here));
         let own = gait.price(&lot).unwrap_or(1.0);
         for (i, (offset, across)) in AROUND.into_iter().enumerate() {
@@ -868,7 +899,7 @@ mod tests {
         Statics::new(Arc::new(Terrain::new(&library.maps[&map.into()], &library).unwrap()), &library)
     }
 
-    const TANK: Gait = Gait { slope: 0.51, ford: 1.2, half: 3.5, width: 2.5, room: 4.3, woods: 0.6, tracks: true };
+    const TANK: Gait = Gait { slope: 0.51, ford: 1.2, draft: None, half: 3.5, width: 2.5, room: 4.3, woods: 0.6, tracks: true };
     const TRUCK: Gait = Gait { woods: 2.0, tracks: false, ..TANK };
 
     /// Asks until the search has ended. Returns the way and the number of ticks.

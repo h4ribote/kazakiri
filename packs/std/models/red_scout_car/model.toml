@@ -19,6 +19,9 @@ steer_l = { to = ["-28deg", "28deg"] }
 steer_r = { to = ["28deg", "-28deg"] }
 wheel_l = { parts = ["front_wheel_l", "rear.wheel_l"] }
 wheel_r = { parts = ["front_wheel_r", "rear.wheel_r"] }
+# In the water the vane on the bow rises, and the lid uncovers the outlet of the water jet.
+trim_vane = { parts = ["trim_vane"], input = "swim", to = ["0deg", "-95deg"] }
+jet_lid = { parts = ["jet_lid"], input = "swim", to = ["0deg", "-110deg"] }
 
 # The barrel slides back with every shot.
 [slides]

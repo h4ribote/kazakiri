@@ -59,6 +59,18 @@ const WHEELS_BREAK: (f64, f64) = (2.0, 0.3);
 const WHEELS_HEAVIEST: f64 = 10.0;
 /// Speed to which the push of tracks against something at rest is equal at most.
 const PUSH: f64 = 1.5;
+/// Time in which a swimming vehicle gets most of the way to the wanted speed, and its highest deceleration by the water.
+const SETTLING: f64 = 2.2;
+const PLOWING: f64 = 5.0;
+/// Highest speed while the water carries only a part of the vehicle, at the shore.
+const LANDING: f64 = 3.0;
+/// Fastest turn in the water in radians per second.
+const WATER_TURN: f64 = 0.3;
+/// Share of the draft from which the crew gets the vehicle ready for the water, and the time that it takes.
+const WET: f64 = 0.4;
+const READYING: f64 = 2.0;
+/// Speed at which a wreck sinks.
+const SINKING: f64 = 0.8;
 /// Half of the width of a trunk.
 const TRUNK: f64 = 0.15;
 /// Passes over all touched boxes within a step.
@@ -87,6 +99,8 @@ pub struct Drivetrain {
     track: f64,
     /// Square of the radius at which the mass counts against turning.
     inertia: f64,
+    /// Depth of the contacts at which the vehicle floats, if it swims.
+    draft: Option<f64>,
 }
 
 /// Pull at rest and its knee with which a vehicle just climbs a slope and reaches its highest speed on level ground. The second argument is the acceleration by gravity along the slope.
@@ -144,24 +158,27 @@ impl Drivetrain {
             track: contacts.iter().map(|c| c.x.abs()).fold(0.0, f64::max),
             contacts,
             inertia: (spec.length.powi(2) + spec.width.powi(2)) / 12.0,
+            draft: spec.swims.map(|s| *s.draft),
         })
     }
 
-    /// Plane of the ground under the contacts.
-    fn footing(&self, terrain: &Terrain, at: DVec2, heading: f64) -> Footing {
+    /// Plane of the ground under the contacts, or of the water that carries those that would sink deeper than a draft.
+    fn footing(&self, terrain: &Terrain, at: DVec2, heading: f64, draft: Option<f64>) -> Footing {
         let ahead = ahead(heading);
-        let (mut plane, mut lowest) = (DVec3::ZERO, f64::INFINITY);
+        let (mut plane, mut lowest, mut afloat) = (DVec3::ZERO, f64::INFINITY, 0);
         for (contact, share) in self.contacts.iter().zip(&self.fit) {
             let p = at + right_of(ahead) * contact.x + ahead * contact.y;
-            let height = terrain.ground(p.x, p.y);
-            plane += *share * height;
-            lowest = lowest.min(height);
+            let ground = terrain.ground(p.x, p.y);
+            let carried = draft.filter(|d| ground < -d);
+            afloat += carried.is_some() as usize;
+            plane += *share * carried.map_or(ground, |d| -d);
+            lowest = lowest.min(ground);
         }
-        Footing { at, heading, height: plane.x, slope: plane.y, bank: plane.z, water: -lowest }
+        Footing { at, heading, height: plane.x, slope: plane.y, bank: plane.z, water: -lowest, afloat: afloat as f64 / self.contacts.len() as f64 }
     }
 }
 
-/// Plane of the ground under a vehicle.
+/// Plane of the ground or of the water under a vehicle.
 #[derive(Clone, Copy, Debug)]
 struct Footing {
     at: DVec2,
@@ -173,6 +190,8 @@ struct Footing {
     bank: f64,
     /// Depth of the deepest water at a contact, negative on land.
     water: f64,
+    /// Share of the contacts that the water carries.
+    afloat: f64,
 }
 
 impl Footing {
@@ -231,6 +250,11 @@ pub struct VehicleState {
     pub travel: [f64; 2],
     /// Speed of sliding to the right on steep ground.
     drift: f64,
+    /// How far a vehicle that swims has got ready for the water, from 0 to 1, and its way through the water in metres.
+    pub swim: f64,
+    pub screw: f64,
+    /// Depth by which a wreck has sunk below its draft.
+    sunk: f64,
     /// Time for which the vehicle has stood still.
     pub(crate) idle: f64,
     footing: Option<Footing>,
@@ -273,6 +297,16 @@ struct Ground {
 impl VehicleState {
     pub fn new(attitude: DQuat, speed: f64) -> VehicleState {
         VehicleState { heading: heading(attitude * DVec3::NEG_Z), speed, ..VehicleState::default() }
+    }
+
+    /// Whether the water carries the whole vehicle.
+    pub fn is_afloat(&self) -> bool {
+        self.footing.is_some_and(|f| f.afloat >= 1.0)
+    }
+
+    /// Changes the speed in deep water toward the wanted one, or lets the water stop the vehicle.
+    fn paddle(&mut self, goal: f64) {
+        self.speed += ((goal - self.speed) / SETTLING).clamp(-PLOWING, PLOWING) * STEP;
     }
 
     /// Changes the speed toward the wanted one, as far as engine, brakes and ground allow it. Without a wish it is a wreck.
@@ -376,14 +410,15 @@ fn depth(body: &Block, blocks: &[Block]) -> f64 {
 
 /// Position of the center and attitude of a vehicle that stands at a place.
 pub(crate) fn standing(terrain: &Terrain, kind: &Kind, x: f64, z: f64, heading: f64) -> Option<(DVec3, DQuat)> {
-    let poise = Poise::at_rest(kind.drivetrain.as_ref()?.footing(terrain, DVec2::new(x, z), heading).rest(kind.center.y));
+    let train = kind.drivetrain.as_ref()?;
+    let poise = Poise::at_rest(train.footing(terrain, DVec2::new(x, z), heading, train.draft).rest(kind.center.y));
     Some((DVec3::new(x, poise.now.x, z), poise.attitude(heading)))
 }
 
 /// Depth of the deepest water under a vehicle, negative on land and for everything else.
 pub(crate) fn water_under(terrain: &Terrain, unit: &Unit) -> f64 {
     let MotionState::Vehicle(state) = &unit.motion else { return -1.0 };
-    unit.kind.drivetrain.as_ref().map_or(-1.0, |train| train.footing(terrain, flat(unit.position), state.heading).water)
+    unit.kind.drivetrain.as_ref().map_or(-1.0, |train| train.footing(terrain, flat(unit.position), state.heading, train.draft).water)
 }
 
 /// Angle of the ground at a place, over the length of a vehicle.
@@ -458,7 +493,8 @@ impl World {
         let (at, start) = (flat(unit.position), state.heading);
         // A unit that something else has moved finds its footing again.
         let known = state.footing.filter(|f| f.at == at && f.heading == start);
-        let old = known.unwrap_or_else(|| train.footing(&self.terrain, at, start));
+        let draft = train.draft.map(|d| d + state.sunk);
+        let old = known.unwrap_or_else(|| train.footing(&self.terrain, at, start, draft));
         let mut poise = state.poise.filter(|_| known.is_some()).unwrap_or(Poise::at_rest(old.rest(kind.center.y)));
         let from = DVec3::new(at.x, poise.now.x, at.y);
 
@@ -466,11 +502,21 @@ impl World {
         // A vehicle that is not packed stands on its brakes.
         let drive = if unit.is_packed() { unit.drive } else { Drive { brake: true, ..Drive::default() } };
         let held = drive.brake && before.abs() < CRAWL && matches!(spec.steering, Steering::Pivot(_));
-        let turning = state.turn(train, spec.steering, if held || !unit.alive() { 0.0 } else { drive.turn.clamp(-1.0, 1.0) });
+        let mut turning = state.turn(train, spec.steering, if held || !unit.alive() { 0.0 } else { drive.turn.clamp(-1.0, 1.0) });
         let throttle = drive.throttle.clamp(-1.0, 1.0);
-        let wish = unit.alive().then_some(throttle * if throttle < 0.0 { *spec.reverse_speed } else { *spec.max_speed });
-        let surface = state.around.as_ref().and_then(|a| a.surface);
-        state.roll(train, wish, drive.brake && unit.alive(), &Ground { going: going(&self.terrain, spec.steering, &old, surface), fall: old.fall(old.slope), turning });
+        let mut wish = unit.alive().then_some(throttle * if throttle < 0.0 { *spec.reverse_speed } else { *spec.max_speed });
+        if let Some(swims) = spec.swims.filter(|_| old.afloat > 0.0) {
+            let most = if old.afloat < 1.0 { LANDING } else { *swims.speed };
+            wish = wish.map(|w| w.clamp(-most, most));
+            turning = turning.clamp(-WATER_TURN, WATER_TURN);
+        }
+        if old.afloat < 1.0 {
+            let surface = state.around.as_ref().and_then(|a| a.surface);
+            state.roll(train, wish, drive.brake && unit.alive(), &Ground { going: going(&self.terrain, spec.steering, &old, surface), fall: old.fall(old.slope), turning });
+        } else {
+            state.paddle(wish.filter(|_| !drive.brake).unwrap_or(0.0));
+            state.screw += state.speed * STEP;
+        }
         let acceleration = ((state.speed - before) / STEP).clamp(-JOLT, JOLT);
         state.drift = slowed(state.drift + old.fall(old.bank) * STEP, train.brakes * STEP);
 
@@ -530,18 +576,25 @@ impl World {
         state.around = around;
 
         let mut footing = old;
-        if place != at || state.heading != start {
-            let too_deep = |f: &Footing| f.water > *spec.ford && f.water > old.water;
-            footing = train.footing(&self.terrain, place, state.heading);
+        let sinks = !unit.alive() && old.afloat > 0.0;
+        if sinks {
+            state.sunk += SINKING * STEP;
+        }
+        if place != at || state.heading != start || sinks {
+            let draft = train.draft.map(|d| d + state.sunk);
+            let too_deep = |f: &Footing| draft.is_none() && f.water > *spec.ford && f.water > old.water;
+            footing = train.footing(&self.terrain, place, state.heading, draft);
             if too_deep(&footing) {
                 // The bank stops the way, but not a turn on the spot.
                 (place, state.speed, state.drift) = (at, 0.0, 0.0);
-                footing = train.footing(&self.terrain, at, state.heading);
+                footing = train.footing(&self.terrain, at, state.heading, draft);
                 if too_deep(&footing) {
                     (footing, state.heading) = (old, start);
                 }
             }
         }
+        let ready = train.draft.is_some_and(|d| footing.water > WET * d) && unit.alive();
+        state.swim = (state.swim + if ready { STEP } else { -STEP } / READYING).clamp(0.0, 1.0);
         state.idle = if state.speed.abs() < CRAWL { state.idle + STEP } else { 0.0 };
         for (travel, side) in state.travel.iter_mut().zip([1.0, -1.0]) {
             *travel += (state.speed + side * turning * train.track) * STEP;

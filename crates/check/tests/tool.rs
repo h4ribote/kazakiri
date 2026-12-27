@@ -259,6 +259,16 @@ fn vehicles_start_on_ground_that_they_can_drive_on() {
 }
 
 #[test]
+fn vehicles_that_swim_start_and_drive_in_deep_water() {
+    let mission = "extends = \"a:good\"\nroutes.r = { points = [[0, 100]], speed = \"5m/s\" }\nunits.x = { unit = \"a:own\", side = \"blue\", start = { at = [0, 0] }, orders = { route = \"r\" } }";
+    let own = |change: &str| problems(&[("units/car.toml", CAR), ("units/own.toml", &format!("extends = \"a:car\"\n{change}")), ("missions/own.toml", mission)]);
+    assert_eq!(own("motion.swims = { speed = \"2m/s\", draft = \"1.2m\" }"), Vec::<String>::new());
+    let wades = own("motion.ford = \"1.2m\"");
+    assert!(wades.len() == 2 && wades.iter().all(|m| m.contains("it can only wade through 1.2m")), "{wades:#?}");
+    assert_eq!(own("motion.swims = { speed = \"2m/s\", draft = \"2m\" }"), ["units/own.toml:2: motion.swims.draft: a vehicle that swims with a draft of 2.0m lies under water with its whole height of 2.0m"]);
+}
+
+#[test]
 fn vehicles_need_a_performance_that_fits_together() {
     let car = |change: &str| problems(&[("units/car.toml", CAR), ("units/own.toml", &format!("extends = \"a:car\"\n{change}"))]);
     let [mistake] = &car("motion.response = \"2s\"")[..] else { panic!("not one mistake") };

@@ -1,7 +1,7 @@
-# Wheeled scout of the red side with a heavy machine gun, but without a mast.
+# Wheeled scout of the red side with a heavy machine gun, which swims but has no mast.
 extends = "std:scout_car"
 name = { ja = "赤軍偵察車", en = "Red scout car" }
-description = { ja = "軽くて速い偵察車。14.5 mm 機関銃を持つが、装甲は小銃弾しか防がない。", en = "Light and fast scout car with a 14.5 mm machine gun. Its armor only stops rifle bullets." }
+description = { ja = "軽くて速く、水上も進む偵察車。14.5 mm 機関銃を持つが、装甲は小銃弾しか防がない。", en = "Light and fast scout car that swims, with a 14.5 mm machine gun. Its armor only stops rifle bullets." }
 model = "std:red_scout_car"
 health = 26
 armor = { front = 18, side = 10, rear = 9, top = 8 }
@@ -13,6 +13,7 @@ center = [0.0, 1.0, 2.7]
 contacts = [[-1.02, 0.0, 1.2], [1.02, 0.0, 1.2], [-1.02, 0.0, 4.15], [1.02, 0.0, 4.15]]
 max_speed = "95km/h"
 reverse_speed = "15km/h"
+swims = { speed = "10km/h", draft = "1m" }
 
 [components.sensor]
 remove = true

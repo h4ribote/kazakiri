@@ -1,0 +1,35 @@
+# Armored personnel carrier of the red side on eight wheels, which swims faster than the blue one.
+extends = "std:apc"
+name = { ja = "赤軍装甲兵員輸送車", en = "Red armored personnel carrier" }
+description = { ja = "8 輪の速い輸送車。川や入り江を渡れる。14.5 mm 機関銃を持つが、装甲は薄い。", en = "Fast carrier on eight wheels that crosses rivers and bays. It has a 14.5 mm machine gun, but thin armor." }
+model = "std:red_apc"
+health = 40
+armor = { front = 18, side = 12, rear = 10, top = 8 }
+
+[motion]
+length = "7.5m"
+width = "2.85m"
+height = "2.5m"
+center = [0.0, 1.1, 3.7]
+contacts = [[-1.2, 0.0, 1.3], [1.2, 0.0, 1.3], [-1.2, 0.0, 6.04], [1.2, 0.0, 6.04]]
+max_speed = "82km/h"
+reverse_speed = "18km/h"
+response = "14s"
+steering = { radius = "9m" }
+climb = "30deg"
+swims = { speed = "10km/h", draft = "1.1m" }
+
+[components.gun]
+range = "1800m"
+rate = 10
+rounds = 500
+caliber = "14.5mm"
+speed = "1000m/s"
+drag = 0.00075
+tracer = 4
+damage = 1.7
+penetration = 32
+turret = { rate = "50deg/s", pivot = [0.0, 2.23, 2.88], elevation = ["-5deg", "60deg"] }
+
+[components.crew]
+reaction = "5s"

@@ -63,8 +63,9 @@ fn examples() -> Vec<Example> {
 }
 
 /// Definitions that parts of definitions in the document complete.
-const BASES: [(&str, &str, &str); 4] = [
+const BASES: [(&str, &str, &str); 5] = [
     ("aircraft", "units", "extends = \"std:interceptor\""),
+    ("vehicle", "units", "extends = \"std:truck\""),
     (
         "missile",
         "units",

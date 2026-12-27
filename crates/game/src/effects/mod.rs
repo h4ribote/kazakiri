@@ -15,6 +15,7 @@ use bevy::prelude::*;
 use kazakiri_data::unit::{Class, Component as Spec, Motion};
 use kazakiri_sim::glam::{DVec2, DVec3};
 use kazakiri_sim::random::Random;
+use kazakiri_sim::unit::MotionState;
 use kazakiri_sim::{Event, Kind, Unit, UnitId};
 use kazakiri_terrain::Terrain;
 use sprites::{Batch, Puff, SHADER, SpriteMaterial, Tint, Trail, TrailStyle};
@@ -284,23 +285,8 @@ impl Effects {
                 }
             }
             Motion::Ship(s) => {
-                let speed = unit.velocity.with_y(0.0).length();
-                let astern = unit.velocity.dot(unit.forward()) < 0.0;
-                if speed > 1.5 && position.y > -*s.draft {
-                    let strength = (speed / 12.0).min(1.0) as f32;
-                    let tint = WAKE.tint.map(|t| t.faded(strength));
-                    let half = *s.length / 2.0;
-                    // The wake begins at the end that moves last, and only the bow throws waves aside.
-                    let end = if astern { -0.93 } else { 0.93 };
-                    self.feed(unit.id, TrailStyle { radius: *s.beam as f32 * 0.42, tint, ..WAKE }, place(DVec3::Z * half * end).with_y(0.25), now);
-                    for _ in 0..if astern { 0 } else { beats(now, dt, 5.0) } {
-                        for side in [-1.0, 1.0] {
-                            let at = place(DVec3::new(side * s.beam * 0.16, 0.0, -half * between(&mut self.random, 0.7, 0.88))).with_y(0.3);
-                            let velocity = attitude * DVec3::X * side * speed * 0.16 + unit.velocity * 0.15;
-                            let beam = *s.beam as f32;
-                            self.puffs.push(Puff { at, velocity, drag: 0.4, life: 5.0, radius: [beam * 0.08, beam * 0.30], tint: [FOAM.faded(0.9 * strength), Tint { alpha: 0.0, ..FOAM }], flat: true, ..default() });
-                        }
-                    }
+                if unit.velocity.with_y(0.0).length() > 1.5 && position.y > -*s.draft {
+                    self.wake(session, unit, [*s.beam, *s.length], 12.0, now, dt);
                 }
                 let funnels = unit.kind.model.iter().filter(|_| unit.alive()).flat_map(|m| &m.mounts).filter(|(name, _)| name.starts_with("funnel"));
                 for (_, funnel) in funnels {
@@ -319,6 +305,9 @@ impl Effects {
                 }
                 // A tank that is hardly scratched does not smoke.
                 self.burn(unit, &[middle], damage - 0.2, 0.25, now, dt);
+                if matches!(&unit.motion, MotionState::Vehicle(state) if state.is_afloat() && state.speed.abs() > 0.4) {
+                    self.wake(session, unit, [*v.width, *v.length], 3.0, now, dt);
+                }
                 self.churn(session, unit, [*v.width * 0.4, *v.length * 0.45], now, dt);
                 let effort = unit.drive.throttle.abs().max(unit.velocity.length() / *v.max_speed).min(1.0);
                 for (_, pipe) in unit.kind.model.iter().flat_map(|m| &m.mounts).filter(|(name, _)| name.starts_with("exhaust")) {
@@ -331,6 +320,26 @@ impl Effects {
             }
             Motion::Fixed(_) => self.burn(unit, &[position + DVec3::Y * 4.0], if unit.alive() { damage } else { 1.0 }, 0.6, now, dt),
             _ => {}
+        }
+    }
+
+    /// Wake of a hull with a width and a length that is strongest from a speed on. It begins at the end that moves last, and only the bow throws waves aside.
+    fn wake(&mut self, session: &Session, unit: &Unit, [beam, length]: [f64; 2], full: f64, now: f64, dt: f64) {
+        let (position, attitude) = session.shown(unit);
+        let place = |at: DVec3| position + attitude * at;
+        let speed = unit.velocity.with_y(0.0).length();
+        let astern = unit.velocity.dot(unit.forward()) < 0.0;
+        let strength = (speed / full).min(1.0) as f32;
+        let tint = WAKE.tint.map(|t| t.faded(strength));
+        let (half, end) = (length / 2.0, if astern { -0.93 } else { 0.93 });
+        self.feed(unit.id, TrailStyle { radius: beam as f32 * 0.42, tint, ..WAKE }, place(DVec3::Z * half * end).with_y(0.25), now);
+        for _ in 0..if astern { 0 } else { beats(now, dt, 5.0) } {
+            for side in [-1.0, 1.0] {
+                let at = place(DVec3::new(side * beam * 0.16, 0.0, -half * between(&mut self.random, 0.7, 0.88))).with_y(0.3);
+                let velocity = attitude * DVec3::X * side * speed * 0.16 + unit.velocity * 0.15;
+                let beam = beam as f32;
+                self.puffs.push(Puff { at, velocity, drag: 0.4, life: 5.0, radius: [beam * 0.08, beam * 0.30], tint: [FOAM.faded(0.9 * strength), Tint { alpha: 0.0, ..FOAM }], flat: true, ..default() });
+            }
         }
     }
 
