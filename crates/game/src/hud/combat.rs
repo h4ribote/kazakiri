@@ -110,8 +110,9 @@ fn closure(from: DVec3, velocity: DVec3, target: DVec3, target_velocity: DVec3) 
 
 /// Distance of a contact, and the speed at which the own unit comes nearer to it.
 pub fn approach(frame: &Frame, contact: &Contact) -> (f64, f64) {
-    let place = contact.at(frame.session.time());
-    (place.distance(frame.position), closure(frame.position, frame.unit.velocity, place, contact.velocity))
+    let now = frame.session.time();
+    let place = contact.at(now);
+    (place.distance(frame.position), closure(frame.position, frame.unit.velocity, place, contact.velocity_at(now)))
 }
 
 /// Whether a contact has a mark in the picture. Buildings that belong to nobody would only hide what lies between them.

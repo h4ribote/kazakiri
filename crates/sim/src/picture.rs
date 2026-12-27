@@ -24,31 +24,72 @@ pub struct Contact {
     /// The unit behind the contact, which only the bookkeeping of the simulation uses.
     pub(crate) unit: UnitId,
     pub(crate) estimate: Estimate,
+    pub(crate) times: Times,
+}
+
+/// How long the last measurements of a contact count. Later ones never shorten these times.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Times {
+    /// Time up to which the next measurement may be on its way. Without one, the expected movement then comes to rest.
+    pub steady: f64,
     /// Time at which the contact is given up without another measurement.
-    pub(crate) fades: f64,
-    /// Time up to which a radar of the unit itself keeps an eye on the contact, so that it notices the end of the unit behind it.
-    pub(crate) watched: f64,
+    pub fades: f64,
+    /// Times up to which any sensor of the unit itself keeps an eye on the contact, and up to which an optic does, so that it notices the end of the unit behind it.
+    pub watched: f64,
+    pub viewed: f64,
+}
+
+impl Times {
+    fn extend(&mut self, other: &Times) {
+        for (own, new) in [(&mut self.steady, other.steady), (&mut self.fades, other.fades), (&mut self.watched, other.watched), (&mut self.viewed, other.viewed)] {
+            *own = own.max(new);
+        }
+    }
+}
+
+/// Time constant in seconds with which the expected movement of a contact on the surface dies away that is no longer measured.
+const SETTLING: f64 = 1.0;
+
+/// Whether units of a class are in the air as long as they exist.
+pub(crate) fn flies(class: Class) -> bool {
+    !matches!(class, Class::Ship | Class::Vehicle | Class::Structure)
 }
 
 impl Contact {
-    /// Position expected at a time if the course did not change.
+    /// Position expected at a time if the course did not change. A ship or a vehicle that is no longer measured comes to rest, because it may have stopped, while nothing stops in the air.
     pub fn at(&self, time: f64) -> DVec3 {
-        self.position + self.velocity * (time - self.seen)
+        let trusted = self.trusted();
+        let going = if time <= trusted { time - self.seen } else { trusted - self.seen + SETTLING * (1.0 - self.trust(time)) };
+        self.position + self.velocity * going
     }
 
-    pub(crate) fn update(&mut self, estimate: Estimate, fades: f64) {
+    /// Velocity expected at a time, with which `at` moves.
+    pub fn velocity_at(&self, time: f64) -> DVec3 {
+        self.velocity * self.trust(time)
+    }
+
+    /// Time up to which the measured velocity counts in full.
+    fn trusted(&self) -> f64 {
+        if flies(self.class) { f64::INFINITY } else { self.times.steady.max(self.seen) }
+    }
+
+    /// Share of the measured velocity that still counts at a time.
+    fn trust(&self, time: f64) -> f64 {
+        ((self.trusted() - time) / SETTLING).min(0.0).exp()
+    }
+
+    pub(crate) fn update(&mut self, estimate: Estimate, times: &Times) {
         (self.position, self.velocity, self.seen, self.error) = (estimate.position, estimate.velocity, estimate.time, estimate.error(estimate.time));
         self.estimate = estimate;
-        self.fades = self.fades.max(fades);
+        self.times.extend(times);
     }
 
     /// Takes over a report about the same contact as far as it is more precise.
     fn improve(&mut self, report: &Contact, now: f64) {
-        self.watched = self.watched.max(report.watched);
         if report.estimate.spread_at(now)[0] <= self.estimate.spread_at(now)[0] {
-            self.update(report.estimate, report.fades);
+            self.update(report.estimate, &report.times);
         } else {
-            self.fades = self.fades.max(report.fades);
+            self.times.extend(&report.times);
         }
     }
 }
@@ -152,11 +193,6 @@ impl Picture {
         find(&self.contacts, id)
     }
 
-    /// Contact that stands for a unit, if the side has one.
-    pub(crate) fn known(&self, unit: UnitId) -> Option<ContactId> {
-        self.numbers.get(&unit).copied()
-    }
-
     /// Number of the contact that stands for a unit, and whether it is a new one.
     pub(crate) fn number(&mut self, unit: UnitId) -> (ContactId, bool) {
         if let Some(id) = self.numbers.get(&unit) {
@@ -171,12 +207,18 @@ impl Picture {
     pub(crate) fn fade(&mut self, now: f64) {
         let numbers = &mut self.numbers;
         self.contacts.retain(|c| {
-            let stays = c.fades > now;
+            let stays = c.times.fades > now;
             if !stays {
                 numbers.remove(&c.unit);
             }
             stays
         });
+    }
+
+    /// Strikes out the contact of a unit that has come to its end.
+    pub(crate) fn strike_out(&mut self, unit: UnitId) {
+        self.numbers.remove(&unit);
+        self.contacts.retain(|c| c.unit != unit);
     }
 }
 

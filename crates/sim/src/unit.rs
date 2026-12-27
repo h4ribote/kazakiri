@@ -108,6 +108,8 @@ pub enum MotionState {
 #[derive(Clone, Copy, Debug)]
 pub struct Launch {
     pub by: UnitId,
+    /// Class of that unit, which may be gone.
+    pub(crate) carrier: Class,
     pub time: f64,
     /// The assigned target with its position and velocity as known at the launch.
     pub target: Option<(ContactId, DVec3, DVec3)>,

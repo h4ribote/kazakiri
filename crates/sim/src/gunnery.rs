@@ -381,7 +381,8 @@ impl World {
 
     /// Place of a contact as a unit knows it, or else the place that the human in the unit looks at.
     pub(crate) fn mark(&self, unit: &Unit, target: Option<ContactId>) -> Option<Mark> {
-        let contact = target.and_then(|t| self.contact(unit, t)).map(|c| Mark { contact: Some(c.id), at: c.at(self.time()), velocity: c.velocity });
+        let now = self.time();
+        let contact = target.and_then(|t| self.contact(unit, t)).map(|c| Mark { contact: Some(c.id), at: c.at(now), velocity: c.velocity_at(now) });
         contact.or_else(|| unit.focus.filter(|_| unit.manned).map(|at| Mark { contact: None, at, velocity: DVec3::ZERO }))
     }
 
@@ -436,7 +437,7 @@ impl World {
 
     /// Those of the given components for which land, buildings and things of the map leave a part of a contact open, each with the height of that part above the expected place.
     pub(crate) fn exposed(&self, unit: &Unit, components: &[usize], contact: &Contact) -> Vec<(usize, f64)> {
-        let at = contact.at(self.time());
+        let (at, velocity) = (contact.at(self.time()), contact.velocity_at(self.time()));
         // Errors of the measurement do not move the target below the surface.
         let raise = (self.terrain.surface(at.x, at.z) + LOWEST - at.y).max(0.0);
         let walls = self.walls(unit, contact);
@@ -446,7 +447,7 @@ impl World {
             return components.iter().map(|i| (*i, raise)).collect();
         }
         let lifts = [0.0, upper_part(contact.class)].map(|part| part + raise);
-        let mark = |lift: f64| Mark { contact: Some(contact.id), at: at + DVec3::Y * lift, velocity: contact.velocity };
+        let mark = |lift: f64| Mark { contact: Some(contact.id), at: at + DVec3::Y * lift, velocity };
         components.iter().filter_map(|i| Some((*i, lifts.into_iter().find(|lift| self.has_free_way(unit, *i, &mark(*lift), &walls))?))).collect()
     }
 
@@ -637,7 +638,7 @@ impl World {
     pub fn lead(&self, unit: UnitId, component: usize, contact: &Contact) -> Option<Lead> {
         let unit = self.get(unit)?;
         let shell = self.projectile(&unit.kind.equipment.get(component)?.spec)?;
-        let mark = Mark { contact: Some(contact.id), at: contact.at(self.time()), velocity: contact.velocity };
+        let mark = Mark { contact: Some(contact.id), at: contact.at(self.time()), velocity: contact.velocity_at(self.time()) };
         let (direction, time) = solve(&shell, unit.muzzle(component).0, unit.velocity, &mark)?;
         let at = mark.at + mark.velocity * time;
         let (eye, mut look) = (lookout(unit), at);

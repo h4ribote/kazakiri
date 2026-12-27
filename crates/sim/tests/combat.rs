@@ -476,6 +476,89 @@ fn a_loss_is_known_only_to_those_who_see_it() {
     assert!(shots(radar, false) > 0 && shots(radar, true) == 0, "the battery sees the loss itself");
 }
 
+/// A watcher of the red side with the given components, a hostile unit of a class 6 km away or at another distance, and its end after some seconds by a dart that a red unit has launched. Returns whether the watcher and the side still have the contact right after the end and two seconds later.
+fn contact_after_the_end(components: &str, class: &str, distance: f64, own: bool) -> [[bool; 2]; 2] {
+    let mut library = library();
+    let post = |name: &str, class: &str, more: &str| format!("name = '{name}'\nclass = '{class}'\nhealth = 10\nsignature = {{ front = '900m2', side = '900m2', rear = '900m2' }}\nmotion = {{ type = 'fixed', body = ['9m', '9m', '9m'] }}\n{more}");
+    add_unit(&mut library, "test:watcher", &post("Watcher", "ship", components));
+    add_unit(&mut library, "test:prey", &post("Prey", class, ""));
+    let units = "[units.watcher]\nunit = 'test:watcher'\nside = 'red'\nstart = { at = [0, 0] }\n[units.archer]\nunit = 'test:target'\nside = 'red'\nstart = { at = [90000, 0] }\n[units.prey]\nunit = 'test:prey'\nside = 'blue'\nstart = { at = [0, 200000] }\n";
+    let mut w = try_world(library, "test:sea", units, 1).unwrap();
+    let [watcher, archer, prey] = ["watcher", "archer", "prey"].map(|n| id(&w, n));
+    let place = DVec3::new(0.0, 5.0, -distance);
+    put(&mut w, prey, place, DVec3::ZERO);
+    run(&mut w, 3.0, |_| {});
+    assert_eq!(w.known(watcher).len(), 1, "{components} sees the {class}");
+    let dart = w.release(&"test:dart".into(), if own { watcher } else { archer }, place, DVec3::ZERO, None).unwrap();
+    w.get_mut(dart).unwrap().born -= 2.0;
+    w.step(&[]);
+    assert!(w.get(prey).is_none_or(|u| !u.alive()));
+    let red = w.side("red").unwrap();
+    let has = |w: &World| [!w.known(watcher).is_empty(), w.picture(red).contacts.iter().any(|c| c.hostile)];
+    let first = has(&w);
+    run(&mut w, 2.0, |_| {});
+    let second = has(&w);
+    run(&mut w, 8.0, |_| {});
+    assert_eq!(has(&w), [false; 2], "every contact fades at last");
+    [first, second]
+}
+
+#[test]
+fn a_wreck_is_no_contact_for_those_who_see_it() {
+    let optic = "[components.eye]\ntype = 'optic'\nrange = '9km'\n";
+    let radar = "[components.eye]\ntype = 'radar'\nband = 'X'\nrange = '20km'\n";
+    let gone = [[false; 2]; 2];
+    assert_eq!(contact_after_the_end(optic, "ship", 6000.0, false), gone, "an optic sees the fire");
+    assert_eq!(contact_after_the_end(radar, "ship", 6000.0, false), [[true; 2]; 2], "a radar only loses the echo of a ship");
+    assert_eq!(contact_after_the_end(radar, "aircraft", 6000.0, false), gone, "but sees that an aircraft falls");
+    assert_eq!(contact_after_the_end(radar, "ship", 6000.0, true), gone, "the own hit is reported");
+    assert_eq!(contact_after_the_end(radar, "ship", 2000.0, false), gone, "the crew sees the smoke");
+}
+
+#[test]
+fn a_lost_contact_does_not_come_back_with_late_reports() {
+    // The post tells of the target with a delay, while the gunner knows already that it is dead.
+    let mut library = library();
+    let post = "name = 'Post'\nclass = 'structure'\nsignature = { front = '1m2', side = '1m2', rear = '1m2' }\nmotion = { type = 'fixed' }\n[components.eye]\ntype = 'radar'\nband = 'X'\nrange = '40km'\n";
+    let link = |delay: &str| format!("[components.link]\ntype = 'datalink'\nnet = 'one'\nrange = '99km'\ndelay = '{delay}'\n");
+    add_unit(&mut library, "test:post", &format!("{post}{}", link("3s")));
+    add_unit(&mut library, "test:gunner", &format!("{}{}", post.split("[components.eye]").next().unwrap(), link("0.1s")));
+    let mut w = try_world(library, "test:sea", &format!("[units.post]\nunit = 'test:post'\nside = 'red'\nstart = {{ at = [900, 0] }}\n[units.gunner]\nunit = 'test:gunner'\nside = 'red'\nstart = {{ at = [0, 0] }}\n{}", drone("a")), 1).unwrap();
+    let (gunner, a) = (id(&w, "gunner"), id(&w, "a"));
+    let place = DVec3::new(0.0, 3000.0, -9000.0);
+    let hold = |w: &mut World| {
+        if w.get(a).is_some() {
+            put(w, a, place, DVec3::X * 0.2);
+        }
+    };
+    run(&mut w, 6.0, hold);
+    assert_eq!(w.known(gunner).len(), 1);
+    w.get_mut(a).unwrap().health = 1.0;
+    let dart = w.release(&"test:dart".into(), gunner, place, DVec3::ZERO, None).unwrap();
+    w.get_mut(dart).unwrap().born -= 2.0;
+    let mut seen = 0;
+    run(&mut w, 0.05, hold);
+    run(&mut w, 6.0, |w| seen += w.known(gunner).len());
+    assert_eq!(seen, 0);
+}
+
+#[test]
+fn hits_are_felt_from_the_side_of_the_shot() {
+    // A target that looks to the north is hit by a dart from the east, and by a bomb that goes off to its south.
+    let felt = |kind: &str, at: DVec3, velocity: DVec3| {
+        let mut w = world(&drone("a"));
+        let (a, red) = (id(&w, "a"), w.side("red"));
+        put(&mut w, a, DVec3::Y * 2000.0, DVec3::ZERO);
+        let shot = w.insert(&kind.into(), red, at + DVec3::Y * 2000.0, velocity).unwrap();
+        w.get_mut(shot).unwrap().born -= 2.0;
+        let events = run(&mut w, 1.0, |_| {});
+        let from = events.iter().find_map(|(_, e)| if let Event::Damaged { unit, from, .. } = e { (*unit == a).then_some(*from) } else { None });
+        from.expect("it is hit").expect("the hit has a direction")
+    };
+    let (dart, bomb) = (felt("test:dart", DVec3::X * 60.0, DVec3::NEG_X * 600.0), felt("test:bomb", DVec3::Z * 9.0, DVec3::ZERO));
+    assert!(dart.dot(DVec3::X) > 0.99 && bomb.dot(DVec3::Z) > 0.95, "{dart} and {bomb}");
+}
+
 #[test]
 fn guns_leave_unreachable_targets_for_those_in_range() {
     let mut library = library();

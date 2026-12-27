@@ -6,7 +6,8 @@ use crate::event::Event;
 use crate::flight::facing;
 use crate::kind::{Hull, Kind};
 use crate::logic::{Signal, Source};
-use crate::picture::{Contact, ContactId, Estimate, Measurement, Threat, find, merge, merge_all};
+use crate::mission::fights;
+use crate::picture::{Contact, ContactId, Estimate, Measurement, Threat, Times, find, flies, merge, merge_all};
 use crate::random::Random;
 use crate::sight::Relief;
 use crate::statics::{Met, Statics};
@@ -62,6 +63,10 @@ const DISTRACTION: f64 = 4.0;
 const COAST: f64 = 1.0;
 /// Shortest time after which a contact without a measurement is given up.
 const FADE: f64 = 6.0;
+/// Shortest time after which the movement of a contact without a measurement is no longer trusted. Targets disappear for shorter times behind trees and houses.
+const TRUST: f64 = 3.0;
+/// Distance in metres from which the crew of a unit sees by itself that another one burns, sinks or falls.
+const SMOKE: f64 = 4000.0;
 /// Time between two reports over a datalink about a target that stands still.
 const RESTING: f64 = 3.0;
 /// Ticks between two times at which a member of a net gets its reports.
@@ -78,11 +83,26 @@ pub struct Senses {
     pub(crate) known: Vec<Contact>,
     /// Units whose end was seen or reported.
     pub(crate) lost: BTreeSet<UnitId>,
+    /// Missiles among them as they were last known, for as long as the contact would have lasted. Others may follow on the same way.
+    pub(crate) fallen: Vec<Contact>,
     pub(crate) threats: Vec<Threat>,
     /// State of the radars by the index of the component.
     radars: Vec<Watch>,
     /// Newest report about the target of a launched unit.
     assigned: Option<(DVec3, DVec3, f64)>,
+}
+
+impl Senses {
+    /// Drops the contacts of units whose end is known, but keeps those of missiles aside.
+    fn forget_lost(&mut self) {
+        let Senses { known, lost, fallen, .. } = self;
+        for contact in known.extract_if(.., |c| lost.contains(&c.unit)).filter(|c| c.class == Class::Missile) {
+            // A late report brings a contact back that is already here.
+            if !fallen.iter().any(|f| f.unit == contact.unit) {
+                fallen.push(contact);
+            }
+        }
+    }
 }
 
 /// What a radar follows.
@@ -214,6 +234,8 @@ struct Body {
     echo: [f64; 3],
     /// Unit that this one was launched at.
     prey: Option<UnitId>,
+    /// Class of the unit that has released a decoy.
+    imitates: Option<Class>,
 }
 
 impl Body {
@@ -259,6 +281,8 @@ struct Scene<'a> {
 /// Target that stands out of the noise during a look.
 struct Echo {
     body: usize,
+    /// What the radar takes it for.
+    class: Class,
     hostile: bool,
     /// The radar may follow the target, because it is hostile or the one that the unit was launched at.
     wanted: bool,
@@ -296,9 +320,16 @@ fn above_horizon(a: DVec3, b: DVec3) -> bool {
     a.distance_squared(b) < reach * reach
 }
 
-/// Class that a radar takes a target for. Decoys look like what it searches first, or like aircraft if it searches for everything.
-fn apparent(radar: &Radar, class: Class) -> Class {
-    if class == Class::Decoy { radar.detects.first().copied().unwrap_or(Class::Aircraft) } else { class }
+/// Class that a radar takes a target for, or `None` for a decoy that it does not mind.
+///
+/// Decoys look like the unit that has released them. A radar that does not look for such units still sees something in the air, if it looks for that at all. A decoy that nobody has released looks like what the radar searches first, or like an aircraft if it searches for everything.
+fn apparent(radar: &Radar, body: &Body) -> Option<Class> {
+    match body.imitates {
+        _ if body.class != Class::Decoy => Some(body.class),
+        None => Some(radar.detects.first().copied().unwrap_or(Class::Aircraft)),
+        Some(class) if class.sought(&radar.detects) => Some(class),
+        Some(_) => radar.detects.iter().copied().find(|c| flies(*c)),
+    }
 }
 
 /// Part of a line within the space that may contain land.
@@ -411,6 +442,7 @@ impl<'a> Scene<'a> {
                 top: unit.position + DVec3::Y * highest,
                 echo: [*s.front * size, *s.side * size, *s.rear * size],
                 prey: unit.prey(),
+                imitates: unit.launch.map(|l| l.carrier).filter(|_| kind.def.class == Class::Decoy),
             });
             for (i, (e, state)) in kind.equipment.iter().zip(&unit.equipment).enumerate() {
                 if !state.active() {
@@ -480,6 +512,7 @@ impl<'a> Scene<'a> {
                 continue;
             }
             let (body, target) = (blip.body, &self.bodies[blip.body]);
+            let Some(class) = apparent(spec, target) else { continue };
             if !above_horizon(radar.place, target.top) {
                 continue;
             }
@@ -498,7 +531,7 @@ impl<'a> Scene<'a> {
             strength /= 1.0 + noise.iter().map(|(from, level)| level * reception(from.dot(direction), *spec.beam)).sum::<f64>();
             if strength >= 1.0 {
                 let hostile = self.hostile(me.side, target.side);
-                echoes.push(Echo { body, hostile, wanted: hostile || me.prey == Some(target.id), strength, direction, distance });
+                echoes.push(Echo { body, class, hostile, wanted: hostile || me.prey == Some(target.id), strength, direction, distance });
             }
         }
         echoes.sort_by(|a, b| b.strength.total_cmp(&a.strength));
@@ -628,7 +661,7 @@ impl Watch {
         self.found = true;
         match &mut self.track {
             Some(t) => t.measure(&m),
-            None => self.track = Some(Estimate::new(&m, apparent(radar.spec, scene.bodies[first.body].class))),
+            None => self.track = Some(Estimate::new(&m, first.class)),
         }
     }
 }
@@ -641,7 +674,8 @@ impl World {
         let kinds: Vec<Arc<Kind>> = self.units.iter().map(|u| u.kind.clone()).collect();
         let scene = Scene::new(&self.units, &kinds, self.pictures.len(), |a, b| self.hostile(Some(a), Some(b)), now);
         for unit in &mut self.units {
-            unit.senses.known.retain(|c| c.fades > now);
+            unit.senses.known.retain(|c| c.times.fades > now);
+            unit.senses.fallen.retain(|c| c.times.fades > now);
         }
         for picture in &mut self.pictures {
             picture.fade(now);
@@ -686,7 +720,7 @@ impl World {
         let period = *optic.spec.period;
         if me.side.is_some() && self.begins(i, optic.component, period, true, now) {
             let found = scene.watch(optic, self.visibility, &mut self.airwaves, &self.terrain, &self.statics, &mut self.random, now);
-            self.report(scene, me, i, period, found, now);
+            self.report(scene, me, i, optic.component, found, now);
         }
     }
 
@@ -714,20 +748,25 @@ impl World {
         });
         watch.follow(scene, radar, &echoes, |e| reports || open(e), cue, &mut self.random, now);
         if reports {
-            let sighting = |e: &Echo| Sighting { body: e.body, hostile: e.hostile, class: apparent(radar.spec, scene.bodies[e.body].class), measurement: scene.measure(radar, &[e], &mut self.random, now) };
+            let sighting = |e: &Echo| Sighting { body: e.body, hostile: e.hostile, class: e.class, measurement: scene.measure(radar, &[e], &mut self.random, now) };
             let matters = |e: &&Echo| !scene.bodies[e.body].is_scenery() || e.wanted;
             let found = echoes.iter().filter(matters).map(sighting).collect();
-            self.report(scene, me, i, *radar.spec.period, found, now);
+            self.report(scene, me, i, radar.component, found, now);
         }
     }
 
     /// Adds what a sensor of a unit has found to the knowledge of the unit and of its side, and sends it over the datalinks.
-    fn report(&mut self, scene: &Scene, me: &Body, i: usize, period: f64, found: Vec<Sighting>, now: f64) {
+    fn report(&mut self, scene: &Scene, me: &Body, i: usize, component: usize, found: Vec<Sighting>, now: f64) {
         let Some(side) = me.side else { return };
         let unit = &mut self.units[i];
         let picture = &mut self.pictures[side.0];
-        let fades = now + FADE.max(3.0 * period);
+        let (period, optical) = match &unit.kind.equipment[component].spec {
+            Component::Optic(o) => (*o.period, true),
+            Component::Radar(r) => (*r.period, false),
+            _ => unreachable!("only radars and optics report"),
+        };
         let watched = now + period + TICK;
+        let times = Times { steady: now + TRUST.max(2.0 * period), fades: now + FADE.max(3.0 * period), watched, viewed: if optical { watched } else { f64::NEG_INFINITY } };
         let mut contacts = vec![];
         for Sighting { body, hostile, class, measurement: m } in found {
             let target = &scene.bodies[body];
@@ -746,14 +785,10 @@ impl World {
                     Estimate::new(&m, class)
                 }
             };
-            let mut contact = Contact { id, position: DVec3::ZERO, velocity: DVec3::ZERO, seen: now, error: 0.0, class, hostile, unit: target.id, estimate, fades, watched };
-            contact.update(estimate, fades);
+            let mut contact = Contact { id, position: DVec3::ZERO, velocity: DVec3::ZERO, seen: now, error: 0.0, class, hostile, unit: target.id, estimate, times };
+            contact.update(estimate, &times);
             match unit.senses.known.binary_search_by_key(&id, |c| c.id) {
-                Ok(k) => {
-                    let own = &mut unit.senses.known[k];
-                    own.update(estimate, fades);
-                    own.watched = own.watched.max(watched);
-                }
+                Ok(k) => unit.senses.known[k].update(estimate, &times),
                 Err(k) => unit.senses.known.insert(k, contact.clone()),
             }
             merge(&mut picture.contacts, &contact, now);
@@ -771,25 +806,38 @@ impl World {
         for (component, e) in unit.kind.equipment.iter().enumerate() {
             if let Component::Datalink(link) = &e.spec {
                 // Reports count as fresh from their arrival, and their receivers do not watch the target themselves.
-                let contacts = contacts.iter().map(|c| Contact { fades: c.fades + *link.delay, watched: f64::NEG_INFINITY, ..c.clone() }).collect();
+                let times = Times { steady: times.steady + *link.delay, fades: times.fades + *link.delay, watched: f64::NEG_INFINITY, viewed: f64::NEG_INFINITY };
+                let contacts = contacts.iter().map(|c| Contact { times, ..c.clone() }).collect();
                 self.airwaves.reports.push(Report { due: now + *link.delay, from: unit.id, component, contacts, lost: None });
             }
         }
     }
 
-    /// Tells the units whose radars or optics watch a unit that it has come to its end. They report it over their datalinks.
-    pub(crate) fn witness(&mut self, gone: UnitId) {
+    /// Tells the units that notice it that a unit has come to its end, which ends its contact. They report it over their datalinks.
+    ///
+    /// The one whose hit has ended it notices it, an optic that watches it, and a crew that is near and has a free view. A radar only sees that flying targets fall or break up. The echo of others is lost to it, and it learns no more.
+    pub(crate) fn witness(&mut self, gone: UnitId, by: Option<UnitId>) {
         let now = self.time();
-        let numbers: Vec<Option<ContactId>> = self.pictures.iter().map(|p| p.known(gone)).collect();
-        for unit in &mut self.units {
-            let contact = unit.side.and_then(|s| numbers[s.0]).and_then(|id| find(&unit.senses.known, id));
-            if !contact.is_some_and(|c| now <= c.watched) {
+        let World { units, airwaves, terrain, statics, pictures, .. } = self;
+        let body = &units[units.binary_search_by_key(&gone, |u| u.id).expect("the unit still exists")];
+        let (class, top) = (body.class(), body.position + DVec3::Y * body.kind.hull.high.y);
+        let far = SMOKE.min(self.visibility);
+        for unit in units.iter_mut().filter(|u| u.alive() && u.id != gone) {
+            let Some(times) = unit.senses.known.iter().find(|c| c.unit == gone).map(|c| c.times) else { continue };
+            let eye = unit.position + DVec3::Y * unit.kind.hull.high.y;
+            let watches = now <= times.viewed || (flies(class) && now <= times.watched);
+            let mut sees = || class != Class::Decoy && fights(unit.class()) && eye.distance(top) < far && airwaves.line(terrain, statics, (unit.id, eye), (gone, top), now).1;
+            if by != Some(unit.id) && !watches && !sees() {
                 continue;
             }
             unit.senses.lost.insert(gone);
+            unit.senses.forget_lost();
+            if let Some(side) = unit.side {
+                pictures[side.0].strike_out(gone);
+            }
             for (component, e) in unit.kind.equipment.iter().enumerate() {
                 if let Component::Datalink(link) = &e.spec {
-                    self.airwaves.reports.push(Report { due: now + *link.delay, from: unit.id, component, contacts: vec![], lost: Some(gone) });
+                    airwaves.reports.push(Report { due: now + *link.delay, from: unit.id, component, contacts: vec![], lost: Some(gone) });
                 }
             }
         }
@@ -854,6 +902,8 @@ impl World {
             let senses = &mut self.units[receiver].senses;
             merge_all(&mut senses.known, &bundles[i].1.contacts, now);
             senses.lost.extend(&bundles[i].1.lost);
+            // Some reports about them may still have been on their way.
+            senses.forget_lost();
         }
         self.airwaves.arrivals = arrivals;
     }
@@ -974,7 +1024,7 @@ impl Unit {
                 }
                 _ => {
                     let contact = self.target.filter(|_| self.equipment[i].active()).and_then(|t| find(&self.senses.known, t));
-                    contact.map_or(Signal::Empty, |c| track(c.position, c.velocity, c.seen))
+                    contact.map_or(Signal::Empty, |c| Signal::Track { position: c.at(now), velocity: c.velocity_at(now) })
                 }
             },
             Source::Jam(i) => self.senses.radars[i].jam.map_or(Signal::Empty, Signal::Bearing),

@@ -6,7 +6,7 @@ use crate::kind::{Kind, Kinds};
 use crate::logic::Signal;
 use crate::missile::MissileState;
 use crate::mission::{Progress, fights};
-use crate::picture::{Contact, ContactId, Estimate, Measurement, Picture, merge};
+use crate::picture::{Contact, ContactId, Estimate, Measurement, Picture, Times, merge};
 use crate::pilot::Orders;
 use crate::places;
 use crate::random::Random;
@@ -311,15 +311,16 @@ impl World {
         self.units.binary_search_by_key(&id, |u| u.id).ok().map(|i| &mut self.units[i])
     }
 
-    /// Tells all units of a side exactly where a unit is, like an observer that sees everything.
+    /// Tells all units of a side exactly where a living unit is, like an observer that sees everything.
     pub fn observe(&mut self, side: SideId, unit: UnitId) -> Option<ContactId> {
         let now = self.time();
-        let seen = self.get(unit)?;
+        let seen = self.get(unit).filter(|u| u.alive())?;
         let (position, velocity, class, hostile) = (seen.position, seen.velocity, seen.class(), self.hostile(Some(side), seen.side));
         let (id, new) = self.pictures[side.0].number(unit);
         let sight = velocity.normalize_or(DVec3::NEG_Z);
         let estimate = Estimate::new(&Measurement { time: now, position, sight, receding: velocity.length(), error: 0.0 }, class);
-        let contact = Contact { id, position, velocity, seen: now, error: 0.0, class, hostile, unit, estimate, fades: now + 6.0, watched: now + TICK };
+        let times = Times { steady: now + 6.0, fades: now + 6.0, watched: now + TICK, viewed: now + TICK };
+        let contact = Contact { id, position, velocity, seen: now, error: 0.0, class, hostile, unit, estimate, times };
         merge(&mut self.pictures[side.0].contacts, &contact, now);
         for member in self.units.iter_mut().filter(|u| u.side == Some(side)) {
             merge(&mut member.senses.known, &contact, now);

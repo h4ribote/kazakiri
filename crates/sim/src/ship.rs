@@ -392,7 +392,7 @@ impl World {
         let friends = self.units.iter().filter(|u| u.id != unit.id && u.alive() && u.side == unit.side);
         let friends = friends.filter_map(|u| Some(Neighbor { id: u.id, at: u.position, velocity: u.velocity, length: length(u)? }));
         let others = self.known(unit.id).iter().filter(|c| c.class == Class::Ship);
-        friends.chain(others.map(|c| Neighbor { id: c.unit, at: c.at(self.time()), velocity: c.velocity, length: own })).collect()
+        friends.chain(others.map(|c| Neighbor { id: c.unit, at: c.at(self.time()), velocity: c.velocity_at(self.time()), length: own })).collect()
     }
 
     /// Pushes ships apart whose hulls overlap, and lets the impact change their speeds and damage them.

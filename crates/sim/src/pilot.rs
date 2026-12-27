@@ -204,7 +204,7 @@ impl World {
 
     /// Those of them that the unit knows a place of.
     pub(crate) fn attackable<'a>(&'a self, unit: &'a Unit) -> impl Iterator<Item = &'a Contact> {
-        self.assigned(unit).filter_map(|id| self.contact(unit, self.picture(unit.side?).known(id)?))
+        self.assigned(unit).filter_map(|id| self.known(unit.id).iter().find(|c| c.unit == id))
     }
 
     /// Moves the index of the route on at its points. Returns the point to go to, or `None` behind the last one.
@@ -460,7 +460,7 @@ impl World {
         let known = self.attackable(unit).find_map(|c| Some((c, self.longest_reach(unit, c.class)?)));
         if let Some((c, distance)) = known {
             orders.sought = Some((c.unit, c.position));
-            return Some(keep_distance(unit, spec, c.at(self.time()), c.velocity, distance));
+            return Some(keep_distance(unit, spec, c.at(self.time()), c.velocity_at(self.time()), distance));
         }
         let (target, mut place) = orders.sought.filter(|(target, _)| self.assigned(unit).any(|a| a == *target))?;
         if let Some(c) = unit.side.and_then(|s| self.picture(s).contacts.iter().find(|c| c.unit == target)) {

@@ -185,7 +185,7 @@ impl World {
         for impact in &impacts {
             let missile = self.get_mut(impact.missile).unwrap();
             missile.position = impact.at;
-            self.end(impact.missile);
+            self.end(impact.missile, None);
         }
         for impact in impacts {
             let by = self.get(impact.missile).unwrap().launch.map(|l| l.by);
@@ -329,13 +329,13 @@ impl World {
             _ => Some(now),
         };
         unit.leaves = leaves;
-        self.end(id);
+        self.end(id, by);
         self.events.push(Event::Destroyed { unit: id, by });
     }
 
-    /// Stops everything that a unit does.
-    fn end(&mut self, id: UnitId) {
-        self.witness(id);
+    /// Stops everything that a unit does, which another one may have caused.
+    fn end(&mut self, id: UnitId, by: Option<UnitId>) {
+        self.witness(id, by);
         let now = self.time();
         let unit = self.get_mut(id).unwrap();
         unit.destroyed = Some(now);
@@ -391,7 +391,7 @@ impl World {
         let now = self.time();
         let faded = |u: &Unit| matches!(&u.kind.def.motion, Motion::Cloud(c) if now - u.born >= *c.lifetime);
         let clouds: Vec<UnitId> = self.units.iter().filter(|u| faded(u)).map(|u| u.id).collect();
-        clouds.into_iter().for_each(|c| self.witness(c));
+        clouds.into_iter().for_each(|c| self.witness(c, None));
         let events = &mut self.events;
         self.units.retain(|u| {
             let gone = faded(u) || u.leaves.is_some_and(|t| now >= t);

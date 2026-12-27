@@ -222,8 +222,8 @@ impl World {
         }
         let (speed, spread, carried, forward) = (*launcher.speed, *launcher.spread, unit.velocity, unit.forward());
         let contact = target.and_then(|t| self.contact(unit, t));
-        let (known, prey) = (contact.map(|c| (c.id, c.at(now), c.velocity)), contact.map(|c| c.unit));
-        let (side, ready, class) = (unit.side, now + *launcher.interval, kind.def.class);
+        let (known, prey) = (contact.map(|c| (c.id, c.at(now), c.velocity_at(now))), contact.map(|c| c.unit));
+        let (side, carrier, ready, class) = (unit.side, unit.class(), now + *launcher.interval, kind.def.class);
         if spread > 0.0 {
             attitude *= DQuat::from_rotation_y(spread * self.random.normal()) * DQuat::from_rotation_x(spread * self.random.normal());
         }
@@ -238,7 +238,7 @@ impl World {
         let id = self.add(kind, "", side, position, velocity, attitude);
         let released = self.get_mut(id).unwrap();
         released.target = known.map(|k| k.0);
-        released.launch = Some(Launch { by, time: now, target: known, shell, prey });
+        released.launch = Some(Launch { by, carrier, time: now, target: known, shell, prey });
         let state = &mut self.get_mut(by).unwrap().equipment[component];
         state.count -= 1;
         state.ready = ready;
@@ -265,7 +265,7 @@ impl World {
     fn approached_by(&self, missile: &Unit, observer: &Unit) -> Option<ContactId> {
         let Launch { time, target: Some((target, position, velocity)), .. } = missile.launch.filter(|l| missile.alive() && !l.shell)? else { return None };
         let now = self.time();
-        let (position, velocity) = self.contact(observer, target).map_or((position + velocity * (now - time), velocity), |c| (c.at(now), c.velocity));
+        let (position, velocity) = self.contact(observer, target).map_or((position + velocity * (now - time), velocity), |c| (c.at(now), c.velocity_at(now)));
         (now - time < TURN_IN || (position - missile.position).dot(missile.velocity - velocity) > 0.0).then_some(target)
     }
 
@@ -411,15 +411,15 @@ impl World {
             .filter_map(|n| Some((n, known.find(|c| c.id == n.contact)?)))
             .filter_map(|(n, c)| {
                 let rank = if n.ordered { 0 } else { control.engages.iter().position(|e| *e == c.class).filter(|_| !unit.orders.given.hold_fire)? };
-                let at = c.at(now);
+                let (at, velocity) = (c.at(now), c.velocity_at(now));
                 let line = at - unit.position;
                 let far = line.length_squared() > reach * reach && !unit.engagements.iter().any(|e| e.contact == c.id);
-                if far || !permitted(c.id) || unit.senses.lost.contains(&c.unit) {
+                if far || !permitted(c.id) {
                     return None;
                 }
-                let closing = (unit.velocity - c.velocity).dot(line.normalize_or_zero());
+                let closing = (unit.velocity - velocity).dot(line.normalize_or_zero());
                 let urgency = line.length() / closing.max(30.0) * (1 + rank) as f64;
-                let mark = Mark { contact: Some(c.id), at, velocity: c.velocity };
+                let mark = Mark { contact: Some(c.id), at, velocity };
                 Some(Candidate { contact: c.id, class: c.class, mark, distance: line.length(), urgency, ready: now - n.since >= *control.reaction && now - c.seen < STALE })
             })
             .collect();

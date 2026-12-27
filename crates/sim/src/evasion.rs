@@ -162,12 +162,12 @@ impl World {
         (steps != 0.0).then(|| (ordered + (steps + steps.signum()) * CAREFUL_STEP, speed))
     }
 
-    /// Hostile missiles that will pass the ship closely.
+    /// Hostile missiles that will pass the ship closely. Those that have just been stopped count as well, because more of them often come on the same way.
     fn approaching(&self, unit: &Unit) -> Vec<Threat> {
         let now = self.time();
-        let known = self.known(unit.id).iter().filter(|c| c.hostile && c.class == Class::Missile).filter_map(|c| {
+        let known = self.known(unit.id).iter().chain(&unit.senses.fallen).filter(|c| c.hostile && c.class == Class::Missile).filter_map(|c| {
             let line = c.at(now) - unit.position;
-            let speed = c.velocity - unit.velocity;
+            let speed = c.velocity_at(now) - unit.velocity;
             let time = -line.dot(speed) / speed.length_squared().max(1.0);
             let passes = (line + speed * time).length();
             (time > 0.0 && time < FORESIGHT && passes < PASSES).then(|| Threat { from: heading(line), distance: Some(line.length()), weight: 1.0 / (time + 5.0) })
@@ -258,4 +258,30 @@ fn hidden_by(unit: &Unit, cloud: f64, from: f64, course: f64) -> f64 {
     let s = &unit.kind.def.signature;
     let echo = cross_section(&[*s.front, *s.side, *s.rear], along(course), -along(from));
     (from - course).sin().abs() * (cloud / echo.max(1.0) - 0.5).clamp(0.0, 1.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::kind::Kinds;
+    use glam::DVec3;
+    use kazakiri_data::Library;
+    use std::path::Path;
+
+    #[test]
+    fn a_ship_expects_more_where_a_missile_has_just_been_stopped() {
+        let library = Library::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")).unwrap();
+        let mut world = World::new(&library, &Kinds::new(&library).unwrap(), &"std:strike".into(), 1).unwrap();
+        let (ship, side) = world.find("destroyer").map(|u| (u.id, u.side.unwrap())).unwrap();
+        let from = DVec3::new(9000.0, 15.0, 0.0);
+        let at = world.get(ship).unwrap().position + from;
+        let missile = world.insert(&"std:gannet".into(), world.side("blue"), at, -from.normalize() * 280.0).unwrap();
+        world.observe(side, missile).unwrap();
+        let counts = |world: &World| (world.known(ship).len(), world.approaching(world.get(ship).unwrap()).len());
+        assert_eq!(counts(&world), (1, 1));
+        world.hurt(missile, 1e6, Some(ship), None);
+        assert_eq!(counts(&world), (0, 1), "it is no contact any more");
+        (0..(10.0 / crate::STEP) as usize).for_each(|_| world.step(&[]));
+        assert_eq!(counts(&world), (0, 0));
+    }
 }

@@ -156,15 +156,38 @@ fn a_minimum_speed_of_zero_suppresses_nothing() {
 }
 
 #[test]
-fn a_decoy_looks_like_what_the_radar_searches() {
-    for (station, class) in [("test:station", Class::Aircraft), ("std:interceptor", Class::Ship)] {
-        let mut w = sea();
+fn a_decoy_looks_like_the_unit_that_released_it() {
+    let mut library = range().library.clone();
+    let mut entry = library.units[&"test:station".into()].clone();
+    let mut unit = (*entry.value).clone();
+    let Component::Radar(radar) = &mut unit.components["radar"] else { panic!("not a radar") };
+    radar.detects = vec![Class::Missile, Class::Aircraft];
+    entry.value = unit.into();
+    library.units.insert("test:air_station".into(), entry);
+    let kinds = Kinds::new(&library).unwrap();
+    let classes = |station: &str, carrier: Option<&str>| {
+        let mut w = World::new(&library, &kinds, &"test:sea".into(), 1).unwrap();
         let radar = add(&mut w, station, BLUE, at(0.0, 0.0, 100.0), DVec3::NEG_Z * 100.0);
-        add(&mut w, "std:chaff", RED, at(0.0, 9.0, 1500.0), DVec3::Z * 200.0);
-        run(&mut w, 1.0);
-        let classes: Vec<Class> = w.known(radar).iter().map(|c| c.class).collect();
-        assert_eq!(classes, [class], "{station}");
+        let (place, velocity) = (at(0.0, 7.0, 300.0), DVec3::Z * 200.0);
+        match carrier {
+            Some(kind) => {
+                // Far beyond the horizon.
+                let by = add(&mut w, kind, RED, at(0.0, 400.0, 4.0), DVec3::Z);
+                w.release(&"std:chaff".into(), by, place, velocity, None).unwrap();
+            }
+            None => _ = add(&mut w, "std:chaff", RED, place, velocity),
+        }
+        // Longer than one turn of the slowest antenna.
+        run(&mut w, 3.5);
+        w.known(radar).iter().map(|c| c.class).collect::<Vec<Class>>()
+    };
+    for station in ["test:station", "std:interceptor"] {
+        assert_eq!([classes(station, Some("test:plane")), classes(station, Some("test:ferry"))], [[Class::Aircraft], [Class::Ship]], "{station}");
     }
+    // A radar against ships leaves out aircraft, and with them what they release, while one against flying targets always sees something in the air.
+    assert_eq!([classes("std:freighter", Some("test:plane")), classes("std:freighter", Some("test:ferry"))], [vec![], vec![Class::Ship]]);
+    assert_eq!([classes("test:air_station", Some("test:plane")), classes("test:air_station", Some("test:ferry"))], [[Class::Aircraft], [Class::Missile]]);
+    assert_eq!([classes("test:station", None), classes("std:interceptor", None)], [[Class::Aircraft], [Class::Ship]], "without a carrier it looks like what the radar searches first");
 }
 
 #[test]
@@ -274,6 +297,34 @@ fn contacts_follow_a_turning_target_and_fade() {
     w.put(plane, at(0.0, 20.0, 3000.0), velocity);
     run_turning(&mut w, plane, 0.0, 1.0);
     assert_ne!(only(&w, radar).id, id);
+}
+
+#[test]
+fn contacts_on_the_surface_come_to_rest_when_nobody_measures_them() {
+    // Way of a contact and its speed in every half second after the last measurement.
+    let after_the_last = |kind: &str, height: f64, speed: f64| {
+        let mut w = sea();
+        let radar = add(&mut w, "test:station", BLUE, at(0.0, 0.0, 25.0), DVec3::ZERO);
+        let target = add(&mut w, kind, RED, at(0.0, 9.0, height), DVec3::NEG_Z * speed);
+        run_turning(&mut w, target, 0.0, 8.0);
+        let velocity = w.get(target).unwrap().velocity;
+        w.put(target, at(0.0, 200.0, 5.0), velocity);
+        let mut before = only(&w, radar).at(w.time());
+        let mut half_second = |_| {
+            run_turning(&mut w, target, 0.0, 0.5);
+            let c = only(&w, radar);
+            let now = c.at(w.time());
+            (std::mem::replace(&mut before, now).distance(now) / 0.5, c.velocity_at(w.time()).length())
+        };
+        (0..10).map(&mut half_second).collect::<Vec<(f64, f64)>>()
+    };
+    let ways = after_the_last("test:ferry", 5.0, 25.0);
+    assert!((ways[0].0 - 25.0).abs() < 4.0 && (ways[0].1 - 25.0).abs() < 4.0, "{ways:?}");
+    assert!(ways[9].0 < 6.0 && ways[9].1 < 4.0, "{ways:?}");
+    // The place moves with the stated speed, which never rises.
+    assert!(ways.windows(2).all(|w| w[1].0 >= w[1].1 - 1e-6 && w[1].0 <= w[0].1 + 1e-6), "{ways:?}");
+    let ways = after_the_last("test:plane", 3000.0, 250.0);
+    assert!(ways.iter().all(|w| (w.0 - 250.0).abs() < 20.0 && (w.1 - 250.0).abs() < 20.0), "nothing stops in the air: {ways:?}");
 }
 
 #[test]

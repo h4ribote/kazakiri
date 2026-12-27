@@ -466,7 +466,7 @@ impl World {
             return Some(Neighbor { block, velocity: flat(other.velocity) });
         }
         let contact = self.known(unit.id).iter().find(|c| c.unit == other.id)?;
-        let (place, velocity) = (contact.at(self.time()), flat(contact.velocity));
+        let (place, velocity) = (contact.at(self.time()), flat(contact.velocity_at(self.time())));
         if !near(place) {
             return None;
         }
