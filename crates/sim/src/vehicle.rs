@@ -3,6 +3,7 @@
 pub(crate) mod block;
 pub(crate) mod driver;
 pub(crate) mod lane;
+pub(crate) mod maneuver;
 pub(crate) mod way;
 
 use crate::air::GRAVITY;
@@ -240,6 +241,8 @@ pub struct VehicleState {
 #[derive(Clone, Debug)]
 struct Around {
     at: DVec2,
+    /// The vehicle has not been near the place before, and has not moved since.
+    new: bool,
     trees: Vec<Tree>,
     things: Vec<ThingId>,
     /// Resistance of the road, field or other surface under the vehicle, or nothing on natural ground.
@@ -432,7 +435,8 @@ impl World {
             if state.around.as_ref().is_none_or(|a| a.at != at) {
                 let layout = self.terrain.layout();
                 let surface = layout.surface_at(at).map(|s| layout.surfaces[s].value.resistance);
-                state.around = Some(Around { at, trees: self.terrain.trees_near(at.x, at.y, room).collect(), things: self.statics.near(at, room), surface });
+                let new = state.around.as_ref().is_none_or(|a| a.at.distance(at) > room);
+                state.around = Some(Around { at, new, trees: self.terrain.trees_near(at.x, at.y, room).collect(), things: self.statics.near(at, room), surface });
             }
         }
     }
@@ -464,21 +468,26 @@ impl World {
         let step = (nose * state.speed * level(old.slope) + right_of(nose) * state.drift * level(old.bank)) * STEP;
         let mut place = at + step;
         state.heading = wrap(start + turning * STEP);
-        let around = state.around.take();
+        let mut around = state.around.take();
+        // Trees and things that can fall give way at once to a vehicle that appears on them.
+        let appears = around.as_ref().is_some_and(|a| a.new);
         let standing = || around.iter().flat_map(|a| &a.trees).filter(|t| self.felled.get(t.id).is_none());
         let things = || around.iter().flat_map(|a| &a.things).filter_map(|t| Some((*t, self.statics.prop(*t).filter(|p| p.vehicles != Obstacle::Yields)?)));
-        if (place != at || state.heading != start) && (!state.near.is_empty() || standing().next().is_some() || things().next().is_some()) {
+        if (place != at || state.heading != start || appears) && (!state.near.is_empty() || standing().next().is_some() || things().next().is_some()) {
             let mut blocks: Vec<Block> = state.near.iter().filter_map(|id| Block::of(self.get(*id)?)).collect();
             let mut body = Block::new(&kind.hull, DVec3::new(place.x, from.y, place.y), state.heading);
+            // A turn on the spot pushes with the ends of the vehicle.
+            let force = |speed: f64| speed.abs().max(turning.abs() * body.half.y);
             for tree in standing() {
-                let Some(touch) = body.touch(&trunk(tree)) else { continue };
-                match felling(spec.steering, state.speed, tree) {
+                if body.touch(&trunk(tree)).is_none() {
+                    continue;
+                }
+                match felling(spec.steering, force(state.speed), tree) {
                     Some(loss) => {
                         state.speed = slowed(state.speed, loss);
                         fallen.trees.push(*tree);
                     }
-                    // A tree between the wheels of a vehicle that appears there gives way at once.
-                    None if touch.depth > 4.0 * TRUNK => fallen.trees.push(*tree),
+                    None if appears => fallen.trees.push(*tree),
                     None => blocks.push(trunk(tree)),
                 }
             }
@@ -486,11 +495,12 @@ impl World {
                 if !self.statics.obstacles(thing).any(|b| body.touch(b).is_some()) {
                     continue;
                 }
-                match breaking(spec.steering, state.speed, prop) {
+                match breaking(spec.steering, force(state.speed), prop) {
                     Some(loss) => {
                         state.speed = slowed(state.speed, loss);
                         fallen.things.push(thing);
                     }
+                    None if appears && prop.vehicles == Obstacle::Falls => fallen.things.push(thing),
                     None => blocks.extend(self.statics.obstacles(thing)),
                 }
             }
@@ -503,6 +513,8 @@ impl World {
                 (place, state.heading, state.speed, state.drift) = (at, start, 0.0, 0.0);
             }
         }
+        // A ruin may stand in the place of what has just fallen.
+        around.iter_mut().for_each(|a| a.new = appears && !fallen.things.is_empty());
         state.around = around;
 
         let mut footing = old;

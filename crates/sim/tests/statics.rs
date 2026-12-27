@@ -17,6 +17,8 @@ const BARE: &str = "ground = { tree_line = '-1km' }\n";
 
 const PROPS: &[(&str, &str)] = &[
     ("test:garden_wall", "name = 'Garden wall'\nmodel = 'std:bunker'\nhealth = 25\narmor = 10\nvehicles = 'falls'\njoint = '4m'\nsolids.wall = { size = ['0.4m', '2m', '4m'] }"),
+    // Its ruin is a wall as well.
+    ("test:old_wall", "name = 'Old wall'\nmodel = 'std:bunker'\nhealth = 25\narmor = 10\nvehicles = 'falls'\njoint = '4m'\nruin = 'test:garden_wall'\nsolids.wall = { size = ['0.4m', '2m', '4m'] }"),
     ("test:fence", "name = 'Fence'\nmodel = 'std:bunker'\nhealth = 3\nvehicles = 'falls'\nstops_shots = false\nblocks_sight = false\njoint = '4m'\nsolids.fence = { size = ['0.2m', '1.5m', '4m'] }"),
     ("test:net", "name = 'Net'\nmodel = 'std:bunker'\nhealth = 5\nvehicles = 'yields'\nstops_shots = false\nsolids.net = { size = ['12m', '4m', '12m'] }"),
     ("test:hut", "name = 'Hut'\nmodel = 'std:bunker'\nhealth = 150\narmor = 20\nruin = 'test:rubble'\nsolids.hut = { size = ['12m', '6m', '12m'] }"),
@@ -111,6 +113,21 @@ fn wheels_break_light_things_and_nobody_breaks_a_house() {
     for kind in ["test:car", "test:tank"] {
         let (w, a, _) = charge(kind, "objects.a = { prop = 'test:hut', at = [0, 120] }", 25.0);
         assert!((105.0..114.0).contains(&north(&w, a)) && w.statics().losses().is_empty(), "{kind} is at {:.1} m", north(&w, a));
+    }
+}
+
+#[test]
+fn vehicles_get_away_from_a_wall_that_they_touch_or_stand_on() {
+    // The corner of a tank that turns on the spot pushes the wall over, and one below the vehicle has already given way.
+    for (kind, prop, east) in [("test:tank", "test:garden_wall", 0.0), ("test:car", "test:garden_wall", 0.0), ("test:car", "test:old_wall", 0.0), ("test:tank", "test:garden_wall", 2.1)] {
+        let wall = &format!("lines.a = {{ prop = '{prop}', points = [[0, -30], [0, 30]] }}");
+        let text = "[routes.away]\npoints = [[-300, 0]]\nspeed = '10m/s'\n".to_string() + &unit("a", kind, "blue", [east, 0.0], if east == 0.0 { 40.0 } else { 0.0 }, "route = 'away'");
+        let mut world = site(wall, &text);
+        let a = id(&world, "a");
+        run(&mut world, 90.0, |_| {});
+        let at = world.get(a).unwrap().position;
+        assert!(DVec2::new(at.x + 300.0, at.z).length() < 15.0, "{kind} from {east} is at {at:.0}");
+        assert!(!world.statics().losses().is_empty());
     }
 }
 

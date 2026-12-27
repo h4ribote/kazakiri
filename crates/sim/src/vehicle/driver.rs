@@ -2,12 +2,13 @@
 
 use super::block::{Block, ahead, flat, right_of};
 use super::lane::Knot;
+use super::maneuver::{Outcome, Place, Pose, Search, Stretch};
 use super::way::{Answer, Gait, Site, Surroundings, WINDOW, Ways, detour};
-use super::{VehicleState, trunk};
+use super::{VehicleState, breaking, trunk};
 use crate::event::Drive;
 use crate::picture::{Contact, ContactId};
 use crate::pilot::{Orders, launchers};
-use crate::ship::wrap;
+use crate::ship::{heading, wrap};
 use crate::unit::{MotionState, Unit, UnitId};
 use crate::weapons::suits;
 use crate::world::World;
@@ -36,6 +37,8 @@ const LANE: f64 = 0.4;
 const SHORTCUT: f64 = 1.0;
 /// Points of a way among which the farthest one in a free line is chosen.
 const OUTLOOK: usize = 7;
+/// Longest way around boxes: its share of the straight line and the additional length.
+const BYPASS: [f64; 2] = [1.5, 30.0];
 /// Distance within which boxes and trees are noticed.
 const NOTICE: f64 = 130.0;
 const TREES: f64 = 60.0;
@@ -51,12 +54,31 @@ const CLOSE: f64 = 2.0;
 const STOPPING: f64 = 1.5;
 /// Distance from the end of a route within which vehicles stop behind others that have arrived.
 const CROWD: f64 = 200.0;
-/// Time without progress, besides that of half a turn, after which a vehicle backs off, and the time for which it does.
+/// Time without progress, besides that of half a turn, after which a vehicle tries a maneuver.
 const STUCK: f64 = 4.0;
-const BACKING: f64 = 2.5;
-/// Attempts after which a passage is given up, and the distance from the goal at which the vehicle is content without another way.
-const ATTEMPTS: u32 = 3;
+/// Maneuvers after which a passage is given up, the passages after which the vehicle goes anywhere it can, the distance from the first maneuver at which all of this is forgotten, and the distance from the goal at which the vehicle is content without another way.
+const ATTEMPTS: u32 = 4;
+const FAILURES: u32 = 3;
+const CLEAR: f64 = 40.0;
 const ENOUGH: f64 = 100.0;
+/// Distance on the way ahead from which it counts as closed after that.
+const BARRIER: f64 = 20.0;
+/// Places on the way ahead at which a maneuver may end: the nearest and the farthest one, the distance between two of them, and the angle and the distance beside the way on a road and on open ground, where a way is only a rough direction.
+const ENDS: [f64; 2] = [8.0, 45.0];
+const SPACING: f64 = 2.0;
+const SLACK: [f64; 2] = [0.5, 0.9];
+const BESIDE: [f64; 2] = [1.5, 10.0];
+/// Way that a vehicle rather drives than to end a maneuver with its back to the way ahead.
+const REVERSED: f64 = 30.0;
+/// Speed and deceleration in maneuvers, distance from the end of a stretch at which it is done, and that from the planned line at which another maneuver is needed.
+const CAREFUL: f64 = 3.0;
+const SLOWING: f64 = 1.2;
+const DONE: f64 = 0.2;
+const ASTRAY_BY: f64 = 1.0;
+/// Angle of the steering that is set before a vehicle on wheels begins to move, as a share of the largest one.
+const PRESET: f64 = 0.3;
+/// Angle from the front beyond which a vehicle on wheels turns with a maneuver.
+const BEHIND: f64 = 2.0;
 /// Time for which a vehicle waits for the answer to a question for a way before it sets out, and the angles from the goal at which it tries the ground.
 const PONDERING: f64 = 1.0;
 const ASTRAY: [f64; 5] = [0.0, 0.5, -0.5, 1.0, -1.0];
@@ -121,10 +143,29 @@ pub(crate) struct Driver {
     progress: (DVec2, f64),
     /// Time from which others have kept the vehicle from any progress.
     waiting: Option<f64>,
-    attempts: u32,
-    /// Time until which the vehicle backs off.
-    backing: f64,
+    maneuver: Maneuver,
+    trouble: Trouble,
     fight: Option<Fight>,
+}
+
+/// What a vehicle has tried in vain in the surroundings of a place.
+#[derive(Clone, Copy, Debug, Default)]
+struct Trouble {
+    place: DVec2,
+    /// Maneuvers toward the present way, and ways that were given up.
+    maneuvers: u32,
+    failures: u32,
+}
+
+/// Moves with which a vehicle gets out of a tight place, in place of its usual driving.
+#[derive(Clone, Debug, Default)]
+enum Maneuver {
+    #[default]
+    Unnecessary,
+    /// It begins as soon as the vehicle stands.
+    Wanted,
+    Searched,
+    Found(Vec<Stretch>),
 }
 
 impl Driver {
@@ -153,6 +194,48 @@ impl Driver {
         self.way.clear();
         self.detour.clear();
         self.on_road = false;
+    }
+
+    /// Places on the way ahead at which a maneuver may end: every few metres, or its end if it is near.
+    fn ends(&self, at: DVec2) -> Vec<Place> {
+        let line: Vec<(DVec2, bool)> = if !self.lead.is_empty() {
+            self.lead.iter().map(|p| (*p, false)).collect()
+        } else if self.way.is_empty() {
+            self.aim.or(self.goal).map(|p| (p, false)).into_iter().collect()
+        } else {
+            self.way.iter().map(|k| (k.at, k.paved)).collect()
+        };
+        // The first piece may begin behind the vehicle.
+        let (mut from, first) = match line[..] {
+            [(a, _), (b, _), ..] => (a.lerp(b, ((at - a).dot(b - a) / (b - a).length_squared().max(1e-9)).clamp(0.0, 1.0)), 1),
+            _ => (at, 0),
+        };
+        let (mut places, mut way) = (vec![], 0.0);
+        for (to, paved) in line.iter().skip(first).copied() {
+            let (length, heading) = (from.distance(to), (to.x - from.x).atan2(from.y - to.y));
+            let (slack, beside) = (SLACK[usize::from(!paved)], BESIDE[usize::from(!paved)]);
+            let offsets = (0..).map(|i| ENDS[0] + SPACING * i as f64).skip_while(|w| *w < way).take_while(|w| *w <= (way + length).min(ENDS[1]));
+            places.extend(offsets.map(|w| Place { at: from.lerp(to, (w - way) / length.max(1e-9)), heading, slack, beside, left: w }));
+            (way, from) = (way + length, to);
+            if way > ENDS[1] {
+                break;
+            }
+        }
+        if way <= ENDS[1] {
+            places.push(Place { at: from, heading: 0.0, slack: PI, beside: BESIDE[0], left: way });
+        }
+        let end = way.min(ENDS[1]);
+        for p in &mut places {
+            // A way with bends comes back past the vehicle, but the maneuver has to lead away from where it is.
+            (p.left, p.beside) = (end - p.left, p.beside.min(p.at.distance(at) - ENDS[0] / 2.0));
+        }
+        if places.len() > 1 {
+            places.retain(|p| p.beside > 0.0);
+        }
+        // Where there is no room to turn, the vehicle leaves in reverse and turns later.
+        let reversed: Vec<Place> = places.iter().filter(|p| p.slack < PI).map(|p| Place { heading: wrap(p.heading + PI), left: p.left + REVERSED, ..*p }).collect();
+        places.extend(reversed);
+        places
     }
 
     /// Moves the aim on along the road that the vehicle follows. Returns the highest speed for the bends ahead.
@@ -252,6 +335,18 @@ fn shift(from: DVec2, target: DVec2) -> f64 {
     (SHIFT[0] * from.distance(target)).max(SHIFT[1])
 }
 
+/// Places all around a vehicle, of which those in the direction of its goal are better.
+fn surrounding(at: DVec2, goal: DVec2) -> Vec<Place> {
+    const DIRECTIONS: usize = 16;
+    const AWAY: f64 = 25.0;
+    let toward = (goal - at).normalize_or(DVec2::NEG_Y);
+    let place = |i: usize| {
+        let direction = DVec2::from_angle(i as f64 / DIRECTIONS as f64 * 2.0 * PI).rotate(toward);
+        Place { at: at + direction * AWAY, heading: direction.x.atan2(-direction.y), slack: PI, beside: AWAY / 5.0, left: AWAY * (1.0 - direction.dot(toward)) / 2.0 }
+    };
+    (0..DIRECTIONS).map(place).collect()
+}
+
 /// Speed at which a turn by an angle leads away from the straight line by at most a distance.
 fn swing(steering: Steering, angle: f64, aside: f64) -> f64 {
     let radius = aside / (1.0 - angle.cos()).max(1e-3);
@@ -310,15 +405,129 @@ impl World {
         let leg = if driver.fight.as_ref().is_some_and(|f| f.halted) { None } else { self.next_leg(unit, spec, state, orders, driver) };
         driver.going = leg.is_some();
         let Some(leg) = leg else {
-            (driver.goal, driver.aim) = (None, None);
+            (driver.goal, driver.aim, driver.maneuver) = (None, None, Maneuver::Unnecessary);
             driver.progress = (flat(unit.position), now);
             return Decision { drive: self.face(unit, state, spec), target, launch };
         };
-        if looks || driver.goal.is_none_or(|g| g.distance(leg.to) > leg.slack) {
+        let new = driver.goal.is_none_or(|g| g.distance(leg.to) > leg.slack);
+        if !new && !matches!(driver.maneuver, Maneuver::Unnecessary) {
+            return Decision { drive: self.maneuver(unit, state, spec, driver, ways, &leg), target, launch };
+        }
+        if looks || new {
+            driver.maneuver = Maneuver::Unnecessary;
             self.navigate(unit, state, spec, driver, ways, &leg);
             self.make_room(unit, spec, driver);
         }
         Decision { drive: self.follow(unit, state, spec, driver, &leg), target, launch }
+    }
+
+    /// Plans moves out of a tight place toward the way ahead, and carries them out.
+    fn maneuver(&self, unit: &Unit, state: &VehicleState, spec: &Vehicle, driver: &mut Driver, ways: &mut Ways, leg: &Leg) -> Drive {
+        let (now, at, gait) = (self.time(), flat(unit.position), Gait::new(spec));
+        match &driver.maneuver {
+            Maneuver::Wanted if state.speed.abs() > 0.3 => return HALT,
+            Maneuver::Wanted => {
+                if driver.trouble.place.distance(at) > CLEAR {
+                    driver.trouble = Trouble { place: at, ..Trouble::default() };
+                }
+                driver.trouble.maneuvers += 1;
+                if driver.trouble.maneuvers > ATTEMPTS {
+                    self.give_up(driver, ways, gait, at, leg.slack);
+                    return HALT;
+                }
+                // Where no way has led on, the vehicle goes anywhere else, through light fences if need be, and starts again from there.
+                let desperate = driver.trouble.failures >= FAILURES;
+                let ends = if desperate { surrounding(at, leg.to) } else { driver.ends(at) };
+                let around = self.surroundings(unit, spec, gait, [0.0; 2], desperate).0;
+                let start = Pose { at, heading: state.heading };
+                ways.plan(unit.id, Search::new(unit.kind.hull, spec.steering, gait, start, around.boxes(), ends, now));
+                driver.maneuver = Maneuver::Searched;
+                return HALT;
+            }
+            Maneuver::Searched => match ways.planned(unit.id, now) {
+                Outcome::Pending => return HALT,
+                Outcome::Nothing => {
+                    self.give_up(driver, ways, gait, at, leg.slack);
+                    return HALT;
+                }
+                Outcome::Found(stretches) => {
+                    if driver.trouble.failures >= FAILURES {
+                        // The way from the new place gets a chance of its own.
+                        driver.trouble.failures = FAILURES - 1;
+                        driver.lose_way();
+                    }
+                    driver.maneuver = Maneuver::Found(stretches);
+                    driver.progress = (at, now);
+                }
+            },
+            _ => {}
+        }
+        self.carry_out(unit, state, spec, driver)
+    }
+
+    /// Drives along the moves of a maneuver.
+    fn carry_out(&self, unit: &Unit, state: &VehicleState, spec: &Vehicle, driver: &mut Driver) -> Drive {
+        let (now, pose) = (self.time(), Pose { at: flat(unit.position), heading: state.heading });
+        let Maneuver::Found(stretches) = &mut driver.maneuver else { return HALT };
+        let count = stretches.len();
+        let Some(stretch) = stretches.first_mut() else {
+            // The way goes on from here, and the next look finds out how.
+            (driver.maneuver, driver.aim, driver.look) = (Maneuver::Unnecessary, None, now);
+            driver.detour.clear();
+            driver.progress = (pose.at, now);
+            return HALT;
+        };
+        let half_turn = if let Steering::Pivot(rate) = spec.steering { PI / *rate } else { 0.0 };
+        if pose.at.distance(driver.progress.0) > 1.0 {
+            driver.progress = (pose.at, now);
+        } else if now - driver.progress.1 > STUCK + half_turn {
+            driver.maneuver = Maneuver::Wanted;
+            return HALT;
+        }
+        if let (Steering::Pivot(rate), 0.0) = (spec.steering, stretch.gear) {
+            let a = stretch.moves.last().map_or(0.0, |(to, _)| wrap(to.heading - pose.heading));
+            if a.abs() < 0.05 {
+                stretches.remove(0);
+                driver.progress = (pose.at, now);
+            }
+            return Drive { throttle: 0.0, turn: pivot(a, *rate), brake: false };
+        }
+        let radius = if let Steering::Radius(radius) = spec.steering { *radius } else { 1.0 };
+        let (left, turn) = stretch.follow(pose, radius);
+        let gear = stretch.gear;
+        if stretch.astray(pose) > ASTRAY_BY {
+            driver.maneuver = Maneuver::Wanted;
+            return HALT;
+        }
+        if left < DONE || count == 1 && gear > 0.0 && left < 1.0 {
+            if count == 1 || state.speed.abs() < 0.3 {
+                stretches.remove(0);
+                driver.progress = (pose.at, now);
+            }
+            return Drive { turn, ..HALT };
+        }
+        let turn = match spec.steering {
+            // Without a curve the correction is an angle.
+            Steering::Pivot(rate) => pivot(gear * turn, *rate),
+            Steering::Radius(_) => turn.clamp(-1.0, 1.0),
+        };
+        let unset = matches!(spec.steering, Steering::Radius(_)) && state.speed.abs() < 0.3 && (turn - state.steer).abs() > PRESET;
+        let next: Vec<Pose> = stretch.moves.iter().take(3).map(|(to, _)| *to).collect();
+        if unset || self.is_occupied(unit, &next) {
+            return Drive { throttle: 0.0, turn, brake: true };
+        }
+        let speed = CAREFUL.min((2.0 * SLOWING * left).sqrt());
+        let throttle = if gear > 0.0 { speed / *spec.max_speed } else { -(speed / *spec.reverse_speed).min(1.0) };
+        Drive { throttle, turn, brake: false }
+    }
+
+    /// Whether another vehicle has come to one of the places that a vehicle drives to next, or goes there.
+    fn is_occupied(&self, unit: &Unit, next: &[Pose]) -> bool {
+        const SOON: f64 = 1.0;
+        let own = Block::new(&unit.kind.hull, unit.position, heading(unit.forward()));
+        let others = self.units.iter().filter(|u| u.id != unit.id && u.alive() && matches!(u.motion, MotionState::Vehicle(_))).filter_map(|u| self.neighbor(unit, u, 15.0));
+        let mut boxes = others.flat_map(|n| [n.block, Block { center: n.block.center + n.velocity * SOON, ..n.block }].map(|b| (b, own.gap(&b))));
+        boxes.any(|(b, now)| next.iter().any(|to| Block::new(&unit.kind.hull, DVec3::new(to.at.x, 0.0, to.at.y), to.heading).gap(&b) < now.min(0.0) - 0.02))
     }
 
     /// Place to go to: the target of an attack, or else the next point of the route.
@@ -429,15 +638,14 @@ impl World {
 
     /// Boxes that a vehicle has to go around, and whether vehicles are among them that may drive away. Trees are only avoided on wheels.
     ///
-    /// Everything within this short distance that cannot drive away is in plain view of the driver: things of the map, buildings, wrecks and parked aircraft of any side.
-    fn surroundings(&self, unit: &Unit, spec: &Vehicle, gait: Gait) -> (Surroundings, bool) {
+    /// Everything within this short distance that cannot drive away is in plain view of the driver: things of the map, buildings, wrecks and parked aircraft of any side. Vehicles count after they have stood for a time, which may be longer for those that wait to go on. Things that wheels can break are left out for a ruthless driver.
+    fn surroundings(&self, unit: &Unit, spec: &Vehicle, gait: Gait, patience: [f64; 2], ruthless: bool) -> (Surroundings, bool) {
         let at = flat(unit.position);
         let (mut boxes, mut crowded) = (vec![], false);
         for other in self.units.iter().filter(|u| u.id != unit.id) {
             let block = match &other.motion {
                 MotionState::Vehicle(s) if other.alive() => {
-                    let patience = PATIENCE[usize::from(!other.manned && other.side == unit.side && other.orders.driver.going)];
-                    if s.idle <= patience {
+                    if s.idle <= patience[usize::from(!other.manned && other.side == unit.side && other.orders.driver.going)] {
                         continue;
                     }
                     let block = self.neighbor(unit, other, NOTICE).map(|n| n.block);
@@ -453,7 +661,7 @@ impl World {
             let standing = self.terrain.trees_near(at.x, at.y, TREES).filter(|t| self.felled.get(t.id).is_none());
             boxes.extend(standing.map(|t| (trunk(&t), gait.width)));
         }
-        let things = self.statics.near(at, NOTICE).into_iter().filter(|t| self.statics.prop(*t).is_some_and(|p| gait.avoids(p)));
+        let things = self.statics.near(at, NOTICE).into_iter().filter(|t| self.statics.prop(*t).is_some_and(|p| gait.avoids(p) && !(ruthless && breaking(spec.steering, CAREFUL, p).is_some())));
         boxes.extend(things.flat_map(|t| self.statics.obstacles(t)).map(|b| (*b, f64::INFINITY)));
         (Surroundings::new(boxes, at), crowded)
     }
@@ -483,25 +691,14 @@ impl World {
         let (now, at, gait) = (self.time(), flat(unit.position), Gait::new(spec));
         let new = driver.goal.is_none_or(|g| g.distance(leg.to) > leg.slack);
         if new {
-            (driver.goal, driver.arrived, driver.attempts, driver.asked, driver.current) = (Some(leg.to), false, 0, None, false);
+            (driver.goal, driver.arrived, driver.trouble, driver.asked, driver.current) = (Some(leg.to), false, Trouble { place: at, ..Trouble::default() }, None, false);
             driver.lead.clear();
             if !driver.on_road {
                 driver.lose_way();
             }
         }
         let goal = driver.goal.unwrap();
-        if driver.attempts >= ATTEMPTS {
-            if !driver.lead.is_empty() {
-                // Another place may offer another way out.
-                driver.lead.clear();
-                driver.lose_way();
-                (driver.aim, driver.attempts) = (None, 0);
-                return;
-            }
-            let toward = (driver.aim.unwrap_or(goal) - at).normalize_or_zero();
-            return self.give_up(driver, ways, gait, at, at + toward * AIM / 2.0, leg.slack);
-        }
-        let (around, crowded) = self.surroundings(unit, spec, gait);
+        let (around, crowded) = self.surroundings(unit, spec, gait, PATIENCE, false);
         let open = |p: &DVec2| around.free(at, *p, gait.room) && gait.passes(&self.terrain, at, *p);
         let far = |p: DVec2| p.distance(at) > AIM.max(2.0 * state.speed.abs());
         // The present aim has been chosen with more room than the vehicle needs, and the ground in front of it has been checked.
@@ -598,22 +795,23 @@ impl World {
         if !reached {
             (way, reached) = detour(&self.terrain, gait, gait.width, &around, at, to);
         }
-        // A way that does not come nearer to its end is none.
-        if reached || way.last().is_some_and(|p| p.distance(to) + ARRIVAL < at.distance(to)) {
+        // A way that does not come nearer to its end is none, and a long way back is left to the search for ways, which remembers why.
+        let length: f64 = [at].iter().chain(&way).zip(&way).map(|(a, b)| a.distance(*b)).sum();
+        let short = way.last().is_some_and(|p| length < BYPASS[0] * p.distance(at) + BYPASS[1]);
+        if short && (reached || way.last().is_some_and(|p| p.distance(to) + ARRIVAL < at.distance(to))) {
             let first = way.iter().rposition(open).unwrap_or(0);
             way.drain(..first);
             driver.aim = way.first().copied();
             driver.detour = way;
         } else if crowded && goal.distance(at) > ENOUGH {
-            // Other vehicles in the way will move on, or else a little way back gives them and the own vehicle room.
+            // Other vehicles in the way will move on, or else the own one looks for a way past them.
             driver.waiting.get_or_insert(now);
             (driver.aim, driver.look) = (None, now + PATIENCE[0]);
             if driver.is_impatient(unit.id, now) {
-                (driver.waiting, driver.backing) = (None, now + BACKING);
-                driver.attempts += 1;
+                (driver.waiting, driver.maneuver) = (None, Maneuver::Wanted);
             }
         } else {
-            self.give_up(driver, ways, gait, at, next.first().copied().unwrap_or(end), leg.slack);
+            (driver.aim, driver.maneuver) = (None, Maneuver::Wanted);
         }
     }
 
@@ -642,15 +840,22 @@ impl World {
     }
 
     /// Ends the attempts to get through a place: another way leads around it, but near the goal the vehicle leaves it at that.
-    fn give_up(&self, driver: &mut Driver, ways: &mut Ways, gait: Gait, at: DVec2, place: DVec2, slack: f64) {
+    fn give_up(&self, driver: &mut Driver, ways: &mut Ways, gait: Gait, at: DVec2, slack: f64) {
         let goal = driver.goal.unwrap_or(at);
-        if goal.distance(at) < ENOUGH {
+        if !driver.lead.is_empty() {
+            // Another place may offer another way out of bad ground.
+            driver.lead.clear();
+        } else if goal.distance(at) < ENOUGH {
             driver.arrived = true;
         } else {
-            ways.bar(gait, goal, slack, place, self.time());
+            let place = driver.ends(at).iter().map(|p| p.at).find(|p| p.distance(at) > BARRIER).unwrap_or(goal);
+            ways.bar(gait, goal, slack, [at, place], self.time());
         }
         driver.lose_way();
-        (driver.aim, driver.attempts) = (None, 0);
+        (driver.trouble.maneuvers, driver.trouble.failures) = (0, driver.trouble.failures + 1);
+        // Who has tried everything waits before the next round.
+        let pause = if driver.trouble.failures > FAILURES { PATIENCE[1] } else { 0.0 };
+        (driver.aim, driver.maneuver, driver.look) = (None, Maneuver::Unnecessary, self.time() + pause);
     }
 
     /// Keeps to the right of a vehicle that comes the other way.
@@ -671,7 +876,7 @@ impl World {
             }
         }
         let place = at + direction * AIM + right * driver.aside;
-        if driver.aside > 0.0 && !(self.surroundings(unit, spec, gait).0.free(at, place, gait.width) && gait.passes(&self.terrain, at, place)) {
+        if driver.aside > 0.0 && !(self.surroundings(unit, spec, gait, PATIENCE, false).0.free(at, place, gait.width) && gait.passes(&self.terrain, at, place)) {
             driver.aside = 0.0;
         }
     }
@@ -719,16 +924,11 @@ impl World {
         let bends = if driver.on_road { driver.follow_road(at, state.speed) } else { f64::INFINITY };
         let Some(aim) = driver.aim else {
             driver.progress = (at, now);
-            return if now < driver.backing { Drive { throttle: -0.6, ..Drive::default() } } else { HALT };
+            return HALT;
         };
         let line = aim - at;
         let direction = line.normalize_or_zero();
         let a = angle(state, if driver.aside > 0.0 { direction * AIM.min(line.length()) + right_of(direction) * driver.aside } else { line });
-        if now < driver.backing {
-            // The wheels turn the front toward the aim while the vehicle rolls backward.
-            let turn = if matches!(spec.steering, Steering::Pivot(_)) { a.signum() * 0.5 } else { -a.signum() };
-            return Drive { throttle: -0.6, turn, brake: false };
-        }
         let impatient = driver.is_impatient(unit.id, now);
         if !driver.lead.is_empty() && a.abs() > FRAC_PI_2 {
             // On ground that is too steep to turn, the vehicle rolls backward to where it came from.
@@ -759,9 +959,10 @@ impl World {
             Steering::Pivot(rate) => pivot(a, *rate),
             Steering::Radius(radius) => {
                 let center = at + right_of(ahead(state.heading)) * a.signum() * *radius;
-                // A place within the turning circle can only be reached after some way backward.
-                if aim.distance(center) < 0.95 * *radius && a.abs() > 0.3 && !waits {
-                    driver.backing = now + BACKING;
+                // A place within the turning circle or behind the vehicle is not reached by steering alone.
+                if (aim.distance(center) < 0.95 * *radius && a.abs() > 0.3 || a.abs() > BEHIND) && !waits {
+                    driver.maneuver = Maneuver::Wanted;
+                    return HALT;
                 }
                 let way = line.length().min((1.2 * state.speed.abs()).max(ARRIVAL));
                 if a.abs() > FRAC_PI_2 { a.signum() } else { (2.0 * a.sin() / way * *radius).clamp(-1.0, 1.0) }
@@ -774,7 +975,7 @@ impl World {
         Drive { throttle: (speed / *spec.max_speed).min(1.0), turn, brake }
     }
 
-    /// Lets a vehicle that does not move back off for another attempt: soon if nothing keeps it, and after its patience if it waits for others.
+    /// Lets a vehicle that does not move try a maneuver: soon if nothing keeps it, and after its patience if it waits for others.
     fn count_progress(&self, driver: &mut Driver, at: DVec2, waits: bool, impatient: bool, half_turn: f64) {
         let now = self.time();
         if at.distance(driver.progress.0) > 2.0 {
@@ -783,9 +984,7 @@ impl World {
             driver.waiting.get_or_insert(now);
             driver.progress.1 = now;
         } else if now - driver.progress.1 > STUCK + half_turn {
-            (driver.backing, driver.progress, driver.waiting) = (now + BACKING, (at, now + BACKING), None);
-            driver.detour.clear();
-            driver.attempts += 1;
+            (driver.maneuver, driver.progress, driver.waiting) = (Maneuver::Wanted, (at, now), None);
         }
     }
 }

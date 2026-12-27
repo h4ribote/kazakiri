@@ -102,6 +102,13 @@ impl Block {
         (self.own(p).abs() - self.half).max_element().max(0.0)
     }
 
+    /// Space between two boxes on the map along the axis on which they lie farthest apart, negative if they overlap.
+    pub fn gap(&self, other: &Block) -> f64 {
+        let offset = self.center - other.center;
+        let along = |axis: DVec2| offset.dot(axis).abs() - self.extent(axis) - other.extent(axis);
+        [self.ahead, right_of(self.ahead), other.ahead, right_of(other.ahead)].into_iter().map(along).fold(f64::NEG_INFINITY, f64::max)
+    }
+
     /// Whether a line meets the box with a frame of a given width around it.
     pub fn crosses(&self, from: DVec2, to: DVec2, frame: f64) -> bool {
         let (a, b, half) = (self.own(from), self.own(to), self.half + frame);

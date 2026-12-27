@@ -4,6 +4,7 @@
 
 use super::block::Block;
 use super::lane::{self, Knot};
+use super::maneuver::{Outcome, Search};
 use crate::statics::Statics;
 use crate::unit::UnitId;
 use glam::DVec2;
@@ -45,6 +46,9 @@ const CROWDED: f64 = 3.0;
 /// Additional way in metres that a vehicle goes to pass beside something that stops it, and beside something that it would run over.
 const HURDLE: f64 = 1000.0;
 const NUISANCE: f64 = 15.0;
+/// Additional way in metres that a vehicle goes for every failure of one to get through a place, and the time for which it counts.
+const BARRED: f64 = 300.0;
+const FADING: f64 = 60.0;
 /// Free space beside a vehicle that drives straight, and around one that turns.
 const BESIDE: f64 = 0.7;
 const CORNER: f64 = 0.4;
@@ -56,12 +60,15 @@ const NEARBY: i32 = 4;
 const HOLLOW: usize = 300;
 /// Time after which a search that nobody asks for is forgotten.
 const FORGOTTEN: f64 = 60.0;
+/// Work per tick of the searches for moves in tight places, counted in visited places, and the time after which one that nobody asks for ends.
+const MOVES: usize = 600;
+const DROPPED: f64 = 1.0;
 
-type Cell = (i32, i32);
+pub(super) type Cell = (i32, i32);
 
 /// Mixes the bits of small numbers.
 #[derive(Default)]
-struct Mixer(u64);
+pub(super) struct Mixer(u64);
 
 impl Hasher for Mixer {
     fn finish(&self) -> u64 {
@@ -77,8 +84,7 @@ impl Hasher for Mixer {
     }
 }
 
-type Table<T> = HashMap<Cell, T, BuildHasherDefault<Mixer>>;
-type Barred = HashSet<Cell, BuildHasherDefault<Mixer>>;
+pub(super) type Table<T> = HashMap<Cell, T, BuildHasherDefault<Mixer>>;
 
 /// Land with the things on it.
 #[derive(Clone, Copy)]
@@ -219,6 +225,9 @@ struct Node {
 /// Cell that waits to be visited: the cost of a way through it to the wanted cell, and the part of it that is only estimated. The best one compares highest.
 type Open = (Reverse<u32>, Reverse<u32>, Cell);
 
+/// Cells in which vehicles have not got through, with the number of failures and the time of the last one.
+type Barred = Table<(u32, f64)>;
+
 /// Search from one goal for one kind of vehicle.
 struct Field {
     gait: Gait,
@@ -266,6 +275,8 @@ pub(crate) struct Ways {
     /// Field that is continued first in the next tick.
     turn: usize,
     lands: Vec<Land>,
+    /// Searches for moves in tight places.
+    maneuvers: Vec<(UnitId, Search)>,
 }
 
 fn cell(p: DVec2) -> Cell {
@@ -290,7 +301,7 @@ fn is_hollow(site: &Site, gait: Gait, land: &mut Table<bool>, start: Cell) -> bo
         return *hollow;
     }
     let (mut visited, mut next) = (vec![start], 0);
-    let mut seen: Barred = [start].into_iter().collect();
+    let mut seen: HashSet<Cell, BuildHasherDefault<Mixer>> = [start].into_iter().collect();
     let mut hollow = true;
     'spread: while next < visited.len() {
         for (offset, _) in AROUND {
@@ -356,6 +367,11 @@ impl Field {
         Field { gait, to, goal, cheapest, nodes, open: vec![(Reverse(0), Reverse(0), goal)].into(), wanted: vec![], barred, used: now }
     }
 
+    /// Barred cells that count at a time, because vehicles that stood in the way may have gone on.
+    fn still_barred(&self, now: f64) -> Barred {
+        self.barred.iter().filter(|(_, (_, last))| now - last < FADING).map(|(c, b)| (*c, *b)).collect()
+    }
+
     /// Directs the search toward the first wanted cell.
     fn turn(&mut self) {
         let Some((_, wanted)) = self.wanted.first() else { return };
@@ -377,11 +393,10 @@ impl Field {
         let (cost, gait, steps, (_, wanted)) = (node.cost, self.gait, steps(COARSE), self.wanted[0]);
         let mut work = 1;
         let mut price = |c: Cell| {
-            let known = *prices.entry(c).or_insert_with(|| {
+            *prices.entry(c).or_insert_with(|| {
                 work += FRESH;
                 gait.price(site, c)
-            });
-            known.filter(|_| !self.barred.contains(&c))
+            })
         };
         let own = price(here).unwrap_or(1.0);
         // A look for things on a step takes about as long as a visit.
@@ -389,7 +404,7 @@ impl Field {
         for (offset, across) in AROUND {
             let there = beside(here, offset);
             let Some(its) = price(there) else { continue };
-            let mut cost = cost + (steps[across] as f64 * (own + its) / 2.0).ceil() as u32;
+            let mut cost = cost + (steps[across] as f64 * (own + its) / 2.0).ceil() as u32 + self.barred.get(&there).map_or(0, |(times, _)| times * (BARRED * UNIT) as u32);
             let known = |cost: u32| self.nodes.get(&there).is_some_and(|n| n.closed || n.cost <= cost);
             if known(cost) {
                 continue;
@@ -446,12 +461,16 @@ impl Ways {
         let gait = gait.careful();
         let Some(i) = self.find(gait, to, slack).or_else(|| {
             let goal = self.stand(site, gait, to)?;
-            self.fields.push(Field::new(gait, cell(to), goal, steps(COARSE * site.cheapest()), Barred::default(), now));
+            self.fields.push(Field::new(gait, cell(to), goal, steps(COARSE * site.cheapest()), Table::default(), now));
             Some(self.fields.len() - 1)
         }) else {
             return Answer::Never;
         };
         let field = &mut self.fields[i];
+        let barred = field.still_barred(now);
+        if barred.len() < field.barred.len() {
+            *field = Field::new(gait, field.to, field.goal, field.cheapest, barred, now);
+        }
         field.used = now;
         if field.closed(start) {
             let end = site.spot(field.goal);
@@ -505,13 +524,18 @@ impl Ways {
         &mut self.lands[i]
     }
 
-    /// Closes the surroundings of a place for the ways to a goal, after a vehicle has not got through.
-    pub fn bar(&mut self, gait: Gait, to: DVec2, slack: f64, place: DVec2, now: f64) {
+    /// Makes a place worth a long way around for the ways to a goal, after a vehicle has not got through. It stays the best way if there is no other one.
+    pub fn bar(&mut self, gait: Gait, to: DVec2, slack: f64, [from, place]: [DVec2; 2], now: f64) {
         let gait = gait.careful();
         let Some(i) = self.find(gait, to, slack) else { return };
         let field = &mut self.fields[i];
-        let mut barred = std::mem::take(&mut field.barred);
-        barred.insert(cell(place));
+        let mut barred = field.still_barred(now);
+        // A road may pass the place on both sides of the line between two cells. Every way begins in the cell of the vehicle.
+        let around = (-1..=1).flat_map(|x| (-1..=1).map(move |y| beside(cell(place), (x, y))));
+        around.filter(|c| *c != cell(from) && middle(*c).distance(place) < 0.75 * COARSE).for_each(|c| {
+            let times = barred.get(&c).map_or(0, |b| b.0);
+            barred.insert(c, (times + 1, now));
+        });
         *field = Field::new(gait, field.to, field.goal, field.cheapest, barred, now);
     }
 
@@ -527,8 +551,32 @@ impl Ways {
         passable(site, gait, p).find(|c| !is_hollow(&site, gait, hollows, *c)).or_else(|| passable(site, gait, p).next())
     }
 
-    /// Continues the searches for one tick. All of them get an equal share of the work.
+    /// Begins a search for the moves of a vehicle, in place of an earlier one.
+    pub fn plan(&mut self, who: UnitId, search: Search) {
+        self.maneuvers.retain(|(w, _)| *w != who);
+        self.maneuvers.push((who, search));
+    }
+
+    /// Moves of a vehicle that a search has been begun for. The question has to be repeated until the answer comes.
+    pub fn planned(&mut self, who: UnitId, now: f64) -> Outcome {
+        let Some(i) = self.maneuvers.iter().position(|(w, _)| *w == who) else { return Outcome::Nothing };
+        self.maneuvers[i].1.used = now;
+        let outcome = self.maneuvers[i].1.outcome();
+        if !matches!(outcome, Outcome::Pending) {
+            self.maneuvers.remove(i);
+        }
+        outcome
+    }
+
+    /// Continues the searches for one tick. Those of one kind get equal shares of the work.
     pub fn work(&mut self, site: Site, now: f64) {
+        self.maneuvers.retain(|(_, s)| now - s.used < DROPPED);
+        let mut left = self.maneuvers.iter().filter(|(_, s)| s.pending()).count();
+        let mut moves = MOVES;
+        for (_, search) in self.maneuvers.iter_mut().filter(|(_, s)| s.pending()) {
+            moves = moves.saturating_sub(search.advance(site.terrain, moves.div_ceil(left)));
+            left -= 1;
+        }
         self.fields.retain(|f| now - f.used < FORGOTTEN);
         let count = self.fields.len();
         let mut left = self.fields.iter().filter(|f| !f.wanted.is_empty()).count();
@@ -559,6 +607,10 @@ impl Surroundings {
     /// Takes boxes with the most space that matters beside them.
     pub fn new(blocks: impl IntoIterator<Item = (Block, f64)>, at: DVec2) -> Surroundings {
         Surroundings(blocks.into_iter().map(|(b, most)| (b, (b.margin(at) - 0.05).clamp(0.0, most))).collect())
+    }
+
+    pub fn boxes(&self) -> impl Iterator<Item = Block> {
+        self.0.iter().map(|(b, _)| *b)
     }
 
     /// Whether a line keeps a space from all boxes.
@@ -746,7 +798,7 @@ mod tests {
         for (from, to) in [([-1000.0, 0.0], [1000.0, 0.0]), ([-900.0, 1200.0], [500.0, -900.0]), ([0.0, 0.0], [0.0, -1500.0]), ([-500.0, -200.0], [600.0, -500.0])] {
             let (from, to) = (DVec2::from(from), DVec2::from(to));
             let best = |cheapest: [u32; 2]| {
-                let (mut field, mut prices) = (Field::new(TANK, cell(to), cell(to), cheapest, Barred::default(), 0.0), Prices::default());
+                let (mut field, mut prices) = (Field::new(TANK, cell(to), cell(to), cheapest, Table::default(), 0.0), Prices::default());
                 field.wanted.push((UnitId(0), cell(from)));
                 field.advance(&site, &mut prices, usize::MAX);
                 (field.nodes[&cell(from)].cost, field.nodes.len())
@@ -780,7 +832,7 @@ mod tests {
         let (from, to) = (DVec2::new(100.0, 900.0), DVec2::new(100.0, -900.0));
         let way = search(&mut ways, site, TANK, from, to).0.unwrap();
         let place = way[way.len() / 2];
-        ways.bar(TANK, to, 0.0, place, 0.0);
+        ways.bar(TANK, to, 0.0, [from, place], 0.0);
         let other = search(&mut ways, site, TANK, from, to).0.unwrap();
         assert!(way.iter().any(|p| cell(*p) == cell(place)) && other.iter().all(|p| cell(*p) != cell(place)));
     }
