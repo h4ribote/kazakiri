@@ -41,7 +41,7 @@ flowchart LR
 - 値の範囲は、型の項目に `schemars` の属性で書く。数には `range` か `exclusiveMinimum`、単位付きの量には `extend("above" = "0m", "least" = ..., "most" = ..., "rising" = ...)` を使う。単位付きの量の範囲は JSON Schema では表せないので、エディター用の `schemas/` では説明の文になる。
 - 合成した内容は、すべての値の書かれたファイルと行を覚えている。誤りはまとめて `Problem` として報告される。
 - `Library::check` が定義どうしの参照を検査する。新しい種類の部品、条件、動作が名前や ID を持つなら、`crates/data/src/check.rs` に足す。項目どうしが矛盾するユニットは `crates/data/src/fit.rs` が、始められても成り立たないミッションは `crates/data/src/sense.rs` が見つける。
-- 地形が要る検査は `crates/sim/src/places.rs` (開始位置、重なり、経路の点、置かれた物との重なり)、大砲と機関砲の弾の飛び方が要る検査は `crates/sim/src/reach.rs` にあり、`kazakiri-check` が呼ぶ。どちらもシミュレーションと同じ位置と大きさを使う。
+- 地形が要る検査は `crates/sim/src/places/` (開始位置、重なり、経路の点、置かれた物との重なり)、大砲と機関砲の弾の飛び方が要る検査は `crates/sim/src/reach.rs` にあり、`kazakiri-check` が呼ぶ。どちらもシミュレーションと同じ位置と大きさを使う。
 - モデルの中身が要る検査は、`crates/data/src/glb.rs` が GLB から読む部分、蝶番、三角形、色を使う。計器が操縦席から見えるかと、計器盤の空いている場所は `panel.rs`、置く物の `tints` の色は `tint.rs` が調べる。
 - 部分がシミュレーションの狙う方向を向くかは、ユニットとモデルの両方が要るので、`crates/check/src/aim.rs` が調べる。モデルの中身の一覧 (`--model`) は `anatomy.rs` が作る。
 - 1 つの値の上限と下限は、大きすぎる値がメモリや時間を使い果たす前に読み込みで止まるように、型に書く。マップの項目を合わせた量 (道路の長さ、家、畑、物の数) の上限は、計算する前に `crates/terrain` が調べる (`check.rs` の `sums`、`Furnishing::ask`)。上限はすべて `docs/modding.md` にも書き、値の表にあるものはテストが比べる。
@@ -151,6 +151,18 @@ flowchart TD
     e --> g[progress: ミッションのきっかけ]
     g --> o[Event を渡す]
 ```
+
+種類の多いものはフォルダーに分かれ、種類ごとに 1 つのファイルがある。`mod.rs` には、共通の型と、種類ごとの処理を呼ぶ順番だけを置く。
+
+| フォルダー | ファイル |
+| --- | --- |
+| `crates/data/src/unit/component/` | 部品の種類ごとの型。種類によらない問い (取り付け位置、最初に動いているか、弾数) は `mod.rs` の `Component` が答える |
+| `crates/data/src/unit/motion/` | 動き方の種類ごとの型 |
+| `crates/sim/src/sensors/` | `radar`、`optic`、`link` (データリンクの報告と、ユニットの終わりに気づくこと)、`warning` |
+| `crates/sim/src/weapons/` | `release` (放つ条件と、飛んでいるミサイル)、`control` (射撃管制の目標とチャンネル)、`barrels` (機関砲と大砲の自動射撃)、`turrets` (旋回) |
+| `crates/sim/src/pilot/` | 機体の自動操縦。`route`、`attack`、`evade`。どの動き方にも共通の指示 (`Orders`) は `mod.rs` |
+| `crates/sim/src/ship/` | 艦船の運動と、自動の艦長 (`captain`) |
+| `crates/sim/src/places/` | 開始位置と経路の点の検査。`ships`、`ground` |
 
 - `Unit` は 1 つのユニットの状態、`Kind` はその定義を計算用に整えたもの、`Equipment` は取り付け位置を持つ部品。
 - 部品の状態は `EquipmentState` にあり、`Kind::equipment` と同じ順に並ぶ。

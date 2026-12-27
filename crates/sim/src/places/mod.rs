@@ -1,20 +1,21 @@
 //! Where the units of a mission and the objects of its map stand at the start, and the mistakes in these places.
 
+mod ground;
+mod ships;
+
 use crate::kind::{Kind, Kinds};
-use crate::ship::{self, heading};
-use crate::statics::CURB;
+use crate::ship::heading;
 use crate::vehicle::block::Block;
-use crate::vehicle::{standing, steepness};
+use crate::vehicle::standing;
 use anyhow::{Context, Result};
 use glam::{DQuat, DVec2, DVec3};
+use ground::{described, inside, solid_things};
 use kazakiri_data::map::Object;
-use kazakiri_data::mission::{Action, Mission, Placement, Start, StartPoint};
+use kazakiri_data::mission::{Action, Mission, Placement, Start};
 use kazakiri_data::problem::Item;
-use kazakiri_data::prop::Obstacle;
 use kazakiri_data::unit::Motion;
 use kazakiri_data::{Library, Map};
 use kazakiri_terrain::Terrain;
-use kazakiri_terrain::layout::Thing;
 use std::collections::BTreeSet;
 
 /// Depth in metres to which units may touch at the start.
@@ -77,34 +78,6 @@ fn at(name: &str, placement: &Placement) -> Item {
     Item::default().key("units").key(name).key("start").key(if matches!(placement.start, Start::Runway(_)) { "runway" } else { "at" })
 }
 
-/// Things of the map with their bodies near a place, except for those that vehicles pass through or over.
-fn solid_things(terrain: &Terrain, at: DVec2, reach: f64) -> impl Iterator<Item = (&Thing, Block)> {
-    let layout = terrain.layout();
-    let things = layout.things_near(at, reach).filter(|t| layout.prop(t).vehicles != Obstacle::Yields);
-    things.flat_map(|t| layout.solids(t).filter(|s| s.height[1] > t.at.y + CURB).map(move |s| (t, Block::from(s))))
-}
-
-/// Thing as the messages name it: by its prop and its place on the map.
-fn described(terrain: &Terrain, thing: &Thing) -> String {
-    format!("a \"{}\" of the map, which stands at [{:.0}, {:.0}]", terrain.layout().props[thing.prop].id, thing.at.x, 0.0 - thing.at.z)
-}
-
-/// Highest ground under a ship at its start.
-fn highest_ground(terrain: &Terrain, start: &StartPoint, length: f64) -> f64 {
-    let (x, z) = start.at.xz();
-    let along = ship::along(*start.heading) * length;
-    [-0.5, 0.0, 0.5].map(|share| terrain.ground(x + along.x * share, z + along.z * share)).into_iter().fold(f64::NEG_INFINITY, f64::max)
-}
-
-/// What keeps a ship out of a place whose ground has a given height.
-fn shallow(height: f64, needed: f64) -> Option<String> {
-    match height {
-        h if h >= 0.0 => Some(format!("on land; it needs water with a depth of at least {needed:.0}m")),
-        h if h > -needed => Some(format!("in water that is only {:.0}m deep; it needs at least {needed:.0}m", -h)),
-        _ => None,
-    }
-}
-
 impl Places<'_> {
     fn motion(&self, unit: &str) -> Option<&Motion> {
         self.library.units.get(&self.mission.units.get(unit)?.unit).map(|u| &u.value.motion)
@@ -119,45 +92,13 @@ impl Places<'_> {
                 continue;
             }
             let (x, z) = start.at.xz();
-            let height = terrain.ground(x, z);
             let mistake = match motion {
-                Motion::Ship(spec) => shallow(highest_ground(terrain, start, *spec.length), ship::depth(spec)).map(|place| format!("the ship starts {place} along its whole length")),
-                Motion::Fixed(_) => (height < 0.0).then(|| format!("the unit stands on the ground, but starts in the sea, which is {:.0}m deep there", (-height).ceil())),
-                Motion::Vehicle(spec) => {
-                    let slope = steepness(terrain, spec, x, z);
-                    if -height > *spec.ford {
-                        Some(format!("the vehicle starts in water that is {:.1}m deep; it can only wade through {:.1}m", -height, *spec.ford))
-                    } else {
-                        (slope > *spec.climb).then(|| format!("the vehicle starts on a slope of {:.0}deg; it can only climb {:.0}deg", slope.to_degrees().ceil(), spec.climb.to_degrees()))
-                    }
-                }
+                Motion::Ship(spec) => ships::start(terrain, start, spec),
+                Motion::Fixed(_) => ground::building(terrain.ground(x, z)),
+                Motion::Vehicle(spec) => ground::vehicle(terrain, start, spec),
                 Motion::Aircraft(_) | Motion::Missile(_) | Motion::Cloud(_) => None,
             };
             self.found.extend(mistake.map(|message| (item, message)));
-        }
-    }
-
-    /// Finds buildings that stand on a road or on a runway.
-    fn obstructions(&mut self) {
-        /// Way by which a building may reach over the edge of a road, and distance between the places that are looked at.
-        const EDGE: f64 = 0.5;
-        const STEP: f64 = 1.0;
-        let terrain = self.terrain;
-        for (name, placement) in self.mission.units.iter().filter(|(name, p)| !(self.known)(&at(name, p))) {
-            let Ok(kind) = self.kinds.get(&placement.unit) else { continue };
-            let (Motion::Fixed(_), Start::At(_), Ok((position, attitude))) = (&kind.def.motion, &placement.start, start(terrain, kind, &placement.start)) else { continue };
-            let (low, high) = (kind.hull.low + EDGE, kind.hull.high - EDGE);
-            let places = |low: f64, high: f64| {
-                let count = ((high - low) / STEP).ceil().clamp(0.0, 200.0) as usize;
-                (0..=count).map(move |i| if count == 0 { (low + high) / 2.0 } else { low + (high - low) * i as f64 / count as f64 })
-            };
-            let mut ground = places(low.x, high.x).flat_map(|x| places(low.z, high.z).map(move |z| (x, z))).map(|(x, z)| position + attitude * DVec3::new(x, 0.0, z));
-            let on = ground.find_map(|p| {
-                let on_road = terrain.layout().road_at(DVec2::new(p.x, p.z), 0.0).is_some_and(|r| r.offset.abs() < terrain.layout().roads[r.road].half);
-                let strip = terrain.strips.iter().find(|s| s.on_runway(p.x, p.z));
-                strip.map(|s| format!("the runway of the airfield \"{}\"", s.name)).or(on_road.then(|| "a road".into())).map(|what| (what, p))
-            });
-            self.found.extend(on.map(|(what, p)| (at(name, placement), format!("the building stands on {what} at [{:.0}, {:.0}]", p.x, 0.0 - p.z))));
         }
     }
 
@@ -222,18 +163,10 @@ impl Places<'_> {
             for (i, point) in self.mission.routes.get(route).into_iter().flat_map(|r| r.points.iter().enumerate()) {
                 let item = Item::default().key("routes").key(route).key("points").index(i);
                 let (x, z) = point.xz();
-                let height = self.terrain.ground(x, z);
-                // Half of the width of the unit fits between the point and whatever stands beside it.
-                let inside = |what: &str, width: f64| {
-                    let place = DVec2::new(x, z);
-                    let stops = |thing: &Thing| self.terrain.layout().prop(thing).vehicles == Obstacle::Stops;
-                    let thing = solid_things(self.terrain, place, width / 2.0).find(|(thing, b)| stops(thing) && b.margin(place) < width / 2.0)?.0;
-                    Some(format!("the {what} \"{unit}\" cannot reach this point inside of {}", described(self.terrain, thing)))
-                };
+                let (height, place) = (self.terrain.ground(x, z), DVec2::new(x, z));
                 let mistake = match motion {
-                    Motion::Ship(spec) => shallow(height, ship::depth(spec)).map(|place| format!("the ship \"{unit}\" cannot reach this point {place}")).or_else(|| inside("ship", *spec.beam)),
-                    Motion::Vehicle(spec) if -height > *spec.ford => Some(format!("the vehicle \"{unit}\" cannot reach this point in water that is {:.1}m deep; it can only wade through {:.1}m", -height, *spec.ford)),
-                    Motion::Vehicle(spec) => inside("vehicle", *spec.width),
+                    Motion::Ship(spec) => ships::point(unit, height, spec).or_else(|| inside(self.terrain, "ship", unit, place, *spec.beam)),
+                    Motion::Vehicle(spec) => ground::point(unit, height, spec).or_else(|| inside(self.terrain, "vehicle", unit, place, *spec.width)),
                     _ => None,
                 };
                 if let Some(message) = mistake.filter(|_| !(self.known)(&item))

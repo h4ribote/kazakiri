@@ -1,0 +1,93 @@
+//! Equipment of units. A component that sits on a mount of the model can be destroyed by a hit nearby.
+
+mod datalink;
+mod fire_control;
+mod gun;
+mod jammer;
+mod launcher;
+mod optic;
+mod radar;
+mod turret;
+mod warhead;
+mod warning;
+
+pub use datalink::Datalink;
+pub use fire_control::FireControl;
+pub use gun::Gun;
+pub use jammer::Jammer;
+pub use launcher::{Launcher, UNLIMITED};
+pub use optic::Optic;
+pub use radar::{Radar, RadarRole};
+pub use turret::Turret;
+pub use warhead::Warhead;
+pub use warning::Warning;
+
+use crate::quantity::*;
+use schemars::JsonSchema;
+use serde::Deserialize;
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Component {
+    Radar(Radar),
+    Optic(Optic),
+    Jammer(Jammer),
+    Warning(Warning),
+    Datalink(Datalink),
+    Launcher(Launcher),
+    Gun(Gun),
+    FireControl(FireControl),
+    Warhead(Warhead),
+}
+
+impl Component {
+    /// Mount that carries the component, or its first mount.
+    pub fn mount(&self) -> Option<&str> {
+        match self {
+            Component::Radar(c) => c.mount.as_deref(),
+            Component::Optic(c) => c.mount.as_deref(),
+            Component::Jammer(c) => c.mount.as_deref(),
+            Component::Warning(c) => c.mount.as_deref(),
+            Component::Datalink(c) => c.mount.as_deref(),
+            Component::Launcher(c) => c.mounts.first().map(|m| m.as_str()),
+            Component::Gun(c) => c.mounts.first().map(|m| m.as_str()),
+            Component::FireControl(c) => c.mount.as_deref(),
+            Component::Warhead(_) => None,
+        }
+    }
+
+    /// Whether the component is switched on at first.
+    pub fn starts_on(&self) -> bool {
+        match self {
+            Component::Radar(c) => c.on,
+            Component::Optic(c) => c.on,
+            Component::Jammer(c) => c.on,
+            _ => true,
+        }
+    }
+
+    /// Units in a full launcher or rounds in a full gun.
+    pub fn capacity(&self) -> u32 {
+        match self {
+            Component::Launcher(c) => c.count,
+            Component::Gun(c) => c.rounds,
+            _ => 0,
+        }
+    }
+}
+
+fn all_around() -> Angle {
+    Angle(std::f64::consts::PI)
+}
+
+fn sphere() -> [Angle; 2] {
+    [Angle(-std::f64::consts::FRAC_PI_2), Angle(std::f64::consts::FRAC_PI_2)]
+}
+
+fn quick() -> Duration {
+    Duration(0.5)
+}
+
+fn yes() -> bool {
+    true
+}

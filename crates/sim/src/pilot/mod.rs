@@ -1,0 +1,399 @@
+//! Automatic pilots, and the orders that automatic captains and drivers share with them: they follow routes and carry out attacks with the same controls and launches that a human has.
+
+mod attack;
+mod evade;
+mod route;
+
+pub(crate) use attack::{LAUNCH_SHARE, STALE};
+pub(crate) use route::circle;
+
+use crate::air;
+use crate::evasion::Alarm;
+use crate::flight::Controls;
+use crate::picture::{Contact, ContactId, Threat};
+use crate::ship::heading;
+use crate::unit::{MotionState, Unit, UnitId};
+use crate::vehicle::driver::Driver;
+use crate::world::World;
+use evade::{escape, evade};
+use glam::DVec3;
+use kazakiri_data::unit::component::{Launcher, RadarRole};
+use kazakiri_data::unit::{Class, Component};
+use route::navigate;
+
+/// Height above the ground at which a takeoff is over.
+const TAKEOFF_HEIGHT: f64 = 120.0;
+/// Altitude below the horizon of radars, for attacks and for escapes from missiles.
+const LOW: f64 = 45.0;
+/// Distance to the ground that is kept in low flight.
+const LOW_CLEARANCE: f64 = 45.0;
+/// Slope of descents on a route.
+const DIVE: f64 = 0.2;
+/// Speed of attacks and escapes relative to that of sound.
+const ATTACK_MACH: f64 = 0.85;
+/// Largest angle by which the autopilot is led around at once. Hard turns are for evasions, because they throw the aircraft up into view.
+const GENTLE: f64 = 0.2;
+/// Time between two releases of chaff while a missile looks for the aircraft with its own radar, and while only a fire radar does.
+const CHAFF_INTERVAL: f64 = 1.5;
+const CHAFF_RESERVE: f64 = 6.0;
+
+/// Orders of a unit that no human controls, and how far they are carried out.
+#[derive(Clone, Debug, Default)]
+pub struct Orders {
+    pub given: kazakiri_data::mission::Orders,
+    /// Index of the next point of the route.
+    pub next: usize,
+    phase: Phase,
+    /// Place around which an aircraft without a destination waits.
+    waiting: Option<DVec3>,
+    /// Time from which chaff may be released again.
+    chaff: f64,
+    /// The unit that a ship hunts, with the place where it was last seen.
+    pub(crate) sought: Option<(UnitId, DVec3)>,
+    /// Attack on a ship by missiles.
+    pub(crate) alarm: Alarm,
+    /// Progress of the driver of a vehicle.
+    pub(crate) driver: Driver,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+enum Phase {
+    #[default]
+    Follow,
+    /// Rolls and climbs straight ahead.
+    Takeoff { heading: f64 },
+    /// Flies toward a target and launches the given number of missiles.
+    Attack { target: ContactId, launches: u32 },
+    /// Flies away from the place of a target until the result of the attack is known.
+    Escape { from: DVec3, until: f64 },
+    /// Runs from a fire radar, or crosses the line of sight of a missile that is near.
+    Evade { threat: DVec3, near: bool, until: f64 },
+}
+
+impl Orders {
+    pub fn new(given: kazakiri_data::mission::Orders) -> Orders {
+        Orders { given, ..Orders::default() }
+    }
+}
+
+/// Where an aircraft shall fly.
+struct Leg {
+    /// Horizontal direction.
+    direction: DVec3,
+    altitude: f64,
+    speed: f64,
+    clearance: f64,
+    /// Steepest slope of a descent.
+    dive: f64,
+    /// Largest angle between the present path and the direction given to the autopilot.
+    turn: f64,
+}
+
+/// Everything that a pilot does in one moment.
+struct Decision {
+    controls: Controls,
+    orders: Orders,
+    target: Option<ContactId>,
+    launches: Vec<usize>,
+    /// Position of the switch of jammers.
+    jam: bool,
+}
+
+pub(crate) fn launchers(unit: &Unit) -> impl Iterator<Item = (usize, &Launcher)> {
+    unit.kind.equipment.iter().enumerate().filter(|(i, _)| unit.equipment[*i].active() && unit.equipment[*i].count > 0).filter_map(|(i, e)| if let Component::Launcher(l) = &e.spec { Some((i, l)) } else { None })
+}
+
+impl World {
+    /// Decides about course, speed and attacks of every unit without a human.
+    pub(crate) fn steer(&mut self) {
+        let ids: Vec<UnitId> = self.units.iter().filter(|u| u.alive() && !u.manned).map(|u| u.id).collect();
+        for id in ids {
+            match self.get(id).unwrap().motion {
+                MotionState::Aircraft(_) => {
+                    let threats = self.threats(id);
+                    self.fly(id, &threats);
+                }
+                MotionState::Ship(_) => self.sail(id),
+                _ => {}
+            }
+        }
+        self.drive_by_orders();
+    }
+
+    /// Targets of the orders to attack that have appeared and that the unit has not seen perish.
+    pub(crate) fn assigned<'a>(&'a self, unit: &'a Unit) -> impl Iterator<Item = UnitId> + 'a {
+        unit.orders.given.attack.iter().filter_map(|name| self.progress.appeared.get(name).copied()).filter(|id| !unit.senses.lost.contains(id))
+    }
+
+    /// Those of them that the unit knows a place of.
+    pub(crate) fn attackable<'a>(&'a self, unit: &'a Unit) -> impl Iterator<Item = &'a Contact> {
+        self.assigned(unit).filter_map(|id| self.known(unit.id).iter().find(|c| c.unit == id))
+    }
+
+    /// Moves the index of the route on at its points. Returns the point to go to, or `None` behind the last one.
+    pub(crate) fn next_point(&self, unit: &Unit, orders: &mut Orders, reach: f64) -> Option<DVec3> {
+        let route = self.progress.mission.routes.get(orders.given.route.as_ref()?)?;
+        let place = |i: usize| {
+            let (x, z) = route.points[i].xz();
+            DVec3::new(x, 0.0, z)
+        };
+        if orders.next < route.points.len() && place(orders.next).distance(unit.position.with_y(0.0)) < reach {
+            orders.next += 1;
+        }
+        if orders.next >= route.points.len() && route.repeat {
+            orders.next = 0;
+        }
+        (orders.next < route.points.len()).then(|| place(orders.next))
+    }
+
+    /// Flies an aircraft for one moment.
+    pub(crate) fn fly(&mut self, id: UnitId, threats: &[Threat]) {
+        let decision = self.decide_flight(self.get(id).unwrap(), threats);
+        let unit = self.get_mut(id).unwrap();
+        let kind = unit.kind.clone();
+        for (i, (state, e)) in unit.equipment.iter_mut().zip(&kind.equipment).enumerate() {
+            // Without a threat a jammer returns to its state in the orders or in the definition. Those that the logic switches are left alone.
+            if let Component::Jammer(j) = &e.spec
+                && !kind.program.switches(i)
+            {
+                state.on = decision.jam || decision.orders.given.switches.get(&e.name).copied().unwrap_or(j.on);
+            }
+        }
+        (unit.controls, unit.orders, unit.target) = (decision.controls, decision.orders, decision.target);
+        for launcher in decision.launches {
+            let released = self.launch(id, launcher).ok().and_then(|m| self.get(m)).is_some_and(|m| m.class() != Class::Decoy);
+            if let Phase::Attack { launches, .. } = &mut self.get_mut(id).unwrap().orders.phase
+                && released
+            {
+                *launches = launches.saturating_sub(1);
+            }
+        }
+    }
+
+    fn decide_flight(&self, unit: &Unit, threats: &[Threat]) -> Decision {
+        let now = self.time();
+        let (state, craft) = (unit.flight().unwrap(), unit.kind.aircraft.as_ref().unwrap());
+        let position = state.position;
+        let mut d = Decision { controls: Controls { pitch: None, roll: None, yaw: 0.0, ..unit.controls.clone() }, orders: unit.orders.clone(), target: unit.target, launches: vec![], jam: false };
+        let orders = &mut d.orders;
+
+        if state.on_wheels && !matches!(orders.phase, Phase::Takeoff { .. }) {
+            if orders.given.route.is_none() && orders.given.attack.is_empty() {
+                (d.controls.lever, d.controls.brake, d.controls.aim) = (0.0, true, None);
+                return d;
+            }
+            // Aircraft at rest start along the runway, or straight ahead anywhere else.
+            let strip = self.terrain.strips.iter().find(|s| s.on_runway(position.x, position.z));
+            let ahead = state.forward();
+            let heading = strip.map(|s| s.attitude() * DVec3::NEG_Z).map_or(heading(ahead), |r| heading(if r.dot(ahead) < 0.0 { -r } else { r }));
+            orders.phase = Phase::Takeoff { heading };
+        }
+        if let Phase::Takeoff { heading } = orders.phase {
+            let height = position.y - self.terrain.surface(position.x, position.z);
+            if state.on_wheels || height < TAKEOFF_HEIGHT {
+                self.take_off(craft, state, heading, height, &mut d.controls);
+                return d;
+            }
+            orders.phase = Phase::Follow;
+        }
+
+        let threat = threats.iter().filter(|t| t.role != RadarRole::Search).max_by(|a, b| a.role.cmp(&b.role).then(a.strength.total_cmp(&b.strength)));
+        let sound = air::at(position.y).sound;
+        self.choose_phase(unit, orders, threat);
+        d.jam = threat.is_some() || matches!(orders.phase, Phase::Evade { .. });
+        if let Some(t) = threat
+            && now >= orders.chaff
+            && let Some((i, _)) = launchers(unit).find(|(_, l)| !l.needs_target && self.kinds.get(&l.unit).is_ok_and(|k| k.def.class == Class::Decoy))
+        {
+            d.launches.push(i);
+            orders.chaff = now + if t.role == RadarRole::Seeker { CHAFF_INTERVAL } else { CHAFF_RESERVE };
+        }
+
+        let leg = match orders.phase.clone() {
+            Phase::Evade { threat, near, .. } => evade(state, threat, near, sound),
+            Phase::Escape { from, .. } => escape(state, from, &mut orders.waiting, sound),
+            Phase::Attack { target, .. } => {
+                let contact = self.contact(unit, target).unwrap();
+                d.target = Some(target);
+                self.press_attack(unit, contact, sound, &mut d.launches)
+            }
+            Phase::Follow | Phase::Takeoff { .. } => self.follow_route(unit, orders),
+        };
+        navigate(craft, state, &self.terrain, &self.statics, &leg, &mut d.controls);
+        d
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::flight::State;
+    use crate::kind::Kinds;
+    use crate::{SideId, World};
+    use kazakiri_data::Library;
+    use std::path::Path;
+
+    fn strike() -> (World, UnitId) {
+        let library = Library::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")).unwrap();
+        let world = World::new(&library, &Kinds::new(&library).unwrap(), &"std:strike".into(), 3).unwrap();
+        let id = world.player();
+        (world, id)
+    }
+
+    /// Puts the aircraft over the open sea with the nose to the north.
+    fn cruise(world: &mut World, id: UnitId, altitude: f64) {
+        let unit = world.get_mut(id).unwrap();
+        let craft = unit.kind.aircraft.clone().unwrap();
+        let mut state = State::airborne(&craft, DVec3::new(80_000.0, altitude, 0.0), DVec3::NEG_Z * 250.0);
+        state.power = 0.8;
+        (unit.position, unit.velocity, unit.attitude) = (state.position, state.velocity, state.attitude);
+        unit.motion = MotionState::Aircraft(Box::new(state));
+    }
+
+    fn threat(role: RadarRole, direction: DVec3) -> Threat {
+        Threat { direction, role, band: "X".into(), strength: 4.0 }
+    }
+
+    /// Runs the pilot with warnings that only the test knows.
+    fn run(world: &mut World, id: UnitId, seconds: f64, threats: &[Threat], mut each: impl FnMut(&World)) {
+        for i in 0..(seconds / crate::STEP).round() as u64 {
+            world.events.clear();
+            if i.is_multiple_of(crate::world::STEPS_PER_TICK) {
+                world.fly(id, threats);
+            }
+            world.move_aircraft();
+            world.settle();
+            world.steps += 1;
+            each(world);
+        }
+    }
+
+    #[test]
+    fn missile_warning_starts_an_evasion() {
+        let (mut world, id) = strike();
+        cruise(&mut world, id, 1500.0);
+        let dispenser = world.get(id).unwrap().kind.equipment.iter().position(|e| matches!(&e.spec, Component::Launcher(l) if !l.needs_target)).unwrap();
+        let jammer = world.get(id).unwrap().kind.equipment.iter().position(|e| matches!(e.spec, Component::Jammer(_))).unwrap();
+        let loaded = world.get(id).unwrap().equipment[dispenser].count;
+        let north = threat(RadarRole::Seeker, DVec3::NEG_Z);
+        let mut lowest = f64::MAX;
+        run(&mut world, id, 30.0, std::slice::from_ref(&north), |w| lowest = lowest.min(w.get(id).unwrap().position.y));
+        let unit = world.get(id).unwrap();
+        let off = unit.velocity.with_y(0.0).angle_between(DVec3::NEG_Z).to_degrees();
+        assert!((90.0..115.0).contains(&off), "flies {off:.0} degrees off the threat");
+        assert!(unit.position.y < 80.0 && lowest > 15.0, "at {:.0} m, lowest {lowest:.0} m", unit.position.y);
+        let used = loaded - unit.equipment[dispenser].count;
+        assert!((18..=21).contains(&used), "released {used} bundles in 30 s");
+        assert!(unit.equipment[jammer].on);
+        // Without warnings the pilot calms down, keeps the chaff and returns to the route.
+        run(&mut world, id, 40.0, &[], |_| {});
+        let unit = world.get(id).unwrap();
+        assert!(!unit.equipment[jammer].on && loaded - unit.equipment[dispenser].count == used);
+        assert_eq!(unit.orders.phase, Phase::Follow);
+        assert!(unit.position.y > 100.0, "still at {:.0} m", unit.position.y);
+    }
+
+    /// Whether the jammer is on without a threat, during one and after it.
+    fn jammer_states(change: impl Fn(&mut kazakiri_data::Unit), orders: Option<bool>) -> [bool; 3] {
+        let mut library = Library::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")).unwrap();
+        let entry = library.units.get_mut(&"std:interceptor".into()).unwrap();
+        let mut unit = (*entry.value).clone();
+        change(&mut unit);
+        entry.value = unit.into();
+        let mut world = World::new(&library, &Kinds::new(&library).unwrap(), &"std:strike".into(), 3).unwrap();
+        let id = world.player();
+        cruise(&mut world, id, 1500.0);
+        world.get_mut(id).unwrap().orders.given.switches.extend(orders.map(|on| ("jammer".to_string(), on)));
+        let jammer = world.get(id).unwrap().kind.component("jammer").unwrap();
+        let north = threat(RadarRole::Seeker, DVec3::NEG_Z);
+        [(1.0, None), (1.0, Some(&north)), (10.0, None)].map(|(seconds, threat)| {
+            run(&mut world, id, seconds, threat.map_or(&[], std::slice::from_ref), |_| {});
+            world.get(id).unwrap().equipment[jammer].on
+        })
+    }
+
+    #[test]
+    fn jammers_return_to_their_state_after_a_threat() {
+        let set = |on: bool| move |u: &mut kazakiri_data::Unit| if let Component::Jammer(j) = &mut u.components["jammer"] { j.on = on };
+        assert_eq!(jammer_states(set(false), None), [false, true, false]);
+        assert_eq!(jammer_states(set(true), None), [true, true, true]);
+        assert_eq!(jammer_states(set(true), Some(false)), [false, true, false]);
+        assert_eq!(jammer_states(set(false), Some(true)), [true, true, true]);
+    }
+
+    #[test]
+    fn jammers_with_logic_are_left_to_it() {
+        use kazakiri_data::unit::Block;
+        let logic = |u: &mut kazakiri_data::Unit| _ = u.logic.insert("jammer.on".into(), Block::Present { input: "launch.track".into() });
+        // Nothing but the logic switches this jammer, which does not run here and leaves it off.
+        assert_eq!(jammer_states(logic, Some(true)), [false; 3]);
+    }
+
+    #[test]
+    fn search_radars_do_not_disturb_the_pilot() {
+        let (mut world, id) = strike();
+        cruise(&mut world, id, 1500.0);
+        run(&mut world, id, 5.0, &[threat(RadarRole::Search, DVec3::NEG_Z)], |_| {});
+        assert_eq!(world.get(id).unwrap().orders.phase, Phase::Follow);
+    }
+
+    #[test]
+    fn turning_low_over_the_sea_is_safe() {
+        for direction in [DVec3::NEG_Z, DVec3::X, DVec3::Z, DVec3::NEG_X] {
+            let (mut world, id) = strike();
+            cruise(&mut world, id, LOW);
+            let mut lowest = f64::MAX;
+            run(&mut world, id, 40.0, &[threat(RadarRole::Seeker, direction)], |w| lowest = lowest.min(w.get(id).unwrap().position.y));
+            assert!(lowest > 25.0, "threat {direction}: down to {lowest:.1} m");
+        }
+    }
+
+    #[test]
+    fn gentle_turn_stays_low_without_sinking() {
+        let (mut world, id) = strike();
+        cruise(&mut world, id, LOW);
+        world.get_mut(id).unwrap().orders.phase = Phase::Escape { from: DVec3::new(80_000.0, 0.0, -30_000.0), until: 1000.0 };
+        let (mut lowest, mut highest) = (f64::MAX, 0.0f64);
+        run(&mut world, id, 60.0, &[], |w| {
+            let y = w.get(id).unwrap().position.y;
+            (lowest, highest) = (lowest.min(y), highest.max(y));
+        });
+        assert!(world.get(id).unwrap().velocity.normalize().z > 0.95, "has not turned away");
+        assert!(lowest > 30.0 && highest < 120.0, "between {lowest:.0} and {highest:.0} m");
+    }
+
+    #[test]
+    fn aircraft_without_weapons_takes_the_way_home() {
+        let (mut world, id) = strike();
+        cruise(&mut world, id, 300.0);
+        let gannet = world.get(id).unwrap().kind.component("gannet").unwrap();
+        let toward = |world: &World| {
+            let u = world.get(id).unwrap();
+            let route = &world.progress.mission.routes[u.orders.given.route.as_ref().unwrap()];
+            let error = |p: &kazakiri_data::quantity::Point| (DVec3::new(p.xz().0, 0.0, p.xz().1) - u.position).with_y(0.0).angle_between(u.velocity.with_y(0.0)).to_degrees();
+            (error(&route.points[0]), error(route.points.last().unwrap()))
+        };
+        run(&mut world, id, 40.0, &[], |_| {});
+        assert!(toward(&world).0 < 3.0, "armed: {:?}", toward(&world));
+        world.get_mut(id).unwrap().equipment[gannet].count = 0;
+        run(&mut world, id, 40.0, &[], |_| {});
+        assert!(toward(&world).1 < 3.0, "unarmed: {:?}", toward(&world));
+    }
+
+    #[test]
+    fn fire_radar_does_not_stop_a_launch_within_reach() {
+        let (mut world, id) = strike();
+        cruise(&mut world, id, LOW);
+        let ship = world.units().iter().find(|u| u.class() == Class::Ship).unwrap().id;
+        let side = world.get(id).unwrap().side.unwrap();
+        for (distance, launches) in [(25_000.0, true), (60_000.0, false)] {
+            let place = world.get(id).unwrap().position + world.get(id).unwrap().velocity.normalize() * distance;
+            let target = world.get_mut(ship).unwrap();
+            target.position = place.with_y(target.position.y);
+            world.observe(SideId(side.0), ship);
+            world.get_mut(id).unwrap().orders.phase = Phase::Follow;
+            world.fly(id, &[threat(RadarRole::Fire, DVec3::NEG_Z)]);
+            assert_eq!(matches!(world.get(id).unwrap().orders.phase, Phase::Attack { .. }), launches, "at {distance} m");
+        }
+    }
+}

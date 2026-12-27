@@ -1,0 +1,61 @@
+use crate::Vec3;
+use crate::quantity::*;
+use schemars::JsonSchema;
+use serde::Deserialize;
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Missile {
+    /// Point about which the model turns.
+    #[serde(default)]
+    #[schemars(with = "ModelPoint")]
+    pub center: Vec3,
+    /// Burn one after the other from the launch. Without stages the unit falls like a bomb.
+    #[serde(default)]
+    pub stages: Vec<Stage>,
+    /// Drag area divided by the mass, in square metres per kilogram.
+    #[schemars(range(min = 0.0, max = 0.05))]
+    pub drag: f64,
+    /// Highest sideways load in g.
+    #[schemars(range(min = 0.0, max = 500.0))]
+    pub max_load: f64,
+    /// Speed near the sea from which the fins reach `max_load`. Below it and in thin air the load shrinks with the dynamic pressure.
+    #[serde(default = "corner_speed")]
+    #[schemars(extend("above" = "0m/s"))]
+    pub corner_speed: Speed,
+    /// Below this speed the fins have no effect.
+    #[serde(default = "stall_speed")]
+    pub stall_speed: Speed,
+    /// Time in which the airframe follows most of a change of the wanted acceleration.
+    #[serde(default = "response")]
+    pub response: Duration,
+    /// Flight time after which the missile destroys itself.
+    #[schemars(extend("above" = "0s", "most" = "60min"))]
+    pub lifetime: Duration,
+}
+
+fn corner_speed() -> Speed {
+    Speed(300.0)
+}
+
+fn stall_speed() -> Speed {
+    Speed(80.0)
+}
+
+fn response() -> Duration {
+    Duration(0.2)
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Stage {
+    /// Thrust divided by the mass; zero lets the missile coast.
+    #[schemars(extend("most" = "500g"))]
+    pub acceleration: Acceleration,
+    #[schemars(extend("above" = "0s", "most" = "60min"))]
+    pub time: Duration,
+    /// Speed that a throttled engine holds.
+    #[serde(default)]
+    #[schemars(extend("above" = "0m/s", "most" = "15mach"))]
+    pub speed: Option<FlightSpeed>,
+}

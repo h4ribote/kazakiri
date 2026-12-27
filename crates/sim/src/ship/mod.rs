@@ -1,5 +1,7 @@
 //! Motion of ships, and what stops them: shallow water, piers and other things on the coast, and other ships.
 
+mod captain;
+
 use crate::air::GRAVITY;
 use crate::damage::first;
 use crate::event::Drive;

@@ -1,0 +1,137 @@
+//! Releases of units from launchers, and the missiles that are on their way.
+
+use super::suits;
+use crate::event::{Event, Refusal};
+use crate::picture::{Contact, ContactId};
+use crate::ship::heading;
+use crate::unit::{Launch, Unit, UnitId};
+use crate::world::World;
+use glam::{DQuat, DVec3};
+use kazakiri_data::unit::{Component, Motion};
+
+/// Flight time after which a missile that does not approach its target counts as a miss.
+const TURN_IN: f64 = 4.0;
+
+impl World {
+    /// Whether a launcher is made for a contact and could be pointed at it, which lies within its range.
+    pub(crate) fn reaches(&self, unit: &Unit, component: usize, contact: &Contact) -> bool {
+        let Some(Component::Launcher(launcher)) = unit.kind.equipment.get(component).map(|e| &e.spec) else { return false };
+        let Some(mark) = self.aim(unit, component, Some(contact.id)) else { return false };
+        let distance = unit.position.distance(mark.at);
+        suits(launcher, contact.class) && distance >= *launcher.range[0] && distance <= *launcher.range[1] && self.can_point(unit, component, &mark)
+    }
+
+    pub(crate) fn can_release(&self, unit: &Unit, component: usize, target: Option<ContactId>) -> Result<(), Refusal> {
+        let Some(Component::Launcher(launcher)) = unit.kind.equipment.get(component).map(|e| &e.spec) else { return Err(Refusal::Unknown) };
+        let state = &unit.equipment[component];
+        if !unit.alive() || !state.active() {
+            return Err(Refusal::Broken);
+        }
+        if state.count == 0 {
+            return Err(Refusal::Empty);
+        }
+        if self.time() < state.ready || unit.flight().is_some_and(|s| s.on_wheels) {
+            return Err(Refusal::NotReady);
+        }
+        let cannon = self.shell(&unit.kind.equipment[component].spec).is_some();
+        if !launcher.needs_target && !cannon {
+            return Ok(());
+        }
+        let Some(mark) = self.aim(unit, component, target).filter(|m| cannon || m.contact.is_some()) else {
+            return if launcher.needs_target { Err(Refusal::NoTarget) } else { Ok(()) };
+        };
+        let distance = unit.position.distance(mark.at);
+        if distance < *launcher.range[0] {
+            return Err(Refusal::TooClose);
+        }
+        if distance > *launcher.range[1] {
+            return Err(Refusal::TooFar);
+        }
+        if launcher.turret.is_some() {
+            let bearing = self.bearing(unit, component, &mark).ok_or(Refusal::TooFar)?;
+            if !self.settled(unit, component, &bearing) {
+                return Err(Refusal::NotReady);
+            }
+        }
+        Ok(())
+    }
+
+    /// Releases one unit from a launcher at the current target of the unit.
+    pub(crate) fn launch(&mut self, unit: UnitId, component: usize) -> Result<UnitId, Refusal> {
+        let target = self.get(unit).ok_or(Refusal::Unknown)?.target;
+        self.release_from(unit, component, target)
+    }
+
+    /// Releases one unit from a launcher at a contact, or a shell at the place that the cannon is laid on.
+    pub(crate) fn release_from(&mut self, by: UnitId, component: usize, target: Option<ContactId>) -> Result<UnitId, Refusal> {
+        let now = self.time();
+        let unit = self.get(by).ok_or(Refusal::Unknown)?;
+        self.can_release(unit, component, target)?;
+        let equipment = &unit.kind.equipment[component];
+        let state = &unit.equipment[component];
+        let (Component::Launcher(launcher), Some(mount)) = (&equipment.spec, equipment.next_mount(state.count)) else { return Err(Refusal::Empty) };
+        let kind = self.kinds.get(&launcher.unit).map_err(|_| Refusal::Unknown)?.clone();
+        // The model of the released unit has its origin on the mount.
+        let (place, turn) = unit.pose(component, mount);
+        let place = unit.place(place);
+        let mut attitude: DQuat = unit.attitude * turn;
+        let shell = self.shell(&equipment.spec).is_some();
+        // A cannon fires at the moment at which the barrel passes the calculated direction.
+        if shell && let Some(b) = self.aim(unit, component, target).and_then(|m| self.bearing(unit, component, &m)) {
+            attitude = DQuat::from_rotation_arc(attitude * DVec3::NEG_Z, b.direction) * attitude;
+        }
+        let (speed, spread, carried, forward) = (*launcher.speed, *launcher.spread, unit.velocity, unit.forward());
+        let contact = target.and_then(|t| self.contact(unit, t));
+        let (known, prey) = (contact.map(|c| (c.id, c.at(now), c.velocity_at(now))), contact.map(|c| c.unit));
+        let (side, carrier, ready, class) = (unit.side, unit.class(), now + *launcher.interval, kind.def.class);
+        if spread > 0.0 {
+            attitude *= DQuat::from_rotation_y(spread * self.random.normal()) * DQuat::from_rotation_x(spread * self.random.normal());
+        }
+        let mut position = place + attitude * kind.center;
+        let mut velocity = carried + attitude * DVec3::NEG_Z * speed;
+        // What stands on the ground is set down below the launcher.
+        if matches!(kind.def.motion, Motion::Fixed(_)) {
+            attitude = DQuat::from_rotation_y(-heading(forward));
+            position.y = self.terrain.surface(position.x, position.z);
+            velocity = DVec3::ZERO;
+        }
+        let id = self.add(kind, "", side, position, velocity, attitude);
+        let released = self.get_mut(id).unwrap();
+        released.target = known.map(|k| k.0);
+        released.launch = Some(Launch { by, carrier, time: now, target: known, shell, prey });
+        let state = &mut self.get_mut(by).unwrap().equipment[component];
+        state.count -= 1;
+        state.ready = ready;
+        if shell {
+            state.recoil[mount] = 1.0;
+        }
+        self.progress.launched.insert((by, class));
+        self.events.push(Event::Launched { by, component, unit: id });
+        Ok(id)
+    }
+
+    /// Number of missiles of a unit that still fly toward a contact.
+    pub(crate) fn in_flight(&self, by: UnitId, contact: ContactId) -> usize {
+        let Some(unit) = self.get(by) else { return 0 };
+        self.units.iter().filter(|m| m.launch.is_some_and(|l| l.by == by) && self.approached_by(m, unit) == Some(contact)).count()
+    }
+
+    /// Whether missiles of a unit still fly toward any target.
+    pub(crate) fn waits_for_missiles(&self, unit: &Unit) -> bool {
+        self.units.iter().any(|m| m.launch.is_some_and(|l| l.by == unit.id) && self.approached_by(m, unit).is_some())
+    }
+
+    /// Target of a missile that has not missed it yet, as far as a unit of the same side can tell. Shells do not count.
+    pub(super) fn approached_by(&self, missile: &Unit, observer: &Unit) -> Option<ContactId> {
+        let Launch { time, target: Some((target, position, velocity)), .. } = missile.launch.filter(|l| missile.alive() && !l.shell)? else { return None };
+        let now = self.time();
+        let (position, velocity) = self.contact(observer, target).map_or((position + velocity * (now - time), velocity), |c| (c.at(now), c.velocity_at(now)));
+        (now - time < TURN_IN || (position - missile.position).dot(missile.velocity - velocity) > 0.0).then_some(target)
+    }
+
+    /// Whether another unit of the side takes care of a contact already.
+    pub(crate) fn taken_by_others(&self, unit: &Unit, contact: ContactId) -> bool {
+        let mut others = self.units.iter().filter(|o| o.side == unit.side && o.id != unit.id);
+        others.any(|o| o.engagements.iter().any(|e| e.contact == contact) || (o.launch.is_some_and(|l| l.by != unit.id) && self.approached_by(o, unit) == Some(contact)))
+    }
+}

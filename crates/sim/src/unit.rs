@@ -152,15 +152,7 @@ impl EquipmentState {
             Component::Launcher(Launcher { mounts, .. }) | Component::Gun(Gun { mounts, .. }) => mounts.len().max(1),
             _ => 0,
         };
-        let (on, count) = match spec {
-            Component::Radar(r) => (r.on, 0),
-            Component::Optic(o) => (o.on, 0),
-            Component::Jammer(j) => (j.on, 0),
-            Component::Launcher(l) => (true, l.count),
-            Component::Gun(g) => (true, g.rounds),
-            _ => (true, 0),
-        };
-        EquipmentState { working: true, on, count, ready: 0.0, azimuth: 0.0, elevation: 0.0, scan: 0.0, aim: None, trigger: false, claimed: 0.0, recoil: vec![0.0; barrels], spin: 0.0, fire: Fire::default() }
+        EquipmentState { working: true, on: spec.starts_on(), count: spec.capacity(), ready: 0.0, azimuth: 0.0, elevation: 0.0, scan: 0.0, aim: None, trigger: false, claimed: 0.0, recoil: vec![0.0; barrels], spin: 0.0, fire: Fire::default() }
     }
 
     pub fn active(&self) -> bool {
