@@ -124,32 +124,55 @@ impl Hour {
     }
 }
 
-pub fn light(mut commands: Commands, look: Res<Look>, mut clear: ResMut<ClearColor>, mut ambient: ResMut<GlobalAmbientLight>, cameras: Query<Entity, With<Camera3d>>) {
-    let e = &look.environment;
-    let [r, g, b] = at_hour(&look, linear(e.haze));
-    let haze = Color::linear_rgb(r, g, b);
-    clear.0 = haze;
-    commands.insert_resource(Hour::of(&look));
-    let strongest = r.max(g).max(b).max(1e-3);
-    *ambient = GlobalAmbientLight { color: Color::linear_rgb(r / strongest, g / strongest, b / strongest), brightness: 90.0 + 590.0 * daylight(&look), ..default() };
-    let strength = glow_strength(&look) / SUNLIGHT_SHOWN;
-    let fog = DistanceFog {
-        color: haze,
-        directional_light_color: if strength > 0.0 && sun(&look).y > 0.0 { Color::linear_rgb(strength, strength, strength) } else { Color::NONE },
-        directional_light_exponent: GLOW,
-        falloff: FogFalloff::from_visibility_squared(*e.visibility as f32),
-    };
-    for camera in &cameras {
-        commands.entity(camera).insert(fog.clone());
+/// Light of a mission that is the same everywhere: that of the sky, the haze, and the brightness of the sun or the moon in lux.
+pub struct Daylight {
+    pub ambient: GlobalAmbientLight,
+    pub fog: DistanceFog,
+    pub sun: f32,
+}
+
+impl Daylight {
+    pub(super) fn of(look: &Look) -> Daylight {
+        let e = &look.environment;
+        let [r, g, b] = at_hour(look, linear(e.haze));
+        let strongest = r.max(g).max(b).max(1e-3);
+        let strength = glow_strength(look) / SUNLIGHT_SHOWN;
+        Daylight {
+            ambient: GlobalAmbientLight { color: Color::linear_rgb(r / strongest, g / strongest, b / strongest), brightness: 90.0 + 590.0 * daylight(look), ..default() },
+            fog: DistanceFog {
+                color: Color::linear_rgb(r, g, b),
+                directional_light_color: if strength > 0.0 && sun(look).y > 0.0 { Color::linear_rgb(strength, strength, strength) } else { Color::NONE },
+                directional_light_exponent: GLOW,
+                falloff: FogFalloff::from_visibility_squared(*e.visibility as f32),
+            },
+            sun: lamp(look).map_or(0.0, |(.., strength)| SUNLIGHT * strength),
+        }
     }
-    if let Some((direction, [r, g, b], strength)) = lamp(&look) {
+}
+
+pub fn light(mut commands: Commands, look: Res<Look>, mut clear: ResMut<ClearColor>, mut ambient: ResMut<GlobalAmbientLight>, cameras: Query<Entity, With<Camera3d>>) {
+    let day = Daylight::of(&look);
+    clear.0 = day.fog.color;
+    commands.insert_resource(Hour::of(&look));
+    *ambient = day.ambient;
+    for camera in &cameras {
+        commands.entity(camera).insert(day.fog.clone());
+    }
+    if let Some((direction, [r, g, b], _)) = lamp(&look) {
         commands.spawn((
             DespawnOnExit(Screen::Mission),
-            DirectionalLight { illuminance: SUNLIGHT * strength, color: Color::linear_rgb(r, g, b), shadow_maps_enabled: true, ..default() },
+            DirectionalLight { illuminance: day.sun, color: Color::linear_rgb(r, g, b), shadow_maps_enabled: true, ..default() },
             CascadeShadowConfigBuilder { num_cascades: 2, minimum_distance: 0.1, first_cascade_far_bound: 28.0, maximum_distance: SHADE, ..default() }.build(),
             Transform::default().looking_to(-direction, Vec3::Y),
             RenderLayers::from_layers(&[0, SHADE_LAYER]),
         ));
+    }
+}
+
+/// Gives the haze to a camera that has appeared after the start of the mission, as it does when the program starts with one.
+pub fn haze(mut commands: Commands, look: Res<Look>, cameras: Query<Entity, (With<Camera3d>, Without<DistanceFog>)>) {
+    for camera in &cameras {
+        commands.entity(camera).insert(Daylight::of(&look).fog);
     }
 }
 
@@ -345,6 +368,17 @@ mod tests {
         assert!(tones[60] < tones[0] * 0.03 && tones[60] > 0.0, "nights are dark but not black");
         let night = seen(-30.0);
         assert!(night[2] / night[0] > haze[2] / haze[0] * 2.0, "and bluer than the day");
+    }
+
+    #[test]
+    fn a_camera_that_comes_late_gets_the_haze_as_well() {
+        let mut app = App::new();
+        app.insert_resource(at(46.0)).add_systems(Update, haze);
+        app.update();
+        let camera = app.world_mut().spawn(Camera3d::default()).id();
+        app.update();
+        let fog = app.world().get::<DistanceFog>(camera).expect("the camera has haze");
+        assert_eq!(format!("{fog:?}"), format!("{:?}", Daylight::of(&at(46.0)).fog));
     }
 
     #[test]
