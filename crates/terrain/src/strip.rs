@@ -7,9 +7,9 @@ use kazakiri_data::map::Airfield;
 /// Distance over which an airfield blends into the natural ground.
 pub(crate) const BLEND: f64 = 700.0;
 /// Level ground beside the runway edges, which holds the taxiway, the apron and the buildings.
-const SIDE: f64 = 216.0;
+pub(crate) const SIDE: f64 = 216.0;
 /// Level ground beyond the runway ends.
-const OVERRUN: f64 = 200.0;
+pub(crate) const OVERRUN: f64 = 200.0;
 
 /// Runway with its level surroundings.
 #[derive(Clone, Debug)]

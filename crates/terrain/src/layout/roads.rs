@@ -326,8 +326,8 @@ fn key(p: DVec2) -> [u64; 2] {
     p.to_array().map(f64::to_bits)
 }
 
-/// Computes all roads. The map ends at the limit, and `ground` gives the height of the ground without roads. Returns the roads from the narrowest to the widest with their crossings, or the name of a road and what is wrong with it.
-pub(super) fn build(mut lines: Vec<Line>, limit: f64, ground: impl Fn(DVec2) -> f64) -> Result<(Vec<Road>, Vec<Crossing>), (String, String)> {
+/// Computes all roads. The map ends at the limit, and `ground` gives the height of the ground without roads. Returns the roads from the narrowest to the widest with their crossings.
+pub(super) fn build(mut lines: Vec<Line>, limit: f64, ground: impl Fn(DVec2) -> f64) -> (Vec<Road>, Vec<Crossing>) {
     // Roads of equal width stay in the order of the map.
     lines.sort_by(|a, b| a.road.half.total_cmp(&b.road.half));
     let mut net = Net { lines: lines.iter_mut().map(|l| std::mem::take(&mut l.points)).collect(), limit };
@@ -336,13 +336,7 @@ pub(super) fn build(mut lines: Vec<Line>, limit: f64, ground: impl Fn(DVec2) -> 
 
     let mut heights = vec![];
     for (line, points) in lines.iter().zip(&net.lines) {
-        let raw: Vec<f64> = points.iter().map(|p| ground(*p)).collect();
-        let deepest = (0..raw.len()).min_by(|a, b| raw[*a].total_cmp(&raw[*b])).unwrap_or(0);
-        if raw[deepest] < -DEEPEST {
-            let (at, depth) = (points[deepest], -raw[deepest]);
-            return Err((line.road.name.clone(), format!("the road leads through the sea at [{:.0}, {:.0}], where it is {depth:.0}m deep; dams cross water of at most {DEEPEST:.0}m", at.x, 0.0 - at.y)));
-        }
-        let dry: Vec<f64> = raw.iter().map(|h| h.max(DRY)).collect();
+        let dry: Vec<f64> = points.iter().map(|p| ground(*p).max(DRY)).collect();
         heights.push(settle(&ways(points), &dry, line.steepest));
     }
 
@@ -403,7 +397,13 @@ pub(super) fn build(mut lines: Vec<Line>, limit: f64, ground: impl Fn(DVec2) -> 
         let points = points.iter().zip(rights(&points)).enumerate().map(|(i, (p, right))| RoadPoint { at: DVec3::new(p.x, level(i), p.y), way: along[i], right }).collect();
         roads.push(Road { points, ..line.road });
     }
-    Ok((roads, crossings))
+    (roads, crossings)
+}
+
+/// Mistake of a road that leads through water which is too deep for a dam.
+pub(super) fn drowned(points: &[DVec2], ground: impl Fn(DVec2) -> f64) -> Option<String> {
+    let (at, height) = points.iter().map(|p| (p, ground(*p))).min_by(|a, b| a.1.total_cmp(&b.1)).filter(|(_, height)| *height < -DEEPEST)?;
+    Some(format!("the road leads through the sea at [{:.0}, {:.0}], where it is {:.0}m deep; dams cross water of at most {DEEPEST:.0}m", at.x, 0.0 - at.y, -height))
 }
 
 /// Adds points where the road enters and leaves the level ground of crossings, which are given with their ways on the road.

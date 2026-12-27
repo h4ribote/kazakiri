@@ -4,6 +4,7 @@ health = 30
 armor = 8
 stops_shots = false
 blocks_sight = false
+in_water = true
 
 [solids]
 float = { at = [0, -1, 0], size = ["2m", "1.8m", "2m"] }

@@ -65,6 +65,7 @@ struct Places<'a> {
 pub fn check(library: &Library, kinds: &Kinds, mission: &Mission, terrain: &Terrain, known: &dyn Fn(&Item) -> bool) -> Vec<(Item, String)> {
     let mut places = Places { library, kinds, mission, terrain, known, found: vec![] };
     places.starts();
+    places.obstructions();
     places.overlaps();
     places.enclosures();
     places.routes();
@@ -133,6 +134,30 @@ impl Places<'_> {
                 Motion::Aircraft(_) | Motion::Missile(_) | Motion::Cloud(_) => None,
             };
             self.found.extend(mistake.map(|message| (item, message)));
+        }
+    }
+
+    /// Finds buildings that stand on a road or on a runway.
+    fn obstructions(&mut self) {
+        /// Way by which a building may reach over the edge of a road, and distance between the places that are looked at.
+        const EDGE: f64 = 0.5;
+        const STEP: f64 = 1.0;
+        let terrain = self.terrain;
+        for (name, placement) in self.mission.units.iter().filter(|(name, p)| !(self.known)(&at(name, p))) {
+            let Ok(kind) = self.kinds.get(&placement.unit) else { continue };
+            let (Motion::Fixed(_), Start::At(_), Ok((position, attitude))) = (&kind.def.motion, &placement.start, start(terrain, kind, &placement.start)) else { continue };
+            let (low, high) = (kind.hull.low + EDGE, kind.hull.high - EDGE);
+            let places = |low: f64, high: f64| {
+                let count = ((high - low) / STEP).ceil().clamp(0.0, 200.0) as usize;
+                (0..=count).map(move |i| if count == 0 { (low + high) / 2.0 } else { low + (high - low) * i as f64 / count as f64 })
+            };
+            let mut ground = places(low.x, high.x).flat_map(|x| places(low.z, high.z).map(move |z| (x, z))).map(|(x, z)| position + attitude * DVec3::new(x, 0.0, z));
+            let on = ground.find_map(|p| {
+                let on_road = terrain.layout().road_at(DVec2::new(p.x, p.z), 0.0).is_some_and(|r| r.offset.abs() < terrain.layout().roads[r.road].half);
+                let strip = terrain.strips.iter().find(|s| s.on_runway(p.x, p.z));
+                strip.map(|s| format!("the runway of the airfield \"{}\"", s.name)).or(on_road.then(|| "a road".into())).map(|what| (what, p))
+            });
+            self.found.extend(on.map(|(what, p)| (at(name, placement), format!("the building stands on {what} at [{:.0}, {:.0}]", p.x, 0.0 - p.z))));
         }
     }
 

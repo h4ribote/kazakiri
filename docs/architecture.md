@@ -43,7 +43,8 @@ flowchart LR
 - `Library::check` が定義どうしの参照を検査する。新しい種類の部品、条件、動作が名前や ID を持つなら、`crates/data/src/check.rs` に足す。項目どうしが矛盾するユニットは `crates/data/src/fit.rs` が、始められても成り立たないミッションは `crates/data/src/sense.rs` が見つける。
 - 地形が要る検査は `crates/sim/src/places.rs` (開始位置、重なり、経路の点、置かれた物との重なり)、大砲と機関砲の弾の飛び方が要る検査は `crates/sim/src/reach.rs` にあり、`kazakiri-check` が呼ぶ。どちらもシミュレーションと同じ位置と大きさを使う。
 - 1 つの値の上限と下限は、大きすぎる値がメモリや時間を使い果たす前に読み込みで止まるように、型に書く。マップの項目を合わせた量 (道路の長さ、家、畑、物の数) の上限は、計算する前に `crates/terrain` が調べる (`check.rs` の `sums`、`Furnishing::ask`)。上限はすべて `docs/modding.md` にも書き、値の表にあるものはテストが比べる。
-- `crates/terrain` の誤りは、`At` でマップの項目を示す。使われている定義が無い誤り (`Missing`) は、参照の検査が既に示しているので、`kazakiri-check` は繰り返さない。
+- マップの誤りは、1 つ目で止まらずにすべて集める。`Terrain::draft` は、誤りのある項目を除いて残りを作り、誤りを項目とともに `Flaws` で返す。`Terrain::new` は、`Flaws` が空でなければエラーにする。`kazakiri-check` は `draft` を使い、`--map` の図も誤りのあるマップから描く。使われている定義が無い誤りのように、別の所で報告されるものには `elsewhere` の印が付く。
+- そのまま使えるマップの誤りは `Layout::remarks` に入る。物の置き場所 (滑走路、海、他の物の中) は `layout/misplaced.rs` が調べる。
 - プログラムの失敗 (パニック) は、`problem::guarded` が定義ごとに受け止めて、その定義の `Problem` にする。検査のスレッドの名前は `kazakiri_check::THREAD` で、ゲームはこの名前のスレッドの失敗では終わらない。
 - 誤りは、いちばん内側の項目に付ける。複数の項目が関わる誤りは、`Library::cause` が、継承した項目より、定義自身か変更が書いた項目を選ぶ。
 - 未知の地点の名前だけが誤りのミッションは、`Library` に残る。残りの項目もまとめて検査するためで、始めることはできない。

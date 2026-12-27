@@ -9,7 +9,7 @@ use super::way::simplify;
 use super::{CELL, Cover, Patch, Region, flat};
 use crate::At;
 use crate::noise::Dice;
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow};
 use glam::DVec2;
 use kazakiri_data::Map;
 use kazakiri_data::surface::{Plots, Surface, Terraces};
@@ -104,13 +104,12 @@ impl Furnishing<'_> {
         })
     }
 
-    /// Divides the areas of the map into fields, if their surfaces ask for it, and scatters things on them. The covers of the areas are the first ones.
-    pub(super) fn cultivate(&mut self, map: &Map) -> Result<()> {
+    /// Divides the areas of the map into fields, if their surfaces ask for it, and scatters things on them.
+    pub(super) fn cultivate(&mut self, map: &Map) {
         // Every area with its convex parts, as far as it is divided. Nothing lies beyond the edge of the map.
         let half = self.terrain.half_size;
         let (mut areas, mut fields) = (vec![], 0.0);
-        for (area, name) in map.areas.keys().enumerate() {
-            let cover = &self.covers[area];
+        for (area, cover) in self.covers[..self.areas].iter().enumerate() {
             let plots = self.surfaces[cover.surface].value.plots.as_ref();
             let parts: Vec<Convex> = plots.map_or(vec![], |_| match &cover.region {
                 Region::Circle { center, radius } => convex_parts(&(0..32).map(|i| center + DVec2::from_angle(i as f64 / 32.0 * std::f64::consts::TAU) * *radius).collect::<Vec<_>>()),
@@ -119,32 +118,38 @@ impl Furnishing<'_> {
             let parts: Vec<Convex> = parts.into_iter().map(|part| part.within(half)).filter(|part| part.0.len() > 2).collect();
             fields += plots.map_or(0.0, |plots| parts.iter().map(Convex::area).sum::<f64>() / (*plots.size[0] * *plots.size[1]));
             if fields > MOST_FIELDS {
-                bail!(anyhow!("with this area the map has room for more than {MOST_FIELDS} fields; use larger plots or smaller areas").context(At("areas", name.clone())));
+                self.flaws.add(anyhow!("with this area the map has room for more than {MOST_FIELDS} fields; use larger plots or smaller areas").context(At("areas", cover.name.clone())));
+                break;
             }
-            areas.push((area, name, parts));
+            areas.push((area, cover.name.clone(), parts));
         }
-        let work = |(area, name, parts): &(usize, &String, Vec<Convex>)| {
+        let work = |(area, name, parts): &(usize, String, Vec<Convex>)| {
             let mut dice = dice("fields", name);
             let plots = self.surfaces[self.covers[*area].surface].value.plots.as_ref();
             let found = plots.filter(|_| !parts.is_empty()).map(|plots| self.divide(plots, *area, parts, &mut dice));
             (found.unwrap_or_default(), dice)
         };
         let found = in_parallel(&areas, work);
-        for ((area, (name, value)), (fields, mut dice)) in map.areas.iter().enumerate().zip(found) {
-            let cover = self.covers[area].clone();
-            let surface = self.surfaces[cover.surface].value.clone();
-            if let Some(plots) = &surface.plots {
-                for plot in fields {
-                    self.field(plots, plot, &mut dice).with_context(|| At("areas", name.clone()))?;
-                }
-            }
-            let low = cover.low.max(DVec2::splat(-half));
-            let size = (cover.high.min(DVec2::splat(half)) - low).max(DVec2::ZERO);
-            let count = size.x * size.y / 1e6 * value.density;
-            let place = |dice: &mut Dice| Some(low + size * DVec2::new(dice.roll() as f64, dice.roll() as f64)).filter(|p| cover.share(*p) > 0.5);
-            self.scatter(&surface, count, place, &mut dice).with_context(|| At("areas", name.clone()))?;
+        for ((area, name, _), (fields, mut dice)) in areas.iter().zip(found) {
+            let filled = self.fill(&self.covers[*area].clone(), map.areas[name].density, fields, &mut dice);
+            self.flaws.take(filled.with_context(|| At("areas", name.clone())));
         }
-        Ok(())
+    }
+
+    /// Makes the fields of an area and scatters things on it, whose number per area is changed by a factor.
+    fn fill(&mut self, cover: &Cover, density: f64, fields: Vec<Plot>, dice: &mut Dice) -> Result<()> {
+        let half = self.terrain.half_size;
+        let surface = self.surfaces[cover.surface].value.clone();
+        if let Some(plots) = &surface.plots {
+            for plot in fields {
+                self.field(plots, plot, dice)?;
+            }
+        }
+        let low = cover.low.max(DVec2::splat(-half));
+        let size = (cover.high.min(DVec2::splat(half)) - low).max(DVec2::ZERO);
+        let count = size.x * size.y / 1e6 * density;
+        let place = |dice: &mut Dice| Some(low + size * DVec2::new(dice.roll() as f64, dice.roll() as f64)).filter(|p| cover.share(*p) > 0.5);
+        self.scatter(&surface, count, place, dice)
     }
 
     /// Finds the fields in an area, which is given by its convex parts.
@@ -323,7 +328,7 @@ impl Furnishing<'_> {
     }
 
     /// Puts guard rails where the ground falls away beside roads, and signs where they meet wider ones.
-    pub(super) fn roadsides(&mut self) -> Result<()> {
+    pub(super) fn roadsides(&mut self) {
         /// Fall of the ground beside the road, the way over which it is measured, and the length of the shortest rail.
         const FALL: f64 = 2.4;
         const REACH: f64 = 7.0;
@@ -338,7 +343,8 @@ impl Furnishing<'_> {
         for road in &layout.roads {
             let value = self.surfaces[road.surface].value.clone();
             let Some(rail) = value.road.as_ref().and_then(|p| p.rail.as_ref()) else { continue };
-            let prop = self.prop(rail)?;
+            let found = self.prop(rail);
+            let Some(prop) = self.flaws.take(found) else { continue };
             let Some(joint) = self.props[prop].value.joint else { continue };
             let track = Track::of(road);
             let edge = road.half + road.shoulder;
@@ -360,7 +366,10 @@ impl Furnishing<'_> {
                     if side > 0.0 {
                         line.reverse();
                     }
-                    self.ask(line.len() as f64, Some(prop), 1.0).with_context(|| At::road(&road.name))?;
+                    let asked = self.ask(line.len() as f64, Some(prop), 1.0);
+                    if self.flaws.take(asked.with_context(|| At::road(&road.name))).is_none() {
+                        return;
+                    }
                     for w in line.windows(2).filter(|w| w[0].distance(w[1]) > 0.5) {
                         let slab = Slab::along(w[0], w[1], 0.2);
                         if self.walls.is_free(&slab, None) && !self.meets_roadway(&slab) {
@@ -377,7 +386,8 @@ impl Furnishing<'_> {
                 let road = &layout.roads[arm.road];
                 let value = self.surfaces[road.surface].value.clone();
                 let Some(sign) = value.road.as_ref().and_then(|p| p.sign.as_ref()) else { continue };
-                let prop = self.prop(sign)?;
+                let found = self.prop(sign);
+                let Some(prop) = self.flaws.take(found) else { continue };
                 // It stands on the right of those who come toward the crossing.
                 let at = flat(crossing.at) + arm.away * (crossing.radius + 7.0) - arm.away.perp() * (road.half + road.shoulder + 0.7);
                 let slab = Slab { center: at, ahead: arm.away, half: DVec2::splat(0.4) };
@@ -387,7 +397,6 @@ impl Furnishing<'_> {
                 }
             }
         }
-        Ok(())
     }
 
     /// Puts props and plants along a road of the map, except on the plots of houses.

@@ -2,8 +2,7 @@
 
 use crate::font;
 use anyhow::{Context, Result, bail};
-use kazakiri_data::pack::Entry;
-use kazakiri_data::problem::hint;
+use kazakiri_data::problem::{Problem, hint};
 use kazakiri_data::quantity::Point;
 use kazakiri_data::unit::motion::{Ship, Steering, Vehicle};
 use kazakiri_data::unit::{Motion, Unit};
@@ -37,9 +36,13 @@ const ROAD: Color = [96, 84, 74];
 const PROP: Color = [130, 60, 52];
 const FENCE: Color = [104, 96, 86];
 const PLANT: Color = [46, 84, 44];
+/// Road with a mistake.
+const LOST: Color = [255, 0, 200];
 /// Share of the color of a surface over that of the height.
 const COVER: f64 = 0.55;
 const PATCH: f64 = 0.8;
+/// Share of the lines over the level ground of airfields.
+const HATCH: f64 = 0.45;
 /// Pixels per metre from which on single plants are drawn.
 const PLANTS: f64 = 0.4;
 const STEEP: Color = [200, 40, 30];
@@ -48,27 +51,33 @@ const SEA: [Color; 3] = [[196, 230, 226], [140, 192, 218], [82, 140, 190]];
 /// Land from the coast to the highest ground.
 const LAND: [Color; 5] = [[190, 206, 150], [222, 214, 160], [206, 176, 124], [168, 132, 104], [240, 238, 236]];
 
-/// A map of a library with its terrain.
+/// A map of a library with its terrain, as far as its mistakes allow one.
 struct Site<'a> {
     library: &'a Library,
     id: Id,
     map: &'a Map,
     terrain: Terrain,
+    /// All mistakes of the map.
+    problems: Vec<Problem>,
 }
 
 /// Reads the packs and finds a map in them. Mistakes in other definitions do not matter.
 fn with_map<T>(packs: &Path, id: &str, use_it: impl Fn(&Site) -> Result<T>) -> Result<T> {
-    let (library, problems) = Library::read(packs);
-    let id = Id::from(id);
-    let Some(entry): Option<&Entry<Map>> = library.maps.get(&id) else {
-        let own: Vec<String> = problems.iter().filter(|p| p.definition.as_ref().is_some_and(|d| *d == ("map", id.clone()))).map(|p| p.to_string()).collect();
-        if own.is_empty() {
+    let definitions = crate::read(packs);
+    let (library, id) = (&*definitions.library, Id::from(id));
+    let mut problems: Vec<Problem> = definitions.problems.iter().filter(|p| p.definition.as_ref().is_some_and(|d| *d == ("map", id.clone()))).cloned().collect();
+    let listed = |problems: &[Problem]| problems.iter().map(Problem::to_string).collect::<Vec<_>>().join("\n");
+    let Some(entry) = library.maps.get(&id) else {
+        if problems.is_empty() {
             bail!("there is no map \"{id}\" in {}; {}", packs.display(), hint(&id.0, library.maps.keys().map(|k| k.0.as_str())));
         }
-        bail!("the map \"{id}\" has mistakes\n{}", own.join("\n"));
+        bail!("the map \"{id}\" has mistakes\n{}", listed(&problems));
     };
-    let terrain = Terrain::new(entry, &library).with_context(|| format!("map \"{id}\""))?;
-    use_it(&Site { library: &library, id: id.clone(), map: &entry.value, terrain })
+    let (terrain, _, found) = definitions.survey(&id);
+    problems.extend(found);
+    Problem::tidy(&mut problems);
+    let Some(terrain) = terrain else { bail!("the map \"{id}\" has mistakes\n{}", listed(&problems)) };
+    use_it(&Site { library, id: id.clone(), map: &entry.value, terrain, problems })
 }
 
 /// Describes the ground at a point of a map.
@@ -90,12 +99,12 @@ pub struct View {
     pub half: f64,
 }
 
-/// Draws a map or a part of it into a PNG file, and names the places that lie outside of the picture of a whole map.
+/// Draws a map or a part of it into a PNG file. Returns the mistakes of the map, and names the places that lie outside of the picture of a whole map.
 pub fn draw(packs: &Path, id: &str, file: &Path, view: Option<View>) -> Result<Vec<String>> {
     with_map(packs, id, |site| {
         let (picture, outside) = site.picture(view);
         picture.save(file).with_context(|| file.display().to_string())?;
-        Ok(outside)
+        Ok(site.problems.iter().map(Problem::to_string).chain(outside).collect())
     })
 }
 
@@ -130,13 +139,25 @@ impl Picture {
 
     /// Fills a rectangle that is turned clockwise about its center.
     fn block(&mut self, center: [f64; 2], half: [f64; 2], heading: f64, color: Color) {
+        self.shape(center, half, heading, |_, _| Some((color, 1.0)));
+    }
+
+    /// Covers such a rectangle with thin lines, through which the ground stays visible.
+    fn hatch(&mut self, center: [f64; 2], half: [f64; 2], heading: f64, color: Color) {
+        self.shape(center, half, heading, |x, y| ((x - y).rem_euclid(8) < 2).then_some((color, HATCH)));
+    }
+
+    /// Mixes colors into the pixels of such a rectangle, as a function chooses them for their columns and rows.
+    fn shape(&mut self, center: [f64; 2], half: [f64; 2], heading: f64, color: impl Fn(i64, i64) -> Option<(Color, f64)>) {
         let ([cx, cy], reach) = (center, half[0].hypot(half[1]).ceil() as i64 + 1);
         let (sin, cos) = heading.sin_cos();
-        for y in cy as i64 - reach..=cy as i64 + reach {
-            for x in cx as i64 - reach..=cx as i64 + reach {
+        // What lies beside the picture takes no time, however large the rectangle is.
+        let within = |middle: f64, size: usize| (middle as i64 - reach).max(0)..(middle as i64 + reach + 1).min(size as i64);
+        for y in within(cy, self.height) {
+            for x in within(cx, self.width) {
                 let (dx, dy) = (x as f64 + 0.5 - cx, y as f64 + 0.5 - cy);
                 if (dx * cos + dy * sin).abs() <= half[0] && (dy * cos - dx * sin).abs() <= half[1] {
-                    self.mix(x, y, color, 1.0);
+                    color(x, y).into_iter().for_each(|(color, share)| self.mix(x, y, color, share));
                 }
             }
         }
@@ -291,8 +312,10 @@ impl Site<'_> {
         self.grid(&mut picture, view);
 
         // Large things come first, so that small ones stay visible on them.
-        for field in self.map.airfields.values() {
-            picture.block(pixel(field.at), [(*field.width / 2.0 * scale).max(3.0), *field.length / 2.0 * scale], *field.heading, RUNWAY);
+        for strip in &self.terrain.strips {
+            let ([x, y], level) = (pixel(Point { east: strip.center.x, north: -strip.center.z }), strip.level() * scale);
+            picture.hatch([x, y], [level.x, level.y], strip.heading, RUNWAY);
+            picture.block([x, y], [(strip.half_width * scale).max(3.0), strip.half_length * scale], strip.heading, RUNWAY);
         }
         let on_map = |p: DVec2| pixel(Point { east: p.x, north: -p.y });
         for road in &self.terrain.layout().roads {
@@ -303,6 +326,11 @@ impl Site<'_> {
             }
         }
         let layout = self.terrain.layout();
+        for w in layout.lost.iter().flat_map(|points| points.windows(2)) {
+            let [a, b] = [on_map(w[0]), on_map(w[1])];
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            picture.block([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0], [2.0, dx.hypot(dy) / 2.0], dx.atan2(-dy), LOST);
+        }
         for (thing, solid) in layout.things.iter().flat_map(|t| layout.solids(t).map(move |s| (t, s))) {
             let color = if layout.prop(thing).joint.is_some() { FENCE } else { PROP };
             picture.block(on_map(solid.center), [(solid.half.x * scale).max(0.6), (solid.half.y * scale).max(0.6)], solid.ahead.x.atan2(-solid.ahead.y), color);
@@ -440,10 +468,14 @@ impl Site<'_> {
                 }
             }
         }
-        swatch(picture, right, row(3), RUNWAY, "airfield");
-        swatch(picture, right + 200, row(3), ROAD, "road");
-        swatch(picture, right + 340, row(3), PROP, "prop");
-        swatch(picture, right + 480, row(3), FENCE, "wall or fence");
+        swatch(picture, right, row(3), PAPER, "level ground of a runway");
+        picture.hatch([right as f64 + 17.0, row(3) as f64 + 7.0], [16.0, 9.0], 0.0, RUNWAY);
+        swatch(picture, right + 340, row(3), ROAD, "road");
+        if !self.terrain.layout().lost.is_empty() {
+            swatch(picture, right + 480, row(3), LOST, "road with a mistake");
+        }
+        swatch(picture, 180, row(4), PROP, "prop");
+        swatch(picture, 320, row(4), FENCE, "wall or fence");
         swatch(picture, right, row(4), OBJECT, "object. names without room are left out");
         for heading in [0.0, std::f64::consts::FRAC_PI_2] {
             picture.block([37.0, row(4) as f64 + 7.0], [1.5, 8.0], heading, PLACE);

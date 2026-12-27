@@ -40,6 +40,11 @@
           "format": "double",
           "type": "number"
         },
+        "in_water": {
+          "default": false,
+          "description": "Belongs in the sea, like a buoy or a pier. Other props there are reported as mistakes of the map.",
+          "type": "boolean"
+        },
         "joint": {
           "anyOf": [
             {
@@ -469,6 +474,18 @@
       ],
       "default": 10.0,
       "description": "Damage that destroys it."
+    },
+    "in_water": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ],
+      "default": false,
+      "description": "Belongs in the sea, like a buoy or a pier. Other props there are reported as mistakes of the map."
     },
     "joint": {
       "anyOf": [

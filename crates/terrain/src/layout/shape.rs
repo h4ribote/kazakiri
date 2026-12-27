@@ -82,6 +82,11 @@ impl Taken {
         Self::cells(slab).filter_map(|cell| self.cells.get(&cell)).flatten().all(|i| Some(*i) == except || !self.slabs[*i as usize].touches(slab))
     }
 
+    /// Numbers of the rectangles that touch this one, each once and in their order.
+    pub fn touching(&self, slab: &Slab) -> BTreeSet<u32> {
+        Self::cells(slab).filter_map(|cell| self.cells.get(&cell)).flatten().copied().filter(|i| self.slabs[*i as usize].touches(slab)).collect()
+    }
+
     /// Whether nothing touches an area.
     pub fn leaves(&self, area: &Convex) -> bool {
         Self::cells(&area.around()).filter_map(|cell| self.cells.get(&cell)).flatten().all(|i| !area.touches(&self.slabs[*i as usize]))

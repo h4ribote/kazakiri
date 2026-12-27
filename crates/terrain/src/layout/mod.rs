@@ -5,6 +5,7 @@
 mod build;
 mod fields;
 mod grid;
+mod misplaced;
 mod roads;
 mod shape;
 mod streets;
@@ -52,6 +53,8 @@ pub struct Layout {
     pub names: Vec<Name>,
     /// Mistakes in the map with which it can still be used.
     pub remarks: Vec<Remark>,
+    /// Points through which roads with a mistake should lead. They do not change the ground.
+    pub lost: Vec<Vec<DVec2>>,
     pub(crate) pads: Vec<Pad>,
     /// Compositions in the middle of towns, by the names of these.
     squares: Vec<(String, streets::Square)>,

@@ -3,6 +3,7 @@ model = "std:breakwater"
 health = 5000
 armor = 300
 joint = "8m"
+in_water = true
 
 [solids]
 crest = { at = [0, -5, 0], size = ["6m", "7.6m", "8m"] }

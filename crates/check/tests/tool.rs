@@ -332,6 +332,24 @@ fn maps_are_drawn_and_measured() {
     }
     assert_eq!(on_map(&["example:strait", "map.gif"]).0, 2);
 
+    // A map with mistakes is drawn without the entries that have them, and every one of these is named.
+    let write = |path: &str, text: &str| {
+        let path = folder.path().join("packs").join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write("a/pack.toml", "name = \"A\"\nversion = \"1\"");
+    write("a/surfaces/street.toml", "name = \"Street\"\ncolors = [\"#444444\"]\nroad = { width = \"5m\", shoulder = \"1m\", steepest = \"6deg\" }");
+    write("a/maps/map.toml", "name = \"Map\"\nsize = \"10km\"\nlayers.flat = { type = \"plateau\", at = [0, 0], radius = \"2km\", height = \"20m\", blend = \"300m\" }\nroads.wet = { surface = \"a:street\", through = [[0, 0], [0, 4000]] }\nroads.lost = { surface = \"a:street\", course = \"search\", through = [[0, 0], [4000, 0]] }\nroads.good = { surface = \"a:street\", through = [[-900, 0], [0, 0]] }\nobjects.none = { prop = \"a:none\", at = [0, 0] }");
+    let broken = |args: &[&str]| run(&[&folder.path().join("packs"), Path::new("--map"), Path::new("a:map")].into_iter().chain(args.iter().map(Path::new)).collect::<Vec<_>>());
+    let faulty = folder.path().join("faulty.png");
+    let (code, lines) = broken(&[faulty.to_str().unwrap()]);
+    assert!(code == 0 && lines.len() == 4 && faulty.is_file(), "{lines:#?}");
+    for (line, part) in lines.iter().zip(["map.toml:4: roads.wet: the road leads through the sea", "map.toml:5: roads.lost: there is no way from", "map.toml:7: objects.none.prop: there is no prop \"a:none\"", "faulty.png"]) {
+        assert!(line.contains(part), "{line} instead of {part}");
+    }
+    assert_eq!(broken(&["0", "0"]).0, 0);
+
     // A part of the map around the place on land, without any sea.
     let place = file.to_str().unwrap();
     assert_eq!(on_map(&["example:strait", place, "-9km", "-6km", "300m"]).0, 0);

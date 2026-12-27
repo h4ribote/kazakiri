@@ -5,7 +5,7 @@ use kazakiri_data::pack::Entry;
 use kazakiri_data::{Library, Map};
 use kazakiri_terrain::layout::{NameKind, Road, Thing};
 use kazakiri_terrain::noise::Dice;
-use kazakiri_terrain::{At, Layout, Terrain};
+use kazakiri_terrain::{Layout, Terrain};
 use kazakiri_testing::{entry, library};
 use std::sync::Arc;
 
@@ -335,9 +335,92 @@ fn dams_carry_roads_through_shallow_water() {
 /// Mistake of a level map with further entries, as the entry and the message.
 fn refusal(library: &Library, size: &str, entries: &str) -> (String, String) {
     let text = format!("name = 'Level'\nsize = '{size}'\nlayers.land = {{ type = 'plateau', at = [0, 0], radius = '4km', height = '20m', blend = '100m' }}\n{entries}");
-    let error = Terrain::new(&entry::<Map>(&text), library).err().unwrap_or_else(|| panic!("{entries} is accepted"));
-    let at = error.downcast_ref::<At>().unwrap_or_else(|| panic!("{error:#}"));
-    (at.to_string(), error.chain().skip(1).map(|e| e.to_string()).collect())
+    let (_, flaws) = Terrain::draft(&entry::<Map>(&text), library);
+    let flaw = flaws.0.iter().find(|f| !f.elsewhere).unwrap_or_else(|| panic!("{entries} is accepted"));
+    (flaw.item.to_string(), flaw.message.clone())
+}
+
+#[test]
+fn all_mistakes_are_found_and_the_rest_is_built() {
+    let library = library();
+    let text = "name = 'Two'\nsize = '10km'\nlayers.land = { type = 'plateau', at = [0, 0], radius = '1500m', height = '20m', blend = '100m' }
+layers.far = { type = 'plateau', at = [4900, 4900], radius = '300m', height = '20m', blend = '100m' }
+airfields.edge = { name = 'E', at = [-4900, 0], heading = '0deg', elevation = '5m', length = '400m' }
+roads.wet = { surface = 'test:track', through = [[-1000, 0], [0, 4000]] }
+roads.good = { surface = 'test:track', through = [[-1000, 0], [1000, 0]] }
+roads.lost = { surface = 'test:track', course = 'search', through = [[0, 0], [0, 4000]] }
+objects.house = { prop = 'std:house_1', at = [300, 300] }
+objects.none = { prop = 'std:nothing', at = [300, 600] }
+towns.atlantis = { name = 'A', at = [3000, -3000], radius = '300m', houses = 9, style = 'test:market_town' }";
+    let (t, flaws) = Terrain::draft(&entry::<Map>(text), &library);
+    let found: Vec<(String, bool)> = flaws.0.iter().map(|f| (f.item.to_string(), f.elsewhere)).collect();
+    let wanted = [("airfields.edge", false), ("layers.far", false), ("roads.wet", false), ("roads.lost", false), ("objects.none", true)];
+    for (item, elsewhere) in wanted {
+        assert!(found.contains(&(item.to_string(), elsewhere)), "{item} is missing in {found:?}");
+    }
+    assert_eq!(t.layout().lost.len(), 2);
+    assert!(t.layout().roads.iter().all(|r| r.name == "good") && !t.layout().roads.is_empty() && t.layout().things.len() == 1);
+    // A town in the sea is told so instead of how to find more room.
+    let remarks: Vec<String> = t.layout().remarks.iter().map(|r| format!("{}: {}", r.item, r.message)).collect();
+    assert!(remarks.len() == 1 && remarks[0].starts_with("towns.atlantis.at: the town lies in the sea, which is 45m deep"), "{remarks:?}");
+}
+
+#[test]
+fn things_in_wrong_places_are_remarked() {
+    let mut library = library();
+    library.props.insert("test:float".into(), entry("name = 'F'\nmodel = 'std:buoy'\nin_water = true\nsolids.a = { size = ['2m', '2m', '2m'] }"));
+    library.compositions.insert("test:base".into(), entry("name = 'B'\npad = { radius = '30m', blend = '10m' }\nprops.house = { prop = 'std:house_1', at = [0, 0] }"));
+    let remarks = |entries: &str| {
+        let text = format!("name = 'L'\nsize = '20km'\nlayers.land = {{ type = 'plateau', at = [0, 0], radius = '4km', height = '20m', blend = '100m' }}\nairfields.home = {{ name = 'H', at = [-2000, 0], heading = '90deg', elevation = '20m', length = '800m' }}\n{entries}");
+        let t = Terrain::new(&entry::<Map>(&text), &library).unwrap();
+        t.layout().remarks.iter().map(|r| format!("{}: {}", r.item, r.message)).collect::<Vec<_>>()
+    };
+    let house = |name: &str, at: &str| format!("objects.{name} = {{ prop = 'std:house_1', at = {at} }}\n");
+    for (entries, start) in [
+        (house("a", "[-2300, 10]"), "objects.a.at: \"std:house_1\" stands on the runway of the airfield \"home\""),
+        ("objects.a = { unit = 'std:bunker', at = [-2300, 10] }".into(), "objects.a.at: \"std:bunker\" stands on the runway"),
+        ("lines.w = { prop = 'test:wall', points = [[-1900, -100], [-1900, 100]] }".into(), "lines.w.points: \"test:wall\" stands on the runway"),
+        ("lines.w = { prop = 'test:pole', spacing = '200m', points = [[-1900, -100], [-1900, 100]] }".into(), "lines.w.points: a wire hangs across the runway"),
+        (house("a", "[6000, 0]"), "objects.a.at: \"std:house_1\" stands in the sea at [6000, 0], which is 45m deep there"),
+        ("groups.g = { composition = 'test:base', at = [6000, 0] }".into(), "groups.g.at: the group lies in the sea at [6000, 0], which is 45m deep there"),
+        (house("a", "[500, 500]") + &house("b", "[502, 501]"), "objects.b.at: \"std:house_1\" stands inside of the \"std:house_1\" of objects.a"),
+        ("areas.a = { cover = 'test:scrub', at = [6500, 0], radius = '300m' }".into(), "areas.a.at: the whole area lies in the sea"),
+    ] {
+        let found = remarks(&entries);
+        assert!(found.len() == 1 && found[0].starts_with(start), "{found:?} instead of {start}");
+    }
+    let fine = [
+        house("a", "[500, 500]") + &house("b", "[540, 500]"),
+        "objects.a = { prop = 'test:float', at = [6000, 0] }".into(),
+        // On the deck of something that stands in the sea.
+        "objects.a = { prop = 'std:house_1', at = [6000, 0], height = '3m' }".into(),
+        // A wall that ends at a house, and two lines of wires from the same mast.
+        house("a", "[500, 500]") + "lines.w = { prop = 'test:wall', points = [[400, 500], [500, 500]] }",
+        "lines.a = { prop = 'test:pole', spacing = '50m', points = [[0, 500], [100, 500]] }\nlines.b = { prop = 'test:pole', spacing = '50m', points = [[100, 500], [100, 700]] }".into(),
+        "areas.a = { cover = 'test:scrub', at = [4000, 0], radius = '900m' }".into(),
+    ];
+    for entries in fine {
+        assert_eq!(remarks(&entries), Vec::<String>::new(), "{entries}");
+    }
+}
+
+#[test]
+fn searched_roads_name_what_is_in_the_way() {
+    let library = library();
+    let road = |to: &str| format!("roads.r = {{ surface = 'test:track', course = 'search', through = [[0, 0], {to}] }}");
+    let field = "airfields.home = { name = 'H', at = [2000, 0], heading = '0deg', elevation = '20m', length = '1000m', width = '40m' }\n";
+    let cases = [
+        // It would have to end beside the runway.
+        (format!("{field}{}", road("[1900, 0]")), vec!["no way from [0, 0] to [1900, 0]", "the airfield \"home\" is in the way", "keep 276m from the sides of a runway and 260m from its ends"]),
+        (road("[0, 9000]"), vec!["water that is more than 20m deep is in the way"]),
+    ];
+    for (entries, parts) in cases {
+        let (at, message) = refusal(&library, "20km", &entries);
+        assert!(at == "roads.r" && parts.iter().all(|p| message.contains(p)), "{at}: {message}");
+    }
+    // The same road may end where the message says.
+    let text = format!("name = 'L'\nsize = '20km'\nlayers.land = {{ type = 'plateau', at = [0, 0], radius = '4km', height = '20m', blend = '100m' }}\n{field}{}", road("[1690, 0]"));
+    assert!(Terrain::draft(&entry::<Map>(&text), &library).1.0.is_empty());
 }
 
 #[test]

@@ -3,6 +3,7 @@ model = "std:jetty"
 health = 120
 armor = 12
 joint = "6m"
+in_water = true
 
 [solids]
 deck = { at = [0, 0.8, 0], size = ["2.4m", "0.3m", "6m"] }

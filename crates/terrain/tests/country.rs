@@ -61,6 +61,24 @@ fn towns_have_the_wanted_houses() {
 }
 
 #[test]
+fn squares_of_towns_are_level() {
+    let library = library();
+    // A town on the side of a wide hill, whose square has level ground or none.
+    let text = "name = 'Hill'\nsize = '10km'\nlayers.hill = { type = 'plateau', at = [0, 0], radius = '100m', height = '60m', blend = '2500m' }\nroads.r = { surface = 'test:street', through = [[1200, -600], [1200, 600]] }\ntowns.t = { name = 'T', at = [1200, 0], radius = '300m', houses = 20, style = 'test:market_town' }";
+    let ground = |library: &kazakiri_data::Library| {
+        let t = Terrain::new(&kazakiri_testing::entry::<Map>(text), library).unwrap();
+        let square = t.layout().patches.iter().find(|p| t.layout().surfaces[p.surface].id.0 == "std:main_road").unwrap_or_else(|| panic!("the town has no square: {:?}", t.layout().remarks)).clone();
+        let heights: Vec<f64> = (0..400).map(|i| square.low + (square.high - square.low) * DVec2::new((i % 20) as f64, (i / 20) as f64) / 19.0).filter(|p| square.contains(*p)).map(|p| t.ground(p.x, p.y)).collect();
+        heights.iter().copied().fold(f64::MIN, f64::max) - heights.iter().copied().fold(f64::MAX, f64::min)
+    };
+    let mut rough = library.clone();
+    let market = rough.compositions.get_mut(&"test:market".into()).unwrap();
+    Arc::make_mut(&mut market.value).pad = None;
+    let (level, slope) = (ground(&library), ground(&rough));
+    assert!(level < 0.5 * slope && slope > 0.2, "the ground differs by {level:.2} m on the square and by {slope:.2} m without its level ground");
+}
+
+#[test]
 fn nothing_overlaps_or_stands_on_roads() {
     let l = COUNTRY.layout();
     let mut houses = 0;

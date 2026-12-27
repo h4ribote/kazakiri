@@ -35,6 +35,9 @@ pub struct Prop {
     /// Leans with the slope of the ground instead of standing upright.
     #[serde(default)]
     pub leans: bool,
+    /// Belongs in the sea, like a buoy or a pier. Other props there are reported as mistakes of the map.
+    #[serde(default)]
+    pub in_water: bool,
     /// Length from front to rear of a piece of a wall or a fence, which a line sets end to end.
     #[serde(default)]
     #[schemars(extend("least" = "0.5m", "most" = "100m"))]

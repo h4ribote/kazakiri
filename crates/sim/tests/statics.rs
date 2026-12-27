@@ -441,7 +441,7 @@ fn things_far_beyond_the_map_leave_the_others_as_they_are() {
 
 #[test]
 fn starts_and_routes_inside_of_things_are_mistakes() {
-    let things = "objects.a = { prop = 'test:hut', at = [100, 200] }\nobjects.b = { prop = 'test:net', at = [300, 200] }\nlines.a = { prop = 'test:garden_wall', points = [[-20, 500], [20, 500]] }\n";
+    let things = "objects.a = { prop = 'test:hut', at = [100, 200] }\nobjects.b = { prop = 'test:net', at = [300, 200] }\nlines.a = { prop = 'test:garden_wall', points = [[-20, 500], [20, 500]] }\nroads.r = { surface = 'std:main_road', through = [[0, 800], [400, 800]] }\nairfields.strip = { name = 'S', at = [-900, -900], heading = '0deg', elevation = '10m', length = '400m' }\n";
     let mistakes = |units: &str| {
         let mut library = props();
         add_map(&mut library, "test:site", &format!("{PLAIN}{BARE}{things}"));
@@ -456,6 +456,12 @@ fn starts_and_routes_inside_of_things_are_mistakes() {
     let found = start([103.0, 200.0]);
     assert!(found.len() == 1 && ["start", "inside of a \"test:hut\" of the map, which stands at [100, 200]", "move it by at least 5m toward 90deg"].iter().all(|p| found[0].contains(p)), "{found:?}");
     assert!(start([0.0, 500.0]).len() == 1 && start([300.0, 200.0]).is_empty() && start([120.0, 200.0]).is_empty());
+
+    // Buildings may touch things of the map, but neither roads nor runways.
+    let bunker = |at: [f64; 2]| mistakes(&unit("b", "std:bunker", "blue", at, 0.0, ""));
+    assert!(bunker([103.0, 200.0]).is_empty() && bunker([0.0, 830.0]).is_empty());
+    let found = [bunker([200.0, 800.0]), bunker([-900.0, -900.0])].concat();
+    assert!(found.len() == 2 && found[0].contains("the building stands on a road at") && found[1].contains("the building stands on the runway of the airfield \"strip\" at"), "{found:?}");
 
     let route = |at: [f64; 2]| mistakes(&(format!("[routes.r]\npoints = [[0, 100], {at:?}]\nspeed = '9m/s'\n") + &unit("a", "test:tank", "blue", [0.0, 0.0], 0.0, "route = 'r'")));
     let found = route([107.0, 200.0]);

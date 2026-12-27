@@ -3,6 +3,7 @@ model = "std:rowing_boat"
 health = 6
 vehicles = "falls"
 blocks_sight = false
+in_water = true
 
 [solids]
 hull = { at = [0, -0.15, 0], size = ["1.3m", "0.65m", "3.6m"] }

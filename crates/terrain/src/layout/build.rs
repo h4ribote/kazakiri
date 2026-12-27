@@ -1,6 +1,7 @@
 //! Computes a layout from the definition of a map: first the roads and streets, which shape the ground, and then everything that lies and stands on it.
 
 use super::grid::Grid;
+use super::misplaced::Owned;
 use super::roads::{self, Line};
 use super::shape::{Slab, Taken};
 use super::streets::{self, Site, Square, Street};
@@ -8,7 +9,8 @@ use super::town::{Settled, footprint, usual_width};
 use super::{CELL, Cover, Layout, Name, NameKind, Pad, Patch, Planted, Region, Remark, Thing, ThingId, Used, Wire, distance_to_segment, flat, solids, way};
 use crate::noise::Dice;
 use crate::trees::{GROVE, Habitat, Order, Stand, WOODS};
-use crate::{At, Missing, Terrain};
+use crate::strip::{OVERRUN, SIDE};
+use crate::{At, Flaws, Missing, Strip, Terrain};
 use anyhow::{Context, Result, anyhow, ensure};
 use glam::{DVec2, DVec3};
 use kazakiri_data::map::{self, Landmark, Town};
@@ -132,17 +134,45 @@ pub(crate) struct Course {
 
 impl Course {
     /// Layout with all roads but those with the given names. `terrain` still has its natural ground.
-    pub(crate) fn grade(&self, terrain: &Terrain, without: &BTreeSet<String>) -> Result<Layout> {
+    pub(crate) fn grade(&self, terrain: &Terrain, without: &BTreeSet<String>) -> Layout {
         let mut layout = self.layout.clone();
-        layout.on_pads = Grid::new(CELL, terrain.limit(), &layout.pads.iter().map(|p| (p.center - p.radius - p.blend, p.center + p.radius + p.blend)).collect::<Vec<_>>());
         let lines = self.lines.iter().filter(|l| !without.contains(&l.road.name)).cloned().collect();
         // Without roads, only the level ground changes the heights.
-        let (roads, crossings) = roads::build(lines, terrain.limit(), |p| layout.grade(p, terrain.natural(p.x, p.y)).0).map_err(|(name, message)| anyhow!(message).context(At::road(&name)))?;
+        let (roads, crossings) = roads::build(lines, terrain.limit(), |p| layout.grade(p, terrain.natural(p.x, p.y)).0);
         layout.pieces = roads.iter().enumerate().flat_map(|(r, road)| (0..road.points.len() - 1).map(move |i| (r as u32, i as u32))).collect();
         layout.on_roads = Grid::new(CELL, terrain.limit(), &roads.iter().flat_map(roads::reaches).collect::<Vec<_>>());
         (layout.roads, layout.crossings) = (roads, crossings);
-        Ok(layout)
+        layout
     }
+}
+
+/// What keeps a search from finding a way between two places, as the end of a message. The function tells whether there would be a way if roads kept their distance only from some airfields and could cross water of any depth.
+fn barrier(strips: &[Strip], finds: impl Fn(&dyn Fn(&Strip) -> bool, bool) -> bool) -> String {
+    let distances = format!("roads with the course \"search\" keep {:.0}m from the sides of a runway and {:.0}m from its ends", SIDE + RUNWAY, OVERRUN + RUNWAY);
+    let water = format!("water that is more than {:.0}m deep", roads::DEEPEST);
+    if let Some(strip) = strips.iter().find(|strip| finds(&|other| other.name != strip.name, false)) {
+        format!("the airfield \"{}\" is in the way; {distances}", strip.name)
+    } else if !strips.is_empty() && finds(&|_| false, false) {
+        format!("several airfields are in the way; {distances}")
+    } else if finds(&|_| true, true) {
+        format!("{water} is in the way; move the points, or raise the ground between them with a layer")
+    } else if finds(&|_| false, true) {
+        format!("airfields and {water} are in the way; {distances}")
+    } else {
+        "the road would have to turn too sharply; move the points farther apart".into()
+    }
+}
+
+/// Mistake of a town whose whole ground is too low for houses.
+fn sunken(town: &Town, natural: impl Fn(DVec2) -> f64) -> Option<String> {
+    let center = place(town.at);
+    let mut around = (1..=8).flat_map(|ring| (0..24).map(move |i| DVec2::from_angle(i as f64 / 24.0 * std::f64::consts::TAU) * ring as f64 / 8.0)).map(|p| center + p * *town.radius);
+    let height = natural(center);
+    if height > LOWEST || around.any(|p| natural(p) > LOWEST) {
+        return None;
+    }
+    let depth = if height < 0.0 { format!("in the sea, which is {:.0}m deep at its middle", (-height).ceil()) } else { format!("on ground that is only {height:.1}m high at its middle") };
+    Some(format!("the town lies {depth}; houses stand on land that is higher than {LOWEST:.0}m"))
 }
 
 /// Parts of a road that do not run beside others. Where it would, the traffic takes the other road, from which the parts branch off. The map ends at the limit.
@@ -198,13 +228,13 @@ fn branches(points: &[DVec2], others: &[Line], limit: f64) -> Vec<Vec<DVec2>> {
 
 impl Layout {
     /// Finds the course of all roads and streets, and the level ground.
-    pub(crate) fn course(map: &Map, library: &Library, terrain: &Terrain) -> Result<Course> {
+    pub(crate) fn course(map: &Map, library: &Library, terrain: &Terrain, flaws: &mut Flaws) -> Course {
         let mut layout = Layout::default();
         let natural = |p: DVec2| terrain.natural(p.x, p.y);
-        // Compositions of the map keep streets away.
+        // Compositions of the map keep streets away. Those that do not exist are noted when their parts are placed.
         let mut blocked = Taken::default();
-        for (name, group) in &map.groups {
-            let composition = find(&library.compositions, "composition", &group.composition).with_context(|| At("groups", name.clone()))?;
+        for group in map.groups.values() {
+            let Some(composition) = library.compositions.get(&group.composition) else { continue };
             let (at, turn) = map.placed(group.at, group.heading, group.airfield.as_ref());
             let center = place(at);
             if let Some(pad) = &composition.value.pad {
@@ -218,7 +248,7 @@ impl Layout {
             (height > LOWEST && terrain.strips.iter().all(|s| s.outside(p.x, p.y) > RUNWAY) && blocked.is_free(&near, None)).then_some(height)
         };
 
-        let profile = |id: &Id| -> Result<Profile> { find(&library.surfaces, "surface", id)?.value.road.clone().with_context(|| format!("the surface \"{id}\" has no \"road\" entry")) };
+        let profile = |id: &Id| -> Result<Profile> { find(&library.surfaces, "surface", id)?.value.road.clone().ok_or_else(|| Missing(format!("the surface \"{id}\" has no \"road\" entry")).into()) };
         let line = |road: &map::Road| -> Result<Vec<DVec2>> {
             let steepest = profile(&road.surface)?.steepest.tan();
             let mut through: Vec<DVec2> = road.through.iter().map(|p| place(*p)).collect();
@@ -231,23 +261,32 @@ impl Layout {
             }
             // Roads cut through small humps, so that only the mean height around a place matters.
             let mean = |p: DVec2| (natural(p) * 2.0 + [DVec2::X, DVec2::Y, DVec2::NEG_X, DVec2::NEG_Y].map(|d| natural(p + d * 30.0)).iter().sum::<f64>()) / 6.0;
-            let passable = |p: DVec2| (natural(p) > -roads::DEEPEST && terrain.strips.iter().all(|s| s.outside(p.x, p.y) > RUNWAY)).then(|| mean(p));
             let mut found = vec![through[0]];
             for w in through.windows(2) {
                 let coming = if let [.., a, b] = found[..] { Some(b - a) } else { None };
-                let way = way::search(w[0], w[1], steepest, coming, passable);
-                found.extend(way.with_context(|| format!("there is no way from {} to {} that a road could take", on_map(w[0]), on_map(w[1])))?);
+                let search = |keeps: &dyn Fn(&Strip) -> bool, deep: bool| {
+                    let passable = |p: DVec2| ((deep || natural(p) > -roads::DEEPEST) && terrain.strips.iter().all(|s| !keeps(s) || s.outside(p.x, p.y) > RUNWAY)).then(|| mean(p));
+                    way::search(w[0], w[1], steepest, coming, passable)
+                };
+                let way = search(&|_| true, false).with_context(|| format!("there is no way from {} to {} that a road could take: {}", on_map(w[0]), on_map(w[1]), barrier(&terrain.strips, |keeps, deep| search(keeps, deep).is_some())))?;
+                found.extend(way);
             }
             Ok(roads::curve(&found))
         };
+        layout.sort_pads(terrain.limit());
         let all: Vec<(&String, &map::Road)> = map.roads.iter().collect();
         let mut lines = vec![];
         for ((name, road), points) in all.iter().zip(in_parallel(&all, |(_, road)| line(road))) {
-            let context = || At("roads", name.to_string());
-            let surface = index(&mut layout.surfaces, &library.surfaces, "surface", &road.surface).with_context(context)?;
-            let profile = profile(&road.surface).with_context(context)?;
+            let dry = points.and_then(|points| match roads::drowned(&points, |p| layout.grade(p, natural(p)).0) {
+                Some(message) => Err(anyhow!(message)),
+                None => Ok(points),
+            });
+            let whole = dry.and_then(|points| Ok((points, index(&mut layout.surfaces, &library.surfaces, "surface", &road.surface)?, profile(&road.surface)?)));
+            let Some((points, surface, profile)) = flaws.take(whole.with_context(|| At("roads", name.to_string()))) else {
+                layout.lost.push(road.through.iter().map(|p| place(*p)).collect());
+                continue;
+            };
             let colors = &layout.surfaces[surface].value.colors;
-            let points = points.with_context(context)?;
             let bend = roads::sharpest(&points).filter(|(_, radius)| *radius < BEND && road.course == map::Course::Curve);
             if let Some((at, radius)) = bend {
                 let message = format!("the road turns with a radius of {radius:.0}m at {}, and trucks need {BEND:.0}m; move the points around this place farther apart", on_map(at));
@@ -259,18 +298,31 @@ impl Layout {
         }
         roads::join(&mut lines, terrain.limit());
         for (name, town) in map.towns.iter().filter(|(_, town)| town.houses > 0) {
-            layout.streets(name, town, library, &mut lines, &open).with_context(|| At("towns", name.clone()))?;
+            if let Some(message) = sunken(town, natural) {
+                layout.remarks.push(Remark { item: Item::default().key("towns").key(name).key("at"), message });
+                continue;
+            }
+            let planned = layout.streets(name, town, library, &mut lines, &open);
+            flaws.take(planned.with_context(|| At("towns", name.clone())));
         }
-        Ok(Course { layout, lines })
+        // The squares of the towns have added their level ground.
+        layout.sort_pads(terrain.limit());
+        Course { layout, lines }
+    }
+
+    /// Sorts the level ground by its place within a limit from the center.
+    fn sort_pads(&mut self, limit: f64) {
+        self.on_pads = Grid::new(CELL, limit, &self.pads.iter().map(|p| (p.center - p.radius - p.blend, p.center + p.radius + p.blend)).collect::<Vec<_>>());
     }
 
     /// Names of the streets without houses that the others do not need to reach each other, and how far every town reaches. `terrain` has all streets of this layout.
-    pub(crate) fn idle_streets(map: &Map, library: &Library, terrain: &Terrain) -> Result<(BTreeSet<String>, BTreeMap<String, f64>)> {
+    pub(crate) fn idle_streets(map: &Map, library: &Library, terrain: &Terrain) -> (BTreeSet<String>, BTreeMap<String, f64>) {
         if map.towns.is_empty() {
-            return Ok(Default::default());
+            return Default::default();
         }
         let (mut used, mut reaches) = (BTreeSet::new(), BTreeMap::new());
-        for ((name, _), settled) in map.towns.iter().zip(Furnishing::begin(map, library, terrain)?.settle(map)?) {
+        for ((name, _), settled) in map.towns.iter().zip(Furnishing::begin(map, library, terrain).settle(map)) {
+            let Ok(settled) = settled else { continue };
             used.extend(settled.roads());
             reaches.insert(name.clone(), settled.reach);
         }
@@ -302,7 +354,7 @@ impl Layout {
                 idle.remove(&street);
             }
         }
-        Ok((idle.into_iter().map(|r| layout.roads[r].name.clone()).collect(), reaches))
+        (idle.into_iter().map(|r| layout.roads[r].name.clone()).collect(), reaches)
     }
 
     /// Notes level ground.
@@ -322,7 +374,7 @@ impl Layout {
         let values = surfaces.map(|i| self.surfaces[i].value.clone());
         let mut profiles = vec![];
         for value in &values {
-            profiles.push(value.road.as_ref().with_context(|| format!("the surface \"{}\" has no \"road\" entry", value.name.get("en")))?);
+            profiles.push(value.road.as_ref().ok_or_else(|| Missing(format!("the surface \"{}\" has no \"road\" entry", value.name.get("en"))))?);
         }
         let (center, radius) = (place(town.at), *town.radius);
         // Parts of the roads that lead through the town.
@@ -369,23 +421,32 @@ impl Layout {
     }
 
     /// Everything that lies and stands on the ground. `terrain` has the roads and the level ground of this layout.
-    pub(crate) fn furnishing(map: &Map, library: &Library, terrain: &Terrain) -> Result<Finished> {
-        let mut out = Furnishing::begin(map, library, terrain)?;
-        for ((name, town), settled) in map.towns.iter().zip(out.settle(map)?) {
-            out.ask(town.houses as f64, None, 1.0).with_context(|| At("towns", name.clone()))?;
-            out.town(name, town, settled).with_context(|| At("towns", name.clone()))?;
+    pub(crate) fn furnishing(map: &Map, library: &Library, terrain: &Terrain, flaws: &mut Flaws) -> Finished {
+        let mut out = Furnishing::begin(map, library, terrain);
+        out.misplaced(map);
+        for ((name, town), settled) in map.towns.iter().zip(out.settle(map)) {
+            // A town in the sea has its remark already.
+            if town.houses > 0 && sunken(town, |p| terrain.natural(p.x, p.y)).is_some() {
+                continue;
+            }
+            let built = settled.and_then(|settled| {
+                out.ask(town.houses as f64, None, 1.0)?;
+                out.town(name, town, settled)
+            });
+            out.flaws.take(built.with_context(|| At("towns", name.clone())));
         }
-        out.cultivate(map)?;
+        out.cultivate(map);
         for (name, road) in &map.roads {
-            out.beside(name, &road.beside).with_context(|| At("roads", name.clone()))?;
+            let lined = out.beside(name, &road.beside);
+            out.flaws.take(lined.with_context(|| At("roads", name.clone())));
         }
-        out.roadsides()?;
+        out.roadsides();
 
         let towns = map.towns.values().map(|t| Name { text: t.name.clone(), at: place(t.at), kind: NameKind::Town(*t.radius) });
         let fields = map.airfields.values().map(|a| Name { text: a.name.clone(), at: place(a.at), kind: NameKind::Airfield });
         let places = map.places.values().filter_map(|p| if let Landmark::Named(p) = p { Some(Name { text: p.name.clone(), at: place(p.at), kind: NameKind::Place }) } else { None });
         out.names = towns.chain(fields).chain(places).collect();
-        out.finish()
+        out.finish(flaws)
     }
 
     /// Takes what lies and stands on the ground, sorted by its place within a limit from the center.
@@ -401,35 +462,33 @@ impl Layout {
 
 impl<'a> Furnishing<'a> {
     /// Adds what the map places itself: areas, lines, groups, objects, and the compositions in the middle of towns.
-    fn begin(map: &Map, library: &'a Library, terrain: &'a Terrain) -> Result<Furnishing<'a>> {
+    fn begin(map: &Map, library: &'a Library, terrain: &'a Terrain) -> Furnishing<'a> {
         let mut out = Furnishing::new(library, terrain);
-        out.grow("wild.open", &map.wild.open, 1.0, Habitat::Open)?;
-        out.grow("wild.woods", &map.wild.woods, 1.0, Habitat::Woods)?;
-        for (name, area) in &map.areas {
-            let context = || At("areas", name.clone());
-            let surface = out.surface(&area.cover).with_context(context)?;
-            let value = out.surfaces[surface].value.clone();
-            let region = match (&area.at, &area.radius, &area.outline) {
-                (Some(at), Some(radius), None) => Region::Circle { center: place(*at), radius: **radius },
-                (None, None, Some(outline)) => Region::Outline(outline.iter().map(|p| place(*p)).collect()),
-                _ => return Err(anyhow!("an area needs either \"at\" and \"radius\" or an \"outline\"").context(context())),
-            };
-            let color = pick(&value.colors, &mut dice("areas", name));
-            out.covers.push(Cover::new(name, surface, color, region, *value.fade, (out.trees(&value.growth) * area.density / WOODS).min(1.0)));
-            out.grow(&format!("areas.{name}"), &value.growth, area.density, Habitat::Cover(out.covers.len() - 1))?;
+        for (entry, growths, habitat) in [("open", &map.wild.open, Habitat::Open), ("woods", &map.wild.woods, Habitat::Woods)] {
+            let grown = out.grow(&format!("wild.{entry}"), growths, 1.0, habitat);
+            out.flaws.take(grown.with_context(|| At("wild", entry.into())));
         }
+        for (name, area) in &map.areas {
+            let covered = out.area(name, area);
+            out.flaws.take(covered.with_context(|| At("areas", name.clone())));
+        }
+        out.areas = out.covers.len();
 
         for (name, line) in &map.lines {
             let points: Vec<DVec2> = line.points.iter().map(|p| place(*p)).collect();
             let row = Row { prop: line.prop.as_ref(), plant: line.plant.as_ref(), spacing: line.spacing };
-            let first = out.things.len();
-            out.row(&row, &points, &mut dice("lines", name)).with_context(|| At("lines", name.clone()))?;
-            (first..out.things.len()).for_each(|thing| out.block(thing));
+            let first = (out.things.len(), out.wires.len());
+            let set = out.row(&row, &points, &mut dice("lines", name));
+            out.flaws.take(set.with_context(|| At("lines", name.clone())));
+            out.own("lines", name, "points", first);
+            (first.0..out.things.len()).for_each(|thing| out.block(thing));
         }
         for (name, group) in &map.groups {
-            let composition = find(&library.compositions, "composition", &group.composition).with_context(|| At("groups", name.clone()))?;
             let (at, turn) = map.placed(group.at, group.heading, group.airfield.as_ref());
-            out.group(&composition.value, at, turn, &mut dice("groups", name)).with_context(|| At("groups", name.clone()))?;
+            let first = (out.things.len(), out.wires.len());
+            let set = find(&library.compositions, "composition", &group.composition).and_then(|c| out.group(&c.value, at, turn, &mut dice("groups", name)).map(|()| c));
+            let Some(composition) = out.flaws.take(set.with_context(|| At("groups", name.clone()))) else { continue };
+            out.own("groups", name, "at", first);
             if let Some(slab) = extent(&composition.value, library).map(|e| covered(e, place(at), direction(turn))).filter(|slab| out.meets_roadway(slab)) {
                 // Only things in the way are a mistake, and not a road that leads into the group.
                 let on_road = |t: &Thing| out.solid_parts(t).any(|s| out.meets_roadway(&s));
@@ -441,12 +500,17 @@ impl<'a> Furnishing<'a> {
             }
         }
         for (name, object) in &map.objects {
-            let Some(id) = &object.prop else { continue };
-            let prop = out.prop(id).with_context(|| At("objects", name.clone()))?;
-            out.ask(1.0, Some(prop), object.scale).with_context(|| At("objects", name.clone()))?;
+            let first = (out.things.len(), out.wires.len());
+            let Some(id) = &object.prop else {
+                out.own("objects", name, "at", first);
+                continue;
+            };
+            let asked = out.prop(id).and_then(|prop| out.ask(1.0, Some(prop), object.scale).map(|()| prop));
+            let Some(prop) = out.flaws.take(asked.with_context(|| At("objects", name.clone()))) else { continue };
             let (at, turn) = map.placed(object.at, object.heading, object.airfield.as_ref());
             let thing = out.single(prop, place(at), turn, *object.height, object.scale, &mut dice("objects", name));
             out.block(thing);
+            out.own("objects", name, "at", first);
             if out.solid_parts(&out.things[thing]).any(|s| out.meets_roadway(&s)) {
                 out.remark(Item::default().key("objects").key(name).key("at"), format!("\"{id}\" stands on a road at {}", on_map(place(at))));
             }
@@ -456,10 +520,30 @@ impl<'a> Furnishing<'a> {
             let Some(composition) = library.styles.get(&map.towns[town].style).and_then(|s| s.value.center.as_ref()).and_then(|id| library.compositions.get(id)) else { continue };
             let Square { at, ahead, slab, .. } = *square;
             let origin = Point { east: at.x, north: -at.y };
-            out.group(&composition.value, origin, heading(ahead), &mut dice("squares", town)).with_context(|| At("towns", town.clone()))?;
+            let set = out.group(&composition.value, origin, heading(ahead), &mut dice("squares", town));
+            out.flaws.take(set.with_context(|| At("towns", town.clone())));
             out.walls.add(slab);
         }
-        Ok(out)
+        out
+    }
+
+    /// Notes that an entry has placed all things and wires from the given numbers on.
+    fn own(&mut self, table: &'static str, name: &str, place: &'static str, (thing, wire): (usize, usize)) {
+        self.owned.push(Owned { table, name: name.into(), place, things: thing..self.things.len(), wires: wire..self.wires.len() });
+    }
+
+    /// Covers an area of the map with its surface and the plants on it.
+    fn area(&mut self, name: &str, area: &map::Area) -> Result<()> {
+        let region = match (&area.at, &area.radius, &area.outline) {
+            (Some(at), Some(radius), None) => Region::Circle { center: place(*at), radius: **radius },
+            (None, None, Some(outline)) => Region::Outline(outline.iter().map(|p| place(*p)).collect()),
+            _ => return Err(Missing("an area needs either \"at\" and \"radius\" or an \"outline\"".into()).into()),
+        };
+        let surface = self.surface(&area.cover)?;
+        let value = self.surfaces[surface].value.clone();
+        let color = pick(&value.colors, &mut dice("areas", name));
+        self.covers.push(Cover::new(name, surface, color, region, *value.fade, (self.trees(&value.growth) * area.density / WOODS).min(1.0)));
+        self.grow(&format!("areas.{name}"), &value.growth, area.density, Habitat::Cover(self.covers.len() - 1))
     }
 }
 
@@ -494,13 +578,19 @@ pub(crate) struct Furnishing<'a> {
     pub(super) props: Vec<Used<Prop>>,
     plants: Vec<Used<Plant>>,
     pub(super) covers: Vec<Cover>,
+    /// Number of the areas of the map, whose covers are the first ones.
+    pub(super) areas: usize,
     pub(super) patches: Vec<Patch>,
     pub(super) things: Vec<Thing>,
-    wires: Vec<Wire>,
+    pub(super) wires: Vec<Wire>,
     names: Vec<Name>,
     stands: Vec<Stand>,
     planted: Vec<Planted>,
     remarks: Vec<Remark>,
+    /// What every line, group and object of the map has placed.
+    pub(super) owned: Vec<Owned>,
+    /// Mistakes of the entries that are left out.
+    pub(super) flaws: Flaws,
     /// Houses and other solid things, plots of houses, and pieces of fences.
     pub(super) walls: Taken,
     pub(super) yards: Taken,
@@ -518,6 +608,7 @@ impl<'a> Furnishing<'a> {
             props: vec![],
             plants: vec![],
             covers: vec![],
+            areas: 0,
             patches: vec![],
             things: vec![],
             wires: vec![],
@@ -525,6 +616,8 @@ impl<'a> Furnishing<'a> {
             stands: vec![],
             planted: vec![],
             remarks: vec![],
+            owned: vec![],
+            flaws: Flaws::default(),
             walls: Taken::default(),
             yards: Taken::default(),
             fences: Taken::default(),
@@ -538,13 +631,18 @@ impl<'a> Furnishing<'a> {
             let (low, high) = footprint(&self.props[p].value);
             2.0 * low.abs().max(high.abs()).length() * scale / CELL
         });
+        let had_room = self.asked <= MOST_THINGS;
         self.asked += count * (width / WIDE).powi(2).max(1.0);
-        ensure!(self.asked <= MOST_THINGS, "with this entry the map asks for more than {MOST_THINGS} things and single plants, of which those wider than {:.0}m count several times; use fewer of them, larger distances or smaller areas", WIDE * CELL);
-        Ok(())
+        if self.asked <= MOST_THINGS {
+            return Ok(());
+        }
+        let message = format!("with this entry the map asks for more than {MOST_THINGS} things and single plants, of which those wider than {:.0}m count several times; use fewer of them, larger distances or smaller areas", WIDE * CELL);
+        // Only the first entry that is too much gets the message.
+        Err(if had_room { anyhow!(message) } else { Missing(message).into() })
     }
 
-    /// Ends the work, after which the terrain is free again.
-    fn finish(mut self) -> Result<Finished> {
+    /// Ends the work and hands over the mistakes, after which the terrain is free again.
+    fn finish(mut self, flaws: &mut Flaws) -> Finished {
         // Plants of the surfaces of patches, which may be new ones.
         let mut sown = vec![];
         for surface in 0..self.surfaces.len() {
@@ -552,13 +650,15 @@ impl<'a> Furnishing<'a> {
             let mut orders = vec![];
             if self.patches.iter().any(|p| p.surface == surface) {
                 for growth in value.growth.values() {
-                    orders.push((self.plant(&growth.plant)?, order(growth, 1.0)?));
+                    let plant = self.plant(&growth.plant).and_then(|plant| Ok((plant, order(growth, 1.0)?)));
+                    orders.extend(self.flaws.take(plant));
                 }
             }
             sown.push(orders);
         }
+        flaws.0.append(&mut self.flaws.0);
         let Furnishing { surfaces, props, plants, covers, patches, things, wires, names, stands, planted, remarks, .. } = self;
-        Ok(Finished { surfaces, props, plants, covers, patches, things, wires, names, stands, sown, planted, remarks })
+        Finished { surfaces, props, plants, covers, patches, things, wires, names, stands, sown, planted, remarks }
     }
 
     pub(super) fn remark(&mut self, item: Item, message: String) {
@@ -602,13 +702,9 @@ impl<'a> Furnishing<'a> {
     }
 
     /// Finds places for the houses of all towns.
-    fn settle(&self, map: &Map) -> Result<Vec<Settled<'a>>> {
+    fn settle(&self, map: &Map) -> Vec<Result<Settled<'a>>> {
         let towns: Vec<(&String, &Town)> = map.towns.iter().collect();
-        let work = |(name, town): &(&String, &Town)| {
-            let style = &*find(&self.library.styles, "style", &town.style).with_context(|| At("towns", name.to_string()))?.value;
-            self.houses(name, town, style, place(town.at)).with_context(|| At("towns", name.to_string()))
-        };
-        in_parallel(&towns, work).into_iter().collect()
+        in_parallel(&towns, |(name, town)| self.houses(name, town, &find(&self.library.styles, "style", &town.style)?.value, place(town.at)))
     }
 
     /// Whether a rectangle touches a road with its shoulders, widened by a margin.
@@ -749,9 +845,11 @@ impl<'a> Furnishing<'a> {
             return Ok(());
         }
         let plant = row.plant.map(|id| self.plant(id)).transpose()?;
-        let spacing = *row.spacing.with_context(|| match row.prop {
-            Some(id) => format!("\"{id}\" has no \"joint\", so that the distance between the props is needed"),
-            None => "the distance between the plants is needed".into(),
+        let spacing = *row.spacing.ok_or_else(|| {
+            Missing(match row.prop {
+                Some(id) => format!("\"{id}\" has no \"joint\", so that the distance between the props is needed"),
+                None => "the distance between the plants is needed".into(),
+            })
         })?;
         let ways: Vec<f64> = points.windows(2).map(|w| w[0].distance(w[1])).collect();
         let whole: f64 = ways.iter().sum();
@@ -815,7 +913,7 @@ fn order(growth: &Growth, share: f64) -> Result<Order> {
     match (growth.density, growth.spacing) {
         (Some(density), None) => Ok(Order::Chance(density * share)),
         (None, Some([rows, plants])) => Ok(Order::Rows([*rows, *plants])),
-        _ => Err(anyhow!("either \"density\" or \"spacing\" is needed")),
+        _ => Err(Missing("either \"density\" or \"spacing\" is needed".into()).into()),
     }
 }
 

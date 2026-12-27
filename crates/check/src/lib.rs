@@ -9,7 +9,7 @@ use anyhow::{Context, Result};
 use kazakiri_data::problem::{Item, Step, guarded};
 use kazakiri_data::{Id, Library, Mission, Problem, schema};
 use kazakiri_sim::{Kinds, World, places, reach};
-use kazakiri_terrain::{At, Missing, Terrain, in_parallel};
+use kazakiri_terrain::{Terrain, in_parallel};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
@@ -108,28 +108,25 @@ impl Definitions {
         receiver
     }
 
+    /// Builds as much of a map as its mistakes allow. Returns the terrain, whether nothing is missing in it, and the mistakes that only the terrain shows.
+    fn survey(&self, id: &Id) -> (Option<Terrain>, bool, Vec<Problem>) {
+        let library = &*self.library;
+        match guarded(|| Terrain::draft(&library.maps[id], library)) {
+            Ok((terrain, flaws)) => {
+                let flawless = flaws.0.is_empty();
+                let flaws = flaws.0.into_iter().filter(|flaw| !flaw.elsewhere).map(|flaw| (flaw.item, flaw.message));
+                let remarks = terrain.layout().remarks.iter().map(|r| (r.item.clone(), r.message.clone()));
+                let problems = flaws.chain(remarks).map(|(item, message)| library.problem("map", id, item, message)).collect();
+                (Some(terrain), flawless, problems)
+            }
+            Err(message) => (None, false, vec![library.problem("map", id, Item::default(), message)]),
+        }
+    }
+
     fn try_map(&self, id: &Id) -> Trial {
         let library = &*self.library;
-        let mut problems = vec![];
-        let terrain = match guarded(|| Terrain::new(&library.maps[id], library)) {
-            Ok(Ok(terrain)) => {
-                problems.extend(terrain.layout().remarks.iter().map(|r| library.problem("map", id, r.item.clone(), r.message.clone())));
-                Some(Arc::new(terrain))
-            }
-            Ok(Err(e)) => {
-                // Whatever is missing has been reported where it is named or defined.
-                if !self.is_known("map", id) && e.downcast_ref::<Missing>().is_none() {
-                    let (item, message) = located(&e);
-                    problems.push(library.problem("map", id, item, message));
-                }
-                None
-            }
-            Err(message) => {
-                problems.push(library.problem("map", id, Item::default(), message));
-                None
-            }
-        };
-        let Some(terrain) = terrain else { return Trial { map: id.clone(), terrain: None, playable: vec![], problems } };
+        let (terrain, flawless, mut problems) = self.survey(id);
+        let Some(terrain) = terrain.filter(|_| flawless).map(Arc::new) else { return Trial { map: id.clone(), terrain: None, playable: vec![], problems } };
         let missions: Vec<(&Id, &Mission)> = library.missions.iter().filter(|(_, m)| m.value.map == *id).map(|(id, m)| (id, &*m.value)).collect();
         let tried = in_parallel(&missions, |(id, mission)| guarded(|| self.try_mission(id, mission, &terrain)).unwrap_or_else(|message| (false, vec![(Item::default(), message)])));
         let mut playable = vec![];
@@ -152,14 +149,6 @@ impl Definitions {
             Ok(_) => (true, vec![]),
             Err(e) => (false, vec![(Item::default(), format!("{e:#}"))]),
         }
-    }
-}
-
-/// Entry of a map that an error in its terrain concerns, and the message.
-fn located(e: &anyhow::Error) -> (Item, String) {
-    match e.downcast_ref::<At>() {
-        Some(At(table, name)) => (Item::default().key(table).key(name), e.chain().skip(1).map(|cause| cause.to_string()).collect::<Vec<_>>().join(": ")),
-        None => (Item::default(), format!("{e:#}")),
     }
 }
 

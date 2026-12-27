@@ -12,7 +12,8 @@ mod trees;
 
 use anyhow::{Context, Result};
 use ceiling::Ceilings;
-pub use check::{At, Missing, check};
+use check::{At, Missing};
+pub use check::{Flaw, Flaws, check};
 use glam::{DVec2, DVec3};
 use kazakiri_data::Library;
 use kazakiri_data::map::{Layer, Map};
@@ -95,6 +96,9 @@ impl Shape {
             Layer::Heightmap { file, at, size, height, blend } => {
                 let half = DVec2::new(*size[0], *size[1]) / 2.0;
                 let blend = blend.map_or(half.min_element() * 0.2, |b| *b);
+                if !folder.join(file).is_file() {
+                    return Err(Missing(format!("the file \"{}\" does not exist", folder.join(file).display())).into());
+                }
                 Shape::Relief { center: flat(*at), half, low: *height[0], high: *height[1], blend, relief: Relief::load(&folder.join(file)).context("file")? }
             }
         })
@@ -187,29 +191,45 @@ pub struct Terrain {
 }
 
 impl Terrain {
-    /// Computes the ground of a map with everything on it, whose definitions come from the library.
+    /// Computes the ground of a map with everything on it, whose definitions come from the library. The error holds the `Flaws` of the map.
     pub fn new(map: &Entry<Map>, library: &Library) -> Result<Terrain> {
-        check::values(&map.value)?;
-        let shapes = map.value.layers.iter().map(|(name, layer)| Shape::new(layer, &map.folder).with_context(|| At("layers", name.clone()))).collect::<Result<Vec<_>>>()?;
-        let strips: Vec<Strip> = map.value.airfields.iter().map(|(name, a)| Strip::new(name, a)).collect();
-        let depth = *map.value.depth;
+        let (terrain, flaws) = Terrain::draft(map, library);
+        if flaws.0.is_empty() { Ok(terrain) } else { Err(flaws.into()) }
+    }
+
+    /// Computes as much of a map as its mistakes allow, without the entries that have them.
+    pub fn draft(map: &Entry<Map>, library: &Library) -> (Terrain, Flaws) {
+        let folder = &map.folder;
+        let (mut map, mut flaws) = ((*map.value).clone(), Flaws::default());
+        if !check::values(&mut map, &mut flaws) {
+            return (Terrain::sea(), flaws);
+        }
+        let mut shapes = vec![];
+        map.layers.retain(|name, layer| {
+            let shape = flaws.take(Shape::new(layer, folder).with_context(|| At("layers", name.clone())));
+            let is_usable = shape.is_some();
+            shapes.extend(shape);
+            is_usable
+        });
+        let strips: Vec<Strip> = map.airfields.iter().map(|(name, a)| Strip::new(name, a)).collect();
+        let depth = *map.depth;
         let top = shapes.iter().map(|s| s.top()).chain(strips.iter().map(|s| s.center.y)).fold(-depth, f64::max);
         let areas = shapes.iter().map(|s| Area { slope: s.slope(top + depth).max(STEEP), ..s.area() }).chain(strips.iter().map(|s| Area::new(DVec2::new(s.center.x, s.center.z), DVec2::splat(s.level().length() + strip::BLEND)))).collect();
-        let mut terrain = Terrain { depth, shapes, strips, areas, graded: None, ceilings: Ceilings::new(*map.value.size / 2.0), layout: Layout::default(), tree_line: *map.value.ground.tree_line, half_size: *map.value.size / 2.0, top };
-        check::terrain(&terrain)?;
+        let mut terrain = Terrain { depth, shapes, strips, areas, graded: None, ceilings: Ceilings::new(*map.size / 2.0), layout: Layout::default(), tree_line: *map.ground.tree_line, half_size: *map.size / 2.0, top };
+        check::terrain(&terrain, &map, &mut flaws);
         // Roads and level ground come first, because everything else stands on them.
-        let course = Layout::course(&map.value, library, &terrain)?;
-        terrain.grade(course.grade(&terrain, &BTreeSet::new())?);
+        let course = Layout::course(&map, library, &terrain, &mut flaws);
+        terrain.grade(course.grade(&terrain, &BTreeSet::new()));
         // Towns get more streets than they need, and those without houses are given up.
-        let (idle, reaches) = Layout::idle_streets(&map.value, library, &terrain)?;
+        let (idle, reaches) = Layout::idle_streets(&map, library, &terrain);
         if !idle.is_empty() {
-            terrain.grade(course.grade(&terrain, &idle)?);
+            terrain.grade(course.grade(&terrain, &idle));
         }
         terrain.layout.reaches = reaches;
-        let finished = Layout::furnishing(&map.value, library, &terrain)?;
+        let finished = Layout::furnishing(&map, library, &terrain, &mut flaws);
         let limit = terrain.limit();
         terrain.layout.furnish(finished, limit);
-        Ok(terrain)
+        (terrain, flaws)
     }
 
     /// Distance from the center to every side up to which things are sorted by their place. Those of the map lie within it, and what a mistake puts elsewhere counts as standing at the rim.
