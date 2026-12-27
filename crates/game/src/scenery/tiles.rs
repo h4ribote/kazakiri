@@ -920,18 +920,19 @@ mod tests {
     }
 
     #[test]
-    fn a_dense_town_keeps_to_the_budget() {
+    fn a_dense_town_keeps_to_the_budget_and_shows_only_coarse_houses_from_above() {
         let mut app = game_in_town(Detail::Medium);
         let terrain = app.world().resource::<Session>().world.terrain.clone();
         assert!(terrain.layout().roads.len() == 13 && terrain.layout().covers.len() > 150);
-        for (x, z, height) in [(0.0, 270.0, 2.0), (-200.0, 0.0, 2.0), (0.0, 0.0, 120.0)] {
+        // The view from above lies beyond the reach of the finest models, so that the houses need fewer triangles.
+        for (x, z, height, least) in [(0.0, 270.0, 2.0, 100_000), (-200.0, 0.0, 2.0, 100_000), (0.0, 0.0, 120.0, 50_000)] {
             let view = look_from(&mut app, x, height, z);
             settle(&mut app);
             let costs = (0..12).map(|i| cost(&app, view, i as f32 * 30.0, -5.0));
             let worst = costs.max_by_key(Cost::seen).unwrap();
             println!("from {x} {z} at {height} m: {worst:?}");
             // The houses are there, and they leave room for the ground.
-            assert!((50_000..600_000).contains(&worst.cover.triangles), "from {x} {z} at {height} m: {worst:?}");
+            assert!((least..600_000).contains(&worst.cover.triangles), "from {x} {z} at {height} m: {worst:?}");
             assert!(worst.seen() < 1_000_000 && worst.ground.bytes + worst.cover.bytes < 60_000_000, "from {x} {z} at {height} m: {worst:?}");
             assert!(worst.shade.triangles < 150_000, "from {x} {z} at {height} m: {worst:?}");
         }
