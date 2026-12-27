@@ -1,7 +1,6 @@
 //! Datalinks: reports about contacts and about the end of units, on their way to the members of a net.
 
 use super::{Scene, above_horizon};
-use crate::mission::fights;
 use crate::picture::{Contact, find, flies, merge, merge_all};
 use crate::unit::{SideId, UnitId};
 use crate::world::{STEPS_PER_TICK, TICK, World};
@@ -90,7 +89,7 @@ impl World {
             let Some(times) = unit.senses.known.iter().find(|c| c.unit == gone).map(|c| c.times) else { continue };
             let eye = unit.position + DVec3::Y * unit.kind.hull.high.y;
             let watches = now <= times.viewed || (flies(class) && now <= times.watched);
-            let mut sees = || class != Class::Decoy && fights(unit.class()) && eye.distance(top) < far && airwaves.line(terrain, statics, (unit.id, eye), (gone, top), now).1;
+            let mut sees = || class != Class::Decoy && unit.class().fights() && eye.distance(top) < far && airwaves.line(terrain, statics, (unit.id, eye), (gone, top), now).1;
             if by != Some(unit.id) && !watches && !sees() {
                 continue;
             }

@@ -24,7 +24,7 @@ band = "X"
 range = "5km"
 elevation = ["-10deg", "10deg"]
 period = "2.5s"
-detects = ["ship"]
+detects = ["ship", "submarine"]
 
 [components.link]
 type = "datalink"

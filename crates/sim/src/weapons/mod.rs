@@ -36,7 +36,7 @@ pub(crate) fn sideways(kind: &Kind, component: usize) -> Option<[f64; 2]> {
 
 /// Whether automatic pilots and fire control use a launcher against a class.
 pub(crate) fn suits(launcher: &Launcher, class: Class) -> bool {
-    launcher.needs_target && (launcher.against.is_empty() || launcher.against.contains(&class))
+    launcher.needs_target && class.attacked(&launcher.against)
 }
 
 /// Whether a component points along a bearing within an error. Launchers point as far down or up as they can.
@@ -125,7 +125,7 @@ impl World {
             let mut work = None;
             for (i, e) in kind.equipment.iter().enumerate() {
                 if let Component::FireControl(control) = &e.spec {
-                    let works = self.get(id).unwrap().equipment[i].active() && !(manned && control.rests_when_manned);
+                    let works = self.get(id).unwrap().equipment[i].works() && !(manned && control.rests_when_manned);
                     let candidates = if works { self.candidates(id, control) } else { vec![] };
                     if !candidates.is_empty() && work.is_none() {
                         work = Some(self.work(self.get(id).unwrap()));

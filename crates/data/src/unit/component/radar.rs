@@ -35,7 +35,7 @@ pub struct Radar {
     /// Time between two looks at the same target.
     #[serde(default = "quick")]
     pub period: Duration,
-    /// Classes of targets that the radar looks for; empty means all except shells. Decoys are always seen, because their echo looks like a target.
+    /// Classes of targets that the radar looks for; empty means all except shells, torpedoes and mines. Decoys are always seen, because their echo looks like a target.
     #[serde(default)]
     pub detects: Vec<Class>,
     /// Echoes with a smaller radial speed over the ground are suppressed like clutter, the more the slower they are. This removes most of the echo of a cloud, but also hides a target that flies across the line of sight.
@@ -48,6 +48,10 @@ pub struct Radar {
     pub role: RadarRole,
     #[serde(default = "yes")]
     pub on: bool,
+    /// Time in which the antenna comes out after it has been switched on, and goes back after it has been switched off. It works only while it is all the way out.
+    #[serde(default)]
+    #[schemars(extend("above" = "0s", "most" = "60min"))]
+    pub setup: Option<Duration>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, JsonSchema, PartialEq, Eq, PartialOrd, Ord)]

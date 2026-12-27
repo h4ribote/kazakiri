@@ -254,7 +254,7 @@ impl Plugin for HudPlugin {
             .add_systems(Tick, arrive.run_if(boarded))
             .add_systems(Tick, |session: Res<Session>, mut show: ResMut<Show>| {
                 // An aircraft on the ground is not under way yet.
-                if session.player().is_some_and(|u| u.flight().is_none_or(|s| !s.on_wheels)) {
+                if session.player().is_some_and(|u| !u.grounded()) {
                     show.travel(session.elapsed);
                 }
             })

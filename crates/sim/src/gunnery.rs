@@ -125,7 +125,8 @@ fn upper_part(class: Class) -> f64 {
         Class::Vehicle => 0.8,
         Class::Structure => 1.2,
         Class::Ship => 4.0,
-        Class::Aircraft | Class::Missile | Class::Shell | Class::Decoy => 0.0,
+        Class::Submarine => 2.0,
+        Class::Aircraft | Class::Missile | Class::Torpedo | Class::Mine | Class::Shell | Class::Decoy => 0.0,
     }
 }
 
@@ -168,7 +169,7 @@ impl Unit {
     /// A turret turns sideways about the pivot of the turret that carries it, or about its own, and up about its own.
     pub(crate) fn pose(&self, component: usize, mount: usize) -> (DVec3, DQuat) {
         let (e, state) = (&self.kind.equipment[component], &self.equipment[component]);
-        let mount = &e.mounts[mount];
+        let mount = self.mount(component, mount);
         let rest = mount.turned(0.0, 0.0).inverse();
         let axis = e.base.map_or(e.pivot, |b| self.kind.equipment[b].pivot);
         let raised = e.pivot + mount.turned(0.0, state.elevation) * rest * (mount.at - e.pivot);
@@ -189,8 +190,9 @@ impl Unit {
     /// The line of the barrel begins beside the pivot, as far aside as the middle of the mounts lies, because the length of the barrel does not change its direction. How that place turns with the component is solved together with the direction.
     fn aims_from(&self, component: usize, at: DVec3) -> (DVec3, DVec3) {
         let e = &self.kind.equipment[component];
-        let (mount, rest) = (&e.mounts[0], e.mounts[0].turned(0.0, 0.0).inverse());
-        let middle = e.mounts.iter().map(|m| m.at).sum::<DVec3>() / e.mounts.len() as f64;
+        let mount = self.mount(component, 0);
+        let rest = mount.turned(0.0, 0.0).inverse();
+        let middle = (0..e.mounts.len()).map(|m| self.mount(component, m).at).sum::<DVec3>() / e.mounts.len() as f64;
         let aside = (rest * (middle - e.pivot)).with_z(0.0);
         let axis = e.base.map_or(e.pivot, |b| self.kind.equipment[b].pivot);
         let origin = self.place(axis);
@@ -221,7 +223,7 @@ impl Unit {
 
     /// Bearing of a component along a direction in the world.
     fn bearing_along(&self, component: usize, from: DVec3, direction: DVec3, time: f64) -> Bearing {
-        let mount = &self.kind.equipment[component].mounts[0];
+        let mount = self.mount(component, 0);
         let (azimuth, elevation) = mount.angles(mount.at + self.attitude.inverse() * direction);
         Bearing { azimuth, elevation, from, direction, time }
     }
@@ -479,6 +481,9 @@ impl World {
         if state.count == 0 {
             return Err(Refusal::Empty);
         }
+        if state.out < 1.0 {
+            return Err(Refusal::Folded);
+        }
         let ready = self.time() >= state.ready;
         if gun.turret.is_none() {
             return if ready { Ok(()) } else { Err(Refusal::NotReady) };
@@ -561,7 +566,7 @@ impl World {
             at: mark.map(|m| m.at),
             impact,
             blocked,
-            ready: unit.alive() && state.active() && state.count > 0 && self.time() >= state.ready,
+            ready: unit.alive() && state.works() && state.count > 0 && self.time() >= state.ready,
             settled: fixed || bearing.is_some_and(|b| self.settled(unit, component, &b)),
             outside: bearing.is_some_and(|b| !self.allows(unit, component, &b)),
         })

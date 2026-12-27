@@ -34,11 +34,6 @@ pub struct Progress {
     flown: BTreeSet<UnitId>,
 }
 
-/// Whether a side lives as long as it has units of a class.
-pub(crate) fn fights(class: Class) -> bool {
-    !matches!(class, Class::Missile | Class::Shell | Class::Decoy)
-}
-
 #[derive(Clone, Debug, Default)]
 struct TriggerState {
     /// The condition was true at the last look.
@@ -99,10 +94,9 @@ impl World {
             self.progress.detected.extend(picture.contacts.iter().map(|c| (SideId(i), c.unit)));
         }
         for unit in self.units.iter().filter(|u| u.alive()) {
-            let Some(state) = unit.flight() else { continue };
-            if state.on_wheels {
+            if unit.grounded() {
                 self.progress.grounded.insert(unit.id);
-            } else if state.position.y - self.terrain.surface(state.position.x, state.position.z) > unit.kind.center.y + AIRBORNE_HEIGHT {
+            } else if unit.flies() && unit.position.y - self.terrain.surface(unit.position.x, unit.position.z) > unit.kind.center.y + AIRBORNE_HEIGHT {
                 self.progress.flown.insert(unit.id);
             }
         }
@@ -134,7 +128,7 @@ impl World {
             Condition::Destroyed(units) => units.iter().all(|u| self.lost(u)),
             Condition::SideDestroyed(side) => {
                 let side = self.side(side);
-                side.is_some_and(|s| progress.fielded.contains(&s)) && !self.units.iter().any(|u| u.alive() && u.side == side && fights(u.class()))
+                side.is_some_and(|s| progress.fielded.contains(&s)) && !self.units.iter().any(|u| u.alive() && u.side == side && u.class().fights())
             }
             Condition::Inside { unit, zone } => alive(unit).is_some_and(|u| {
                 let zone = &mission.zones[zone];
@@ -148,10 +142,10 @@ impl World {
                 let silent = self.get(by).is_none_or(|u| !u.alive() || u.kind.component(launcher).is_none_or(|i| u.equipment[i].count == 0 || !u.equipment[i].working));
                 silent && !self.units.iter().any(|u| u.kind.id == l.unit && u.launch.is_some_and(|launch| launch.by == by))
             }),
-            Condition::Airborne(unit) => alive(unit).is_some_and(|u| progress.grounded.contains(&u.id) && progress.flown.contains(&u.id) && u.flight().is_some_and(|s| !s.on_wheels)),
+            Condition::Airborne(unit) => alive(unit).is_some_and(|u| progress.grounded.contains(&u.id) && progress.flown.contains(&u.id) && u.flies()),
             Condition::Landed { unit, airfield } => alive(unit).is_some_and(|u| {
                 let strip = self.terrain.strip(airfield);
-                progress.flown.contains(&u.id) && u.flight().is_some_and(|s| s.on_wheels && s.velocity.length() < STANDING) && strip.is_some_and(|s| s.on_runway(u.position.x, u.position.z))
+                progress.flown.contains(&u.id) && u.grounded() && u.velocity.length() < STANDING && strip.is_some_and(|s| s.on_runway(u.position.x, u.position.z))
             }),
             Condition::Done(trigger) => mission.triggers.get_index_of(trigger).is_some_and(|i| progress.triggers[i].runs > 0),
             Condition::Complete(objective) => mission.objectives.get_index_of(objective).is_some_and(|i| progress.objectives[i] == Status::Complete),

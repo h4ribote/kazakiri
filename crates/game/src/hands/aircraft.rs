@@ -57,7 +57,7 @@ pub(super) fn fly(keys: Res<ButtonInput<KeyCode>>, time: Res<Time>, mut session:
         return;
     }
     let Some(unit) = session.player() else { return };
-    let on_wheels = unit.flight().is_some_and(|s| s.on_wheels);
+    let on_wheels = unit.grounded();
     let steers = hands.stick.length() > NUDGE || keys.any_pressed([KeyCode::KeyW, KeyCode::KeyS, KeyCode::KeyA, KeyCode::KeyD, KeyCode::KeyQ, KeyCode::KeyE]);
     hands.held = hands.held.filter(|_| !steers && !on_wheels);
     let aim = hands.held.map(|course| level_flight(&session.world.terrain, unit.position, course, unit.velocity.length()));

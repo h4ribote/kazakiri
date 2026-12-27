@@ -9,7 +9,7 @@
     },
     "Animation": {
       "additionalProperties": false,
-      "description": "Turns parts about their hinges in proportion to an input. Several animations of one part add up.\n\nInputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, `steer`, `travel_l` and `travel_r` (metres that each side of a vehicle has rolled), and for components `<name>.azimuth`, `<name>.elevation` (radians), `<name>.scan` (turns), `<name>.count` (what is left), `<name>.recoil` (1 at a shot of a gun or cannon, and back to 0 until the next one), `<name>.recoil_1` and so on (the same for the barrel at a single mount) and `<name>.spin` (rounds that a bundle of revolving barrels has moved on by, which starts and stops with the fire). The levers of the pilot give `stick_x`, `stick_y` (-1 to 1, to the right and back) and `throttle` (0 to 1, and 1.1 with full reheat). The state of flight gives `airspeed`, `climb` (metres per second), `altitude` (metres), `heading`, `pitch`, `bank`, `alpha` (radians), `mach`, `load`, `fuel` (kilograms) and `health` (0 to 1).",
+      "description": "Turns parts about their hinges in proportion to an input. Several animations of one part add up.\n\nInputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, `steer`, `travel_l` and `travel_r` (metres that each side of a vehicle has rolled), and for components `<name>.azimuth`, `<name>.elevation` (radians), `<name>.scan` (turns), `<name>.count` (what is left), `<name>.recoil` (1 at a shot of a gun or cannon, and back to 0 until the next one), `<name>.recoil_1` and so on (the same for the barrel at a single mount), `<name>.spin` (rounds that a bundle of revolving barrels has moved on by, which starts and stops with the fire) and `<name>.out` (0 while a component with a `setup` is stowed, and 1 while it is ready). The levers of the pilot give `stick_x`, `stick_y` (-1 to 1, to the right and back) and `throttle` (0 to 1, and 1.1 with full reheat). The state of flight gives `airspeed`, `climb` (metres per second), `altitude` (metres), `heading`, `pitch`, `bank`, `alpha` (radians), `mach`, `load`, `fuel` (kilograms) and `health` (0 to 1).",
       "properties": {
         "from": {
           "default": [
@@ -52,7 +52,7 @@
     },
     "AnimationChanges": {
       "additionalProperties": false,
-      "description": "Turns parts about their hinges in proportion to an input. Several animations of one part add up.\n\nInputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, `steer`, `travel_l` and `travel_r` (metres that each side of a vehicle has rolled), and for components `<name>.azimuth`, `<name>.elevation` (radians), `<name>.scan` (turns), `<name>.count` (what is left), `<name>.recoil` (1 at a shot of a gun or cannon, and back to 0 until the next one), `<name>.recoil_1` and so on (the same for the barrel at a single mount) and `<name>.spin` (rounds that a bundle of revolving barrels has moved on by, which starts and stops with the fire). The levers of the pilot give `stick_x`, `stick_y` (-1 to 1, to the right and back) and `throttle` (0 to 1, and 1.1 with full reheat). The state of flight gives `airspeed`, `climb` (metres per second), `altitude` (metres), `heading`, `pitch`, `bank`, `alpha` (radians), `mach`, `load`, `fuel` (kilograms) and `health` (0 to 1).",
+      "description": "Turns parts about their hinges in proportion to an input. Several animations of one part add up.\n\nInputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, `steer`, `travel_l` and `travel_r` (metres that each side of a vehicle has rolled), and for components `<name>.azimuth`, `<name>.elevation` (radians), `<name>.scan` (turns), `<name>.count` (what is left), `<name>.recoil` (1 at a shot of a gun or cannon, and back to 0 until the next one), `<name>.recoil_1` and so on (the same for the barrel at a single mount), `<name>.spin` (rounds that a bundle of revolving barrels has moved on by, which starts and stops with the fire) and `<name>.out` (0 while a component with a `setup` is stowed, and 1 while it is ready). The levers of the pilot give `stick_x`, `stick_y` (-1 to 1, to the right and back) and `throttle` (0 to 1, and 1.1 with full reheat). The state of flight gives `airspeed`, `climb` (metres per second), `altitude` (metres), `heading`, `pitch`, `bank`, `alpha` (radians), `mach`, `load`, `fuel` (kilograms) and `health` (0 to 1).",
       "properties": {
         "from": {
           "anyOf": [
@@ -198,6 +198,16 @@
             "$ref": "#/definitions/Mount"
           },
           "description": "Named points for the pilot, equipment, stores and effects.\n\nSome names have a meaning of their own: the camera in the cockpit, on the bridge or at the hatch is at `eye`, that of the magnifying sight of a ship or a vehicle at `sight`, the smoke of an engine leaves at `nozzle`, and thin exhaust leaves every mount of a ship whose name begins with `funnel` and every one of a vehicle whose name begins with `exhaust`.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "shows": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Show"
+          },
           "propertyNames": {
             "description": "lowercase letters, digits, \"_\" and \"-\"",
             "pattern": "^[a-z0-9_-]+$"
@@ -2034,6 +2044,86 @@
       ],
       "type": "object"
     },
+    "Show": {
+      "additionalProperties": false,
+      "description": "Shows parts only while an input lies in a range, such as a cover that is thrown off by a launch. A part of several of them is shown while all agree.",
+      "properties": {
+        "from": {
+          "description": "Lowest and highest value at which the parts are shown.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "input": {
+          "description": "The same inputs as those of animations. Units without the input always show the parts.",
+          "type": "string"
+        },
+        "parts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "parts",
+        "input",
+        "from"
+      ],
+      "type": "object"
+    },
+    "ShowChanges": {
+      "additionalProperties": false,
+      "description": "Shows parts only while an input lies in a range, such as a cover that is thrown off by a launch. A part of several of them is shown while all agree.",
+      "properties": {
+        "from": {
+          "anyOf": [
+            {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Lowest and highest value at which the parts are shown."
+        },
+        "input": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "The same inputs as those of animations. Units without the input always show the parts."
+        },
+        "parts": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
     "Slide": {
       "additionalProperties": false,
       "description": "Moves parts along a line in proportion to an input, such as a barrel that recoils. Several slides of one part add up.",
@@ -2403,6 +2493,30 @@
       "description": "The entries of this file change another definition itself, named as `pack:name`.",
       "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
       "type": "string"
+    },
+    "shows": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/ShowChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
     },
     "slides": {
       "anyOf": [

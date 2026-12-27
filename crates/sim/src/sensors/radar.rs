@@ -267,7 +267,7 @@ impl World {
             let kind = unit.kind.clone();
             for (i, e) in kind.equipment.iter().enumerate() {
                 let Component::Radar(spec) = &e.spec else { continue };
-                if !unit.equipment[i].active() || !unit.alive() {
+                if !unit.equipment[i].works() || !unit.alive() {
                     unit.senses.radars[i] = Watch::default();
                     continue;
                 }
@@ -279,13 +279,14 @@ impl World {
                 if !turns(&kind, spec) || crate::weapons::turret(&kind, i).is_some() {
                     continue;
                 }
-                let place = unit.place(e.mounts[0].at);
+                let mount = *unit.mount(i, 0);
+                let place = unit.place(mount.at);
                 let toward = match unit.cue(i) {
                     Signal::Track { position, .. } => Some(position - place),
                     Signal::Bearing(direction) => Some(direction),
                     _ => unit.guard(i, spec, now).map(|p| p - place),
                 };
-                let (azimuth, elevation) = toward.map_or((0.0, 0.0), |d| angles((unit.attitude * facing(e.mounts[0].direction)).inverse() * d.normalize_or(DVec3::NEG_Z)));
+                let (azimuth, elevation) = toward.map_or((0.0, 0.0), |d| angles((unit.attitude * facing(mount.direction)).inverse() * d.normalize_or(DVec3::NEG_Z)));
                 let state = &mut unit.equipment[i];
                 let most = *spec.turn_rate * TICK;
                 let wrap = |a: f64| (a + PI).rem_euclid(2.0 * PI) - PI;

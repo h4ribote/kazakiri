@@ -962,16 +962,16 @@ fn inputs_of_models_exist() {
     let packs = Packs::full();
     let check = |input: &str| {
         let motion = format!("parts = [\"lid\"], input = \"{input}\"");
-        packs.write("b/models/own.toml", &format!("extends = \"a:box\"\nanimations.a = {{ {motion}, to = [\"0deg\", \"1deg\"] }}\nslides.s = {{ {motion}, to = [\"0m\", \"1m\"] }}\ncycles.c = {{ {motion}, length = \"1m\" }}\nflames.f = {{ mount = \"nose\", input = \"{input}\", length = \"1m\", radius = \"1m\" }}"));
+        packs.write("b/models/own.toml", &format!("extends = \"a:box\"\nanimations.a = {{ {motion}, to = [\"0deg\", \"1deg\"] }}\nslides.s = {{ {motion}, to = [\"0m\", \"1m\"] }}\ncycles.c = {{ {motion}, length = \"1m\" }}\nflames.f = {{ mount = \"nose\", input = \"{input}\", length = \"1m\", radius = \"1m\" }}\nshows.w = {{ {motion}, from = [1, 1] }}"));
         packs.mistakes()
     };
     // Which components a unit has is not known to its model.
-    for input in ["helm", "travel_l", "gun.azimuth", "anything.scan", "gun.recoil", "gun.recoil_1", "gun.recoil_12", "gun.spin"] {
+    for input in ["helm", "travel_l", "gun.azimuth", "anything.scan", "gun.recoil", "gun.recoil_1", "gun.recoil_12", "gun.spin", "mast.out"] {
         assert_eq!(check(input), Vec::<String>::new(), "{input}");
     }
     let found = check("helmm");
     let expected = |line: usize, entry: &str| format!("b/models/own.toml:{line}: {entry}.input: there is no input \"helmm\"; did you mean \"helm\"?");
-    assert_eq!(found, [expected(2, "animations.a"), expected(3, "slides.s"), expected(4, "cycles.c"), expected(5, "flames.f")]);
+    assert_eq!(found, [expected(2, "animations.a"), expected(3, "slides.s"), expected(4, "cycles.c"), expected(5, "flames.f"), expected(6, "shows.w")]);
     assert_parts(&check("foo")[0], &["there is no input \"foo\"; known: stick_x, ", "travel_r, ", "health, <component>.azimuth, "]);
     assert_parts(&check("gun.azimut")[0], &["components have no input \"azimut\"; did you mean \"azimuth\"?"]);
     // Barrels are counted from 1.
@@ -1070,6 +1070,8 @@ fn models_name_existing_parts() {
         (animation("weel_r"), "animations.turn.parts[1]: \"box.glb\" has no part \"weel_r\"; did you mean \"wheel_r\""),
         ("slides.recoil = { parts = [\"lit\"], input = \"gun.recoil\", to = [\"0m\", \"1m\"] }".to_string(), "slides.recoil.parts[0]: \"box.glb\" has no part \"lit\"; did you mean \"lid\"?"),
         ("slides.recoil = { parts = [\"lid\"], input = \"gun.recoil\", to = [\"0m\", \"1m\"], direction = [0, 0, 0] }".to_string(), "slides.recoil.direction: a direction needs a length above 0"),
+        ("shows.cover = { parts = [\"lid\", \"lit\"], input = \"rack.count\", from = [1, 4] }".to_string(), "shows.cover.parts[1]: \"box.glb\" has no part \"lit\"; did you mean \"lid\"?"),
+        ("shows.cover = { parts = [\"lid\"], input = \"rack.count\", from = [4, 1] }".to_string(), "shows.cover.from: no value lies from 4 to 1, so that the parts would never be shown; write the lower one first"),
         ("mounts.nose.part = \"turret\"".to_string(), "mounts.nose.part: \"box.glb\" has no part \"turret\"; known: "),
     ];
     for (change, expected) in mistakes {

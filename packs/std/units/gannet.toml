@@ -31,7 +31,7 @@ azimuth = "45deg"
 elevation = ["-30deg", "30deg"]
 beam = "5deg"
 period = "0.1s"
-detects = ["ship"]
+detects = ["ship", "submarine"]
 on = false
 
 [components.uplink]
@@ -45,7 +45,7 @@ damage = 400
 penetration = 150
 radius = "35m"
 fuse = "6m"
-against = ["ship"]
+against = ["ship", "submarine"]
 arming = "3s"
 
 # On the way: the newest known course of the target, from the datalink or from the launch.

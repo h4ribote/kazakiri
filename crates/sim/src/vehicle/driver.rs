@@ -584,7 +584,7 @@ impl World {
         let now = self.time();
         let distance = |c: &Contact| c.at(now).distance(unit.position);
         // Weapons deal with aircraft from wherever the vehicle is.
-        let on_ground = |c: &&Contact| matches!(c.class, Class::Vehicle | Class::Ship | Class::Structure);
+        let on_ground = |c: &&Contact| matches!(c.class, Class::Vehicle | Class::Ship | Class::Submarine | Class::Structure);
         let prey = self.attackable(unit).filter(on_ground).filter_map(|c| Some((c, self.longest_weapon(unit, c.class)?))).min_by(|a, b| distance(a.0).total_cmp(&distance(b.0)));
         let Some((contact, (weapon, range))) = prey else {
             driver.fight.take_if(|f| {
@@ -628,7 +628,7 @@ impl World {
         let now = self.time();
         let Steering::Pivot(rate) = spec.steering else { return HALT };
         let distance = |c: &&Contact| c.at(now).distance(unit.position);
-        let dangers = self.known(unit.id).iter().filter(|c| c.hostile && matches!(c.class, Class::Vehicle | Class::Ship) && distance(c) < ALERT);
+        let dangers = self.known(unit.id).iter().filter(|c| c.hostile && matches!(c.class, Class::Vehicle | Class::Ship | Class::Submarine) && distance(c) < ALERT);
         let toward = dangers.min_by(|a, b| distance(a).total_cmp(&distance(b))).map(|c| angle(state, flat(c.at(now) - unit.position)));
         match toward {
             Some(a) if a.abs() > FRONT && state.speed.abs() < 1.0 => Drive { throttle: 0.0, turn: pivot(a, *rate), brake: false },

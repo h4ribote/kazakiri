@@ -13,6 +13,7 @@ use kazakiri_data::unit::component::Gun;
 use kazakiri_data::unit::{Class, Component};
 use kazakiri_sim::event::Refusal;
 use kazakiri_sim::glam::DVec3;
+use kazakiri_sim::unit::EquipmentState;
 use kazakiri_sim::{Contact, Kind, Kinds, Unit};
 
 /// Age from which a contact counts as stale and is drawn fainter.
@@ -56,11 +57,11 @@ const PARTNER: u8 = 4;
 const FURTHER: u8 = 5;
 const COMRADE: u8 = 7;
 
-/// Order in which captions get their room: the target, attacking missiles, the objective, hostile contacts, and all others.
+/// Order in which captions get their room: the target, attacking missiles and torpedoes, the objective, hostile contacts, and all others.
 fn rank(contact: &Contact, chosen: bool) -> u8 {
     match (chosen, contact.hostile, contact.class) {
         (true, ..) => 0,
-        (_, true, Class::Missile) => 1,
+        (_, true, Class::Missile | Class::Torpedo) => 1,
         (_, true, _) => 3,
         _ => 6,
     }
@@ -69,9 +70,8 @@ fn rank(contact: &Contact, chosen: bool) -> u8 {
 /// Living units of the own side beside that of the player, with whether they matter: those that do first, and then the nearest.
 pub fn comrades<'a>(frame: &Frame<'a>) -> Vec<(&'a Unit, bool)> {
     let session = frame.session;
-    let class = |u: &Unit| matches!(u.class(), Class::Aircraft | Class::Ship | Class::Vehicle | Class::Structure);
     let near = |u: &Unit| u.position.distance(frame.position);
-    let others = session.world.units().iter().filter(|u| u.alive() && u.side == frame.unit.side && u.id != frame.unit.id && class(u));
+    let others = session.world.units().iter().filter(|u| u.alive() && u.side == frame.unit.side && u.id != frame.unit.id && u.class().fights());
     let mut all: Vec<(&Unit, bool)> = others.map(|u| (u, session.comrade(u.id).is_some_and(|m| m.matters))).collect();
     all.sort_by(|a, b| b.1.cmp(&a.1).then(near(a.0).total_cmp(&near(b.0))));
     all
@@ -134,7 +134,7 @@ fn designate(canvas: &mut Canvas, frame: &Frame, contact: &Contact, chosen: bool
     let Some(at) = frame.lens.inside(place - frame.lens.eye, 6.0) else {
         return chosen.then(|| cue(canvas, frame, place - frame.lens.eye, color, kind, 0.36));
     };
-    if matches!(contact.class, Class::Missile | Class::Shell) {
+    if contact.class.is_shot() {
         let r = 9.0;
         diamond(canvas, at, r, color);
         canvas.reserve(at - r, at + r);
@@ -238,6 +238,7 @@ fn can_fire(frame: &Frame, component: usize) -> Result<(), Refusal> {
     match &frame.unit.equipment[component] {
         e if !e.active() => Err(Refusal::Broken),
         e if e.count == 0 => Err(Refusal::Empty),
+        e if e.out < 1.0 => Err(Refusal::Folded),
         _ if lay.is_some_and(|l| l.target.is_some() && l.at.is_some_and(far)) => Err(Refusal::TooFar),
         _ if lay.is_some_and(|l| !l.settled) => Err(Refusal::NotReady),
         _ => Ok(()),
@@ -349,10 +350,15 @@ pub fn equipment(frame: &Frame) -> Vec<Row> {
         if components.is_empty() {
             continue;
         }
-        let (text, color) = match (components.iter().any(|i| state(*i).working), components.iter().any(|i| state(*i).active())) {
-            (false, _) => (words.broken, AMBER),
-            (_, true) => (words.on, GREEN),
-            (_, false) => (words.off, DIM),
+        let any = |is: fn(&EquipmentState) -> bool| components.iter().any(|i| is(state(*i)));
+        let (text, color) = if !any(|s| s.working) {
+            (words.broken, AMBER)
+        } else if !any(EquipmentState::active) {
+            (words.off, DIM)
+        } else if any(|s| s.active() && s.out >= 1.0) {
+            (words.on, GREEN)
+        } else {
+            (words.refusal(Refusal::Folded), AMBER)
         };
         rows.push(Row { key: key.into(), name: name.into(), value: text.into(), color });
     }

@@ -52,11 +52,11 @@ const SETTLING: f64 = 1.0;
 
 /// Whether units of a class are in the air as long as they exist.
 pub(crate) fn flies(class: Class) -> bool {
-    !matches!(class, Class::Ship | Class::Vehicle | Class::Structure)
+    matches!(class, Class::Aircraft | Class::Missile | Class::Shell | Class::Decoy)
 }
 
 impl Contact {
-    /// Position expected at a time if the course did not change. A ship or a vehicle that is no longer measured comes to rest, because it may have stopped, while nothing stops in the air.
+    /// Position expected at a time if the course did not change. A ship or a vehicle that is no longer measured comes to rest, because it may have stopped, while torpedoes and everything in the air go on.
     pub fn at(&self, time: f64) -> DVec3 {
         let trusted = self.trusted();
         let going = if time <= trusted { time - self.seen } else { trusted - self.seen + SETTLING * (1.0 - self.trust(time)) };
@@ -70,7 +70,7 @@ impl Contact {
 
     /// Time up to which the measured velocity counts in full.
     fn trusted(&self) -> f64 {
-        if flies(self.class) { f64::INFINITY } else { self.times.steady.max(self.seen) }
+        if flies(self.class) || self.class == Class::Torpedo { f64::INFINITY } else { self.times.steady.max(self.seen) }
     }
 
     /// Share of the measured velocity that still counts at a time.
@@ -126,15 +126,16 @@ const UNKNOWN_SPEED: f64 = 250.0;
 pub(crate) fn agility(class: Class) -> f64 {
     match class {
         Class::Aircraft | Class::Missile | Class::Shell | Class::Decoy => 900.0,
+        Class::Torpedo => 30.0,
         Class::Vehicle => 10.0,
-        Class::Ship => 0.3,
-        Class::Structure => 0.001,
+        Class::Ship | Class::Submarine => 0.3,
+        Class::Structure | Class::Mine => 0.001,
     }
 }
 
 impl Estimate {
     pub fn new(m: &Measurement, class: Class) -> Estimate {
-        let speed = if matches!(class, Class::Ship | Class::Vehicle | Class::Structure) { UNKNOWN_SPEED / 10.0 } else { UNKNOWN_SPEED };
+        let speed = if flies(class) { UNKNOWN_SPEED } else { UNKNOWN_SPEED / 10.0 };
         Estimate { position: m.position, velocity: m.sight * m.receding, time: m.time, spread: [m.error * m.error, 0.0, speed * speed], agility: agility(class) }
     }
 

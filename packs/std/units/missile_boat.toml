@@ -24,14 +24,14 @@ band = "X"
 range = "12km"
 elevation = ["-10deg", "20deg"]
 period = "1.5s"
-detects = ["ship", "missile", "aircraft"]
+detects = ["ship", "submarine", "missile", "aircraft"]
 
 [components.lookout]
 type = "optic"
 mount = "eye"
 range = "2km"
 period = "1s"
-detects = ["ship", "aircraft", "vehicle", "structure"]
+detects = ["ship", "submarine", "aircraft", "vehicle", "structure"]
 
 [components.warning]
 type = "warning"
@@ -48,7 +48,7 @@ type = "launcher"
 unit = "std:shell_76"
 count = 240
 mounts = ["gun"]
-against = ["ship", "vehicle", "structure"]
+against = ["ship", "submarine", "vehicle", "structure"]
 interval = "0.8s"
 range = ["100m", "11km"]
 speed = "880m/s"
@@ -60,7 +60,7 @@ type = "launcher"
 unit = "std:gannet_ship"
 count = 8
 mounts = ["gannet_1", "gannet_2", "gannet_3", "gannet_4", "gannet_5", "gannet_6", "gannet_7", "gannet_8"]
-against = ["ship"]
+against = ["ship", "submarine"]
 interval = "3s"
 range = ["5km", "45km"]
 speed = "30m/s"
@@ -100,6 +100,6 @@ reaction = "4s"
 [components.gunnery]
 type = "fire_control"
 weapons = ["gun"]
-engages = ["ship", "vehicle"]
+engages = ["ship", "vehicle", "submarine"]
 reaction = "5s"
 rests_when_manned = true

@@ -90,7 +90,7 @@ fn take_seat(mut hands: ResMut<Hands>, mut session: Option<ResMut<Session>>) {
     // The direction in which an automatic pilot was flying ends with it.
     let controls = Controls { aim: None, ..unit.controls.clone() };
     // At the start of a mission an aircraft flies straight anyway.
-    let flies = session.as_ref().is_some_and(|s| s.time() > 0.0) && unit.flight().is_some_and(|s| !s.on_wheels);
+    let flies = session.as_ref().is_some_and(|s| s.time() > 0.0) && unit.flies();
     let held = flies.then(|| unit.forward().with_y(0.0).normalize_or(DVec3::NEG_Z));
     *hands = Hands { handling: Handling::of(&unit.kind), controls, drive: unit.drive, rolls_on: true, held, captured, ..default() };
     if hands.handling == Handling::Vehicle

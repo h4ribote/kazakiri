@@ -56,6 +56,18 @@ impl Component {
         }
     }
 
+    /// Time in which the component comes out before it works, if it has to.
+    pub fn setup(&self) -> Option<Duration> {
+        match self {
+            Component::Radar(c) => c.setup,
+            Component::Optic(c) => c.setup,
+            Component::Jammer(c) => c.setup,
+            Component::Warning(c) => c.setup,
+            Component::Datalink(c) => c.setup,
+            _ => None,
+        }
+    }
+
     /// Whether the component is switched on at first.
     pub fn starts_on(&self) -> bool {
         match self {

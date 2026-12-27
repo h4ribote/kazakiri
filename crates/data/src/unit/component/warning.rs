@@ -1,3 +1,4 @@
+use crate::quantity::*;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -13,6 +14,10 @@ pub struct Warning {
     #[serde(default = "far_hearing")]
     #[schemars(extend("exclusiveMinimum" = 0))]
     pub reach: f64,
+    /// Time in which the antenna comes out after it has been switched on, and goes back after it has been switched off. It works only while it is all the way out.
+    #[serde(default)]
+    #[schemars(extend("above" = "0s", "most" = "60min"))]
+    pub setup: Option<Duration>,
 }
 
 fn far_hearing() -> f64 {

@@ -105,6 +105,8 @@ pub enum Refusal {
     Unknown,
     Empty,
     NotReady,
+    /// The weapon still comes out before it can work.
+    Folded,
     Broken,
     NoTarget,
     TooClose,

@@ -46,7 +46,7 @@ band = "X"
 range = "14km"
 elevation = ["-5deg", "4deg"]
 period = "2s"
-detects = ["ship"]
+detects = ["ship", "submarine"]
 
 [components.director]
 type = "radar"
@@ -65,7 +65,7 @@ type = "optic"
 mount = "eye"
 range = "2km"
 period = "1s"
-detects = ["ship", "aircraft", "vehicle", "structure"]
+detects = ["ship", "submarine", "aircraft", "vehicle", "structure"]
 
 [components.warning]
 type = "warning"
@@ -82,7 +82,7 @@ type = "launcher"
 unit = "std:shell_127"
 count = 300
 mounts = ["gun"]
-against = ["ship", "vehicle", "structure"]
+against = ["ship", "submarine", "vehicle", "structure"]
 interval = "2s"
 range = ["200m", "15km"]
 speed = "820m/s"
@@ -94,7 +94,7 @@ type = "launcher"
 unit = "std:gannet_ship"
 count = 8
 mounts = ["gannet_1", "gannet_2", "gannet_3", "gannet_4", "gannet_5", "gannet_6", "gannet_7", "gannet_8"]
-against = ["ship"]
+against = ["ship", "submarine"]
 interval = "3s"
 range = ["5km", "45km"]
 speed = "30m/s"
@@ -165,6 +165,6 @@ director_turret = { rate = "60deg/s", azimuth = ["-150deg", "150deg"], elevation
 [components.gunnery]
 type = "fire_control"
 weapons = ["gun"]
-engages = ["ship", "vehicle"]
+engages = ["ship", "vehicle", "submarine"]
 reaction = "6s"
 rests_when_manned = true

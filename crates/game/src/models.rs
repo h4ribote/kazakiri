@@ -31,7 +31,11 @@ pub struct Shown {
     values: Vec<Smooth>,
     /// Parts of the cycles in the order of the model, each in the order in which it is shown.
     cycles: Vec<Vec<Option<Entity>>>,
+    /// Parts of the `shows` in the order of the model.
+    shows: Vec<Vec<Entity>>,
     hidden_inside: Vec<Entity>,
+    /// All parts that are not always shown, each one once.
+    fickle: Vec<Entity>,
     flames: Vec<Flame>,
     stores: Vec<Store>,
     /// Moving parts that carry the places in `POSTS`, with these places relative to the parts.
@@ -263,7 +267,7 @@ fn match_units(mut commands: Commands, wardrobe: Res<Wardrobe>, content: Res<Con
                 stores.push(Store { entity, component, mount });
             }
         }
-        commands.entity(root).insert(Shown { unit: unit.id, kind: kind.clone(), joints: vec![], values: vec![], cycles: vec![], hidden_inside: vec![], flames, stores, posts: [None; 2], carriers: vec![] });
+        commands.entity(root).insert(Shown { unit: unit.id, kind: kind.clone(), joints: vec![], values: vec![], cycles: vec![], shows: vec![], hidden_inside: vec![], fickle: vec![], flames, stores, posts: [None; 2], carriers: vec![] });
         cast.0.insert(unit.id, root);
     }
 }
@@ -272,7 +276,8 @@ fn match_units(mut commands: Commands, wardrobe: Res<Wardrobe>, content: Res<Con
 fn missing(model: &Model, exists: impl Fn(&str) -> bool) -> BTreeSet<&str> {
     let moved = model.animations.values().flat_map(|a| &a.parts).chain(model.slides.values().flat_map(|s| &s.parts));
     let carriers = model.mounts.values().filter_map(|m| m.part.as_ref()).chain(model.instruments.values().filter_map(|i| i.part()));
-    moved.chain(model.cycles.values().flat_map(|c| &c.parts)).chain(carriers).chain(&model.hidden).chain(&model.hidden_from_cockpit).map(|p| p.as_str()).filter(|p| !exists(p)).collect()
+    let switched = model.cycles.values().flat_map(|c| &c.parts).chain(model.shows.values().flat_map(|s| &s.parts));
+    moved.chain(switched).chain(carriers).chain(&model.hidden).chain(&model.hidden_from_cockpit).map(|p| p.as_str()).filter(|p| !exists(p)).collect()
 }
 
 fn hinge_axis(extras: &str) -> Option<Vec3> {
@@ -324,6 +329,9 @@ fn find_parts(
     }
 
     shown.cycles = model.cycles.values().map(|c| c.parts.iter().map(|p| parts.get(p.as_str()).copied()).collect()).collect();
+    shown.shows = model.shows.values().map(|s| s.parts.iter().filter_map(|p| parts.get(p.as_str()).copied()).collect()).collect();
+    let fickle: BTreeSet<Entity> = shown.cycles.iter().flatten().flatten().chain(shown.shows.iter().flatten()).chain(&shown.hidden_inside).copied().collect();
+    shown.fickle = fickle.into_iter().collect();
 
     if let Some(id) = kind.def.model.as_ref().filter(|id| checked.insert((*id).clone())) {
         missing(model, |p| parts.contains_key(p)).iter().for_each(|p| warn!("model \"{id}\" has no part \"{p}\""));
@@ -384,11 +392,26 @@ fn turn_of(input: f64, length: f64, parts: usize) -> usize {
     ((input / length).rem_euclid(1.0) * parts as f64) as usize % parts
 }
 
+/// Parts that a unit does not show now, because of the cycles and the ranges of its model. A range without its input hides nothing.
+fn covered(unit: &Unit, model: &Model, cycles: &[Vec<Option<Entity>>], shows: &[Vec<Entity>]) -> Vec<Entity> {
+    let mut covered = vec![];
+    for (cycle, parts) in model.cycles.values().zip(cycles) {
+        let turn = parts[turn_of(unit.input(&cycle.input).unwrap_or(0.0), *cycle.length, parts.len())];
+        covered.extend(parts.iter().filter(|p| **p != turn).flatten());
+    }
+    for (show, parts) in model.shows.values().zip(shows) {
+        if unit.input(&show.input).is_some_and(|value| !(show.from[0]..=show.from[1]).contains(&value)) {
+            covered.extend(parts);
+        }
+    }
+    covered
+}
+
 fn move_parts(session: Res<Session>, view: Res<View>, posts: Res<Posts>, mut shown: Query<(Entity, &mut Shown)>, mut parts: Query<&mut Transform, Without<Shown>>, mut visible: Query<&mut Visibility>) {
     let inside = view.inside(&session, &posts);
     let now = session.time();
     for (root, mut s) in &mut shown {
-        let Shown { unit, kind, joints, values, cycles, hidden_inside, .. } = &mut *s;
+        let Shown { unit, kind, joints, values, cycles, shows, hidden_inside, fickle, .. } = &mut *s;
         let (Some(unit), Some(model)) = (session.world.get(*unit), &kind.model) else { continue };
         let own = inside && unit.id == session.world.player();
         // The sight of a ship looks past its masts and funnels in every direction.
@@ -396,12 +419,12 @@ fn move_parts(session: Res<Session>, view: Res<View>, posts: Res<Posts>, mut sho
         if let Ok(mut v) = visible.get_mut(root) {
             v.set_if_neq(if past { Visibility::Hidden } else { Visibility::Inherited });
         }
-        let blocks = |part: Entity| own && hidden_inside.contains(&part);
-        for (cycle, entities) in model.cycles.values().zip(cycles.iter()) {
-            let turn = turn_of(unit.input(&cycle.input).unwrap_or(0.0), *cycle.length, entities.len());
-            for (i, part) in entities.iter().enumerate().filter_map(|(i, p)| Some((i, (*p)?))) {
-                if let Ok(mut v) = visible.get_mut(part) {
-                    v.set_if_neq(if i == turn && !blocks(part) { Visibility::Inherited } else { Visibility::Hidden });
+        if !fickle.is_empty() {
+            let mut covered = covered(unit, model, cycles, shows);
+            covered.extend(hidden_inside.iter().filter(|_| own));
+            for part in fickle.iter() {
+                if let Ok(mut v) = visible.get_mut(*part) {
+                    v.set_if_neq(if covered.contains(part) { Visibility::Hidden } else { Visibility::Inherited });
                 }
             }
         }
@@ -420,11 +443,6 @@ fn move_parts(session: Res<Session>, view: Res<View>, posts: Res<Posts>, mut sho
                 let way: DVec3 = joint.slides.iter().map(|i| model.slides[*i].direction.normalize_or_zero() * ways[*i]).sum();
                 let turn = Quat::from_axis_angle(joint.axis, (angle % std::f64::consts::TAU) as f32);
                 t.set_if_neq(Transform { translation: joint.rest.translation + way.as_vec3(), rotation: joint.rest.rotation * turn, scale: joint.rest.scale });
-            }
-        }
-        for part in hidden_inside.iter().filter(|p| !cycles.iter().flatten().any(|c| *c == Some(**p))) {
-            if let Ok(mut v) = visible.get_mut(*part) {
-                v.set_if_neq(if blocks(*part) { Visibility::Hidden } else { Visibility::Inherited });
             }
         }
     }
@@ -511,6 +529,22 @@ mod tests {
         let shown = |inputs: &[f64]| inputs.iter().map(|i| turn_of(*i, 0.2, 4)).collect::<Vec<_>>();
         assert_eq!(shown(&[0.0, 0.06, 0.11, 0.16, 0.21, 1000.06]), [0, 1, 2, 3, 0, 1]);
         assert_eq!(shown(&[-0.01, -0.06, -0.16, -1e-20]), [3, 2, 0, 0]);
+    }
+
+    #[test]
+    fn parts_are_shown_while_every_range_holds_their_input() {
+        let session = crate::session::tests::afloat();
+        let ship = session.player().unwrap();
+        let launcher = ship.kind.equipment.iter().zip(&ship.equipment).find(|(e, state)| matches!(e.spec, Spec::Launcher(_)) && state.count > 1).unwrap();
+        let (name, count) = (&launcher.0.name, launcher.1.count as f64);
+        let [a, b, c, d] = [1, 2, 3, 4].map(|i| Entity::from_raw_u32(i).unwrap());
+        let hidden = |[low, high]: [f64; 2]| {
+            let text = format!("file = 'a.glb'\nshows.full = {{ parts = ['a', 'b'], input = '{name}.count', from = [{low}, {high}] }}\nshows.any = {{ parts = ['b', 'c'], input = '{name}.count', from = [0, 5000] }}\nshows.other = {{ parts = ['d'], input = 'nothing.count', from = [7, 7] }}");
+            let model: Model = toml::from_str(&text).unwrap();
+            covered(ship, &model, &[], &[vec![a, b], vec![b, c], vec![d]])
+        };
+        assert_eq!([hidden([count, count]), hidden([0.0, count]), hidden([count, 5000.0])], [vec![], vec![], vec![]], "both ends belong to the range, and units without the input show everything");
+        assert_eq!([hidden([count + 1.0, 5000.0]), hidden([0.0, count - 1.0])], [vec![a, b], vec![a, b]]);
     }
 
     #[test]

@@ -60,7 +60,7 @@ impl Fits<'_> {
             Motion::Vehicle(_) => ("vehicle", Class::Vehicle),
             Motion::Cloud(_) => ("cloud", Class::Decoy),
             // Missiles may also be decoys that fly.
-            Motion::Missile(_) if matches!(class, Class::Aircraft | Class::Ship | Class::Vehicle | Class::Structure) => ("missile", Class::Missile),
+            Motion::Missile(_) if class.fights() => ("missile", Class::Missile),
             // What stands still may be a building as well as a parked aircraft or vehicle.
             Motion::Missile(_) | Motion::Fixed(_) => return,
         };
@@ -158,11 +158,12 @@ impl Fits<'_> {
                     mistakes.push((vec![item.clone(), component(weapon)], format!("the gun \"{weapon}\" has no \"turret\", so that no fire control can aim it; add one, or leave the gun to the human who steers the unit")));
                 }
                 let Some(Component::Launcher(launcher)) = self.unit.components.get(weapon) else { continue };
-                if control.engages.is_empty() || launcher.against.is_empty() || control.engages.iter().any(|c| launcher.against.contains(c)) {
+                if control.engages.is_empty() || control.engages.iter().any(|c| c.attacked(&launcher.against)) {
                     continue;
                 }
                 let list = |classes: &[Class]| classes.iter().map(|c| format!("\"{c}\"")).collect::<Vec<_>>().join(", ");
-                let message = format!("\"{name}\" never uses \"{weapon}\", because it engages {}, but the launcher is \"against\" {}", list(&control.engages), list(&launcher.against));
+                let against = if launcher.against.is_empty() { "without \"against\" is not meant for them".to_string() } else { format!("is \"against\" {}", list(&launcher.against)) };
+                let message = format!("\"{name}\" never uses \"{weapon}\", because it engages {}, but the launcher {against}", list(&control.engages));
                 mistakes.push((vec![component(name).key("engages"), component(weapon).key("against"), item], message));
             }
         }

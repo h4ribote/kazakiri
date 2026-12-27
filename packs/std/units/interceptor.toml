@@ -48,7 +48,7 @@ band = "X"
 range = "45km"
 azimuth = "60deg"
 elevation = ["-40deg", "40deg"]
-detects = ["ship", "aircraft"]
+detects = ["ship", "submarine", "aircraft"]
 
 [components.warning]
 type = "warning"
@@ -71,7 +71,7 @@ unit = "std:gannet"
 count = 4
 mounts = ["pylon_inner_l", "pylon_inner_r", "pylon_outer_l", "pylon_outer_r"]
 shown = true
-against = ["ship"]
+against = ["ship", "submarine"]
 interval = "1.5s"
 range = ["5km", "45km"]
 speed = "10m/s"

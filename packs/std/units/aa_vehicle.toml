@@ -47,7 +47,7 @@ on = false
 type = "optic"
 mount = "eye"
 range = "2.4km"
-detects = ["aircraft", "vehicle", "ship", "structure"]
+detects = ["aircraft", "vehicle", "ship", "submarine", "structure"]
 
 [components.link]
 type = "datalink"

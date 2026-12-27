@@ -5,7 +5,7 @@ use crate::flight::{Controls, STEP, State};
 use crate::kind::{Kind, Kinds};
 use crate::logic::Signal;
 use crate::missile::MissileState;
-use crate::mission::{Progress, fights};
+use crate::mission::Progress;
 use crate::picture::{Contact, ContactId, Estimate, Measurement, Picture, Times, merge};
 use crate::pilot::Orders;
 use crate::places;
@@ -134,6 +134,7 @@ impl World {
         self.progress.appeared.insert(name.to_string(), id);
         let orders = self.progress.orders.get(name).unwrap_or(&p.orders).clone();
         self.give(id, orders);
+        self.get_mut(id).unwrap().settle_components();
         Ok(id)
     }
 
@@ -151,7 +152,7 @@ impl World {
     pub(crate) fn add(&mut self, kind: Arc<Kind>, name: &str, side: Option<SideId>, position: DVec3, velocity: DVec3, attitude: DQuat) -> UnitId {
         let id = UnitId(self.next);
         self.next += 1;
-        if let Some(side) = side.filter(|_| fights(kind.def.class)) {
+        if let Some(side) = side.filter(|_| kind.def.class.fights()) {
             self.progress.fielded.insert(side);
         }
         let motion = match &kind.def.motion {
@@ -203,6 +204,7 @@ impl World {
             self.obey(c);
         }
         if self.steps.is_multiple_of(STEPS_PER_TICK) {
+            self.set_up();
             self.sense();
             self.think();
             self.steer();

@@ -15,7 +15,7 @@ pub struct Launcher {
     /// Mounts that are used in turn. With `shown`, each carries one of the first units visibly.
     #[serde(default)]
     pub mounts: Vec<String>,
-    /// Classes of targets that automatic pilots and fire control use the launcher against; empty means all.
+    /// Classes of targets that automatic pilots and fire control use the launcher against; empty means all except torpedoes and mines.
     #[serde(default)]
     pub against: Vec<Class>,
     /// Turns the launcher toward the target before a release. Without it, units leave along their mounts.

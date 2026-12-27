@@ -127,10 +127,11 @@ fn meets(terrain: &Terrain, from: DVec3, along: DVec3, start: f64) -> DVec3 {
 fn breadth(class: Class) -> f64 {
     match class {
         Class::Ship => 40.0,
+        Class::Submarine => 30.0,
         Class::Structure => 15.0,
         Class::Aircraft => 10.0,
         Class::Vehicle => 4.0,
-        Class::Missile | Class::Shell | Class::Decoy => 0.0,
+        Class::Missile | Class::Torpedo | Class::Mine | Class::Shell | Class::Decoy => 0.0,
     }
 }
 

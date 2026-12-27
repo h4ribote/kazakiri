@@ -1,0 +1,104 @@
+//! Names of classes, components, states and reasons, each in Japanese and in English.
+
+use super::Words;
+use crate::hands::Handling;
+use crate::hud::hits::Hit;
+use kazakiri_data::unit::component::RadarRole;
+use kazakiri_data::unit::{Class, Component};
+use kazakiri_sim::Defence;
+use kazakiri_sim::event::{Refusal, Status};
+
+impl Words {
+    pub fn class(&self, class: Class) -> &'static str {
+        self.pick(match class {
+            Class::Aircraft => ["航空機", "AIRCRAFT"],
+            Class::Ship => ["艦船", "SHIP"],
+            Class::Submarine => ["潜水艦", "SUBMARINE"],
+            Class::Vehicle => ["車両", "VEHICLE"],
+            Class::Structure => ["施設", "STRUCTURE"],
+            Class::Missile => ["ミサイル", "MISSILE"],
+            Class::Torpedo => ["魚雷", "TORPEDO"],
+            Class::Mine => ["機雷", "MINE"],
+            Class::Shell => ["砲弾", "SHELL"],
+            Class::Decoy => ["囮", "DECOY"],
+        })
+    }
+
+    pub fn radar(&self, role: RadarRole) -> &'static str {
+        self.pick(match role {
+            RadarRole::Search => ["捜索", "SEARCH"],
+            RadarRole::Fire => ["射撃管制", "FIRE CONTROL"],
+            RadarRole::Seeker => ["誘導弾", "SEEKER"],
+        })
+    }
+
+    /// General name of a component.
+    pub fn component(&self, component: &Component) -> &'static str {
+        self.pick(match component {
+            Component::Radar(_) => return self.radar,
+            Component::Jammer(_) => return self.jammer,
+            Component::Launcher(_) => ["発射装置", "LAUNCHER"],
+            Component::Gun(_) => ["機関砲", "GUN"],
+            Component::Optic(_) => ["光学照準", "SIGHT"],
+            Component::Warning(_) => ["警報装置", "WARNING RECEIVER"],
+            Component::Datalink(_) => ["データリンク", "DATALINK"],
+            Component::FireControl(_) => ["射撃管制", "FIRE CONTROL"],
+            Component::Warhead(_) => ["弾頭", "WARHEAD"],
+        })
+    }
+
+    pub fn refusal(&self, reason: Refusal) -> &'static str {
+        self.pick(match reason {
+            Refusal::Unknown => ["使えない", "NOT AVAILABLE"],
+            Refusal::Empty => ["残弾なし", "EMPTY"],
+            Refusal::NotReady => ["準備中", "NOT READY"],
+            Refusal::Folded => ["展開中", "SETTING UP"],
+            Refusal::Broken => ["故障", "BROKEN"],
+            Refusal::NoTarget => ["目標未選択", "NO TARGET"],
+            Refusal::TooClose => ["近すぎる", "TOO CLOSE"],
+            Refusal::TooFar => ["遠すぎる", "TOO FAR"],
+        })
+    }
+
+    /// Effect of the own shots.
+    pub fn hit(&self, hit: Hit) -> &'static str {
+        self.pick(match hit {
+            Hit::Little => ["効果は小さい", "LITTLE EFFECT"],
+            Hit::Full => ["命中", "HIT"],
+            Hit::Kill => ["撃破", "DESTROYED"],
+        })
+    }
+
+    pub fn hull(&self, handling: Handling) -> &'static str {
+        self.pick(match handling {
+            Handling::Aircraft => ["機体", "HULL"],
+            Handling::Ship => ["船体", "HULL"],
+            Handling::Vehicle => ["車体", "HULL"],
+        })
+    }
+
+    pub fn lost(&self, handling: Handling) -> &'static str {
+        self.pick(match handling {
+            Handling::Aircraft => ["機体を失った", "AIRCRAFT LOST"],
+            Handling::Ship => ["艦を失った", "SHIP LOST"],
+            Handling::Vehicle => ["車両を失った", "VEHICLE LOST"],
+        })
+    }
+
+    pub fn defends(&self, defence: Defence) -> &'static str {
+        self.pick(match defence {
+            Defence::Free => ["自由", "FREE"],
+            Defence::Target => ["指示目標のみ", "TARGET ONLY"],
+            Defence::Hold => ["停止", "HOLD"],
+        })
+    }
+
+    pub fn status(&self, status: Status) -> &'static str {
+        self.pick(match status {
+            Status::Hidden => ["", ""],
+            Status::Open => ["未達成", "open"],
+            Status::Complete => ["達成", "complete"],
+            Status::Failed => ["失敗", "failed"],
+        })
+    }
+}

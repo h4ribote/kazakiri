@@ -25,7 +25,7 @@ ford = "1.3m"
 type = "optic"
 mount = "eye"
 range = "2.8km"
-detects = ["vehicle", "aircraft", "ship", "structure"]
+detects = ["vehicle", "aircraft", "ship", "submarine", "structure"]
 
 [components.link]
 type = "datalink"
@@ -57,7 +57,7 @@ unit = "std:lance"
 count = 6
 mounts = ["lance_l", "lance_r"]
 shown = true
-against = ["vehicle", "ship", "structure"]
+against = ["vehicle", "ship", "submarine", "structure"]
 direct = true
 interval = "9s"
 range = ["150m", "3500m"]
@@ -67,6 +67,6 @@ turret = { rate = "30deg/s", base = "gun", azimuth = ["0deg", "0deg"], elevation
 [components.crew]
 type = "fire_control"
 weapons = ["gun", "lance"]
-engages = ["vehicle", "aircraft", "ship"]
+engages = ["vehicle", "aircraft", "ship", "submarine"]
 reaction = "4s"
 rests_when_manned = true

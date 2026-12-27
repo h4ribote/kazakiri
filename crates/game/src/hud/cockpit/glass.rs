@@ -297,6 +297,7 @@ fn hindrance(hindrance: Hindrance) -> &'static str {
             Refusal::Unknown => "---",
             Refusal::Empty => "EMPTY",
             Refusal::NotReady => "WAIT",
+            Refusal::Folded => "SETUP",
             Refusal::Broken => "BROKEN",
             Refusal::NoTarget => "NO TGT",
             Refusal::TooClose => "TOO NEAR",

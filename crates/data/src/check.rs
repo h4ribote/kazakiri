@@ -106,7 +106,13 @@ impl Library {
                     found.extend(mistakes);
                     found.extend(c.directors.iter().enumerate().filter_map(|(i, d)| Some((at.key("directors").index(i), radar(unit, d)?))));
                 }
-                Component::Radar(_) | Component::Optic(_) | Component::Jammer(_) | Component::Warning(_) | Component::Datalink(_) | Component::Gun(_) | Component::Warhead(_) => {}
+                Component::Radar(_) => {}
+                Component::Optic(_) => {}
+                Component::Jammer(_) => {}
+                Component::Warning(_) => {}
+                Component::Datalink(_) => {}
+                Component::Gun(_) => {}
+                Component::Warhead(_) => {}
             }
             let mounts: Vec<(Item, &str)> = match component {
                 Component::Launcher(Launcher { mounts, .. }) | Component::Gun(Gun { mounts, .. }) => mounts.iter().enumerate().map(|(i, m)| (at.key("mounts").index(i), m.as_str())).collect(),
@@ -534,10 +540,13 @@ fn model(model: &Model, folder: &Path, cause: &dyn Fn(&[Item]) -> Item) -> Found
     let animations = model.animations.iter().map(|(name, a)| ("animations", name, &a.input));
     let slides = model.slides.iter().map(|(name, s)| ("slides", name, &s.input));
     let cycles = model.cycles.iter().map(|(name, c)| ("cycles", name, &c.input));
+    let shows = model.shows.iter().map(|(name, s)| ("shows", name, &s.input));
     let flames = model.flames.iter().map(|(name, f)| ("flames", name, &f.input));
-    for (table, name, input) in animations.chain(slides).chain(cycles).chain(flames) {
+    for (table, name, input) in animations.chain(slides).chain(cycles).chain(shows).chain(flames) {
         found.extend(input_mistake(input).map(|message| (top.key(table).key(name).key("input"), message)));
     }
+    let reversed = model.shows.iter().filter(|(_, s)| s.from[0] > s.from[1]);
+    found.extend(reversed.map(|(name, s)| (top.key("shows").key(name).key("from"), format!("no value lies from {} to {}, so that the parts would never be shown; write the lower one first", s.from[0], s.from[1]))));
     let mounts = model.mounts.iter().map(|(name, m)| ("mounts", name, m.direction));
     let slides = model.slides.iter().map(|(name, s)| ("slides", name, s.direction));
     for (table, name, _) in mounts.chain(slides).filter(|(.., direction)| direction.length() < 1e-6) {
@@ -572,6 +581,9 @@ fn model(model: &Model, folder: &Path, cause: &dyn Fn(&[Item]) -> Item) -> Found
     }
     for (name, cycle) in &model.cycles {
         used.extend(list(top.key("cycles").key(name).key("parts"), &cycle.parts));
+    }
+    for (name, show) in &model.shows {
+        used.extend(list(top.key("shows").key(name).key("parts"), &show.parts));
     }
     for (name, mount) in &model.mounts {
         used.extend(mount.part.iter().map(|part| (top.key("mounts").key(name).key("part"), part.clone())));

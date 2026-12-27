@@ -457,7 +457,7 @@ impl World {
         let own = length(unit).unwrap_or(0.0);
         let friends = self.units.iter().filter(|u| u.id != unit.id && u.alive() && u.side == unit.side);
         let friends = friends.filter_map(|u| Some(Neighbor { id: u.id, at: u.position, velocity: u.velocity, length: length(u)? }));
-        let others = self.known(unit.id).iter().filter(|c| c.class == Class::Ship);
+        let others = self.known(unit.id).iter().filter(|c| matches!(c.class, Class::Ship | Class::Submarine));
         friends.chain(others.map(|c| Neighbor { id: c.unit, at: c.at(self.time()), velocity: c.velocity_at(self.time()), length: own })).collect()
     }
 

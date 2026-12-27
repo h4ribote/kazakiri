@@ -190,8 +190,8 @@ fn missiles_leave_different_mounts_with_the_velocity_of_the_aircraft() {
     for (i, (place, velocity, carrier, launch, time)) in released.iter().enumerate() {
         assert!(place.distance(mounts[i].at) < 2.5, "missile {i} left at {place}, not at {}", mounts[i].at);
         assert!((velocity.length() - carrier.length() - 10.0).abs() < 0.5, "missile {i}: {velocity} from {carrier}");
-        let (target, position, _) = launch.target.unwrap();
-        assert!(launch.by == jet && (launch.time - time).abs() < 0.02 && Some(target) == contact && position.distance(DVec3::new(0.0, 4.0, -30000.0)) < 1.0);
+        let goal = launch.target.unwrap();
+        assert!(launch.by == jet && (launch.time - time).abs() < 0.02 && goal.contact == contact && goal.at.distance(DVec3::new(0.0, 4.0, -30000.0)) < 1.0);
     }
     assert!(released[0].0.x < 0.0 && released[1].0.x > 0.0);
     assert_eq!(w.get(jet).unwrap().equipment[part(&w, jet, "gannet")].count, 1);
@@ -249,7 +249,7 @@ fn hold_missiles(w: &mut World, by: UnitId) {
 /// Like `hold_missiles` for those released after a time.
 fn hold_missiles_since(w: &mut World, by: UnitId, time: f64) {
     let from = w.get(by).unwrap().position;
-    let flying: Vec<(UnitId, DVec3)> = w.units().iter().filter(|u| u.launch.is_some_and(|l| l.by == by && l.time >= time)).filter_map(|u| Some((u.id, u.launch?.target?.1))).collect();
+    let flying: Vec<(UnitId, DVec3)> = w.units().iter().filter(|u| u.launch.is_some_and(|l| l.by == by && l.time >= time)).filter_map(|u| Some((u.id, u.launch?.target?.at))).collect();
     for (missile, target) in flying {
         put(w, missile, from.lerp(target, 0.5) + DVec3::Y * 50.0, (target - from).normalize() * 100.0);
     }
@@ -334,7 +334,7 @@ fn fire_control_waits_for_its_reaction_and_respects_the_salvo() {
 fn targets_of(w: &World, by: UnitId) -> Vec<DVec3> {
     let mut all: Vec<DVec3> = vec![];
     for u in w.units().iter().filter(|u| u.launch.is_some_and(|l| l.by == by)) {
-        let at = u.launch.unwrap().target.unwrap().1;
+        let at = u.launch.unwrap().target.unwrap().at;
         if !all.iter().any(|p| p.distance(at) < 2000.0) {
             all.push(at);
         }
@@ -356,7 +356,7 @@ fn channels_take_the_most_dangerous_targets_and_keep_them() {
     // The far target gets its turn when a channel becomes free.
     let near = id(&w, "b");
     w.get_mut(near).unwrap().health = 0.5;
-    let missile = w.units().iter().find(|u| u.launch.is_some_and(|l| l.target.unwrap().1.distance(places[1]) < 1500.0)).unwrap().id;
+    let missile = w.units().iter().find(|u| u.launch.is_some_and(|l| l.target.unwrap().at.distance(places[1]) < 1500.0)).unwrap().id;
     put(&mut w, missile, places[1], DVec3::NEG_Z);
     w.step(&[]);
     let events = run(&mut w, 8.0, |w| {
@@ -366,7 +366,7 @@ fn channels_take_the_most_dangerous_targets_and_keep_them() {
     assert!(w.get(near).is_none());
     let shots = launches(&events, b);
     assert_eq!(shots.len(), 2);
-    assert!(w.get(shots[0].1).unwrap().launch.unwrap().target.unwrap().1.distance(places[0]) < 2500.0);
+    assert!(w.get(shots[0].1).unwrap().launch.unwrap().target.unwrap().at.distance(places[0]) < 2500.0);
 }
 
 #[test]
@@ -381,7 +381,7 @@ fn missiles_come_before_aircraft() {
         hold_missiles(w, b);
     });
     let first = launches(&events, b)[0].1;
-    assert!(w.get(first).unwrap().launch.unwrap().target.unwrap().1.distance(place) < 100.0);
+    assert!(w.get(first).unwrap().launch.unwrap().target.unwrap().at.distance(place) < 100.0);
 }
 
 #[test]
@@ -439,7 +439,7 @@ fn far_more_dangerous_targets_replace_engaged_ones() {
             show_all(w, "red");
             hold_missiles(w, b);
         });
-        let shots = w.units().iter().filter(|u| u.launch.is_some_and(|l| l.by == b && l.time > late && l.target.unwrap().1.distance(place) < 100.0)).count();
+        let shots = w.units().iter().filter(|u| u.launch.is_some_and(|l| l.by == b && l.time > late && l.target.unwrap().at.distance(place) < 100.0)).count();
         shots > 0
     };
     assert!(engaged_after(DVec3::new(-2000.0, 1500.0, -5000.0), 300.0), "the near target is left alone");
@@ -975,7 +975,7 @@ fn ship_attacks_the_target_within_reach_whatever_the_order() {
         });
         let sent = launches(&events, raider);
         assert_eq!(sent.len(), 2, "attack = {attack}");
-        assert!(sent.iter().all(|(_, m)| w.get(*m).unwrap().launch.unwrap().target.unwrap().1.distance(DVec3::new(20_000.0, 4.0, 0.0)) < 100.0));
+        assert!(sent.iter().all(|(_, m)| w.get(*m).unwrap().launch.unwrap().target.unwrap().at.distance(DVec3::new(20_000.0, 4.0, 0.0)) < 100.0));
     }
 }
 

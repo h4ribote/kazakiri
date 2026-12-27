@@ -826,11 +826,22 @@
           "enum": [
             "aircraft",
             "ship",
+            "submarine",
             "vehicle",
             "structure",
             "missile",
             "decoy"
           ],
+          "type": "string"
+        },
+        {
+          "const": "torpedo",
+          "description": "Runs through the water. Lists of classes that are empty leave it out.",
+          "type": "string"
+        },
+        {
+          "const": "mine",
+          "description": "Lies in the water and waits. Lists of classes that are empty leave it out.",
           "type": "string"
         },
         {
@@ -977,7 +988,7 @@
               "description": "Width of the beam. Noise from inside the beam hides targets, and a narrow beam measures directions more precisely. Must be above 0deg and at most 180deg."
             },
             "detects": {
-              "description": "Classes of targets that the radar looks for; empty means all except shells. Decoys are always seen, because their echo looks like a target.",
+              "description": "Classes of targets that the radar looks for; empty means all except shells, torpedoes and mines. Decoys are always seen, because their echo looks like a target.",
               "items": {
                 "$ref": "#/definitions/Class"
               },
@@ -1038,6 +1049,17 @@
               ],
               "description": "A radar that guides weapons makes warning receivers report a threat."
             },
+            "setup": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Time in which the antenna comes out after it has been switched on, and goes back after it has been switched off. It works only while it is all the way out. Must be above 0s and at most 60min."
+            },
             "turn_rate": {
               "allOf": [
                 {
@@ -1071,7 +1093,7 @@
               "description": "Half of the width of the watched sector around the direction of the mount. Must be above 0deg and at most 180deg."
             },
             "detects": {
-              "description": "Classes of targets that are reported; empty means all except shells and decoys.",
+              "description": "Classes of targets that are reported; empty means all except shells, torpedoes, mines and decoys.",
               "items": {
                 "$ref": "#/definitions/Class"
               },
@@ -1112,6 +1134,17 @@
                 }
               ],
               "description": "Distance at which a target is recognized that looks 3 m wide and 3 m high. Larger ones are recognized farther away in proportion to their apparent width. Must be above 0m."
+            },
+            "setup": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Time in which the optic comes out after it has been switched on, and goes back after it has been switched off. It works only while it is all the way out. Must be above 0s and at most 60min."
             },
             "type": {
               "const": "optic",
@@ -1159,6 +1192,17 @@
               ],
               "description": "Distance at which the noise equals the internal noise of a radar that looks at the jammer. Must be above 0m."
             },
+            "setup": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Time in which the antenna comes out after it has been switched on, and goes back after it has been switched off. It works only while it is all the way out. Must be above 0s and at most 60min."
+            },
             "type": {
               "const": "jammer",
               "type": "string"
@@ -1195,6 +1239,17 @@
               "exclusiveMinimum": 0,
               "format": "double",
               "type": "number"
+            },
+            "setup": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Time in which the antenna comes out after it has been switched on, and goes back after it has been switched off. It works only while it is all the way out. Must be above 0s and at most 60min."
             },
             "type": {
               "const": "warning",
@@ -1238,6 +1293,17 @@
               ],
               "description": "Longest distance to another member; the shorter one of both members counts. Must be above 0m."
             },
+            "setup": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Time in which the antenna comes out after it has been switched on, and goes back after it has been switched off. It works only while it is all the way out. Must be above 0s and at most 60min."
+            },
             "type": {
               "const": "datalink",
               "type": "string"
@@ -1255,7 +1321,7 @@
           "description": "Releases other units: missiles, decoys or anything else.",
           "properties": {
             "against": {
-              "description": "Classes of targets that automatic pilots and fire control use the launcher against; empty means all.",
+              "description": "Classes of targets that automatic pilots and fire control use the launcher against; empty means all except torpedoes and mines.",
               "items": {
                 "$ref": "#/definitions/Class"
               },
@@ -1598,7 +1664,7 @@
           "description": "Explodes near the target or on impact. Switch: `detonate`.",
           "properties": {
             "against": {
-              "description": "Classes of units that the fuse reacts to at that distance; empty means all except shells. Others set it off only by touching it.",
+              "description": "Classes of units that the fuse reacts to at that distance; empty means all except shells, torpedoes and mines. Others set it off only by touching it.",
               "items": {
                 "$ref": "#/definitions/Class"
               },
@@ -1715,7 +1781,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Classes of targets that the radar looks for; empty means all except shells. Decoys are always seen, because their echo looks like a target."
+              "description": "Classes of targets that the radar looks for; empty means all except shells, torpedoes and mines. Decoys are always seen, because their echo looks like a target."
             },
             "elevation": {
               "anyOf": [
@@ -1821,6 +1887,24 @@
               ],
               "description": "A radar that guides weapons makes warning receivers report a threat."
             },
+            "setup": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time in which the antenna comes out after it has been switched on, and goes back after it has been switched off. It works only while it is all the way out. Must be above 0s and at most 60min."
+            },
             "turn_rate": {
               "anyOf": [
                 {
@@ -1874,7 +1958,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Classes of targets that are reported; empty means all except shells and decoys."
+              "description": "Classes of targets that are reported; empty means all except shells, torpedoes, mines and decoys."
             },
             "elevation": {
               "anyOf": [
@@ -1946,6 +2030,24 @@
                 }
               ],
               "description": "Distance at which a target is recognized that looks 3 m wide and 3 m high. Larger ones are recognized farther away in proportion to their apparent width. Must be above 0m."
+            },
+            "setup": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time in which the optic comes out after it has been switched on, and goes back after it has been switched off. It works only while it is all the way out. Must be above 0s and at most 60min."
             },
             "type": {
               "const": "optic",
@@ -2024,6 +2126,24 @@
               ],
               "description": "Distance at which the noise equals the internal noise of a radar that looks at the jammer. Must be above 0m."
             },
+            "setup": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time in which the antenna comes out after it has been switched on, and goes back after it has been switched off. It works only while it is all the way out. Must be above 0s and at most 60min."
+            },
             "type": {
               "const": "jammer",
               "type": "string"
@@ -2076,6 +2196,24 @@
               ],
               "default": 3.0,
               "description": "Distance at which a radar is heard, as a multiple of its range against 1 m2."
+            },
+            "setup": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time in which the antenna comes out after it has been switched on, and goes back after it has been switched off. It works only while it is all the way out. Must be above 0s and at most 60min."
             },
             "type": {
               "const": "warning",
@@ -2143,6 +2281,24 @@
               ],
               "description": "Longest distance to another member; the shorter one of both members counts. Must be above 0m."
             },
+            "setup": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time in which the antenna comes out after it has been switched on, and goes back after it has been switched off. It works only while it is all the way out. Must be above 0s and at most 60min."
+            },
             "type": {
               "const": "datalink",
               "type": "string"
@@ -2166,7 +2322,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Classes of targets that automatic pilots and fire control use the launcher against; empty means all."
+              "description": "Classes of targets that automatic pilots and fire control use the launcher against; empty means all except torpedoes and mines."
             },
             "count": {
               "anyOf": [
@@ -2762,7 +2918,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Classes of units that the fuse reacts to at that distance; empty means all except shells. Others set it off only by touching it."
+              "description": "Classes of units that the fuse reacts to at that distance; empty means all except shells, torpedoes and mines. Others set it off only by touching it."
             },
             "arming": {
               "anyOf": [

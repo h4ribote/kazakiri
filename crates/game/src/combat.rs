@@ -75,15 +75,15 @@ impl Selection {
     }
 }
 
-/// Contacts that can be chosen as targets. Missiles, shells and decoys come and go too quickly for that.
+/// Contacts that can be chosen as targets. Missiles, torpedoes, shells and decoys come and go too quickly for that.
 pub fn can_be_target(contact: &Contact) -> bool {
-    contact.hostile && !matches!(contact.class, Class::Missile | Class::Shell | Class::Decoy)
+    contact.hostile && !contact.class.is_shot() && contact.class != Class::Decoy
 }
 
 /// Whether a weapon is meant for targets of a class. Guns and what needs no target suit all of them.
 pub fn suits(weapon: &Component, class: Class) -> bool {
     match weapon {
-        Component::Launcher(l) => !l.needs_target || l.against.is_empty() || l.against.contains(&class),
+        Component::Launcher(l) => !l.needs_target || class.attacked(&l.against),
         Component::Gun(_) => true,
         _ => false,
     }
@@ -109,7 +109,7 @@ struct Choice {
 
 /// Whether a weapon is made for a class, even if it can be fired without a target.
 fn is_made_for(weapon: &Component, class: Class) -> bool {
-    if let Component::Launcher(l) = weapon { l.against.is_empty() || l.against.contains(&class) } else { suits(weapon, class) }
+    if let Component::Launcher(l) = weapon { class.attacked(&l.against) } else { suits(weapon, class) }
 }
 
 /// Contacts among which the player of a unit chooses with a weapon.

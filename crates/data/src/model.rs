@@ -6,11 +6,55 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 /// Inputs that units provide.
-pub const INPUTS: [&str; 27] = [
-    "stick_x", "stick_y", "throttle", "elevator", "aileron", "rudder", "flaps", "gear", "airbrake", "power", "reheat", "speed", "helm", "steer", "travel_l", "travel_r", "airspeed", "mach", "altitude", "climb", "heading", "pitch", "bank", "load", "alpha", "fuel", "health",
-];
+pub const INPUTS: [&str; UNIT.len()] = *UNIT.first_chunk().unwrap();
 /// Inputs that every component provides, written behind its name and a dot.
-pub const COMPONENT_INPUTS: [&str; 6] = ["azimuth", "elevation", "scan", "count", "recoil", "spin"];
+pub const COMPONENT_INPUTS: [&str; COMPONENT.len()] = *COMPONENT.first_chunk().unwrap();
+
+const UNIT: &[&str] = &[
+    // Levers of the pilot.
+    "stick_x",
+    "stick_y",
+    "throttle",
+    // Parts of aircraft.
+    "elevator",
+    "aileron",
+    "rudder",
+    "flaps",
+    "gear",
+    "airbrake",
+    "power",
+    "reheat",
+    // Ships.
+    "speed",
+    "helm",
+    // Vehicles.
+    "steer",
+    "travel_l",
+    "travel_r",
+    // State of flight.
+    "airspeed",
+    "mach",
+    "altitude",
+    "climb",
+    "heading",
+    "pitch",
+    "bank",
+    "load",
+    "alpha",
+    "fuel",
+    "health",
+];
+
+const COMPONENT: &[&str] = &[
+    "azimuth",
+    "elevation",
+    "scan",
+    "count",
+    "recoil",
+    "spin",
+    "out",
+];
+
 /// Form of the input for a single barrel among several, whose mounts count from 1.
 pub const BARREL_INPUT: &str = "recoil_1";
 
@@ -38,6 +82,8 @@ pub struct Model {
     pub slides: IndexMap<String, Slide>,
     #[serde(default)]
     pub cycles: IndexMap<String, Cycle>,
+    #[serde(default)]
+    pub shows: IndexMap<String, Show>,
     #[serde(default)]
     pub flames: IndexMap<String, Flame>,
     /// Working instruments of the cockpit of an aircraft. Without any, the player sees the displays of the view from outside there too.
@@ -72,7 +118,7 @@ fn forward() -> Vec3 {
 
 /// Turns parts about their hinges in proportion to an input. Several animations of one part add up.
 ///
-/// Inputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, `steer`, `travel_l` and `travel_r` (metres that each side of a vehicle has rolled), and for components `<name>.azimuth`, `<name>.elevation` (radians), `<name>.scan` (turns), `<name>.count` (what is left), `<name>.recoil` (1 at a shot of a gun or cannon, and back to 0 until the next one), `<name>.recoil_1` and so on (the same for the barrel at a single mount) and `<name>.spin` (rounds that a bundle of revolving barrels has moved on by, which starts and stops with the fire). The levers of the pilot give `stick_x`, `stick_y` (-1 to 1, to the right and back) and `throttle` (0 to 1, and 1.1 with full reheat). The state of flight gives `airspeed`, `climb` (metres per second), `altitude` (metres), `heading`, `pitch`, `bank`, `alpha` (radians), `mach`, `load`, `fuel` (kilograms) and `health` (0 to 1).
+/// Inputs are `elevator`, `aileron`, `rudder`, `flaps`, `gear`, `airbrake`, `power`, `reheat`, `speed` (0 to 1), `helm`, `steer`, `travel_l` and `travel_r` (metres that each side of a vehicle has rolled), and for components `<name>.azimuth`, `<name>.elevation` (radians), `<name>.scan` (turns), `<name>.count` (what is left), `<name>.recoil` (1 at a shot of a gun or cannon, and back to 0 until the next one), `<name>.recoil_1` and so on (the same for the barrel at a single mount), `<name>.spin` (rounds that a bundle of revolving barrels has moved on by, which starts and stops with the fire) and `<name>.out` (0 while a component with a `setup` is stowed, and 1 while it is ready). The levers of the pilot give `stick_x`, `stick_y` (-1 to 1, to the right and back) and `throttle` (0 to 1, and 1.1 with full reheat). The state of flight gives `airspeed`, `climb` (metres per second), `altitude` (metres), `heading`, `pitch`, `bank`, `alpha` (radians), `mach`, `load`, `fuel` (kilograms) and `health` (0 to 1).
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Animation {
@@ -120,6 +166,17 @@ pub struct Cycle {
     /// Change of the input after which the first part is shown again.
     #[schemars(extend("above" = "0m"))]
     pub length: Length,
+}
+
+/// Shows parts only while an input lies in a range, such as a cover that is thrown off by a launch. A part of several of them is shown while all agree.
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Show {
+    pub parts: Vec<String>,
+    /// The same inputs as those of animations. Units without the input always show the parts.
+    pub input: String,
+    /// Lowest and highest value at which the parts are shown.
+    pub from: [f64; 2],
 }
 
 /// Exhaust flame that grows with an input.

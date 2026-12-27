@@ -1,7 +1,6 @@
 //! What automatic ships do under attack by missiles: they turn so that their weapons bear, and release decoys.
 
 use crate::approach::closest;
-use crate::kind::Kind;
 use crate::sensors::cross_section;
 use crate::ship::{along, heading, wrap};
 use crate::unit::Unit;
@@ -82,9 +81,9 @@ struct Sector {
 }
 
 impl Sector {
-    fn new(kind: &Kind, component: usize) -> Sector {
-        let Some([left, right]) = sideways(kind, component) else { return Sector { middle: 0.0, half: f64::INFINITY } };
-        let rest = heading(kind.equipment[component].mounts[0].direction);
+    fn new(unit: &Unit, component: usize) -> Sector {
+        let Some([left, right]) = sideways(&unit.kind, component) else { return Sector { middle: 0.0, half: f64::INFINITY } };
+        let rest = heading(unit.mount(component, 0).direction);
         Sector { middle: rest + (left + right) / 2.0, half: if right - left > TAU - 0.01 { f64::INFINITY } else { (right - left) / 2.0 - MARGIN } }
     }
 
@@ -207,7 +206,7 @@ impl World {
     /// Weapons of the fire controls of a unit that can shoot at missiles, with the radars that have to light up the target for them.
     fn weapons_against_missiles(&self, unit: &Unit) -> Vec<Weapon> {
         let kind = &unit.kind;
-        let sector = |i: usize| Sector::new(kind, i);
+        let sector = |i: usize| Sector::new(unit, i);
         let mut all = vec![];
         for (e, _) in kind.equipment.iter().zip(&unit.equipment).filter(|(_, s)| s.active()) {
             let Component::FireControl(control) = &e.spec else { continue };

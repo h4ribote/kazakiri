@@ -82,7 +82,7 @@ fn radar(sheet: &mut Sheet, cabin: &Cabin) {
         let x = wide * (k * 2.0 - 1.0);
         sheet.line(Vec2::new(x, low), Vec2::new(x, high), 0.0005, SOFT);
     }
-    let on = own.is_some_and(|i| frame.unit.equipment[*i].active());
+    let on = own.is_some_and(|i| frame.unit.equipment[*i].works());
     if on {
         let sweep = ((frame.session.time() * 0.8).fract() * 4.0 - 2.0).abs() as f32 - 1.0;
         sheet.line(Vec2::new(wide * sweep, low), Vec2::new(wide * sweep, high), 0.0008, GREEN.with_alpha(0.5));
@@ -96,7 +96,7 @@ fn radar(sheet: &mut Sheet, cabin: &Cabin) {
             continue;
         }
         let at = Vec2::new(bearing / sector * wide, low + (high - low) * share);
-        let r = if c.class == Class::Missile { 0.0018 } else { 0.0030 } * u;
+        let r = if matches!(c.class, Class::Missile | Class::Torpedo | Class::Mine) { 0.0018 } else { 0.0030 } * u;
         sheet.ink.area(sheet.on, &[Vec2::new(-r, -r), Vec2::new(r, -r), Vec2::new(r, r), Vec2::new(-r, r)].map(|d| (at + d).clamp(-h, h)), contact_color(c));
         if chosen.is_some_and(|t| t.id == c.id) {
             let r = 0.0068 * u;
@@ -238,7 +238,7 @@ fn map(sheet: &mut Sheet, cabin: &Cabin) {
     for c in known(frame.session, frame.unit).filter(|c| c.class != Class::Structure || c.hostile) {
         let at = place(c.at(frame.session.time()));
         if sheet.on.holds(at, 0.004 * u) {
-            let r = if c.class == Class::Missile { 0.0018 } else { 0.0028 } * u;
+            let r = if matches!(c.class, Class::Missile | Class::Torpedo | Class::Mine) { 0.0018 } else { 0.0028 } * u;
             sheet.ink.area(sheet.on, &[Vec2::new(-r, -r), Vec2::new(r, -r), Vec2::new(r, r), Vec2::new(-r, r)].map(|d| at + d), contact_color(c));
         }
         if chosen == Some(c.id) {

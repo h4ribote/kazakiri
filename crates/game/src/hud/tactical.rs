@@ -277,11 +277,30 @@ fn symbol(canvas: &mut Canvas, at: Vec2, course: Vec2, class: Class, color: Colo
             let side = along.perp() * 3.4;
             canvas.fill(&[along * 9.0, along * 3.0 + side, side - along * 7.0, -side - along * 7.0, along * 3.0 - side].map(|d| at + d), color);
         }
+        // The same hull, empty and with a sail across it.
+        Class::Submarine => {
+            let along = if along == Vec2::ZERO { Vec2::NEG_Y } else { along };
+            let side = along.perp() * 3.4;
+            canvas.path(&[along * 9.0, along * 3.0 + side, side - along * 7.0, -side - along * 7.0, along * 3.0 - side, along * 9.0].map(|d| at + d), 1.6, color);
+            canvas.line(at - side * 1.8, at + side * 1.8, 1.8, color);
+        }
+        // A missile with fins at its tail.
+        Class::Torpedo => {
+            canvas.line(at - along * 3.0, at + along * 7.0, 2.2, color);
+            canvas.line(at - along * 3.0 - along.perp() * 3.0, at - along * 3.0 + along.perp() * 3.0, 1.6, color);
+        }
+        // A ball with horns.
+        Class::Mine => {
+            canvas.disc(at, 3.0, color);
+            for horn in [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y] {
+                canvas.line(at + horn * 3.0, at + horn * 6.0, 1.4, color);
+            }
+        }
         Class::Vehicle => canvas.fill(&[Vec2::new(-r, -r), Vec2::new(r, -r), Vec2::new(r, r), Vec2::new(-r, r)].map(|d| at + d), color),
         // An empty house.
         Class::Structure => canvas.path(&[Vec2::new(-r, r), Vec2::new(-r, -1.0), Vec2::new(0.0, -r - 2.0), Vec2::new(r, -1.0), Vec2::new(r, r), Vec2::new(-r, r)].map(|d| at + d), 1.6, color),
     }
-    if !matches!(class, Class::Missile | Class::Shell | Class::Structure) && course.length() > 1.0 {
+    if !class.is_shot() && !matches!(class, Class::Structure | Class::Mine) && course.length() > 1.0 {
         canvas.line(at + along * r, at + along * 14.0, 1.4, color);
     }
 }

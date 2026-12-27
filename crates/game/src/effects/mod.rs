@@ -130,13 +130,13 @@ impl Effects {
                 let Some(kind) = unit.map(|u| &u.kind).or(self.roster.get(id)).cloned() else { return };
                 let size = match kind.def.class {
                     Class::Decoy => return,
-                    Class::Missile | Class::Shell => 1.5,
+                    Class::Missile | Class::Torpedo | Class::Mine | Class::Shell => 1.5,
                     _ => (extent(&kind) * 0.18).clamp(4.0, 20.0),
                 };
                 let gone = session.events.iter().find_map(|e| if let Event::Gone { unit, at } = e { (unit == id).then_some(*at) } else { None });
                 let places = match unit {
                     // Several parts of a ship blow up at once.
-                    Some(u) if u.class() == Class::Ship => fires(u, |at| u.place(at)).into_iter().take(3).collect(),
+                    Some(u) if matches!(u.class(), Class::Ship | Class::Submarine) => fires(u, |at| u.place(at)).into_iter().take(3).collect(),
                     _ => Vec::from_iter(unit.map(|u| u.position).or(gone)),
                 };
                 let lift = if kind.def.class == Class::Structure { size * 0.7 } else { 0.0 };
@@ -163,7 +163,7 @@ impl Effects {
             self.puffs.push(Puff { at, velocity: shooter.velocity * 0.6, drag: 3.0, life: 0.25, radius: [0.4, 1.2], tint: [Tint::glowing(1.0, 0.8, 0.5, 0.8), FIRE.faded(0.0)], ..default() });
             return;
         }
-        let flying = shooter.flight().is_some_and(|s| !s.on_wheels);
+        let flying = shooter.flies();
         let (count, spread, life, alpha) = if flying { (5, 0.7, 0.8, 0.25) } else { (18, 3.4, 5.0, 0.7) };
         for i in 0..count {
             // In flight the smoke is drawn out along the path.

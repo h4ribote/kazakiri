@@ -149,11 +149,22 @@
           "enum": [
             "aircraft",
             "ship",
+            "submarine",
             "vehicle",
             "structure",
             "missile",
             "decoy"
           ],
+          "type": "string"
+        },
+        {
+          "const": "torpedo",
+          "description": "Runs through the water. Lists of classes that are empty leave it out.",
+          "type": "string"
+        },
+        {
+          "const": "mine",
+          "description": "Lies in the water and waits. Lists of classes that are empty leave it out.",
           "type": "string"
         },
         {

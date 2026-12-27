@@ -4,7 +4,7 @@ use crate::air;
 use crate::aircraft::Aircraft;
 use crate::flight::{Controls, STEP, State, facing};
 use crate::picture::{ContactId, find};
-use crate::unit::{Launch, MotionState, SideId, UnitId};
+use crate::unit::{Goal, Launch, MotionState, SideId, UnitId};
 use crate::world::World;
 use anyhow::Context;
 use glam::{DQuat, DVec3};
@@ -23,7 +23,7 @@ impl World {
     pub fn release(&mut self, kind: &Id, by: UnitId, position: DVec3, velocity: DVec3, target: Option<ContactId>) -> anyhow::Result<UnitId> {
         let time = self.time();
         let contact = target.and_then(|t| find(self.known(by), t));
-        let (known, prey) = (contact.map(|c| (c.id, c.at(time), c.velocity_at(time))), contact.map(|c| c.unit));
+        let (known, prey) = (contact.map(|c| Goal { contact: Some(c.id), at: c.at(time), velocity: c.velocity_at(time) }), contact.map(|c| c.unit));
         let carrier = self.get(by).context("the releasing unit does not exist")?;
         let (side, carrier) = (carrier.side, carrier.class());
         let id = self.insert(kind, side, position, velocity)?;

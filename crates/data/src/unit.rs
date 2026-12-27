@@ -59,18 +59,40 @@ fn one() -> f64 {
 pub enum Class {
     Aircraft,
     Ship,
+    Submarine,
     Vehicle,
     Structure,
     Missile,
+    /// Runs through the water. Lists of classes that are empty leave it out.
+    Torpedo,
+    /// Lies in the water and waits. Lists of classes that are empty leave it out.
+    Mine,
     /// Round of a cannon. Sensors and fuses that name no classes leave it out.
     Shell,
     Decoy,
 }
 
 impl Class {
-    /// Whether a sensor or a fuse with a list of classes looks for this one. An empty list stands for everything except shells.
+    pub const ALL: [Class; 10] = [Class::Aircraft, Class::Ship, Class::Submarine, Class::Vehicle, Class::Structure, Class::Missile, Class::Torpedo, Class::Mine, Class::Shell, Class::Decoy];
+
+    /// Whether a sensor or a fuse with a list of classes looks for this one. An empty list stands for everything except shells, torpedoes and mines.
     pub fn sought(self, list: &[Class]) -> bool {
-        if list.is_empty() { self != Class::Shell } else { list.contains(&self) }
+        if list.is_empty() { !matches!(self, Class::Shell | Class::Torpedo | Class::Mine) } else { list.contains(&self) }
+    }
+
+    /// Whether a weapon with a list of classes is meant for this one. An empty list stands for everything except torpedoes and mines.
+    pub fn attacked(self, list: &[Class]) -> bool {
+        if list.is_empty() { !matches!(self, Class::Torpedo | Class::Mine) } else { list.contains(&self) }
+    }
+
+    /// Whether the class belongs to units that fight and that missions count, in contrast to weapons in flight and decoys.
+    pub fn fights(self) -> bool {
+        matches!(self, Class::Aircraft | Class::Ship | Class::Submarine | Class::Vehicle | Class::Structure)
+    }
+
+    /// Whether the class belongs to weapons on their way to a target.
+    pub fn is_shot(self) -> bool {
+        matches!(self, Class::Missile | Class::Torpedo | Class::Shell)
     }
 }
 

@@ -138,7 +138,7 @@ struct Blip {
     body: usize,
 }
 
-/// Component that is switched on, with the place and direction of its antenna.
+/// Component that works, with the place and direction of its antenna.
 struct Antenna<'a, T> {
     body: usize,
     component: usize,
@@ -238,7 +238,8 @@ impl<'a> Scene<'a> {
                 continue;
             }
             let body = scene.bodies.len();
-            let highest = kind.equipment.iter().flat_map(|e| &e.mounts).map(|m| m.at.y).fold(0.0, f64::max);
+            let mounts = kind.equipment.iter().enumerate().flat_map(|(i, e)| (0..e.mounts.len()).map(move |m| unit.mount(i, m)));
+            let highest = mounts.map(|m| m.at.y).fold(0.0, f64::max);
             let s = &kind.def.signature;
             let size = reflecting(unit, now);
             let blip = Blip { position: unit.position, side: unit.side, loudest: s.front.max(*s.side).max(*s.rear) * size, body };
@@ -261,10 +262,10 @@ impl<'a> Scene<'a> {
                 imitates: unit.launch.map(|l| l.carrier).filter(|_| kind.def.class == Class::Decoy),
             });
             for (i, (e, state)) in kind.equipment.iter().zip(&unit.equipment).enumerate() {
-                if !state.active() {
+                if !state.works() {
                     continue;
                 }
-                let mount = e.mounts[0];
+                let mount = unit.mount(i, 0);
                 let place = unit.muzzle(i).0;
                 let into = || (unit.attitude * facing(mount.direction) * turn(state.azimuth, state.elevation)).inverse();
                 match &e.spec {
@@ -325,7 +326,7 @@ impl World {
         }
         self.deliver(&scene, now);
         for unit in &mut self.units {
-            if let Some((target, ..)) = unit.launch.and_then(|l| l.target)
+            if let Some(target) = unit.launch.and_then(|l| l.target?.contact)
                 && let Some(c) = find(&unit.senses.known, target)
                 && unit.senses.assigned.is_none_or(|(.., time)| c.seen > time)
             {
@@ -425,7 +426,7 @@ impl Unit {
             Source::Height => Signal::Number(self.position.y - terrain.surface(self.position.x, self.position.z)),
             Source::Speed => Signal::Number(self.velocity.length()),
             Source::Launch => {
-                let start = self.launch.and_then(|l| l.target.map(|(_, position, velocity)| (position, velocity, l.time)));
+                let start = self.launch.and_then(|l| l.target.map(|goal| (goal.at, goal.velocity, l.time)));
                 self.senses.assigned.or(start).map_or(Signal::Empty, |(position, velocity, time)| track(position, velocity, time))
             }
             Source::Track(i) => match &self.kind.equipment[i].spec {
@@ -434,7 +435,7 @@ impl Unit {
                     watch.track.filter(|_| watch.found).map_or(Signal::Empty, |t| track(t.position, t.velocity, t.time))
                 }
                 _ => {
-                    let contact = self.target.filter(|_| self.equipment[i].active()).and_then(|t| find(&self.senses.known, t));
+                    let contact = self.target.filter(|_| self.equipment[i].works()).and_then(|t| find(&self.senses.known, t));
                     contact.map_or(Signal::Empty, |c| Signal::Track { position: c.at(now), velocity: c.velocity_at(now) })
                 }
             },

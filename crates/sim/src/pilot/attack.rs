@@ -35,7 +35,7 @@ impl World {
                 let known = self.attackable(unit).find(|c| c.id == target);
                 match known.zip(self.weapon_against(unit, known)) {
                     // Somebody else was faster. The own missiles are kept until the result is known.
-                    Some((c, _)) if self.in_flight(unit.id, c.id) == 0 && self.taken_by_others(unit, c.id) => orders.phase = Phase::Follow,
+                    Some((c, _)) if self.in_flight(unit.id, c.id) == 0 && self.attackers(unit, c.id) > 0 => orders.phase = Phase::Follow,
                     // A target that is gone needs no more missiles, and an unknown one has to be found again.
                     None if known.is_none() && launches > 0 => orders.phase = Phase::Follow,
                     Some((c, (_, l))) if launches > 0 && unit.position.distance(c.at(now)) > l.range[0] * 1.2 => {}
@@ -46,7 +46,7 @@ impl World {
         }
         if orders.phase == Phase::Follow {
             // Missiles that are already on their way, also those of others, may make an attack needless.
-            let free: Vec<&Contact> = self.attackable(unit).filter(|c| self.in_flight(unit.id, c.id) == 0 && !self.taken_by_others(unit, c.id)).collect();
+            let free: Vec<&Contact> = self.attackable(unit).filter(|c| self.in_flight(unit.id, c.id) == 0 && self.attackers(unit, c.id) == 0).collect();
             let nearest = free.iter().filter(|c| self.weapon_against(unit, Some(c)).is_some()).min_by(|a, b| unit.position.distance(a.at(now)).total_cmp(&unit.position.distance(b.at(now))));
             if let Some(c) = nearest {
                 // The missiles are shared out among all targets that are left.

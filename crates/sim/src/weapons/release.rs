@@ -4,10 +4,11 @@ use super::suits;
 use crate::event::{Event, Refusal};
 use crate::picture::{Contact, ContactId};
 use crate::ship::heading;
-use crate::unit::{Launch, Unit, UnitId};
+use crate::unit::{Goal, Launch, Unit, UnitId};
 use crate::world::World;
 use glam::{DQuat, DVec3};
 use kazakiri_data::unit::{Component, Motion};
+use std::collections::BTreeSet;
 
 /// Flight time after which a missile that does not approach its target counts as a miss.
 const TURN_IN: f64 = 4.0;
@@ -30,7 +31,10 @@ impl World {
         if state.count == 0 {
             return Err(Refusal::Empty);
         }
-        if self.time() < state.ready || unit.flight().is_some_and(|s| s.on_wheels) {
+        if state.out < 1.0 {
+            return Err(Refusal::Folded);
+        }
+        if self.time() < state.ready || unit.grounded() {
             return Err(Refusal::NotReady);
         }
         let cannon = self.shell(&unit.kind.equipment[component].spec).is_some();
@@ -82,7 +86,7 @@ impl World {
         }
         let (speed, spread, carried, forward) = (*launcher.speed, *launcher.spread, unit.velocity, unit.forward());
         let contact = target.and_then(|t| self.contact(unit, t));
-        let (known, prey) = (contact.map(|c| (c.id, c.at(now), c.velocity_at(now))), contact.map(|c| c.unit));
+        let (known, prey) = (contact.map(|c| Goal { contact: Some(c.id), at: c.at(now), velocity: c.velocity_at(now) }), contact.map(|c| c.unit));
         let (side, carrier, ready, class) = (unit.side, unit.class(), now + *launcher.interval, kind.def.class);
         if spread > 0.0 {
             attitude *= DQuat::from_rotation_y(spread * self.random.normal()) * DQuat::from_rotation_x(spread * self.random.normal());
@@ -97,7 +101,7 @@ impl World {
         }
         let id = self.add(kind, "", side, position, velocity, attitude);
         let released = self.get_mut(id).unwrap();
-        released.target = known.map(|k| k.0);
+        released.target = known.and_then(|k| k.contact);
         released.launch = Some(Launch { by, carrier, time: now, target: known, shell, prey });
         let state = &mut self.get_mut(by).unwrap().equipment[component];
         state.count -= 1;
@@ -123,15 +127,20 @@ impl World {
 
     /// Target of a missile that has not missed it yet, as far as a unit of the same side can tell. Shells do not count.
     pub(super) fn approached_by(&self, missile: &Unit, observer: &Unit) -> Option<ContactId> {
-        let Launch { time, target: Some((target, position, velocity)), .. } = missile.launch.filter(|l| missile.alive() && !l.shell)? else { return None };
+        let Launch { time, target: Some(Goal { contact: Some(target), at: position, velocity }), .. } = missile.launch.filter(|l| missile.alive() && !l.shell)? else { return None };
         let now = self.time();
         let (position, velocity) = self.contact(observer, target).map_or((position + velocity * (now - time), velocity), |c| (c.at(now), c.velocity_at(now)));
         (now - time < TURN_IN || (position - missile.position).dot(missile.velocity - velocity) > 0.0).then_some(target)
     }
 
-    /// Whether another unit of the side takes care of a contact already.
-    pub(crate) fn taken_by_others(&self, unit: &Unit, contact: ContactId) -> bool {
-        let mut others = self.units.iter().filter(|o| o.side == unit.side && o.id != unit.id);
-        others.any(|o| o.engagements.iter().any(|e| e.contact == contact) || (o.launch.is_some_and(|l| l.by != unit.id) && self.approached_by(o, unit) == Some(contact)))
+    /// Number of other units of the side that take care of a contact already, with their fire control or with missiles on their way.
+    pub(crate) fn attackers(&self, unit: &Unit, contact: ContactId) -> usize {
+        let others = self.units.iter().filter(|o| o.side == unit.side && o.id != unit.id);
+        let attacker = |o: &Unit| match o.launch.map(|l| l.by) {
+            _ if o.engagements.iter().any(|e| e.contact == contact) => Some(o.id),
+            Some(by) if by != unit.id && self.approached_by(o, unit) == Some(contact) => Some(by),
+            _ => None,
+        };
+        others.filter_map(attacker).collect::<BTreeSet<UnitId>>().len()
     }
 }

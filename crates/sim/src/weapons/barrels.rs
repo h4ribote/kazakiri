@@ -51,7 +51,7 @@ impl World {
             // Without anything to shoot at, barrels turn toward targets behind land, or a little before they come into range.
             let Some((c, (mark, bearing))) = target.or_else(|| first(longest, &|_| true, false)).or_else(|| first(longest * AHEAD, &|_| true, false)) else { continue };
             let place = mark.at + mark.velocity * bearing.time;
-            let fires = within && c.ready && now >= state.ready && self.settled(unit, i, &bearing) && !self.endangers(unit, i, place, c.contact);
+            let fires = within && c.ready && state.works() && now >= state.ready && self.settled(unit, i, &bearing) && !self.endangers(unit, i, place, c.contact);
             served.push(Served { component: i, contact: c.contact, bearing, fires });
             self.get_mut(id).unwrap().equipment[i].aim = Some(c.contact);
             if fires && launcher.is_some() {

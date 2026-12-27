@@ -23,12 +23,12 @@ impl World {
             if !unit.alive() {
                 continue;
             }
-            for (e, state) in unit.kind.equipment.iter().zip(&unit.equipment) {
+            for (i, (e, state)) in unit.kind.equipment.iter().zip(&unit.equipment).enumerate() {
                 let Component::Warning(spec) = &e.spec else { continue };
-                if !state.active() {
+                if !state.works() {
                     continue;
                 }
-                let place = unit.position + unit.attitude * e.mounts[0].at;
+                let place = unit.place(unit.mount(i, 0).at);
                 for radar in &scene.radars {
                     let from = &scene.bodies[radar.body];
                     let offset = radar.place - place;

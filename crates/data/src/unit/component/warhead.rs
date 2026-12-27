@@ -20,7 +20,7 @@ pub struct Warhead {
     /// Distance to a hostile unit at which the warhead goes off.
     #[schemars(extend("least" = "0m", "most" = "10km"))]
     pub fuse: Length,
-    /// Classes of units that the fuse reacts to at that distance; empty means all except shells. Others set it off only by touching it.
+    /// Classes of units that the fuse reacts to at that distance; empty means all except shells, torpedoes and mines. Others set it off only by touching it.
     #[serde(default)]
     pub against: Vec<Class>,
     /// Time after the launch before which nothing goes off.

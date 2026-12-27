@@ -2,13 +2,14 @@
 
 use crate::event::{Defence, Drive};
 use crate::flight::{Controls, State};
-use crate::kind::Kind;
+use crate::kind::{Kind, Place};
 use crate::logic::Signal;
 use crate::missile::MissileState;
 use crate::picture::ContactId;
 use crate::pilot::Orders;
 use crate::rounds::Fire;
 use crate::sensors::Senses;
+use crate::setup::settled;
 use crate::ship::ShipState;
 use crate::vehicle::VehicleState;
 use crate::vehicle::driver::Driver;
@@ -104,6 +105,15 @@ pub enum MotionState {
     Fixed,
 }
 
+/// What something is released at.
+#[derive(Clone, Copy, Debug)]
+pub struct Goal {
+    /// The contact there, or `None` for a mere place.
+    pub contact: Option<ContactId>,
+    pub at: DVec3,
+    pub velocity: DVec3,
+}
+
 /// How a unit left its launcher.
 #[derive(Clone, Copy, Debug)]
 pub struct Launch {
@@ -111,8 +121,8 @@ pub struct Launch {
     /// Class of that unit, which may be gone.
     pub(crate) carrier: Class,
     pub time: f64,
-    /// The assigned target with its position and velocity as known at the launch.
-    pub target: Option<(ContactId, DVec3, DVec3)>,
+    /// The assigned target as known at the launch.
+    pub target: Option<Goal>,
     /// It left a cannon. Nobody waits for the result of a shell, and it hits everything in its way that does not belong to the own side.
     pub shell: bool,
     /// The unit behind that contact, which only seekers and fuses use.
@@ -123,6 +133,10 @@ pub struct Launch {
 pub struct EquipmentState {
     pub working: bool,
     pub on: bool,
+    /// How far the component has come out, from 0 while it is stowed to 1 when it is ready. Without a `setup` it is always 1.
+    pub out: f64,
+    /// The crew keeps the component silent for now, whatever its switch says.
+    pub hushed: bool,
     /// Units left in a launcher or rounds left in a gun.
     pub count: u32,
     /// Time from which the component can act again.
@@ -152,11 +166,34 @@ impl EquipmentState {
             Component::Launcher(Launcher { mounts, .. }) | Component::Gun(Gun { mounts, .. }) => mounts.len().max(1),
             _ => 0,
         };
-        EquipmentState { working: true, on: spec.starts_on(), count: spec.capacity(), ready: 0.0, azimuth: 0.0, elevation: 0.0, scan: 0.0, aim: None, trigger: false, claimed: 0.0, recoil: vec![0.0; barrels], spin: 0.0, fire: Fire::default() }
+        let on = spec.starts_on();
+        EquipmentState {
+            working: true,
+            on,
+            out: settled(spec, on),
+            hushed: false,
+            count: spec.capacity(),
+            ready: 0.0,
+            azimuth: 0.0,
+            elevation: 0.0,
+            scan: 0.0,
+            aim: None,
+            trigger: false,
+            claimed: 0.0,
+            recoil: vec![0.0; barrels],
+            spin: 0.0,
+            fire: Fire::default(),
+        }
     }
 
+    /// Whether the component is intact and switched on. It may still be on its way out.
     pub fn active(&self) -> bool {
         self.working && self.on
+    }
+
+    /// Whether the component does its work now.
+    pub fn works(&self) -> bool {
+        self.active() && self.out >= 1.0 && !self.hushed
     }
 }
 
@@ -195,7 +232,7 @@ impl Unit {
 
     /// Contact that a missile in flight was launched at.
     pub(crate) fn quarry(&self) -> Option<ContactId> {
-        self.launch.filter(|_| matches!(self.motion, MotionState::Missile(_))).and_then(|l| l.target).map(|t| t.0)
+        self.launch.filter(|_| matches!(self.motion, MotionState::Missile(_))).and_then(|l| l.target?.contact)
     }
 
     pub fn flight(&self) -> Option<&State> {
@@ -203,6 +240,21 @@ impl Unit {
             MotionState::Aircraft(s) => Some(s),
             _ => None,
         }
+    }
+
+    /// Whether an aircraft stands or rolls on the ground.
+    pub fn grounded(&self) -> bool {
+        self.flight().is_some_and(|s| s.on_wheels)
+    }
+
+    /// Whether an aircraft is in the air.
+    pub fn flies(&self) -> bool {
+        self.flight().is_some_and(|s| !s.on_wheels)
+    }
+
+    /// Place of a mount of a component on the unit before its turret turns it.
+    pub fn mount(&self, component: usize, mount: usize) -> &Place {
+        &self.kind.equipment[component].mounts[mount]
     }
 
     /// Controls that keep a ship or a vehicle on its present course and speed.
@@ -242,6 +294,7 @@ impl Unit {
                 "count" => Some(e.count as f64),
                 "recoil" => Some(e.recoil.iter().copied().fold(0.0, f64::max)),
                 "spin" => Some(e.spin),
+                "out" => Some(e.out),
                 part => e.recoil.get(barrel(part)?).copied(),
             };
         }
