@@ -658,7 +658,7 @@ impl Loader<'_> {
     /// Whether a pack can build on a definition; reports the reason if not.
     fn usable(&mut self, kind: &str, id: &Id, known: &BTreeMap<Id, Option<Raw>>, user: &str, origin: &Origin, item: Item) -> bool {
         let mistake = match known.contains_key(id) {
-            false => Some(format!("there is no {kind} \"{id}\"; {}", hint(&id.0, known.keys().map(|k| k.0.as_str())))),
+            false => Some(format!("there is no {kind} \"{id}\"; {}", hint(&id.0, known.keys().filter(|k| self.sources.reach_mistake(user, k).is_none()).map(|k| k.0.as_str())))),
             true => self.sources.reach_mistake(user, id),
         };
         if let Some(message) = &mistake {

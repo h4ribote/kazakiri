@@ -929,6 +929,23 @@ fn everything_of_a_map_lies_on_it() {
 }
 
 #[test]
+fn hints_name_what_a_pack_can_use() {
+    let packs = Packs::full();
+    packs.write("b/compositions/own.toml", "extends = \"a:yard\"\nprops.tree = { prop = \"a:birch\", at = [0, 0] }");
+    assert_eq!(packs.mistake(), "b/compositions/own.toml:2: props.tree.prop: there is no prop \"a:birch\", only a plant with this name");
+    let packs = Packs::full();
+    packs.write("b/compositions/own.toml", "extends = \"a:yard\"\nprops.post = { prop = \"a:post\", at = [0, 0] }");
+    assert_eq!(packs.mistake(), "b/compositions/own.toml:2: props.post.prop: there is no prop \"a:post\", only a unit with this name");
+    // The pack "c" has the closest name, but "b" does not require it.
+    let packs = Packs::full();
+    packs.write("c/pack.toml", "name = \"C\"\nversion = \"1\"\nrequires = [\"a\"]");
+    packs.write("c/props/shack.toml", "extends = \"a:hut\"");
+    packs.write("b/compositions/own.toml", "extends = \"a:yard\"\nprops.hut = { prop = \"b:shack\", at = [0, 0] }");
+    let mistake = packs.mistake();
+    assert!(mistake.contains("there is no prop \"b:shack\"; known: a:") && !mistake.contains("c:shack"), "{mistake}");
+}
+
+#[test]
 fn numbers_of_entries_are_limited() {
     let packs = Packs::full();
     let units: String = (0..500).map(|i| format!("units.u{i} = {{ unit = \"a:house\", side = \"blue\", start = {{ at = [0, 0] }} }}\n")).collect();
@@ -1222,6 +1239,7 @@ fn definitions_of_the_ground_fit_together() {
         (mistake("props/own", "extends = \"a:hut\"\nsolids.vast = { size = [\"9000km\", \"1m\", \"1m\"] }"), "2: solids.vast.size[0]: \"9000km\" is out of range; the value must be above 0m and at most 500m"),
         (mistake("props/own", "extends = \"a:fence\"\njoint = \"0.01mm\""), "2: joint: \"0.01mm\" is out of range; the value must be between 0.5m and 100m"),
         (mistake("compositions/own", "extends = \"a:yard\"\npad = { radius = \"99km\", blend = \"9m\" }"), "2: pad.radius: \"99km\" is out of range; the value must be above 0m and at most 2km"),
+        (mistake("compositions/own", "extends = \"a:yard\"\npad = { radius = \"20m\", blend = \"10m\" }\nprops.far = { prop = \"a:hut\", at = [0, 46] }"), "3: props.far.at: the prop stands 46m from the center, but the \"pad\" ends at 30m with its \"blend\""),
         (mistake("compositions/own", "extends = \"a:yard\"\nprops.far = { prop = \"a:hut\", at = [3000000, 0] }"), "2: props.far.at[0]: 3000000 is out of range; the value must be between -5000 and 5000"),
         (mistake("compositions/own", "extends = \"a:yard\"\nprops.far = { prop = \"a:hut\", at = [0, \"-6km\"] }"), "2: props.far.at[1]: \"-6km\" is out of range; the value must be between -5km and 5km"),
         (mistake("styles/own", "extends = \"a:hamlet\"\nblock = [\"30m\", \"99km\"]"), "2: block[1]: \"99km\" is out of range; the value must be between 30m and 1km"),

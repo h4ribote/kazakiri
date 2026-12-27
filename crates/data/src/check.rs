@@ -24,9 +24,9 @@ impl Library {
         let models = self.check_all(&self.models, |_, entry, _| model(&entry.value, &entry.folder));
         let props = self.check_all(&self.props, |id, entry, uses| self.prop(id, &entry.value, uses));
         let surfaces = self.check_all(&self.surfaces, |_, entry, uses| self.surface(&entry.value, uses));
-        let styles = self.check_all(&self.styles, |_, entry, uses| self.style(&entry.value, uses));
+        let styles = self.check_all(&self.styles, |id, entry, uses| self.style(id, &entry.value, uses));
         let compositions = self.check_all(&self.compositions, |_, entry, uses| self.composition(&entry.value, uses));
-        let maps = self.check_all(&self.maps, |_, entry, uses| self.map(&entry.value, &entry.folder, uses));
+        let maps = self.check_all(&self.maps, |id, entry, uses| self.map(id, &entry.value, &entry.folder, uses));
         let missions = self.check_all(&self.missions, |_, entry, uses| [self.mission(&entry.value, uses), sense::check(self, &entry.value), self.unseen_targets(&entry.value)].concat());
         [units, models, props, surfaces, styles, compositions, maps, missions].concat()
     }
@@ -35,7 +35,7 @@ impl Library {
     pub fn check_mission(&self, mission: &Mission) -> Vec<String> {
         let mut uses = vec![];
         let mut found = self.mission(mission, &mut uses);
-        found.extend(uses.into_iter().filter_map(|(item, kind, id)| Some((item, self.reference(kind, id)?))));
+        found.extend(uses.into_iter().filter_map(|(item, kind, id)| Some((item, self.reference(id.pack(), kind, id)?))));
         found.into_iter().map(|(item, message)| format!("{item}: {message}")).collect()
     }
 
@@ -47,7 +47,7 @@ impl Library {
             for (item, kind, target) in uses {
                 // Patches may use what their own pack requires, even if the pack of the definition does not.
                 let user = self.sources.author(T::KIND, id, &item).unwrap_or(id.pack());
-                let mistake = self.reference(kind, target).or_else(|| self.sources.reach_mistake(user, target));
+                let mistake = self.reference(user, kind, target).or_else(|| self.sources.reach_mistake(user, target));
                 found.extend(mistake.map(|message| (item, message)));
             }
             problems.extend(found.into_iter().map(|(item, message)| self.problem(T::KIND, id, item, message)));
@@ -55,12 +55,12 @@ impl Library {
         problems
     }
 
-    /// Mistake in the name of another definition. Those that were reported while loading give none.
-    fn reference(&self, kind: &'static str, id: &Id) -> Option<String> {
+    /// Mistake in the name of another definition that a pack uses. Those that were reported while loading give none.
+    fn reference(&self, user: &str, kind: &'static str, id: &Id) -> Option<String> {
         fn names<T>(all: &std::collections::BTreeMap<Id, Entry<T>>) -> Vec<&str> {
             all.keys().map(|id| id.0.as_str()).collect()
         }
-        let known = match kind {
+        let known = |kind: &'static str| match kind {
             Unit::KIND => names(&self.units),
             Model::KIND => names(&self.models),
             Prop::KIND => names(&self.props),
@@ -71,13 +71,22 @@ impl Library {
             Map::KIND => names(&self.maps),
             _ => names(&self.missions),
         };
-        if known.contains(&id.0.as_str()) {
+        let own = known(kind);
+        if own.contains(&id.0.as_str()) {
             return None;
         }
         match self.sources.usability(kind, id) {
             Usability::Broken => None,
             Usability::Abstract => Some(format!("the {kind} \"{id}\" is abstract and can only be extended")),
-            Usability::Usable | Usability::Unknown => Some(format!("there is no {kind} \"{id}\"; {}", hint(&id.0, known.into_iter().chain(self.sources.broken(kind))))),
+            Usability::Usable | Usability::Unknown => {
+                // Models often have the name of what they show, and say least about it.
+                let others = [Unit::KIND, Prop::KIND, Plant::KIND, Surface::KIND, Style::KIND, Composition::KIND, Map::KIND, Mission::KIND, Model::KIND];
+                if let Some(other) = others.into_iter().filter(|other| *other != kind).find(|other| known(other).contains(&id.0.as_str())) {
+                    return Some(format!("there is no {kind} \"{id}\", only a {other} with this name"));
+                }
+                let usable = own.into_iter().chain(self.sources.broken(kind)).filter(|name| self.sources.reach_mistake(user, &Id::from(*name)).is_none());
+                Some(format!("there is no {kind} \"{id}\"; {}", hint(&id.0, usable)))
+            }
         }
     }
 
@@ -244,13 +253,13 @@ impl Library {
         found
     }
 
-    /// Mistake in the use of a surface for a road.
-    fn paves(&self, surface: &Id) -> Option<String> {
-        let known = || self.surfaces.iter().filter(|(_, s)| s.value.road.is_some()).map(|(id, _)| id.0.as_str());
+    /// Mistake in the use of a surface for a road by a pack.
+    fn paves(&self, user: &str, surface: &Id) -> Option<String> {
+        let known = || self.surfaces.iter().filter(|(id, s)| s.value.road.is_some() && self.sources.reach_mistake(user, id).is_none()).map(|(id, _)| id.0.as_str());
         self.surfaces.get(surface).filter(|s| s.value.road.is_none()).map(|_| format!("the surface \"{surface}\" has no \"road\" entry; {}", hint(&surface.0, known())))
     }
 
-    fn style<'a>(&'a self, style: &'a Style, uses: &mut Uses<'a>) -> Found {
+    fn style<'a>(&'a self, id: &Id, style: &'a Style, uses: &mut Uses<'a>) -> Found {
         let top = Item::default();
         let surfaces = [("street", Some(&style.street)), ("lane", style.lane.as_ref()), ("ground", Some(&style.ground)), ("yard", style.yard.as_ref())];
         uses.extend(surfaces.into_iter().filter_map(|(key, id)| Some((top.key(key), Surface::KIND, id?))));
@@ -258,7 +267,7 @@ impl Library {
         uses.extend(style.extras.iter().map(|(name, e)| (top.key("extras").key(name).key("prop"), Prop::KIND, &e.prop)));
         let mut found = [self.growth(&top.key("garden"), &style.garden, uses), self.borders(&top.key("fences"), &style.fences, uses)].concat();
         for (key, surface) in [("street", Some(&style.street)), ("lane", style.lane.as_ref())] {
-            found.extend(surface.and_then(|s| self.paves(s)).map(|message| (top.key(key), message)));
+            found.extend(surface.and_then(|s| self.paves(id.pack(), s)).map(|message| (top.key(key), message)));
         }
         let rows = style.garden.iter().filter(|(_, g)| g.spacing.is_some() && g.density.is_none());
         found.extend(rows.map(|(name, _)| (top.key("garden").key(name).key("spacing"), "plants grow by chance in gardens; use \"density\"".into())));
@@ -292,6 +301,12 @@ impl Library {
             }
         }
         uses.extend(composition.props.iter().map(|(name, p)| (top.key("props").key(name).key("prop"), Prop::KIND, &p.prop)));
+        if let Some(pad) = &composition.pad {
+            let reach = *pad.radius + *pad.blend;
+            // A mast may stand a little outside, where a line leads on.
+            let far = composition.props.iter().map(|(name, p)| (name, p.at.east.hypot(p.at.north))).filter(|(_, away)| *away > 1.5 * reach);
+            found.extend(far.map(|(name, away)| (top.key("props").key(name).key("at"), format!("the prop stands {away:.0}m from the center, but the \"pad\" ends at {reach:.0}m with its \"blend\"; move the prop or enlarge the pad"))));
+        }
         for (name, row) in &composition.lines {
             let at = top.key("lines").key(name);
             found.extend(self.row(&at, row.prop.as_ref(), row.plant.as_ref(), row.spacing, uses));
@@ -299,7 +314,7 @@ impl Library {
         found
     }
 
-    fn map<'a>(&'a self, map: &'a Map, folder: &Path, uses: &mut Uses<'a>) -> Found {
+    fn map<'a>(&'a self, id: &Id, map: &'a Map, folder: &Path, uses: &mut Uses<'a>) -> Found {
         let top = Item::default();
         let mut found = vec![];
         found.extend(map.environment.check().err().map(|e| (top.key("environment"), e.to_string())));
@@ -316,7 +331,7 @@ impl Library {
         for (name, road) in &map.roads {
             let at = top.key("roads").key(name);
             uses.push((at.key("surface"), Surface::KIND, &road.surface));
-            found.extend(self.paves(&road.surface).map(|message| (at.key("surface"), message)));
+            found.extend(self.paves(id.pack(), &road.surface).map(|message| (at.key("surface"), message)));
             found.extend(road.through.iter().enumerate().filter_map(|(i, p)| Some((at.key("through").index(i), outside("the point", *p)?))));
             for (name, b) in &road.beside {
                 found.extend(self.row(&at.key("beside").key(name), b.prop.as_ref(), b.plant.as_ref(), b.spacing, uses));
