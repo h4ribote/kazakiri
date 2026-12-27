@@ -23,8 +23,8 @@ use std::sync::Arc;
 
 /// Root entity of a shown unit; its transform is the position and attitude of the center.
 #[derive(Component)]
-struct Shown {
-    unit: UnitId,
+pub struct Shown {
+    pub unit: UnitId,
     kind: Arc<Kind>,
     joints: Vec<Joint>,
     /// Values of the animations and then of the slides in the order of the model.
@@ -101,14 +101,21 @@ struct Smooth {
     from: f64,
     to: f64,
     since: f64,
+    /// Time of the last picture.
+    seen: f64,
 }
+
+/// Longest time between two pictures, in ticks, over which a value moves evenly. After a longer one, such as the run of a mission up to a single picture, it is shown as it is.
+const BRIDGED: f64 = 4.0;
 
 impl Smooth {
     fn follow(&mut self, value: f64, now: f64) -> f64 {
         let at = |s: &Smooth| s.from + (s.to - s.from) * ((now - s.since) / TICK).clamp(0.0, 1.0);
         if value != self.to {
-            *self = Smooth { from: at(self), to: value, since: now };
+            let from = if now - self.seen > BRIDGED * TICK { value } else { at(self) };
+            *self = Smooth { from, to: value, since: now, seen: now };
         }
+        self.seen = now;
         at(self)
     }
 }
@@ -271,7 +278,7 @@ fn missing(model: &Model, exists: impl Fn(&str) -> bool) -> BTreeSet<&str> {
 fn hinge_axis(extras: &str) -> Option<Vec3> {
     let value: serde_json::Value = serde_json::from_str(extras).ok()?;
     let list: Vec<f32> = value.get("hinge_axis")?.as_array()?.iter().filter_map(|v| v.as_f64()).map(|v| v as f32).collect();
-    <[f32; 3]>::try_from(list).ok().map(|a| Vec3::from(a).normalize())
+    <[f32; 3]>::try_from(list).ok().map(|a| Vec3::from(a).normalize_or(Vec3::X))
 }
 
 /// Radius in metres below which a part casts no shadow, because nobody would miss it.
@@ -531,5 +538,7 @@ mod tests {
         let mut s = Smooth::default();
         let shown: Vec<f64> = (0..60).map(|i| s.follow((i / 6) as f64, i as f64 * TICK / 6.0)).collect();
         assert!(shown[12..].windows(2).all(|w| (w[1] - w[0] - 1.0 / 6.0).abs() < 1e-9), "{shown:?}");
+        // The clock stands still at a picture that is taken long after the previous one.
+        assert_eq!([s.follow(30.0, 4.0), s.follow(30.0, 4.0)], [30.0; 2]);
     }
 }

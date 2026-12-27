@@ -4,6 +4,7 @@ use crate::checks::Checks;
 use crate::combat::{DIGITS, Roles};
 use crate::hud::Show;
 use crate::menu::Menu;
+use crate::models::Shown;
 use crate::pace::Pace;
 use crate::panels::{Act, Button};
 use crate::pilot::{Handling, Hands};
@@ -543,6 +544,63 @@ fn tracks_show_one_part_at_a_time_and_the_sight_turns_with_the_turret() {
     game.run(300);
     let aside = sight(&game);
     assert!(aside.x > ahead.x + 1.0 && aside.z > ahead.z + 1.0, "from {ahead} to {aside}");
+}
+
+impl Game {
+    /// Angle between the barrel of a component of the player's unit and the part that shows it, whose front lies ahead at rest.
+    fn beside(&mut self, component: &str, part: &str) -> f64 {
+        let aimed = self.unit().muzzle(self.unit().kind.component(component).unwrap()).1;
+        let (id, world) = (self.unit().id, self.0.world_mut());
+        let mut roots = world.query::<(Entity, &Shown)>();
+        let root = roots.iter(world).find(|(_, s)| s.unit == id).unwrap().0;
+        let mut parts = world.query::<(Entity, &Name, &GlobalTransform)>();
+        let own = |mut e: Entity| {
+            while let Some(above) = world.get::<ChildOf>(e) {
+                e = above.parent();
+            }
+            e == root
+        };
+        let (.., shown) = parts.iter(world).find(|(e, name, _)| name.as_str() == part && own(*e)).unwrap_or_else(|| panic!("there is no part \"{part}\""));
+        (shown.rotation() * Vec3::NEG_Z).as_dvec3().angle_between(aimed)
+    }
+
+    /// Looks to another side and lets the mission go on without a picture, as before a single one.
+    fn skip(&mut self, sideways: f32, seconds: usize) {
+        self.0.world_mut().resource_mut::<View>().look.x += sideways;
+        for _ in 0..seconds * 60 {
+            self.0.world_mut().run_system_cached(crate::combat::aim).unwrap();
+            crate::session::tick(self.0.world_mut(), 1.0 / 60.0);
+        }
+        self.0.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::ZERO));
+        self.run(1);
+    }
+}
+
+#[test]
+fn barrels_are_drawn_where_the_simulation_shoots() {
+    // The boat with the model from the guide for authors of packs.
+    let folder = trial_packs();
+    let guide = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/modding.md")).unwrap();
+    let model = guide.split("```toml file=my_mod/models/boat/model.toml\n").nth(1).unwrap().split("```").next().unwrap();
+    let boat = "name = 'Boat'\nclass = 'ship'\nsignature = { front = '9m2', side = '9m2', rear = '9m2' }\nmodel = 'extra:boat'\nmotion = { type = 'ship', length = '24m', beam = '6m', draft = '1m', center = [0, 0, 12], max_speed = '20kt', response = '9s', turning_radius = '99m' }\ncomponents.gun = { type = 'gun', mounts = ['gun'], range = '1km', rate = 9, rounds = 90, speed = '900m/s', damage = 1, spread = '1deg', turret = { rate = '60deg/s', azimuth = ['-150deg', '150deg'], elevation = ['-0.1deg', '0.1deg'] } }";
+    let mission = "extends = 'extra:convoy'\nunits.ship.unit = 'extra:boat'";
+    std::fs::create_dir_all(folder.path().join("extra/models/boat")).unwrap();
+    for (path, content) in [("models/boat/model.toml", model.as_bytes()), ("models/boat/boat.glb", &kazakiri_testing::glb::boat()), ("units/boat.toml", boat.as_bytes()), ("missions/boat.toml", mission.as_bytes())] {
+        std::fs::write(folder.path().join("extra").join(path), content).unwrap();
+    }
+    for (mission, component, part) in [("extra:boat", "gun", "turret"), ("extra:patrol", "gun", "gun"), ("extra:patrol", "roof_gun", "roof_gun")] {
+        let mut game = Game::new(folder.path());
+        game.fly(mission);
+        game.run(60);
+        let start = game.equipment(component).azimuth;
+        assert!(game.beside(component, part) < 0.02, "{part} at rest is drawn {:.2} beside its barrel", game.beside(component, part));
+        game.shove(Vec2::X * 0.8 / game.get::<Settings>().aim_speed);
+        game.run(240);
+        assert!(game.equipment(component).azimuth > start + 0.6 && game.beside(component, part) < 0.02, "{part} is drawn {:.2} beside its barrel", game.beside(component, part));
+        let before = game.equipment(component).azimuth;
+        game.skip(1.0, 4);
+        assert!(game.equipment(component).azimuth < before - 0.6 && game.beside(component, part) < 0.02, "{part} is drawn {:.2} beside its barrel in a single picture", game.beside(component, part));
+    }
 }
 
 #[test]

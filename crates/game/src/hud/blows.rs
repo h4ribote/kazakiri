@@ -22,6 +22,8 @@ const FRAIL: f64 = 0.3;
 /// Radius of the ring around the middle of the picture, and half of the angle that a mark takes on it.
 const RING: f32 = 104.0;
 const HALF: f32 = 0.36;
+/// The same ring in a cockpit with instruments, where it runs around the glass: the height of its middle and its radius as shares of the height of the picture.
+const GLASS: [f32; 2] = [0.39, 0.24];
 /// Color of the rim of the picture after heavy damage.
 const BLOOD: Color = Color::srgb(0.62, 0.05, 0.02);
 /// Angle in radians from the plane of the wings from which a hit counts as coming from above or below.
@@ -116,29 +118,34 @@ fn report(words: &Words, unit: &Unit, handling: Handling, blows: &Blows, heavy: 
     Some(parts.join("  "))
 }
 
-/// Thick marks on a ring around the middle of the picture, whose upper end lies ahead of the viewer and whose lower end behind, and a red rim of the picture after heavy damage.
-pub(super) fn draw(canvas: &mut Canvas, frame: &Frame) {
+/// Middle and radius of the ring on which the marks lie.
+fn ring(size: Vec2, instruments: bool) -> (Vec2, f32) {
+    if instruments { (Vec2::new(size.x / 2.0, size.y * GLASS[0]), size.y * GLASS[1]) } else { (size / 2.0, RING) }
+}
+
+/// Thick marks on a ring around the middle of the picture or around the glass of a cockpit, whose upper end lies ahead of the viewer and whose lower end behind, and a red rim of the picture after heavy damage.
+pub(super) fn draw(canvas: &mut Canvas, frame: &Frame, instruments: bool) {
     let (now, blows) = (frame.session.time(), frame.blows);
     let Some(last) = blows.recent.iter().map(|b| b.last).max_by(f64::total_cmp) else { return };
     let heavy = blows.heavy.map_or(0.0, |t| opacity(now - t));
     if heavy > 0.0 {
         canvas.rim(canvas.size.y * 0.13, BLOOD.with_alpha(0.6 * heavy));
     }
-    let middle = canvas.size / 2.0;
+    let (middle, radius) = ring(canvas.size, instruments);
     for blow in &blows.recent {
         let Some(from) = blow.from else { continue };
         let color = if blow.loss >= HEAVY / 2.0 || heavy > 0.0 { RED } else { AMBER }.with_alpha(opacity(now - blow.last));
         let angle = frame.lens.around(from);
         let thickness = 5.0 + 7.0 * (blow.loss / HEAVY).min(1.0) as f32;
-        canvas.arc(middle, RING, angle - HALF, angle + HALF, thickness, color);
+        canvas.arc(middle, radius, angle - HALF, angle + HALF, thickness, color);
         // The point shows inward, as the shot came.
         let (out, side) = (turned(angle), turned(angle).perp());
-        canvas.fill(&[middle + out * (RING - 20.0), middle + out * (RING - 6.0) + side * 9.0, middle + out * (RING - 6.0) - side * 9.0], color);
+        canvas.fill(&[middle + out * (radius - 20.0), middle + out * (radius - 6.0) + side * 9.0, middle + out * (radius - 6.0) - side * 9.0], color);
     }
     let (size, color) = if heavy > 0.0 { (24.0, RED) } else { (17.0, AMBER) };
     if let Some(text) = report(frame.words, frame.unit, frame.handling, blows, heavy > 0.0) {
-        // The own unit lies behind the text.
-        let (at, half, strength) = (middle + Vec2::Y * (RING + 10.0), width(&text, size) / 2.0, opacity(now - last));
+        // The own unit lies behind the text, or in a cockpit the keys between the glass and the instruments.
+        let (at, half, strength) = (middle + Vec2::Y * (radius + 10.0), width(&text, size) / 2.0, opacity(now - last));
         canvas.plate(at - Vec2::X * half, at + Vec2::new(half, size), strength);
         canvas.text(at, Align::Center, size, color.with_alpha(strength), text);
     }

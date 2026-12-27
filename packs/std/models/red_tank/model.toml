@@ -12,7 +12,9 @@ exhaust = { at = [-1.76, 1.19, 5.55], direction = [-1.0, 0.1, 0.2] }
 # Components with the names "gun" and "roof_gun" aim the weapons.
 turret = { parts = ["turret"], input = "gun.azimuth", to = ["0rad", "-1rad"] }
 gun = { parts = ["gun"], input = "gun.elevation", to = ["0rad", "1rad"] }
+# The roof gun sits on the turret, whose turn is taken back, because the azimuth of the component "roof_gun" contains it.
 roof_gun_azimuth = { parts = ["roof_gun_mount"], input = "roof_gun.azimuth", to = ["0rad", "-1rad"] }
+roof_gun_base = { parts = ["roof_gun_mount"], input = "gun.azimuth", to = ["0rad", "1rad"] }
 roof_gun_elevation = { parts = ["roof_gun"], input = "roof_gun.elevation", to = ["0rad", "1rad"] }
 # Angles after one metre of travel; the sprockets turn by one of their ten teeth for each link.
 road_l = { parts = ["road_0_l", "road_1_l", "road_2_l", "road_3_l", "road_4_l", "road_5_l"], input = "travel_l", to = ["0rad", "-2.667rad"] }

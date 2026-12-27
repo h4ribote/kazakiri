@@ -2,6 +2,8 @@
 //!
 //! `test:archipelago` is terrain with fixed coordinates that no change of the standard maps moves. `test:grounds` is a small map with one of everything that a layout contains, and `test:country` has towns, farmland and roads that search their way.
 
+pub mod glb;
+
 use kazakiri_data::pack::Entry;
 use kazakiri_data::{Id, Library, Mission};
 use serde::de::DeserializeOwned;

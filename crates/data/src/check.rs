@@ -3,13 +3,14 @@
 use crate::map::{Layer, Object};
 use crate::mission::{Action, Condition, Mark, Mission, Orders, Start};
 use crate::pack::{Definition, Entry, Usability};
+use crate::panel::Cockpit;
 use crate::plant::Growths;
 use crate::problem::{Item, Problem, guarded, hint};
 use crate::quantity::{Length, Point};
 use crate::surface::Border;
 use crate::unit::component::{Gun, Launcher, RadarRole};
 use crate::unit::{Class, Component, Motion, Unit};
-use crate::{Composition, Id, IndexMap, Library, Map, Model, Plant, Prop, Style, Surface, fit, glb, instrument, model, sense};
+use crate::{Composition, Id, IndexMap, Library, Map, Model, Plant, Prop, Style, Surface, fit, glb, instrument, model, sense, tint};
 use std::path::Path;
 
 /// Mistakes with the entries that contain them.
@@ -21,8 +22,8 @@ impl Library {
     /// Every definition with an inherited mistake reports it; `Problem::tidy` reduces them to one.
     pub fn check(&self) -> Vec<Problem> {
         let units = self.check_all(&self.units, |id, entry, uses| [self.unit(&entry.value, uses), fit::check(self, id, &entry.value)].concat());
-        let models = self.check_all(&self.models, |_, entry, _| model(&entry.value, &entry.folder));
-        let props = self.check_all(&self.props, |id, entry, uses| self.prop(id, &entry.value, uses));
+        let models = self.check_all(&self.models, |id, entry, _| model(&entry.value, &entry.folder, &|items| self.cause(Model::KIND, id, items)));
+        let props = self.check_all(&self.props, |id, entry, uses| [self.prop(id, &entry.value, uses), tint::check(self, &entry.value)].concat());
         let surfaces = self.check_all(&self.surfaces, |_, entry, uses| self.surface(&entry.value, uses));
         let styles = self.check_all(&self.styles, |id, entry, uses| self.style(id, &entry.value, uses));
         let compositions = self.check_all(&self.compositions, |_, entry, uses| self.composition(&entry.value, uses));
@@ -523,8 +524,8 @@ pub(crate) fn input_mistake(input: &str) -> Option<String> {
     }
 }
 
-fn model(model: &Model, folder: &Path) -> Found {
-    let mut found = instrument::mistakes(model);
+fn model(model: &Model, folder: &Path, cause: &dyn Fn(&[Item]) -> Item) -> Found {
+    let mut found = instrument::mistakes(model, cause);
     let top = Item::default();
     for (name, flame) in &model.flames {
         let mount = missing("the model has no mount", &flame.mount, &model.mounts);
@@ -550,11 +551,11 @@ fn model(model: &Model, folder: &Path) -> Found {
         found.push((top.key("file"), message));
         return found;
     }
-    let parts = match glb::outline(&folder.join(&model.file)) {
+    let outline = match glb::outline(&folder.join(&model.file)) {
         Ok(outline) => {
             let lost = outline.files.iter().filter(|file| !folder.join(file).is_file());
             found.extend(lost.map(|file| (top.key("file"), format!("\"{}\" needs the file \"{file}\", which does not exist in {}", model.file, folder.display()))));
-            outline.parts
+            outline
         }
         Err(e) => {
             found.push((top.key("file"), format!("the file \"{}\" has no usable parts: {e}", model.file)));
@@ -578,8 +579,15 @@ fn model(model: &Model, folder: &Path) -> Found {
     for (name, instrument) in &model.instruments {
         used.extend(instrument.part().map(|part| (top.key("instruments").key(name).key("part"), part.clone())));
     }
-    let unknown = used.into_iter().filter(|(_, part)| !parts.contains(part));
-    found.extend(unknown.map(|(item, part)| (item, format!("\"{}\" has no part \"{part}\"; {}", model.file, hint(&part, parts.iter().map(String::as_str))))));
+    let parts = outline.names();
+    let unknown = used.into_iter().filter(|(_, part)| !parts.contains(part.as_str()));
+    found.extend(unknown.map(|(item, part)| (item, format!("\"{}\" has no part \"{part}\"; {}", model.file, hint(&part, parts.iter().copied())))));
+    if !model.instruments.is_empty() {
+        match glb::faces(&folder.join(&model.file), &outline) {
+            Ok(faces) => found.extend(Cockpit::new(model, &outline, &faces).iter().flat_map(|c| c.check(cause))),
+            Err(e) => found.push((top.key("file"), format!("the surface of the file \"{}\" cannot be read: {e}", model.file))),
+        }
+    }
     found
 }
 

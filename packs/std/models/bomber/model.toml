@@ -48,7 +48,7 @@ main_doors_inner = { parts = ["main_door_inner_l", "main_door_inner_r"], input =
 [instruments]
 attitude = { type = "attitude", at = [-0.48, 4.425, 5.1683], size = "0.105m" }
 compass = { type = "situation", at = [-0.48, 4.285, 5.1676], size = "0.092m" }
-clock = { type = "digits", at = [-0.48, 4.2, 5.166], size = ["0.102m", "0.019m"], input = "clock", label = "TIME" }
+clock = { type = "digits", at = [-0.48, 4.199, 5.166], size = ["0.102m", "0.017m"], input = "clock", label = "TIME" }
 left = { type = "screen", at = [-0.663, 4.395, 5.167], size = ["0.164m", "0.164m"], pages = ["stores", "threats"] }
 right = { type = "screen", at = [-0.297, 4.395, 5.167], size = ["0.164m", "0.164m"], pages = ["map", "radar"] }
 speed = { type = "gauge", at = [-0.827, 4.445, 5.1666], size = "0.072m", input = "airspeed", unit = "kt", label = "KNOTS", range = [0, 800], step = 200, red = [700, 800] }

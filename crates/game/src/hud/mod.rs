@@ -299,19 +299,24 @@ fn draw(
         Handling::Aircraft => f32::INFINITY,
         _ => sight::compass_edge(canvas),
     };
-    radio.draw(canvas, session.time(), room);
+    let mut top = 40.0;
+    // At the panel, the first help would lie on the instruments.
+    if show.help && !(instruments && view.at_panel && show.introduction > 0.0) {
+        let unit = session.player();
+        let craft = unit.and_then(|u| u.kind.aircraft.as_ref());
+        let roles = unit.map(|u| Roles::of(&u.kind, &content.kinds)).unwrap_or_default();
+        let equipped = unit.and_then(|u| u.kind.model.as_ref()).is_some_and(|m| !m.instruments.is_empty());
+        let end = help(canvas, &words.help(hands.handling, roles.keys(), equipped, craft.map(|c| landing_speed(c) * flight::KNOTS)), instruments);
+        if instruments {
+            top = end + 20.0;
+        }
+    }
+    radio.draw(canvas, session.time(), room, top);
     objectives(canvas, &session, language, &words);
     // The panel with the result says the same.
     let playing = *phase != Phase::Result;
     if let Some(success) = session.world.mission().outcome.filter(|_| playing) {
         canvas.notice(Vec2::new(size.x / 2.0, size.y * 0.15), Align::Center, 34.0, if success { GREEN } else { RED }, if success { words.success } else { words.failure });
-    }
-    if show.help {
-        let unit = session.player();
-        let craft = unit.and_then(|u| u.kind.aircraft.as_ref());
-        let roles = unit.map(|u| Roles::of(&u.kind, &content.kinds)).unwrap_or_default();
-        let equipped = unit.and_then(|u| u.kind.model.as_ref()).is_some_and(|m| !m.instruments.is_empty());
-        help(canvas, &words.help(hands.handling, roles.keys(), equipped, craft.map(|c| landing_speed(c) * flight::KNOTS)));
     }
     if pace.rate > 1 {
         let at = Vec2::new(size.x / 2.0, if hands.handling == Handling::Aircraft { 54.0 } else { 88.0 });
@@ -365,7 +370,7 @@ fn draw(
         blows: &blows,
         advice: &advice,
     };
-    blows::draw(canvas, &frame);
+    blows::draw(canvas, &frame, instruments);
     if instruments {
         cockpit::draw(canvas, &mut ink, &frame, &mut coast, &pages, &posts);
         if show.large_map {
@@ -398,7 +403,7 @@ fn missile_alarm(canvas: &mut Canvas, frame: &Frame) {
 }
 
 /// Strength of the background of small scales and texts that lie over bright foam.
-const DENSE: f32 = 1.9;
+const DENSE: f32 = 1.25;
 
 /// Speed of a ship or a vehicle with the heading of its hull.
 fn speed(canvas: &mut Canvas, frame: &Frame, speed: String) {
@@ -465,15 +470,16 @@ fn objectives(canvas: &mut Canvas, session: &Session, language: &str, words: &Wo
     }
 }
 
-/// Meaning of the keys, between the speed and the state of the unit.
-fn help(canvas: &mut Canvas, text: &str) {
+/// Meaning of the keys, between the speed and the state of the unit, or in a cockpit beside the glass and above the instruments. Gives its lower edge.
+fn help(canvas: &mut Canvas, text: &str, in_cockpit: bool) -> f32 {
     let size = 13.0;
     let room = Vec2::new(text.lines().map(|l| width(l, size)).fold(0.0, f32::max), rows(text) * size * LINE);
-    let corner = Vec2::new(18.0, canvas.size.y - 124.0 - room.y);
+    let corner = Vec2::new(18.0, if in_cockpit { 46.0 } else { canvas.size.y - 124.0 - room.y });
     let (a, b) = (corner - Vec2::new(10.0, 6.0), corner + room + Vec2::new(10.0, 6.0));
     canvas.panel(a, b, Color::srgba(0.02, 0.05, 0.08, 0.72));
     canvas.reserve(a, b);
     canvas.text(corner, Align::Left, size, WHITE, text);
+    b.y
 }
 
 fn details(canvas: &mut Canvas, diagnostics: &DiagnosticsStore, adapter: Option<&RenderAdapterInfo>) {
@@ -516,10 +522,24 @@ mod tests {
             for (language, handling, takeoff) in ["ja", "en"].into_iter().flat_map(|l| [(l, Handling::Aircraft, Some(140.0)), (l, Handling::Ship, None), (l, Handling::Vehicle, None)]) {
                 let mut canvas = Canvas::default();
                 canvas.size = size;
-                help(&mut canvas, &Words::of(language).help(handling, [true; 3], true, takeoff));
+                help(&mut canvas, &Words::of(language).help(handling, [true; 3], true, takeoff), false);
                 let speed = if handling == Handling::Aircraft { flight::columns(&canvas, &Show { help: true, ..default() })[0] + Vec2::Y * 97.0 } else { left_column(&canvas) + Vec2::Y * 100.0 };
                 assert!(!canvas.is_taken(Rect::from_corners(Vec2::new(0.0, 60.0), speed)), "the speed at {size}");
                 assert!(!canvas.is_taken(Rect::from_corners(status_corner(&canvas) - Vec2::new(8.0, 9.0), canvas.size)), "the state of the unit at {size}");
+            }
+        }
+    }
+
+    #[test]
+    fn help_in_a_cockpit_leaves_the_glass_and_the_panel_visible() {
+        for size in [Vec2::new(1477.0, 831.0), Vec2::new(1130.0, 850.0)] {
+            for language in ["ja", "en"] {
+                let mut canvas = Canvas::default();
+                canvas.size = size;
+                let end = help(&mut canvas, &Words::of(language).help(Handling::Aircraft, [true; 3], true, Some(140.0)), true);
+                assert!(end < size.y * 0.42, "the help ends at {end} of {}", size.y);
+                assert!(!canvas.is_taken(Rect::from_corners(Vec2::new(0.0, end), size)), "the panel at {size}");
+                assert!(!canvas.is_taken(Rect::from_corners(Vec2::new(size.x / 2.0 - 160.0, 0.0), size)), "the glass at {size}");
             }
         }
     }

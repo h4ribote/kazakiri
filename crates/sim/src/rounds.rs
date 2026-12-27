@@ -362,7 +362,7 @@ impl World {
             if let Struck::Thing { thing, share } = &mut stop.what {
                 *share = self.statics.batter(*thing, r.gun().damage, r.gun().penetration);
             }
-            self.events.push(Event::Struck { by: r.by, at: stop.at, velocity: r.velocity, caliber: *r.gun().caliber, what: stop.what });
+            self.events.push(Event::Struck { by: r.by, at: stop.at, velocity: r.velocity, caliber: *r.gun().caliber, color: r.gun().tracer_color, what: stop.what });
         }
         for stop in stops.iter().rev() {
             self.rounds.swap_remove(stop.round);

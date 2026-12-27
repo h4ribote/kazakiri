@@ -447,6 +447,7 @@ fn unknown_keys_get_a_suggestion() {
     assert_eq!(mistake_in_heir("[motion]\nmax_load = 2\nmax_lod = 3"), "b/units/own.toml:4: motion.max_lod: unknown name \"max_lod\"; did you mean \"max_load\"?");
     assert_eq!(mistake_in_heir("[components.seeker]\nperiod = \"1s\"\n[component.nose]\ntype = \"radar\""), "b/units/own.toml:4: component: unknown name \"component\"; did you mean \"components\"?");
     assert_eq!(mistake_in_heir("[components.seeker]\nhealth = 8"), "b/units/own.toml:3: components.seeker.health: unknown name \"health\"; it belongs to the top of the file, above the first [table]");
+    assert!(mistake_in_heir("health = 8\n[components.seeker]\nhealth = 8").starts_with("b/units/own.toml:4: components.seeker.health: unknown name \"health\"; known: "), "the top of the file has it already");
     assert_eq!(mistake_in_heir("[logic]\nseeker.on = { block = \"present\", input = \"launch.track\" }"), "b/units/own.toml:3: logic.seeker: \"block\" is missing; a name with a dot is written in quotes, as in \"seeker.on\"");
     let packs = Packs::full();
     packs.write("a/units/missile.toml", &MISSILE.replace("max_load", "max_lod"));

@@ -120,7 +120,7 @@ mod tests {
             hits.watch(&session);
             hits.shown(session.time()).map(|h| h.0)
         };
-        let struck = |unit, by, share| Event::Struck { by, at: Default::default(), velocity: Default::default(), caliber: 0.02, what: Struck::Unit { unit, share } };
+        let struck = |unit, by, share| Event::Struck { by, at: Default::default(), velocity: Default::default(), caliber: 0.02, color: kazakiri_data::Color::hex(0xff832c), what: Struck::Unit { unit, share } };
         // The shell of the trial tank does 120 of damage.
         assert_eq!(seen(vec![burst(), damaged(other, Some(own), 120.0)]), Some(Hit::Full));
         assert_eq!(seen(vec![burst(), damaged(other, Some(own), 6.0)]), Some(Hit::Little));

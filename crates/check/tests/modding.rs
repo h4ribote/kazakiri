@@ -109,14 +109,7 @@ fn unpack(packs: &Path, examples: &[Example]) {
         }
     }
     // The boat of the document with the parts that its definition names, and a picture of a cone.
-    let json = br#"{"nodes":[{"name":"crew"},{"name":"turret"},{"name":"barrel"},{"name":"rudder"}]}   "#;
-    let mut boat = b"glTF".to_vec();
-    for number in [2, json.len() as u32 + 20, json.len() as u32] {
-        boat.extend(number.to_le_bytes());
-    }
-    boat.extend(b"JSON");
-    boat.extend(json);
-    write(&packs.join("my_mod/models/boat/boat.glb"), boat);
+    write(&packs.join("my_mod/models/boat/boat.glb"), kazakiri_testing::glb::boat());
     const SIDE: i32 = 64;
     let mut encoder = png::Encoder::new(std::fs::File::create(packs.join("doc/maps/island.png")).unwrap(), SIDE as u32, SIDE as u32);
     encoder.set_color(png::ColorType::Grayscale);
@@ -138,6 +131,38 @@ fn examples_have_no_mistakes() {
     unpack(packs.path(), &all);
     let report = kazakiri_check::check(packs.path());
     assert!(report.problems.is_empty(), "{}", list(&report.problems));
+}
+
+/// Problems of the packs of the document with a boat that aims the turret of its model, whose definition has been changed.
+fn problems_of_boat(change: impl Fn(&str) -> String) -> Vec<String> {
+    let packs = tempfile::tempdir().unwrap();
+    unpack(packs.path(), &examples());
+    let gun = "{ type = \"gun\", mounts = [\"gun\"], range = \"1km\", rate = 9, rounds = 90, speed = \"900m/s\", damage = 1, spread = \"1deg\", turret = { azimuth = [\"-150deg\", \"150deg\"] } }";
+    write(&packs.path().join("doc/units/boat.toml"), format!("extends = \"doc:ship\"\nmodel = \"my_mod:boat\"\ncomponents.gun = {gun}"));
+    let path = packs.path().join("my_mod/models/boat/model.toml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    write(&path, change(&text));
+    let root = format!("{}/", packs.path().display());
+    kazakiri_check::check(packs.path()).problems.iter().map(|p| p.to_string().replace('\\', "/").replace(&root, "")).collect()
+}
+
+#[test]
+fn the_turret_of_the_example_points_where_it_shoots() {
+    assert_eq!(problems_of_boat(str::to_string), Vec::<String>::new());
+    let right = "to = [\"0rad\", \"-1rad\"]";
+    let with = |wrong: &str| {
+        let found = problems_of_boat(|text| {
+            assert_eq!(text.matches(right).count(), 1);
+            text.replace(right, wrong)
+        });
+        let [one] = &found[..] else { panic!("{found:#?}") };
+        let (place, message) = one.split_once("animations.turret.to: ").unwrap_or_else(|| panic!("{one}"));
+        assert!(place.starts_with("my_mod/models/boat/model.toml:"), "{one}");
+        message.to_string()
+    };
+    assert_eq!(with("to = [\"0rad\", \"1rad\"]"), "when \"gun\" aims 29deg to the right, the part \"turret\" points 29deg to the left; change the signs of both angles in \"to\"");
+    assert_eq!(with("from = [-3.14159, 3.14159], to = [\"-180deg\", \"180deg\"]").split("; ").last(), Some("change the signs of both angles in \"to\""));
+    assert_eq!(with("to = [\"0deg\", \"-20deg\"]"), "when \"gun\" aims 29deg to the right, the part \"turret\" points 10deg to the right; the angles in \"to\" have to change as much as the radians in \"from\"");
 }
 
 #[test]

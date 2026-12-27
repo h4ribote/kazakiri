@@ -163,7 +163,7 @@ impl Shape {
 
     /// Mistakes of a definition. A partial one may lack entries, because others complete it.
     pub fn check(&self, node: &Node, partial: bool) -> Vec<Finding> {
-        let mut check = Check { shape: self, partial, findings: vec![] };
+        let mut check = Check { shape: self, top: node, partial, findings: vec![] };
         check.value(node, &self.root, &Item::default());
         check.findings
     }
@@ -245,6 +245,8 @@ impl Shape {
 
 struct Check<'a> {
     shape: &'a Shape,
+    /// The whole definition.
+    top: &'a Node,
     partial: bool,
     findings: Vec<Finding>,
 }
@@ -430,8 +432,9 @@ impl<'a> Check<'a> {
                 self.value(value, &form["additionalProperties"], &at);
             } else if form["additionalProperties"] == false {
                 let all: Vec<&str> = properties(form).map(|(k, _)| k).collect();
-                // Entries of the top of the file end up in the last table when they are written below its heading.
-                let top = !item.0.is_empty() && self.shape.root["properties"].get(key).is_some();
+                // Entries of the top of the file end up in the last table when they are written below its heading, unless the file has the same entry at its top already.
+                let written = self.top.table().and_then(|t| t.get(key)).is_some_and(|n| n.origin.file.path == value.origin.file.path);
+                let top = !item.0.is_empty() && !written && self.shape.root["properties"].get(key).is_some();
                 let hint = if top { "it belongs to the top of the file, above the first [table]".into() } else { hint(key, all.iter().copied()) };
                 self.report(value, &at, format!("unknown name \"{key}\"; {hint}"));
                 meant.extend(similar(key, all));

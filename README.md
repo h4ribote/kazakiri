@@ -28,6 +28,7 @@ cargo run -p kazakiri
 cargo test --workspace
 cargo run -p kazakiri-check
 cargo run -p kazakiri-check -- --map std:archipelago archipelago.png
+cargo run -p kazakiri-check -- --model std:fighter
 tools/shot.sh /tmp/shot --mission std:training
 tools/check-models.sh
 python3 tools/maps/kalvessa.py packs/std/maps/kalvessa.png
@@ -45,9 +46,9 @@ tools/package.sh
 | `--seed <数>` | 乱数の種。同じ種と同じ操作からは同じ展開になる。省くと、人が遊ぶときは毎回変わり、それ以外では一定になる |
 | `--bench` | 組み込みの飛行を、操縦席からと、数を増やしながら機外から測り、`bench.txt` に書き出す |
 | `--shots <出力先>` | 画像を 1 枚作る。`--after <秒>`、`--camera <東>,<北>,<高度>,<方位>,<仰角>`、`--follow <ユニット>`、`--screen mission\|cockpit\|panel\|sight\|help\|menu\|problems\|pause\|result` で内容を選ぶ。`cockpit` と `panel` (計器盤に寄った操縦席) では、`--look <右>,<上>[,<倍率>]` で見る方向を度で加える |
-| `--film <出力先>` | 連続したコマを調べ、1 コマだけ乱れたものを画像で書き出す。乱れがあれば 0 以外で終了する。`--mission` を省くと組み込みの飛行を使う。`--after <秒>` で始める時刻、`--follow <ユニット>` で写す相手を選ぶ |
-| `--tour <出力先>` | 自動操縦でミッションを進め、出来事のたびに画像を作る。経過は `tour.txt` に残る |
-| `--size <幅>x<高さ>[@<倍率>]` | 窓、または `--shots` と `--tour` の画像の大きさと、画面の拡大率 |
+| `--film <出力先>` | 連続したコマを調べ、1 コマだけ乱れたものを画像で書き出す。結果は `film.txt` に残り、乱れがあれば 0 以外で終了する。`--mission` を省くと組み込みの飛行を使う。`--after <秒>` で始める時刻、`--follow <ユニット>` で写す相手を選ぶ |
+| `--tour <出力先>` | 自動操縦でミッションを進め、出来事のたびに画像を作る。経過は `tour.txt` に、起こるたびに書き加えられる |
+| `--size <幅>x<高さ>[@<倍率>]` | 窓、または `--shots` と `--tour` の画像の大きさと、画面の拡大率。窓は 960x540 以上 |
 
 効果のない組み合わせ (`--film` と `--size`、`--bench` と `--no-vsync` など) は誤りになる。
 

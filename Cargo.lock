@@ -3100,6 +3100,7 @@ dependencies = [
  "kazakiri-data",
  "kazakiri-sim",
  "kazakiri-terrain",
+ "kazakiri-testing",
  "png",
  "serde",
  "serde_json",
@@ -3113,6 +3114,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "glam",
+ "gltf",
  "indexmap",
  "jsonschema",
  "regex-lite",
@@ -3157,6 +3159,7 @@ version = "0.1.0"
 dependencies = [
  "kazakiri-data",
  "serde",
+ "serde_json",
  "toml",
 ]
 

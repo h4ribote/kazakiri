@@ -2,6 +2,8 @@
 //!
 //! Reading the definitions takes a moment, and trying out the maps takes longer the more there are. The game therefore opens its window in between.
 
+mod aim;
+pub mod anatomy;
 pub mod chart;
 mod font;
 
@@ -82,6 +84,7 @@ fn read_here(packs: &Path) -> Definitions {
     for kind in kinds.iter() {
         let mistakes = guarded(|| reach::check(&library, kind)).unwrap_or_else(|message| vec![(Item::default(), message)]);
         problems.extend(mistakes.into_iter().map(|(item, message)| library.problem("unit", &kind.id, item, message)));
+        problems.extend(guarded(|| aim::check(&library, kind)).unwrap_or_else(|message| vec![library.problem("unit", &kind.id, Item::default(), message)]));
     }
     Problem::tidy(&mut problems);
     let known = problems.iter().filter_map(|p| p.definition.clone()).collect();

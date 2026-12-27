@@ -4,7 +4,7 @@ hidden = ["rail_3_l", "rail_3_r", "rail_4_l", "rail_4_r"]
 hidden_from_cockpit = ["pilot"]
 
 [mounts]
-eye = { at = [0.0, 3.78, 5.0] }
+eye = { at = [0.0, 3.81, 5.0] }
 nose = { at = [0.0, 2.65, 1.2] }
 sight = { at = [0.31, 3.355, 2.64] }
 gun = { at = [0.65, 3.3, 4.56] }
@@ -57,7 +57,7 @@ main_doors_inner = { parts = ["main_door_inner_l", "main_door_inner_r"], input =
 
 # Each face lies slightly in front of the floor of its recess and behind the front edge of the bezel.
 [instruments]
-head_up = { type = "head_up", at = [0.0, 3.735, 4.216], facing = [0.0, -0.305, 0.952], size = ["0.192m", "0.246m"] }
+head_up = { type = "head_up", at = [0.0, 3.755, 4.2224], facing = [0.0, -0.305, 0.952], size = ["0.192m", "0.286m"] }
 course = { type = "digits", at = [-0.038, 3.5936, 4.2327], facing = [0.0, 0.4423, 0.8969], size = ["0.075m", "0.0175m"], input = "course", unit = "deg", label = "COURSE" }
 chaff = { type = "digits", at = [0.038, 3.5936, 4.2327], facing = [0.0, 0.4423, 0.8969], size = ["0.075m", "0.0175m"], input = "chaff.count", label = "CHAFF" }
 attitude = { type = "attitude", at = [-0.03, 3.444, 4.2045], size = "0.104m" }

@@ -104,17 +104,23 @@ impl Film {
     /// Reports every flash with pictures of the frames around it and returns their number.
     fn judge(&self) -> usize {
         let frames: Vec<&[u8]> = self.frames.iter().flatten().map(|f| f.as_slice()).collect();
-        let mut flashes = 0;
+        let (mut flashes, mut text) = (0, String::new());
         for (i, three) in frames.windows(3).enumerate() {
             let Some([before, after, around]) = flash(three[0], three[1], three[2]) else { continue };
             flashes += 1;
             let (last, note) = (&self.notes[i], &self.notes[i + 1]);
-            println!("flash in frame {}: {before:.2} % and {after:.2} % change, {around:.2} % across; origin moved: {}, units: {} before and {} now", i + 1, note.origin != last.origin, last.units, note.units);
+            text += &format!("flash in frame {}: {before:.2} % and {after:.2} % change, {around:.2} % across; origin moved: {}, units: {} before and {} now\n", i + 1, note.origin != last.origin, last.units, note.units);
             (i..i + 3).for_each(|k| self.save(k, frames[k]));
         }
         let moves = self.notes.windows(2).filter(|w| w[0].origin != w[1].origin).count();
         let appeared = self.notes.windows(2).filter(|w| w[1].units > w[0].units).count();
-        println!("{} frames with {moves} moves of the origin and new units in {appeared} of them: {flashes} flashes", frames.len());
+        text += &format!("{} frames with {moves} moves of the origin and new units in {appeared} of them: {flashes} flashes\n", frames.len());
+        print!("{text}");
+        // The Windows program has no console.
+        let path = self.folder.join("film.txt");
+        if let Err(e) = std::fs::write(&path, text) {
+            eprintln!("error: {}: {e}", path.display());
+        }
         // Every tenth of the film as a picture shows what has been checked.
         (0..frames.len()).step_by(FRAMES / 10).for_each(|k| self.save(k, frames[k]));
         flashes

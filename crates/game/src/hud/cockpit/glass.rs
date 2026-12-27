@@ -14,6 +14,8 @@ use kazakiri_data::unit::component::RadarRole;
 use kazakiri_data::unit::Class;
 use kazakiri_sim::event::Refusal;
 use kazakiri_sim::glam::DVec3;
+use kazakiri_terrain::Strip;
+use std::cell::RefCell;
 use std::f32::consts::TAU;
 
 /// Half of the glass whose symbols have the sizes below. On others they grow and shrink with it, but only down to a share that stays readable.
@@ -43,9 +45,22 @@ struct Glass<'a> {
     k: f32,
     fine: Pen,
     letter: Pen,
+    /// Corners of the backgrounds behind numbers that have been drawn.
+    taken: RefCell<Vec<[Vec2; 2]>>,
 }
 
 impl Glass<'_> {
+    /// Place of a mark with a radius that stands at the edge for something beyond it. It moves toward the middle until it covers no numbers.
+    fn beside(&self, mut p: Vec2, radius: f32) -> Vec2 {
+        let room = radius + 0.002 * self.k;
+        for [low, high] in self.taken.borrow().iter() {
+            if p.cmpgt(*low - room).all() && p.cmplt(*high + room).all() {
+                p.x = if low.x + high.x < 0.0 { high.x + room } else { low.x - room };
+            }
+        }
+        p
+    }
+
     /// Where a direction in body axes is seen, or the nearest place at the edge with `false`.
     fn place(&self, direction: Vec3) -> (Vec2, bool) {
         let margin = MARGIN * self.k;
@@ -62,6 +77,7 @@ impl Glass<'_> {
     fn block(&self, ink: &mut Ink, a: Vec2, b: Vec2) {
         let (a, b) = (a.min(b).max(-self.on.half), a.max(b).min(self.on.half));
         ink.area(self.on, &[a, Vec2::new(b.x, a.y), b, Vec2::new(a.x, b.y)], BACKING);
+        self.taken.borrow_mut().push([a, b]);
     }
 
     /// Lines of small text at one side, on a common background, with the lower edge of the first line at a height.
@@ -109,16 +125,50 @@ fn diamond(at: Vec2, r: f32) -> [Vec2; 4] {
 pub fn draw(ink: &mut Ink, on: &Surface, cabin: &Cabin) {
     let k = (on.half / NATURAL).min_element().max(READABLE);
     let new = |width: f32| Pen { rim: RIM, ..Pen::new(width * k, GREEN) };
-    let glass = Glass { on, eye: cabin.eye, k, fine: new(FINE), letter: new(LETTER) };
+    let glass = Glass { on, eye: cabin.eye, k, fine: new(FINE), letter: new(LETTER), taken: RefCell::default() };
     ink.area(on, &on.outline(), TINT);
     ladder(ink, &glass, cabin);
+    if cabin.state.gear > 0.5 && !cabin.state.on_wheels {
+        runway(ink, &glass, cabin);
+    }
     flight(ink, &glass, cabin);
     strip(ink, &glass, cabin);
-    attack(ink, &glass, cabin);
+    let aimed = attack(ink, &glass, cabin);
+    path(ink, &glass, cabin, aimed);
     alarm(ink, &glass, cabin);
 }
 
-/// Horizon and pitch ladder around the heading, and the marks of the nose and of the flight path.
+/// Distance in metres up to which a runway is outlined.
+const APPROACH: f64 = 12_000.0;
+
+/// Outline of the nearest runway ahead, with a line across the end where the wheels should touch it. It is seen through the nose as well.
+fn runway(ink: &mut Ink, glass: &Glass, cabin: &Cabin) {
+    let (eye, ahead) = (cabin.frame.lens.eye, cabin.attitude * DVec3::NEG_Z);
+    let far = |s: &&Strip| s.center.distance(eye);
+    let near = cabin.frame.session.world.terrain.strips.iter().filter(|s| far(s) < APPROACH && (s.center - eye).dot(ahead) > 0.0).min_by(|a, b| far(a).total_cmp(&far(b)));
+    let Some(strip) = near else { return };
+    for [a, b] in edges(strip, eye) {
+        // Behind the eye a line has no place on the glass, so that it is drawn in pieces.
+        let seen: Vec<Option<Vec2>> = (0..=16).map(|i| glass.on.seen(glass.eye, cabin.body(a.lerp(b, i as f64 / 16.0) - eye))).collect();
+        for pair in seen.windows(2) {
+            if let [Some(a), Some(b)] = pair {
+                ink.line(glass.on, *a, *b, glass.fine);
+            }
+        }
+    }
+}
+
+/// Lines of a runway for someone who comes from a place: both sides, both ends, and the line behind the nearer end on which to land.
+fn edges(strip: &Strip, from: DVec3) -> [[DVec3; 2]; 5] {
+    let (right, ahead) = (strip.attitude() * DVec3::X * strip.half_width, strip.attitude() * DVec3::NEG_Z);
+    // Someone who comes from the far side lands in the other direction.
+    let ahead = if (strip.center - from).dot(ahead) < 0.0 { -ahead } else { ahead };
+    let across = |way: f64| [-1.0, 1.0].map(|side| strip.center + ahead * way + right * side);
+    let ([a, b], [c, d]) = (across(-strip.half_length), across(strip.half_length));
+    [[a, b], [c, d], [a, c], [b, d], across((300.0 - strip.half_length).min(0.0))]
+}
+
+/// Horizon and pitch ladder around the heading, and the mark of the nose.
 fn ladder(ink: &mut Ink, glass: &Glass, cabin: &Cabin) {
     let (on, k) = (glass.on, glass.k);
     let nose = cabin.attitude * DVec3::NEG_Z;
@@ -167,18 +217,23 @@ fn ladder(ink: &mut Ink, glass: &Glass, cabin: &Cabin) {
         let points = [(-0.011, 0.0), (-0.004, 0.0), (0.0, -0.005), (0.004, 0.0), (0.011, 0.0)].map(|d| p + Vec2::from(d) * k);
         ink.path(on, &points, glass.fine);
     }
-    if cabin.state.velocity.length() > 15.0 {
-        let (p, inside) = glass.place(cabin.body(cabin.state.velocity));
-        let r = 0.006 * k;
-        // At the edge the mark of the target needs the same place more.
-        if !inside && aim(glass, cabin).is_some_and(|(t, _)| t.distance(p) < 0.024 * k) {
-            return;
-        }
-        ink.arc(on, p, r, 0.0, TAU, glass.fine);
-        [Vec2::X, Vec2::NEG_X, Vec2::Y].iter().for_each(|d| ink.line(on, p + *d * r, p + *d * r * 2.1, glass.fine));
-        if !inside {
-            glass.strike(ink, p, r);
-        }
+}
+
+/// Mark of the flight path. At the edge the mark of the target, whose place is given, needs the same room more.
+fn path(ink: &mut Ink, glass: &Glass, cabin: &Cabin, aimed: Option<Vec2>) {
+    if cabin.state.velocity.length() <= 15.0 {
+        return;
+    }
+    let (k, (p, inside)) = (glass.k, glass.place(cabin.body(cabin.state.velocity)));
+    let r = 0.006 * k;
+    let p = if inside { p } else { glass.beside(p, r * 2.1) };
+    if !inside && aimed.is_some_and(|t| t.distance(p) < 0.024 * k) {
+        return;
+    }
+    ink.arc(glass.on, p, r, 0.0, TAU, glass.fine);
+    [Vec2::X, Vec2::NEG_X, Vec2::Y].iter().for_each(|d| ink.line(glass.on, p + *d * r, p + *d * r * 2.1, glass.fine));
+    if !inside {
+        glass.strike(ink, p, r);
     }
 }
 
@@ -197,9 +252,7 @@ fn flight(ink: &mut Ink, glass: &Glass, cabin: &Cabin) {
     if cabin.height < LOW {
         right.push(format!("R {:.0}", cabin.height));
     }
-    if steep || state.velocity.y.abs() > 20.0 {
-        right.push(format!("{:+}", state.velocity.y.round() as i32));
-    }
+    right.push(format!("{:+}", state.velocity.y.round() as i32));
     glass.lines(ink, -1.0, 0.008 * k, &left);
     glass.lines(ink, 1.0, 0.008 * k, &right);
 }
@@ -252,15 +305,8 @@ fn hindrance(hindrance: Hindrance) -> &'static str {
     }
 }
 
-/// Place of the mark of the target, and whether the target itself is seen through the glass.
-fn aim(glass: &Glass, cabin: &Cabin) -> Option<(Vec2, bool)> {
-    let frame = cabin.frame;
-    let contact = target(frame.session, frame.unit)?;
-    Some(glass.place(cabin.body(contact.at(frame.session.time()) - frame.lens.eye)))
-}
-
-/// The chosen weapon with its state, and the target or else the objective.
-fn attack(ink: &mut Ink, glass: &Glass, cabin: &Cabin) {
+/// The chosen weapon with its state, and the target or else the objective. Gives the place of the mark of the target.
+fn attack(ink: &mut Ink, glass: &Glass, cabin: &Cabin) -> Option<Vec2> {
     let (frame, k) = (cabin.frame, glass.k);
     let low = -glass.on.half.y + 0.024 * k;
     if let Some(weapon) = cabin.weapon() {
@@ -278,16 +324,18 @@ fn attack(ink: &mut Ink, glass: &Glass, cabin: &Cabin) {
         if let Some(goal) = &frame.goal {
             glass.lines(ink, 1.0, low - ROW * k, &[format!("WP {:.1} KM", goal.at.distance(frame.position) / 1000.0)]);
         }
-        return;
+        return None;
     };
     let (metres, closing) = approach(frame, contact);
     glass.lines(ink, 1.0, low, &[format!("{:.1} KM", metres / 1000.0), format!("{:+}", closing.round() as i32)]);
-    let Some((p, inside)) = aim(glass, cabin) else { return };
+    let (p, inside) = glass.place(cabin.body(contact.at(frame.session.time()) - frame.lens.eye));
     let r = 0.0095 * k;
+    let p = if inside { p } else { glass.beside(p, r) };
     ink.ring(glass.on, &square(p, r), glass.fine);
     if !inside {
         glass.strike(ink, p, r);
     }
+    Some(p)
 }
 
 /// Symbols of a gun: a cross where the barrel points, and a ring where it would have to point to hit a contact, with a line from the contact. All are directions in body axes. Strokes around the cross tell the effect of the own rounds.
@@ -312,6 +360,7 @@ fn gun(ink: &mut Ink, glass: &Glass, cross: Vec3, lead: Option<[Vec3; 2]>, hit: 
     if let Some([contact, needed]) = lead {
         let ((from, _), (p, inside)) = (glass.place(contact), glass.place(needed));
         let r = 0.0065 * k;
+        let p = if inside { p } else { glass.beside(p, r) };
         ink.arc(on, p, r, 0.0, TAU, glass.fine);
         if p.distance(from) > r {
             ink.line(on, from, p - (p - from).normalize() * r, glass.fine);
@@ -386,7 +435,41 @@ mod tests {
     use crate::ink::tests::surface;
 
     fn glass(on: &Surface, eye: Vec3) -> Glass<'_> {
-        Glass { on, eye, k: 1.0, fine: Pen::new(FINE, GREEN), letter: Pen::new(LETTER, GREEN) }
+        Glass { on, eye, k: 1.0, fine: Pen::new(FINE, GREEN), letter: Pen::new(LETTER, GREEN), taken: RefCell::default() }
+    }
+
+    #[test]
+    fn marks_at_the_edge_leave_the_numbers_free() {
+        let on = surface(false);
+        let glass = glass(&on, Vec3::ZERO);
+        let mut ink = Ink::default();
+        glass.number(&mut ink, -1.0, 0.02, 520.0);
+        glass.number(&mut ink, 1.0, 0.02, 12_496.0);
+        let numbers = glass.taken.borrow().clone();
+        for (side, numbers) in [(-1.0, numbers[0]), (1.0, numbers[1])] {
+            for y in [0.012, 0.025, 0.04] {
+                let edge = Vec2::new(side * (0.1 - MARGIN), y);
+                let (p, r) = (glass.beside(edge, 0.0095), 0.0095);
+                assert!(p.y == y && on.holds(p, MARGIN), "it keeps its height at the edge");
+                assert!(!(p.cmpgt(numbers[0] - r).all() && p.cmplt(numbers[1] + r).all()), "{p} covers the number between {} and {}", numbers[0], numbers[1]);
+            }
+            let free = Vec2::new(side * (0.1 - MARGIN), -0.05);
+            assert_eq!(glass.beside(free, 0.0095), free);
+        }
+    }
+
+    #[test]
+    fn runways_are_outlined_from_where_the_aircraft_comes() {
+        let session = crate::session::tests::flight();
+        let strip = &session.world.terrain.strips[0];
+        let ahead = strip.attitude() * DVec3::NEG_Z;
+        for side in [-1.0, 1.0] {
+            let from = strip.center + ahead * side * 5000.0 + DVec3::Y * 200.0;
+            let [near, far, .., touch] = edges(strip, from);
+            let way = |line: [DVec3; 2]| line[0].midpoint(line[1]).distance(from);
+            assert!(way(near) < way(touch) && way(touch) < way(far));
+            assert!((way(far) - way(near) - 2.0 * strip.half_length).abs() < 5.0 && (near[0].distance(near[1]) - 2.0 * strip.half_width).abs() < 1e-6);
+        }
     }
 
     #[test]

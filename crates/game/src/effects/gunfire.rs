@@ -3,7 +3,8 @@
 use super::sprites::{Batch, Puff, Tint};
 use super::{DUST, Effects, FIRE, FOAM, WIND, between, scatter};
 use crate::session::Session;
-use bevy::prelude::*;
+use bevy::prelude::{Vec3, default};
+use kazakiri_data::Color;
 use kazakiri_data::unit::Component as Spec;
 use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::{Struck, Unit};
@@ -34,13 +35,19 @@ const THROUGH: f64 = 0.4;
 const HOT: Tint = Tint::glowing(1.0, 0.92, 0.72, 1.0);
 const FLASH: Tint = Tint::glowing(1.0, 0.70, 0.32, 0.95);
 const BRASS: Tint = Tint::new(0.62, 0.45, 0.16, 1.0);
-/// Between a color that covers and one that only adds light, so that it stands out from a bright sky as well as from a dark sea. It is brighter than white paper, so that its soft edge still shines.
-const TRACER: Tint = Tint { color: Vec3::new(2.4, 0.55, 0.06), alpha: 1.0, glow: 0.35 };
-const HEAD: Tint = Tint { color: Vec3::new(3.0, 1.7, 0.6), alpha: 1.0, glow: 0.4 };
+
+/// Glow of a tracer and of its hot head, for the color of its gun.
+///
+/// It is between a color that covers and one that only adds light, so that it stands out from a bright sky as well as from a dark sea. It is brighter than white paper, so that its soft edge still shines, and the head is paler.
+fn tracer(color: Color) -> [Tint; 2] {
+    let light = Vec3::from(color.linear());
+    let full = light / light.max_element().max(1e-3);
+    [Tint { color: full * 2.4, alpha: 1.0, glow: 0.35 }, Tint { color: full.max(Vec3::splat(0.008)).powf(0.41) * 3.0, alpha: 1.0, glow: 0.4 }]
+}
 
 impl Effects {
-    /// Flash, smoke, dust and the empty case of one round.
-    pub(super) fn fire(&mut self, shooter: &Unit, component: usize, muzzle: DVec3, line: DVec3, ground: f64) {
+    /// Flash, smoke, dust and the empty case of one round. The flash stands at the muzzle as it is shown now, and the smoke stays where the round was fired.
+    pub(super) fn fire(&mut self, shooter: &Unit, component: usize, [muzzle, shown]: [DVec3; 2], line: DVec3, ground: f64) {
         let Spec::Gun(gun) = &shooter.kind.equipment[component].spec else { return };
         let k = *gun.caliber / ORDINARY;
         let (s, far) = (k as f32, self.eye.distance(muzzle));
@@ -49,14 +56,14 @@ impl Effects {
         let length = between(&mut self.random, 0.35, 1.25) * k;
         if far > CLOSE {
             if far < TRACED {
-                self.gunfire.push(Puff { at: muzzle + line * length * 0.4, life: 0.03, radius: [0.32 * s, 0.4 * s], tint: [HOT, FLASH.faded(0.2)], ..base });
+                self.gunfire.push(Puff { at: shown + line * length * 0.4, life: 0.03, radius: [0.32 * s, 0.4 * s], tint: [HOT, FLASH.faded(0.2)], ..base });
             }
         } else {
             let lean = scatter(&mut self.random) * 0.22;
-            self.gunfire.push(Puff { at: muzzle + line * 0.15 * k, life: 0.024, radius: [0.17 * s, 0.24 * s], tint: [HOT, FLASH.faded(0.3)], ..base.clone() });
+            self.gunfire.push(Puff { at: shown + line * 0.15 * k, life: 0.024, radius: [0.17 * s, 0.24 * s], tint: [HOT, FLASH.faded(0.3)], ..base.clone() });
             // The flame grows thinner toward its tip.
             for i in 0..5 {
-                let at = muzzle + (line + lean) * length * (i as f64 + 0.5) / 5.0;
+                let at = shown + (line + lean) * length * (i as f64 + 0.5) / 5.0;
                 self.gunfire.push(Puff { at, velocity: shooter.velocity + line * 6.0, life: 0.027, radius: [(0.21 - 0.03 * i as f32) * s, 0.12 * s], tint: [FLASH, FIRE.faded(0.0)], ..base.clone() });
             }
         }
@@ -83,8 +90,8 @@ impl Effects {
         }
     }
 
-    /// End of the flight of a round.
-    pub(super) fn strike(&mut self, session: &Session, at: DVec3, velocity: DVec3, caliber: f64, what: Struck, own: bool) {
+    /// End of the flight of a round with a caliber and the color of its tracers.
+    pub(super) fn strike(&mut self, session: &Session, at: DVec3, velocity: DVec3, (caliber, color): (f64, Color), what: Struck, own: bool) {
         let far = self.eye.distance(at);
         if far > if own { OBSERVED } else { VISIBLE } {
             return;
@@ -96,13 +103,13 @@ impl Effects {
             Struck::Water => self.spray(at, k, detailed),
             Struck::Land => {
                 self.dust(at, along, k, detailed);
-                self.glance(at, along.with_y(along.y.abs()), DVec3::ZERO, k, along.y.abs());
+                self.glance(at, along.with_y(along.y.abs()), DVec3::ZERO, (k, color), along.y.abs());
             }
             Struck::Thing { share, .. } => {
                 self.dust(at, along, k, detailed);
                 if share < THROUGH {
                     let onward = along + scatter(&mut self.random) * 0.8;
-                    self.glance(at, onward, DVec3::ZERO, k, 0.0);
+                    self.glance(at, onward, DVec3::ZERO, (k, color), 0.0);
                 }
             }
             Struck::Air if caliber > BURSTING => {
@@ -115,7 +122,7 @@ impl Effects {
                 self.sparks(at, along, carried, k, share, detailed);
                 if share < THROUGH {
                     let onward = along + scatter(&mut self.random) * 0.8;
-                    self.glance(at, onward, carried, k, 0.0);
+                    self.glance(at, onward, carried, (k, color), 0.0);
                 }
             }
         }
@@ -168,14 +175,14 @@ impl Effects {
     }
 
     /// Lets some rounds that hit at a flat angle fly on in another direction, still glowing.
-    fn glance(&mut self, at: DVec3, onward: DVec3, carried: DVec3, k: f64, steepness: f64) {
+    fn glance(&mut self, at: DVec3, onward: DVec3, carried: DVec3, (k, color): (f64, Color), steepness: f64) {
         if steepness > 0.25 || self.random.roll() > 0.12 {
             return;
         }
         let direction = (onward + DVec3::Y * between(&mut self.random, 0.1, 0.6) + scatter(&mut self.random) * 0.25).normalize_or(DVec3::Y);
         let velocity = carried + direction * between(&mut self.random, 120.0, 320.0);
         let life = between(&mut self.random, 0.5, 1.3) as f32;
-        self.gunfire.push(Puff { at, velocity, drag: 0.7, lift: -9.8, life, radius: [0.05 * k as f32; 2], tint: [TRACER, TRACER.faded(0.0)], streak: 0.016, ..default() });
+        self.gunfire.push(Puff { at, velocity, drag: 0.7, lift: -9.8, life, radius: [0.05 * k as f32; 2], tint: [1.0, 0.0].map(|k| tracer(color)[0].faded(k)), streak: 0.016, ..default() });
     }
 
     /// Adds the nearest tracers in flight to a picture.
@@ -194,7 +201,7 @@ impl Effects {
             seen.truncate(MOST_TRACERS);
         }
         for (_, at, round) in seen {
-            batch.tracer(at, round.velocity, now - round.born - KINDLED, (*round.gun().caliber / ORDINARY) as f32, [TRACER, HEAD]);
+            batch.tracer(at, round.velocity, now - round.born - KINDLED, (*round.gun().caliber / ORDINARY) as f32, tracer(round.gun().tracer_color));
         }
     }
 }
@@ -236,6 +243,41 @@ mod tests {
     }
 
     #[test]
+    fn tracers_glow_in_the_color_of_their_gun() {
+        for color in [0xff832c, 0x40ff40, 0x000080, 0xffffff].map(Color::hex) {
+            let [glow, head] = tracer(color).map(|t| t.color);
+            assert_eq!((glow.max_element(), head.max_element()), (2.4, 3.0), "{color} shines as bright as every other");
+            let light = Vec3::from(color.linear());
+            assert!((0..3).all(|i| (glow[i] / 2.4 - light[i] / light.max_element()).abs() < 1e-6 && head[i] / 3.0 >= glow[i] / 2.4), "{color}: {glow} and {head}");
+        }
+    }
+
+    #[test]
+    fn flashes_stay_at_the_muzzle_of_a_fast_aircraft() {
+        for frame in [1.0 / 20.0, 1.0 / 60.0] {
+            let mut session = crate::session::tests::flight();
+            let own = session.world.player();
+            assert!(session.player().unwrap().velocity.length() > 180.0);
+            let gun = session.player().unwrap().kind.component("cannon").unwrap();
+            let mut effects = Effects::default();
+            let mut flashes = 0;
+            for i in 0..(2.0 / frame) as usize {
+                session.order(own, Order::Fire("cannon".into(), true));
+                session.advance(frame);
+                effects.step(&session, session.player().unwrap().position + DVec3::Y * 20.0);
+                let unit = session.player().unwrap();
+                let muzzle = session.shown(unit).0 + unit.muzzle(gun).0 - unit.position;
+                for p in effects.gunfire.iter().filter(|p| p.tint[0].glow > 0.0) {
+                    flashes += 1;
+                    let behind = (p.at - muzzle).dot(-unit.forward());
+                    assert!(p.at.distance(muzzle) < 3.5 && behind < 1.0, "a flash {behind:.1} m behind the muzzle in picture {i}");
+                }
+            }
+            assert!(flashes > 20, "{flashes}");
+        }
+    }
+
+    #[test]
     fn far_guns_need_few_sprites() {
         let most = |distance: f64| fired(4.0, 1.0 / 60.0, distance).2.into_iter().max().unwrap();
         let (near, far) = (most(5.0), most(1200.0));
@@ -253,7 +295,7 @@ mod tests {
             let shooter = session.player().unwrap();
             let gun = shooter.kind.component("roof_gun").unwrap();
             let mut effects = Effects::default();
-            (0..200).for_each(|_| effects.fire(shooter, gun, DVec3::Y * 50.0, DVec3::NEG_Z, 0.0));
+            (0..200).for_each(|_| effects.fire(shooter, gun, [DVec3::Y * 50.0; 2], DVec3::NEG_Z, 0.0));
             let mut puffs: Vec<Puff> = effects.gunfire.into_iter().filter(|p| p.tint[0].glow == 0.0).collect();
             assert!(puffs.len() > 20);
             let most = |value: fn(&Puff) -> f32| puffs.iter().map(value).fold(0.0, f32::max);
@@ -291,7 +333,7 @@ mod tests {
         let unit = session.world.player();
         let sparks = |share: f64| {
             let mut effects = Effects::default();
-            (0..50).for_each(|_| effects.strike(&session, DVec3::ZERO, DVec3::X * 900.0, 0.02, Struck::Unit { unit, share }, true));
+            (0..50).for_each(|_| effects.strike(&session, DVec3::ZERO, DVec3::X * 900.0, (0.02, Color::hex(0x40ff40)), Struck::Unit { unit, share }, true));
             effects.gunfire.iter().filter(|p| p.streak > 0.0).count()
         };
         assert!(sparks(0.03) > 2 * sparks(1.0));

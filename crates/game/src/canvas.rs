@@ -25,9 +25,14 @@ const NATURAL: Vec2 = Vec2::new(1130.0, 850.0);
 
 pub const SHADOW: Color = Color::srgba(0.0, 0.03, 0.05, 0.85);
 /// Background of texts, which keeps them readable over bright clouds and grass.
-const PLATE: Color = Color::srgba(0.0, 0.05, 0.08, 0.36);
+const PLATE: Color = Color::srgba(0.0, 0.05, 0.08, 0.56);
 /// The same for small colored texts, which need more contrast.
-const DARK_PLATE: Color = Color::srgba(0.0, 0.05, 0.08, 0.55);
+const DARK_PLATE: Color = Color::srgba(0.0, 0.03, 0.05, 0.72);
+/// Highest opacity of a background.
+const DENSEST: f32 = 0.8;
+/// Least opacity of a caption, which may stand for something that fades, and share of white in its color, which lifts dark reds off the trees.
+const FIRM: f32 = 0.8;
+const PALE: f32 = 0.25;
 
 /// Width of lines relative to the one that is asked for, their least width in physical pixels, and the width of the dark rim around them.
 const SLENDER: f32 = 0.7;
@@ -207,7 +212,7 @@ impl Canvas {
     /// Background for texts between two corners, with its opacity relative to the usual one.
     pub fn plate(&mut self, a: Vec2, b: Vec2, strength: f32) {
         let (a, b) = (a - Vec2::new(8.0, 5.0), b + Vec2::new(8.0, 5.0));
-        self.panel(a, b, PLATE.with_alpha(PLATE.alpha() * strength));
+        self.panel(a, b, PLATE.with_alpha((PLATE.alpha() * strength).min(DENSEST)));
         self.reserve(a, b);
     }
 
@@ -261,9 +266,9 @@ impl Canvas {
         for &(at, align) in places {
             let room = area(at, align, size, &text).inflate(2.0);
             if inside.contains(room.min) && inside.contains(room.max) && !self.is_taken(room) {
-                self.panel(room.min - Vec2::X * 2.0, room.max + Vec2::X * 2.0, DARK_PLATE.with_alpha(DARK_PLATE.alpha() * color.alpha()));
+                self.panel(room.min - Vec2::X * 2.0, room.max + Vec2::X * 2.0, DARK_PLATE);
                 self.taken.push(room);
-                return self.text(at, align, size, color, text);
+                return self.text(at, align, size, color.mix(&Color::WHITE, PALE).with_alpha(color.alpha().max(FIRM)), text);
             }
         }
     }
@@ -552,6 +557,23 @@ mod tests {
         canvas.plate(Vec2::ZERO, Vec2::splat(100.0), 1.0);
         canvas.caption(&[(Vec2::new(50.0, 50.0), Align::Center)], 14.0, Color::WHITE, "covered");
         assert_eq!(canvas.labels.len(), 2);
+    }
+
+    #[test]
+    fn colored_texts_stand_out_from_clouds_and_trees() {
+        let light = |c: Color| c.to_linear().luminance();
+        // Contrast of a text on a background that lies half transparent over a part of the scenery.
+        let contrast = |text: Color, plate: Color, behind: Color| {
+            let (front, back) = (light(text) + 0.05, light(behind.mix(&plate.with_alpha(1.0), plate.alpha())) + 0.05);
+            front.max(back) / front.min(back)
+        };
+        let (cloud, tree) = (Color::srgb(0.95, 0.96, 0.98), Color::srgb(0.10, 0.16, 0.10));
+        assert!(contrast(crate::hud::GREEN, PLATE, cloud) > 3.0);
+        for behind in [cloud, tree] {
+            for color in [crate::hud::RED, crate::hud::BLUE, crate::hud::AMBER] {
+                assert!(contrast(color.mix(&Color::WHITE, PALE), DARK_PLATE, behind) > 3.5, "{color:?} before {behind:?}");
+            }
+        }
     }
 
     #[test]
