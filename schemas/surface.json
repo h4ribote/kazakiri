@@ -160,7 +160,7 @@
               "$ref": "#/definitions/Length"
             }
           ],
-          "description": "Width of the irregular edge over which it passes into the natural ground. Without it, the edge is sharp. Must be at least 0m."
+          "description": "Width of the irregular edge over which it passes into the natural ground. Without it, the edge is sharp. Must be between 0m and 1km."
         },
         "growth": {
           "additionalProperties": {
@@ -435,7 +435,7 @@
           "type": "object"
         },
         "size": {
-          "description": "Usual width and length of a field. Must be at least 10m.",
+          "description": "Usual width and length of a field. Must be between 10m and 5km.",
           "items": {
             "$ref": "#/definitions/Length"
           },
@@ -537,7 +537,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Usual width and length of a field. Must be at least 10m."
+          "description": "Usual width and length of a field. Must be between 10m and 5km."
         },
         "steepest": {
           "anyOf": [
@@ -956,7 +956,7 @@
       "description": "Line that is painted along a road.",
       "properties": {
         "broken": {
-          "description": "Lengths of the painted parts and of the gaps between them. Without it, the line is unbroken. Must be above 0m.",
+          "description": "Lengths of the painted parts and of the gaps between them. Without it, the line is unbroken. Must be at least 0.5m.",
           "items": {
             "$ref": "#/definitions/Length"
           },
@@ -976,7 +976,7 @@
               "$ref": "#/definitions/Length"
             }
           ],
-          "description": "Distance from the middle of the road to the right."
+          "description": "Distance from the middle of the road to the right. Must be between -50m and 50m."
         },
         "width": {
           "allOf": [
@@ -984,7 +984,7 @@
               "$ref": "#/definitions/Length"
             }
           ],
-          "description": "Must be above 0m."
+          "description": "Must be above 0m and at most 60m."
         }
       },
       "required": [
@@ -1014,7 +1014,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Lengths of the painted parts and of the gaps between them. Without it, the line is unbroken. Must be above 0m."
+          "description": "Lengths of the painted parts and of the gaps between them. Without it, the line is unbroken. Must be at least 0.5m."
         },
         "color": {
           "anyOf": [
@@ -1039,7 +1039,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Distance from the middle of the road to the right."
+          "description": "Distance from the middle of the road to the right. Must be between -50m and 50m."
         },
         "width": {
           "anyOf": [
@@ -1054,7 +1054,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Must be above 0m."
+          "description": "Must be above 0m and at most 60m."
         }
       },
       "type": "object"
@@ -1257,7 +1257,7 @@
           "$ref": "#/definitions/Remove"
         }
       ],
-      "description": "Width of the irregular edge over which it passes into the natural ground. Without it, the edge is sharp. Must be at least 0m."
+      "description": "Width of the irregular edge over which it passes into the natural ground. Without it, the edge is sharp. Must be between 0m and 1km."
     },
     "growth": {
       "anyOf": [

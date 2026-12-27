@@ -12,19 +12,21 @@ mod trees;
 
 use anyhow::{Context, Result};
 use ceiling::Ceilings;
-pub use check::check;
+pub use check::{At, Missing, check};
 use glam::{DVec2, DVec3};
 use kazakiri_data::Library;
 use kazakiri_data::map::{Layer, Map};
 use kazakiri_data::pack::Entry;
 use kazakiri_data::quantity::Point;
-pub use layout::Layout;
+pub use layout::{Layout, in_parallel};
 use noise::{layered, shift, smooth, steepest};
 use relief::Relief;
 use std::collections::BTreeSet;
 pub use strip::Strip;
 pub use trees::{Fall, Felled, Foliage, GROVE, Tree, TreeId};
 
+/// Way beyond the edge of the map up to which things are sorted by their place.
+const BEYOND: f64 = 10_000.0;
 /// Highest hills of an island without its mountains.
 const HILLS: f64 = 64.0;
 /// Distance between coast and center, relative to the radius, at which an island has sunk to the bed of the sea.
@@ -188,7 +190,7 @@ impl Terrain {
     /// Computes the ground of a map with everything on it, whose definitions come from the library.
     pub fn new(map: &Entry<Map>, library: &Library) -> Result<Terrain> {
         check::values(&map.value)?;
-        let shapes = map.value.layers.iter().map(|(name, layer)| Shape::new(layer, &map.folder).with_context(|| format!("layers.{name}"))).collect::<Result<Vec<_>>>()?;
+        let shapes = map.value.layers.iter().map(|(name, layer)| Shape::new(layer, &map.folder).with_context(|| At("layers", name.clone()))).collect::<Result<Vec<_>>>()?;
         let strips: Vec<Strip> = map.value.airfields.iter().map(|(name, a)| Strip::new(name, a)).collect();
         let depth = *map.value.depth;
         let top = shapes.iter().map(|s| s.top()).chain(strips.iter().map(|s| s.center.y)).fold(-depth, f64::max);
@@ -205,8 +207,14 @@ impl Terrain {
         }
         terrain.layout.reaches = reaches;
         let finished = Layout::furnishing(&map.value, library, &terrain)?;
-        terrain.layout.furnish(finished);
+        let limit = terrain.limit();
+        terrain.layout.furnish(finished, limit);
         Ok(terrain)
+    }
+
+    /// Distance from the center to every side up to which things are sorted by their place. Those of the map lie within it, and what a mistake puts elsewhere counts as standing at the rim.
+    pub fn limit(&self) -> f64 {
+        self.half_size + BEYOND
     }
 
     /// Takes a layout whose roads and level places shape the ground.

@@ -13,6 +13,7 @@ mod way;
 
 use crate::noise::{noise, smooth};
 use crate::trees::{Order, Stand};
+pub use build::in_parallel;
 use glam::{DQuat, DVec2, DVec3};
 use grid::Grid;
 use kazakiri_data::problem::Item;

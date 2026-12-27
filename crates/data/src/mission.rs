@@ -27,6 +27,7 @@ pub struct Mission {
     #[serde(default = "yes")]
     pub player_must_survive: bool,
     pub sides: IndexMap<String, Side>,
+    #[schemars(extend("maxProperties" = 500))]
     pub units: IndexMap<String, Placement>,
     #[serde(default)]
     pub routes: IndexMap<String, Route>,
@@ -89,9 +90,10 @@ pub struct StartPoint {
     pub heading: Angle,
     /// Height above the sea of aircraft.
     #[serde(default)]
-    #[schemars(extend("least" = "0m"))]
+    #[schemars(extend("least" = "0m", "most" = "50km"))]
     pub altitude: Length,
     #[serde(default)]
+    #[schemars(extend("most" = "3000m/s"))]
     pub speed: Speed,
 }
 
@@ -117,11 +119,11 @@ pub struct Route {
     /// Starts again at the first point after the last one.
     #[serde(default)]
     pub repeat: bool,
-    #[schemars(extend("above" = "0m/s"))]
+    #[schemars(extend("above" = "0m/s", "most" = "3000m/s"))]
     pub speed: Speed,
     /// Height above the sea for aircraft.
     #[serde(default)]
-    #[schemars(extend("above" = "0m"))]
+    #[schemars(extend("above" = "0m", "most" = "50km"))]
     pub altitude: Option<Length>,
 }
 

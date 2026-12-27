@@ -1,6 +1,6 @@
 //! Props: things that belong to a map and are not units, such as houses, walls and lamps.
 
-use crate::quantity::{Angle, Length};
+use crate::quantity::{Angle, Length, ModelPoint};
 use crate::{Color, Id, IndexMap, Text, Vec3};
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -21,6 +21,7 @@ pub struct Prop {
     pub armor: f64,
     /// Boxes that make up its body. Without any, nothing touches it.
     #[serde(default)]
+    #[schemars(extend("maxProperties" = 100))]
     pub solids: IndexMap<String, Solid>,
     /// What happens to a vehicle that drives into it.
     #[serde(default)]
@@ -36,11 +37,11 @@ pub struct Prop {
     pub leans: bool,
     /// Length from front to rear of a piece of a wall or a fence, which a line sets end to end.
     #[serde(default)]
-    #[schemars(extend("above" = "0m"))]
+    #[schemars(extend("least" = "0.5m", "most" = "100m"))]
     pub joint: Option<Length>,
     /// Points from which wires lead to the same points of the next prop in a line.
     #[serde(default)]
-    #[schemars(with = "IndexMap<String, [f64; 3]>")]
+    #[schemars(with = "IndexMap<String, ModelPoint>")]
     pub wires: IndexMap<String, Vec3>,
     /// Colors of the model that differ from one prop to another.
     #[serde(default)]
@@ -64,10 +65,10 @@ fn yes() -> bool {
 pub struct Solid {
     /// Middle of its lower face.
     #[serde(default)]
-    #[schemars(with = "[f64; 3]")]
+    #[schemars(with = "ModelPoint")]
     pub at: Vec3,
     /// Width, height and length.
-    #[schemars(extend("above" = "0m"))]
+    #[schemars(extend("above" = "0m", "most" = "500m"))]
     pub size: [Length; 3],
     /// Turned clockwise as seen from above.
     #[serde(default)]

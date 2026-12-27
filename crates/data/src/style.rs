@@ -18,17 +18,17 @@ pub struct Style {
     pub lane: Option<Id>,
     /// Smallest and largest distance between streets that run side by side.
     #[serde(default = "block")]
-    #[schemars(extend("least" = "30m", "rising" = ""))]
+    #[schemars(extend("least" = "30m", "most" = "1km", "rising" = ""))]
     pub block: [Length; 2],
     pub houses: IndexMap<String, House>,
     /// Smallest and largest distance between neighbouring houses that do not stand in rows.
-    #[schemars(extend("least" = "0m", "rising" = ""))]
+    #[schemars(extend("least" = "0m", "most" = "200m", "rising" = ""))]
     pub gap: [Length; 2],
     /// Smallest and largest distance of these houses from the edge of the street.
-    #[schemars(extend("least" = "0m", "rising" = ""))]
+    #[schemars(extend("least" = "0m", "most" = "200m", "rising" = ""))]
     pub setback: [Length; 2],
     /// Smallest and largest depth of the plots behind these houses.
-    #[schemars(extend("least" = "0m", "rising" = ""))]
+    #[schemars(extend("least" = "0m", "most" = "200m", "rising" = ""))]
     pub back: [Length; 2],
     /// Surface of the whole town between streets and plots.
     pub ground: Id,
@@ -74,6 +74,7 @@ pub struct House {
     pub row: bool,
     /// Exact number in every town instead of a choice by chance, for example one school.
     #[serde(default)]
+    #[schemars(range(max = 100))]
     pub count: Option<u32>,
 }
 

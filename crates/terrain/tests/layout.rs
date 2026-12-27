@@ -5,7 +5,7 @@ use kazakiri_data::pack::Entry;
 use kazakiri_data::{Library, Map};
 use kazakiri_terrain::layout::{NameKind, Road, Thing};
 use kazakiri_terrain::noise::Dice;
-use kazakiri_terrain::{Layout, Terrain};
+use kazakiri_terrain::{At, Layout, Terrain};
 use kazakiri_testing::{entry, library};
 use std::sync::Arc;
 
@@ -330,6 +330,63 @@ fn dams_carry_roads_through_shallow_water() {
     }
     let message = format!("{:#}", strait(30.0).err().expect("the water is too deep"));
     assert!(message.contains("roads.dam") && message.contains("30m deep"), "{message}");
+}
+
+/// Mistake of a level map with further entries, as the entry and the message.
+fn refusal(library: &Library, size: &str, entries: &str) -> (String, String) {
+    let text = format!("name = 'Level'\nsize = '{size}'\nlayers.land = {{ type = 'plateau', at = [0, 0], radius = '4km', height = '20m', blend = '100m' }}\n{entries}");
+    let error = Terrain::new(&entry::<Map>(&text), library).err().unwrap_or_else(|| panic!("{entries} is accepted"));
+    let at = error.downcast_ref::<At>().unwrap_or_else(|| panic!("{error:#}"));
+    (at.to_string(), error.chain().skip(1).map(|e| e.to_string()).collect())
+}
+
+#[test]
+fn maps_that_ask_for_too_much_are_refused_at_once() {
+    let mut library = library();
+    let surface = |text: &str| entry(&format!("name = 'S'\ncolors = ['#ffffff']\n{text}"));
+    library.surfaces.insert("test:rubble".into(), surface("scatter.rocks = { prop = 'std:rock_1', density = 20000 }"));
+    library.surfaces.insert("test:gardens".into(), surface("plots = { size = ['10m', '10m'], fields.a = { surface = 'test:wheat' } }"));
+    library.props.insert("test:mountain".into(), entry("name = 'M'\nmodel = 'std:house_1'\nsolids.a = { size = ['500m', '500m', '500m'] }"));
+    let road = |name: &str, course: &str, points: &str| format!("roads.{name} = {{ surface = 'test:track', course = '{course}', through = [{points}] }}\n");
+    let town = |i: i32| format!("towns.t{i} = {{ name = 'T', at = [{}, 0], radius = '500m', houses = 4100, style = 'test:market_town' }}\n", i * 1000);
+    let started = std::time::Instant::now();
+    for (size, entries, at, reason) in [
+        ("400km", "lines.a = { prop = 'std:house_1', spacing = '0.5m', points = [[-140000, 0], [140000, 0]] }".to_string(), "lines.a", "more than 500000 things"),
+        ("20km", "lines.b = { prop = 'test:mountain', spacing = '0.5m', points = [[-9000, 0], [9000, 0]] }".into(), "lines.b", "those wider than 128m count several times"),
+        ("20km", "areas.a = { cover = 'test:rubble', at = [0, 0], radius = '6km', density = 10 }".into(), "areas.a", "more than 500000 things"),
+        ("20km", "areas.a = { cover = 'test:gardens', at = [0, 0], radius = '4km' }\nareas.b = { cover = 'test:gardens', at = [0, 0], radius = '3km' }".into(), "areas.a", "more than 200000 fields"),
+        ("500km", road("a", "curve", "[0, 0], [90, 0]") + &road("b", "curve", &"[-240000, 0], [240000, 90],".repeat(3)), "roads.b", "longer than 2000km together"),
+        ("20km", road("a", "search", &"[0, 0], [900, 0],".repeat(101)), "roads.a", "more than 200 ways from point to point that have to be searched"),
+        ("20km", (0..5).map(town).collect(), "towns.t4", "more than 20000 houses together"),
+    ] {
+        let found = refusal(&library, size, &entries);
+        assert!(found.0 == at && found.1.contains(reason), "{found:?} instead of {at}: {reason}");
+    }
+    assert!(started.elapsed().as_secs() < 30, "the refusals take {:?}", started.elapsed());
+}
+
+#[test]
+fn areas_have_nothing_beyond_the_map() {
+    let library = library();
+    let land = |radius: &str| {
+        let text = format!("name = 'Level'\nsize = '6km'\nlayers.land = {{ type = 'plateau', at = [0, 0], radius = '2km', height = '20m', blend = '100m' }}\nareas.fields = {{ cover = 'test:farmland', at = [0, 0], radius = '{radius}' }}");
+        Terrain::new(&entry::<Map>(&text), &library).unwrap()
+    };
+    // An area far larger than all maps takes no more time than one that covers this one.
+    let t = land("900km");
+    assert!(t.layout().patches.len() > 100 && t.layout().patches.iter().all(|p| p.low.abs().max(p.high.abs()).max_element() <= 3000.0));
+    assert!(land("1km").layout().patches.len() < t.layout().patches.len());
+}
+
+#[test]
+fn things_far_beyond_the_map_take_no_memory_for_the_way_to_them() {
+    let library = library();
+    let text = "name = 'Sea'\nsize = '10km'\nobjects.a = { prop = 'std:buoy', at = [-4e14, 3e11] }\nobjects.b = { prop = 'std:buoy', at = [900000, 0] }\nobjects.c = { prop = 'std:buoy', at = [0, 0] }";
+    let t = Terrain::new(&entry::<Map>(text), &library).unwrap();
+    for thing in &t.layout().things {
+        assert_eq!(t.layout().things_near(flat(thing.at), 1.0).map(|t| t.id).collect::<Vec<_>>(), [thing.id]);
+    }
+    assert_eq!(t.layout().things.len(), 3);
 }
 
 #[test]

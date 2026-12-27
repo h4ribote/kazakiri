@@ -253,6 +253,7 @@
           "additionalProperties": {
             "$ref": "#/definitions/Placement"
           },
+          "maxProperties": 500,
           "propertyNames": {
             "description": "lowercase letters, digits, \"_\" and \"-\"",
             "pattern": "^[a-z0-9_-]+$"
@@ -1693,7 +1694,7 @@
               "type": "null"
             }
           ],
-          "description": "Height above the sea for aircraft. Must be above 0m."
+          "description": "Height above the sea for aircraft. Must be above 0m and at most 50km."
         },
         "points": {
           "items": {
@@ -1712,7 +1713,7 @@
               "$ref": "#/definitions/Speed"
             }
           ],
-          "description": "Must be above 0m/s."
+          "description": "Must be above 0m/s and at most 3000m/s."
         }
       },
       "required": [
@@ -1740,7 +1741,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Height above the sea for aircraft. Must be above 0m."
+          "description": "Height above the sea for aircraft. Must be above 0m and at most 50km."
         },
         "points": {
           "anyOf": [
@@ -1780,7 +1781,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Must be above 0m/s."
+          "description": "Must be above 0m/s and at most 3000m/s."
         }
       },
       "type": "object"
@@ -1908,7 +1909,7 @@
               "$ref": "#/definitions/Length"
             }
           ],
-          "description": "Height above the sea of aircraft. Must be at least 0m."
+          "description": "Height above the sea of aircraft. Must be between 0m and 50km."
         },
         "at": {
           "$ref": "#/definitions/Place"
@@ -1922,7 +1923,12 @@
           "description": "Clockwise from north."
         },
         "speed": {
-          "$ref": "#/definitions/Speed"
+          "allOf": [
+            {
+              "$ref": "#/definitions/Speed"
+            }
+          ],
+          "description": "Must be at most 3000m/s."
         }
       },
       "required": [
@@ -1946,7 +1952,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Height above the sea of aircraft. Must be at least 0m."
+          "description": "Height above the sea of aircraft. Must be between 0m and 50km."
         },
         "at": {
           "anyOf": [
@@ -1976,12 +1982,17 @@
         "speed": {
           "anyOf": [
             {
-              "$ref": "#/definitions/Speed"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Speed"
+                }
+              ]
             },
             {
               "$ref": "#/definitions/Remove"
             }
-          ]
+          ],
+          "description": "Must be at most 3000m/s."
         }
       },
       "type": "object"
@@ -2426,6 +2437,7 @@
               }
             ]
           },
+          "maxProperties": 500,
           "propertyNames": {
             "description": "lowercase letters, digits, \"_\" and \"-\"",
             "pattern": "^[a-z0-9_-]+$"

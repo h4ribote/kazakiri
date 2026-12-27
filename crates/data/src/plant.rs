@@ -11,7 +11,7 @@ pub struct Plant {
     pub name: Text,
     pub form: Form,
     /// Heights of the smallest and the largest one.
-    #[schemars(extend("above" = "0m", "rising" = ""))]
+    #[schemars(extend("above" = "0m", "most" = "150m", "rising" = ""))]
     pub height: [Length; 2],
     /// Width of the crown as a share of the height.
     #[schemars(range(max = 3.0), extend("exclusiveMinimum" = 0))]
@@ -22,7 +22,7 @@ pub struct Plant {
     pub crown: f64,
     /// Thickness of the trunk, which stops slow vehicles. Without one, every vehicle passes through the plant.
     #[serde(default)]
-    #[schemars(extend("above" = "0m"))]
+    #[schemars(extend("above" = "0m", "most" = "10m"))]
     pub trunk: Option<Length>,
     /// Colors of the darkest and the brightest one.
     pub leaves: [Color; 2],

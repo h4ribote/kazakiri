@@ -2,11 +2,46 @@
 
 use crate::strip::BLEND;
 use crate::{Strip, Terrain};
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use glam::DVec2;
 use kazakiri_data::Library;
-use kazakiri_data::map::{Layer, Map};
+use kazakiri_data::map::{Airfield, Course, Layer, Map};
 use kazakiri_data::quantity::Length;
+use std::fmt;
+
+/// Length in metres of all roads of a map, number of their ways that are searched, and number of the houses of all towns.
+const MOST_ROADS: f64 = 2_000_000.0;
+const MOST_SEARCHES: usize = 200;
+const MOST_HOUSES: u32 = 20_000;
+
+/// Entry of a map at which its terrain cannot be built, by the table and the name in it. It is the outermost context of an error.
+#[derive(Debug)]
+pub struct At(pub &'static str, pub String);
+
+impl At {
+    /// Entry to which a road of the layout belongs. Streets have the name of their town with a number.
+    pub(crate) fn road(name: &str) -> At {
+        name.split_once('.').map_or(At("roads", name.to_string()), |(town, _)| At("towns", town.to_string()))
+    }
+}
+
+impl fmt::Display for At {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "{}.{}", self.0, self.1)
+    }
+}
+
+/// Cause of an error: a definition that the map uses and that does not exist or has mistakes of its own.
+#[derive(Debug)]
+pub struct Missing(pub String);
+
+impl fmt::Display for Missing {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Missing {}
 
 /// Builds the terrain of every map, which finds all mistakes in their definitions.
 pub fn check(library: &Library) -> Result<()> {
@@ -26,16 +61,15 @@ pub(crate) fn values(map: &Map) -> Result<()> {
     positive("size", map.size)?;
     positive("depth", map.depth)?;
     for (name, layer) in &map.layers {
-        layer_values(layer).with_context(|| format!("layers.{name}"))?;
+        layer_values(layer).with_context(|| At("layers", name.clone()))?;
     }
     for (name, area) in &map.areas {
-        area.radius.map_or(Ok(()), |r| positive("radius", r)).with_context(|| format!("areas.{name}"))?;
+        area.radius.map_or(Ok(()), |r| positive("radius", r)).with_context(|| At("areas", name.clone()))?;
     }
-    for (name, a) in &map.airfields {
-        ensure!(*a.length >= 400.0, "airfields.{name}: length must be at least 400m, but is {:.0}m", *a.length);
-        ensure!((15.0..=120.0).contains(&*a.width), "airfields.{name}: width must lie between 15m and 120m, but is {:.0}m", *a.width);
-        positive("elevation", a.elevation).with_context(|| format!("airfields.{name}"))?;
+    for (name, airfield) in &map.airfields {
+        airfield_values(airfield).with_context(|| At("airfields", name.clone()))?;
     }
+    sums(map)?;
     for (name, object) in &map.objects {
         if let Some(field) = object.airfield.as_ref().filter(|f| !map.airfields.contains_key(*f)) {
             let known: Vec<&str> = map.airfields.keys().map(|k| k.as_str()).collect();
@@ -43,6 +77,36 @@ pub(crate) fn values(map: &Map) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Checks what the entries of a map amount to together, so that its terrain is finished within a moment.
+fn sums(map: &Map) -> Result<()> {
+    let (mut length, mut searches, mut houses) = (0.0, 0, 0);
+    for (name, road) in &map.roads {
+        length += road.through.windows(2).map(|w| (w[1].east - w[0].east).hypot(w[1].north - w[0].north)).sum::<f64>();
+        searches += if road.course == Course::Search { road.through.len() - 1 } else { 0 };
+        let mistake = if length > MOST_ROADS {
+            format!("with this road, the roads of the map are longer than {}km together", MOST_ROADS / 1000.0)
+        } else if searches > MOST_SEARCHES {
+            format!("with this road, the map has more than {MOST_SEARCHES} ways from point to point that have to be searched; give some roads the course \"curve\" and more points")
+        } else {
+            continue;
+        };
+        return Err(anyhow!(mistake).context(At("roads", name.clone())));
+    }
+    for (name, town) in &map.towns {
+        houses += town.houses;
+        if houses > MOST_HOUSES {
+            return Err(anyhow!("with this town, the towns of the map have more than {MOST_HOUSES} houses together").context(At("towns", name.clone())));
+        }
+    }
+    Ok(())
+}
+
+fn airfield_values(a: &Airfield) -> Result<()> {
+    ensure!(*a.length >= 400.0, "length must be at least 400m, but is {:.0}m", *a.length);
+    ensure!((15.0..=120.0).contains(&*a.width), "width must lie between 15m and 120m, but is {:.0}m", *a.width);
+    positive("elevation", a.elevation)
 }
 
 fn layer_values(layer: &Layer) -> Result<()> {
@@ -79,14 +143,20 @@ fn area(strip: &Strip, rim: f64) -> impl Iterator<Item = DVec2> + '_ {
     })
 }
 
+/// Checks the place of an airfield on the map and among the others.
+fn site(t: &Terrain, a: &Strip) -> Result<()> {
+    ensure!(area(a, 0.0).all(|p| p.abs().max_element() <= t.half_size), "the airfield lies beyond the size of the map");
+    for b in t.strips.iter().filter(|b| b.name != a.name) {
+        ensure!(area(b, 0.0).all(|p| a.outside(p.x, p.y) >= BLEND), "overlaps with the airfield \"{}\"; their level areas need a distance of {BLEND:.0}m", b.name);
+        ensure!(area(b, BLEND).all(|p| b.center.y <= a.ceiling(p.x, p.y)), "the higher airfield \"{}\" blocks the approach", b.name);
+    }
+    Ok(())
+}
+
 /// Checks what only shows in the finished terrain.
 pub(crate) fn terrain(t: &Terrain) -> Result<()> {
-    for a in &t.strips {
-        ensure!(area(a, 0.0).all(|p| p.abs().max_element() <= t.half_size), "airfields.{}: the airfield lies beyond the size of the map", a.name);
-        for b in t.strips.iter().filter(|b| b.name != a.name) {
-            ensure!(area(b, 0.0).all(|p| a.outside(p.x, p.y) >= BLEND), "airfields.{}: overlaps with the airfield \"{}\"; their level areas need a distance of {BLEND:.0}m", a.name, b.name);
-            ensure!(area(b, BLEND).all(|p| b.center.y <= a.ceiling(p.x, p.y)), "airfields.{}: the higher airfield \"{}\" blocks the approach", a.name, b.name);
-        }
+    for strip in &t.strips {
+        site(t, strip).with_context(|| At("airfields", strip.name.clone()))?;
     }
     for area in &t.areas {
         let size = area.high - area.low;

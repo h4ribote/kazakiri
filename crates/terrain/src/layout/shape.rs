@@ -171,6 +171,14 @@ impl Convex {
         Convex(out)
     }
 
+    /// Part inside of a square around the center of the map, given by half of its side.
+    pub fn within(self, half: f64) -> Convex {
+        if self.corners().all(|p| p.abs().max_element() <= half) {
+            return self;
+        }
+        [DVec2::X, DVec2::Y, DVec2::NEG_X, DVec2::NEG_Y].into_iter().fold(self, |part, along| part.right_of(-along.perp() * half, along, 0.0))
+    }
+
     /// Both parts beside a line.
     pub fn split(&self, at: DVec2, along: DVec2, inset: f64) -> [Convex; 2] {
         [self.right_of(at, along, inset), self.right_of(at, -along, inset)]
@@ -349,6 +357,15 @@ mod tests {
         assert!(a.inner().area() < 1e-9 && (b.inner().area() - 4.0 * 8.0).abs() < 1e-9);
         assert_eq!(b.center(), DVec2::new(6.5, 5.0));
         assert!(square.right_of(DVec2::new(-1.0, 0.0), DVec2::Y, 0.0).is_empty());
+    }
+
+    #[test]
+    fn areas_end_at_the_edge_of_the_map() {
+        let area = |points: &[[f64; 2]]| Convex(polygon(points).into_iter().map(|from| Side { from, inset: 0.0 }).collect());
+        let wide = area(&[[-900.0, -5.0], [900.0, -5.0], [900.0, 700.0], [-900.0, 700.0]]).within(10.0);
+        assert!((wide.area() - 20.0 * 15.0).abs() < 1e-6 && wide.corners().all(|p| p.abs().max_element() <= 10.0 + 1e-9), "{wide:?}");
+        assert_eq!(area(&[[0.0, 0.0], [9.0, 0.0], [0.0, 9.0]]).within(10.0).area(), 40.5);
+        assert!(area(&[[20.0, 20.0], [30.0, 20.0], [20.0, 30.0]]).within(10.0).is_empty());
     }
 
     #[test]

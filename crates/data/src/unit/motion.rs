@@ -24,7 +24,7 @@ pub enum Motion {
 #[serde(deny_unknown_fields)]
 pub struct Aircraft {
     /// Center of mass.
-    #[schemars(with = "[f64; 3]")]
+    #[schemars(with = "ModelPoint")]
     pub center: Vec3,
     #[schemars(extend("least" = "5m", "most" = "100m"))]
     pub length: Length,
@@ -35,7 +35,7 @@ pub struct Aircraft {
     #[schemars(length(min = 3))]
     pub legs: Vec<Leg>,
     /// Outermost points of the airframe, which scrape over the ground or break.
-    #[schemars(with = "Vec<[f64; 3]>", length(min = 1))]
+    #[schemars(with = "Vec<ModelPoint>", length(min = 1))]
     pub hull: Vec<Vec3>,
     #[serde(default)]
     pub overrides: Overrides,
@@ -110,7 +110,7 @@ pub struct Performance {
 #[serde(deny_unknown_fields)]
 pub struct Leg {
     /// Lowest point of the tire while the aircraft stands still.
-    #[schemars(with = "[f64; 3]")]
+    #[schemars(with = "ModelPoint")]
     pub at: Vec3,
     #[serde(default)]
     pub steers: bool,
@@ -140,22 +140,22 @@ pub struct Overrides {
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Ship {
-    #[schemars(extend("above" = "0m"))]
+    #[schemars(extend("above" = "0m", "most" = "1km"))]
     pub length: Length,
-    #[schemars(extend("above" = "0m"))]
+    #[schemars(extend("above" = "0m", "most" = "200m"))]
     pub beam: Length,
-    #[schemars(extend("above" = "0m"))]
+    #[schemars(extend("above" = "0m", "most" = "100m"))]
     pub draft: Length,
     /// Middle of the hull, about which the ship turns and at which weapons aim.
-    #[schemars(with = "[f64; 3]")]
+    #[schemars(with = "ModelPoint")]
     pub center: Vec3,
-    #[schemars(extend("above" = "0m/s"))]
+    #[schemars(extend("above" = "0m/s", "most" = "200kt"))]
     pub max_speed: Speed,
     /// Time to reach nine tenths of the ordered speed from rest.
     #[schemars(extend("above" = "0s"))]
     pub response: Duration,
     /// Radius of the turning circle at full rudder.
-    #[schemars(extend("above" = "0m"))]
+    #[schemars(extend("above" = "0m", "most" = "20km"))]
     pub turning_radius: Length,
     /// Time from destruction until the ship has disappeared.
     #[serde(default = "sinking")]
@@ -171,24 +171,24 @@ fn sinking() -> Duration {
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Vehicle {
-    #[schemars(extend("above" = "0m"))]
+    #[schemars(extend("above" = "0m", "most" = "100m"))]
     pub length: Length,
-    #[schemars(extend("above" = "0m"))]
+    #[schemars(extend("above" = "0m", "most" = "100m"))]
     pub width: Length,
     /// Height of the body with its turret, but without antennas.
-    #[schemars(extend("above" = "0m"))]
+    #[schemars(extend("above" = "0m", "most" = "100m"))]
     pub height: Length,
     /// Middle of the body, about which the vehicle turns and at which weapons aim.
-    #[schemars(with = "[f64; 3]")]
+    #[schemars(with = "ModelPoint")]
     pub center: Vec3,
     /// Lowest points of the outer wheels or of the ends of the tracks, which stand on the ground.
-    #[schemars(with = "Vec<[f64; 3]>", length(min = 3))]
+    #[schemars(with = "Vec<ModelPoint>", length(min = 3, max = 100))]
     pub contacts: Vec<Vec3>,
     /// Highest speed on firm level ground, such as that of an airfield.
-    #[schemars(extend("above" = "0m/s"))]
+    #[schemars(extend("above" = "0m/s", "most" = "500km/h"))]
     pub max_speed: Speed,
     /// Highest speed backward.
-    #[schemars(extend("above" = "0m/s"))]
+    #[schemars(extend("above" = "0m/s", "most" = "500km/h"))]
     pub reverse_speed: Speed,
     /// Time to reach nine tenths of the highest speed from rest on firm level ground.
     #[schemars(extend("above" = "0s"))]
@@ -229,7 +229,7 @@ fn wreck() -> Duration {
 pub struct Missile {
     /// Point about which the model turns.
     #[serde(default)]
-    #[schemars(with = "[f64; 3]")]
+    #[schemars(with = "ModelPoint")]
     pub center: Vec3,
     /// Burn one after the other from the launch. Without stages the unit falls like a bomb.
     #[serde(default)]
@@ -238,7 +238,7 @@ pub struct Missile {
     #[schemars(range(min = 0.0, max = 0.05))]
     pub drag: f64,
     /// Highest sideways load in g.
-    #[schemars(range(min = 0.0))]
+    #[schemars(range(min = 0.0, max = 500.0))]
     pub max_load: f64,
     /// Speed near the sea from which the fins reach `max_load`. Below it and in thin air the load shrinks with the dynamic pressure.
     #[serde(default = "corner_speed")]
@@ -251,7 +251,7 @@ pub struct Missile {
     #[serde(default = "response")]
     pub response: Duration,
     /// Flight time after which the missile destroys itself.
-    #[schemars(extend("above" = "0s"))]
+    #[schemars(extend("above" = "0s", "most" = "60min"))]
     pub lifetime: Duration,
 }
 
@@ -271,12 +271,13 @@ fn response() -> Duration {
 #[serde(deny_unknown_fields)]
 pub struct Stage {
     /// Thrust divided by the mass; zero lets the missile coast.
+    #[schemars(extend("most" = "500g"))]
     pub acceleration: Acceleration,
-    #[schemars(extend("above" = "0s"))]
+    #[schemars(extend("above" = "0s", "most" = "60min"))]
     pub time: Duration,
     /// Speed that a throttled engine holds.
     #[serde(default)]
-    #[schemars(extend("above" = "0m/s"))]
+    #[schemars(extend("above" = "0m/s", "most" = "15mach"))]
     pub speed: Option<FlightSpeed>,
 }
 
@@ -285,6 +286,7 @@ pub struct Stage {
 #[serde(deny_unknown_fields)]
 pub struct Cloud {
     /// Speed at which the cloud falls in the end.
+    #[schemars(extend("most" = "300m/s"))]
     pub sink: Speed,
     /// Time in which the air takes most of the initial speed.
     #[serde(default = "slowing")]
@@ -292,7 +294,7 @@ pub struct Cloud {
     /// Time until the cloud has spread to its full radar cross section.
     pub bloom: Duration,
     /// Time after which nothing is left; the echo fades during the second half of it.
-    #[schemars(extend("above" = "0s"))]
+    #[schemars(extend("above" = "0s", "most" = "60min"))]
     pub lifetime: Duration,
 }
 
@@ -305,10 +307,11 @@ fn slowing() -> Duration {
 pub struct Fixed {
     /// Height of components without a mount above the ground. Optics are at the top of the body instead.
     #[serde(default = "raised")]
+    #[schemars(extend("least" = "0m", "most" = "1km"))]
     pub height: Length,
     /// Width, height and length of the body, which stands on the ground. It replaces `size`.
     #[serde(default)]
-    #[schemars(extend("above" = "0m"))]
+    #[schemars(extend("above" = "0m", "most" = "1km"))]
     pub body: Option<[Length; 3]>,
 }
 

@@ -91,7 +91,7 @@ macro_rules! instruments {
         #[serde(deny_unknown_fields)]
         pub struct $name {
             /// Middle of the face.
-            #[schemars(with = "[f64; 3]")]
+            #[schemars(with = "crate::quantity::ModelPoint")]
             pub at: Vec3,
             /// Direction in which the face looks; backward, toward the pilot, by default.
             #[serde(default = "backward")]

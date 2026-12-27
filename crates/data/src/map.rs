@@ -15,11 +15,11 @@ pub struct Map {
     #[serde(default)]
     pub description: Text,
     /// Side of the square that contains all land, centered on `[0, 0]`. The sea continues beyond it.
-    #[schemars(extend("above" = "0m"))]
+    #[schemars(extend("above" = "0m", "most" = "500km"))]
     pub size: Length,
     /// Depth of the sea away from land.
     #[serde(default = "depth")]
-    #[schemars(extend("above" = "0m"))]
+    #[schemars(extend("above" = "0m", "most" = "10km"))]
     pub depth: Length,
     /// Terrain, applied in the order of the file. Later layers build on the earlier ones.
     #[serde(default)]
@@ -74,7 +74,7 @@ pub enum Layer {
         at: Point,
         #[schemars(extend("above" = "0m"))]
         radius: Length,
-        #[schemars(extend("least" = "0m"))]
+        #[schemars(extend("least" = "0m", "most" = "10km"))]
         peak: Length,
         /// Changes the shape without moving the island.
         #[serde(default)]
@@ -91,13 +91,14 @@ pub enum Layer {
         /// Middle of the image.
         at: Point,
         /// Extent from west to east and from north to south.
-        #[schemars(extend("above" = "0m"))]
+        #[schemars(extend("least" = "100m", "most" = "500km"))]
         size: [Length; 2],
         /// Heights of black and white.
+        #[schemars(extend("least" = "-10km", "most" = "10km"))]
         height: [Length; 2],
         /// Width of the rim inside the image that blends into the surroundings; a tenth of the shorter side by default.
         #[serde(default)]
-        #[schemars(extend("above" = "0m"))]
+        #[schemars(extend("least" = "10m"))]
         blend: Option<Length>,
     },
     /// Level area that blends into its surroundings.
@@ -105,8 +106,9 @@ pub enum Layer {
         at: Point,
         #[schemars(extend("above" = "0m"))]
         radius: Length,
+        #[schemars(extend("least" = "-10km", "most" = "10km"))]
         height: Length,
-        #[schemars(extend("above" = "0m"))]
+        #[schemars(extend("least" = "10m"))]
         blend: Length,
     },
 }
@@ -168,7 +170,7 @@ pub struct Road {
     /// Surface with a `road` entry.
     pub surface: Id,
     /// Points on the way.
-    #[schemars(with = "Vec<Place>", length(min = 2))]
+    #[schemars(with = "Vec<Place>", length(min = 2, max = 1000))]
     pub through: Vec<Point>,
     #[serde(default)]
     pub course: Course,
@@ -203,7 +205,7 @@ pub struct Beside {
     pub spacing: Option<Length>,
     /// Distance from the outer edge of the shoulder.
     #[serde(default = "verge")]
-    #[schemars(extend("least" = "0m"))]
+    #[schemars(extend("least" = "0m", "most" = "1km"))]
     pub offset: Length,
     #[serde(default)]
     pub side: RoadSide,
@@ -240,7 +242,7 @@ pub struct Town {
     pub name: Text,
     #[schemars(with = "Place")]
     pub at: Point,
-    #[schemars(extend("above" = "0m"))]
+    #[schemars(extend("above" = "0m", "most" = "5km"))]
     pub radius: Length,
     /// Number of houses, which stand as close to the middle as there is room.
     #[schemars(range(max = 5000))]
@@ -262,7 +264,7 @@ pub struct Area {
     pub radius: Option<Length>,
     /// Corners in order around the area.
     #[serde(default)]
-    #[schemars(with = "Option<Vec<Place>>", length(min = 3))]
+    #[schemars(with = "Option<Vec<Place>>", length(min = 3, max = 500))]
     pub outline: Option<Vec<Point>>,
     /// Number of plants relative to that of the surface.
     #[serde(default = "one")]
@@ -281,7 +283,7 @@ pub struct Line {
     pub prop: Option<Id>,
     #[serde(default)]
     pub plant: Option<Id>,
-    #[schemars(with = "Vec<Place>", length(min = 2))]
+    #[schemars(with = "Vec<Place>", length(min = 2, max = 1000))]
     pub points: Vec<Point>,
     /// Distance between the props or plants. A prop with a `joint` needs none, because its pieces are set end to end.
     #[serde(default)]
@@ -336,12 +338,12 @@ pub struct Airfield {
     /// Direction of takeoff, clockwise from north.
     pub heading: Angle,
     #[serde(default = "runway_length")]
-    #[schemars(extend("least" = "400m"))]
+    #[schemars(extend("least" = "400m", "most" = "10km"))]
     pub length: Length,
     #[serde(default = "runway_width")]
     #[schemars(extend("least" = "15m", "most" = "120m"))]
     pub width: Length,
-    #[schemars(extend("above" = "0m"))]
+    #[schemars(extend("above" = "0m", "most" = "5km"))]
     pub elevation: Length,
 }
 
@@ -370,6 +372,7 @@ pub struct Object {
     pub airfield: Option<String>,
     /// Height above the ground or the sea, for what stands on something else.
     #[serde(default)]
+    #[schemars(extend("least" = "-1km", "most" = "1km"))]
     pub height: Length,
     /// Size of a prop relative to its model.
     #[serde(default = "one")]

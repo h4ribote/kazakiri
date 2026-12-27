@@ -261,6 +261,41 @@ impl JsonSchema for Point {
     }
 }
 
+/// Schema of a point in the coordinates of a model, which lies near its origin.
+pub(crate) struct ModelPoint;
+
+impl JsonSchema for ModelPoint {
+    fn schema_name() -> Cow<'static, str> {
+        "ModelPoint".into()
+    }
+    fn inline_schema() -> bool {
+        true
+    }
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        json_schema!({ "type": "array", "items": { "type": "number", "minimum": -1000, "maximum": 1000 }, "minItems": 3, "maxItems": 3 })
+    }
+}
+
+/// Schema of a position that is measured from the middle of a composition.
+pub(crate) struct Offset;
+
+impl JsonSchema for Offset {
+    fn schema_name() -> Cow<'static, str> {
+        "Offset".into()
+    }
+    fn inline_schema() -> bool {
+        true
+    }
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        let mut schema = Point::json_schema(generator);
+        schema.insert("description".into(), "[right, ahead] from the middle, in metres or as lengths with units.".into());
+        schema.insert("items".into(), serde_json::json!({ "anyOf": [{ "type": "number", "minimum": -5000, "maximum": 5000 }, generator.subschema_for::<Length>()] }));
+        schema.insert("least".into(), "-5km".into());
+        schema.insert("most".into(), "5km".into());
+        schema
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

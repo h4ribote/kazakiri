@@ -118,6 +118,10 @@ fn ranges_of_numbers_and_signs_are_part_of_the_schemas() {
         ("style", "houses.farm.within", ["[0, 1.1]", "[0]"], "[0, 1]"),
         ("composition", "props.house.scale", ["0.05", "11"], "0.1"),
         ("map", "layers.isle.height", ["3", "\"3s\""], "\"-3m\""),
+        ("unit", "components.gun.rate", ["0", "501"], "500"),
+        ("unit", "components.gun.rounds", ["-1", "100001"], "100000"),
+        ("unit", "motion.center", ["[0, 1001, 0]", "[0, 0]"], "[0, 1000, -1000]"),
+        ("composition", "props.house.at", ["[5001, 0]", "[0, -5001]"], "[5000, \"-5km\"]"),
         ("mission", "units.hero.start.speed", ["\"-3kt\"", "\"3m\""], "\"3kt\""),
         ("mission", "environment.clouds", ["-0.1", "1.1"], "0"),
     ];
@@ -133,7 +137,7 @@ fn ranges_of_numbers_and_signs_are_part_of_the_schemas() {
 #[test]
 fn ranges_of_quantities_are_described() {
     let schemas = schema::files().into_iter().map(|(_, s)| s.to_string()).collect::<String>();
-    for text in ["Flight time after which the missile destroys itself. Must be above 0s.", "Must be between -90deg and 90deg. The second value must be above the first.", "Must be between 100m and 100km."] {
+    for text in ["Flight time after which the missile destroys itself. Must be above 0s and at most 60min.", "Must be between -90deg and 90deg. The second value must be above the first.", "Must be between 100m and 100km."] {
         assert!(schemas.contains(text), "{text}");
     }
     // Editors do not know the words of the loader.

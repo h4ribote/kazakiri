@@ -1,6 +1,6 @@
 //! Models: a GLB file with the meaning of its parts.
 
-use crate::quantity::{Angle, Length};
+use crate::quantity::{Angle, Length, ModelPoint};
 use crate::{IndexMap, Instrument, Vec3};
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -55,7 +55,7 @@ pub struct Model {
 #[serde(deny_unknown_fields)]
 pub struct Mount {
     /// Position of the mount. A loaded unit hangs here with the origin of its model.
-    #[schemars(with = "[f64; 3]")]
+    #[schemars(with = "ModelPoint")]
     pub at: Vec3,
     /// Direction in which a launcher releases or a gun fires at rest; forward by default.
     #[serde(default = "forward")]

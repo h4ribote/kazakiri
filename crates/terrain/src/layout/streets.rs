@@ -3,9 +3,9 @@
 use super::distance_to_segment;
 use super::shape::Slab;
 use crate::noise::Dice;
-use glam::DVec2;
+use glam::{DVec2, IVec2};
 use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, HashMap};
 use std::f64::consts::FRAC_PI_2;
 
 /// Way between two looks at the ground.
@@ -84,9 +84,20 @@ struct Planner<'a> {
     site: Site<'a>,
     /// Roads that were there before, and after them the new streets.
     streets: Vec<Street>,
+    /// Street and number of the pieces that reach into every cell.
+    pieces: HashMap<IVec2, Vec<[u32; 2]>>,
+    /// Largest distance of an outer edge from the middle of its street.
+    widest: f64,
     square: Option<Square>,
     open: BinaryHeap<Reverse<(u64, usize)>>,
     branches: Vec<Branch>,
+}
+
+/// Square cells that a rectangle touches.
+fn cells(low: DVec2, high: DVec2) -> impl Iterator<Item = IVec2> {
+    const SIDE: f64 = 32.0;
+    let [low, high] = [low, high].map(|p| (p / SIDE).floor().as_ivec2());
+    (low.x..=high.x).flat_map(move |x| (low.y..=high.y).map(move |y| IVec2::new(x, y)))
 }
 
 fn length(points: &[DVec2]) -> f64 {
@@ -96,7 +107,8 @@ fn length(points: &[DVec2]) -> f64 {
 /// Plans the streets of a town around the roads that lead through it.
 pub(super) fn plan(site: Site, roads: Vec<Street>, dice: &mut Dice) -> Plan {
     let given = roads.len();
-    let mut planner = Planner { site, streets: roads, square: None, open: BinaryHeap::new(), branches: vec![] };
+    let mut planner = Planner { site, streets: vec![], pieces: HashMap::new(), widest: 0.0, square: None, open: BinaryHeap::new(), branches: vec![] };
+    roads.into_iter().for_each(|road| planner.add(road));
     planner.begin(dice);
     planner.place_square(dice);
     planner.grow(dice);
@@ -125,16 +137,40 @@ impl Planner<'_> {
         self.square.is_some_and(|s| s.slab.touches(&Slab::along(a, b, self.edge(a))))
     }
 
-    /// Nearest place on the streets, without those that are left out.
-    fn nearest(&self, p: DVec2, without: &[usize]) -> Option<Near> {
-        let all = self.streets.iter().enumerate().filter(|(i, _)| !without.contains(i));
-        let places = all.flat_map(|(street, s)| {
-            s.points.windows(2).map(move |w| {
-                let (distance, share) = distance_to_segment(p, w[0], w[1]);
-                Near { distance, place: w[0].lerp(w[1], share), ahead: (w[1] - w[0]).normalize_or(DVec2::X), street }
-            })
+    /// Adds a street and notes where its pieces lie.
+    fn add(&mut self, street: Street) {
+        let number = self.streets.len() as u32;
+        for (i, w) in street.points.windows(2).enumerate() {
+            for cell in cells(w[0].min(w[1]), w[0].max(w[1])) {
+                self.pieces.entry(cell).or_default().push([number, i as u32]);
+            }
+        }
+        self.widest = self.widest.max(street.edge);
+        self.streets.push(street);
+    }
+
+    /// Pieces of streets that may come within a distance of a place, each once and in the order of the streets.
+    fn around(&self, p: DVec2, reach: f64) -> Vec<[u32; 2]> {
+        let mut found: Vec<[u32; 2]> = cells(p - reach, p + reach).filter_map(|cell| self.pieces.get(&cell)).flatten().copied().collect();
+        found.sort_unstable();
+        found.dedup();
+        found
+    }
+
+    /// Nearest place on the streets closer than a distance, without those that are left out.
+    fn nearest(&self, p: DVec2, reach: f64, without: &[usize]) -> Option<Near> {
+        let pieces = self.around(p, reach).into_iter().map(|piece| piece.map(|i| i as usize)).filter(|[street, _]| !without.contains(street));
+        let places = pieces.map(|[street, i]| {
+            let [a, b] = [i, i + 1].map(|i| self.streets[street].points[i]);
+            let (distance, share) = distance_to_segment(p, a, b);
+            Near { distance, place: a.lerp(b, share), ahead: (b - a).normalize_or(DVec2::X), street }
         });
-        places.min_by(|a, b| a.distance.total_cmp(&b.distance))
+        places.min_by(|a, b| a.distance.total_cmp(&b.distance)).filter(|n| n.distance < reach)
+    }
+
+    /// Whether no street but those that are left out comes within a distance of a place.
+    fn is_clear(&self, p: DVec2, reach: f64, without: &[usize]) -> bool {
+        self.nearest(p, reach, without).is_none()
     }
 
     /// Notes a place at which a street may branch off. Those that stay close to the middle come first.
@@ -168,12 +204,12 @@ impl Planner<'_> {
     /// Makes sure that there is a street, and offers its first branches.
     fn begin(&mut self, dice: &mut Dice) {
         let center = self.site.center;
-        if self.nearest(center, &[]).is_none_or(|n| n.distance > self.site.radius * 0.6) {
+        if self.is_clear(center, self.site.radius * 0.6, &[]) {
             // The first street runs level through the middle.
             let height = |p: DVec2| self.ground(p).unwrap_or(0.0);
             let uphill = DVec2::new(height(center + DVec2::X * LOOK) - height(center - DVec2::X * LOOK), height(center + DVec2::Y * LOOK) - height(center - DVec2::Y * LOOK));
             let along = if uphill.length() > 0.02 * LOOK { uphill.normalize().perp() } else { DVec2::from_angle(dice.within([0.0, 3.0])) };
-            let half = |ahead: DVec2, dice: &mut Dice| self.trace(center, ahead, (self.site.needed * 0.3).clamp(SHORTEST, self.site.radius), dice).unwrap_or(vec![center]);
+            let half = |ahead: DVec2, dice: &mut Dice| self.trace(center, ahead, (self.site.needed * 0.3).min(self.site.radius).max(SHORTEST), dice).unwrap_or(vec![center]);
             let mut points = half(-along, dice);
             points.reverse();
             points.extend(half(along, dice).into_iter().skip(1));
@@ -181,7 +217,7 @@ impl Planner<'_> {
                 return;
             }
             let edge = self.edge(center);
-            self.streets.push(Street { points, edge });
+            self.add(Street { points, edge });
         }
         for street in 0..self.streets.len() {
             let first = dice.within([0.3, 1.0]) * self.site.block[0];
@@ -189,7 +225,7 @@ impl Planner<'_> {
             // The town also grows beyond the end of a road.
             let points = &self.streets[street].points;
             for (end, before) in [(points[0], points[1]), (points[points.len() - 1], points[points.len() - 2])] {
-                if end.distance(center) < self.site.radius * 0.6 && self.nearest(end, &[street]).is_none_or(|n| n.distance > 1.0) {
+                if end.distance(center) < self.site.radius * 0.6 && self.is_clear(end, 1.0, &[street]) {
                     let ahead = (end - before).normalize_or(DVec2::X);
                     for turn in [-FRAC_PI_2, 0.0, FRAC_PI_2] {
                         self.offer(Branch { from: end, ahead: DVec2::from_angle(turn + dice.within([-0.2, 0.2])).rotate(ahead), parent: street, tries: 0 }, dice);
@@ -239,13 +275,13 @@ impl Planner<'_> {
             near.min_by(|a, b| a.0.total_cmp(&b.0)).map_or(p, |n| n.1)
         };
         let points = vec![on_street(front_left), back_left, back_right, on_street(front_right)];
-        let free = |p: DVec2| (self.site.ground)(p).is_some() && self.nearest(p, &[street]).is_none_or(|n| n.distance > 2.0 * edge + 4.0);
+        let free = |p: DVec2| (self.site.ground)(p).is_some() && self.is_clear(p, 2.0 * edge + 4.0, &[street]);
         let level = points.windows(2).all(|w| match ((self.site.ground)(w[0]), (self.site.ground)(w[1])) {
             (Some(a), Some(b)) => (a - b).abs() < 1.5 * self.site.steepest[0] * w[0].distance(w[1]),
             _ => false,
         });
         if level && points.windows(2).all(|w| (0..=8).all(|i| free(w[0].lerp(w[1], i as f64 / 8.0)))) && points[0].distance(points[3]) > SHORTEST {
-            self.streets.push(Street { points, edge });
+            self.add(Street { points, edge });
             let first = square.slab.half.y * 2.0 * dice.within([0.6, 1.2]) + edge;
             self.offer_along(self.streets.len() - 1, first, dice);
         }
@@ -277,14 +313,14 @@ impl Planner<'_> {
             };
             whole += length(&points);
             let edge = self.edge((from + points[points.len() - 1]) / 2.0);
-            self.streets.push(Street { points, edge });
+            self.add(Street { points, edge });
             let street = self.streets.len() - 1;
             let first = dice.within(self.site.block);
             self.offer_along(street, first, dice);
             // Open ends may go on to both sides.
             let points = &self.streets[street].points;
             let (end, last) = (points[points.len() - 1], points[points.len() - 2]);
-            if self.nearest(end, &[street]).is_none_or(|n| n.distance > 1.0) {
+            if self.is_clear(end, 1.0, &[street]) {
                 for side in [-1.0, 1.0] {
                     if dice.roll() < 0.45 {
                         self.offer(Branch { from: end, ahead: (end - last).normalize_or(DVec2::X).perp() * side, parent: street, tries: 0 }, dice);
@@ -314,8 +350,9 @@ impl Planner<'_> {
     fn trace(&self, from: DVec2, ahead: DVec2, wanted: f64, dice: &mut Dice) -> Option<Vec<DVec2>> {
         // A street does not mind the others at the crossing where it begins, unless one of them leaves in the same direction.
         let mut fellows = vec![];
-        for (i, street) in self.streets.iter().enumerate() {
-            for w in street.points.windows(2).filter(|w| distance_to_segment(from, w[0], w[1]).0 < 1.0) {
+        for [i, piece] in self.around(from, 1.0).into_iter().map(|piece| piece.map(|i| i as usize)) {
+            let w = &self.streets[i].points[piece..piece + 2];
+            if distance_to_segment(from, w[0], w[1]).0 < 1.0 {
                 if w.iter().any(|end| end.distance(from) > 1.0 && (end - from).normalize().dot(ahead) > 0.7) {
                     return None;
                 }
@@ -330,7 +367,7 @@ impl Planner<'_> {
         loop {
             if way >= wanted {
                 // A street goes on a little if it can meet another one.
-                let meets = |s: f64| self.nearest(p + direction * s, &fellows).is_some_and(|n| n.distance < STEP);
+                let meets = |s: f64| !self.is_clear(p + direction * s, STEP, &fellows);
                 match (1..=(self.site.block[1] / STEP) as usize).map(|i| i as f64 * STEP).find(|s| meets(*s)) {
                     Some(s) if way < wanted + 1.0 => wanted = way + s + STEP,
                     _ => break,
@@ -350,7 +387,8 @@ impl Planner<'_> {
             }
             p += direction * STEP;
             way += STEP;
-            let near = self.nearest(p, if way < DEPART { &fellows } else { &[] });
+            let reach = (self.widest + self.edge(p) + STEP).max(self.site.block[0] * 0.55);
+            let near = self.nearest(p, reach, if way < DEPART { &fellows } else { &[] });
             if let Some(near) = near {
                 let across = near.ahead.perp_dot(direction).abs();
                 let edges = self.streets[near.street].edge + self.edge(p);
@@ -425,6 +463,15 @@ mod tests {
         for w in new.iter().flat_map(|s| s.points.windows(2)) {
             assert!(slope(w[1]).is_some() && (w[1].y - w[0].y).abs() * 0.25 <= 0.16 * w[0].distance(w[1]) + 1e-9);
         }
+    }
+
+    #[test]
+    fn places_smaller_than_a_street_get_none() {
+        let level = |_: DVec2| Some(20.0);
+        for radius in [0.5, 20.0, 27.9] {
+            assert!(plan(Site { radius, ..site(&level, 300.0) }, vec![], &mut Dice::new(1)).streets.is_empty(), "{radius}");
+        }
+        assert!(!plan(Site { radius: 60.0, extent: None, ..site(&level, 300.0) }, vec![], &mut Dice::new(1)).streets.is_empty());
     }
 
     #[test]

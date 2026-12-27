@@ -205,6 +205,7 @@ pub struct Launcher {
     ///
     /// A launcher with a turret that releases a missile without stages is a cannon: it is raised and led so that the falling shell meets the target.
     #[serde(default)]
+    #[schemars(extend("most" = "3000m/s"))]
     pub speed: Speed,
     /// Standard deviation of the direction of a release.
     #[serde(default)]
@@ -223,15 +224,16 @@ pub struct Gun {
     #[schemars(extend("above" = "0m"))]
     pub range: Length,
     /// Rounds per second of all barrels together.
-    #[schemars(extend("exclusiveMinimum" = 0))]
+    #[schemars(range(max = 500.0), extend("exclusiveMinimum" = 0))]
     pub rate: f64,
+    #[schemars(range(max = 100000))]
     pub rounds: u32,
     /// Diameter of a round, which decides about the size of its flash, its trace and its impact.
     #[serde(default = "caliber")]
     #[schemars(extend("above" = "0mm", "most" = "100mm"))]
     pub caliber: Length,
     /// Speed of a round at the muzzle.
-    #[schemars(extend("above" = "0m/s"))]
+    #[schemars(extend("above" = "0m/s", "most" = "3000m/s"))]
     pub speed: Speed,
     /// Drag area of a round divided by its mass, in square metres per kilogram.
     #[serde(default = "round_drag")]
@@ -284,7 +286,7 @@ pub struct Turret {
     #[schemars(extend("least" = "-90deg", "most" = "90deg", "rising" = "or equal"))]
     pub elevation: [Angle; 2],
     /// Point of the model about which the mounts turn. Without it they turn about their middle.
-    #[schemars(with = "Option<[f64; 3]>")]
+    #[schemars(with = "Option<ModelPoint>")]
     pub pivot: Option<Vec3>,
     /// Component of the same unit whose turret carries this one and turns it to the sides.
     pub base: Option<String>,
@@ -339,10 +341,10 @@ pub struct Warhead {
     #[schemars(range(min = 0.0))]
     pub penetration: f64,
     /// Distance at which the damage has faded away.
-    #[schemars(extend("above" = "0m"))]
+    #[schemars(extend("above" = "0m", "most" = "10km"))]
     pub radius: Length,
     /// Distance to a hostile unit at which the warhead goes off.
-    #[schemars(extend("least" = "0m"))]
+    #[schemars(extend("least" = "0m", "most" = "10km"))]
     pub fuse: Length,
     /// Classes of units that the fuse reacts to at that distance; empty means all except shells. Others set it off only by touching it.
     #[serde(default)]

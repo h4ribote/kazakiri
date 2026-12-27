@@ -148,6 +148,8 @@ pub(super) fn straight(through: &[DVec2]) -> Vec<DVec2> {
 /// Middle lines of all roads while their meeting points are searched.
 struct Net {
     lines: Vec<Vec<DVec2>>,
+    /// Limit of the grids over them.
+    limit: f64,
 }
 
 impl Net {
@@ -155,7 +157,7 @@ impl Net {
     fn segments(&self) -> (Vec<(usize, usize)>, Grid) {
         let all: Vec<(usize, usize)> = self.lines.iter().enumerate().flat_map(|(l, line)| (0..line.len() - 1).map(move |i| (l, i))).collect();
         let boxes: Vec<(DVec2, DVec2)> = all.iter().map(|(l, i)| bounds(&self.lines[*l][*i..i + 2])).collect();
-        (all, Grid::new(64.0, &boxes))
+        (all, Grid::new(64.0, self.limit, &boxes))
     }
 
     /// Joins the ends of roads to other roads close to them.
@@ -312,9 +314,9 @@ fn rights(points: &[DVec2]) -> Vec<DVec2> {
         .collect()
 }
 
-/// Joins the ends of roads to other roads close to them.
-pub(super) fn join(lines: &mut [Line]) {
-    let mut net = Net { lines: lines.iter_mut().map(|l| std::mem::take(&mut l.points)).collect() };
+/// Joins the ends of roads to other roads close to them. The map ends at the limit.
+pub(super) fn join(lines: &mut [Line], limit: f64) {
+    let mut net = Net { lines: lines.iter_mut().map(|l| std::mem::take(&mut l.points)).collect(), limit };
     net.join_ends();
     lines.iter_mut().zip(net.lines).for_each(|(line, points)| line.points = points);
 }
@@ -324,11 +326,11 @@ fn key(p: DVec2) -> [u64; 2] {
     p.to_array().map(f64::to_bits)
 }
 
-/// Computes all roads. `ground` gives the height of the ground without roads. Returns the roads from the narrowest to the widest with their crossings, or the name of a road and what is wrong with it.
-pub(super) fn build(mut lines: Vec<Line>, ground: impl Fn(DVec2) -> f64) -> Result<(Vec<Road>, Vec<Crossing>), (String, String)> {
+/// Computes all roads. The map ends at the limit, and `ground` gives the height of the ground without roads. Returns the roads from the narrowest to the widest with their crossings, or the name of a road and what is wrong with it.
+pub(super) fn build(mut lines: Vec<Line>, limit: f64, ground: impl Fn(DVec2) -> f64) -> Result<(Vec<Road>, Vec<Crossing>), (String, String)> {
     // Roads of equal width stay in the order of the map.
     lines.sort_by(|a, b| a.road.half.total_cmp(&b.road.half));
-    let mut net = Net { lines: lines.iter_mut().map(|l| std::mem::take(&mut l.points)).collect() };
+    let mut net = Net { lines: lines.iter_mut().map(|l| std::mem::take(&mut l.points)).collect(), limit };
     let meetings = net.meetings();
     net.pin(&meetings);
 

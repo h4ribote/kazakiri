@@ -19,7 +19,7 @@ pub struct Surface {
     pub resistance: f64,
     /// Width of the irregular edge over which it passes into the natural ground. Without it, the edge is sharp.
     #[serde(default)]
-    #[schemars(extend("least" = "0m"))]
+    #[schemars(extend("least" = "0m", "most" = "1km"))]
     pub fade: Length,
     /// Strips of different brightness, which give a field a direction. Only patches of ground with sharp edges show them.
     #[serde(default)]
@@ -96,13 +96,14 @@ fn steepest() -> Angle {
 pub struct Stripe {
     /// Distance from the middle of the road to the right.
     #[serde(default)]
+    #[schemars(extend("least" = "-50m", "most" = "50m"))]
     pub offset: Length,
-    #[schemars(extend("above" = "0m"))]
+    #[schemars(extend("above" = "0m", "most" = "60m"))]
     pub width: Length,
     pub color: Color,
     /// Lengths of the painted parts and of the gaps between them. Without it, the line is unbroken.
     #[serde(default)]
-    #[schemars(extend("above" = "0m"))]
+    #[schemars(extend("least" = "0.5m"))]
     pub broken: Option<[Length; 2]>,
 }
 
@@ -111,7 +112,7 @@ pub struct Stripe {
 #[serde(deny_unknown_fields)]
 pub struct Plots {
     /// Usual width and length of a field.
-    #[schemars(extend("least" = "10m"))]
+    #[schemars(extend("least" = "10m", "most" = "5km"))]
     pub size: [Length; 2],
     /// Surfaces of the fields.
     pub fields: IndexMap<String, Field>,

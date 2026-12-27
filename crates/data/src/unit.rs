@@ -34,7 +34,7 @@ pub struct Unit {
     pub health: f64,
     /// Width of the body that shots and explosions meet. Aircraft, ships and vehicles take it from the dimensions of their motion.
     #[serde(default)]
-    #[schemars(extend("above" = "0m"))]
+    #[schemars(extend("above" = "0m", "most" = "1km"))]
     pub size: Option<Length>,
     /// Protection against shots and warheads.
     #[serde(default)]

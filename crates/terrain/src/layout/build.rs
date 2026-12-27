@@ -6,9 +6,9 @@ use super::shape::{Slab, Taken};
 use super::streets::{self, Site, Square, Street};
 use super::town::{Settled, footprint, usual_width};
 use super::{CELL, Cover, Layout, Name, NameKind, Pad, Patch, Planted, Region, Remark, Thing, ThingId, Used, Wire, distance_to_segment, flat, solids, way};
-use crate::Terrain;
 use crate::noise::Dice;
 use crate::trees::{GROVE, Habitat, Order, Stand, WOODS};
+use crate::{At, Missing, Terrain};
 use anyhow::{Context, Result, anyhow, ensure};
 use glam::{DVec2, DVec3};
 use kazakiri_data::map::{self, Landmark, Town};
@@ -29,9 +29,12 @@ const LOWEST: f64 = 3.0;
 const RUNWAY: f64 = 60.0;
 /// Smallest radius of a bend that a truck can take.
 const BEND: f64 = 8.0;
+/// Things and single plants that a map can have, and width in cells up to which a thing counts once.
+const MOST_THINGS: f64 = 500_000.0;
+const WIDE: f64 = 4.0;
 
-/// Results of a function for all items in their order, computed on all processors.
-pub(super) fn in_parallel<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+/// Results of a function for all items in their order, computed on all processors. The threads have the name of the one that asks.
+pub fn in_parallel<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let next = AtomicUsize::new(0);
     let run = || {
         let mut done = vec![];
@@ -44,8 +47,10 @@ pub(super) fn in_parallel<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R 
         done
     };
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(items.len());
+    let own = std::thread::current();
+    let thread = || std::thread::Builder::new().name(own.name().unwrap_or_default().to_string());
     let mut all: Vec<(usize, R)> = std::thread::scope(|scope| {
-        let threads: Vec<_> = (0..threads).map(|_| scope.spawn(run)).collect();
+        let threads: Vec<_> = (0..threads).map(|_| thread().spawn_scoped(scope, run).expect("the system starts threads")).collect();
         threads.into_iter().flat_map(|t| t.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))).collect()
     });
     all.sort_by_key(|(i, _)| *i);
@@ -74,7 +79,7 @@ pub(super) fn index<T>(used: &mut Vec<Used<T>>, all: &BTreeMap<Id, Entry<T>>, ki
 }
 
 pub(super) fn find<'a, T>(all: &'a BTreeMap<Id, Entry<T>>, kind: &str, id: &Id) -> Result<&'a Entry<T>> {
-    all.get(id).ok_or_else(|| anyhow!("there is no {kind} \"{id}\"; {}", hint(&id.0, all.keys().map(|k| k.0.as_str()))))
+    all.get(id).ok_or_else(|| Missing(format!("there is no {kind} \"{id}\"; {}", hint(&id.0, all.keys().map(|k| k.0.as_str())))).into())
 }
 
 /// World coordinates of a position on the map.
@@ -129,34 +134,38 @@ impl Course {
     /// Layout with all roads but those with the given names. `terrain` still has its natural ground.
     pub(crate) fn grade(&self, terrain: &Terrain, without: &BTreeSet<String>) -> Result<Layout> {
         let mut layout = self.layout.clone();
-        layout.on_pads = Grid::new(CELL, &layout.pads.iter().map(|p| (p.center - p.radius - p.blend, p.center + p.radius + p.blend)).collect::<Vec<_>>());
+        layout.on_pads = Grid::new(CELL, terrain.limit(), &layout.pads.iter().map(|p| (p.center - p.radius - p.blend, p.center + p.radius + p.blend)).collect::<Vec<_>>());
         let lines = self.lines.iter().filter(|l| !without.contains(&l.road.name)).cloned().collect();
         // Without roads, only the level ground changes the heights.
-        let (roads, crossings) = roads::build(lines, |p| layout.grade(p, terrain.natural(p.x, p.y)).0).map_err(|(name, message)| anyhow!(message).context(format!("roads.{name}")))?;
+        let (roads, crossings) = roads::build(lines, terrain.limit(), |p| layout.grade(p, terrain.natural(p.x, p.y)).0).map_err(|(name, message)| anyhow!(message).context(At::road(&name)))?;
         layout.pieces = roads.iter().enumerate().flat_map(|(r, road)| (0..road.points.len() - 1).map(move |i| (r as u32, i as u32))).collect();
-        layout.on_roads = Grid::new(CELL, &roads.iter().flat_map(roads::reaches).collect::<Vec<_>>());
+        layout.on_roads = Grid::new(CELL, terrain.limit(), &roads.iter().flat_map(roads::reaches).collect::<Vec<_>>());
         (layout.roads, layout.crossings) = (roads, crossings);
         Ok(layout)
     }
 }
 
-/// Parts of a road that do not run beside others. Where it would, the traffic takes the other road, from which the parts branch off.
-fn branches(points: &[DVec2], others: &[Line]) -> Vec<Vec<DVec2>> {
+/// Parts of a road that do not run beside others. Where it would, the traffic takes the other road, from which the parts branch off. The map ends at the limit.
+fn branches(points: &[DVec2], others: &[Line], limit: f64) -> Vec<Vec<DVec2>> {
     /// Distance from another road within which a road runs beside it, and the way on which it turns away.
     const APART: f64 = 26.0;
     const TURN: f64 = 45.0;
     /// Longest way beside another road that is only a crossing, and shortest part of a road.
     const CROSSING: f64 = 90.0;
     const SHORTEST: f64 = 70.0;
-    let nearest = |p: DVec2| {
-        let places = others.iter().flat_map(|l| l.points.windows(2)).map(|w| {
+    /// Distance within which the point after a cut lies near the other road.
+    const AROUND: f64 = 100.0;
+    let pieces: Vec<&[DVec2]> = others.iter().flat_map(|l| l.points.windows(2)).collect();
+    let grid = Grid::new(2.0 * CELL, limit, &pieces.iter().map(|w| (w[0].min(w[1]), w[0].max(w[1]))).collect::<Vec<_>>());
+    let nearest = |p: DVec2, reach: f64| {
+        let places = grid.within(p - reach, p + reach).into_iter().map(|i| pieces[i as usize]).map(|w| {
             let (distance, share) = distance_to_segment(p, w[0], w[1]);
             (distance, w[0].lerp(w[1], share))
         });
-        places.min_by(|a, b| a.0.total_cmp(&b.0))
+        places.min_by(|a, b| a.0.total_cmp(&b.0)).filter(|n| n.0 < reach)
     };
     let length = |points: &[DVec2]| points.windows(2).map(|w| w[0].distance(w[1])).sum::<f64>();
-    let beside: Vec<bool> = points.iter().map(|p| nearest(*p).is_some_and(|n| n.0 < APART)).collect();
+    let beside: Vec<bool> = points.iter().map(|p| nearest(*p, APART).is_some()).collect();
     // Runs of points with the same answer. Crossings belong to the parts around them.
     let mut free: Vec<(usize, usize)> = vec![];
     let mut from = 0;
@@ -176,7 +185,7 @@ fn branches(points: &[DVec2], others: &[Line]) -> Vec<Vec<DVec2>> {
     let parts = free.into_iter().filter(|(from, to)| *to - *from > 1 && length(&points[*from..*to]) > SHORTEST).map(|(from, to)| {
         let mut part = points[from..to].to_vec();
         for is_cut in [from > 0, to < points.len()] {
-            if let Some((_, place)) = nearest(part[0]).filter(|_| is_cut) {
+            if let Some((_, place)) = nearest(part[0], AROUND).filter(|_| is_cut) {
                 let next = part.iter().position(|p| p.distance(place) > TURN).unwrap_or(part.len() - 1);
                 part.splice(..next, [place]);
             }
@@ -195,7 +204,7 @@ impl Layout {
         // Compositions of the map keep streets away.
         let mut blocked = Taken::default();
         for (name, group) in &map.groups {
-            let composition = find(&library.compositions, "composition", &group.composition).with_context(|| format!("groups.{name}"))?;
+            let composition = find(&library.compositions, "composition", &group.composition).with_context(|| At("groups", name.clone()))?;
             let (at, turn) = map.placed(group.at, group.heading, group.airfield.as_ref());
             let center = place(at);
             if let Some(pad) = &composition.value.pad {
@@ -234,7 +243,7 @@ impl Layout {
         let all: Vec<(&String, &map::Road)> = map.roads.iter().collect();
         let mut lines = vec![];
         for ((name, road), points) in all.iter().zip(in_parallel(&all, |(_, road)| line(road))) {
-            let context = || format!("roads.{name}");
+            let context = || At("roads", name.to_string());
             let surface = index(&mut layout.surfaces, &library.surfaces, "surface", &road.surface).with_context(context)?;
             let profile = profile(&road.surface).with_context(context)?;
             let colors = &layout.surfaces[surface].value.colors;
@@ -245,12 +254,12 @@ impl Layout {
                 layout.remarks.push(Remark { item: Item::default().key("roads").key(name).key("through"), message });
             }
             let color = pick(colors, &mut dice("roads", name));
-            let parts = if road.course == map::Course::Search { branches(&points, &lines).iter().map(|p| roads::curve(p)).collect() } else { vec![points] };
+            let parts = if road.course == map::Course::Search { branches(&points, &lines, terrain.limit()).iter().map(|p| roads::curve(p)).collect() } else { vec![points] };
             lines.extend(parts.into_iter().map(|points| Line::new(name.to_string(), surface, color, &profile, points)));
         }
-        roads::join(&mut lines);
+        roads::join(&mut lines, terrain.limit());
         for (name, town) in map.towns.iter().filter(|(_, town)| town.houses > 0) {
-            layout.streets(name, town, library, &mut lines, &open).with_context(|| format!("towns.{name}"))?;
+            layout.streets(name, town, library, &mut lines, &open).with_context(|| At("towns", name.clone()))?;
         }
         Ok(Course { layout, lines })
     }
@@ -363,11 +372,12 @@ impl Layout {
     pub(crate) fn furnishing(map: &Map, library: &Library, terrain: &Terrain) -> Result<Finished> {
         let mut out = Furnishing::begin(map, library, terrain)?;
         for ((name, town), settled) in map.towns.iter().zip(out.settle(map)?) {
-            out.town(name, town, settled).with_context(|| format!("towns.{name}"))?;
+            out.ask(town.houses as f64, None, 1.0).with_context(|| At("towns", name.clone()))?;
+            out.town(name, town, settled).with_context(|| At("towns", name.clone()))?;
         }
         out.cultivate(map)?;
         for (name, road) in &map.roads {
-            out.beside(name, &road.beside).with_context(|| format!("roads.{name}"))?;
+            out.beside(name, &road.beside).with_context(|| At("roads", name.clone()))?;
         }
         out.roadsides()?;
 
@@ -378,14 +388,14 @@ impl Layout {
         out.finish()
     }
 
-    /// Takes what lies and stands on the ground.
-    pub(crate) fn furnish(&mut self, f: Finished) {
+    /// Takes what lies and stands on the ground, sorted by its place within a limit from the center.
+    pub(crate) fn furnish(&mut self, f: Finished, limit: f64) {
         (self.surfaces, self.props, self.plants, self.covers, self.patches, self.things, self.wires, self.names) = (f.surfaces, f.props, f.plants, f.covers, f.patches, f.things, f.wires, f.names);
         (self.stands, self.sown, self.planted) = (f.stands, f.sown, f.planted);
         self.remarks.extend(f.remarks);
-        self.on_patches = Grid::new(CELL, &self.patches.iter().map(|p| (p.low, p.high)).collect::<Vec<_>>());
-        self.on_things = Grid::new(CELL, &self.things.iter().map(|t| (t.foot() - t.reach, t.foot() + t.reach)).collect::<Vec<_>>());
-        self.on_planted = Grid::new(GROVE, &self.planted.iter().map(|p| (p.at, p.at)).collect::<Vec<_>>());
+        self.on_patches = Grid::new(CELL, limit, &self.patches.iter().map(|p| (p.low, p.high)).collect::<Vec<_>>());
+        self.on_things = Grid::new(CELL, limit, &self.things.iter().map(|t| (t.foot() - t.reach, t.foot() + t.reach)).collect::<Vec<_>>());
+        self.on_planted = Grid::new(GROVE, limit, &self.planted.iter().map(|p| (p.at, p.at)).collect::<Vec<_>>());
     }
 }
 
@@ -396,7 +406,7 @@ impl<'a> Furnishing<'a> {
         out.grow("wild.open", &map.wild.open, 1.0, Habitat::Open)?;
         out.grow("wild.woods", &map.wild.woods, 1.0, Habitat::Woods)?;
         for (name, area) in &map.areas {
-            let context = || format!("areas.{name}");
+            let context = || At("areas", name.clone());
             let surface = out.surface(&area.cover).with_context(context)?;
             let value = out.surfaces[surface].value.clone();
             let region = match (&area.at, &area.radius, &area.outline) {
@@ -413,13 +423,13 @@ impl<'a> Furnishing<'a> {
             let points: Vec<DVec2> = line.points.iter().map(|p| place(*p)).collect();
             let row = Row { prop: line.prop.as_ref(), plant: line.plant.as_ref(), spacing: line.spacing };
             let first = out.things.len();
-            out.row(&row, &points, &mut dice("lines", name)).with_context(|| format!("lines.{name}"))?;
+            out.row(&row, &points, &mut dice("lines", name)).with_context(|| At("lines", name.clone()))?;
             (first..out.things.len()).for_each(|thing| out.block(thing));
         }
         for (name, group) in &map.groups {
-            let composition = find(&library.compositions, "composition", &group.composition).with_context(|| format!("groups.{name}"))?;
+            let composition = find(&library.compositions, "composition", &group.composition).with_context(|| At("groups", name.clone()))?;
             let (at, turn) = map.placed(group.at, group.heading, group.airfield.as_ref());
-            out.group(&composition.value, at, turn, &mut dice("groups", name)).with_context(|| format!("groups.{name}"))?;
+            out.group(&composition.value, at, turn, &mut dice("groups", name)).with_context(|| At("groups", name.clone()))?;
             if let Some(slab) = extent(&composition.value, library).map(|e| covered(e, place(at), direction(turn))).filter(|slab| out.meets_roadway(slab)) {
                 // Only things in the way are a mistake, and not a road that leads into the group.
                 let on_road = |t: &Thing| out.solid_parts(t).any(|s| out.meets_roadway(&s));
@@ -432,7 +442,8 @@ impl<'a> Furnishing<'a> {
         }
         for (name, object) in &map.objects {
             let Some(id) = &object.prop else { continue };
-            let prop = out.prop(id).with_context(|| format!("objects.{name}"))?;
+            let prop = out.prop(id).with_context(|| At("objects", name.clone()))?;
+            out.ask(1.0, Some(prop), object.scale).with_context(|| At("objects", name.clone()))?;
             let (at, turn) = map.placed(object.at, object.heading, object.airfield.as_ref());
             let thing = out.single(prop, place(at), turn, *object.height, object.scale, &mut dice("objects", name));
             out.block(thing);
@@ -445,7 +456,7 @@ impl<'a> Furnishing<'a> {
             let Some(composition) = library.styles.get(&map.towns[town].style).and_then(|s| s.value.center.as_ref()).and_then(|id| library.compositions.get(id)) else { continue };
             let Square { at, ahead, slab, .. } = *square;
             let origin = Point { east: at.x, north: -at.y };
-            out.group(&composition.value, origin, heading(ahead), &mut dice("squares", town)).with_context(|| format!("towns.{town}"))?;
+            out.group(&composition.value, origin, heading(ahead), &mut dice("squares", town)).with_context(|| At("towns", town.clone()))?;
             out.walls.add(slab);
         }
         Ok(out)
@@ -494,6 +505,8 @@ pub(crate) struct Furnishing<'a> {
     pub(super) walls: Taken,
     pub(super) yards: Taken,
     fences: Taken,
+    /// Number of things and single plants that the map has asked for so far.
+    asked: f64,
 }
 
 impl<'a> Furnishing<'a> {
@@ -515,7 +528,19 @@ impl<'a> Furnishing<'a> {
             walls: Taken::default(),
             yards: Taken::default(),
             fences: Taken::default(),
+            asked: 0.0,
         }
+    }
+
+    /// Notes that a number of things of a size, or of plants without a prop, are about to be placed, and fails if they are more than a map can have. Large things count as often as their bodies need room in memory.
+    pub(super) fn ask(&mut self, count: f64, prop: Option<usize>, scale: f64) -> Result<()> {
+        let width = prop.map_or(0.0, |p| {
+            let (low, high) = footprint(&self.props[p].value);
+            2.0 * low.abs().max(high.abs()).length() * scale / CELL
+        });
+        self.asked += count * (width / WIDE).powi(2).max(1.0);
+        ensure!(self.asked <= MOST_THINGS, "with this entry the map asks for more than {MOST_THINGS} things and single plants, of which those wider than {:.0}m count several times; use fewer of them, larger distances or smaller areas", WIDE * CELL);
+        Ok(())
     }
 
     /// Ends the work, after which the terrain is free again.
@@ -580,8 +605,8 @@ impl<'a> Furnishing<'a> {
     fn settle(&self, map: &Map) -> Result<Vec<Settled<'a>>> {
         let towns: Vec<(&String, &Town)> = map.towns.iter().collect();
         let work = |(name, town): &(&String, &Town)| {
-            let style = &*find(&self.library.styles, "style", &town.style).with_context(|| format!("towns.{name}"))?.value;
-            self.houses(name, town, style, place(town.at)).with_context(|| format!("towns.{name}"))
+            let style = &*find(&self.library.styles, "style", &town.style).with_context(|| At("towns", name.to_string()))?.value;
+            self.houses(name, town, style, place(town.at)).with_context(|| At("towns", name.to_string()))
         };
         in_parallel(&towns, work).into_iter().collect()
     }
@@ -708,7 +733,9 @@ impl<'a> Furnishing<'a> {
         let joint = prop.and_then(|p| self.props[p].value.joint);
         if let (Some(prop), Some(joint)) = (prop, joint) {
             for w in points.windows(2) {
-                let count = (w[0].distance(w[1]) / *joint).round().max(1.0) as usize;
+                let count = (w[0].distance(w[1]) / *joint).round().max(1.0);
+                self.ask(count, Some(prop), 1.0)?;
+                let count = count as usize;
                 for i in 0..count {
                     let [a, b] = [i, i + 1].map(|i| w[0].lerp(w[1], i as f64 / count as f64));
                     let near = Slab { center: a.midpoint(b), ahead: DVec2::X, half: DVec2::splat(0.6) };
@@ -728,7 +755,9 @@ impl<'a> Furnishing<'a> {
         })?;
         let ways: Vec<f64> = points.windows(2).map(|w| w[0].distance(w[1])).collect();
         let whole: f64 = ways.iter().sum();
-        let count = (whole / spacing).round().max(1.0) as usize;
+        let count = (whole / spacing).round().max(1.0);
+        self.ask(count, prop, 1.0)?;
+        let count = count as usize;
         let mut last: Option<usize> = None;
         for i in 0..=count {
             let mut left = whole * i as f64 / count as f64;
@@ -768,6 +797,7 @@ impl<'a> Furnishing<'a> {
         let first = self.things.len();
         for piece in composition.props.values() {
             let prop = self.prop(&piece.prop)?;
+            self.ask(1.0, Some(prop), piece.scale)?;
             self.single(prop, on_map(&piece.at), turn + *piece.heading, *piece.height, piece.scale, dice);
         }
         for line in composition.lines.values() {

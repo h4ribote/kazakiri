@@ -326,7 +326,8 @@ impl<'a> Check<'a> {
             self.report(node, item, format!("expected a finite number, found {value}"));
         } else if above.is_some_and(|l| number <= l) || least.is_some_and(|l| number < l) || most.is_some_and(|l| number > l) {
             let [above, least, most] = [above, least, most].map(|l| l.map(|l| l.to_string()));
-            self.report(node, item, format!("{value} is out of range; the value must be {}", range(above.as_deref(), least.as_deref(), most.as_deref())));
+            let shown = if number.abs() < 1e15 { value.to_string() } else { format!("{number:e}") };
+            self.report(node, item, format!("{shown} is out of range; the value must be {}", range(above.as_deref(), least.as_deref(), most.as_deref())));
         }
     }
 
@@ -334,7 +335,11 @@ impl<'a> Check<'a> {
         let count = |key: &str| form[key].as_u64().map(|n| n as usize);
         let (least, most) = (count("minItems").unwrap_or(0), count("maxItems").unwrap_or(usize::MAX));
         if !(least..=most).contains(&entries.len()) {
-            let wanted = if least == most { format!("{least}") } else { format!("at least {least}") };
+            let wanted = match most {
+                _ if least == most => format!("{least}"),
+                usize::MAX => format!("at least {least}"),
+                _ => format!("between {least} and {most}"),
+            };
             let what = if least == 1 { "value" } else { "values" };
             self.report(node, item, format!("expected {wanted} {what}, found {}", entries.len()));
         }
@@ -409,6 +414,9 @@ impl<'a> Check<'a> {
     }
 
     fn entries(&mut self, node: &Node, table: &Entries, form: &'a Value, item: &Item) {
+        if let Some(most) = form["maxProperties"].as_u64().filter(|most| table.len() as u64 > *most) {
+            self.report(node, item, format!("expected at most {most} entries, found {}", table.len()));
+        }
         let mut meant = vec![];
         for (key, value) in table {
             let at = item.key(key);

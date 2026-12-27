@@ -19,7 +19,7 @@
               "$ref": "#/definitions/Length"
             }
           ],
-          "description": "Must be above 0m."
+          "description": "Must be above 0m and at most 5km."
         },
         "heading": {
           "allOf": [
@@ -35,7 +35,7 @@
               "$ref": "#/definitions/Length"
             }
           ],
-          "description": "Must be at least 400m."
+          "description": "Must be between 400m and 10km."
         },
         "name": {
           "$ref": "#/definitions/Text"
@@ -88,7 +88,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Must be above 0m."
+          "description": "Must be above 0m and at most 5km."
         },
         "heading": {
           "anyOf": [
@@ -118,7 +118,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Must be at least 400m."
+          "description": "Must be between 400m and 10km."
         },
         "name": {
           "anyOf": [
@@ -188,6 +188,7 @@
           "items": {
             "$ref": "#/definitions/Place"
           },
+          "maxItems": 500,
           "minItems": 3,
           "type": [
             "array",
@@ -268,6 +269,7 @@
               "items": {
                 "$ref": "#/definitions/Place"
               },
+              "maxItems": 500,
               "minItems": 3,
               "type": [
                 "array",
@@ -310,7 +312,7 @@
               "$ref": "#/definitions/Length"
             }
           ],
-          "description": "Distance from the outer edge of the shoulder. Must be at least 0m."
+          "description": "Distance from the outer edge of the shoulder. Must be between 0m and 1km."
         },
         "plant": {
           "anyOf": [
@@ -366,7 +368,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Distance from the outer edge of the shoulder. Must be at least 0m."
+          "description": "Distance from the outer edge of the shoulder. Must be between 0m and 1km."
         },
         "plant": {
           "anyOf": [
@@ -476,7 +478,7 @@
               "$ref": "#/definitions/Length"
             }
           ],
-          "description": "Depth of the sea away from land. Must be above 0m."
+          "description": "Depth of the sea away from land. Must be above 0m and at most 10km."
         },
         "description": {
           "$ref": "#/definitions/Text"
@@ -560,7 +562,7 @@
               "$ref": "#/definitions/Length"
             }
           ],
-          "description": "Side of the square that contains all land, centered on `[0, 0]`. The sea continues beyond it. Must be above 0m."
+          "description": "Side of the square that contains all land, centered on `[0, 0]`. The sea continues beyond it. Must be above 0m and at most 500km."
         },
         "towns": {
           "additionalProperties": {
@@ -1193,7 +1195,7 @@
                   "$ref": "#/definitions/Length"
                 }
               ],
-              "description": "Must be at least 0m."
+              "description": "Must be between 0m and 10km."
             },
             "radius": {
               "allOf": [
@@ -1252,14 +1254,14 @@
                   "type": "null"
                 }
               ],
-              "description": "Width of the rim inside the image that blends into the surroundings; a tenth of the shorter side by default. Must be above 0m."
+              "description": "Width of the rim inside the image that blends into the surroundings; a tenth of the shorter side by default. Must be at least 10m."
             },
             "file": {
               "description": "Grayscale PNG with 8 or 16 bits next to the map file. Its upper edge is in the north.",
               "type": "string"
             },
             "height": {
-              "description": "Heights of black and white.",
+              "description": "Heights of black and white. Must be between -10km and 10km.",
               "items": {
                 "$ref": "#/definitions/Length"
               },
@@ -1268,7 +1270,7 @@
               "type": "array"
             },
             "size": {
-              "description": "Extent from west to east and from north to south. Must be above 0m.",
+              "description": "Extent from west to east and from north to south. Must be between 100m and 500km.",
               "items": {
                 "$ref": "#/definitions/Length"
               },
@@ -1303,10 +1305,15 @@
                   "$ref": "#/definitions/Length"
                 }
               ],
-              "description": "Must be above 0m."
+              "description": "Must be at least 10m."
             },
             "height": {
-              "$ref": "#/definitions/Length"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Must be between -10km and 10km."
             },
             "radius": {
               "allOf": [
@@ -1361,7 +1368,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Must be at least 0m."
+              "description": "Must be between 0m and 10km."
             },
             "radius": {
               "anyOf": [
@@ -1449,7 +1456,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Width of the rim inside the image that blends into the surroundings; a tenth of the shorter side by default. Must be above 0m."
+              "description": "Width of the rim inside the image that blends into the surroundings; a tenth of the shorter side by default. Must be at least 10m."
             },
             "file": {
               "anyOf": [
@@ -1476,7 +1483,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Heights of black and white."
+              "description": "Heights of black and white. Must be between -10km and 10km."
             },
             "size": {
               "anyOf": [
@@ -1492,7 +1499,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Extent from west to east and from north to south. Must be above 0m."
+              "description": "Extent from west to east and from north to south. Must be between 100m and 500km."
             },
             "type": {
               "const": "heightmap",
@@ -1528,17 +1535,22 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Must be above 0m."
+              "description": "Must be at least 10m."
             },
             "height": {
               "anyOf": [
                 {
-                  "$ref": "#/definitions/Length"
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
                 },
                 {
                   "$ref": "#/definitions/Remove"
                 }
-              ]
+              ],
+              "description": "Must be between -10km and 10km."
             },
             "radius": {
               "anyOf": [
@@ -1586,6 +1598,7 @@
           "items": {
             "$ref": "#/definitions/Place"
           },
+          "maxItems": 1000,
           "minItems": 2,
           "type": "array"
         },
@@ -1642,6 +1655,7 @@
               "items": {
                 "$ref": "#/definitions/Place"
               },
+              "maxItems": 1000,
               "minItems": 2,
               "type": "array"
             },
@@ -1764,7 +1778,7 @@
               "$ref": "#/definitions/Length"
             }
           ],
-          "description": "Height above the ground or the sea, for what stands on something else."
+          "description": "Height above the ground or the sea, for what stands on something else. Must be between -1km and 1km."
         },
         "prop": {
           "anyOf": [
@@ -1852,7 +1866,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Height above the ground or the sea, for what stands on something else."
+          "description": "Height above the ground or the sea, for what stands on something else. Must be between -1km and 1km."
         },
         "prop": {
           "anyOf": [
@@ -1978,6 +1992,7 @@
           "items": {
             "$ref": "#/definitions/Place"
           },
+          "maxItems": 1000,
           "minItems": 2,
           "type": "array"
         }
@@ -2047,6 +2062,7 @@
               "items": {
                 "$ref": "#/definitions/Place"
               },
+              "maxItems": 1000,
               "minItems": 2,
               "type": "array"
             },
@@ -2133,7 +2149,7 @@
               "$ref": "#/definitions/Length"
             }
           ],
-          "description": "Must be above 0m."
+          "description": "Must be above 0m and at most 5km."
         },
         "style": {
           "$ref": "#/definitions/Id"
@@ -2198,7 +2214,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Must be above 0m."
+          "description": "Must be above 0m and at most 5km."
         },
         "style": {
           "anyOf": [
@@ -2396,7 +2412,7 @@
           "$ref": "#/definitions/Remove"
         }
       ],
-      "description": "Depth of the sea away from land. Must be above 0m."
+      "description": "Depth of the sea away from land. Must be above 0m and at most 10km."
     },
     "description": {
       "anyOf": [
@@ -2609,7 +2625,7 @@
           "$ref": "#/definitions/Remove"
         }
       ],
-      "description": "Side of the square that contains all land, centered on `[0, 0]`. The sea continues beyond it. Must be above 0m."
+      "description": "Side of the square that contains all land, centered on `[0, 0]`. The sea continues beyond it. Must be above 0m and at most 500km."
     },
     "towns": {
       "anyOf": [

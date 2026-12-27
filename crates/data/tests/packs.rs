@@ -395,7 +395,7 @@ fn layers_keep_their_order() {
     let packs = Packs::full();
     packs.write(
         "b/maps/own.toml",
-        "extends = \"a:map\"\n[layers.fourth]\ntype = \"island\"\nat = [0, 0]\nradius = \"1km\"\npeak = \"9m\"\n[layers.first]\ntype = \"plateau\"\nat = [0, 0]\nradius = \"1m\"\nheight = \"1m\"\nblend = \"1m\"\n[layers.second]\nremove = true",
+        "extends = \"a:map\"\n[layers.fourth]\ntype = \"island\"\nat = [0, 0]\nradius = \"1km\"\npeak = \"9m\"\n[layers.first]\ntype = \"plateau\"\nat = [0, 0]\nradius = \"1m\"\nheight = \"1m\"\nblend = \"10m\"\n[layers.second]\nremove = true",
     );
     let library = packs.load();
     let layers = |id: &str| library.maps[&id.into()].value.layers.keys().cloned().collect::<Vec<_>>();
@@ -511,7 +511,18 @@ fn values_outside_of_their_range_are_mistakes() {
         ("missile", "size = \"0m\"", "size: \"0m\" is out of range; the value must be above 0m".into()),
         ("missile", "signature.front = \"-1m2\"", format!("signature.front: {}", negative("m2, ft2"))),
         ("missile", "motion.lifetime = \"-1s\"", format!("motion.lifetime: {}", negative("s, min"))),
-        ("missile", "motion.lifetime = \"0s\"", "motion.lifetime: \"0s\" is out of range; the value must be above 0s".into()),
+        ("missile", "motion.lifetime = \"0s\"", "motion.lifetime: \"0s\" is out of range; the value must be above 0s and at most 60min".into()),
+        ("missile", "motion.lifetime = \"61min\"", "motion.lifetime: \"61min\" is out of range; the value must be above 0s and at most 60min".into()),
+        ("missile", "motion.stages = [{ acceleration = \"600g\", time = \"9s\" }]", "motion.stages[0].acceleration: \"600g\" is out of range; the value must be at most 500g".into()),
+        ("missile", "motion.stages = [{ acceleration = \"6g\", time = \"9s\", speed = \"16mach\" }]", "motion.stages[0].speed: \"16mach\" is out of range; the value must be above 0m/s and at most 15mach".into()),
+        ("missile", "motion.center = [0, 1e300, 0]", "motion.center[1]: 1e300 is out of range; the value must be between -1000 and 1000".into()),
+        ("missile", "components.warhead.radius = \"11km\"", "components.warhead.radius: \"11km\" is out of range; the value must be above 0m and at most 10km".into()),
+        ("plane", "components.rack.speed = \"4000m/s\"", "components.rack.speed: \"4000m/s\" is out of range; the value must be at most 3000m/s".into()),
+        ("house", &format!("{} }}", gun.replace("rate = 9", "rate = 1e12")), "components.g.rate: 1000000000000.0 is out of range; the value must be above 0 and at most 500".into()),
+        ("house", &format!("{} }}", gun.replace("rounds = 9", "rounds = 4000000000")), "components.g.rounds: 4000000000 is out of range; the value must be between 0 and 100000".into()),
+        ("house", &format!("{} }}", gun.replace("900m/s", "3001m/s")), "components.g.speed: \"3001m/s\" is out of range; the value must be above 0m/s and at most 3000m/s".into()),
+        ("house", &format!("{gun}, drag = 0.05 }}"), "components.g.drag: with a drag of 0.05 and a speed of 900m/s, what is fired stops in front of the muzzle; both multiplied must be at most 10".into()),
+        ("house", &format!("{} }}", ship.replace("60m", "2km")), "motion.length: \"2km\" is out of range; the value must be above 0m and at most 1km".into()),
         ("missile", "motion.drag = 2", "motion.drag: 2 is out of range; the value must be between 0 and 0.05".into()),
         ("missile", "motion.stages = [{ acceleration = \"-2g\", time = \"9s\", speed = \"1mach\" }]", format!("motion.stages[0].acceleration: {}", negative("m/s2, g"))),
         ("missile", "components.seeker.range = \"-3km\"", "components.seeker.range: \"-3km\" is out of range; the value must be above 0m".into()),
@@ -825,6 +836,7 @@ fn mistakes_with_boat(files: &[(&str, &str)]) -> Vec<String> {
     let packs = Packs::full();
     packs.write("b/units/boat.toml", BOAT);
     packs.write("b/units/shell.toml", "extends = \"a:missile\"\nmotion.stages = []");
+    packs.write("b/units/brick.toml", "extends = \"b:shell\"\nmotion.drag = 0.05");
     files.iter().for_each(|(path, text)| packs.write(path, text));
     packs.mistakes()
 }
@@ -837,6 +849,7 @@ fn entries_of_units_fit_together() {
         ("motion.beam = \"61m\"", "motion.beam: the beam of 61.0m is larger than the length of 60.0m"),
         // Of two entries that contradict each other, the changed one is blamed.
         ("motion.length = \"8m\"\nmotion.center = [0, 1, 4]\ncomponents.cannon.turret.pivot = [0, 5, 4]", "motion.length: the beam of 9.0m is larger than the length of 8.0m"),
+        ("components.cannon.unit = \"b:brick\"", "components.cannon.unit: with a drag of 0.05 and a speed of 800m/s, what is fired stops in front of the muzzle; both multiplied must be at most 10"),
         ("motion.center = [0, 1, 300]", "motion.center: the center [0, 1, 300] lies outside of the body; expected the first value between -5.4 and 5.4, the second between -3.0 and 9.0, the third between -36.0 and 36.0"),
         ("components.cannon.turret.pivot = [0, 5, 900]", "components.cannon.turret.pivot: the pivot lies 840m outside of the body, which reaches from [-4.5, -3.0, 0.0] to [4.5, 9.0, 60.0] in the model"),
         ("components.two.weapons = [\"gun\", \"cannon\"]\ncomponents.two.engages = [\"ship\"]", "components.two.weapons[1]: the weapon \"cannon\" belongs to both \"one\" and \"two\"; only one fire control can use it"),
@@ -897,6 +910,33 @@ fn objects_are_buildings_on_the_map() {
     assert_eq!(found[0], "b/maps/own.toml:2: objects.far.at: the object lies outside of the map at [0, -6000]; both values must be between -5000 and 5000");
     assert_parts(&found[1], &["own.toml:3: objects.jet.unit: \"a:plane\" is not a building; objects of a map have the motion \"fixed\""]);
     assert_parts(&found[2], &["own.toml:5: objects.tower.at: ", "at [0, 5100]"]);
+}
+
+#[test]
+fn everything_of_a_map_lies_on_it() {
+    let packs = Packs::full();
+    packs.write("b/compositions/wide.toml", "name = \"Wide\"\nprops.hut = { prop = \"a:hut\", at = [0, 900] }\nprops.other = { prop = \"a:hut\", at = [0, 950] }");
+    packs.write(
+        "b/maps/own.toml",
+        "extends = \"a:map\"\nareas.far = { cover = \"a:street\", at = [0, 5100], radius = \"1km\" }\nareas.large = { cover = \"a:street\", at = [0, 0], radius = \"11km\" }\nareas.whole = { cover = \"a:street\", at = [0, 0], radius = \"8km\" }\nareas.long = { cover = \"a:street\", outline = [[0, 0], [9, 0], [0, \"900km\"]] }\ngroups.inside = { composition = \"b:wide\", at = [0, 4500], heading = \"90deg\" }\ngroups.edge = { composition = \"b:wide\", at = [0, 4500] }",
+    );
+    let found = packs.mistakes();
+    assert_eq!(found.len(), 4, "{found:#?}");
+    assert_eq!(found[0], "b/maps/own.toml:2: areas.far.at: the area lies outside of the map at [0, 5100]; both values must be between -5000 and 5000");
+    assert_eq!(found[1], "b/maps/own.toml:3: areas.large.radius: the radius of 11000m is larger than the map, whose \"size\" is 10000m");
+    assert_eq!(found[2], "b/maps/own.toml:5: areas.long.outline[2]: the corner lies outside of the map at [0, 900000]; both values must be between -5000 and 5000");
+    assert_eq!(found[3], "b/maps/own.toml:7: groups.edge.at: the prop \"hut\" of the group lies outside of the map at [0, 5400]; both values must be between -5000 and 5000");
+}
+
+#[test]
+fn numbers_of_entries_are_limited() {
+    let packs = Packs::full();
+    let units: String = (0..500).map(|i| format!("units.u{i} = {{ unit = \"a:house\", side = \"blue\", start = {{ at = [0, 0] }} }}\n")).collect();
+    packs.write("b/missions/own.toml", &format!("extends = \"a:mission\"\n{units}"));
+    assert_parts(&packs.mistake(), &[": units: expected at most 500 entries, found 50"]);
+    let packs = Packs::full();
+    packs.write("b/maps/own.toml", &format!("extends = \"a:map\"\nareas.a = {{ cover = \"a:street\", outline = [{}] }}", "[0, 0],".repeat(501)));
+    assert_parts(&packs.mistake(), &["own.toml:2: areas.a.outline: expected between 3 and 500 values, found 501"]);
 }
 
 #[test]
@@ -1178,6 +1218,16 @@ fn definitions_of_the_ground_fit_together() {
     let map = |entry: &str| mistake("maps/own", &format!("extends = \"a:map\"\n{entry}"));
     for (found, wanted) in [
         (mistake("props/own", "extends = \"a:hut\"\nruin = \"b:own\""), "2: ruin: \"b:own\" would become itself again after its destruction"),
+        (mistake("props/own", "extends = \"a:hut\"\nsolids.far = { at = [9000000, 0, 0], size = [\"1m\", \"1m\", \"1m\"] }"), "2: solids.far.at[0]: 9000000 is out of range; the value must be between -1000 and 1000"),
+        (mistake("props/own", "extends = \"a:hut\"\nsolids.vast = { size = [\"9000km\", \"1m\", \"1m\"] }"), "2: solids.vast.size[0]: \"9000km\" is out of range; the value must be above 0m and at most 500m"),
+        (mistake("props/own", "extends = \"a:fence\"\njoint = \"0.01mm\""), "2: joint: \"0.01mm\" is out of range; the value must be between 0.5m and 100m"),
+        (mistake("compositions/own", "extends = \"a:yard\"\npad = { radius = \"99km\", blend = \"9m\" }"), "2: pad.radius: \"99km\" is out of range; the value must be above 0m and at most 2km"),
+        (mistake("compositions/own", "extends = \"a:yard\"\nprops.far = { prop = \"a:hut\", at = [3000000, 0] }"), "2: props.far.at[0]: 3000000 is out of range; the value must be between -5000 and 5000"),
+        (mistake("compositions/own", "extends = \"a:yard\"\nprops.far = { prop = \"a:hut\", at = [0, \"-6km\"] }"), "2: props.far.at[1]: \"-6km\" is out of range; the value must be between -5km and 5km"),
+        (mistake("styles/own", "extends = \"a:hamlet\"\nblock = [\"30m\", \"99km\"]"), "2: block[1]: \"99km\" is out of range; the value must be between 30m and 1km"),
+        (map("size = \"501km\""), "2: size: \"501km\" is out of range; the value must be above 0m and at most 500km"),
+        (map("towns.t = { name = \"T\", at = [0, 0], radius = \"6km\", houses = 3, style = \"a:hamlet\" }"), "2: towns.t.radius: \"6km\" is out of range; the value must be above 0m and at most 5km"),
+        (map("layers.first.blend = \"1mm\""), "2: layers.first.blend"),
         (mistake("props/own", "extends = \"a:hut\"\nmodel = \"a:bax\""), "2: model: there is no model \"a:bax\"; did you mean \"a:box\"?"),
         (mistake("props/own", "extends = \"a:fence\"\nsolids.boards.size = [\"0m\", \"1m\", \"1m\"]"), "2: solids.boards.size[0]: "),
         (mistake("surfaces/own", "extends = \"a:street\"\nroad.steepest = \"31deg\""), "2: road.steepest: "),

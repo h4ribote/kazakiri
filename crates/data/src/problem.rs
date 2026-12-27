@@ -3,6 +3,7 @@
 use crate::Id;
 use std::collections::BTreeSet;
 use std::fmt;
+use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
 
 /// Rule for names of packs, definitions and their entries, as a pattern and in words.
@@ -56,6 +57,14 @@ impl fmt::Display for Problem {
             _ => Ok(()),
         }
     }
+}
+
+/// Runs a check of a definition. If the program itself fails at the definition, the answer is a message about this.
+pub fn guarded<T>(check: impl FnOnce() -> T) -> Result<T, String> {
+    std::panic::catch_unwind(AssertUnwindSafe(check)).map_err(|panic| {
+        let reason = panic.downcast_ref::<String>().map(String::as_str).or_else(|| panic.downcast_ref::<&str>().copied()).unwrap_or("unknown reason");
+        format!("the program fails at this definition, which it should not whatever is written there; please report it with the file ({reason})")
+    })
 }
 
 /// Path of an entry inside of a definition, shown like `triggers.start.do[0].message`.
@@ -164,6 +173,14 @@ mod tests {
         assert_eq!(hint("color", known), "known: max_load, min_load, lifetime");
         assert_eq!(hint("example:gannet", ["std:gannet", "std:shrike"]), "did you mean \"std:gannet\"?");
         assert_eq!(hint("x", []), "there are none");
+    }
+
+    #[test]
+    fn failures_of_the_program_become_messages() {
+        assert_eq!(guarded(|| 3), Ok(3));
+        let (low, high) = (28.0f64, 20.0);
+        assert!(guarded(|| 1.0f64.clamp(low, high)).unwrap_err().contains("min > max"));
+        assert!(guarded(|| -> i32 { panic!("odd") }).unwrap_err().ends_with("(odd)"));
     }
 
     #[test]

@@ -242,6 +242,23 @@ fn all_entries(form: &Value) -> Vec<String> {
     properties(form).into_iter().map(str::to_string).chain(nested).collect()
 }
 
+/// Numbers that limit a value or the numbers in a list, without zero and one, which the text puts into words.
+fn limits(entry: &Value) -> Vec<String> {
+    let number = |v: &Value| match v {
+        Value::String(text) => Some(text.trim_end_matches(|c: char| !c.is_ascii_digit()).split(|c: char| c.is_ascii_alphabetic()).next()?.to_string()),
+        Value::Number(n) => n.as_f64().map(|n| n.to_string()),
+        _ => None,
+    };
+    let keys = ["least", "most", "minimum", "maximum", "exclusiveMinimum", "minItems", "maxItems", "maxProperties"];
+    // Points and pairs have a fixed length, and the limits of coordinates in a model are part of the common rules.
+    let of = |v: &Value| {
+        let fixed = v["minItems"] == v["maxItems"];
+        keys.iter().filter(|key| !(fixed && key.ends_with("Items"))).filter_map(|key| number(&v[*key])).collect::<Vec<_>>()
+    };
+    let inner = if entry["items"]["maximum"] == 1000 { vec![] } else { of(&entry["items"]) };
+    of(entry).into_iter().chain(inner).filter(|n| n.trim_start_matches('-').parse::<f64>().is_ok_and(|n| n > 1.0 || (n > 0.0 && n < 1.0))).collect()
+}
+
 /// Compares the table of a type with its entries.
 fn compare_fields(document: &str, name: &str, form: &Value, tag: Option<&str>, mistakes: &mut Vec<String>) {
     let Some(rows) = table(document, &format!("fields: {name}")) else {
@@ -257,6 +274,12 @@ fn compare_fields(document: &str, name: &str, form: &Value, tag: Option<&str>, m
             Some(d) if d != needed => mistakes.push(format!("{name}.{field} is {}", if *needed { "required" } else { "optional" })),
             Some(_) => {}
         }
+    }
+    for row in &rows {
+        let field = row[0].trim_matches('`');
+        let digits = |c: char| c.is_ascii_digit() || c == '.' || c == '-';
+        let told: Vec<&str> = row[3].split(|c: char| !digits(c)).collect();
+        mistakes.extend(limits(&form["properties"][field]).into_iter().filter(|limit| !told.contains(&limit.as_str())).map(|limit| format!("{name}.{field} does not tell the limit {limit}")));
     }
     mistakes.extend(described.keys().filter(|f| !existing.contains_key(*f)).map(|f| format!("{name}.{f} does not exist")));
 }

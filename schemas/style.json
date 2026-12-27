@@ -136,7 +136,7 @@
           "type": "boolean"
         },
         "back": {
-          "description": "Smallest and largest depth of the plots behind these houses. Must be at least 0m. The second value must not be below the first.",
+          "description": "Smallest and largest depth of the plots behind these houses. Must be between 0m and 200m. The second value must not be below the first.",
           "items": {
             "$ref": "#/definitions/Length"
           },
@@ -145,7 +145,7 @@
           "type": "array"
         },
         "block": {
-          "description": "Smallest and largest distance between streets that run side by side. Must be at least 30m. The second value must not be below the first.",
+          "description": "Smallest and largest distance between streets that run side by side. Must be between 30m and 1km. The second value must not be below the first.",
           "items": {
             "$ref": "#/definitions/Length"
           },
@@ -198,7 +198,7 @@
           "type": "object"
         },
         "gap": {
-          "description": "Smallest and largest distance between neighbouring houses that do not stand in rows. Must be at least 0m. The second value must not be below the first.",
+          "description": "Smallest and largest distance between neighbouring houses that do not stand in rows. Must be between 0m and 200m. The second value must not be below the first.",
           "items": {
             "$ref": "#/definitions/Length"
           },
@@ -250,7 +250,7 @@
           "$ref": "#/definitions/Text"
         },
         "setback": {
-          "description": "Smallest and largest distance of these houses from the edge of the street. Must be at least 0m. The second value must not be below the first.",
+          "description": "Smallest and largest distance of these houses from the edge of the street. Must be between 0m and 200m. The second value must not be below the first.",
           "items": {
             "$ref": "#/definitions/Length"
           },
@@ -588,6 +588,7 @@
           "default": null,
           "description": "Exact number in every town instead of a choice by chance, for example one school.",
           "format": "uint32",
+          "maximum": 100,
           "minimum": 0,
           "type": [
             "integer",
@@ -639,6 +640,7 @@
           "anyOf": [
             {
               "format": "uint32",
+              "maximum": 100,
               "minimum": 0,
               "type": [
                 "integer",
@@ -848,7 +850,7 @@
           "$ref": "#/definitions/Remove"
         }
       ],
-      "description": "Smallest and largest depth of the plots behind these houses. Must be at least 0m. The second value must not be below the first."
+      "description": "Smallest and largest depth of the plots behind these houses. Must be between 0m and 200m. The second value must not be below the first."
     },
     "block": {
       "anyOf": [
@@ -864,7 +866,7 @@
           "$ref": "#/definitions/Remove"
         }
       ],
-      "description": "Smallest and largest distance between streets that run side by side. Must be at least 30m. The second value must not be below the first."
+      "description": "Smallest and largest distance between streets that run side by side. Must be between 30m and 1km. The second value must not be below the first."
     },
     "center": {
       "anyOf": [
@@ -978,7 +980,7 @@
           "$ref": "#/definitions/Remove"
         }
       ],
-      "description": "Smallest and largest distance between neighbouring houses that do not stand in rows. Must be at least 0m. The second value must not be below the first."
+      "description": "Smallest and largest distance between neighbouring houses that do not stand in rows. Must be between 0m and 200m. The second value must not be below the first."
     },
     "garden": {
       "anyOf": [
@@ -1091,7 +1093,7 @@
           "$ref": "#/definitions/Remove"
         }
       ],
-      "description": "Smallest and largest distance of these houses from the edge of the street. Must be at least 0m. The second value must not be below the first."
+      "description": "Smallest and largest distance of these houses from the edge of the street. Must be between 0m and 200m. The second value must not be below the first."
     },
     "street": {
       "anyOf": [

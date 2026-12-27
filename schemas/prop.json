@@ -49,7 +49,7 @@
               "type": "null"
             }
           ],
-          "description": "Length from front to rear of a piece of a wall or a fence, which a line sets end to end. Must be above 0m."
+          "description": "Length from front to rear of a piece of a wall or a fence, which a line sets end to end. Must be between 0.5m and 100m."
         },
         "leans": {
           "default": false,
@@ -83,6 +83,7 @@
             "$ref": "#/definitions/Solid"
           },
           "description": "Boxes that make up its body. Without any, nothing touches it.",
+          "maxProperties": 100,
           "propertyNames": {
             "description": "lowercase letters, digits, \"_\" and \"-\"",
             "pattern": "^[a-z0-9_-]+$"
@@ -116,7 +117,8 @@
         "wires": {
           "additionalProperties": {
             "items": {
-              "format": "double",
+              "maximum": 1000,
+              "minimum": -1000,
               "type": "number"
             },
             "maxItems": 3,
@@ -192,7 +194,8 @@
           ],
           "description": "Middle of its lower face.",
           "items": {
-            "format": "double",
+            "maximum": 1000,
+            "minimum": -1000,
             "type": "number"
           },
           "maxItems": 3,
@@ -208,7 +211,7 @@
           "description": "Turned clockwise as seen from above."
         },
         "size": {
-          "description": "Width, height and length. Must be above 0m.",
+          "description": "Width, height and length. Must be above 0m and at most 500m.",
           "items": {
             "$ref": "#/definitions/Length"
           },
@@ -230,7 +233,8 @@
           "anyOf": [
             {
               "items": {
-                "format": "double",
+                "maximum": 1000,
+                "minimum": -1000,
                 "type": "number"
               },
               "maxItems": 3,
@@ -277,7 +281,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Width, height and length. Must be above 0m."
+          "description": "Width, height and length. Must be above 0m and at most 500m."
         }
       },
       "type": "object"
@@ -482,7 +486,7 @@
           "$ref": "#/definitions/Remove"
         }
       ],
-      "description": "Length from front to rear of a piece of a wall or a fence, which a line sets end to end. Must be above 0m."
+      "description": "Length from front to rear of a piece of a wall or a fence, which a line sets end to end. Must be between 0.5m and 100m."
     },
     "leans": {
       "anyOf": [
@@ -557,6 +561,7 @@
               }
             ]
           },
+          "maxProperties": 100,
           "propertyNames": {
             "description": "lowercase letters, digits, \"_\" and \"-\"",
             "pattern": "^[a-z0-9_-]+$"
@@ -628,7 +633,8 @@
             "anyOf": [
               {
                 "items": {
-                  "format": "double",
+                  "maximum": 1000,
+                  "minimum": -1000,
                   "type": "number"
                 },
                 "maxItems": 3,

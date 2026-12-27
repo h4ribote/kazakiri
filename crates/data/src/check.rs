@@ -4,7 +4,7 @@ use crate::map::{Layer, Object};
 use crate::mission::{Action, Condition, Mark, Mission, Orders, Start};
 use crate::pack::{Definition, Entry, Usability};
 use crate::plant::Growths;
-use crate::problem::{Item, Problem, hint};
+use crate::problem::{Item, Problem, guarded, hint};
 use crate::quantity::{Length, Point};
 use crate::surface::Border;
 use crate::unit::component::{Gun, Launcher, RadarRole};
@@ -43,7 +43,7 @@ impl Library {
         let mut problems = vec![];
         for (id, entry) in all {
             let mut uses = vec![];
-            let mut found = check(id, entry, &mut uses);
+            let mut found = guarded(|| check(id, entry, &mut uses)).unwrap_or_else(|message| vec![(Item::default(), message)]);
             for (item, kind, target) in uses {
                 // Patches may use what their own pack requires, even if the pack of the definition does not.
                 let user = self.sources.author(T::KIND, id, &item).unwrap_or(id.pack());
@@ -332,8 +332,11 @@ impl Library {
             uses.push((at.key("cover"), Surface::KIND, &area.cover));
             let circle = area.at.is_some() && area.radius.is_some();
             if circle == area.outline.is_some() || area.at.is_some() != area.radius.is_some() {
-                found.push((at, "an area needs either \"at\" and \"radius\" or an \"outline\"".into()));
+                found.push((at.clone(), "an area needs either \"at\" and \"radius\" or an \"outline\"".into()));
             }
+            found.extend(area.at.and_then(|p| outside("the area", p)).map(|message| (at.key("at"), message)));
+            found.extend(area.radius.filter(|r| **r > *map.size).map(|r| (at.key("radius"), format!("the radius of {:.0}m is larger than the map, whose \"size\" is {:.0}m", *r, *map.size))));
+            found.extend(area.outline.iter().flatten().enumerate().filter_map(|(i, p)| Some((at.key("outline").index(i), outside("the corner", *p)?))));
         }
         for (name, line) in &map.lines {
             let at = top.key("lines").key(name);
@@ -345,7 +348,11 @@ impl Library {
             let at = top.key("groups").key(name);
             uses.push((at.key("composition"), Composition::KIND, &group.composition));
             found.extend(field(&group.airfield).map(|message| (at.key("airfield"), message)));
-            found.extend(outside("the group", map.placed(group.at, group.heading, group.airfield.as_ref()).0).map(|message| (at.key("at"), message)));
+            let (middle, heading) = map.placed(group.at, group.heading, group.airfield.as_ref());
+            let parts = self.compositions.get(&group.composition).into_iter().flat_map(|c| c.value.points());
+            let beyond = parts.filter_map(|(part, p)| outside(&format!("the {part} of the group"), p.from(middle, heading)));
+            // A group beside the map is one mistake, however many parts it has.
+            found.extend(outside("the group", middle).into_iter().chain(beyond).next().map(|message| (at.key("at"), message)));
         }
         for (name, object) in &map.objects {
             let at = top.key("objects").key(name);

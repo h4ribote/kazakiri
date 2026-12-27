@@ -31,7 +31,7 @@
           "$ref": "#/definitions/Form"
         },
         "height": {
-          "description": "Heights of the smallest and the largest one. Must be above 0m. The second value must not be below the first.",
+          "description": "Heights of the smallest and the largest one. Must be above 0m and at most 150m. The second value must not be below the first.",
           "items": {
             "$ref": "#/definitions/Length"
           },
@@ -68,7 +68,7 @@
               "type": "null"
             }
           ],
-          "description": "Thickness of the trunk, which stops slow vehicles. Without one, every vehicle passes through the plant. Must be above 0m."
+          "description": "Thickness of the trunk, which stops slow vehicles. Without one, every vehicle passes through the plant. Must be above 0m and at most 10m."
         },
         "width": {
           "description": "Width of the crown as a share of the height.",
@@ -291,7 +291,7 @@
           "$ref": "#/definitions/Remove"
         }
       ],
-      "description": "Heights of the smallest and the largest one. Must be above 0m. The second value must not be below the first."
+      "description": "Heights of the smallest and the largest one. Must be above 0m and at most 150m. The second value must not be below the first."
     },
     "leaves": {
       "anyOf": [
@@ -355,7 +355,7 @@
           "$ref": "#/definitions/Remove"
         }
       ],
-      "description": "Thickness of the trunk, which stops slow vehicles. Without one, every vehicle passes through the plant. Must be above 0m."
+      "description": "Thickness of the trunk, which stops slow vehicles. Without one, every vehicle passes through the plant. Must be above 0m and at most 10m."
     },
     "width": {
       "anyOf": [

@@ -9,6 +9,8 @@ use crate::{Id, Library, Vec3};
 const GROUNDED: f64 = 0.1;
 /// Share of the length and of the width of a body by which points may lie beyond it.
 const SLACK: f64 = 0.1;
+/// Highest product of the drag of a round or shell and its speed at the muzzle in metres per second.
+const MOST_DRAG: f64 = 10.0;
 
 /// Shell of a cannon: a launcher with a turret and a speed whose unit is a missile without an engine.
 pub fn shell<'a>(library: &'a Library, launcher: &Launcher) -> Option<&'a Unit> {
@@ -124,8 +126,17 @@ impl Fits<'_> {
         }
     }
 
+    /// Checks what guns and cannons fire. A round whose drag is high for its speed stops in front of the muzzle, which no calculation of its flight can follow.
     fn cannons(&mut self) {
         for (name, c) in &self.unit.components {
+            let fired = match c {
+                Component::Gun(g) => Some((g.drag, *g.speed, vec![component(name).key("drag"), component(name).key("speed")])),
+                Component::Launcher(l) => shell(self.library, l).and_then(|s| if let Motion::Missile(m) = &s.motion { Some((m.drag, *l.speed, vec![component(name).key("speed"), component(name).key("unit")])) } else { None }),
+                _ => None,
+            };
+            if let Some((drag, speed, items)) = fired.filter(|(drag, speed, _)| drag * speed > MOST_DRAG) {
+                self.add(&items, format!("with a drag of {drag} and a speed of {speed}m/s, what is fired stops in front of the muzzle; both multiplied must be at most {MOST_DRAG}"));
+            }
             let Component::Launcher(l) = c else { continue };
             if shell(self.library, l).is_some_and(|shell| !shell.components.values().any(|c| matches!(c, Component::Warhead(_)))) {
                 self.add(&[component(name).key("unit")], format!("the shell \"{}\" has no warhead and does no harm; it needs a component with type = \"warhead\"", l.unit));

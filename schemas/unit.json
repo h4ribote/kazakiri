@@ -933,7 +933,7 @@
               "type": "null"
             }
           ],
-          "description": "Width of the body that shots and explosions meet. Aircraft, ships and vehicles take it from the dimensions of their motion. Must be above 0m."
+          "description": "Width of the body that shots and explosions meet. Aircraft, ships and vehicles take it from the dimensions of their motion. Must be above 0m and at most 1km."
         }
       },
       "required": [
@@ -1307,7 +1307,7 @@
                   "$ref": "#/definitions/Speed"
                 }
               ],
-              "description": "Speed added along the direction of the mount.\n\nA launcher with a turret that releases a missile without stages is a cannon: it is raised and led so that the falling shell meets the target."
+              "description": "Speed added along the direction of the mount.\n\nA launcher with a turret that releases a missile without stages is a cannon: it is raised and led so that the falling shell meets the target. Must be at most 3000m/s."
             },
             "spread": {
               "allOf": [
@@ -1428,10 +1428,12 @@
               "description": "Rounds per second of all barrels together.",
               "exclusiveMinimum": 0,
               "format": "double",
+              "maximum": 500.0,
               "type": "number"
             },
             "rounds": {
               "format": "uint32",
+              "maximum": 100000,
               "minimum": 0,
               "type": "integer"
             },
@@ -1441,7 +1443,7 @@
                   "$ref": "#/definitions/Speed"
                 }
               ],
-              "description": "Speed of a round at the muzzle. Must be above 0m/s."
+              "description": "Speed of a round at the muzzle. Must be above 0m/s and at most 3000m/s."
             },
             "spread": {
               "allOf": [
@@ -1597,7 +1599,7 @@
                   "$ref": "#/definitions/Length"
                 }
               ],
-              "description": "Distance to a hostile unit at which the warhead goes off. Must be at least 0m."
+              "description": "Distance to a hostile unit at which the warhead goes off. Must be between 0m and 10km."
             },
             "penetration": {
               "default": 0.0,
@@ -1612,7 +1614,7 @@
                   "$ref": "#/definitions/Length"
                 }
               ],
-              "description": "Distance at which the damage has faded away. Must be above 0m."
+              "description": "Distance at which the damage has faded away. Must be above 0m and at most 10km."
             },
             "type": {
               "const": "warhead",
@@ -2249,7 +2251,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Speed added along the direction of the mount.\n\nA launcher with a turret that releases a missile without stages is a cannon: it is raised and led so that the falling shell meets the target."
+              "description": "Speed added along the direction of the mount.\n\nA launcher with a turret that releases a missile without stages is a cannon: it is raised and led so that the falling shell meets the target. Must be at most 3000m/s."
             },
             "spread": {
               "anyOf": [
@@ -2457,6 +2459,7 @@
                 {
                   "exclusiveMinimum": 0,
                   "format": "double",
+                  "maximum": 500.0,
                   "type": "number"
                 },
                 {
@@ -2469,6 +2472,7 @@
               "anyOf": [
                 {
                   "format": "uint32",
+                  "maximum": 100000,
                   "minimum": 0,
                   "type": "integer"
                 },
@@ -2490,7 +2494,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Speed of a round at the muzzle. Must be above 0m/s."
+              "description": "Speed of a round at the muzzle. Must be above 0m/s and at most 3000m/s."
             },
             "spread": {
               "anyOf": [
@@ -2743,7 +2747,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Distance to a hostile unit at which the warhead goes off. Must be at least 0m."
+              "description": "Distance to a hostile unit at which the warhead goes off. Must be between 0m and 10km."
             },
             "penetration": {
               "anyOf": [
@@ -2772,7 +2776,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Distance at which the damage has faded away. Must be above 0m."
+              "description": "Distance at which the damage has faded away. Must be above 0m and at most 10km."
             },
             "type": {
               "const": "warhead",
@@ -2999,7 +3003,8 @@
         "at": {
           "description": "Lowest point of the tire while the aircraft stands still.",
           "items": {
-            "format": "double",
+            "maximum": 1000,
+            "minimum": -1000,
             "type": "number"
           },
           "maxItems": 3,
@@ -3106,7 +3111,8 @@
             "center": {
               "description": "Center of mass.",
               "items": {
-                "format": "double",
+                "maximum": 1000,
+                "minimum": -1000,
                 "type": "number"
               },
               "maxItems": 3,
@@ -3120,7 +3126,8 @@
               "description": "Outermost points of the airframe, which scrape over the ground or break.",
               "items": {
                 "items": {
-                  "format": "double",
+                  "maximum": 1000,
+                  "minimum": -1000,
                   "type": "number"
                 },
                 "maxItems": 3,
@@ -3185,12 +3192,13 @@
                   "$ref": "#/definitions/Length"
                 }
               ],
-              "description": "Must be above 0m."
+              "description": "Must be above 0m and at most 200m."
             },
             "center": {
               "description": "Middle of the hull, about which the ship turns and at which weapons aim.",
               "items": {
-                "format": "double",
+                "maximum": 1000,
+                "minimum": -1000,
                 "type": "number"
               },
               "maxItems": 3,
@@ -3203,7 +3211,7 @@
                   "$ref": "#/definitions/Length"
                 }
               ],
-              "description": "Must be above 0m."
+              "description": "Must be above 0m and at most 100m."
             },
             "length": {
               "allOf": [
@@ -3211,7 +3219,7 @@
                   "$ref": "#/definitions/Length"
                 }
               ],
-              "description": "Must be above 0m."
+              "description": "Must be above 0m and at most 1km."
             },
             "max_speed": {
               "allOf": [
@@ -3219,7 +3227,7 @@
                   "$ref": "#/definitions/Speed"
                 }
               ],
-              "description": "Must be above 0m/s."
+              "description": "Must be above 0m/s and at most 200kt."
             },
             "response": {
               "allOf": [
@@ -3243,7 +3251,7 @@
                   "$ref": "#/definitions/Length"
                 }
               ],
-              "description": "Radius of the turning circle at full rudder. Must be above 0m."
+              "description": "Radius of the turning circle at full rudder. Must be above 0m and at most 20km."
             },
             "type": {
               "const": "ship",
@@ -3269,7 +3277,8 @@
             "center": {
               "description": "Middle of the body, about which the vehicle turns and at which weapons aim.",
               "items": {
-                "format": "double",
+                "maximum": 1000,
+                "minimum": -1000,
                 "type": "number"
               },
               "maxItems": 3,
@@ -3288,13 +3297,15 @@
               "description": "Lowest points of the outer wheels or of the ends of the tracks, which stand on the ground.",
               "items": {
                 "items": {
-                  "format": "double",
+                  "maximum": 1000,
+                  "minimum": -1000,
                   "type": "number"
                 },
                 "maxItems": 3,
                 "minItems": 3,
                 "type": "array"
               },
+              "maxItems": 100,
               "minItems": 3,
               "type": "array"
             },
@@ -3312,7 +3323,7 @@
                   "$ref": "#/definitions/Length"
                 }
               ],
-              "description": "Height of the body with its turret, but without antennas. Must be above 0m."
+              "description": "Height of the body with its turret, but without antennas. Must be above 0m and at most 100m."
             },
             "length": {
               "allOf": [
@@ -3320,7 +3331,7 @@
                   "$ref": "#/definitions/Length"
                 }
               ],
-              "description": "Must be above 0m."
+              "description": "Must be above 0m and at most 100m."
             },
             "max_speed": {
               "allOf": [
@@ -3328,7 +3339,7 @@
                   "$ref": "#/definitions/Speed"
                 }
               ],
-              "description": "Highest speed on firm level ground, such as that of an airfield. Must be above 0m/s."
+              "description": "Highest speed on firm level ground, such as that of an airfield. Must be above 0m/s and at most 500km/h."
             },
             "response": {
               "allOf": [
@@ -3344,7 +3355,7 @@
                   "$ref": "#/definitions/Speed"
                 }
               ],
-              "description": "Highest speed backward. Must be above 0m/s."
+              "description": "Highest speed backward. Must be above 0m/s and at most 500km/h."
             },
             "steering": {
               "$ref": "#/definitions/Steering"
@@ -3359,7 +3370,7 @@
                   "$ref": "#/definitions/Length"
                 }
               ],
-              "description": "Must be above 0m."
+              "description": "Must be above 0m and at most 100m."
             },
             "wreck_stays": {
               "allOf": [
@@ -3396,7 +3407,8 @@
               ],
               "description": "Point about which the model turns.",
               "items": {
-                "format": "double",
+                "maximum": 1000,
+                "minimum": -1000,
                 "type": "number"
               },
               "maxItems": 3,
@@ -3424,11 +3436,12 @@
                   "$ref": "#/definitions/Duration"
                 }
               ],
-              "description": "Flight time after which the missile destroys itself. Must be above 0s."
+              "description": "Flight time after which the missile destroys itself. Must be above 0s and at most 60min."
             },
             "max_load": {
               "description": "Highest sideways load in g.",
               "format": "double",
+              "maximum": 500.0,
               "minimum": 0.0,
               "type": "number"
             },
@@ -3486,7 +3499,7 @@
                   "$ref": "#/definitions/Duration"
                 }
               ],
-              "description": "Time after which nothing is left; the echo fades during the second half of it. Must be above 0s."
+              "description": "Time after which nothing is left; the echo fades during the second half of it. Must be above 0s and at most 60min."
             },
             "sink": {
               "allOf": [
@@ -3494,7 +3507,7 @@
                   "$ref": "#/definitions/Speed"
                 }
               ],
-              "description": "Speed at which the cloud falls in the end."
+              "description": "Speed at which the cloud falls in the end. Must be at most 300m/s."
             },
             "slowing": {
               "allOf": [
@@ -3522,7 +3535,7 @@
           "description": "Stands on the ground.",
           "properties": {
             "body": {
-              "description": "Width, height and length of the body, which stands on the ground. It replaces `size`. Must be above 0m.",
+              "description": "Width, height and length of the body, which stands on the ground. It replaces `size`. Must be above 0m and at most 1km.",
               "items": {
                 "$ref": "#/definitions/Length"
               },
@@ -3539,7 +3552,7 @@
                   "$ref": "#/definitions/Length"
                 }
               ],
-              "description": "Height of components without a mount above the ground. Optics are at the top of the body instead."
+              "description": "Height of components without a mount above the ground. Optics are at the top of the body instead. Must be between 0m and 1km."
             },
             "type": {
               "const": "fixed",
@@ -3563,7 +3576,8 @@
               "anyOf": [
                 {
                   "items": {
-                    "format": "double",
+                    "maximum": 1000,
+                    "minimum": -1000,
                     "type": "number"
                   },
                   "maxItems": 3,
@@ -3591,7 +3605,8 @@
                 {
                   "items": {
                     "items": {
-                      "format": "double",
+                      "maximum": 1000,
+                      "minimum": -1000,
                       "type": "number"
                     },
                     "maxItems": 3,
@@ -3700,13 +3715,14 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Must be above 0m."
+              "description": "Must be above 0m and at most 200m."
             },
             "center": {
               "anyOf": [
                 {
                   "items": {
-                    "format": "double",
+                    "maximum": 1000,
+                    "minimum": -1000,
                     "type": "number"
                   },
                   "maxItems": 3,
@@ -3732,7 +3748,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Must be above 0m."
+              "description": "Must be above 0m and at most 100m."
             },
             "length": {
               "anyOf": [
@@ -3747,7 +3763,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Must be above 0m."
+              "description": "Must be above 0m and at most 1km."
             },
             "max_speed": {
               "anyOf": [
@@ -3762,7 +3778,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Must be above 0m/s."
+              "description": "Must be above 0m/s and at most 200kt."
             },
             "response": {
               "anyOf": [
@@ -3807,7 +3823,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Radius of the turning circle at full rudder. Must be above 0m."
+              "description": "Radius of the turning circle at full rudder. Must be above 0m and at most 20km."
             },
             "type": {
               "const": "ship",
@@ -3824,7 +3840,8 @@
               "anyOf": [
                 {
                   "items": {
-                    "format": "double",
+                    "maximum": 1000,
+                    "minimum": -1000,
                     "type": "number"
                   },
                   "maxItems": 3,
@@ -3857,13 +3874,15 @@
                 {
                   "items": {
                     "items": {
-                      "format": "double",
+                      "maximum": 1000,
+                      "minimum": -1000,
                       "type": "number"
                     },
                     "maxItems": 3,
                     "minItems": 3,
                     "type": "array"
                   },
+                  "maxItems": 100,
                   "minItems": 3,
                   "type": "array"
                 },
@@ -3901,7 +3920,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Height of the body with its turret, but without antennas. Must be above 0m."
+              "description": "Height of the body with its turret, but without antennas. Must be above 0m and at most 100m."
             },
             "length": {
               "anyOf": [
@@ -3916,7 +3935,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Must be above 0m."
+              "description": "Must be above 0m and at most 100m."
             },
             "max_speed": {
               "anyOf": [
@@ -3931,7 +3950,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Highest speed on firm level ground, such as that of an airfield. Must be above 0m/s."
+              "description": "Highest speed on firm level ground, such as that of an airfield. Must be above 0m/s and at most 500km/h."
             },
             "response": {
               "anyOf": [
@@ -3961,7 +3980,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Highest speed backward. Must be above 0m/s."
+              "description": "Highest speed backward. Must be above 0m/s and at most 500km/h."
             },
             "steering": {
               "anyOf": [
@@ -3990,7 +4009,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Must be above 0m."
+              "description": "Must be above 0m and at most 100m."
             },
             "wreck_stays": {
               "anyOf": [
@@ -4017,7 +4036,8 @@
               "anyOf": [
                 {
                   "items": {
-                    "format": "double",
+                    "maximum": 1000,
+                    "minimum": -1000,
                     "type": "number"
                   },
                   "maxItems": 3,
@@ -4077,12 +4097,13 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Flight time after which the missile destroys itself. Must be above 0s."
+              "description": "Flight time after which the missile destroys itself. Must be above 0s and at most 60min."
             },
             "max_load": {
               "anyOf": [
                 {
                   "format": "double",
+                  "maximum": 500.0,
                   "minimum": 0.0,
                   "type": "number"
                 },
@@ -4175,7 +4196,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Time after which nothing is left; the echo fades during the second half of it. Must be above 0s."
+              "description": "Time after which nothing is left; the echo fades during the second half of it. Must be above 0s and at most 60min."
             },
             "sink": {
               "anyOf": [
@@ -4190,7 +4211,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Speed at which the cloud falls in the end."
+              "description": "Speed at which the cloud falls in the end. Must be at most 300m/s."
             },
             "slowing": {
               "anyOf": [
@@ -4235,7 +4256,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Width, height and length of the body, which stands on the ground. It replaces `size`. Must be above 0m."
+              "description": "Width, height and length of the body, which stands on the ground. It replaces `size`. Must be above 0m and at most 1km."
             },
             "height": {
               "anyOf": [
@@ -4250,7 +4271,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Height of components without a mount above the ground. Optics are at the top of the body instead."
+              "description": "Height of components without a mount above the ground. Optics are at the top of the body instead. Must be between 0m and 1km."
             },
             "type": {
               "const": "fixed",
@@ -4687,7 +4708,7 @@
               "$ref": "#/definitions/Acceleration"
             }
           ],
-          "description": "Thrust divided by the mass; zero lets the missile coast."
+          "description": "Thrust divided by the mass; zero lets the missile coast. Must be at most 500g."
         },
         "speed": {
           "anyOf": [
@@ -4698,7 +4719,7 @@
               "type": "null"
             }
           ],
-          "description": "Speed that a throttled engine holds. Must be above 0m/s."
+          "description": "Speed that a throttled engine holds. Must be above 0m/s and at most 15mach."
         },
         "time": {
           "allOf": [
@@ -4706,7 +4727,7 @@
               "$ref": "#/definitions/Duration"
             }
           ],
-          "description": "Must be above 0s."
+          "description": "Must be above 0s and at most 60min."
         }
       },
       "required": [
@@ -4882,7 +4903,8 @@
           "default": null,
           "description": "Point of the model about which the mounts turn. Without it they turn about their middle.",
           "items": {
-            "format": "double",
+            "maximum": 1000,
+            "minimum": -1000,
             "type": "number"
           },
           "maxItems": 3,
@@ -4958,7 +4980,8 @@
           "anyOf": [
             {
               "items": {
-                "format": "double",
+                "maximum": 1000,
+                "minimum": -1000,
                 "type": "number"
               },
               "maxItems": 3,
@@ -5306,7 +5329,7 @@
           "$ref": "#/definitions/Remove"
         }
       ],
-      "description": "Width of the body that shots and explosions meet. Aircraft, ships and vehicles take it from the dimensions of their motion. Must be above 0m."
+      "description": "Width of the body that shots and explosions meet. Aircraft, ships and vehicles take it from the dimensions of their motion. Must be above 0m and at most 1km."
     }
   },
   "title": "unit",
