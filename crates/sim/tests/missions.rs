@@ -6,7 +6,7 @@ use kazakiri_data::unit::Class;
 use kazakiri_sim::event::Status;
 use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::unit::MotionState;
-use kazakiri_sim::{Command, Controls, Defence, Event, Kinds, Order, STEP, UnitId, World};
+use kazakiri_sim::{Command, Controls, Defence, Drive, Event, Kinds, Order, STEP, UnitId, World};
 use support::*;
 
 fn messages(events: &[(f64, Event)]) -> Vec<(f64, String)> {
@@ -397,6 +397,45 @@ fn tank_training_can_be_done_in_any_order() {
         assert_eq!(w.mission().outcome, Some(true));
         assert_eq!([said(&events, "in the southeast"), said(&events, "The last one drives"), said(&events, "Now drive to the marker")], [!shoots_first as usize, 1, shoots_first as usize]);
     }
+}
+
+#[test]
+fn a_player_is_led_through_the_first_steps_behind_the_hills() {
+    let mut w = standard("std:behind_the_hills", 1);
+    let own = w.player();
+    let gun = part(&w, own, "gun");
+    let step = |w: &mut World, orders: &[Order]| {
+        w.step(&orders.iter().map(|o| Command { unit: own, order: o.clone() }).collect::<Vec<_>>());
+        w.events().iter().map(|e| (w.time(), e.clone())).collect::<Vec<_>>()
+    };
+    let mut events = step(&mut w, &[Order::Drive(Drive { brake: true, ..Drive::default() }), Order::SetUp(true)]);
+    events.extend(run(&mut w, 25.0, |_| {}));
+    assert_eq!([said(&events, "press G to set up"), said(&events, "Your gun is set up"), said(&events, "Open the map")], [1, 1, 0]);
+    // The scout finds the trucks, and the player fires at one after the other.
+    let mut shots = 0;
+    while w.time() < 600.0 && w.mission().objectives[0] == Status::Open {
+        let truck = ["column_1", "column_2", "column_3"].into_iter().filter_map(|n| w.find(n)).find(|u| u.alive()).map(|u| u.position);
+        let contact = truck.and_then(|at| w.known(own).iter().find(|c| c.position.distance(at) < 15.0)).map(|c| c.id);
+        let mut orders = vec![];
+        if contact.is_some() && w.get(own).unwrap().target != contact {
+            orders.push(Order::Target(contact));
+        } else if contact.is_some() && w.can_launch(own, gun).is_ok() {
+            orders.push(Order::Launch("gun".into()));
+            shots += 1;
+        }
+        events.extend(step(&mut w, &orders));
+    }
+    assert_eq!(w.mission().objectives[0], Status::Complete);
+    assert!(shots >= 5, "{shots} shots");
+    assert_eq!([said(&events, "Open the map"), said(&events, "I am watching for your shells")], [1, 1]);
+    // The answer comes, and the crew packs and drives away.
+    events.extend(run(&mut w, 150.0, |_| {}));
+    assert_eq!([said(&events, "Two howitzers are driving"), said(&events, "Enemy shells in the air"), said(&events, "Stop when you are far enough")], [1, 1, 0]);
+    events.extend(step(&mut w, &[Order::SetUp(false)]));
+    events.extend(run(&mut w, 16.0, |_| {}));
+    events.extend(step(&mut w, &[Order::Drive(Drive { throttle: 1.0, ..Drive::default() })]));
+    events.extend(run(&mut w, 40.0, |_| {}));
+    assert_eq!(said(&events, "Stop when you are far enough"), 1);
 }
 
 #[test]

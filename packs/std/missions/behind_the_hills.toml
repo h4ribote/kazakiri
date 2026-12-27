@@ -1,0 +1,349 @@
+name = { ja = "丘の向こう", en = "Behind the hills" }
+order = 55
+map = "std:lowlands"
+player = "boulder_1"
+
+[briefing]
+ja = """
+赤軍は東の港町から上陸し、丘の向こうの畑に集まっている。自走榴弾砲ボルダーで、尾根越しに叩け。
+砲から敵は見えない。偵察車ピケットが丘に登って敵を見つけ、対砲兵レーダーのエコーが敵の砲を見つける。目標は地図 (Tab) の上で選ぶ。
+G で展開すると撃てる。撃てば、敵の砲兵にも場所が知られる。何発か撃ったら、撤収して動くこと。
+N で偵察車ピケットと、町アルドビーを守る戦車アンビル、歩兵戦闘車ハンマーに乗り換えられる。
+"""
+en = """
+The red side has landed at the port in the east and gathers in the fields behind the hills. Strike it over the ridge with the howitzer Boulder.
+The gun never sees the enemy. The scout car Picket finds him from a hill, and the artillery radar Echo finds his guns. Targets are chosen on the map (Tab).
+G sets the gun up so that it can fire. Every shot also tells the enemy artillery where you are. After a few shells, pack up and move.
+N changes to the scout car Picket, to the tanks of Anvil and to the infantry fighting vehicle Hammer, which hold the town Aldby.
+"""
+
+[environment]
+sun_heading = "140deg"
+sun_elevation = "38deg"
+clouds = 0.3
+
+[sides.blue]
+name = { ja = "青軍", en = "Blue" }
+color = "#4f9dff"
+enemies = ["red"]
+
+[sides.red]
+name = { ja = "赤軍", en = "Red" }
+color = "#ff5a4f"
+
+# The battery stands in a basin that no field sees. Its datalink reaches the hill at the southern edge, and from there the scout sees the fields.
+[units.boulder_1]
+unit = "std:howitzer"
+side = "blue"
+name = { ja = "ボルダー 1", en = "Boulder 1" }
+start = { at = [4590, -740], heading = "125deg" }
+orders = { positions = ["camp_north", "camp_south"] }
+
+[units.boulder_2]
+unit = "std:howitzer"
+side = "blue"
+name = { ja = "ボルダー 2", en = "Boulder 2" }
+start = { at = [4510, -790], heading = "125deg" }
+orders = { positions = ["camp_north", "camp_south"] }
+playable = true
+
+[units.picket]
+unit = "std:scout_car"
+side = "blue"
+name = { ja = "ピケット", en = "Picket" }
+start = { at = [5400, -960], heading = "230deg" }
+orders = { route = "to_crest", hold_fire = true }
+playable = true
+
+[units.echo]
+unit = "std:counter_radar"
+side = "blue"
+name = { ja = "エコー", en = "Echo" }
+start = { at = [4330, -900], heading = "125deg" }
+
+[units.anvil_1]
+unit = "std:tank"
+side = "blue"
+name = { ja = "アンビル 1", en = "Anvil 1" }
+start = { at = [6150, 880], heading = "150deg" }
+playable = true
+
+[units.anvil_2]
+unit = "std:tank"
+side = "blue"
+name = { ja = "アンビル 2", en = "Anvil 2" }
+start = { at = [6270, 960], heading = "140deg" }
+playable = true
+
+[units.hammer]
+unit = "std:ifv"
+side = "blue"
+name = { ja = "ハンマー", en = "Hammer" }
+start = { at = [6210, 1010], heading = "145deg" }
+playable = true
+
+[units.column_1]
+unit = "std:truck"
+side = "red"
+start = { at = [7560, -2440], heading = "330deg" }
+
+[units.column_2]
+unit = "std:truck"
+side = "red"
+start = { at = [7600, -2390], heading = "310deg" }
+
+[units.column_3]
+unit = "std:truck"
+side = "red"
+start = { at = [7650, -2450], heading = "340deg" }
+
+[units.escort]
+unit = "std:red_ifv"
+side = "red"
+start = { at = [7500, -2360], heading = "320deg" }
+
+[units.fang_1]
+unit = "std:red_tank"
+side = "red"
+start = { at = [8300, -1800], heading = "310deg" }
+
+[units.fang_2]
+unit = "std:red_tank"
+side = "red"
+start = { at = [8370, -1870], heading = "310deg" }
+
+[units.fang_3]
+unit = "std:red_ifv"
+side = "red"
+start = { at = [8260, -1900], heading = "310deg" }
+
+[units.gun_1]
+unit = "std:red_howitzer"
+side = "red"
+start = { at = [8750, -2960], heading = "225deg", speed = "20km/h" }
+orders = { route = "to_field_east", bombard = "camp_north" }
+waits = true
+
+[units.gun_2]
+unit = "std:red_howitzer"
+side = "red"
+start = { at = [8780, -2930], heading = "225deg", speed = "20km/h" }
+orders = { route = "to_field_south", bombard = "camp_north" }
+waits = true
+
+[units.ear]
+unit = "std:red_counter_radar"
+side = "red"
+start = { at = [8780, -2360], heading = "300deg" }
+set_up = true
+
+[routes.to_crest]
+points = [[5300, -1050], [4850, -1350], [4860, -1752]]
+speed = "45km/h"
+
+# The hill does not see the eastern field, but the southern one.
+[routes.to_field_east]
+points = [[8200, -3300]]
+speed = "35km/h"
+
+[routes.to_field_south]
+points = [[8000, -3500], [7300, -3400]]
+speed = "35km/h"
+
+[routes.sweep]
+points = [[7000, -200], [7700, -900], [7600, -2900], [7400, -3300], [8150, -3250]]
+speed = "35km/h"
+
+[routes.attack]
+points = [[7700, -900], [7000, -200], [6300, 700], "town"]
+speed = "32km/h"
+
+[zones.camp_north]
+at = [4550, -760]
+radius = "140m"
+
+[zones.camp_south]
+at = [4460, -1130]
+radius = "120m"
+
+# Only the mast of the scout looks over the edge of the hill here.
+[zones.crest]
+at = [4860, -1750]
+radius = "40m"
+
+[zones.column]
+at = [7590, -2400]
+radius = "200m"
+
+[zones.guns]
+at = [7800, -3350]
+radius = "800m"
+
+[zones.town]
+at = "town"
+radius = "250m"
+
+[objectives.column]
+text = { ja = "丘の向こうの補給部隊を撃破する", en = "Destroy the supply column behind the hills" }
+mark = { zone = "column" }
+
+[objectives.guns]
+text = { ja = "赤軍の榴弾砲を 2 両とも撃破する", en = "Destroy both howitzers of the red side" }
+mark = { zone = "guns" }
+hidden = true
+
+[objectives.town]
+text = { ja = "アルドビーに敵の戦車を入れない", en = "Keep the enemy tanks out of Aldby" }
+mark = { zone = "town" }
+
+[objectives.battery]
+text = { ja = "榴弾砲を 1 両も失わない", en = "Lose no howitzer" }
+required = false
+
+[objectives.ear]
+text = { ja = "赤軍の対砲兵レーダーを破壊する", en = "Destroy the artillery radar of the red side" }
+required = false
+hidden = true
+
+[triggers.welcome]
+when = "start"
+delay = "2s"
+do = [{ message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "ボルダー、まず G で展開しろ。脚を下ろすまでは撃てない。ピケットが丘へ向かっている。", en = "Boulder, press G to set up first. You cannot fire before your spades are down. Picket is on its way to the hill." } } }]
+
+[triggers.ready]
+when = { all = [{ set_up = "boulder_1" }, { not = { done = "column_seen" } }] }
+do = [{ message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "展開を確認した。そのまま待て。撃つ相手はピケットが見つける。", en = "Your gun is set up. Stay there. Picket will find you something to fire at." } } }]
+
+[triggers.on_crest]
+when = { all = [{ inside = { unit = "picket", zone = "crest" } }, { not = { detected = { unit = "column_1", by = "blue" } } }] }
+do = [{ message = { from = { ja = "ピケット", en = "Picket" }, text = { ja = "ピケット、丘の上に着いた。マストを上げる。", en = "Picket is on the hill. The mast is going up." } } }]
+
+[triggers.column_seen]
+when = { any = [{ detected = { unit = "column_1", by = "blue" } }, { detected = { unit = "column_2", by = "blue" } }, { detected = { unit = "column_3", by = "blue" } }] }
+delay = "2s"
+do = []
+
+[triggers.first_target]
+when = { all = [{ done = "column_seen" }, { not = { complete = "column" } }] }
+do = [{ message = { from = { ja = "ピケット", en = "Picket" }, text = { ja = "敵の補給部隊が畑に止まっている。Tab で地図を開き、赤い印を左ボタンで選べ。「射撃可能」と出たら Space だ。", en = "An enemy supply column stands in the fields. Open the map with Tab, click a red mark, and hold Space when you are ready to fire." } } }]
+
+[triggers.picket_lost]
+when = { all = [{ destroyed = ["picket"] }, { not = { all = [{ complete = "column" }, { complete = "guns" }] } }] }
+delay = "3s"
+do = [{ message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "ピケットがやられた。畑を見張る者がいない。N でアンビルに乗り換え、丘へ登らせろ。", en = "Picket is lost, and nobody watches the fields. Change to Anvil with N and take a tank up the hill." } } }]
+
+[triggers.shells_out]
+when = { all = [{ done = "first_target" }, { any = [{ launched = { by = "boulder_1", class = "shell" } }, { launched = { by = "boulder_2", class = "shell" } }] }] }
+delay = "3s"
+do = [{ message = { from = { ja = "ピケット", en = "Picket" }, text = { ja = "弾着を見ている。最初は外れるが、1 発落ちるたびにずれが半分になる。同じ所を撃ち続けろ。", en = "I am watching for your shells. The first ones will miss, but every impact halves the error. Keep firing at the same place." } } }]
+
+[triggers.column_gone]
+when = { destroyed = ["column_1", "column_2", "column_3"] }
+do = [{ complete = "column" }]
+
+# The first shells have told the enemy where the battery is. His guns come up while the column still burns.
+[triggers.guns_come]
+when = { any = [{ done = "column_gone" }, { time = "7min" }] }
+delay = "10s"
+do = [
+    { spawn = ["gun_1", "gun_2"] },
+    { reveal = "guns" },
+    { message = { from = { ja = "ピケット", en = "Picket" }, text = { ja = "榴弾砲が 2 両、ケルムーアの方へ走っていく。1 両は丘の陰に消えた。", en = "Two howitzers are driving toward Kelmoor. One of them has vanished behind a rise." } } },
+]
+
+[triggers.incoming]
+when = { any = [{ launched = { by = "gun_1", class = "shell" } }, { launched = { by = "gun_2", class = "shell" } }] }
+delay = "3s"
+do = [{ message = { from = { ja = "エコー", en = "Echo" }, text = { ja = "敵の砲撃だ。30 秒ほどで落ちる。G で撤収して動け。300 m も離れればよい。南の陣地が空いている。", en = "Enemy shells in the air, about 30 seconds to impact. Pack up with G and move. Three hundred metres are enough, and the southern position is free." } } }]
+
+[triggers.moved]
+when = { all = [{ done = "incoming" }, { not = { inside = { unit = "boulder_1", zone = "camp_north" } } }, { not = { any = [{ destroyed = ["boulder_1"] }, { complete = "guns" }] } }] }
+delay = "8s"
+do = [{ message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "それでいい。離れた所で止まり、G でもう一度展開しろ。", en = "Good. Stop when you are far enough away, and set up again with G." } } }]
+
+[triggers.traced]
+when = { all = [{ done = "incoming" }, { any = [{ detected = { unit = "gun_1", by = "blue" } }, { detected = { unit = "gun_2", by = "blue" } }] }] }
+delay = "14s"
+do = [{ message = { from = { ja = "エコー", en = "Echo" }, text = { ja = "敵の砲の発射地点を捉えた。地図の薄い円の中だ。敵が撃つほど正確になる。こちらの弾着も私が追う。", en = "I have the place that they fire from. It lies in the faint circle on your map, and every shell of theirs makes it more precise. I follow your shells as well." } } }]
+
+[triggers.guns_gone]
+when = { destroyed = ["gun_1", "gun_2"] }
+do = [
+    { complete = "guns" },
+    { message = { from = { ja = "エコー", en = "Echo" }, text = { ja = "敵の砲が沈黙した。空は静かだ。", en = "Their guns are silent. The sky is quiet." } } },
+]
+
+[triggers.ear_seen]
+when = { detected = { unit = "ear", by = "blue" } }
+do = [
+    { reveal = "ear" },
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "敵の対砲兵レーダーを見つけた。あれを壊せば、敵の砲は目を失う。", en = "We have found their artillery radar. Without it their guns are blind." } } },
+]
+
+[triggers.ear_gone]
+when = { destroyed = ["ear"] }
+do = [{ complete = "ear" }]
+
+[triggers.attack]
+when = { any = [{ done = "incoming" }, { time = "9min" }] }
+delay = "30s"
+do = [
+    { order = { unit = "fang_1", orders = { route = "attack", attack = ["anvil_1", "anvil_2"] } } },
+    { order = { unit = "fang_2", orders = { route = "attack", attack = ["anvil_2", "anvil_1"] } } },
+    { order = { unit = "fang_3", orders = { route = "attack", attack = ["anvil_1", "anvil_2"] } } },
+]
+
+[triggers.attack_seen]
+when = { all = [{ done = "attack" }, { not = { destroyed = ["fang_1", "fang_2", "fang_3"] } }] }
+delay = "10s"
+do = [{ message = { from = { ja = "ピケット", en = "Picket" }, text = { ja = "戦車が北へ動き出した。アルドビーを狙っている。アンビル、迎え撃て。", en = "Tanks are moving north, toward Aldby. Anvil, meet them." } } }]
+
+[triggers.town_held]
+when = { destroyed = ["fang_1", "fang_2", "fang_3"] }
+do = [
+    { complete = "town" },
+    { message = { from = { ja = "アンビル", en = "Anvil" }, text = { ja = "攻撃を止めた。町は無事だ。", en = "The attack is beaten. The town is safe." } } },
+]
+
+# The tanks finish what the shells have left.
+[triggers.sweep]
+when = { all = [{ done = "town_held" }, { not = { complete = "guns" } }] }
+delay = "20s"
+do = [
+    { order = { unit = "anvil_1", orders = { route = "sweep", attack = ["gun_2", "gun_1", "ear"] } } },
+    { order = { unit = "anvil_2", orders = { route = "sweep", attack = ["gun_1", "gun_2", "ear"] } } },
+    { order = { unit = "hammer", orders = { route = "sweep", attack = ["gun_2", "gun_1", "ear"] } } },
+    { message = { from = { ja = "アンビル", en = "Anvil" }, text = { ja = "こちらから敵の砲へ向かう。ボルダー、畑の敵を抑えておいてくれ。", en = "We are going for their guns now. Boulder, keep them busy in the fields." } } },
+]
+
+[triggers.town_lost]
+when = { any = [{ inside = { unit = "fang_1", zone = "town" } }, { inside = { unit = "fang_2", zone = "town" } }, { inside = { unit = "fang_3", zone = "town" } }] }
+do = [
+    { fail = "town" },
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "敵がアルドビーに入った。作戦は失敗だ。", en = "The enemy is in Aldby. The operation has failed." } } },
+]
+
+[triggers.gun_lost]
+when = { any = [{ destroyed = ["boulder_1"] }, { destroyed = ["boulder_2"] }] }
+do = [{ fail = "battery" }]
+
+[triggers.battery_lost]
+when = { destroyed = ["boulder_1", "boulder_2"] }
+delay = "3s"
+do = [
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "ボルダーは 2 両ともやられた。丘の向こうへは、もう届かない。", en = "Both guns of Boulder are lost. Nothing reaches behind the hills any more." } } },
+    { end = { success = false } },
+]
+
+# Neither shells nor tanks are left to end the fire of the red guns.
+[triggers.nothing_left]
+when = { all = [{ spent = { unit = "boulder_1", launcher = "gun" } }, { spent = { unit = "boulder_2", launcher = "gun" } }, { destroyed = ["anvil_1", "anvil_2", "hammer"] }, { not = { all = [{ complete = "column" }, { complete = "guns" }] } }] }
+delay = "5s"
+do = [
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "砲弾は尽き、戦車も残っていない。作戦を中止する。", en = "The shells are gone and no tank is left. We are calling off the operation." } } },
+    { end = { success = false } },
+]
+
+[triggers.battery_safe]
+when = { all = [{ complete = "column" }, { complete = "guns" }, { complete = "town" }, { not = { done = "gun_lost" } }] }
+do = [{ complete = "battery" }]
