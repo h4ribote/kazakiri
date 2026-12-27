@@ -210,7 +210,7 @@ fn solve(shell: &Shell, from: DVec3, carrier: DVec3, mark: &Mark) -> Option<(DVe
     let slowing = 0.5 * air::at(from.y).density * shell.drag * start;
     let mut time = start / shell.speed * if slowing > 1e-6 { (slowing.min(3.0).exp() - 1.0) / slowing } else { 1.0 };
     let mut lift = (0.5 * GRAVITY * time * time / start).min(STEEPEST / 2.0);
-    let mut last: Option<(f64, f64)> = None;
+    let (mut last, mut before): (Option<(f64, f64)>, Option<(f64, f64)>) = (None, None);
     for _ in 0..12 {
         let line = mark.at + mark.velocity * time - from;
         let way = line.length().max(1.0);
@@ -227,16 +227,18 @@ fn solve(shell: &Shell, from: DVec3, carrier: DVec3, mark: &Mark) -> Option<(DVe
         let total = along + square.sqrt();
         let fall = Fall { altitude: from.y, up: DVec2::new(ahead.y, level), drag: shell.drag };
         let (miss, arrival) = fall.arrive(DVec2::from_angle(lift) * total, way)?;
-        let late = (arrival - time) * mark.velocity.length();
-        time = arrival;
+        let delay = arrival - time;
+        let late = delay * mark.velocity.length();
         if miss.abs().max(late.abs()) < 0.1 + 5e-5 * way {
-            return (time <= shell.lifetime).then(|| ((out * total - carrier) / shell.speed, time));
+            return (arrival <= shell.lifetime).then(|| ((out * total - carrier) / shell.speed, arrival));
         }
-        // Raising the barrel helps less and less toward the longest range. While the time still changes, the misses belong to different places.
-        let gain = last.filter(|(l, _)| (lift - l).abs() > 1e-7 && late.abs() < TIMELY).map_or(way, |(l, m)| (miss - m) / (lift - l));
-        if gain < way * 0.1 {
-            return None;
-        }
+        // The flight becomes longer with the time for which a mark flies away, and almost as much if it is nearly as fast as the shell.
+        let pace = before.filter(|(t, _)| (time - t).abs() > 1e-6).map_or(1.0, |(t, d)| ((d - delay) / (time - t)).clamp(0.2, 2.0));
+        before = Some((time, delay));
+        time += delay / pace;
+        // Raising the barrel helps less and less toward the longest range. While the time still changes, the misses belong to different places and say little about that, so that a gain which makes no sense gives way to that at a short range.
+        let gain = last.filter(|(l, _)| (lift - l).abs() > 1e-7 && late.abs() < TIMELY).map(|(l, m)| (miss - m) / (lift - l));
+        let gain = gain.filter(|g| *g >= way * 0.1).unwrap_or(way);
         last = Some((lift, miss));
         lift -= miss / gain;
         if lift.abs() > STEEPEST {

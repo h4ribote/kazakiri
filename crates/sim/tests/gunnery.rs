@@ -132,6 +132,29 @@ fn shells_hit_ships_at_rest_and_in_motion_and_small_targets() {
     assert_eq!(salvo(&mut w, boat, tank), 10, "a small target at 2 km");
 }
 
+#[test]
+fn a_gun_knows_the_lead_for_every_flight_within_its_reach() {
+    let (mut w, boat) = range(BOAT, &enemy("jet", "std:interceptor", "[0, 1000], altitude = '500m', speed = '200m/s'"));
+    let (red, jet, gun) = (w.side("red").unwrap(), id(&w, "jet"), part(&w, boat, "gun"));
+    let from = w.lay(boat, gun).unwrap().from;
+    let (mut count, mut without) = (0, vec![]);
+    for (distance, speed) in [200.0, 300.0, 600.0, 1000.0].into_iter().flat_map(|d| [30.0, 150.0, 250.0, 400.0].map(|s| (d, s))) {
+        for (bearing, height, heading) in (0..12).flat_map(|b| [0.1, 0.5, 1.0].into_iter().flat_map(move |h| (0..12).map(move |k| (b as f64 * 0.5, h, k as f64 * 0.5)))) {
+            let at = from + DVec3::new(f64::sin(bearing) * f64::cos(height), f64::sin(height), -f64::cos(bearing) * f64::cos(height)) * distance;
+            let velocity = DVec3::new(f64::sin(heading), 0.0, f64::cos(heading)) * speed;
+            put(&mut w, jet, at, velocity);
+            let contact = w.observe(red, jet).unwrap();
+            let contact = w.known(boat).iter().find(|c| c.id == contact).unwrap().clone();
+            count += 1;
+            match w.lead(boat, gun, &contact) {
+                Some(lead) => assert!((at + velocity * lead.time).distance(lead.at) < 0.01),
+                None => without.push((at.round(), velocity.round())),
+            }
+        }
+    }
+    assert!(without.is_empty(), "{} of {count}: {:?}", without.len(), &without[..without.len().min(5)]);
+}
+
 /// Standard deviation of the points of impact across the line of fire, as a share of the distance.
 fn scatter(spread: &str) -> f64 {
     let (mut w, boat) = range(&BOAT.replace("interval = \"2s\"", &format!("interval = \"0.1s\"\nspread = \"{spread}\"")), "");
