@@ -1,0 +1,36 @@
+# Red missile that leaves its tube upright, turns over above the ship and then attacks in any direction.
+extends = "std:shrike_light"
+name = { ja = "垂直発射対空ミサイル", en = "Upright surface-to-air missile" }
+description = { ja = "甲板の筒から真上に飛び出し、どの方向の目標へも向きを変えるミサイル。", en = "Jumps straight up from a tube in the deck and turns over toward targets in any direction." }
+model = "std:red_kite"
+
+# The strong first stage and fins that work at low speed turn it over quickly.
+[motion]
+stages = [
+    { acceleration = "22g", time = "3.2s" },
+    { acceleration = "6g", time = "2.5s", speed = "2mach" },
+]
+max_load = 30.0
+corner_speed = "300m/s"
+
+# Turns toward the target first and then leads it.
+[logic.turned]
+block = "compare"
+input = "self.time"
+above = "2.4s"
+
+[logic.turn]
+block = "guide"
+input = "target"
+law = { pursuit = 1.5 }
+
+[logic.lead]
+block = "guide"
+input = "target"
+law = { pro_nav = 4.0 }
+
+[logic.attack]
+block = "when"
+condition = "turned"
+then = "lead"
+otherwise = "turn"

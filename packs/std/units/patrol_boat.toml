@@ -1,0 +1,118 @@
+# Small gunboat for shores and harbors.
+name = { ja = "哨戒艇", en = "Patrol boat" }
+description = { ja = "浅い海と港を見張る小艇。機関砲で小艇と岸の車両を撃つ。大きな艦にはかなわない。", en = "Small boat that guards harbors and shallow water. Its guns fight small craft and vehicles on the shore, but no larger ship." }
+class = "ship"
+model = "std:patrol_boat"
+health = 45
+signature = { front = "30m2", side = "150m2", rear = "40m2" }
+
+[motion]
+type = "ship"
+length = "26m"
+beam = "5.8m"
+draft = "1.5m"
+center = [0.0, 1.5, 13.0]
+max_speed = "26kt"
+response = "14s"
+turning_radius = "110m"
+sinks_in = "40s"
+
+[components.surface_radar]
+type = "radar"
+mount = "surface_radar"
+band = "X"
+range = "9km"
+elevation = ["-10deg", "10deg"]
+period = "2s"
+detects = ["ship", "submarine"]
+
+[components.lookout]
+type = "optic"
+mount = "eye"
+range = "2.5km"
+period = "1s"
+detects = ["ship", "submarine", "aircraft", "vehicle", "structure"]
+
+[components.warning]
+type = "warning"
+bands = ["S", "X"]
+
+[components.link]
+type = "datalink"
+net = "tactical"
+range = "60km"
+
+# The player chooses the weapons by numbers in this order.
+[components.gun]
+type = "gun"
+name = { ja = "機関砲 25 mm", en = "Gun 25 mm" }
+mounts = ["gun"]
+range = "2km"
+rate = 3.5
+rounds = 400
+caliber = "25mm"
+speed = "1100m/s"
+drag = 0.0005
+lifetime = "6s"
+tracer = 1
+damage = 4
+penetration = 50
+spread = "0.08deg"
+error = "0.3deg"
+burst = "1s"
+pause = "0.8s"
+turret = { rate = "60deg/s", pivot = [0.0, 3.84, 6.2], azimuth = ["-150deg", "150deg"], elevation = ["-10deg", "60deg"] }
+
+[components.gun_l]
+type = "gun"
+name = { ja = "機関銃 左", en = "Port machine gun" }
+mounts = ["gun_l"]
+range = "1200m"
+rate = 9
+rounds = 600
+caliber = "12.7mm"
+speed = "890m/s"
+drag = 0.0009
+lifetime = "4s"
+tracer = 5
+damage = 1.2
+penetration = 16
+spread = "0.12deg"
+error = "0.4deg"
+burst = "0.8s"
+pause = "0.6s"
+turret = { rate = "80deg/s", pivot = [-1.45, 5.05, 15.9], azimuth = ["-170deg", "10deg"], elevation = ["-15deg", "60deg"] }
+
+[components.gun_r]
+type = "gun"
+name = { ja = "機関銃 右", en = "Starboard machine gun" }
+mounts = ["gun_r"]
+range = "1200m"
+rate = 9
+rounds = 600
+caliber = "12.7mm"
+speed = "890m/s"
+drag = 0.0009
+lifetime = "4s"
+tracer = 5
+damage = 1.2
+penetration = 16
+spread = "0.12deg"
+error = "0.4deg"
+burst = "0.8s"
+pause = "0.6s"
+turret = { rate = "80deg/s", pivot = [1.45, 5.05, 15.9], azimuth = ["-10deg", "170deg"], elevation = ["-15deg", "60deg"] }
+
+# Works the side guns while the player takes the main gun.
+[components.side_crew]
+type = "fire_control"
+weapons = ["gun_l", "gun_r"]
+engages = ["aircraft", "ship", "vehicle", "submarine"]
+reaction = "3s"
+
+[components.gunnery]
+type = "fire_control"
+weapons = ["gun"]
+engages = ["ship", "vehicle", "submarine", "aircraft"]
+reaction = "4s"
+rests_when_manned = true

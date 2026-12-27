@@ -1,0 +1,181 @@
+# Large aircraft carrier. It sees far, but its own weapons reach only what comes close.
+name = { ja = "空母", en = "Aircraft carrier" }
+description = { ja = "艦隊の中心となる巨大な艦。遠くまで見張るが、自分では近くに来たものしか撃てないので、護衛が要る。", en = "Huge ship at the center of a fleet. It sees far, but can only stop what comes close, and needs escorts." }
+class = "ship"
+model = "std:carrier"
+health = 1400
+armor = { front = 40, side = 40, rear = 40, top = 50 }
+signature = { front = "6000m2", side = "40000m2", rear = "7000m2" }
+
+[motion]
+type = "ship"
+length = "285m"
+beam = "35.8m"
+draft = "11.2m"
+center = [0.0, 6.0, 142.0]
+max_speed = "31kt"
+response = "220s"
+turning_radius = "800m"
+sinks_in = "180s"
+
+# The radars against flying targets suppress slow echoes, so that no missiles are spent on drifting chaff.
+[components.air_radar]
+type = "radar"
+mount = "air_radar"
+band = "S"
+range = "90km"
+elevation = ["0.2deg", "60deg"]
+period = "4s"
+detects = ["aircraft", "missile"]
+minimum_speed = "60m/s"
+
+# Sees low flying targets, but small ones only when they are close.
+[components.surface_radar]
+type = "radar"
+mount = "surface_radar"
+band = "X"
+range = "16km"
+elevation = ["-5deg", "4deg"]
+period = "1.5s"
+detects = ["missile", "aircraft"]
+minimum_speed = "60m/s"
+
+# Ships are too slow for that filter.
+[components.sea_radar]
+type = "radar"
+mount = "surface_radar"
+band = "X"
+range = "16km"
+elevation = ["-5deg", "4deg"]
+period = "2s"
+detects = ["ship", "submarine"]
+
+[components.lookout]
+type = "optic"
+mount = "eye"
+range = "2km"
+period = "1s"
+detects = ["ship", "submarine", "aircraft", "vehicle", "structure"]
+
+[components.warning]
+type = "warning"
+bands = ["S", "X"]
+
+[components.link]
+type = "datalink"
+net = "tactical"
+range = "150km"
+
+# The three launchers and the four guns stand on platforms below the flight deck, each with a free view to its own side.
+[components.missile_fore]
+type = "launcher"
+unit = "std:shrike_light"
+count = 16
+mounts = ["missile_fore_1", "missile_fore_2", "missile_fore_3", "missile_fore_4", "missile_fore_5", "missile_fore_6", "missile_fore_7", "missile_fore_8"]
+against = ["missile", "aircraft"]
+interval = "2s"
+range = ["1km", "10km"]
+speed = "30m/s"
+turret = { rate = "50deg/s", pivot = [21.6, 16.6, 61.4], azimuth = ["-10deg", "150deg"], elevation = ["3deg", "75deg"] }
+
+[components.missile_l]
+type = "launcher"
+unit = "std:shrike_light"
+count = 16
+mounts = ["missile_l_1", "missile_l_2", "missile_l_3", "missile_l_4", "missile_l_5", "missile_l_6", "missile_l_7", "missile_l_8"]
+against = ["missile", "aircraft"]
+interval = "2s"
+range = ["1km", "10km"]
+speed = "30m/s"
+turret = { rate = "50deg/s", pivot = [-24.2, 16.6, 266.0], azimuth = ["-170deg", "0deg"], elevation = ["3deg", "75deg"] }
+
+[components.missile_r]
+type = "launcher"
+unit = "std:shrike_light"
+count = 16
+mounts = ["missile_r_1", "missile_r_2", "missile_r_3", "missile_r_4", "missile_r_5", "missile_r_6", "missile_r_7", "missile_r_8"]
+against = ["missile", "aircraft"]
+interval = "2s"
+range = ["1km", "10km"]
+speed = "30m/s"
+turret = { rate = "50deg/s", pivot = [24.2, 16.6, 266.0], azimuth = ["0deg", "170deg"], elevation = ["3deg", "75deg"] }
+
+[components.decoy]
+type = "launcher"
+unit = "std:ship_chaff"
+count = 24
+mounts = ["decoy_1", "decoy_2", "decoy_3", "decoy_4", "decoy_5", "decoy_6"]
+needs_target = false
+interval = "0.5s"
+speed = "45m/s"
+
+[components.gun_l]
+type = "gun"
+mounts = ["gun_l"]
+range = "1800m"
+rate = 50
+rounds = 1500
+caliber = "20mm"
+speed = "1100m/s"
+drag = 0.00028
+lifetime = "2.6s"
+tracer = 4
+damage = 12
+spread = "0.12deg"
+error = "1.3deg"
+turret = { rate = "115deg/s", pivot = [-21.3, 16.45, 53.6], azimuth = ["-150deg", "10deg"], elevation = ["-20deg", "80deg"] }
+
+[components.gun_r]
+type = "gun"
+mounts = ["gun_r"]
+range = "1800m"
+rate = 50
+rounds = 1500
+caliber = "20mm"
+speed = "1100m/s"
+drag = 0.00028
+lifetime = "2.6s"
+tracer = 4
+damage = 12
+spread = "0.12deg"
+error = "1.3deg"
+turret = { rate = "115deg/s", pivot = [21.3, 16.45, 53.6], azimuth = ["-10deg", "150deg"], elevation = ["-20deg", "80deg"] }
+
+[components.gun_aft_l]
+type = "gun"
+mounts = ["gun_aft_l"]
+range = "1800m"
+rate = 50
+rounds = 1500
+caliber = "20mm"
+speed = "1100m/s"
+drag = 0.00028
+lifetime = "2.6s"
+tracer = 4
+damage = 12
+spread = "0.12deg"
+error = "1.3deg"
+turret = { rate = "115deg/s", pivot = [-24.2, 16.45, 273.6], azimuth = ["-10deg", "150deg"], elevation = ["-20deg", "80deg"] }
+
+[components.gun_aft_r]
+type = "gun"
+mounts = ["gun_aft_r"]
+range = "1800m"
+rate = 50
+rounds = 1500
+caliber = "20mm"
+speed = "1100m/s"
+drag = 0.00028
+lifetime = "2.6s"
+tracer = 4
+damage = 12
+spread = "0.12deg"
+error = "1.3deg"
+turret = { rate = "115deg/s", pivot = [24.2, 16.45, 273.6], azimuth = ["-150deg", "10deg"], elevation = ["-20deg", "80deg"] }
+
+[components.defence]
+type = "fire_control"
+weapons = ["missile_fore", "missile_l", "missile_r", "gun_l", "gun_r", "gun_aft_l", "gun_aft_r"]
+engages = ["missile", "aircraft"]
+reaction = "8s"
+channels = 2

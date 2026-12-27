@@ -1323,8 +1323,10 @@ steer = { block = "when", condition = "attack", then = "dive", otherwise = "low"
 | `std:howitzer` | 80 | 30 | 22 |
 | `std:tank` | 100 | 500 | 150 |
 | `std:interceptor` | 100 | 0 | 0 |
+| `std:patrol_boat` | 45 | 0 | 0 |
 | `std:missile_boat` | 120 | 0 | 0 |
 | `std:destroyer` | 350 | 0 | 0 |
+| `std:carrier` | 1400 | 40 | 40 |
 | `std:house_1` | 8 | 0 | 0 |
 | `std:bunker` | 80 | 0 | 0 |
 

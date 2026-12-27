@@ -207,8 +207,8 @@ fn the_anti_ship_missile_reaches_45_km_and_not_much_more() {
     assert!(strike(56_000.0, 3).miss > 1000.0);
 }
 
-#[test]
-fn the_ship_can_shoot_down_a_skimming_missile() {
+/// Number of skimming missiles out of 100, each from another direction, that a missile comes close enough to shoot down from about a distance. It is released with a rise per metre of way toward the target.
+fn shot_down(unit: &str, distance: f64, rise: f64, fuse: f64) -> usize {
     let misses = all(100, |seed| {
         let mut w = world("test:sea", seed);
         let ship = add(&mut w, "test:warship", RED, DVec3::Y * 3.0, DVec3::ZERO);
@@ -220,20 +220,28 @@ fn the_ship_can_shoot_down_a_skimming_missile() {
         let place = out * 24_000.0 + DVec3::Y * 200.0;
         let threat = w.release(&"std:gannet".into(), bomber, place, -out * 250.0, Some(contact)).unwrap();
         w.put(bomber, at(200.0, 200.0, 100.0), DVec3::X);
-        let near = 8_000.0 + 40.0 * seed as f64;
+        let near = distance * (1.0 + 0.005 * seed as f64);
         while w.get(threat).unwrap().position.length() > near {
             w.step(&[]);
         }
         let height = w.get(threat).unwrap().position.y;
         assert!(height < 20.0, "{height:.0} m high");
         let known = w.known(ship).last().expect("the missile is not in sight").id;
-        let toward = (out + DVec3::Y * 0.2).normalize() * 40.0;
-        let missile = w.release(&"std:shrike".into(), ship, DVec3::Y * 15.0, toward, Some(known)).unwrap();
+        let toward = (out + DVec3::Y * rise).normalize() * 40.0;
+        let missile = w.release(&unit.into(), ship, DVec3::Y * 15.0, toward, Some(known)).unwrap();
         pursue(&mut w, missile, threat, 40.0, |_| vec![])
     });
-    let hits = misses.iter().filter(|m| **m < FUSE).count();
-    println!("{hits} of 100 skimming missiles shot down");
-    assert!(hits >= 60, "{hits}");
+    misses.iter().filter(|m| **m < fuse).count()
+}
+
+#[test]
+fn the_ship_can_shoot_down_a_skimming_missile() {
+    // The last one leaves its tube straight up and has to turn over first.
+    for (unit, distance, rise, fuse) in [("std:shrike", 8_000.0, 0.2, FUSE), ("std:shrike_light", 5_000.0, 0.2, 8.0), ("std:shrike_upright", 5_000.0, 1000.0, 8.0)] {
+        let hits = shot_down(unit, distance, rise, fuse);
+        println!("{hits} of 100 skimming missiles shot down by {unit}");
+        assert!(hits >= 60, "{unit}: {hits}");
+    }
 }
 
 /// Chases a target that crosses 5 m above the sea with a surface-to-air missile, which starts at a height and speed on a course that leads into the water in front of the target. Returns the lowest height of the missile until it has passed the target.

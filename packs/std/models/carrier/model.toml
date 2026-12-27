@@ -98,8 +98,7 @@ wake = { at = [0.0, 0.0, 278.0], direction = [0.0, 0.0, 1.0] }
 flag = { at = [-21.4, 22.6, 283.9] }
 
 [animations]
-air_radar = { parts = ["air_radar.air_search_rotor"], input = "air_radar.scan", to = ["0deg", "-360deg"] }
-height_radar = { parts = ["height_radar.height_finder_rotor"], input = "height_radar.scan", to = ["0deg", "-360deg"] }
+air_radar = { parts = ["air_radar.air_search_rotor", "height_radar.height_finder_rotor"], input = "air_radar.scan", to = ["0deg", "-360deg"] }
 surface_radar = { parts = ["surface_radar.surface_search_rotor", "nav_radar.nav.surface_search_rotor"], input = "surface_radar.scan", to = ["0deg", "-360deg"] }
 # The port guns and the port launcher are mirror images, so that their axes point down.
 gun_l_azimuth = { parts = ["ciws_fore.ciws_azimuth_l"], input = "gun_l.azimuth", to = ["0rad", "1rad"] }

@@ -1,0 +1,27 @@
+# Unarmed boat that carries cars and passengers between the islands.
+name = { ja = "フェリー", en = "Ferry" }
+description = { ja = "島の間で人と車を運ぶ民間の船。武器を持たない。", en = "Civilian boat without weapons that carries people and cars between the islands." }
+class = "ship"
+model = "std:ferry"
+health = 90
+signature = { front = "500m2", side = "2200m2", rear = "500m2" }
+
+[motion]
+type = "ship"
+length = "44m"
+beam = "10.9m"
+draft = "2m"
+center = [0.0, 3.0, 22.0]
+max_speed = "12kt"
+response = "45s"
+turning_radius = "110m"
+sinks_in = "80s"
+
+[components.surface_radar]
+type = "radar"
+mount = "surface_radar"
+band = "X"
+range = "5km"
+elevation = ["-10deg", "10deg"]
+period = "2.5s"
+detects = ["ship", "submarine"]

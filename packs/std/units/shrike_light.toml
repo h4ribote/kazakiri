@@ -1,0 +1,52 @@
+# Small missile with which a large ship protects itself from missiles and aircraft nearby.
+extends = "std:shrike"
+name = { ja = "個艦防空ミサイル", en = "Point defense missile" }
+description = { ja = "大型艦が自分に向かう目標だけを撃つ、小型で敏捷なミサイル。", en = "Small and agile missile with which large ships stop what comes toward them." }
+model = "std:kite"
+health = 3
+signature = { front = "0.02m2", side = "0.1m2", rear = "0.04m2" }
+
+[motion]
+center = [0.0, -0.095, 0.0]
+stages = [
+    { acceleration = "26g", time = "2.8s" },
+    { acceleration = "6g", time = "2s", speed = "2.1mach" },
+]
+drag = 0.0002
+max_load = 28.0
+corner_speed = "500m/s"
+stall_speed = "35m/s"
+response = "0.2s"
+lifetime = "22s"
+
+[components.seeker]
+range = "5km"
+
+[components.uplink]
+range = "25km"
+
+[components.warhead]
+damage = 80
+radius = "15m"
+fuse = "8m"
+arming = "0.8s"
+
+[logic.near]
+below = "4km"
+
+# It comes from above, so that keeping clear of the water would lead it over a target that skims the sea.
+[logic.safe]
+block = "clear"
+input = "attack"
+height = "3m"
+
+[logic.close]
+block = "compare"
+input = "distance"
+below = "1500m"
+
+[logic.steer]
+block = "when"
+condition = "close"
+then = "attack"
+otherwise = "safe"
