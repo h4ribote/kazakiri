@@ -321,7 +321,7 @@ fn hindrance(hindrance: Hindrance) -> &'static str {
         Hindrance::NoPlace => "NO PLACE",
         Hindrance::Packed => "SETUP",
         Hindrance::Refused(reason) => match reason {
-            Refusal::Unknown => "---",
+            Refusal::Unknown | Refusal::NoRunway | Refusal::NoGround => "---",
             Refusal::Empty => "EMPTY",
             Refusal::NotReady => "WAIT",
             Refusal::Folded | Refusal::Steep | Refusal::Wet => "SETUP",

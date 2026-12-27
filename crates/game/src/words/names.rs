@@ -1,6 +1,6 @@
 //! Names of classes, components, states and reasons, each in Japanese and in English.
 
-use super::Words;
+use super::{Words, distance};
 use crate::hands::Handling;
 use crate::hud::hits::Hit;
 use kazakiri_data::unit::component::RadarRole;
@@ -65,7 +65,19 @@ impl Words {
             Refusal::NoRoom => ["載せる場所がない", "NO ROOM FOR IT"],
             Refusal::NoExit => ["出口の先に降ろせる場所がない", "NO FREE GROUND AT THE EXIT"],
             Refusal::Moving => ["両方が止まっている必要がある", "BOTH HAVE TO STAND STILL"],
+            Refusal::NoRunway => ["自動で着陸できる滑走路がない", "NO RUNWAY FOR AN AUTOMATIC LANDING"],
+            Refusal::NoGround => ["近くに降りられる場所がない", "NO PLACE TO LAND NEAR"],
         })
+    }
+
+    /// Landing by the automatic pilot, with the airfield and the distance to it, and how the player takes over.
+    pub fn lands(&self, goal: Option<(&str, f64)>, has_stick: bool) -> String {
+        let what = self.pick(["自動で着陸中", "LANDS BY ITSELF"]);
+        let how = self.pick(if has_stick { ["操縦桿を動かすと交代", "move the stick to take over"] } else { ["操縦のキーで交代", "a key for flying takes over"] });
+        match goal {
+            Some((name, way)) => format!("{what}: {name} {}   {how}", distance(way)),
+            None => format!("{what}   {how}"),
+        }
     }
 
     /// Loading or unloading of a unit that is under way. Its share stands in a bar below, because names often end with a number.

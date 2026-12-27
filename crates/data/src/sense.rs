@@ -221,6 +221,14 @@ impl Senses<'_> {
             };
             mistake.into_iter().for_each(|message| self.add(item.key("orbit"), message));
         }
+        if orders.land.is_some() {
+            let mistake = match self.motion(unit) {
+                Some(Motion::Aircraft(a)) if a.legs.is_empty() => Some(format!("\"{unit}\" has no \"legs\" on which it could land")),
+                Some(Motion::Aircraft(_) | Motion::Helicopter(_)) | None => None,
+                Some(_) => Some(format!("\"{unit}\" is no aircraft, so that the order has no effect")),
+            };
+            mistake.into_iter().for_each(|message| self.add(item.key("land"), message));
+        }
         if !orders.positions.is_empty() && self.motion(unit).is_some_and(|m| !matches!(m, Motion::Vehicle(_))) {
             self.add(item.key("positions"), format!("\"{unit}\" is no vehicle, so that the order has no effect"));
         }

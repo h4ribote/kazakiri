@@ -487,9 +487,13 @@ fn state_rows(canvas: &mut Canvas, frame: &Frame, rows: &[(&str, (String, Color)
     condition(canvas, frame, corner);
 }
 
-/// Tells below the middle what an aircraft goes on doing while no key is held.
-fn by_itself(canvas: &mut Canvas, text: &str) {
-    let (at, half) = (Vec2::new(canvas.size.x / 2.0, canvas.size.y * 0.63), width(text, 18.0) / 2.0);
+/// Shares of the height of the picture at which it stands what an aircraft does by itself: below the aircraft in the view from outside, and above the panel in the cockpit.
+const OUTSIDE: f32 = 0.63;
+const INSIDE: f32 = 0.17;
+
+/// Tells what an aircraft goes on doing while no key is held, at a share of the height of the picture.
+fn by_itself(canvas: &mut Canvas, text: &str, share: f32) {
+    let (at, half) = (Vec2::new(canvas.size.x / 2.0, canvas.size.y * share), width(text, 18.0) / 2.0);
     canvas.plate(at - Vec2::X * half, at + Vec2::new(half, 18.0), 1.0);
     canvas.text(at, Align::Center, 18.0, AMBER, text);
 }

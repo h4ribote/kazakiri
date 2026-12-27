@@ -2,11 +2,15 @@
 
 mod attack;
 mod evade;
+mod ground;
 mod guide;
 mod hover;
+mod land;
 mod route;
 
 pub use guide::orbit_radius;
+pub use land::{Approach, Landing};
+pub(crate) use land::runway_needed;
 pub(crate) use attack::{LAUNCH_SHARE, STALE};
 pub(crate) use route::circle;
 
@@ -19,6 +23,7 @@ use crate::vehicle::driver::Driver;
 use crate::world::World;
 use evade::{escape, evade};
 use glam::DVec3;
+use ground::taxi;
 use kazakiri_data::unit::component::{Launcher, RadarRole};
 use kazakiri_data::unit::{Class, Component};
 use route::navigate;
@@ -56,12 +61,16 @@ pub struct Orders {
     pub(crate) alarm: Alarm,
     /// Progress of the driver of a vehicle.
     pub(crate) driver: Driver,
+    /// The aircraft goes to its airfield, because its fuel or its weapons are used up.
+    homeward: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 enum Phase {
     #[default]
     Follow,
+    /// Rolls to the beginning of its takeoff.
+    LineUp { heading: f64 },
     /// Rolls and climbs straight ahead.
     Takeoff { heading: f64 },
     /// Flies toward a target and launches the given number of missiles.
@@ -108,8 +117,14 @@ pub(crate) fn launchers(unit: &Unit) -> impl Iterator<Item = (usize, &Launcher)>
 impl World {
     /// Decides about course, speed and attacks of every unit without a human.
     pub(crate) fn steer(&mut self) {
-        let guided: Vec<UnitId> = self.units.iter().filter(|u| u.alive() && u.manned && u.controls.course.is_some()).map(|u| u.id).collect();
-        guided.into_iter().for_each(|id| self.guide(id));
+        let guided: Vec<(UnitId, bool)> = self.units.iter().filter(|u| u.alive() && u.manned && (u.controls.course.is_some() || u.controls.landing.is_some())).map(|u| (u.id, u.controls.landing.is_some())).collect();
+        for (id, lands) in guided {
+            match self.get(id).unwrap().motion {
+                MotionState::Helicopter(_) => self.fly_helicopter(id),
+                _ if lands => self.land_for_human(id),
+                _ => self.guide(id),
+            }
+        }
         let ids: Vec<UnitId> = self.units.iter().filter(|u| u.alive() && !u.manned).map(|u| u.id).collect();
         for id in ids {
             match self.get(id).unwrap().motion {
@@ -182,12 +197,25 @@ impl World {
         let mut d = Decision { controls: Controls { pitch: None, roll: None, yaw: 0.0, ..unit.controls.clone() }, orders: unit.orders.clone(), target: unit.target, launches: vec![], jam: false };
         let orders = &mut d.orders;
 
+        // From the approach on nothing else counts, not even a threat.
+        if unit.approach().is_some_and(Approach::is_committed) {
+            self.go_down(unit, craft, state, &mut d.controls);
+            return d;
+        }
         if state.on_wheels && !matches!(orders.phase, Phase::Takeoff { .. }) {
-            if orders.given.route.is_none() && orders.given.orbit.is_none() && orders.given.attack.is_empty() {
+            let stays = orders.given.route.is_none() && orders.given.orbit.is_none() && orders.given.attack.is_empty();
+            if stays || self.runway_is_taken(unit) {
                 (d.controls.lever, d.controls.brake, d.controls.aim) = (0.0, true, None);
                 return d;
             }
-            orders.phase = Phase::Takeoff { heading: self.runway_heading(position, state.forward()) };
+            let chosen = if let Phase::LineUp { heading } = orders.phase { Some(heading) } else { None };
+            let (heading, next) = self.line_up(craft, state, chosen);
+            if let Some(place) = next {
+                orders.phase = Phase::LineUp { heading };
+                taxi(craft, state, place, &mut d.controls);
+                return d;
+            }
+            orders.phase = Phase::Takeoff { heading };
         }
         if let Phase::Takeoff { heading } = orders.phase {
             let height = position.y - self.terrain.surface(position.x, position.z);
@@ -200,6 +228,7 @@ impl World {
 
         let threat = threats.iter().filter(|t| t.role != RadarRole::Search).max_by(|a, b| a.role.cmp(&b.role).then(a.strength.total_cmp(&b.strength)));
         let sound = air::at(position.y).sound;
+        let homeward = self.turns_home(unit, orders);
         self.choose_phase(unit, orders, threat);
         d.jam = threat.is_some() || matches!(orders.phase, Phase::Evade { .. });
         if let Some(t) = threat
@@ -210,6 +239,16 @@ impl World {
             orders.chaff = now + if t.role == RadarRole::Seeker { CHAFF_INTERVAL } else { CHAFF_RESERVE };
         }
 
+        if homeward && orders.phase == Phase::Follow {
+            if d.controls.landing.is_none() {
+                d.controls.landing = self.approach_to(craft, state, orders.given.land.as_deref());
+            }
+            if d.controls.landing.is_some() {
+                self.go_down(unit, craft, state, &mut d.controls);
+                return d;
+            }
+        }
+        d.controls.landing = None;
         let leg = match orders.phase.clone() {
             Phase::Evade { threat, near, .. } => evade(state, threat, near, sound),
             Phase::Escape { from, .. } => escape(state, from, &mut orders.waiting, sound),
@@ -218,7 +257,7 @@ impl World {
                 d.target = Some(target);
                 self.press_attack(unit, contact, sound, &mut d.launches)
             }
-            Phase::Follow | Phase::Takeoff { .. } => self.follow_route(unit, orders),
+            Phase::Follow | Phase::LineUp { .. } | Phase::Takeoff { .. } => self.follow_route(unit, orders),
         };
         navigate(craft, state, &self.terrain, &self.statics, &leg, &mut d.controls);
         d

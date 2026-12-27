@@ -2,13 +2,15 @@
 
 use super::combat::{ROW, Row, equipment};
 use super::sight::{barrel, gunsight};
-use super::{AMBER, DIM, Frame, GREEN, RED, Show, WHITE, beside_map, warning_place};
+use super::{AMBER, DIM, Frame, GREEN, OUTSIDE, RED, Show, WHITE, beside_map, by_itself, warning_place};
 use crate::canvas::{Align, Canvas, turned, width};
 use crate::hands::Handling;
 use crate::words::bearing;
 use bevy::prelude::{Color, Vec2};
-use kazakiri_sim::glam::{DQuat, DVec3};
+use kazakiri_sim::glam::{DQuat, DVec2, DVec3};
+use kazakiri_sim::pilot::Landing;
 use kazakiri_sim::{Aircraft, State};
+use kazakiri_terrain::layout::NameKind;
 
 pub const KNOTS: f64 = 3600.0 / 1852.0;
 /// Share of the fuel capacity that counts as little.
@@ -55,8 +57,8 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
 
     block(canvas, frame, state, craft);
     stick(canvas, frame.hands.stick);
-    if frame.hands.held.is_some() {
-        held(canvas, frame, 0.63);
+    if let Some(text) = held(frame) {
+        by_itself(canvas, &text, OUTSIDE);
     }
     if let Some(danger) = dangers(state, craft, height, unit.controls.gear).first() {
         canvas.notice(warning_place(canvas), Align::Center, 32.0, AMBER, frame.words.danger(*danger));
@@ -80,12 +82,24 @@ fn column(canvas: &mut Canvas, at: Vec2, align: Align, large: String, small: &[S
     canvas.text(at + Vec2::Y * 32.0, align, 17.0, GREEN, small.join("\n"));
 }
 
-/// Tells that the automatic pilot flies, at a share of the height of the picture.
-pub fn held(canvas: &mut Canvas, frame: &Frame, share: f32) {
-    // The own aircraft lies behind the text in the view from outside.
-    let (at, half) = (Vec2::new(canvas.size.x / 2.0, canvas.size.y * share), width(frame.words.held, 18.0) / 2.0);
-    canvas.plate(at - Vec2::X * half, at + Vec2::new(half, 18.0), 1.0);
-    canvas.text(at, Align::Center, 18.0, AMBER, frame.words.held);
+/// What the automatic pilot does with the aircraft while the player has not the stick.
+pub fn held(frame: &Frame) -> Option<String> {
+    landing(frame).or_else(|| frame.hands.held.map(|_| frame.words.held.into()))
+}
+
+/// Landing that the automatic pilot carries out for the player.
+pub fn landing(frame: &Frame) -> Option<String> {
+    let layout = frame.session.world.terrain.layout();
+    let goal = match frame.unit.controls.landing.as_ref()? {
+        Landing::Runway(approach) => {
+            let center = frame.session.world.terrain.strips[approach.strip()].center;
+            let far = |at: DVec2| at.distance(DVec2::new(center.x, center.z));
+            let name = layout.names.iter().filter(|n| n.kind == NameKind::Airfield).min_by(|a, b| far(a.at).total_cmp(&far(b.at)));
+            name.map(|n| (n.text.get(frame.language), (center - frame.position).with_y(0.0).length()))
+        }
+        Landing::Place(_) => None,
+    };
+    Some(frame.words.lands(goal, frame.handling.has_stick(frame.piloting)))
 }
 
 fn symbols(canvas: &mut Canvas, frame: &Frame, state: &State, attitude: DQuat) {

@@ -2,9 +2,10 @@
 
 use super::{Places, STANDING};
 use crate::kind::Kind;
+use crate::pilot::runway_needed;
 use crate::rotor::{SLOPE, State};
 use glam::{DQuat, DVec3};
-use kazakiri_data::mission::{Start, StartPoint};
+use kazakiri_data::mission::{Orders, Start, StartPoint};
 use kazakiri_data::problem::Item;
 use kazakiri_terrain::Terrain;
 use std::sync::Arc;
@@ -41,5 +42,19 @@ impl Places<'_> {
                 self.found.push((item, message));
             }
         }
+    }
+
+    /// Finds orders to land on runways that are too short for the aircraft.
+    pub(super) fn runways(&mut self) {
+        let mistake = |(item, unit, orders): (Item, &String, &Orders)| {
+            let strip = self.terrain.strip(orders.land.as_ref()?)?;
+            let kind = self.kinds.get(&self.mission.units.get(unit)?.unit).ok()?;
+            let craft = kind.aircraft.as_ref()?;
+            let (length, needed) = (2.0 * strip.half_length, runway_needed(craft, craft.spec.mass.empty + craft.spec.mass.fuel / 4.0).ceil());
+            let item = item.key("land");
+            (length < needed && !(self.known)(&item)).then(|| (item, format!("the runway of \"{}\" is {length:.0}m long, and \"{unit}\" needs {needed:.0}m to land", strip.name)))
+        };
+        let found: Vec<_> = self.orders().into_iter().filter_map(mistake).collect();
+        self.found.extend(found);
     }
 }

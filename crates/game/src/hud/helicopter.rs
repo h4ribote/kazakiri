@@ -1,7 +1,7 @@
 //! State of a helicopter: speed, height, power and fuel, a figure that shows the drift over the ground, and what the pilot must act on.
 
-use super::flight::{Danger, KNOTS, grade, stick};
-use super::{AMBER, DENSE, DIM, Frame, GREEN, RED, WHITE, by_itself, left_column, right_column, sight, state_rows, warning_place};
+use super::flight::{Danger, KNOTS, grade, landing, stick};
+use super::{AMBER, DENSE, DIM, Frame, GREEN, OUTSIDE, RED, WHITE, by_itself, left_column, right_column, sight, state_rows, warning_place};
 use crate::canvas::{Align, Canvas, turned};
 use crate::settings::Piloting;
 use crate::words::degrees;
@@ -151,20 +151,21 @@ fn block(canvas: &mut Canvas, frame: &Frame, state: &State, craft: &Helicopter) 
     }
     state_rows(canvas, frame, &rows);
     if let Some(text) = doing(frame) {
-        by_itself(canvas, text);
+        by_itself(canvas, &text, OUTSIDE);
     }
 }
 
 /// What the helicopter goes on doing while no key is held.
-pub fn doing(frame: &Frame) -> Option<&'static str> {
+pub fn doing(frame: &Frame) -> Option<String> {
     let grip = &frame.hands.grip;
     if frame.unit.grounded() {
-        return Some(frame.words.climb_to_start);
+        return Some(frame.words.climb_to_start.into());
     }
-    match frame.piloting {
+    let kept = match frame.piloting {
         Piloting::Keys => grip.cruise.map(|_| frame.words.cruises),
         Piloting::Stick => grip.hovers.then_some(frame.words.hovers),
-    }
+    };
+    landing(frame).or(kept.map(String::from))
 }
 
 #[cfg(test)]

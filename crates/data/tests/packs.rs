@@ -809,6 +809,7 @@ fn missions_have_to_work() {
         ("triggers.x = { when = { any = [{ not = { landed = { unit = \"late\", airfield = \"home\" } } }] }, do = [] }", "triggers.x.when.any[0].not.landed.unit: the unit \"late\" cannot fly"),
         ("units.hero.orders.attack = [\"late\", \"hero\"]", "units.hero.orders.attack[1]: the unit \"hero\" is on the same side \"blue\""),
         (&format!("triggers.x = {{ when = \"start\", do = [{{ order = {{ unit = \"wing\", orders = {{ attack = [\"hero\"] }} }} }}] }}\n{plane}, start = {{ runway = \"home\" }} }}"), "triggers.x.do[0].order.orders.attack[0]: the unit \"hero\" is on the same side \"blue\""),
+        ("units.late.orders.land = \"home\"", "units.late.orders.land: \"late\" is no aircraft, so that the order has no effect"),
         ("zones.woods = { at = [0, 0], radius = \"1km\" }\nunits.late.orders.orbit = \"woods\"", "units.late.orders.orbit: \"late\" is no aircraft with wings, and only these circle around a zone"),
         (
             &format!("zones.woods = {{ at = [0, 0], radius = \"1km\" }}\nroutes.round = {{ points = [[0, 0], [900, 900]], speed = \"90m/s\", repeat = true }}\n{plane}, start = {{ runway = \"home\" }}, orders = {{ route = \"round\", orbit = \"woods\" }} }}"),
@@ -1213,6 +1214,7 @@ fn missions_refer_to_existing_things() {
         ("units.late.loads.rack = 3", "units.late.loads.rack: the unit has no launcher \"rack\"; there are none"),
         ("triggers.x = { when = { spent = { unit = \"her\", launcher = \"rack\" } }, do = [] }", "triggers.x.when.spent.unit: the mission has no unit \"her\""),
         ("triggers.x = { when = { spent = { unit = \"late\", launcher = \"rack\" } }, do = [] }", "triggers.x.when.spent.launcher: the unit has no launcher \"rack\""),
+        ("units.hero.orders.land = \"hme\"", "units.hero.orders.land: the map has no airfield \"hme\""),
         ("units.hero.orders.orbit = \"gaol\"", "units.hero.orders.orbit: the mission has no zone \"gaol\"; did you mean \"goal\"?"),
         ("units.hero.orders.bombard = \"gaol\"", "units.hero.orders.bombard: the mission has no zone \"gaol\"; did you mean \"goal\"?"),
         ("objectives.win.mark = { zone = \"gaol\" }", "objectives.win.mark.zone: the mission has no zone \"gaol\"; did you mean \"goal\"?"),

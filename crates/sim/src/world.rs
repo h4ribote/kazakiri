@@ -182,6 +182,9 @@ impl World {
             }
         }
         unit.orders = Orders::new(orders);
+        if !unit.manned {
+            unit.controls.landing = None;
+        }
     }
 
     pub(crate) fn add(&mut self, kind: Arc<Kind>, name: &str, side: Option<SideId>, position: DVec3, velocity: DVec3, attitude: DQuat) -> UnitId {
@@ -272,8 +275,12 @@ impl World {
         let Some(unit) = self.get_mut(command.unit).filter(|u| u.alive()) else { return };
         match &command.order {
             // The automatic pilot goes on with its own controls while the course changes.
-            Order::Fly(Controls { course: Some(course), .. }) => (unit.manned, unit.controls.course) = (true, Some(*course)),
+            Order::Fly(Controls { course: Some(course), .. }) => (unit.manned, unit.controls.course, unit.controls.landing) = (true, Some(*course), None),
             Order::Fly(controls) => (unit.manned, unit.controls) = (true, controls.clone()),
+            Order::Land(airfield) => {
+                let result = self.begin_landing(command.unit, airfield.as_deref());
+                self.refuse(command.unit, "", result);
+            }
             Order::Drive(drive) => (unit.manned, unit.drive) = (true, *drive),
             Order::Dive(depth) => {
                 if let MotionState::Ship(ShipState { dive: Some(dive), .. }) = &mut unit.motion {

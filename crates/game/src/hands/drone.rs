@@ -101,7 +101,7 @@ pub(super) fn steer(keys: &ButtonInput<KeyCode>, seconds: f64, (aims, place): (b
         } else if hands.course.is_some() && (steers || state.on_wheels) {
             // The hand goes on where the automatic pilot has left the lever.
             hands.course = None;
-            hands.controls = Controls { aim: None, course: None, ..unit.controls.clone() };
+            hands.controls = Controls { aim: None, course: None, landing: None, ..unit.controls.clone() };
         }
     } else {
         let climb = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) as i8 - keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]) as i8;

@@ -18,6 +18,8 @@ pub struct Command {
 pub enum Order {
     /// Replaces the controls of an aircraft and takes it from its automatic pilot.
     Fly(Controls),
+    /// Lets the automatic pilot land the aircraft of a human, on the nearest runway that is long enough or on that of an airfield. A helicopter goes down near the place where it is. `Fly` ends it.
+    Land(Option<String>),
     /// Replaces the controls of a ship or a vehicle and takes it from its automatic pilot.
     Drive(Drive),
     /// Depth that a submarine goes to and keeps, in metres below that afloat. The boat keeps off the ground by itself, and at an infinite depth it follows the ground and rests on it when it stops. The automatic pilot leaves the depth as it is.
@@ -136,6 +138,10 @@ pub enum Refusal {
     NoExit,
     /// Units only pass from one to the other while both stand still.
     Moving,
+    /// No runway is long enough for the aircraft, or it has no wheels.
+    NoRunway,
+    /// No level and free ground is near enough for the helicopter.
+    NoGround,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

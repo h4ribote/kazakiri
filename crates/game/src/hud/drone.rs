@@ -1,8 +1,8 @@
 //! State of a drone: speed, altitude and heading with what the player has asked of the automatic pilot, power and fuel.
 
-use super::flight::{KNOTS, dangers, grade, height, is_thirsty, stick};
+use super::flight::{KNOTS, dangers, grade, height, is_thirsty, landing, stick};
 use super::helicopter::path;
-use super::{AMBER, DENSE, DIM, Frame, GREEN, by_itself, left_column, sight, state_rows, warning_place};
+use super::{AMBER, DENSE, DIM, Frame, GREEN, OUTSIDE, by_itself, left_column, sight, state_rows, warning_place};
 use crate::canvas::{Align, Canvas};
 use crate::settings::Piloting;
 use crate::words::degrees;
@@ -21,8 +21,8 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     numbers(canvas, frame, state);
     let power = (format!("{:.0} %", unit.controls.lever * 100.0), GREEN);
     state_rows(canvas, frame, &[(words.power, power), (words.fuel, (format!("{:.0} kg", state.fuel), grade(!is_thirsty(state, craft))))]);
-    if let Some(text) = doing(frame) {
-        by_itself(canvas, text);
+    if let Some(text) = landing(frame).or_else(|| doing(frame).map(String::from)) {
+        by_itself(canvas, &text, OUTSIDE);
     }
     if frame.piloting == Piloting::Stick {
         stick(canvas, frame.hands.stick);

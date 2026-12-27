@@ -344,7 +344,7 @@ impl Unit {
             }
         }
         (self.manned, self.sight, self.focus, self.spot, self.defence) = (false, None, None, None, Defence::Free);
-        self.controls.course = None;
+        (self.controls.course, self.controls.landing) = (None, None);
         self.equipment.iter_mut().for_each(|e| (e.trigger, e.claimed) = (false, 0.0));
         self.orders.driver = Driver::anew(self.setup.is_some_and(|s| s.wanted));
         if let MotionState::Ship(s) = &mut self.motion {

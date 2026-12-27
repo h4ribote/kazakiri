@@ -7,7 +7,7 @@ mod screens;
 
 use super::flight::{self, Danger};
 use super::tactical::{Coast, fitting};
-use super::{Frame, GREEN, RED, combat, cue, helicopter, missile_alarm, sight, warning_place};
+use super::{Frame, GREEN, INSIDE, RED, by_itself, combat, cue, helicopter, missile_alarm, sight, warning_place};
 use crate::canvas::{Align, Canvas, width};
 use crate::combat::target;
 use crate::ink::{Ink, Pen, Surface};
@@ -126,7 +126,7 @@ impl Cabin<'_> {
 
     /// Whether the aircraft does something by itself that the pilot has not in the hands.
     fn flies_itself(&self) -> bool {
-        self.frame.hands.held.is_some() || (self.wings.is_none() && !self.grounded && helicopter::doing(self.frame).is_some())
+        self.frame.hands.held.is_some() || self.frame.unit.controls.landing.is_some() || (self.wings.is_none() && !self.grounded && helicopter::doing(self.frame).is_some())
     }
 
     /// Whether a condition holds. Those of components and wings that the aircraft does not have never do.
@@ -282,9 +282,9 @@ pub fn draw(canvas: &mut Canvas, ink: &mut Ink, frame: &Frame, coast: &mut Coast
     if !pane.as_ref().is_some_and(sees) {
         away(canvas, &cabin);
     }
-    // The glass tells by itself that the automatic pilot flies.
-    if frame.hands.held.is_some() && pane.is_none() {
-        flight::held(canvas, frame, 0.17);
+    // The glass tells by itself that the automatic pilot flies, but not where it lands.
+    if let Some(text) = flight::held(frame).filter(|_| pane.is_none() || unit.controls.landing.is_some()) {
+        by_itself(canvas, &text, INSIDE);
     }
 }
 

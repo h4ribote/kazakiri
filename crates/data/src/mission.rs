@@ -124,6 +124,8 @@ pub struct Orders {
     pub unload: bool,
     /// Name of a zone along whose edge an aircraft circles as soon as it has no route or has reached the end of it.
     pub orbit: Option<String>,
+    /// Name of an airfield on which an aircraft lands when its route is over, its weapons are used up or its fuel only lasts for the way.
+    pub land: Option<String>,
     /// Names of zones in which a vehicle takes a firing position, one after the other. It then neither follows its route nor closes in on what it shall attack.
     pub positions: Vec<String>,
     /// Components that are switched on or off, by name.
@@ -250,7 +252,7 @@ pub enum Action {
     Complete(String),
     Fail(String),
     /// Replaces the orders of a unit. One that still waits receives them when it appears.
-    Order { unit: String, orders: Orders },
+    Order { unit: String, orders: Box<Orders> },
     /// Ends the mission with success or failure regardless of the objectives.
     End { success: bool },
 }

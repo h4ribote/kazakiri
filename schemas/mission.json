@@ -1491,6 +1491,14 @@
           "description": "Weapons stay silent except in orders to attack.",
           "type": "boolean"
         },
+        "land": {
+          "default": null,
+          "description": "Name of an airfield on which an aircraft lands when its route is over, its weapons are used up or its fuel only lasts for the way.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "orbit": {
           "default": null,
           "description": "Name of a zone along whose edge an aircraft circles as soon as it has no route or has reached the end of it.",
@@ -1595,6 +1603,21 @@
           ],
           "default": false,
           "description": "Weapons stay silent except in orders to attack."
+        },
+        "land": {
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": null,
+          "description": "Name of an airfield on which an aircraft lands when its route is over, its weapons are used up or its fuel only lasts for the way."
         },
         "orbit": {
           "anyOf": [

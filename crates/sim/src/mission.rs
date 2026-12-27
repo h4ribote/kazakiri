@@ -163,7 +163,9 @@ impl World {
             Condition::Airborne(unit) => alive(unit).is_some_and(|u| progress.grounded.contains(&u.id) && progress.flown.contains(&u.id) && u.flies()),
             Condition::Landed { unit, airfield } => alive(unit).is_some_and(|u| {
                 let strip = self.terrain.strip(airfield);
-                progress.flown.contains(&u.id) && u.grounded() && u.velocity.length() < STANDING && strip.is_some_and(|s| s.on_runway(u.position.x, u.position.z))
+                // Helicopters stand beside the runway.
+                let there = |x, z| strip.is_some_and(|s| s.on_runway(x, z) || (u.hover().is_some() && s.outside(x, z) == 0.0));
+                progress.flown.contains(&u.id) && u.grounded() && u.velocity.length() < STANDING && there(u.position.x, u.position.z)
             }),
             Condition::SetUp(unit) => alive(unit).is_some_and(|u| u.is_set_up()),
             Condition::Done(trigger) => mission.triggers.get_index_of(trigger).is_some_and(|i| progress.triggers[i].runs > 0),
@@ -191,9 +193,9 @@ impl World {
             Action::Complete(o) => self.decide(o, Status::Complete),
             Action::Fail(o) => self.decide(o, Status::Failed),
             Action::Order { unit, orders } => match self.progress.appeared.get(unit) {
-                Some(id) => self.give(*id, orders.clone()),
+                Some(id) => self.give(*id, (**orders).clone()),
                 None => {
-                    self.progress.orders.insert(unit.clone(), orders.clone());
+                    self.progress.orders.insert(unit.clone(), (**orders).clone());
                 }
             },
             Action::End { success } => self.finish(*success),

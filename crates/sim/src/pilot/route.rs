@@ -27,7 +27,7 @@ const ROOF_CLEARANCE: f64 = 25.0;
 pub(super) const WAITING_RADIUS: f64 = 4000.0;
 
 /// Slope that leads over the terrain and the things on it along a direction, or a very steep descent when nothing is in the way.
-fn slope_over(terrain: &Terrain, statics: &Statics, from: DVec3, direction: DVec3, speed: f64, clearance: f64) -> f64 {
+pub(super) fn slope_over(terrain: &Terrain, statics: &Statics, from: DVec3, direction: DVec3, speed: f64, clearance: f64) -> f64 {
     /// Short enough to notice the tops of narrow ridges.
     const STRIDE: f64 = 40.0;
     let steps = (speed * 32.0 / STRIDE) as usize;
@@ -41,7 +41,7 @@ fn slope_over(terrain: &Terrain, statics: &Statics, from: DVec3, direction: DVec
 }
 
 /// Lever that gives the thrust for an acceleration along the present path.
-fn lever(craft: &Aircraft, state: &State, acceleration: f64) -> f64 {
+pub(super) fn lever(craft: &Aircraft, state: &State, acceleration: f64) -> f64 {
     let flow = state.flow();
     let mass = state.mass(craft);
     let drag = craft.drag(flow.alpha, flow.beta, flow.mach, state.flaps, state.gear, 0.0) * flow.pressure * craft.spec.wing.area;
@@ -59,6 +59,11 @@ fn steepest_climb(craft: &Aircraft, state: &State) -> f64 {
     let spare = (craft.thrust(1.0, craft.reheats() as u8 as f64, flow.mach, flow.density) - drag) / (state.mass(craft) * GRAVITY);
     let slowness = swiftness(craft, state).max(0.1).recip();
     spare + v * (1.0 - slowness * slowness) / (2.0 * GRAVITY * SPEED_CHANGE)
+}
+
+/// Speed of an aircraft for which nothing else is given.
+pub(super) fn usual_speed(craft: &Aircraft) -> f64 {
+    USUAL.min(SLOW * craft.spec.performance.dry_speed.at(crate::air::at(0.0).sound))
 }
 
 /// Present speed relative to the lowest one that is safe without flaps.
@@ -133,7 +138,7 @@ impl World {
 
     pub(super) fn follow_route(&self, unit: &Unit, orders: &mut Orders) -> Leg {
         let route = orders.given.route.as_ref().and_then(|r| self.progress.mission.routes.get(r));
-        let usual = unit.kind.aircraft.as_ref().map_or(USUAL, |a| USUAL.min(SLOW * a.spec.performance.dry_speed.at(crate::air::at(0.0).sound)));
+        let usual = unit.kind.aircraft.as_ref().map_or(USUAL, usual_speed);
         let speed = route.map_or(usual, |r| *r.speed);
         let altitude = route.and_then(|r| r.altitude).map_or(CRUISE, |a| *a);
         // After an attack without weapons left, a route that ends somewhere is only the way to its last point.

@@ -29,6 +29,8 @@ impl World {
         let now = self.time();
         let before = orders.phase.clone();
         match orders.phase {
+            // Without weapons the attack ends in an escape like any other.
+            Phase::Attack { launches, .. } if orders.homeward && launches > 0 && launchers(unit).any(|(_, l)| l.needs_target) => orders.phase = Phase::Follow,
             Phase::Evade { until, .. } if now >= until => orders.phase = Phase::Follow,
             Phase::Escape { until, .. } if now >= until && !self.waits_for_missiles(unit) => orders.phase = Phase::Follow,
             Phase::Attack { target, launches } => {
@@ -44,7 +46,7 @@ impl World {
             }
             _ => {}
         }
-        if orders.phase == Phase::Follow {
+        if orders.phase == Phase::Follow && !orders.homeward {
             // Missiles that are already on their way, also those of others, may make an attack needless.
             let free: Vec<&Contact> = self.attackable(unit).filter(|c| self.in_flight(unit.id, c.id) == 0 && self.attackers(unit, c.id) == 0).collect();
             let nearest = free.iter().filter(|c| self.weapon_against(unit, Some(c)).is_some()).min_by(|a, b| unit.position.distance(a.at(now)).total_cmp(&unit.position.distance(b.at(now))));

@@ -162,7 +162,7 @@ flowchart TD
 | `crates/data/src/unit/motion/` | 動き方の種類ごとの型 |
 | `crates/sim/src/sensors/` | `radar`、`optic`、`link` (データリンクの報告と、ユニットの終わりに気づくこと)、`warning`、`observe` (ある場所を味方の誰かが見ているか)、`trace` (砲弾から、撃った砲の場所をたどること)、`emerged` (潜水艦のうち水面の上に見えている部分) |
 | `crates/sim/src/weapons/` | `release` (放つ条件と、飛んでいるミサイル)、`control` (射撃管制の目標とチャンネル)、`barrels` (機関砲と大砲の自動射撃)、`places` (目標の無い場所への射撃)、`turrets` (旋回) |
-| `crates/sim/src/pilot/` | 機体の自動操縦。固定翼機の `route`、`attack`、`evade`、人の指示する針路を飛ぶ `guide` と、ヘリコプターの `hover`。どの動き方にも共通の指示 (`Orders`) は `mod.rs` |
+| `crates/sim/src/pilot/` | 機体の自動操縦。固定翼機の `route`、`attack`、`evade`、人の指示する針路を飛ぶ `guide`、着陸の `land`、地上の動きの `ground` と、ヘリコプターの `hover`。どの動き方にも共通の指示 (`Orders`) は `mod.rs` |
 | `crates/sim/src/rotor/` | ヘリコプターの運動。運動の計算は `mod.rs` に、ユニットとしての動きと損傷は `world` にある |
 | `crates/sim/src/ship/` | 艦船の運動、潜水艦の深さ (`dive`)、自動の艦長 (`captain`) |
 | `crates/sim/src/places/` | 開始位置と経路の点の検査。`air`、`ships`、`ground` |
@@ -178,6 +178,7 @@ flowchart TD
 - 機体が地上にいるかは `Unit::grounded`、飛んでいるかは `Unit::flies` で読む。`Unit::flight` と `Unit::hover` は、固定翼機とヘリコプターの計算の中身が要る所だけで使う。
 - ヘリコプターの操縦者は、人も自動操縦も、望み (`Wish`) だけを渡す。前後左右は、速さか機体の傾き (`Steer`) で望む。傾き、推力、止まること、高さを保つこと、着地の前の減速は、`rotor` の中の操縦補助が決めるので、2 つの操縦方式と自動操縦が同じ運動を共有する。
 - 無人機を操縦する人は、`Controls::course` に針路か円、高度、速さ (`Course`) を渡す。`World::guide` が、経路を飛ぶ自動操縦と同じ `navigate` でこれを飛ぶので、地面を避ける動きも同じになる。`course` がある間、他の操縦の値は自動操縦だけが決める。
+- 進行中の着陸は `Controls::landing` (`Landing`) にあり、自動操縦の指示 `land` も、人の `Order::Land` も、同じ `World::land` が進める。人の `Order::Fly` は操縦の値を丸ごと置き換えるので、着陸もそこで終わる。滑走路を誰が使っているかは、他の機体の `Unit::approach` から読む。
 - モデルの動きに使う値は `Unit::input` が名前で返す。
 - `Picture` は陣営が探知した情報、`Contact` はその 1 件。今の場所と速さは `Contact::at` と `Contact::velocity_at` で読む。`Times::steady` までに次の測定が無ければ、艦船と車両の動きは止まっていく。
 - ユニットの終わりは `World::witness` が、気づいたユニット (倒した本人、`optic`、近くの乗員、飛ぶものを見ていたレーダー) の `Senses::lost` に加え、その `Contact` をユニットと陣営の情報から消し、データリンクで伝える。気づかなかったユニットには、測られない `Contact` が消えるまで残る。
@@ -289,7 +290,7 @@ flowchart TD
 | --- | --- |
 | `menu`, `panels` | ミッションの一覧と、読み込み、一時停止、結果の画面。ボタンは `Act` を送る |
 | `checks` | 窓を開いた後も続くパックの検査の結果を、一覧に伝える |
-| `hands` | 操縦、操艦、運転、乗り換え。マウスの扱いは `mod.rs` に、動き方ごとの操作は `aircraft`、`drone`、`helicopter`、`ship`、`vehicle` にある |
+| `hands` | 操縦、操艦、運転、乗り換え。マウスの扱いは `mod.rs` に、動き方ごとの操作は `aircraft`、`drone`、`helicopter`、`ship`、`vehicle` にある。自動の着陸への受け渡しは `landing` |
 | `combat` | 目標、兵装、スイッチの操作。キーの相手は部品の種類から決まる |
 | `atlas` | 大きな地図の範囲とカーソル (`Atlas`)。マウスとキーで動かし、カーソルの下の目標か場所を選ぶ。描くのは `hud/map.rs` |
 | `chart` | 大きな地図の下地。標高、等高線、陰影、海、森、町、道路を、ミッションの中で初めて地図を開いたときに、裏で 1 枚の画像に描く。拡大して粗くなる海岸線、道路、建物は `hud/map.rs` が線で重ねる |

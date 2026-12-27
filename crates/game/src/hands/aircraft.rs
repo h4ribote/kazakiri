@@ -1,5 +1,6 @@
 //! Stick, power lever and pedals of an aircraft.
 
+use super::landing::hand_over;
 use super::{Handling, Hands, axis};
 use crate::session::Session;
 use bevy::prelude::*;
@@ -52,7 +53,7 @@ fn level_flight(terrain: &Terrain, from: DVec3, course: DVec3, speed: f64) -> DV
 }
 
 pub(super) fn fly(keys: Res<ButtonInput<KeyCode>>, time: Res<Time>, mut session: ResMut<Session>, mut hands: ResMut<Hands>) {
-    if hands.handling != Handling::Aircraft {
+    if hands.handling != Handling::Aircraft || hand_over(&keys, &mut hands, &mut session) {
         return;
     }
     let Some(unit) = session.player() else { return };

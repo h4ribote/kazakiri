@@ -148,7 +148,7 @@ impl Library {
         let given = mission.units.iter().map(|(name, p)| (top.key("units").key(name).key("orders"), name, &p.orders));
         let later = mission.triggers.iter().flat_map(|(name, t)| {
             let at = top.key("triggers").key(name).key("do");
-            t.actions.iter().enumerate().filter_map(move |(i, a)| if let Action::Order { unit, orders } = a { Some((at.index(i).key("order").key("orders"), unit, orders)) } else { None })
+            t.actions.iter().enumerate().filter_map(move |(i, a)| if let Action::Order { unit, orders } = a { Some((at.index(i).key("order").key("orders"), unit, &**orders)) } else { None })
         });
         let mut found = vec![];
         for (item, name, orders) in given.chain(later) {
@@ -687,6 +687,9 @@ impl Names<'_> {
         }
         if let Some(zone) = &orders.orbit {
             self.zone(&item.key("orbit"), zone);
+        }
+        if let Some(airfield) = &orders.land {
+            self.airfield(&item.key("land"), airfield);
         }
         for (i, zone) in orders.positions.iter().enumerate() {
             self.zone(&item.key("positions").index(i), zone);

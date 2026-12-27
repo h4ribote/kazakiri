@@ -6,6 +6,7 @@
 use crate::air::{self, GRAVITY};
 use crate::aircraft::{Aircraft, ROLL_DAMPING};
 use crate::assist;
+use crate::pilot::Landing;
 use crate::rotor::Wish;
 use glam::{DQuat, DVec2, DVec3};
 use kazakiri_terrain::{Strip, Terrain};
@@ -35,6 +36,8 @@ pub struct Controls {
     pub brake: bool,
     /// Flight that a human gives to the automatic pilot, which then uses all of the above by itself.
     pub course: Option<Course>,
+    /// Landing that the automatic pilot carries out by itself.
+    pub landing: Option<Landing>,
     /// Everything that the pilot of a helicopter asks for, who uses none of the others.
     pub wish: Wish,
 }
@@ -58,7 +61,7 @@ pub enum Way {
 
 impl Default for Controls {
     fn default() -> Self {
-        Controls { aim: None, pitch: None, roll: None, yaw: 0.0, lever: 0.0, flaps: false, gear: true, brake: false, course: None, wish: Wish::HOVER }
+        Controls { aim: None, pitch: None, roll: None, yaw: 0.0, lever: 0.0, flaps: false, gear: true, brake: false, course: None, landing: None, wish: Wish::HOVER }
     }
 }
 

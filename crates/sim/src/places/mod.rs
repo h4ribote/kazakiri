@@ -12,7 +12,7 @@ use anyhow::{Context, Result, bail};
 use glam::{DQuat, DVec2, DVec3};
 use ground::{described, inside, solid_things};
 use kazakiri_data::map::Object;
-use kazakiri_data::mission::{Action, Mission, Placement, Start};
+use kazakiri_data::mission::{Action, Mission, Orders, Placement, Start};
 use kazakiri_data::problem::Item;
 use kazakiri_data::unit::Motion;
 use kazakiri_data::{Library, Map};
@@ -73,6 +73,7 @@ pub fn check(library: &Library, kinds: &Kinds, mission: &Mission, terrain: &Terr
     let mut places = Places { library, kinds, mission, terrain, known, found: vec![] };
     places.starts();
     places.air_starts();
+    places.runways();
     places.obstructions();
     places.overlaps();
     places.enclosures();
@@ -164,12 +165,20 @@ impl Places<'_> {
         }
     }
 
+    /// Orders of all units, those of triggers included, with their place in the mission.
+    fn orders(&self) -> Vec<(Item, &String, &Orders)> {
+        let given = self.mission.units.iter().map(|(name, p)| (Item::default().key("units").key(name).key("orders"), name, &p.orders));
+        let later = self.mission.triggers.iter().flat_map(|(name, t)| {
+            let at = Item::default().key("triggers").key(name).key("do");
+            t.actions.iter().enumerate().filter_map(move |(i, a)| if let Action::Order { unit, orders } = a { Some((at.index(i).key("order").key("orders"), unit, &**orders)) } else { None })
+        });
+        given.chain(later).collect()
+    }
+
     /// Finds points of routes that ships and vehicles with an order to follow them cannot reach.
     fn routes(&mut self) {
-        let given = self.mission.units.iter().map(|(name, p)| (name, &p.orders));
-        let later = self.mission.triggers.values().flat_map(|t| &t.actions).filter_map(|a| if let Action::Order { unit, orders } = a { Some((unit, orders)) } else { None });
         let (mut done, mut found) = (BTreeSet::new(), vec![]);
-        for (unit, orders) in given.chain(later) {
+        for (_, unit, orders) in self.orders() {
             let (Some(route), Some(motion)) = (&orders.route, self.motion(unit)) else { continue };
             for (i, point) in self.mission.routes.get(route).into_iter().flat_map(|r| r.points.iter().enumerate()) {
                 let item = Item::default().key("routes").key(route).key("points").index(i);

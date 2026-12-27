@@ -1,6 +1,6 @@
 //! Automatic flight of helicopters: along a route low over the land, and down to a place near its end where they can stand.
 
-use super::Orders;
+use super::{Landing, Orders};
 use crate::rotor::{Helicopter, SLOPE, State, Steer, Wish};
 use crate::ship::{heading, wrap};
 use crate::unit::{Unit, UnitId};
@@ -27,6 +27,8 @@ const ABOVE: f64 = 2.5;
 const FARTHEST: f64 = 240.0;
 const GRID: f64 = 12.0;
 const ROOM: f64 = 4.0;
+/// Speed without a route, relative to the highest one.
+pub(super) const USUAL: f64 = 0.8;
 
 impl World {
     /// Flies a helicopter for one moment.
@@ -39,23 +41,31 @@ impl World {
     }
 
     fn decide_hover(&self, unit: &Unit, state: &State, craft: &Helicopter, orders: &mut Orders) -> Wish {
-        let Some(route) = orders.given.route.as_ref().and_then(|r| self.progress.mission.routes.get(r)) else {
+        // A human has handed it over for a landing at a place.
+        let asked = if let Some(Landing::Place(p)) = unit.controls.landing.as_ref().filter(|_| unit.manned) { Some(*p) } else { None };
+        let homeward = asked.is_none() && self.turns_home(unit, orders);
+        let field = unit.orders.given.land.as_deref().filter(|_| asked.is_none());
+        let route = orders.given.route.as_ref().filter(|_| asked.is_none()).and_then(|r| self.progress.mission.routes.get(r));
+        if asked.is_none() && route.is_none() && !homeward {
             // Without a destination it stays where it is.
             return Wish { gear: state.on_ground, engines: !state.on_ground, ..Wish::HOVER };
-        };
+        }
         let height = state.position.y - craft.stature(state.gear) - self.terrain.surface(state.position.x, state.position.z);
-        let speed = route.speed.min(*craft.spec.max_speed);
+        let speed = route.map_or(USUAL * *craft.spec.max_speed, |r| r.speed.min(*craft.spec.max_speed));
         let reach = (speed * 1.5).max(30.0);
-        let next = self.next_point(orders, |p| p.distance(unit.position.with_y(0.0)) < reach);
-        let goal = next.unwrap_or_else(|| {
-            let (x, z) = route.points.last().unwrap().xz();
-            *orders.waiting.get_or_insert_with(|| self.landing_place(craft, DVec3::new(x, 0.0, z)).unwrap_or(DVec3::new(x, f64::INFINITY, z)))
+        let next = if homeward || asked.is_some() { None } else { self.next_point(orders, |p| p.distance(unit.position.with_y(0.0)) < reach) };
+        let goal = next.or(asked).unwrap_or_else(|| {
+            *orders.waiting.get_or_insert_with(|| {
+                let (x, z) = route.map_or((unit.position.x, unit.position.z), |r| r.points.last().unwrap().xz());
+                let place = field.and_then(|name| self.helipad(craft, unit.id, name)).or_else(|| self.landing_place(craft, DVec3::new(x, 0.0, z)));
+                place.unwrap_or(DVec3::new(x, f64::INFINITY, z))
+            })
         });
         let (offset, lands) = ((goal - state.position).with_y(0.0), next.is_none() && goal.y.is_finite());
         if state.on_ground && next.is_none() && offset.length() < FARTHEST {
             return Wish { engines: false, ..Wish::HOVER };
         }
-        if height < LIFTED && next.is_some() {
+        if height < LIFTED && (next.is_some() || offset.length() > CLOSE) {
             return Wish { climb: 1.0, ..Wish::HOVER };
         }
         if next.is_none() && offset.length() < CLOSE {
@@ -72,7 +82,7 @@ impl World {
         if next.is_none() {
             v = v.min((2.0 * BRAKING * (offset.length() - CLOSE / 2.0).max(0.0)).sqrt());
         }
-        let (climb, fastest) = self.rise(state, craft, direction * speed, route.altitude.map(|a| *a));
+        let (climb, fastest) = self.rise(state, craft, direction * speed, route.and_then(|r| r.altitude).map(|a| *a));
         Wish { steer: Steer::Speed { ahead: v.min(fastest) / *craft.spec.max_speed, aside: 0.0 }, climb, turn: (1.5 * off / *craft.spec.turn_rate).clamp(-1.0, 1.0), gear: false, engines: true }
     }
 
@@ -97,8 +107,22 @@ impl World {
         ((0.5 * (wanted - from.y) / *craft.spec.climb_rate).clamp(-0.6, 1.0), fastest)
     }
 
+    /// Free place beside the runway of an airfield for a helicopter, the nearest to its middle.
+    pub(super) fn helipad(&self, craft: &Helicopter, id: UnitId, airfield: &str) -> Option<DVec3> {
+        let strip = self.terrain.strip(airfield)?;
+        let room = *craft.spec.rotor.radius + ROOM;
+        let aside = strip.half_width + 2.0 * room;
+        let others: Vec<DVec3> = self.units.iter().filter(|u| u.alive() && u.id != id).flat_map(|u| [Some(u.position), u.orders.waiting].into_iter().flatten()).collect();
+        let suits = |p: &DVec3| {
+            let free = others.iter().all(|o| (*o - *p).with_y(0.0).length() > 2.5 * room);
+            free && self.statics.near(flat(*p), room).is_empty() && self.terrain.trees_near(p.x, p.z, room).next().is_none()
+        };
+        let ways = (0..(strip.half_length / GRID) as usize).flat_map(|i| [i as f64 * GRID, i as f64 * -GRID]);
+        ways.flat_map(|back| [aside, -aside].map(|right| strip.place(right, back))).find(suits)
+    }
+
     /// Nearest place around another one where a helicopter can stand with room for its rotor.
-    fn landing_place(&self, craft: &Helicopter, around: DVec3) -> Option<DVec3> {
+    pub(super) fn landing_place(&self, craft: &Helicopter, around: DVec3) -> Option<DVec3> {
         let room = *craft.spec.rotor.radius + ROOM;
         let suits = |p: DVec3| {
             let clear = |angle: f64| {

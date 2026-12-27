@@ -22,6 +22,7 @@ W S A D       機首下げ 上げ 左右の傾き
 Q E           方向舵、地上では前輪
 Shift Ctrl    推力 (100 % で押し直すと再燃焼)
 G F B         脚、フラップ、ブレーキ
+L             近い飛行場に自動で着陸
 T             次の探知目標を選ぶ
 Y 中ボタン    機首に最も近い目標を選ぶ
 1 2 ... X     兵装を選ぶ
@@ -38,6 +39,7 @@ W S A D       nose down, up, roll
 Q E           rudder, nose wheel on the ground
 Shift Ctrl    power (again at 100 %: reheat)
 G F B         gear, flaps, brake
+L             land by itself on a near airfield
 T             next contact
 Y, middle     contact nearest to the nose
 1 2 ... X     select weapon
@@ -57,6 +59,7 @@ A D           針路を左右に変える
 Shift Ctrl    高度を上げる、下げる
 W S           速度を上げる、下げる
 B             見ている場所の周りを回る、直進に戻る
+L             近い飛行場に自動で着陸
 マウス        カメラを動かす
 右ボタン      拡大 (ホイールで倍率)
 T             次の探知目標を選ぶ
@@ -71,6 +74,7 @@ A D           change the course to the left, right
 Shift Ctrl    go higher, lower
 W S           fly faster, slower
 B             circle around what you see, go straight on
+L             land by itself on a near airfield
 Mouse         move the camera
 Right button  magnify (wheel: strength)
 T             next contact
@@ -91,7 +95,8 @@ Q E           方向舵、地上では前輪
 Shift Ctrl    推力
 G F           脚、フラップ
 B             見ている場所の周りを回る、直進に戻る
-右ボタン      水平に飛ばし、カメラを動かす
+L             近い飛行場に自動で着陸
+右ボタン     水平に飛ばし、カメラを動かす
 T             次の探知目標を選ぶ
 Y 中ボタン    中央の目標を選ぶ、もう一度で解除
 {systems}
@@ -106,7 +111,8 @@ Q E           rudder, on the ground front wheel
 Shift Ctrl    power
 G F           gear, flaps
 B             circle around what you see, go straight on
-Right button  fly level, move the camera
+L             land by itself on a near airfield
+Right button fly level, move the camera
 T             next contact
 Y, middle     contact in the middle, again: none
 {systems}
@@ -124,8 +130,9 @@ W W           2 度押すと前進し続ける、B で停止
 A D           左右に向きを変える
 Q E           左右に動く
 Shift Ctrl    上昇、降下 (離すと高さを保つ)
+L             近くに自動で降りる
 {gear}
-マウス        見回す。機関砲は画面の中央を狙う
+マウス       見回す。機関砲は画面の中央を狙う
 Space 左      発射 (機関砲は押している間続く)
 右ボタン      照準器で拡大 (ホイールで倍率)
 T             次の探知目標を選ぶ
@@ -143,8 +150,9 @@ W W           pressed twice: keep going, B stops
 A D           turn left, right
 Q E           move left, right
 Shift Ctrl    climb, descend (let go: hold height)
+L             land by itself near here
 {gear}
-Mouse         look; the gun aims at the middle
+Mouse        look; the gun aims at the middle
 Space, left   fire (the gun goes on while held)
 Right button  magnify (wheel: strength)
 T             next contact
@@ -166,6 +174,7 @@ W S A D       操縦桿の代わり
 Q E           左右に向きを変える
 Shift Ctrl    上昇、降下 (離すと高さを保つ)
 B             止まって空中に留まる
+L             近くに自動で降りる
 {gear}
 右ボタン      空中で止まり、照準器で狙う
 Space 左      発射 (機関砲は押している間続く)
@@ -184,6 +193,7 @@ W S A D       the same with keys
 Q E           turn left, right
 Shift Ctrl    climb, descend (let go: hold height)
 B             stop and hover
+L             land by itself near here
 {gear}
 Right button  hover, aim through the sight
 Space, left   fire (the gun goes on while held)

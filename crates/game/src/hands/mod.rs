@@ -4,6 +4,7 @@ mod aircraft;
 mod cargo;
 mod drone;
 mod helicopter;
+mod landing;
 mod ship;
 mod vehicle;
 
@@ -77,6 +78,8 @@ pub struct Hands {
     rolls_on: bool,
     /// Horizontal course on which the automatic pilot holds an aircraft that the player has just taken over, until the stick is moved.
     pub held: Option<DVec3>,
+    /// The automatic pilot lands the aircraft since a time, until the player takes it back.
+    pub lands: Option<f64>,
     /// The mouse belongs to the game.
     pub captured: bool,
     /// The left button was pressed in this frame while the mouse already belonged to the game.
@@ -114,7 +117,7 @@ fn take_seat(mut hands: ResMut<Hands>, mut session: Option<ResMut<Session>>) {
     };
     let id = unit.id;
     // The direction in which an automatic pilot was flying ends with it.
-    let controls = Controls { aim: None, course: None, ..unit.controls.clone() };
+    let controls = Controls { aim: None, course: None, landing: None, ..unit.controls.clone() };
     // At the start of a mission an aircraft flies straight anyway.
     let handling = Handling::of(&unit.kind);
     let flies = session.as_ref().is_some_and(|s| s.time() > 0.0) && unit.flies() && handling == Handling::Aircraft;
@@ -189,6 +192,9 @@ fn drive(keys: Res<ButtonInput<KeyCode>>, time: Res<Time>, (settings, view, gaze
     let Some(unit) = session.player().filter(|u| u.alive()) else { return };
     let (id, defence) = (unit.id, unit.defence);
     let turn = axis(&keys, KeyCode::KeyD, KeyCode::KeyA).unwrap_or(0.0);
+    if matches!(hands.handling, Handling::Drone | Handling::Helicopter) && landing::hand_over(&keys, &mut hands, &mut session) {
+        return;
+    }
     match hands.handling {
         Handling::Aircraft => return,
         Handling::Drone => return drone::steer(&keys, time.delta_secs_f64(), (view.magnified, gaze.0), &settings, &mut hands, &mut session),
