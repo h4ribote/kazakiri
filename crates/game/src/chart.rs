@@ -300,8 +300,7 @@ mod tests {
 
     #[test]
     fn the_picture_shows_land_sea_and_roads_where_they_are() {
-        let library = kazakiri_testing::library();
-        let terrain = Terrain::new(&library.maps[&"std:lowlands".into()], &library).unwrap();
+        let terrain = crate::tests::ready::terrain(&kazakiri_testing::library(), "std:lowlands");
         let side = 256;
         let land = Square { middle: DVec2::ZERO, half: terrain.half_size };
         let pixels = paint(&terrain, land, side, &heights(&terrain, land, side), 224.0);

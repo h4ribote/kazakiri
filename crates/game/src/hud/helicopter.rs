@@ -182,19 +182,17 @@ mod tests {
     use kazakiri_data::Library;
     use kazakiri_sim::Kinds;
     use kazakiri_sim::glam::DQuat;
-    use kazakiri_terrain::Terrain;
 
     #[test]
     fn dangers_follow_from_the_flight_and_the_land() {
-        let library = kazakiri_testing::library();
         let kinds = Kinds::new(&Library::load(&kazakiri_testing::packs()).unwrap()).unwrap();
-        let terrain = Terrain::new(&library.maps[&"test:archipelago".into()], &library).unwrap();
+        let terrain = crate::tests::ready::terrain(&kazakiri_testing::library(), "test:archipelago");
         let craft = |unit: &str| kinds.get(&unit.into()).unwrap().helicopter.clone().unwrap();
         let (blue, red) = (craft("std:helicopter"), craft("std:red_helicopter"));
         let strip = &terrain.strips[0];
         let above = |craft: &Helicopter, place: DVec3, height: f64, velocity: DVec3| State::airborne(craft, place.with_y(terrain.surface(place.x, place.z) + craft.spec.center.y + height), velocity, DQuat::IDENTITY);
         let field = strip.center;
-        let found = |craft: &Helicopter, state: &State, gear: bool| dangers(state, craft, &Floor::from(&terrain), gear);
+        let found = |craft: &Helicopter, state: &State, gear: bool| dangers(state, craft, &Floor::from(&*terrain), gear);
         assert_eq!(found(&blue, &above(&blue, field, 20.0, DVec3::NEG_Y * 4.0), true), []);
         assert_eq!(found(&red, &above(&red, field, 20.0, DVec3::NEG_Y * 4.0), false), [Danger::GearUp]);
         assert_eq!(found(&red, &above(&red, field, 200.0, DVec3::NEG_Y * 4.0), false), []);

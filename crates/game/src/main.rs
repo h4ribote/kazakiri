@@ -37,6 +37,7 @@ use bevy::render::settings::{PowerPreference, RenderCreation, WgpuSettings};
 use bevy::window::{ExitCondition, PresentMode, WindowMode, WindowResizeConstraints, WindowResolution};
 use bevy::winit::WinitPlugin;
 use checks::{Checks, Notes};
+use kazakiri_check::Definitions;
 use kazakiri_data::Id;
 use menu::Menu;
 use options::{Scene, Size, Task};
@@ -45,9 +46,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Once};
 use std::time::Duration;
 
-/// Reads the packs and makes the menu of their missions. The maps are checked until a condition is met or all of them are, and the rest of the checks goes on behind the menu.
-fn open(packs: PathBuf, language: &str, mistake: Option<String>, wanted: Option<&Id>, enough: impl Fn(&Menu) -> bool) -> (Content, Menu, Checks) {
-    let definitions = Arc::new(kazakiri_check::read(&packs));
+/// Makes the menu of the missions in the packs that have been read from a folder. The maps are checked until a condition is met or all of them are, and the rest of the checks goes on behind the menu.
+fn open(definitions: Definitions, packs: PathBuf, language: &str, mistake: Option<String>, wanted: Option<&Id>, enough: impl Fn(&Menu) -> bool) -> (Content, Menu, Checks) {
+    let definitions = Arc::new(definitions);
     let mut content = Content { library: definitions.library.clone(), kinds: definitions.kinds.clone(), terrains: Default::default(), packs };
     // Mistakes in the packs and the settings only cost what they concern.
     let notes = Notes::new(&content, mistake, definitions.problems.clone());
@@ -66,7 +67,7 @@ fn start() -> anyhow::Result<AppExit> {
     }
     // A human waits only for the mission that begins at once, and scripts for everything.
     let plays = options.task == Task::Play;
-    let (mut content, menu, checks) = open(packs, &settings.language, mistake, options.mission.as_ref(), |menu| plays && options.mission.as_ref().is_none_or(|m| !menu.awaited.contains(m)));
+    let (mut content, menu, checks) = open(kazakiri_check::read(&packs), packs, &settings.language, mistake, options.mission.as_ref(), |menu| plays && options.mission.as_ref().is_none_or(|m| !menu.awaited.contains(m)));
 
     let problems = || menu.problems.join("\n");
     // The first mission lends its map and aircraft to the built-in ones.

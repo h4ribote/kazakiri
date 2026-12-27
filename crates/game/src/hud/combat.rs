@@ -513,7 +513,7 @@ mod tests {
 
     #[test]
     fn rapid_cannons_do_not_seem_to_load() {
-        let content = kazakiri_check::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs"));
+        let content = crate::tests::ready::content(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs"));
         let rapid = |unit: &str, component: &str| {
             let kind = content.kinds.get(&unit.into()).unwrap();
             is_rapid(&kind.equipment[kind.component(component).unwrap()].spec, &content.kinds)

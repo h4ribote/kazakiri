@@ -142,8 +142,7 @@ mod tests {
 
     #[test]
     fn foam_near_the_camera_consists_of_small_flakes() {
-        let library = kazakiri_testing::library();
-        let terrain = Arc::new(Terrain::new(&library.maps[&"test:archipelago".into()], &library).unwrap());
+        let terrain = crate::tests::ready::terrain(&kazakiri_testing::library(), "test:archipelago");
         let sea = Sea::new(terrain, &Look { environment: Environment::default(), ground: Ground::default() });
         // Longest edge of the foam in a square on the open sea.
         let longest = |level: i32| {

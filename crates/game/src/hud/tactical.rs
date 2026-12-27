@@ -406,8 +406,7 @@ mod tests {
 
     #[test]
     fn coast_follows_the_sea_level() {
-        let library = kazakiri_testing::library();
-        let terrain = Terrain::new(&library.maps[&"test:archipelago".into()], &library).unwrap();
+        let terrain = crate::tests::ready::terrain(&kazakiri_testing::library(), "test:archipelago");
         let coast = coastline(&terrain, 180);
         assert!(coast.len() > 200);
         // Interpolation between grid points stays near the shore.

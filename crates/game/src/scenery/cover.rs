@@ -362,8 +362,7 @@ mod tests {
 
     fn stock(map: &str) -> Stock {
         let library = kazakiri_testing::library();
-        let terrain = Terrain::new(&library.maps[&map.into()], &library).unwrap();
-        Stock::new(Arc::new(terrain), Arc::new(library))
+        Stock::new(crate::tests::ready::terrain(&library, map), Arc::new(library))
     }
 
     /// Grove in the middle of the planned wood of `test:grounds`, and one in its dense scrub.

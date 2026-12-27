@@ -137,7 +137,7 @@ mod tests {
     }
 
     fn app() -> App {
-        let mut app = App::new();
+        let mut app = crate::tests::app();
         app.insert_resource(crate::session::tests::afloat()).insert_resource(look()).insert_resource(Hour::default()).init_resource::<Viewpoint>().init_resource::<ClearColor>().init_resource::<GlobalAmbientLight>();
         let mut materials = Assets::<StandardMaterial>::default();
         let water = materials.add(StandardMaterial::default());

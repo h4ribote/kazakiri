@@ -12,6 +12,7 @@ use kazakiri_sim::{ship, vehicle};
 use kazakiri_terrain::{GROVE, Terrain};
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::sync::Arc;
 
 type Color = [u8; 3];
 
@@ -56,7 +57,7 @@ struct Site<'a> {
     library: &'a Library,
     id: Id,
     map: &'a Map,
-    terrain: Terrain,
+    terrain: Arc<Terrain>,
     /// All mistakes of the map.
     problems: Vec<Problem>,
 }

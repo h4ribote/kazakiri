@@ -239,21 +239,35 @@ impl Session {
 pub mod tests {
     use super::*;
     use crate::script::scenario;
+    use crate::tests::ready;
+    use std::sync::LazyLock;
 
     /// The built-in flight over the archipelago for tests with the player's unit alone in the air.
     pub fn flight() -> Session {
-        let mut library = kazakiri_testing::library();
-        let kinds = Kinds::new(&library).unwrap();
-        let model = kazakiri_testing::on_archipelago(&mut library, "std:training");
-        scenario::add(&mut library, &kinds, &model).unwrap();
-        Session::new(Sim::new(&library, &kinds, &scenario::id(0), 1).unwrap())
+        static FLIGHT: LazyLock<(Library, Kinds, Arc<Terrain>)> = LazyLock::new(|| {
+            let mut library = kazakiri_testing::library();
+            let kinds = Kinds::new(&library).unwrap();
+            let model = kazakiri_testing::on_archipelago(&mut library, "std:training");
+            scenario::add(&mut library, &kinds, &model).unwrap();
+            let terrain = ready::terrain(&library, "test:archipelago");
+            (library, kinds, terrain)
+        });
+        let (library, kinds, terrain) = &*FLIGHT;
+        Session::new(Sim::on(terrain.clone(), library, kinds, &scenario::id(0), 1).unwrap())
     }
+
+    /// The packs for the tests, which must not have any mistake.
+    static TRIAL: LazyLock<kazakiri_check::Content> = LazyLock::new(|| {
+        let content = ready::content(crate::tests::trial_packs().path());
+        assert!(content.problems.is_empty(), "{:?}", content.problems.iter().map(|p| p.to_string()).collect::<Vec<_>>());
+        content
+    });
 
     /// A mission of the packs for the tests.
     pub fn trial(mission: &str) -> Session {
-        let content = kazakiri_check::load(crate::tests::trial_packs().path());
-        assert!(content.problems.is_empty(), "{:?}", content.problems.iter().map(|p| p.to_string()).collect::<Vec<_>>());
-        Session::new(Sim::new(&content.library, &content.kinds, &mission.into(), 1).unwrap())
+        let mission = mission.into();
+        let terrain = &TRIAL.terrains[&TRIAL.library.missions[&mission].value.map];
+        Session::new(Sim::on(terrain.clone(), &TRIAL.library, &TRIAL.kinds, &mission, 1).unwrap())
     }
 
     /// The escort of two freighters from the standard pack.

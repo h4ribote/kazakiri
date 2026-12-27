@@ -227,13 +227,13 @@ fn climbable(terrain: &Terrain, p: DVec3) -> bool {
 mod tests {
     use super::super::paint::Paint;
     use super::*;
+    use std::sync::Arc;
 
-    fn map(id: &str) -> Terrain {
-        let library = kazakiri_testing::library();
-        Terrain::new(&library.maps[&id.into()], &library).unwrap()
+    fn map(id: &str) -> Arc<Terrain> {
+        crate::tests::ready::terrain(&kazakiri_testing::library(), id)
     }
 
-    fn archipelago() -> Terrain {
+    fn archipelago() -> Arc<Terrain> {
         map("test:archipelago")
     }
 

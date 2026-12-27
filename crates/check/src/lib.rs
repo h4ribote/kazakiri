@@ -44,6 +44,8 @@ pub struct Definitions {
     pub library: Arc<Library>,
     pub kinds: Kinds,
     pub problems: Vec<Problem>,
+    /// Terrain without flaws of maps that have been built already. Trying out a map takes it from here instead of building it again.
+    pub built: BTreeMap<Id, Arc<Terrain>>,
     /// Definitions with a problem, and entries of missions with one.
     known: BTreeSet<(&'static str, Id)>,
     entries: BTreeSet<(Id, String)>,
@@ -69,7 +71,7 @@ pub fn read(packs: &Path) -> Definitions {
     let folder = packs.to_path_buf();
     aside(move || guarded(|| read_here(&folder))).join().expect("failures are caught").unwrap_or_else(|message| {
         let library = Library::default();
-        Definitions { kinds: Kinds::prepare(&library).0, library: Arc::new(library), problems: vec![Problem::file(packs, message)], known: BTreeSet::new(), entries: BTreeSet::new() }
+        Definitions { kinds: Kinds::prepare(&library).0, library: Arc::new(library), problems: vec![Problem::file(packs, message)], built: BTreeMap::new(), known: BTreeSet::new(), entries: BTreeSet::new() }
     })
 }
 
@@ -89,7 +91,7 @@ fn read_here(packs: &Path) -> Definitions {
     Problem::tidy(&mut problems);
     let known = problems.iter().filter_map(|p| p.definition.clone()).collect();
     let entries = problems.iter().filter_map(|p| p.definition.clone().filter(|(kind, _)| *kind == "mission").map(|(_, id)| (id, p.item.to_string()))).collect();
-    Definitions { library: Arc::new(library), kinds, problems, known, entries }
+    Definitions { library: Arc::new(library), kinds, problems, built: BTreeMap::new(), known, entries }
 }
 
 impl Definitions {
@@ -112,12 +114,16 @@ impl Definitions {
     }
 
     /// Builds as much of a map as its mistakes allow. Returns the terrain, whether nothing is missing in it, and the mistakes that only the terrain shows.
-    fn survey(&self, id: &Id) -> (Option<Terrain>, bool, Vec<Problem>) {
+    fn survey(&self, id: &Id) -> (Option<Arc<Terrain>>, bool, Vec<Problem>) {
         let library = &*self.library;
-        match guarded(|| Terrain::draft(&library.maps[id], library)) {
+        let drafted = match self.built.get(id) {
+            Some(terrain) => Ok((terrain.clone(), vec![])),
+            None => guarded(|| Terrain::draft(&library.maps[id], library)).map(|(terrain, flaws)| (Arc::new(terrain), flaws.0)),
+        };
+        match drafted {
             Ok((terrain, flaws)) => {
-                let flawless = flaws.0.is_empty();
-                let flaws = flaws.0.into_iter().filter(|flaw| !flaw.elsewhere).map(|flaw| (flaw.item, flaw.message));
+                let flawless = flaws.is_empty();
+                let flaws = flaws.into_iter().filter(|flaw| !flaw.elsewhere).map(|flaw| (flaw.item, flaw.message));
                 let remarks = terrain.layout().remarks.iter().map(|r| (r.item.clone(), r.message.clone()));
                 let problems = flaws.chain(remarks).map(|(item, message)| library.problem("map", id, item, message)).collect();
                 (Some(terrain), flawless, problems)
@@ -129,7 +135,7 @@ impl Definitions {
     fn try_map(&self, id: &Id) -> Trial {
         let library = &*self.library;
         let (terrain, flawless, mut problems) = self.survey(id);
-        let Some(terrain) = terrain.filter(|_| flawless).map(Arc::new) else { return Trial { map: id.clone(), terrain: None, playable: vec![], problems } };
+        let Some(terrain) = terrain.filter(|_| flawless) else { return Trial { map: id.clone(), terrain: None, playable: vec![], problems } };
         let missions: Vec<(&Id, &Mission)> = library.missions.iter().filter(|(_, m)| m.value.map == *id).map(|(id, m)| (id, &*m.value)).collect();
         let tried = in_parallel(&missions, |(id, mission)| guarded(|| self.try_mission(id, mission, &terrain)).unwrap_or_else(|message| (false, vec![(Item::default(), message)])));
         let mut playable = vec![];
@@ -153,22 +159,27 @@ impl Definitions {
             Err(e) => (false, vec![(Item::default(), format!("{e:#}"))]),
         }
     }
+
+    /// Tries out all maps with their missions, and keeps what can be used.
+    pub fn finish(self) -> Content {
+        let definitions = Arc::new(self);
+        let mut problems = definitions.problems.clone();
+        let (mut terrains, mut playable) = (BTreeMap::new(), BTreeSet::new());
+        let mut trials: Vec<Trial> = definitions.try_out(definitions.library.maps.keys().cloned().collect()).iter().collect();
+        trials.sort_by(|a, b| a.map.cmp(&b.map));
+        for trial in trials {
+            terrains.extend(trial.terrain.map(|terrain| (trial.map, terrain)));
+            playable.extend(trial.playable);
+            problems.extend(trial.problems);
+        }
+        Problem::tidy(&mut problems);
+        Content { library: definitions.library.clone(), kinds: definitions.kinds.clone(), terrains, playable, problems }
+    }
 }
 
 /// Loads all packs and tries out all of their definitions.
 pub fn load(packs: &Path) -> Content {
-    let definitions = Arc::new(read(packs));
-    let mut problems = definitions.problems.clone();
-    let (mut terrains, mut playable) = (BTreeMap::new(), BTreeSet::new());
-    let mut trials: Vec<Trial> = definitions.try_out(definitions.library.maps.keys().cloned().collect()).iter().collect();
-    trials.sort_by(|a, b| a.map.cmp(&b.map));
-    for trial in trials {
-        terrains.extend(trial.terrain.map(|terrain| (trial.map, terrain)));
-        playable.extend(trial.playable);
-        problems.extend(trial.problems);
-    }
-    Problem::tidy(&mut problems);
-    Content { library: definitions.library.clone(), kinds: definitions.kinds.clone(), terrains, playable, problems }
+    read(packs).finish()
 }
 
 /// Describes all packs in a directory with their mistakes.

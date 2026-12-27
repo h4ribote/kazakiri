@@ -257,7 +257,7 @@ mod tests {
     /// Menu for the standard pack together with another one after all checks.
     fn menu(files: &[(&str, &str)]) -> (Arc<Library>, Menu) {
         let folder = crate::tests::packs(files);
-        let (content, menu, _) = crate::open(folder.path().into(), "ja", None, None, |_| false);
+        let (content, menu, _) = crate::open(crate::tests::ready::definitions(folder.path()), folder.path().into(), "ja", None, None, |_| false);
         (content.library, menu)
     }
 

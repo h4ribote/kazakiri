@@ -71,7 +71,7 @@ fn keys_guide_a_drone_and_the_camera_stays_on_its_place() {
         DVec3::new(wanted.sin(), 0.0, -wanted.cos()).angle_between(to) < 0.05
     });
     game.keep(KeyCode::KeyW, "more speed", 10, |g| g.get::<Hands>().course.unwrap().speed > 55.0);
-    game.until("the way to the tank", 120, |g| g.off() < 1500.0);
+    game.wait("the way to the tank", 120.0, |g| g.off() < 1500.0);
     assert!(game.unit().position.y > 300.0 && !game.shows("CIRCLES"));
 
     // Circles around the place that the camera shows.
@@ -80,8 +80,10 @@ fn keys_guide_a_drone_and_the_camera_stays_on_its_place() {
     game.press(KeyCode::KeyB);
     assert!(matches!(game.get::<Hands>().course.unwrap().way, Way::Around { radius, .. } if (1200.0..1700.0).contains(&radius)) && game.shows("CIRCLES"));
     let place = game.get::<Gaze>().0;
-    for _ in 0..6 {
-        game.run(60 * 15);
+    for part in 0..6 {
+        // The first part passes in real time.
+        let next = game.time() + 15.0;
+        if part == 0 { game.run(60 * 15) } else { game.wait("a part of the circle", 16.0, |g| g.time() >= next) }
         assert!((1100.0..1900.0).contains(&game.off()), "{:.0} m off", game.off());
         assert!(game.get::<Gaze>().0.distance(place) < 40.0, "the camera has drifted by {:.0} m", game.get::<Gaze>().0.distance(place));
     }
@@ -90,7 +92,7 @@ fn keys_guide_a_drone_and_the_camera_stays_on_its_place() {
     assert_eq!(victim(&game), "tank");
     // The same key ends the circle.
     game.press(KeyCode::KeyB);
-    game.until("the way out", 90, |g| g.off() > 2500.0);
+    game.wait("the way out", 90.0, |g| g.off() > 2500.0);
 }
 
 #[test]

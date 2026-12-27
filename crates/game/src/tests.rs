@@ -5,6 +5,7 @@ mod drone;
 mod helicopter;
 mod landing;
 mod practice;
+pub mod ready;
 
 use crate::atlas::Atlas;
 use crate::checks::Checks;
@@ -24,6 +25,7 @@ use crate::{
     furnish,
     models::{Posts, Wardrobe},
 };
+use bevy::ecs::schedule::SingleThreadedExecutor;
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input::mouse::{MouseButtonInput, MouseMotion, MouseScrollUnit, MouseWheel};
@@ -32,9 +34,11 @@ use bevy::prelude::*;
 use bevy::render::RenderPlugin;
 use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
 use bevy::render::settings::{RenderCreation, WgpuSettings};
+use bevy::tasks::{AsyncComputeTaskPool, ComputeTaskPool, IoTaskPool, TaskPoolBuilder, available_parallelism};
 use bevy::time::TimeUpdateStrategy;
 use bevy::window::{ExitCondition, PrimaryWindow, WindowResolution};
 use bevy::winit::WinitPlugin;
+use kazakiri_check::Definitions;
 use kazakiri_data::Id;
 use kazakiri_data::unit::component::RadarRole;
 use kazakiri_sim::glam::{DQuat, DVec2, DVec3};
@@ -73,19 +77,30 @@ pub fn trial_packs() -> tempfile::TempDir {
     folder
 }
 
+/// An app on the threads that all tests share: every core builds land in the background, and the work of a frame, which is small without a renderer, is not divided any further.
+pub fn app() -> App {
+    let pool = |threads: usize| move || TaskPoolBuilder::new().num_threads(threads).build();
+    IoTaskPool::get_or_init(pool(4));
+    AsyncComputeTaskPool::get_or_init(pool(available_parallelism()));
+    ComputeTaskPool::get_or_init(pool(1));
+    App::new()
+}
+
 struct Game(App);
 
 impl Game {
+    /// The game after all checks. Its systems run one after the other, because waking other threads would take longer than most of them.
     fn new(packs: &Path) -> Game {
-        let mut game = Game::early(packs, |_| false);
+        let mut game = Game::early(ready::definitions(packs), packs, |_| false);
+        game.0.world_mut().resource_mut::<Schedules>().iter_mut().for_each(|(_, schedule)| _ = schedule.set_executor(SingleThreadedExecutor::new()));
         game.run(1);
         assert!(!game.0.world().contains_resource::<Checks>());
         game
     }
 
-    /// The game as soon as enough is known of the missions, while the checks go on.
-    fn early(packs: &Path, enough: impl Fn(&Menu) -> bool) -> Game {
-        let (content, menu, checks) = crate::open(packs.into(), "en", None, None, enough);
+    /// The game as soon as enough is known of the missions, while the checks go on. Its systems run side by side as in the program.
+    fn early(definitions: Definitions, packs: &Path, enough: impl Fn(&Menu) -> bool) -> Game {
+        let (content, menu, checks) = crate::open(definitions, packs.into(), "en", None, None, enough);
         let window = Window { resolution: WindowResolution::new(WINDOW.x as u32, WINDOW.y as u32), ..default() };
         let plugins = DefaultPlugins
             .set(AssetPlugin { file_path: packs.to_string_lossy().into_owned(), ..default() })
@@ -94,7 +109,7 @@ impl Game {
             .disable::<WinitPlugin>()
             .disable::<LogPlugin>()
             .disable::<PipelinedRenderingPlugin>();
-        let mut app = App::new();
+        let mut app = app();
         app.add_plugins(plugins);
         app.insert_resource(Chosen(menu.missions[0].clone())).insert_resource(Seed(Some(1))).insert_state(Screen::Menu);
         furnish(&mut app, content, Settings { language: "en".into(), ..default() }, menu);
@@ -209,7 +224,7 @@ impl Game {
     }
 
     fn wait_for(&mut self, wanted: Option<Phase>) {
-        for _ in 0..20_000 {
+        for _ in 0..200_000 {
             if self.phase() == wanted {
                 return self.run(1);
             }
@@ -349,19 +364,21 @@ fn missions_become_startable_while_the_menu_is_open() {
     // The map has all places of the mission, and land that only its terrain shows to be too far away.
     let wide = "extends = 'std:archipelago'\nlayers.far = { type = 'plateau', at = ['36km', 0], radius = '5km', height = '5m', blend = '100m' }";
     let folder = packs(&[("maps/wide.toml", wide), ("missions/wide.toml", "extends = 'std:training'\nname = 'Wide'\nmap = 'extra:wide'\norder = -5")]);
-    let (_, menu, _) = crate::open(folder.path().into(), "en", None, None, |_| true);
+    let read = || kazakiri_check::read(folder.path());
+    let (_, menu, _) = crate::open(read(), folder.path().into(), "en", None, None, |_| true);
     assert!(menu.missions[0].0 == "extra:wide" && menu.missions.len() > 5 && menu.problems.is_empty());
     assert!(menu.playable.is_empty() && menu.awaited.len() == menu.missions.len());
 
     // Results may arrive during the first frames.
-    let mut game = Game::early(folder.path(), |_| true);
+    let mut game = Game::early(read(), folder.path(), |_| true);
     let menu = game.get::<Menu>();
     assert_eq!(menu.problems.is_empty(), menu.awaited.contains(&menu.missions[0]));
     for _ in 0..60_000 {
         let menu = game.get::<Menu>();
         // A mission is either awaited, startable or one of those with a mistake.
         assert!(menu.awaited.is_disjoint(&menu.playable));
-        if menu.awaited.is_empty() {
+        // The checks end a moment after their last result.
+        if menu.awaited.is_empty() && !game.0.world().contains_resource::<Checks>() {
             break;
         }
         game.run(1);

@@ -31,8 +31,10 @@ pub fn is_built_in(id: &Id) -> bool {
 /// Adds one mission for every crowd. The map and, if there is one, the aircraft are those of an existing mission.
 pub fn add(library: &mut Library, kinds: &Kinds, model: &Id) -> Result<()> {
     let base = library.missions.get(model).with_context(|| format!("mission \"{model}\" does not exist"))?.value.clone();
+    let map = library.maps.get(&base.map).with_context(|| format!("map \"{}\" does not exist", base.map))?;
+    let terrain = Terrain::new(map, library)?;
     for (i, (count, hostile)) in CROWDS.into_iter().enumerate() {
-        let mission = build(library, kinds, &base, count, hostile)?;
+        let mission = build(library, kinds, &base, &terrain, count, hostile)?;
         library.missions.insert(id(i), Entry { value: Arc::new(mission), folder: PathBuf::new() });
     }
     Ok(())
@@ -53,7 +55,7 @@ pub fn add_town(library: &mut Library, kinds: &Kinds, model: &Id) -> Result<Opti
         let Ok(terrain) = Terrain::new(&library.maps[&map], library) else { continue };
         let away = |p: &DVec3| DVec2::new(p.x, p.z).distance(middle);
         let Some(crossing) = terrain.layout().crossings.iter().map(|c| c.at).min_by(|a, b| away(a).total_cmp(&away(b))) else { continue };
-        let mission = build(library, kinds, &Mission { map, ..(*base).clone() }, 0, false)?;
+        let mission = build(library, kinds, &Mission { map, ..(*base).clone() }, &terrain, 0, false)?;
         library.missions.insert(town(), Entry { value: Arc::new(mission), folder: PathBuf::new() });
         return Ok(Some(crossing));
     }
@@ -64,9 +66,8 @@ fn point(p: DVec2) -> Point {
     Point { east: p.x, north: p.y }
 }
 
-fn build(library: &Library, kinds: &Kinds, base: &Mission, count: usize, hostile: bool) -> Result<Mission> {
-    let map = library.maps.get(&base.map).with_context(|| format!("map \"{}\" does not exist", base.map))?;
-    let terrain = Terrain::new(map, library)?;
+/// Mission on the finished terrain of the map of an existing one.
+fn build(library: &Library, kinds: &Kinds, base: &Mission, terrain: &Terrain, count: usize, hostile: bool) -> Result<Mission> {
     // The route leads northward past the first airfield.
     let home = terrain.strips.first().map_or(DVec2::ZERO, |s| DVec2::new(s.center.x, -s.center.z));
     let start = home + DVec2::new(-1900.0, -7500.0);
@@ -75,7 +76,7 @@ fn build(library: &Library, kinds: &Kinds, base: &Mission, count: usize, hostile
 
     let of_class = |class: Class| -> Vec<&Id> { kinds.iter().filter(|k| k.def.class == class && k.model.is_some()).map(|k| &k.id).collect() };
     let (aircraft, ships) = (of_class(Class::Aircraft), of_class(Class::Ship));
-    let sea = moorings(&terrain, start);
+    let sea = moorings(terrain, start);
     let place = |unit: &Id, side: &str, at: DVec2, altitude: f64, speed: f64, route: Option<String>| Placement {
         unit: unit.clone(),
         side: side.into(),
@@ -153,21 +154,23 @@ pub fn steer(world: &mut World) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tests::ready;
     use kazakiri_sim::World;
 
     #[test]
     fn missions_of_ships_and_vehicles_lend_an_aircraft() {
-        let kazakiri_check::Content { mut library, kinds, .. } = kazakiri_check::load(crate::tests::trial_packs().path());
+        let kazakiri_check::Content { mut library, kinds, .. } = ready::content(crate::tests::trial_packs().path());
         for mission in ["extra:convoy", "extra:patrol"] {
             add(Arc::make_mut(&mut library), &kinds, &mission.into()).unwrap();
-            let world = World::new(&library, &kinds, &id(0), 1).unwrap();
+            let terrain = ready::terrain(&library, &library.missions[&id(0)].value.map.0);
+            let world = World::on(terrain, &library, &kinds, &id(0), 1).unwrap();
             assert!(world.get(world.player()).unwrap().flight().is_some(), "{mission}");
         }
     }
 
     #[test]
     fn the_town_is_the_largest_of_all_maps() {
-        let kazakiri_check::Content { mut library, kinds, .. } = kazakiri_check::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs"));
+        let kazakiri_check::Content { mut library, kinds, .. } = ready::content(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs"));
         let library = Arc::make_mut(&mut library);
         let crossing = add_town(library, &kinds, &"std:training".into()).unwrap().unwrap();
         let most = library.maps.values().flat_map(|m| m.value.towns.values()).map(|t| t.houses).max().unwrap();
@@ -185,8 +188,9 @@ mod tests {
         let mut library = Library::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")).unwrap();
         let kinds = Kinds::new(&library).unwrap();
         add(&mut library, &kinds, &"std:training".into()).unwrap();
+        let terrain = ready::terrain(&library, &library.missions[&id(0)].value.map.0);
         for (i, (count, _)) in CROWDS.into_iter().enumerate() {
-            let world = World::new(&library, &kinds, &id(i), 1).unwrap();
+            let world = World::on(terrain.clone(), &library, &kinds, &id(i), 1).unwrap();
             let own = world.units().iter().filter(|u| !u.name.is_empty());
             assert_eq!(own.clone().count(), count + 1);
             for unit in own {

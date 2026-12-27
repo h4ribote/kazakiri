@@ -188,8 +188,7 @@ mod tests {
 
     #[test]
     fn wires_break_with_their_poles() {
-        let library = kazakiri_testing::library();
-        let terrain = Arc::new(Terrain::new(&library.maps[&"test:grounds".into()], &library).unwrap());
+        let terrain = crate::tests::ready::terrain(&kazakiri_testing::library(), "test:grounds");
         let wires = Wires::new(terrain.clone());
         let layout = terrain.layout();
         let count = |lost: &Lost| -> usize { wires.squares.keys().map(|[x, z]| wires.piece(Square { level: LEVEL, x: *x, z: *z }, lost).mesh.count_vertices()).sum() };

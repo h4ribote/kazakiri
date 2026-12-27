@@ -690,8 +690,7 @@ mod tests {
 
     #[test]
     fn dust_depends_on_the_ground_below() {
-        let library = kazakiri_testing::library();
-        let terrain = Terrain::new(&library.maps[&"std:lowlands".into()], &library).unwrap();
+        let terrain = crate::tests::ready::terrain(&kazakiri_testing::library(), "std:lowlands");
         let strip = &terrain.strips[0];
         let on = |right: f64, back: f64| {
             let p = strip.place(right, back);

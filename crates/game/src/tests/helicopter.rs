@@ -48,6 +48,19 @@ impl Game {
         panic!("{what} takes too long: at {} with {} and {:?}", unit.position, unit.velocity, unit.controls.wish);
     }
 
+    /// The same for a long wait, in accelerated time.
+    pub(super) fn wait(&mut self, what: &str, seconds: f64, holds: impl Fn(&mut Game) -> bool) {
+        let end = self.time() + seconds;
+        while !holds(self) {
+            assert!(self.time() < end, "{what} takes too long: at {} with {}", self.unit().position, self.unit().velocity);
+            // A new event returns to real time, and a slow machine would do so as well.
+            let mut pace = self.0.world_mut().resource_mut::<Pace>();
+            (pace.rate, pace.budget) = (8, f64::INFINITY);
+            self.run(1);
+        }
+        self.0.world_mut().resource_mut::<Pace>().rate = 1;
+    }
+
     /// Holds a key until something is true.
     pub(super) fn keep(&mut self, key: KeyCode, what: &str, seconds: usize, holds: impl Fn(&mut Game) -> bool) {
         self.hold(key, ButtonState::Pressed);

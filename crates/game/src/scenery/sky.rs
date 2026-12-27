@@ -372,7 +372,7 @@ mod tests {
 
     #[test]
     fn a_camera_that_comes_late_gets_the_haze_as_well() {
-        let mut app = App::new();
+        let mut app = crate::tests::app();
         app.insert_resource(at(46.0)).add_systems(Update, haze);
         app.update();
         let camera = app.world_mut().spawn(Camera3d::default()).id();

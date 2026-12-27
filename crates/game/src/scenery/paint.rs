@@ -591,9 +591,8 @@ pub mod tests {
     use kazakiri_data::{Id, Map};
     use kazakiri_testing::entry;
 
-    fn grounds() -> Terrain {
-        let library = kazakiri_testing::library();
-        Terrain::new(&library.maps[&"test:grounds".into()], &library).unwrap()
+    fn grounds() -> std::sync::Arc<Terrain> {
+        crate::tests::ready::terrain(&kazakiri_testing::library(), "test:grounds")
     }
 
     /// Level land that is full of fields with strips, with two roads that have three lines each and meet a narrow one.

@@ -44,11 +44,17 @@ opt-level = 3
 opt-level = 3
 debug-assertions = false
 
-# The simulation runs long scenarios in tests.
+# The simulation runs long scenarios in tests, and the tests of the game run the whole display.
 [profile.dev.package.kazakiri-sim]
 opt-level = 2
 [profile.dev.package.kazakiri-terrain]
 opt-level = 3
+[profile.dev.package.kazakiri-data]
+opt-level = 2
+[profile.dev.package.kazakiri-check]
+opt-level = 2
+[profile.dev.package.kazakiri]
+opt-level = 1
 
 [profile.release]
 lto = "thin"

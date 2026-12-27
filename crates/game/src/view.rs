@@ -482,7 +482,7 @@ mod tests {
 
     #[test]
     fn world_holds_still_when_the_origin_moves() {
-        let mut app = App::new();
+        let mut app = crate::tests::app();
         let landmark = DVec3::new(300.0, 20.0, -4000.0);
         let mark = app.world_mut().spawn((Anchor(landmark), Transform::default())).id();
         let camera = app.world_mut().spawn((Camera3d::default(), Transform::default(), Projection::default())).id();

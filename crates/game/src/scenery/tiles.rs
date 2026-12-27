@@ -481,9 +481,10 @@ mod tests {
         let mission = kazakiri_data::Mission { map: "test:bare".into(), ..(*entry.value).clone() };
         library.missions.insert("test:bare".into(), Entry { value: Arc::new(mission), ..entry });
         let kinds = Kinds::new(&library).unwrap();
-        let mut app = App::new();
+        let mut app = crate::tests::app();
         app.add_plugins((MinimalPlugins, AssetPlugin::default(), StatesPlugin)).init_asset::<Mesh>().init_asset::<StandardMaterial>();
-        app.insert_resource(Content { library: Arc::new(library), kinds, terrains: Default::default(), packs: "packs".into() }).insert_resource(Chosen("test:training".into())).init_state::<Screen>();
+        let terrains = crate::tests::ready::terrains(&library);
+        app.insert_resource(Content { library: Arc::new(library), kinds, terrains, packs: "packs".into() }).insert_resource(Chosen("test:training".into())).init_state::<Screen>();
         app.init_resource::<ClearColor>().init_resource::<GlobalAmbientLight>();
         app.add_plugins((PlacePlugin, SessionPlugin, SceneryPlugin));
         app.add_systems(Update, (|view: Res<Viewpoint>, mut origin: ResMut<Origin>| if origin.is_far_from(view.0) { origin.move_to(view.0) }).in_set(Stage::View));
