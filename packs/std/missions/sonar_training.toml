@@ -1,0 +1,142 @@
+name = { ja = "ソナーの訓練", en = "Sonar practice" }
+order = 17
+map = "std:archipelago"
+player = "manta"
+
+[briefing]
+ja = """
+潜水艦で船の音を聞き、場所を突き止めてから、潜水艦を探すコルベットをやり過ごす。
+ソナーは音の方向だけを教える。戦術表示の線の先に船がいる。線を横切る向きに進み、A か D で反対の向きへ折り返すと、線が交わる所から距離が分かり、だ円と印になる。P の探信音なら 1 度で分かるが、周りの船にも聞こえる。
+遅いほどよく聞こえ、見つかりにくい。深さ 60 m に水温の境目があり、その上と下では互いの音がほとんど届かない。G は、遠くまで聞こえる曳航ソナーの出し入れ。時間がかかるときは . で時間を加速できる。
+"""
+en = """
+Listen to a ship from a submarine, find out where it is, and then slip past a corvette that looks for submarines.
+A sonar only tells directions. The ship is somewhere on the line in the tactical display. Go across the line and then turn back with A or D: the lines cross, and the distance becomes known as an ellipse with a symbol. A ping with P tells it at once, but the ships around hear it as well.
+A slow boat hears better and is harder to find. At a depth of 60 m warm water ends and cold water begins, and hardly any sound passes between both. G brings the towed sonar out and in, which hears farther. The key . speeds up time on long ways.
+"""
+
+[environment]
+layer = "60m"
+
+[sides.blue]
+name = { ja = "青軍", en = "Blue" }
+color = "#4f9dff"
+enemies = ["red"]
+
+[sides.red]
+name = { ja = "探知役", en = "Hunters" }
+color = "#ff5a4f"
+
+[sides.trade]
+name = { ja = "民間", en = "Civilian" }
+color = "#c8c8b0"
+
+[units.manta]
+unit = "std:submarine"
+side = "blue"
+name = { ja = "マンタ", en = "Manta" }
+start = { at = [-12600, -2700], heading = "80deg", speed = "10kt", depth = "40m" }
+orders = { route = "passage", switches = { towed_sonar = false } }
+
+[units.halcyon]
+unit = "std:freighter"
+side = "trade"
+name = { ja = "ハルシオン", en = "Halcyon" }
+start = { at = [-14200, 1600], heading = "90deg", speed = "9kt" }
+orders = { route = "trade_way" }
+
+# Its towed sonar would listen below the layer and stays on board.
+[units.hunter]
+unit = "std:red_corvette"
+side = "red"
+start = { at = [-8300, 6600], heading = "225deg", speed = "10kt" }
+orders = { route = "hunt", ping = true, hold_fire = true, switches = { towed_sonar = false } }
+waits = true
+
+[routes.passage]
+points = [[-12000, -1000], [-10400, 1100]]
+speed = "6kt"
+
+[routes.trade_way]
+points = [[-9500, 1600], [-5000, -4500]]
+speed = "9kt"
+
+[routes.hunt]
+points = [[-12300, 2700], [-15800, -1300]]
+speed = "10kt"
+
+# The altitude is that of the middle of the hull, which lies 3.5 m below the surface when the boat is afloat.
+[zones.cold_water]
+at = [-12000, -1000]
+radius = "30km"
+altitude = ["-400m", "-75m"]
+
+[zones.exit]
+at = [-10400, 1100]
+radius = "800m"
+
+[objectives.listen]
+text = { ja = "貨物船の音を聞く", en = "Hear the freighter" }
+
+[objectives.find]
+text = { ja = "針路を変え、貨物船の場所を突き止める", en = "Change course and find the freighter's place" }
+
+[objectives.layer]
+text = { ja = "水温の境目より下へ潜る (Q)", en = "Dive below the layer (Q)" }
+hidden = true
+
+[objectives.escape]
+text = { ja = "目標地点まで抜ける", en = "Slip through to the mark" }
+mark = { zone = "exit" }
+hidden = true
+
+[objectives.unseen]
+text = { ja = "コルベットに見つからない", en = "Stay hidden from the corvette" }
+required = false
+hidden = true
+
+[triggers.heard]
+when = { heard = { unit = "halcyon", by = "manta" } }
+delay = "6s"
+do = [
+    { complete = "listen" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "聞こえるな。円の表示の線の先に船がいる。まだ距離は分からない。A を押し続け、線を横切って反対の西を向くまで曲がり、しばらく真っすぐ進め。", en = "You hear it. The ship lies somewhere on the line in the round display, but its distance is unknown. Hold A until you have turned past the line and head west, and then go straight on for a while." } } },
+]
+
+[triggers.patience]
+when = { all = [{ time = "300s" }, { not = { detected = { unit = "halcyon", by = "blue" } } }] }
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "まだ分からないなら、反対側へもう一度曲がれ。急ぐなら P で探信音を打て。1 度で場所が分かる。", en = "If the place is still unknown, turn to the other side as well. Or send a ping with P, which tells it at once." } } }]
+
+[triggers.found]
+when = { detected = { unit = "halcyon", by = "blue" } }
+delay = "4s"
+do = [
+    { complete = "find" },
+    { reveal = "layer" },
+    { reveal = "escape" },
+    { reveal = "unseen" },
+    { spawn = ["hunter"] },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "見事だ。北東から赤軍のコルベットが探信音を打ちながら来る。Q で水温の境目の下へ潜り、音を立てずに目標地点へ抜けろ。", en = "Well done. A red corvette comes from the northeast and pings. Press Q to dive below the layer, and slip through to the mark without much noise." } } },
+]
+
+[triggers.below]
+when = { all = [{ done = "found" }, { inside = { unit = "manta", zone = "cold_water" } }] }
+do = [
+    { complete = "layer" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "境目の下だ。探信音はここまでほとんど届かない。右の深度計の青い線が境目だ。", en = "You are below the layer, and its pings hardly reach you here. The blue line on the depth scale shows the layer." } } },
+]
+
+[triggers.seen]
+when = { detected = { unit = "manta", by = "red" } }
+do = [
+    { fail = "unseen" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "見つかった。境目の下を、離れて通れば届かない。このまま目標地点へ進め。", en = "They have found you. Below the layer and farther away they would not. Go on to the mark." } } },
+]
+
+[triggers.through]
+when = { all = [{ done = "below" }, { inside = { unit = "manta", zone = "exit" } }] }
+do = [{ complete = "escape" }]
+
+[triggers.unnoticed]
+when = { all = [{ done = "through" }, { not = { done = "seen" } }] }
+do = [{ complete = "unseen" }]

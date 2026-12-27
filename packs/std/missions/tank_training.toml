@@ -1,5 +1,5 @@
 name = { ja = "戦車の訓練", en = "Tank training" }
-order = 17
+order = 18
 map = "std:lowlands"
 player = "anvil"
 

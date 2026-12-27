@@ -120,3 +120,48 @@ pub fn notices(canvas: &mut Canvas, frame: &Frame) {
         canvas.notice(below, Align::Center, 16.0, WHITE, frame.words.hearing(Hearing::TurnToFind));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::session::Session;
+    use crate::session::tests::trial;
+    use kazakiri_data::unit::Class;
+    use kazakiri_sim::{Drive, Order};
+
+    /// The sonar practice after some seconds on a straight course.
+    fn listening(seconds: f64) -> Session {
+        let mut session = trial("std:sonar_training");
+        let own = session.world.player();
+        session.order(own, Order::Dive(40.0));
+        for _ in 0..(seconds / 0.1) as usize {
+            session.order(own, Order::Drive(Drive { throttle: 0.2, turn: 0.0, brake: false }));
+            session.advance(0.1);
+        }
+        session
+    }
+
+    #[test]
+    fn directions_are_lines_and_places_are_ellipses() {
+        let mut session = listening(40.0);
+        let (own, now) = (session.world.player(), session.time());
+        let unit = session.player().unwrap();
+        let sound = session.world.sounds(own).iter().max_by(|a, b| a.strength.total_cmp(&b.strength)).expect("the boat hears the freighter").clone();
+        let line = mark(&sound, now, 30_000.0, "");
+        let [from, to] = line.line.expect("the distance is open");
+        assert!(from.distance(flat(unit.position)) < 100.0 && (from.distance(to) - 30_000.0).abs() < 1.0 && line.ellipse.is_empty());
+        let source = session.world.units().iter().filter(|u| u.id != own).min_by(|a, b| (flat(a.position) - from).angle_to(to - from).abs().total_cmp(&(flat(b.position) - from).angle_to(to - from).abs())).unwrap();
+        assert!((flat(source.position) - from).angle_to(to - from).abs() < 0.06, "the line leads to a ship");
+        // A line fades while nothing is heard.
+        let alpha = |seconds: f64| mark(&sound, sound.time + seconds, 1.0, "").color.alpha();
+        assert!(alpha(0.0) > alpha(20.0) && alpha(20.0) > alpha(58.0) && alpha(58.0) >= FAINT);
+        // An echo tells the place.
+        session.order(own, Order::Ping);
+        session.advance(0.2);
+        let found = session.world.sounds(own).iter().find(|s| s.is_fixed()).expect("the ping finds something").clone();
+        let place = mark(&found, session.time(), 30_000.0, "");
+        let middle = place.ellipse[1..].iter().sum::<DVec2>() / CORNERS as f64;
+        assert!(place.line.is_none() && place.ellipse.len() == CORNERS + 1 && middle.distance(found.plot(session.time()).at) < 1.0);
+        assert!(found.class.is_some_and(|c| c == Class::Ship));
+    }
+}

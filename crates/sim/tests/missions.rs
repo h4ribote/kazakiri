@@ -607,6 +607,40 @@ fn the_practice_cannot_fail() {
 }
 
 #[test]
+fn the_sonar_practice_teaches_to_turn_and_to_hide_below_the_layer() {
+    for (depth, pings, unseen) in [(85.0, false, Status::Complete), (85.0, true, Status::Complete), (40.0, true, Status::Failed)] {
+        let mut w = standard("std:sonar_training", 1);
+        let own = w.player();
+        let steer = |w: &mut World, turn: f64| w.step(&[Command { unit: own, order: Order::Drive(Drive { throttle: 0.4, turn, brake: false }) }]);
+        steer(&mut w, 0.0);
+        let events = run(&mut w, 20.0, |_| {});
+        assert_eq!((said(&events, "You hear it"), said(&events, "Well done")), (1, 0));
+        if pings {
+            w.step(&[Command { unit: own, order: Order::Ping }]);
+        } else {
+            // To the west, and then straight on.
+            steer(&mut w, -1.0);
+            while w.get(own).unwrap().forward().x > -0.98 {
+                run(&mut w, 1.0, |_| {});
+            }
+            steer(&mut w, 0.0);
+        }
+        let mut waited = 0.0;
+        while w.find("hunter").is_none() {
+            run(&mut w, 1.0, |_| {});
+            waited += 1.0;
+            assert!(waited < 180.0, "the place of the freighter stays unknown");
+        }
+        w.step(&[Command { unit: own, order: Order::Dive(depth) }]);
+        let events = play(&mut w, 30.0);
+        let progress = w.mission();
+        let status = progress.mission.objectives.get_index_of("unseen").map(|i| progress.objectives[i]);
+        assert_eq!((status, said(&events, "They have found you")), (Some(unseen), (unseen == Status::Failed) as usize), "at {depth} m after {:.0} s", w.time());
+        assert_eq!(progress.outcome, (depth > 60.0).then_some(true), "the boat has to go below the layer");
+    }
+}
+
+#[test]
 fn a_crash_is_no_failed_attack() {
     let mut w = standard("std:strike", 1);
     let mut events = run(&mut w, 1.0, |_| {});
