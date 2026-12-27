@@ -1,0 +1,389 @@
+name = { ja = "トレヴァントの解囲", en = "Relief of Trevanto" }
+order = 80
+map = "std:kalvessa"
+player = "anvil_1"
+
+[briefing]
+ja = """
+市場の町トレヴァントの守備隊が、赤軍に包囲されている。戦車小隊アンビルを率いて街道を西へ進み、補給のトラックを町まで通せ。トラックは 3 台のうち 2 台が着けばよい。
+街道は、北の尾根に据えられた敵の戦車から見下ろされている。まずこれを片付けること。トラックはその後に出発し、尾根の陰で待って、町の南が開いたら進む。西の沖では、フリゲートが敵の車両を援護している。
+N で歩兵戦闘車ハンマー、町の守備隊バスティオン、ミサイル艇ケストレル、戦闘機バイパーに乗り換えられる。
+"""
+en = """
+The garrison of the market town Trevanto is surrounded by the red side. Lead the tank platoon Anvil west along the road and open the way for the supply trucks. Two of the three have to reach the town.
+Red tanks look down on the road from the ridge in the north. Deal with them first. The trucks then set off, wait in the cover of the ridge, and go on when the enemy south of the town is beaten. A frigate off the west coast supports the red vehicles with its gun.
+N changes to the infantry fighting vehicle Hammer, to Bastion in the town, to the missile boat Kestrel and to the fighter Viper.
+"""
+
+[environment]
+sun_heading = "120deg"
+sun_elevation = "30deg"
+sun_color = "#ffeed2"
+clouds = 0.2
+
+[sides.blue]
+name = { ja = "青軍", en = "Blue" }
+color = "#4f9dff"
+enemies = ["red"]
+
+[sides.red]
+name = { ja = "赤軍", en = "Red" }
+color = "#ff5a4f"
+
+# The column stands on the road behind a crest, from which the ridge comes into view.
+[units.anvil_1]
+unit = "std:tank"
+side = "blue"
+name = { ja = "アンビル 1", en = "Anvil 1" }
+start = { at = [1087, -3024], heading = "273deg" }
+orders = { route = "climb", attack = ["ridge_1", "ridge_2", "ridge_3"] }
+
+[units.anvil_2]
+unit = "std:tank"
+side = "blue"
+name = { ja = "アンビル 2", en = "Anvil 2" }
+start = { at = [1117, -3025], heading = "271deg" }
+orders = { route = "climb", attack = ["ridge_2", "ridge_1", "ridge_3"] }
+playable = true
+
+[units.anvil_3]
+unit = "std:tank"
+side = "blue"
+name = { ja = "アンビル 3", en = "Anvil 3" }
+start = { at = [1147, -3025], heading = "269deg" }
+orders = { route = "climb", attack = ["ridge_1", "ridge_2", "ridge_3"] }
+playable = true
+
+[units.hammer]
+unit = "std:ifv"
+side = "blue"
+name = { ja = "ハンマー", en = "Hammer" }
+start = { at = [1180, -3024], heading = "267deg" }
+orders = { route = "climb", attack = ["ridge_3", "ridge_1", "ridge_2"] }
+playable = true
+
+[units.mule_1]
+unit = "std:truck"
+side = "blue"
+name = { ja = "ミュール 1", en = "Mule 1" }
+start = { at = [1396, -2984], heading = "252deg" }
+
+[units.mule_2]
+unit = "std:fuel_truck"
+side = "blue"
+name = { ja = "ミュール 2", en = "Mule 2" }
+start = { at = [1440, -2970], heading = "251deg" }
+
+[units.mule_3]
+unit = "std:truck"
+side = "blue"
+name = { ja = "ミュール 3", en = "Mule 3" }
+start = { at = [1505, -2946], heading = "249deg" }
+
+[units.bastion_1]
+unit = "std:tank"
+side = "blue"
+name = { ja = "バスティオン 1", en = "Bastion 1" }
+start = { at = [-4057, 907], heading = "267deg" }
+loads = { gun = 10 }
+playable = true
+
+[units.bastion_2]
+unit = "std:ifv"
+side = "blue"
+name = { ja = "バスティオン 2", en = "Bastion 2" }
+start = { at = [-3942, 822], heading = "207deg" }
+loads = { lance = 2 }
+playable = true
+
+[units.kestrel]
+unit = "std:missile_boat"
+side = "blue"
+name = { ja = "ケストレル", en = "Kestrel" }
+start = { at = [-9000, -9200], heading = "275deg", speed = "10kt" }
+orders = { route = "behind_islet", switches = { surface_radar = false } }
+playable = true
+
+[units.viper]
+unit = "std:interceptor"
+side = "blue"
+name = { ja = "バイパー", en = "Viper" }
+start = { runway = "main" }
+playable = true
+
+[units.ridge_1]
+unit = "std:red_tank"
+side = "red"
+start = { at = [-440, -2300], heading = "125deg" }
+
+[units.ridge_2]
+unit = "std:red_tank"
+side = "red"
+start = { at = [-540, -2340], heading = "120deg" }
+
+[units.ridge_3]
+unit = "std:red_ifv"
+side = "red"
+start = { at = [560, -2340], heading = "145deg" }
+
+[units.ring_1]
+unit = "std:red_tank"
+side = "red"
+start = { at = [-3090, -80], heading = "148deg" }
+
+[units.ring_2]
+unit = "std:red_tank"
+side = "red"
+start = { at = [-2780, 150], heading = "170deg" }
+
+[units.ring_3]
+unit = "std:red_tank"
+side = "red"
+start = { at = [-4650, 2000], heading = "150deg" }
+
+[units.ring_4]
+unit = "std:red_ifv"
+side = "red"
+start = { at = [-5150, 1250], heading = "110deg" }
+
+[units.sentry]
+unit = "std:red_aa_vehicle"
+side = "red"
+start = { at = [-3050, 420], heading = "200deg" }
+
+[units.reserve_1]
+unit = "std:red_tank"
+side = "red"
+start = { at = [-2099, 2053], heading = "242deg", speed = "20km/h" }
+orders = { route = "reserve", attack = ["mule_1", "mule_2", "mule_3", "hammer", "anvil_1", "anvil_2", "anvil_3"] }
+waits = true
+
+[units.reserve_2]
+unit = "std:red_ifv"
+side = "red"
+start = { at = [-2054, 2076], heading = "243deg", speed = "20km/h" }
+loads = { lance = 2 }
+orders = { route = "reserve", attack = ["mule_1", "mule_2", "mule_3", "hammer", "anvil_1", "anvil_2", "anvil_3"] }
+waits = true
+
+[units.reserve_3]
+unit = "std:red_ifv"
+side = "red"
+start = { at = [-2001, 2101], heading = "245deg", speed = "20km/h" }
+loads = { lance = 2 }
+orders = { route = "reserve", attack = ["mule_1", "mule_2", "mule_3", "hammer", "anvil_1", "anvil_2", "anvil_3"] }
+waits = true
+
+[units.frigate]
+unit = "std:red_frigate"
+side = "red"
+start = { at = [-11800, 1500], heading = "180deg", speed = "8kt" }
+orders = { route = "west_coast", attack = ["kestrel"] }
+loads = { gannet = 4 }
+
+[routes.climb]
+points = [[720, -2976], [60, -2560], [-380, -2250], [-640, -2290], [-760, -2540]]
+speed = "26km/h"
+
+[routes.advance]
+points = [[-540, -2650], "campessa", [-3300, 320], "trevanto"]
+speed = "40km/h"
+
+[routes.screen]
+points = [[-540, -2650], "campessa", [-2310, -1700]]
+speed = "40km/h"
+
+[routes.first_leg]
+points = [[-540, -2650], [-1040, -2343]]
+speed = "40km/h"
+
+[routes.second_leg]
+points = ["campessa", [-3300, 320], "trevanto"]
+speed = "54km/h"
+
+[routes.assault]
+points = ["trevanto"]
+speed = "25km/h"
+
+[routes.reserve]
+points = [[-1950, 900], [-1650, -150], [-2250, -1450], [-1040, -2343]]
+speed = "36km/h"
+
+[routes.behind_islet]
+points = [[-10800, -9000], [-9000, -9200]]
+repeat = true
+speed = "10kt"
+
+[routes.around_islet]
+points = [[-12500, -7500], [-12500, -2500], [-10000, -300]]
+speed = "26kt"
+
+[routes.into_bay]
+points = [[-11800, -4000], [-9200, -400]]
+speed = "34kt"
+
+[routes.sortie]
+points = [[-3000, -9000], [-13000, -7000], [-12500, 1000], [-9000, -9000]]
+speed = "230m/s"
+altitude = "150m"
+
+[routes.west_coast]
+points = [[-11800, -1000], [-11800, 2500]]
+repeat = true
+speed = "8kt"
+
+[zones.ridge]
+at = [-350, -2200]
+radius = "600m"
+
+[zones.town]
+at = "trevanto"
+radius = "260m"
+
+[zones.coast]
+at = [-11800, 700]
+radius = "2500m"
+
+[objectives.ridge]
+text = { ja = "街道を見下ろす尾根の敵を撃破する", en = "Destroy the enemy on the ridge above the road" }
+mark = { zone = "ridge" }
+
+[objectives.relief]
+text = { ja = "トラックを 2 台以上、トレヴァントへ通す", en = "Bring at least two trucks to Trevanto" }
+mark = { zone = "town" }
+
+[objectives.garrison]
+text = { ja = "守備隊を 2 両とも守る", en = "Keep both vehicles of the garrison alive" }
+required = false
+
+[objectives.frigate]
+text = { ja = "西の沖のフリゲートを沈める", en = "Sink the frigate off the west coast" }
+required = false
+mark = { zone = "coast" }
+
+[triggers.welcome]
+when = "start"
+delay = "2s"
+do = [{ message = { from = { ja = "バスティオン 1", en = "Bastion 1" }, text = { ja = "こちらトレヴァント。四方を囲まれている。弾も燃料も残り少ない。急いでくれ。", en = "Trevanto here. They are all around the town, and we run low on ammunition and fuel. Please hurry." } } }]
+
+[triggers.sortie]
+when = { time = "60s" }
+do = [
+    { order = { unit = "viper", orders = { route = "sortie", attack = ["frigate"] } } },
+    { message = { from = { ja = "バイパー", en = "Viper" }, text = { ja = "バイパー、離陸する。フリゲートは海側から狙う。", en = "Viper is taking off. I come in on the frigate from the sea." } } },
+]
+
+[triggers.boat]
+when = { any = [{ launched = { by = "viper", class = "missile" } }, { time = "5min" }] }
+delay = "20s"
+do = [
+    { order = { unit = "kestrel", orders = { route = "around_islet", attack = ["frigate"], switches = { surface_radar = true } } } },
+    { message = { from = { ja = "ケストレル", en = "Kestrel" }, text = { ja = "ケストレル、島陰を出る。レーダーを入れる。", en = "Kestrel is leaving the cover of the islet. Radar is on." } } },
+]
+
+[triggers.ridge_clear]
+when = { destroyed = ["ridge_1", "ridge_2", "ridge_3"] }
+do = [
+    { complete = "ridge" },
+    { message = { from = { ja = "ハンマー", en = "Hammer" }, text = { ja = "尾根に動くものはない。街道は使える。", en = "Nothing moves on the ridge any more. The road is ours." } } },
+    { order = { unit = "anvil_1", orders = { route = "advance", attack = ["ring_1", "ring_2", "sentry", "reserve_1", "reserve_2"] } } },
+    { order = { unit = "anvil_2", orders = { route = "advance", attack = ["ring_2", "ring_1", "sentry", "reserve_1", "reserve_2"] } } },
+    { order = { unit = "anvil_3", orders = { route = "screen", attack = ["reserve_1", "reserve_3", "reserve_2"] } } },
+    { order = { unit = "hammer", orders = { route = "screen", attack = ["reserve_2", "reserve_1", "reserve_3"] } } },
+]
+
+# The trucks follow as far as the last bend that the ridge covers, and wait there until the way into the town is open.
+[triggers.convoy]
+when = { done = "ridge_clear" }
+delay = "30s"
+do = [
+    { order = { unit = "mule_1", orders = { route = "first_leg" } } },
+    { order = { unit = "mule_2", orders = { route = "first_leg" } } },
+    { order = { unit = "mule_3", orders = { route = "first_leg" } } },
+    { message = { from = { ja = "ミュール 1", en = "Mule 1" }, text = { ja = "ミュール、出発する。尾根の陰まで進んで、そこで待つ。", en = "Mule is on the move. We go as far as the ridge covers us, and wait there." } } },
+]
+
+[triggers.reserve]
+when = { done = "convoy" }
+delay = "30s"
+do = [
+    { spawn = ["reserve_1", "reserve_2", "reserve_3"] },
+    { message = { from = { ja = "バスティオン 2", en = "Bastion 2" }, text = { ja = "モントリーヴァから車両が南へ出ていく。トラックを狙う気だ。カンペッサで止めてくれ。", en = "Vehicles are leaving Montriva to the south. They are after your trucks. Stop them at Campessa." } } },
+]
+
+[triggers.reserve_beaten]
+when = { destroyed = ["reserve_1", "reserve_2", "reserve_3"] }
+delay = "5s"
+do = [
+    { order = { unit = "anvil_3", orders = { route = "advance", attack = ["ring_1", "ring_2", "sentry"] } } },
+    { order = { unit = "hammer", orders = { route = "advance", attack = ["sentry", "ring_2", "ring_1"] } } },
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "カンペッサは守られた。全車、トレヴァントの南の敵に向かえ。", en = "Campessa is held. All vehicles, go for the enemy south of Trevanto." } } },
+]
+
+[triggers.go_on]
+when = { any = [{ destroyed = ["reserve_1", "reserve_2", "reserve_3", "ring_1", "ring_2", "sentry"] }, { time = "17min" }] }
+delay = "5s"
+do = [
+    { order = { unit = "mule_1", orders = { route = "second_leg" } } },
+    { order = { unit = "mule_2", orders = { route = "second_leg" } } },
+    { order = { unit = "mule_3", orders = { route = "second_leg" } } },
+    { message = { from = { ja = "ミュール 1", en = "Mule 1" }, text = { ja = "ミュール、これより町へ向かう。", en = "This is Mule. We are driving on to the town now." } } },
+]
+
+[triggers.assault]
+when = { time = "7min" }
+do = [
+    { order = { unit = "ring_3", orders = { route = "assault", attack = ["bastion_2", "bastion_1"] } } },
+    { order = { unit = "ring_4", orders = { route = "assault", attack = ["bastion_2", "bastion_1"] } } },
+    { message = { from = { ja = "バスティオン 2", en = "Bastion 2" }, text = { ja = "敵が西と北から町へ入ってくる。", en = "They are coming into the town from the west and the north." } } },
+]
+
+[triggers.arrived]
+when = { any = [
+    { all = [{ inside = { unit = "mule_1", zone = "town" } }, { inside = { unit = "mule_2", zone = "town" } }] },
+    { all = [{ inside = { unit = "mule_1", zone = "town" } }, { inside = { unit = "mule_3", zone = "town" } }] },
+    { all = [{ inside = { unit = "mule_2", zone = "town" } }, { inside = { unit = "mule_3", zone = "town" } }] },
+] }
+do = [
+    { complete = "relief" },
+    { message = { from = { ja = "バスティオン 1", en = "Bastion 1" }, text = { ja = "トラックが広場に着いた。助かった。", en = "The trucks are on the square. You have saved us." } } },
+]
+
+[triggers.convoy_lost]
+when = { any = [{ destroyed = ["mule_1", "mule_2"] }, { destroyed = ["mule_1", "mule_3"] }, { destroyed = ["mule_2", "mule_3"] }] }
+do = [
+    { fail = "relief" },
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "トラックを失いすぎた。作戦を中止する。", en = "Too many trucks are lost. We are calling off the operation." } } },
+]
+
+[triggers.garrison_weak]
+when = { any = [{ destroyed = ["bastion_1"] }, { destroyed = ["bastion_2"] }] }
+do = [{ fail = "garrison" }]
+
+[triggers.garrison_safe]
+when = { all = [{ done = "arrived" }, { not = { done = "garrison_weak" } }] }
+do = [{ complete = "garrison" }]
+
+[triggers.garrison_lost]
+when = { destroyed = ["bastion_1", "bastion_2"] }
+do = [
+    { fail = "relief" },
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "守備隊との連絡が途絶えた。トレヴァントは落ちた。", en = "We have lost contact with the garrison. Trevanto has fallen." } } },
+]
+
+[triggers.frigate_sunk]
+when = { destroyed = ["frigate"] }
+do = [
+    { complete = "frigate" },
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "フリゲートが沈む。ケストレル、湾に入って町の周りの敵を撃て。", en = "The frigate is going down. Kestrel, move into the bay and fire on the vehicles around the town." } } },
+    { order = { unit = "kestrel", orders = { route = "into_bay", attack = ["ring_3", "ring_4", "ring_1", "ring_2", "sentry"], switches = { surface_radar = true } } } },
+]
+
+# Without any vehicle left nobody opens the road.
+[triggers.no_army]
+when = { destroyed = ["anvil_1", "anvil_2", "anvil_3", "hammer"] }
+delay = "5s"
+do = [
+    { fail = "relief" },
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "アンビルとハンマーが全滅した。町へは届かない。", en = "Anvil and Hammer are lost. Nobody will reach the town." } } },
+]
