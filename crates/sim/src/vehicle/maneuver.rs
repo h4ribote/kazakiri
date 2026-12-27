@@ -25,7 +25,12 @@ struct Grain {
 }
 
 /// Attempts one after the other, from ample space to hardly any.
-const GRAINS: [Grain; 3] = [Grain { space: 0.4, piece: 2.0, cell: 1.0, headings: 32 }, Grain { space: 0.15, piece: 2.0, cell: 1.0, headings: 32 }, Grain { space: 0.1, piece: 0.8, cell: 0.4, headings: 96 }];
+const GRAINS: [Grain; 4] = [
+    Grain { space: 0.4, piece: 2.0, cell: 1.0, headings: 32 },
+    Grain { space: 0.15, piece: 2.0, cell: 1.0, headings: 32 },
+    Grain { space: 0.1, piece: 0.8, cell: 0.4, headings: 96 },
+    Grain { space: 0.02, piece: 0.4, cell: 0.2, headings: 240 },
+];
 /// Radius of the planned turns relative to the smallest one, which leaves the driver something to correct with.
 const EASE: f64 = 1.1;
 /// Farthest place from the start, and the most visits of an attempt.
@@ -416,6 +421,25 @@ mod tests {
         assert!(poses.iter().all(|p| houses.iter().all(|h| outline(&Hull { low: -half, high: half }, *p).gap(h) > 0.05)));
         assert!(poses.windows(2).all(|w| w[0].at.distance(w[1].at) < 2.01 && wrap(w[0].heading - w[1].heading).abs() < 0.3));
         assert!(wrap(poses[poses.len() - 1].heading).abs() < 0.51);
+    }
+
+    #[test]
+    fn a_vehicle_on_tracks_gets_out_from_between_two_corners() {
+        let library = kazakiri_testing::library();
+        let terrain = Terrain::new(&library.maps[&"test:archipelago".into()], &library).unwrap();
+        let Motion::Vehicle(spec) = &library.units[&"std:ifv".into()].value.motion else { panic!("an infantry fighting vehicle is a vehicle") };
+        let (half, middle) = (DVec3::new(1.565, 1.0, 3.35), DVec2::new(130.0, 40.0));
+        // Houses along a narrow bend of a street, of which two touch the vehicle nearly at opposite corners.
+        let house = |x: f64, y: f64, heading: f64, half: [f64; 2]| Block { center: middle + DVec2::new(x, y), ahead: ahead(heading.to_radians()), half: half.into(), height: [0.0, 9.0] };
+        let houses = [house(9.86, 2.88, -20.2, [3.1, 4.5]), house(-0.16, -6.84, 157.2, [3.1, 4.5]), house(-0.91, 7.65, -28.6, [3.9, 4.5]), house(-6.99, -3.53, 151.4, [3.9, 4.5]), house(5.86, -9.23, 160.0, [3.1, 4.5])];
+        let place = Place { at: middle + DVec2::new(-17.0, 18.0), heading: -0.75 * std::f64::consts::PI, slack: 0.5, beside: 5.0, left: 0.0 };
+        let start = Pose { at: middle, heading: -116f64.to_radians() };
+        let mut search = Search::new(Hull { low: -half, high: half }, spec.steering, Gait::new(spec), start, houses.into_iter(), vec![place], 0.0);
+        while search.pending() {
+            search.advance(&terrain, 1000);
+        }
+        assert!(matches!(search.outcome(), Outcome::Found(_)), "no way in {} attempts, {} visits in the last one", search.attempt + 1, search.visits);
+        assert_eq!(search.attempt, GRAINS.len() - 1, "coarser moves are enough");
     }
 
     #[test]

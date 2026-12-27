@@ -118,10 +118,10 @@ fn wheels_break_light_things_and_nobody_breaks_a_house() {
 
 #[test]
 fn vehicles_get_away_from_a_wall_that_they_touch_or_stand_on() {
-    // The corner of a tank that turns on the spot pushes the wall over, and one below the vehicle has already given way.
-    for (kind, prop, east) in [("test:tank", "test:garden_wall", 0.0), ("test:car", "test:garden_wall", 0.0), ("test:car", "test:old_wall", 0.0), ("test:tank", "test:garden_wall", 2.1)] {
+    // The front of a tank at rest and its corner in a turn on the spot push the wall over, and one below the vehicle has already given way.
+    for (kind, prop, east, heading) in [("test:tank", "test:garden_wall", 0.0, 40.0), ("test:car", "test:garden_wall", 0.0, 40.0), ("test:car", "test:old_wall", 0.0, 40.0), ("test:tank", "test:garden_wall", 2.1, 0.0), ("test:tank", "test:garden_wall", 3.75, 270.0)] {
         let wall = &format!("lines.a = {{ prop = '{prop}', points = [[0, -30], [0, 30]] }}");
-        let text = "[routes.away]\npoints = [[-300, 0]]\nspeed = '10m/s'\n".to_string() + &unit("a", kind, "blue", [east, 0.0], if east == 0.0 { 40.0 } else { 0.0 }, "route = 'away'");
+        let text = "[routes.away]\npoints = [[-300, 0]]\nspeed = '10m/s'\n".to_string() + &unit("a", kind, "blue", [east, 0.0], heading, "route = 'away'");
         let mut world = site(wall, &text);
         let a = id(&world, "a");
         run(&mut world, 90.0, |_| {});

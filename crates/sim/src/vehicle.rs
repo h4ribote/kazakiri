@@ -55,6 +55,8 @@ const WHEELS_FELL: (f64, f64) = (2.0, 0.25);
 const TRACKS_BREAK: (f64, f64) = (0.5, 0.03);
 const WHEELS_BREAK: (f64, f64) = (2.0, 0.3);
 const WHEELS_HEAVIEST: f64 = 10.0;
+/// Speed to which the push of tracks against something at rest is equal at most.
+const PUSH: f64 = 1.5;
 /// Half of the width of a trunk.
 const TRUNK: f64 = 0.15;
 /// Passes over all touched boxes within a step.
@@ -476,8 +478,9 @@ impl World {
         if (place != at || state.heading != start || appears) && (!state.near.is_empty() || standing().next().is_some() || things().next().is_some()) {
             let mut blocks: Vec<Block> = state.near.iter().filter_map(|id| Block::of(self.get(*id)?)).collect();
             let mut body = Block::new(&kind.hull, DVec3::new(place.x, from.y, place.y), state.heading);
-            // A turn on the spot pushes with the ends of the vehicle.
-            let force = |speed: f64| speed.abs().max(turning.abs() * body.half.y);
+            // Tracks push from rest as well, and in a turn on the spot with the ends of the vehicle.
+            let push = if matches!(spec.steering, Steering::Pivot(_)) { wish.unwrap_or(0.0).abs().min(PUSH).max(turning.abs() * body.half.y) } else { 0.0 };
+            let force = |speed: f64| speed.abs().max(push);
             for tree in standing() {
                 if body.touch(&trunk(tree)).is_none() {
                     continue;
