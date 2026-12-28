@@ -211,6 +211,25 @@ fn a_start_on_the_approach_stays_near_the_slope_while_the_stick_is_in_its_middle
 }
 
 #[test]
+fn an_aircraft_on_the_approach_goes_straight_down_to_the_deck() {
+    // Seconds between the start and the order to land.
+    for (ship, delay) in [("std:carrier", 0.1), ("std:carrier", 2.0), ("std:red_carrier", 1.0)] {
+        let mut w = fleet(ship, STRAIGHT, &fighter("player", "{ approach = { to = 'carrier', distance = '4km' } }", ""), 1);
+        let me = id(&w, "player");
+        let controls = Controls { pitch: Some(0.0), roll: Some(0.0), ..w.get(me).unwrap().controls.clone() };
+        w.step(&[Command { unit: me, order: Order::Fly(controls) }]);
+        run(&mut w, delay, |_| {});
+        w.step(&[Command { unit: me, order: Order::Land(None) }]);
+        run(&mut w, 110.0, |w| {
+            let u = w.get(me).unwrap();
+            assert!(alive(w, me) && u.controls.gear, "{ship}: at {:.0}, {:?}", on_ship(w, me), u.approach());
+            assert!(u.flight().unwrap().tied.is_some() || u.forward().x > 0.9, "{ship}: it turns away at {:.0}", on_ship(w, me));
+        });
+        assert!(is_held(&w, me), "{ship}: at {:.0}, {:?}", on_ship(&w, me), w.get(me).unwrap().approach());
+    }
+}
+
+#[test]
 fn a_restart_brings_a_unit_back_to_its_start_with_the_player() {
     let restart = "[triggers.again]\nwhen = { any = [{ on_deck = { unit = 'player', ship = 'carrier' } }, { destroyed = ['player'] }] }\ndelay = '3s'\nrepeat = true\ndo = [{ restart = ['player'] }]\n";
     let mut w = fleet("std:carrier", STRAIGHT, &[fighter("player", "{ approach = { to = 'carrier', distance = '4km' } }", ""), restart.into()].concat(), 1);

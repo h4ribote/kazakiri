@@ -199,6 +199,44 @@ fn a_human_hands_the_aircraft_over_and_takes_it_back() {
 }
 
 #[test]
+fn an_aircraft_on_the_approach_goes_straight_down_and_another_one_flies_around() {
+    let player = |kind: &str, start: &str| unit("player", kind, start, "").replace("orders = {  }\n", "");
+    // Largest angle between its way through the air and the line of the runway, until it stands there.
+    let strays = |text: &str, line: DVec3| {
+        let mut w = plain(text);
+        let me = id(&w, "player");
+        w.step(&[Command { unit: me, order: Order::Land(None) }]);
+        let mut widest = 0.0f64;
+        for _ in 0..600 {
+            assert!(w.get(me).unwrap().crash().is_none(), "{text}: it breaks");
+            if w.get(me).unwrap().grounded() && w.get(me).unwrap().velocity.length() < 0.4 {
+                return widest;
+            }
+            run(&mut w, 1.0, |w| {
+                let u = w.get(me).unwrap();
+                widest = widest.max(if u.flies() { u.velocity.with_y(0.0).angle_between(line) } else { 0.0 });
+            });
+        }
+        panic!("{text}: at {:.0}, {:?}", w.get(me).unwrap().position, w.get(me).unwrap().approach());
+    };
+    for (kind, distance) in [("std:interceptor", 3), ("std:interceptor", 5), ("test:trainer", 3), ("std:drone", 2)] {
+        let widest = strays(&player(kind, &format!("{{ approach = {{ to = 'home', distance = '{distance}km' }} }}")), DVec3::NEG_Z);
+        assert!(widest < 0.1, "{kind} from {distance} km turns by {widest:.2}");
+    }
+    // From the other end the way down leads to the south.
+    let south = |east: f64, north: f64, heading: f64, altitude: f64, speed: f64| strays(&player("std:interceptor", &air([east, north], heading, altitude, speed)), DVec3::Z);
+    for (east, altitude, heading) in [(0.0, 230.0, 180.0), (150.0, 230.0, 184.0), (-150.0, 270.0, 178.0), (0.0, 170.0, 180.0)] {
+        let widest = south(east, 5200.0, heading, altitude, 85.0);
+        assert!(widest < 0.3, "from {east} at {altitude} m along {heading} it turns by {widest:.2}");
+    }
+    // Too high, too far beside the line, across it, too fast or too near.
+    for (east, north, heading, altitude, speed) in [(0.0, 4000.0, 180.0, 700.0, 85.0), (900.0, 4000.0, 180.0, 170.0, 85.0), (0.0, 4000.0, 140.0, 170.0, 85.0), (0.0, 4000.0, 180.0, 170.0, 190.0), (0.0, 2200.0, 180.0, 70.0, 85.0)] {
+        let widest = south(east, north, heading, altitude, speed);
+        assert!(widest > 1.5, "from {east}, {north} at {altitude} m along {heading} with {speed} m/s it turns by {widest:.2}");
+    }
+}
+
+#[test]
 fn a_guided_drone_lands_until_a_new_course_comes() {
     let mut w = plain(&unit("player", "std:drone", &air([2000.0, -5000.0], 0.0, 500.0, 45.0), "").replace("orders = {  }\n", ""));
     let me = id(&w, "player");

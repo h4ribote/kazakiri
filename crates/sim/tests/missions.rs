@@ -552,6 +552,24 @@ fn nobody_disturbs_the_carrier_training_and_every_aircraft_is_replaced() {
 }
 
 #[test]
+fn kite_lands_straight_in_when_the_player_asks_at_once() {
+    let mut w = standard("std:carrier_training", 1);
+    let kite = id(&w, "kite");
+    w.step(&[Command { unit: kite, order: Order::Board }]);
+    run(&mut w, 2.0, |_| {});
+    // It has begun its approach anew with the player in it.
+    let kite = w.player();
+    w.step(&[Command { unit: kite, order: Order::Land(None) }]);
+    let ahead = w.find("carrier").unwrap().forward();
+    let begin = w.time();
+    while w.get(kite).unwrap().lashed().is_none() {
+        run(&mut w, 0.5, |_| {});
+        let u = w.get(kite).unwrap();
+        assert!(w.time() < begin + 100.0 && (u.lashed().is_some() || u.controls.gear && u.forward().dot(ahead) > 0.9), "after {:.0} s: {:?}", w.time() - begin, u.approach());
+    }
+}
+
+#[test]
 fn every_seat_of_the_practice_has_its_own_lesson() {
     let mut w = standard("std:practice", 1);
     run(&mut w, 30.0, |_| {});

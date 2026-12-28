@@ -43,6 +43,13 @@ const OFF: f64 = 25.0;
 /// The same error above a deck, and speed of the approach to it, relative to the lowest one with flaps, for the sake of the wires.
 const PRECISE: f64 = 4.0;
 const SLOW: f64 = 1.02;
+/// Shares of the length of an approach between which an aircraft that is already on it goes straight on. The nearer end leaves time for the gear, the flaps and the last corrections.
+const STRAIGHT: [f64; 2] = [0.3, 1.2];
+/// Errors with which it still counts as being on it: beside the line and in height for every metre before the touch, in radians between its way and the line, and in speed relative to the lowest one with flaps.
+const ASIDE: f64 = 0.06;
+const BESIDE: f64 = 0.02;
+const ASKEW: f64 = 0.15;
+const HASTE: f64 = 0.25;
 /// Rate in radians per second above which a ship counts as turning.
 const SWING: f64 = 0.001;
 /// Seconds of flight within which an aircraft comes back to the center line.
@@ -141,6 +148,33 @@ pub(crate) fn runway_needed(craft: &Aircraft, mass: f64) -> f64 {
     MARGIN + stopping(craft, mass)
 }
 
+/// Speed in the air at a way before the touch, relative to the lowest one with flaps. It falls to that of the last part in the first half of the approach.
+fn descent_speed(track: &Track, before: f64, length: f64) -> f64 {
+    let share = ((before / length - 0.5) / 0.5).clamp(0.0, 1.0);
+    let last = if track.on_ship { SLOW } else { FINAL };
+    last + (JOINING - last) * share
+}
+
+/// Whether an aircraft already comes down toward a place as on an approach, near enough to its line, its slope and its speed.
+fn is_on_approach(craft: &Aircraft, state: &State, track: &Track, aim: f64) -> bool {
+    let slowest = approach_speed(craft, state);
+    let length = slowest * APPROACH;
+    let (way, right) = track.line.local(state.position);
+    let before = aim - way;
+    let height = state.position.y - craft.spec.center.y - track.line.begin.y;
+    let over = (state.velocity - track.velocity).with_y(0.0);
+    let fast = state.velocity.length() / slowest - descent_speed(track, before, length);
+    !track.swings
+        && !state.on_wheels
+        && (STRAIGHT[0] * length..STRAIGHT[1] * length).contains(&before)
+        && right.abs() < track.half_width + ASIDE * before
+        && (height - (track.slope * before).min(SLOPE * length)).abs() < OFF + BESIDE * before
+        && over.length() > 1.0
+        && over.angle_between(track.line.ahead) < ASKEW
+        && state.velocity.length() > 0.95 * slowest
+        && fast < HASTE
+}
+
 impl Approach {
     pub fn field(&self) -> Field {
         self.field
@@ -208,21 +242,24 @@ impl World {
         Ok(())
     }
 
-    /// Landing on the nearest runway that is long enough or deck with wires of the own side, or on the one that is named. A runway is used from the end that is easier to reach.
+    /// Landing on the nearest runway that is long enough or deck with wires of the own side, or on the one that is named. A runway is used from the end that is easier to reach. What the aircraft already comes down to is nearest.
     pub(super) fn approach_to(&self, unit: &Unit, craft: &Aircraft, state: &State, airfield: Option<&str>) -> Option<Landing> {
         let needed = runway_needed(craft, state.mass(craft));
         let v = approach_speed(craft, state);
         let strips = self.terrain.strips.iter().enumerate().filter(|(_, s)| craft.has_gear() && airfield.is_none_or(|a| a == s.name) && 2.0 * s.half_length >= needed);
         let ways = strips.flat_map(|(i, s)| [false, true].map(|reversed| (i, reversed, Line::of(s, reversed))));
-        let cost = |line: &Line| {
+        let cost = |line: &Line, field: Field, reversed: bool, aim: f64| {
+            if self.track(field, reversed).is_some_and(|t| is_on_approach(craft, state, &t, aim)) {
+                return 0.0;
+            }
             let start = line.place(MARGIN - v * APPROACH, 0.0);
             (start - state.position).with_y(0.0).length() + if self.is_clear(line, v * APPROACH) { 0.0 } else { DETOUR }
         };
-        let runways = ways.map(|(i, reversed, line)| (cost(&line), Field::Strip(i), reversed, MARGIN));
+        let runways = ways.map(|(i, reversed, line)| (cost(&line, Field::Strip(i), reversed, MARGIN), Field::Strip(i), reversed, MARGIN));
         let ships = self.units.iter().filter(|u| craft.has_gear() && craft.spec.hook.is_some() && u.side == unit.side && airfield.is_none_or(|a| a == u.name) && self.deck_works(u));
         let decks = ships.filter_map(|u| {
             let area = Deck::of(u)?.area()?;
-            Some((cost(&Line::on_deck(&area)), Field::Ship(u.id), false, area.aim))
+            Some((cost(&Line::on_deck(&area), Field::Ship(u.id), false, area.aim), Field::Ship(u.id), false, area.aim))
         });
         let (_, field, reversed, aim) = runways.chain(decks).min_by(|a, b| a.0.total_cmp(&b.0))?;
         Some(Landing::Runway(Box::new(Approach { field, reversed, aim, stage: Stage::Join, blocked: false })))
@@ -382,6 +419,12 @@ impl World {
         let height = state.position.y - craft.spec.center.y - line.begin.y;
         let (way, right) = line.local(state.position);
         let length = slowest * APPROACH;
+        if a.stage == Stage::Join
+            && is_on_approach(craft, state, track, a.aim)
+            && let Some(aim) = self.free_run(unit.id, craft, a, a.reversed, stopping(craft, state.mass(craft)))
+        {
+            (a.aim, a.stage, a.blocked) = (aim, Stage::Descend, false);
+        }
         match a.stage {
             Stage::Join => {
                 let joining = JOINING * slowest;
@@ -446,10 +489,7 @@ impl World {
                     climb = climb.max(slope_over(&self.terrain, &self.statics, state.position, direction, v, CLEAR).min(0.15));
                 }
                 c.aim = Some((direction + DVec3::Y * climb).normalize());
-                // The speed falls to that of the approach in the first half of it.
-                let share = ((before / length - 0.5) / 0.5).clamp(0.0, 1.0);
-                let last = if track.on_ship { SLOW } else { FINAL };
-                let speed = slowest * (last + (JOINING - last) * share);
+                let speed = slowest * descent_speed(track, before, length);
                 c.lever = lever(craft, state, ((speed - v) * 0.3).clamp(-4.0, 3.0));
                 (c.gear, c.flaps, c.brake) = (true, before < length, v > speed + 10.0);
             }
