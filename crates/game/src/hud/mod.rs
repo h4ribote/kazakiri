@@ -4,6 +4,7 @@ mod blows;
 mod cockpit;
 mod combat;
 mod drone;
+mod falling;
 mod flight;
 mod flood;
 mod glide;
@@ -438,6 +439,10 @@ fn draw(
         Handling::Vehicle => vehicle::draw(canvas, &frame),
     }
     missile_alarm(canvas, &frame);
+    // The large map says this itself.
+    if !show.large_map {
+        falling::draw(canvas, &frame);
+    }
     if !show.large_map {
         tactical::draw(canvas, &frame, &mut coast);
     }

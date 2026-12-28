@@ -1,0 +1,49 @@
+# Truck with two ballistic missiles. It raises them before the launch, and is defenceless while it does.
+extends = "std:truck"
+name = { ja = "弾道ミサイル発射車", en = "Missile carrier" }
+description = { ja = "2 発の弾道ミサイルで、地図で選んだ場所か施設を撃つ。発射の前に止まってミサイルを立てる時間が要る。武器も装甲も無い。", en = "Fires two ballistic missiles at structures or at places chosen on the map. It has to halt and raise them first, and has neither armor nor guns." }
+model = "std:missile_carrier"
+health = 24
+signature = { front = "9m2", side = "20m2", rear = "10m2" }
+
+[motion]
+length = "9.9m"
+width = "2.6m"
+height = "2.9m"
+center = [0.0, 1.6, 5.2]
+contacts = [[-1.05, 0.0, 2.05], [1.05, 0.0, 2.05], [-1.05, 0.0, 8.6], [1.05, 0.0, 8.6]]
+max_speed = "80km/h"
+reverse_speed = "12km/h"
+response = "20s"
+steering = { radius = "13m" }
+ford = "1.0m"
+
+[setup]
+stages = { legs = "20s", cradle = "60s", clamps = "10s" }
+needs = ["launcher"]
+mounts = { ballista_1 = "ballista_1_up", ballista_2 = "ballista_2_up" }
+
+[components.link]
+range = "80km"
+
+[components.launcher]
+type = "launcher"
+unit = "std:ballista"
+count = 2
+refill = "480s"
+mounts = ["ballista_1", "ballista_2"]
+shown = true
+against = ["structure"]
+at_places = true
+interval = "20s"
+range = ["20km", "130km"]
+speed = "10m/s"
+error = 0.0005
+moves_after = 2
+
+[components.crew]
+type = "fire_control"
+weapons = ["launcher"]
+engages = ["structure"]
+reaction = "10s"
+rests_when_manned = true

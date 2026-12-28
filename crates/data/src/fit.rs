@@ -193,6 +193,9 @@ impl Fits<'_> {
                 self.add(&items, format!("with a drag of {drag} and a speed of {speed}m/s, what is fired stops in front of the muzzle; both multiplied must be at most {MOST_DRAG}"));
             }
             let Component::Launcher(l) = c else { continue };
+            if l.error > 0.0 && shell(self.library, l).is_some() {
+                self.add(&[component(name).key("error")], "\"error\" moves the target of a missile that steers, but this launcher is a cannon; use \"spread\", or the \"error\" of its \"lob\"".into());
+            }
             if let Some(lob) = &l.lob {
                 let highest = l.turret.as_ref().map(|t| *t.elevation[1]);
                 if self.library.units.contains_key(&l.unit) && shell(self.library, l).is_none() {

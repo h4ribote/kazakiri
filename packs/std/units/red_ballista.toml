@@ -1,0 +1,21 @@
+# Large ballistic missile of the red side.
+extends = "std:ballista"
+name = { ja = "赤軍弾道ミサイル", en = "Red ballistic missile" }
+description = { ja = "赤軍の大型の弾道ミサイル。青軍のものより遠くへ届き、破壊力も大きいが、狙いは粗い。", en = "Large ballistic missile of the red side. It reaches farther and destroys more than the blue one, but is less precise." }
+model = "std:red_ballista"
+health = 22
+signature = { front = "0.3m2", side = "3m2", rear = "1.5m2" }
+
+[motion]
+stages = [
+    { acceleration = "5g", time = "8s" },
+    { acceleration = "5g", time = "60s", speed = "1400m/s" },
+]
+max_load = 15
+response = "0.8s"
+lifetime = "360s"
+
+[components.warhead]
+damage = 1100
+penetration = 150
+radius = "75m"

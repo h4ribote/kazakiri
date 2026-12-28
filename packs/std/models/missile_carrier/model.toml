@@ -5,14 +5,19 @@ file = "missile_carrier.glb"
 # Middle of each missile on the cradle, in the order of launch.
 ballista_1 = { at = [-0.6, 2.14, 6.4], part = "launcher" }
 ballista_2 = { at = [0.6, 2.14, 6.4], part = "launcher" }
+# The same places on the raised cradle.
+ballista_1_up = { at = [-0.6, 4.53, 9.43], direction = [0.0, 0.996, -0.087] }
+ballista_2_up = { at = [0.6, 4.53, 9.43], direction = [0.0, 0.996, -0.087] }
 condor_1 = { remove = true }
 condor_2 = { remove = true }
 condor_3 = { remove = true }
 condor_4 = { remove = true }
 
 [animations]
-# The component "launcher" raises the cradle.
 launcher_azimuth = { remove = true }
+launcher_elevation = { input = "setup.cradle", to = ["0deg", "85deg"] }
+ram = { input = "setup.cradle", from = [0, 1], to = ["0deg", "120deg"] }
+clamps = { parts = ["clamps_l", "clamps_r"], input = "setup.clamps", to = ["0deg", "-120deg"] }
 
 [shows]
 cover_1 = { remove = true }

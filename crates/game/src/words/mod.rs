@@ -73,6 +73,10 @@ pub struct Words {
     pub no_fuel: &'static str,
     pub gear_up: &'static str,
     pub missile_warning: &'static str,
+    /// Name of a ballistic missile, the warning of one that flies on, and that of one that falls: `{time}` stands for the seconds that are left, and `{where}` for the distance and the bearing of the place.
+    pub ballistic: &'static str,
+    pub ballistic_seen: &'static str,
+    falls: &'static str,
     /// Stands before the distance.
     pub shoal: &'static str,
     pub aground: &'static str,
@@ -241,6 +245,11 @@ impl Words {
         self.flight.replace("{time}", &format!("{seconds:.0}")).replace("{radius}", &distance(radius))
     }
 
+    /// Fall of a ballistic missile, with the time that is left and the distance and the bearing of the place.
+    pub fn comes_down(&self, seconds: f64, distance: &str, bearing: &str) -> String {
+        self.falls.replace("{time}", &format!("{:.0}", seconds.ceil())).replace("{where}", &format!("{distance}  {bearing}"))
+    }
+
     /// Number of aircraft of the enemy, with the distance and the bearing of the nearest one.
     pub fn enemies_in_the_air(&self, count: usize, distance: &str, bearing: &str) -> String {
         self.in_the_air.replace("{count}", &count.to_string()).replace("{where}", &format!("{distance}  {bearing}"))
@@ -312,6 +321,9 @@ const JAPANESE: Words = Words {
     no_fuel: "燃料切れ",
     gear_up: "脚を下ろせ",
     missile_warning: "ミサイル接近",
+    ballistic: "弾道ミサイル",
+    ballistic_seen: "弾道ミサイルを探知",
+    falls: "弾道ミサイル落下  {time} 秒後  {where}",
     shoal: "浅瀬まで",
     aground: "座礁",
     stopped: "進めない",
@@ -455,6 +467,9 @@ const ENGLISH: Words = Words {
     no_fuel: "NO FUEL",
     gear_up: "GEAR",
     missile_warning: "MISSILE",
+    ballistic: "BALLISTIC MISSILE",
+    ballistic_seen: "BALLISTIC MISSILE DETECTED",
+    falls: "BALLISTIC MISSILE FALLS  IN {time} s  {where}",
     shoal: "SHALLOWS IN",
     aground: "AGROUND",
     stopped: "NO WAY AHEAD",

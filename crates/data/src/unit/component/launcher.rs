@@ -51,6 +51,10 @@ pub struct Launcher {
     #[serde(default)]
     #[schemars(extend("least" = "0deg"))]
     pub spread: Angle,
+    /// Standard deviation of the place that a missile is given as its target, to the east and to the south, as a share of the distance.
+    #[serde(default)]
+    #[schemars(range(min = 0, max = 0.1))]
+    pub error: f64,
     /// Lets a cannon fire in a high arc over land and buildings.
     #[serde(default)]
     pub lob: Option<Lob>,

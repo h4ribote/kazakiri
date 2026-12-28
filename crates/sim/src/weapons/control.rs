@@ -2,6 +2,7 @@
 
 use super::{points_at, suits};
 use crate::event::Defence;
+use crate::falling::is_undecided;
 use crate::gunnery::Mark;
 use crate::picture::ContactId;
 use crate::unit::{Engagement, Unit, UnitId};
@@ -60,7 +61,7 @@ pub(super) struct Candidate {
     pub fresh: bool,
     /// A fire radar measures it now, which guided launchers need.
     lit: bool,
-    /// The measurement is fresh, and the reaction time is over.
+    /// The measurement is fresh, the reaction time is over, and the target is no missile that may still go anywhere.
     pub ready: bool,
     /// The reaction time is over, and it was at rest at a measurement that is not too old for fire in a high arc.
     pub stays: bool,
@@ -179,8 +180,10 @@ impl World {
                 let urgency = line.length() / closing.max(30.0) * (1 + rank) as f64;
                 let mark = Mark { contact: Some(c.id), at, velocity };
                 let reacts = |since: f64| now - since >= *control.reaction;
+                // The weapons already turn toward a missile whose way is still open, but its fall has to begin before anything can meet it.
+                let decided = c.class != Class::Missile || !is_undecided(at, velocity);
                 let (fresh, stays) = (c.is_fresh(now, STALE), reacts(n.since) && now - c.seen < REMEMBERED && c.velocity.length() < RESTING);
-                Some(Candidate { contact: c.id, class: c.class, mark, distance: line.length(), urgency, fresh, lit: c.is_lit(now), ready: fresh && reacts(n.fresh), stays })
+                Some(Candidate { contact: c.id, class: c.class, mark, distance: line.length(), urgency, fresh, lit: c.is_lit(now), ready: fresh && decided && reacts(n.fresh), stays })
             })
             .collect();
         all.sort_by(|a, b| a.urgency.total_cmp(&b.urgency).then(a.contact.cmp(&b.contact)));

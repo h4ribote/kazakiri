@@ -102,8 +102,12 @@ impl World {
         let (spread, from, carried, forward) = (*launcher.spread, unit.position, unit.velocity, unit.forward());
         let contact = target.and_then(|t| self.contact(unit, t));
         let spot = mark.filter(|_| lobbed.is_some() || unit.spot_for(component).is_some()).map(|m| Goal { contact: None, at: m.at, velocity: DVec3::ZERO });
-        let (known, prey) = (contact.map(|c| Goal { contact: Some(c.id), at: c.at(now), velocity: c.velocity_at(now) }).or(spot), contact.map(|c| c.unit));
-        let (side, carrier, ready, class) = (unit.side, unit.class(), now + *launcher.interval, kind.def.class);
+        let (mut known, prey) = (contact.map(|c| Goal { contact: Some(c.id), at: c.at(now), velocity: c.velocity_at(now) }).or(spot), contact.map(|c| c.unit));
+        let (side, carrier, ready, class, error) = (unit.side, unit.class(), now + *launcher.interval, kind.def.class, launcher.error);
+        if let Some(goal) = known.as_mut().filter(|_| error > 0.0 && !shell) {
+            let off = error * from.distance(goal.at);
+            goal.at += DVec3::new(self.random.normal(), 0.0, self.random.normal()) * off;
+        }
         if spread > 0.0 {
             attitude *= DQuat::from_rotation_y(spread * self.random.normal()) * DQuat::from_rotation_x(spread * self.random.normal());
         }

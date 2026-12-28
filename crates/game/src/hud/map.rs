@@ -5,7 +5,7 @@ use super::shells::{self, next_impact, under_way};
 use super::supply::hint;
 use super::tactical::{Coast, bearings, diamond, plot, symbol};
 use super::vehicle::progress_line;
-use super::{AMBER, BLUE, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, scope, sonar};
+use super::{AMBER, BLUE, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, falling, scope, sonar};
 use crate::atlas::{area, pointed};
 use crate::canvas::{Align, Canvas, LINE, area as room, turned, width};
 use crate::chart::SEA;
@@ -221,11 +221,26 @@ impl Sheet<'_, '_> {
             if Some(c.id) == chosen {
                 self.canvas.circle(at, 10.0, 1.8, color);
             }
+            if falling::is_ballistic(frame, c) {
+                self.name(at, 11.0, 12.0, color, frame.words.ballistic);
+            }
             // Whoever commands a radar plane reads the way of a minute and the height of every aircraft.
             if frame.handling == Handling::Crew && c.class == Class::Aircraft {
                 self.line(at, self.at(flat(scope::ahead(c, now))), 1.2, color);
                 self.name(at, 11.0, 12.0, color, &distance(c.at(now).y));
             }
+        }
+    }
+
+    /// Places at which ballistic missiles come down, with the seconds that are left.
+    fn impacts(&mut self) {
+        for impact in falling::impacts(self.frame) {
+            self.circle(flat(impact.place), DANGER, 1.4, RED);
+            let Some(at) = self.inside(flat(impact.place)) else { continue };
+            for arm in [Vec2::new(7.0, 7.0), Vec2::new(7.0, -7.0)] {
+                self.canvas.line(at - arm, at + arm, 2.2, RED);
+            }
+            self.name(at, 13.0, 14.0, RED, &format!("{:.0} s", impact.seconds.ceil()));
         }
     }
 
@@ -467,7 +482,9 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
     sheet.scope(&cover);
 
     // What the corners hold keeps its room free of names.
-    let mut lines: Vec<(Color, String)> = frame.selection.component(&frame.roles).map(|w| state_lines(frame, w)).into_iter().flatten().collect();
+    let mut lines: Vec<(Color, String)> = falling::warning(frame).into_iter().collect();
+    let weapon: Vec<(Color, String)> = frame.selection.component(&frame.roles).map(|w| state_lines(frame, w)).into_iter().flatten().collect();
+    lines.extend(weapon);
     lines.extend(progress_line(frame).map(|text| (AMBER, text)));
     lines.extend(report(frame));
     lines.extend(scope::report(frame));
@@ -480,6 +497,7 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
 
     sheet.readout();
 
+    sheet.impacts();
     sheet.aim();
     sheet.scope_names(&cover);
     sheet.objectives();

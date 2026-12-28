@@ -11,6 +11,7 @@ pub mod deck;
 mod envelope;
 pub mod evasion;
 pub mod event;
+pub mod falling;
 pub mod flight;
 pub mod gunnery;
 pub mod kind;

@@ -1645,6 +1645,14 @@
               "description": "The missile flies straight at its target, so that automatic pilots and fire control only release it while no land lies between the mount and the target. Shells of cannons are always tested along their path.",
               "type": "boolean"
             },
+            "error": {
+              "default": 0.0,
+              "description": "Standard deviation of the place that a missile is given as its target, to the east and to the south, as a share of the distance.",
+              "format": "double",
+              "maximum": 0.1,
+              "minimum": 0,
+              "type": "number"
+            },
             "guided": {
               "default": false,
               "description": "The target must be measured right now by a radar with the role \"fire\", which belongs to the unit itself or to another one on a net of its datalinks.",
@@ -3252,6 +3260,21 @@
               ],
               "default": false,
               "description": "The missile flies straight at its target, so that automatic pilots and fire control only release it while no land lies between the mount and the target. Shells of cannons are always tested along their path."
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "maximum": 0.1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": 0.0,
+              "description": "Standard deviation of the place that a missile is given as its target, to the east and to the south, as a share of the distance."
             },
             "guided": {
               "anyOf": [

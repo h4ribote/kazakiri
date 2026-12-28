@@ -6,7 +6,7 @@ use super::sight::{is_rapid, loading};
 use super::supply;
 use super::tactical::diamond;
 use super::zone::{self, Place, place};
-use super::{AMBER, BLUE, Caption, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, cue, right_column, warning_place};
+use super::{AMBER, BLUE, Caption, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, cue, falling, right_column, warning_place};
 use crate::canvas::{Align, Canvas, LINE, rows, width, wrap};
 use crate::combat::{at_places, is_cannon, known, lacks_place, suits, target};
 use crate::hands::{Handling, Passage, passage};
@@ -149,7 +149,7 @@ fn designate(canvas: &mut Canvas, frame: &Frame, contact: &Contact, chosen: bool
         let r = 9.0;
         diamond(canvas, at, r, color);
         canvas.reserve(at - r, at + r);
-        return Some(Caption { places: around(at, r, 13.0, 1.0, [1, 2, 0, 3]), size: 13.0, color, text: distance(metres) });
+        return Some(Caption { places: around(at, r, 13.0, 1.0, [1, 2, 0, 3]), size: 13.0, color, text: falling::label(frame, contact, distance(metres)) });
     }
     let r = if chosen { 19.0 } else { 14.0 };
     // Corners only, so that the contact itself stays visible.

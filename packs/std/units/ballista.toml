@@ -1,0 +1,83 @@
+# Short range ballistic missile of the blue side. It climbs above the reach of short range defences and falls steeply on a place that does not move.
+name = { ja = "弾道ミサイル", en = "Ballistic missile" }
+description = { ja = "高く上がってから急な角度で落ちる、地上の施設を狙うミサイル。長距離対空部隊だけが落とせる。", en = "Missile against places on the ground that climbs high and falls steeply. Only long range air defences can stop it." }
+class = "missile"
+model = "std:ballista"
+health = 14
+signature = { front = "0.2m2", side = "1.5m2", rear = "0.8m2" }
+
+[motion]
+type = "missile"
+stages = [
+    { acceleration = "8g", time = "5s" },
+    { acceleration = "6g", time = "60s", speed = "1200m/s" },
+]
+drag = 0.00003
+max_load = 18
+corner_speed = "500m/s"
+stall_speed = "40m/s"
+response = "0.6s"
+lifetime = "240s"
+
+[components.warhead]
+type = "warhead"
+damage = 700
+penetration = 100
+radius = "55m"
+fuse = "0m"
+arming = "5s"
+
+# It rises straight up, turns at a height at which the air is thin, and falls when the goal is near.
+[logic.begun]
+block = "compare"
+input = "self.time"
+above = "10s"
+
+[logic.far]
+block = "range"
+input = "launch.track"
+
+[logic.near]
+block = "compare"
+input = "far"
+below = "24km"
+
+# A short shot also climbs first, so that it does not come down flat.
+[logic.up]
+block = "compare"
+input = "self.altitude"
+above = "8km"
+
+[logic.turns]
+block = "all"
+inputs = ["near", "up"]
+
+[logic.falls]
+block = "latch"
+input = "turns"
+
+[logic.course]
+block = "guide"
+input = "launch.track"
+law = { pursuit = 0.8 }
+
+[logic.high]
+block = "skim"
+input = "course"
+height = "14km"
+
+[logic.dive]
+block = "guide"
+input = "launch.track"
+law = { pursuit = 1.5 }
+
+[logic.flight]
+block = "when"
+condition = "falls"
+then = "dive"
+otherwise = "high"
+
+[logic.steer]
+block = "when"
+condition = "begun"
+then = "flight"

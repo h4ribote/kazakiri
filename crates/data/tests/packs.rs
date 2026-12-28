@@ -871,6 +871,7 @@ fn entries_of_units_fit_together() {
             "components = { net = { type = \"datalink\", net = \"own\", range = \"9km\", mode = \"listen\", relays = true }, far = { type = \"datalink\", net = \"other\", range = \"9km\", mode = \"listen\" } }",
             "components.net.relays: \"relays\" passes nothing on, because no pair of the datalinks of the unit has one that hears and one that tells; change a \"mode\"",
         ),
+        ("components.cannon.error = 0.01", "components.cannon.error: \"error\" moves the target of a missile that steers, but this launcher is a cannon; use \"spread\", or the \"error\" of its \"lob\""),
         ("components.cannon.guided = true", "components.cannon.guided: nothing measures targets for this launcher; the unit needs a radar with role = \"fire\" or a component with type = \"datalink\""),
         ("components.cannon = { guided = true, needs_target = false }", "components.cannon.guided: \"guided\" asks for a target that a fire radar measures, but \"needs_target\" is false"),
         ("components.cannon = { guided = true, at_places = true }", "components.cannon.guided: \"guided\" asks for a target that a fire radar measures, but the launcher also releases at mere places"),

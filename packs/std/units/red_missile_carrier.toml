@@ -1,0 +1,34 @@
+# Heavy carrier of the red side for one large ballistic missile.
+extends = "std:missile_carrier"
+name = { ja = "赤軍弾道ミサイル発射車", en = "Red missile carrier" }
+description = { ja = "大型の弾道ミサイルを 1 発だけ積む 8 輪車。立てるのに 2 分半かかるので、発射の前に見つければ止められる。", en = "Vehicle with eight wheels and a single large ballistic missile. It needs two and a half minutes to raise it, during which it can be found and stopped." }
+model = "std:red_missile_carrier"
+health = 40
+signature = { front = "12m2", side = "28m2", rear = "13m2" }
+
+[motion]
+length = "12.6m"
+width = "3.2m"
+height = "2.85m"
+center = [0.0, 1.5, 6.2]
+contacts = [[-1.24, 0.0, 2.1], [1.24, 0.0, 2.1], [-1.24, 0.0, 10.0], [1.24, 0.0, 10.0]]
+max_speed = "60km/h"
+response = "25s"
+steering = { radius = "14m" }
+
+[setup]
+stages = { legs = "30s", cradle = "90s", table = "20s", clamps = "10s" }
+mounts = { ballista_1 = { remove = true }, ballista_2 = { remove = true }, red_ballista = "red_ballista_up" }
+
+[components.launcher]
+unit = "std:red_ballista"
+count = 1
+refill = "600s"
+mounts = ["red_ballista"]
+range = ["20km", "280km"]
+speed = "8m/s"
+error = 0.001
+moves_after = 1
+
+[components.crew]
+reaction = "15s"
