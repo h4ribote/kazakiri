@@ -50,6 +50,7 @@ impl World {
             None if unit.is_flooded(component) => return Err(Refusal::UnderWater),
             _ => {}
         }
+        self.may_drop(unit, launcher)?;
         if launcher.needs_target && !self.gets_below(&unit.kind.equipment[component].spec) && target.and_then(|t| self.contact(unit, t)).is_some_and(|c| c.under) {
             return Err(Refusal::UnderWater);
         }

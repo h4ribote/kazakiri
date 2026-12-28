@@ -269,11 +269,12 @@ impl World {
         when.map(|(t, water, touched)| Impact { missile: missile.id, at: at(t), on_water: water || (dives && at(t).y < 0.0), touched, warhead: armed.map(|(_, w)| w.clone()) })
     }
 
-    /// Decides whether a mine goes off at a ship of any side that passes it, or breaks because it has fallen onto land.
+    /// Decides whether a mine goes off at a ship of any side that passes it, breaks because it has fallen onto land, or sinks at the end of its time.
     fn trip(&self, mine: &Unit, bodies: &Row) -> Option<Impact> {
         let at = mine.position;
-        if at.y >= 0.0 {
-            return (at.y <= self.terrain.ground(at.x, at.z)).then_some(Impact { missile: mine.id, at, on_water: false, touched: None, warhead: None });
+        let spent = matches!(&mine.kind.def.motion, Motion::Buoy(b) if b.lifetime.is_some_and(|t| self.time() - mine.born >= *t));
+        if at.y >= 0.0 || spent {
+            return (spent || at.y <= self.terrain.ground(at.x, at.z)).then_some(Impact { missile: mine.id, at, on_water: false, touched: None, warhead: None });
         }
         let (_, w) = warhead(mine).filter(|(_, w)| self.time() - mine.born >= *w.arming)?;
         let ships = bodies.around(at.x, *w.fuse).filter(|u| is_met(u) && u.class().sought(&w.against));

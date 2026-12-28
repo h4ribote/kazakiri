@@ -155,7 +155,7 @@ impl World {
             Condition::Damaged(unit) => self.lost(unit) || id(unit).and_then(|i| self.get(i).or_else(|| self.carried(i))).is_some_and(|u| u.health < u.kind.def.health),
             Condition::SideDestroyed(side) => {
                 let side = self.side(side);
-                side.is_some_and(|s| progress.fielded.contains(&s)) && !self.units.iter().filter(|u| u.alive()).flat_map(|u| u.cargo.iter().map(|c| &c.unit).chain([u])).any(|u| u.side == side && u.class().fights())
+                side.is_some_and(|s| progress.fielded.contains(&s)) && !self.units.iter().filter(|u| u.alive()).flat_map(|u| u.cargo.iter().map(|c| &c.unit).chain([u])).any(|u| u.side == side && u.kind.def.fights())
             }
             // A carried unit is where its carrier is.
             Condition::Inside { unit, zone } => alive(unit).or_else(|| self.carrier_of(id(unit)?)).is_some_and(|u| within(&mission.zones[zone], u.position)),

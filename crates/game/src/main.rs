@@ -4,6 +4,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod atlas;
+mod cables;
 mod canvas;
 mod chart;
 mod checks;
@@ -140,7 +141,7 @@ fn start() -> anyhow::Result<AppExit> {
 /// Adds everything of the game to an app that has the plugins of the engine, a chosen mission and a first screen.
 fn furnish(app: &mut App, content: Content, settings: settings::Settings, menu: Menu) {
     app.insert_resource(content).insert_resource(words::Words::of(&settings.language)).insert_resource(settings).insert_resource(menu);
-    app.add_plugins((place::PlacePlugin, session::SessionPlugin, pace::PacePlugin, view::ViewPlugin, clearing::ClearingPlugin, scenery::SceneryPlugin, models::ModelPlugin, veil::VeilPlugin, effects::EffectsPlugin));
+    app.add_plugins((place::PlacePlugin, session::SessionPlugin, pace::PacePlugin, view::ViewPlugin, clearing::ClearingPlugin, scenery::SceneryPlugin, models::ModelPlugin, cables::CablePlugin, veil::VeilPlugin, effects::EffectsPlugin));
     app.add_plugins((chart::ChartPlugin, canvas::CanvasPlugin, ink::InkPlugin, hud::HudPlugin, hands::HandsPlugin, combat::CombatPlugin, atlas::AtlasPlugin, panels::PanelPlugin, menu::MenuPlugin, checks::ChecksPlugin));
 }
 

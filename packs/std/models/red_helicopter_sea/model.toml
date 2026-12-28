@@ -1,0 +1,16 @@
+# The attack helicopter without its anti-tank missiles, and with a winch for a sonar below the cabin.
+extends = "std:red_helicopter"
+hidden = ["antitank_1", "antitank_2", "antitank_3", "antitank_4", "antitank_5", "antitank_6", "antitank_7", "antitank_8"]
+
+[mounts]
+sonar = { at = [0.0, 0.85, 7.3], direction = [0.0, -1.0, 0.0] }
+
+[shows]
+antitank_1 = { remove = true }
+antitank_2 = { remove = true }
+antitank_3 = { remove = true }
+antitank_4 = { remove = true }
+antitank_5 = { remove = true }
+antitank_6 = { remove = true }
+antitank_7 = { remove = true }
+antitank_8 = { remove = true }

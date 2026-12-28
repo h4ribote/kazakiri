@@ -2,7 +2,7 @@
 
 use super::super::combat::comrades;
 use super::super::tactical::plot;
-use super::super::{AMBER, BLUE, GREEN, RED};
+use super::super::{AMBER, BLUE, GREEN, RED, sonar};
 use super::dials::scope;
 use super::{Cabin, FACE, SOFT, WHITE, names};
 use crate::combat::{known, target};
@@ -13,7 +13,7 @@ use bevy::prelude::{Alpha, Color, Vec2};
 use kazakiri_data::instrument::Page;
 use kazakiri_data::unit::{Class, Component};
 use kazakiri_sim::Contact;
-use kazakiri_sim::glam::DVec3;
+use kazakiri_sim::glam::{DVec2, DVec3};
 use std::f32::consts::TAU;
 
 /// Distance of the farthest corner of the map relative to its range.
@@ -209,7 +209,7 @@ fn letter_place(on: &Surface, own: Vec2, way: Vec2, marks: &[Vec2], room: f32) -
     fitting.find(|p| marks.iter().all(|m| m.distance(*p) > room)).or(first).unwrap_or(places[0])
 }
 
-/// Coast, objectives, contacts and comrades around the aircraft, with its heading at the top.
+/// Coast, objectives, contacts, sounds, buoys and comrades around the aircraft, with its heading at the top, and the state of a sonar on a cable.
 fn map(sheet: &mut Sheet, cabin: &Cabin) {
     let (frame, h, u) = (cabin.frame, sheet.on.half, sheet.u);
     // More of the land ahead is of interest than of that behind.
@@ -231,6 +231,19 @@ fn map(sheet: &mut Sheet, cabin: &Cabin) {
     }
     if let Some(goal) = &frame.goal {
         sheet.ring(&diamond(place(goal.at), 0.0045), 0.0011, AMBER);
+    }
+    for buoy in sonar::buoys(frame) {
+        let at = place(buoy.at);
+        if sheet.on.holds(at, 0.004 * u) {
+            sheet.ink.arc(sheet.on, at, 0.0020 * u, 0.0, TAU, sheet.pen(if buoy.hears { 0.0014 } else { 0.0007 }, buoy.color));
+        }
+    }
+    for mark in sonar::marks(frame, 2.0 * cabin.range) {
+        let place = |p: DVec2| place(DVec3::new(p.x, 0.0, p.y));
+        for ([a, b], width) in mark.line.into_iter().map(|l| (l, 0.0007)).chain(mark.likely.map(|l| (l, 0.0018))) {
+            sheet.line(place(a), place(b), width, mark.color);
+        }
+        mark.ellipse.windows(2).for_each(|pair| sheet.line(place(pair[0]), place(pair[1]), 0.0007, mark.color));
     }
     for (unit, matters) in comrades(frame) {
         let at = place(unit.position);
@@ -260,6 +273,9 @@ fn map(sheet: &mut Sheet, cabin: &Cabin) {
     let pen = sheet.pen(0.0011, WHITE);
     sheet.ink.text(sheet.on, at - Vec2::Y * 0.004 * u, 0.0, 0.0085 * u, pen, "N");
     sheet.text(1.0, 0, GREEN, &format!("{:.0} KM", cabin.range / 1000.0));
+    if let Some(dip) = sonar::Dip::of(frame) {
+        sheet.text(-1.0, -1, dip.color(), &dip.label());
+    }
 }
 
 #[cfg(test)]

@@ -470,6 +470,8 @@ impl Unit {
             (MotionState::Missile(s), "power") => Some(s.burning as u8 as f64),
             (MotionState::Missile(s), "deployed") => Some(s.deployed),
             (MotionState::Torpedo(s), "power") => Some(s.wet as u8 as f64),
+            (MotionState::Buoy, "power") => Some((self.position.y <= 0.0) as u8 as f64),
+            (MotionState::Torpedo(_) | MotionState::Buoy, "deployed") => Some(self.is_under_parachute() as u8 as f64),
             _ => None,
         }
     }

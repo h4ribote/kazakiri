@@ -3,7 +3,7 @@
 (
     name: "light_torpedo",
     palette: {
-        "body": (206, 208, 200), "nose": (34, 36, 38), "tail": (112, 118, 118), "metal": (112, 116, 116), "seam": (150, 154, 150), "bronze": (158, 118, 60), "dark": (22, 23, 25), "orange": (214, 110, 40), "stencil": (48, 54, 58), "steel": (120, 124, 126), "pack": (104, 110, 96),
+        "body": (206, 208, 200), "nose": (34, 36, 38), "tail": (112, 118, 118), "metal": (112, 116, 116), "seam": (150, 154, 150), "bronze": (158, 118, 60), "dark": (22, 23, 25), "orange": (214, 110, 40), "stencil": (48, 54, 58), "steel": (120, 124, 126), "pack": (104, 110, 96), "cloth": (222, 214, 196),
     },
     parts: [
         Group(offset: (0.0, -0.162, 0.0), parts: [
@@ -19,9 +19,14 @@
             ]),
             // Pack of the parachute, which comes off in the water.
             Group(name: "parachute_pack", separate: true, parts: [Tube(name: "pack", color: "pack", sides: 12, smooth: 40.0, from: (0.0, 0.0, 1.19), to: (0.0, 0.0, 1.4), r: (0.128, 0.12)), Tube(name: "strap", color: "orange", sides: 12, from: (0.0, 0.0, 1.28), to: (0.0, 0.0, 1.31), r: (0.129, 0.129))]),
+            // Open parachute of the fall from a helicopter, a part of its own.
+            Group(name: "parachute", separate: true, parts: [
+                Loft(name: "canopy", color: "cloth", sides: 14, smooth: 50.0, sections: [(z: 4.3, r: 0.86, color: "orange"), (z: 4.3, r: 0.9, color: "orange"), (z: 4.62, r: 0.82), (z: 4.95, r: 0.56), (z: 5.08, r: 0.16), (z: 5.05, r: 0.14), (z: 4.91, r: 0.53), (z: 4.59, r: 0.79)]),
+                Group(name: "line", radial: (7, Z), parts: [Tube(name: "cord", color: "dark", sides: 3, from: (0.03, 0.0, 1.38), to: (0.88, 0.0, 4.32), r: (0.006, 0.006))]),
+            ]),
             Group(name: "lug", repeat: (2, (0.0, 0.0, 0.36)), offset: (0.0, 0.0, -0.18), parts: [Extrude(name: "eye", color: "steel", axis: X, from: -0.012, to: 0.012, outline: [(-0.045, 0.15), (0.045, 0.15), (0.025, 0.162), (-0.025, 0.162)])]),
         ]),
     ],
     paints: [(color: "stencil", axis: X, on: ["body"], outline: [(-0.42, -0.195), (-0.16, -0.195), (-0.16, -0.13), (-0.42, -0.13)])],
-    views: [(name: "side", eye: (-3.4, 0.15, 0.0), at: (0.0, -0.16, 0.0), fov: 32.0), (name: "nose", eye: (-1.0, 0.35, -2.2), at: (0.0, -0.16, -0.7), fov: 34.0), (name: "tail", eye: (0.6, 0.2, 2.3), at: (0.0, -0.16, 1.05), fov: 28.0)],
+    views: [(name: "fall", eye: (-6.4, 1.6, -1.6), at: (0.0, -0.16, 1.8), fov: 44.0), (name: "side", eye: (-3.4, 0.15, 0.0), at: (0.0, -0.16, 0.0), fov: 32.0), (name: "nose", eye: (-1.0, 0.35, -2.2), at: (0.0, -0.16, -0.7), fov: 34.0), (name: "tail", eye: (0.6, 0.2, 2.3), at: (0.0, -0.16, 1.05), fov: 28.0)],
 )

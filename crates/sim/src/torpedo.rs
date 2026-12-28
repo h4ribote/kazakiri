@@ -1,6 +1,5 @@
 //! Torpedoes: how they run through the water, and the wires over which the units that have released them tell where the target is.
 
-use crate::air::GRAVITY;
 use crate::flight::STEP;
 use crate::missile::turned;
 use crate::sensors::Homing;
@@ -67,10 +66,19 @@ pub(crate) fn run(unit: &mut Unit, spec: &Torpedo, terrain: &Terrain) {
     let (steering, nose) = (unit.steering(), unit.forward());
     let MotionState::Torpedo(state) = &mut unit.motion else { return };
     if !state.wet {
-        unit.velocity.y -= GRAVITY * STEP;
-        unit.position += unit.velocity * STEP;
-        state.wet = unit.position.y < 0.0 && terrain.ground(unit.position.x, unit.position.z) < 0.0;
+        let hangs = unit.is_under_parachute();
+        unit.fall();
         unit.attitude = turned(unit.attitude, unit.velocity.try_normalize().unwrap_or(nose));
+        if unit.position.y < 0.0 && terrain.ground(unit.position.x, unit.position.z) < 0.0 {
+            // The parachute has taken its speed, so that it levels off below the surface before its engine drives it.
+            if hangs {
+                unit.velocity = eased(unit.velocity.normalize_or(nose)) * STILL;
+                unit.attitude = turned(unit.attitude, unit.velocity.normalize());
+            }
+            if let MotionState::Torpedo(state) = &mut unit.motion {
+                state.wet = true;
+            }
+        }
         return;
     }
     let speed = unit.velocity.length();

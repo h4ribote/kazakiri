@@ -57,7 +57,7 @@ impl Senses<'_> {
 
     /// Whether a definition is a mine, as far as it is known.
     fn is_mine(&self, unit: &Id) -> bool {
-        self.library.units.get(unit).is_none_or(|u| matches!(u.value.motion, Motion::Buoy(_)))
+        self.library.units.get(unit).is_none_or(|u| u.value.is_mine())
     }
 
     /// Checks what lies in the fields of mines, and how wide their swept ways are.
@@ -65,7 +65,7 @@ impl Senses<'_> {
         for (name, field) in &self.mission.fields {
             let at = Item::default().key("fields").key(name);
             if !self.is_mine(&field.unit) {
-                self.add(at.key("unit"), format!("\"{}\" is no mine; a field consists of units with the motion \"buoy\"", field.unit));
+                self.add(at.key("unit"), format!("\"{}\" is no mine; a field consists of units with the class \"mine\"", field.unit));
             }
             for (route, width) in field.swept.iter().filter(|(_, w)| !(***w > 0.0 && ***w <= WIDEST)) {
                 self.add(at.key("swept").key(route), format!("a swept way is wider than 0m and at most {:.0}km wide, not {:.0}m", WIDEST / 1000.0, **width));
@@ -191,9 +191,10 @@ impl Senses<'_> {
                 Some(Motion::Missile(_)) => Some("missile"),
                 Some(Motion::Torpedo(_)) => Some("torpedo"),
                 Some(Motion::Cloud(_)) => Some("decoy"),
+                Some(Motion::Buoy(_)) if !self.is_mine(&placement.unit) => Some("buoy"),
                 _ => None,
             };
-            if let Some(Motion::Buoy(_)) = self.motion(name) {
+            if self.definition(name).is_some_and(Unit::is_mine) {
                 self.add(Item::default().key("units").key(name).key("unit"), format!("\"{}\" is a mine, which belongs into a table \"fields\" or into a launcher", placement.unit));
             }
             if let Some(what) = what {

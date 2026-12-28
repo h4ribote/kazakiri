@@ -78,8 +78,9 @@ pub struct Sound {
     listened: f64,
     /// Time of the last report over the datalinks.
     told: f64,
-    /// Times of the last bearings from other listeners.
+    /// Times of the last bearings from other listeners, and whether some from buoys have arrived since the place was worked out.
     others: BTreeMap<UnitId, f64>,
+    news: bool,
     pub(crate) unit: UnitId,
 }
 
@@ -103,6 +104,8 @@ pub(super) struct Bearing {
     class: Option<Class>,
     hostile: Option<bool>,
     by: UnitId,
+    /// It comes from a buoy, whose bearings only others make a place of.
+    by_buoy: bool,
     from: DVec3,
     strength: f64,
     heard: Heard,
@@ -190,7 +193,8 @@ impl Unit {
         match &self.motion {
             MotionState::Ship(_) => true,
             MotionState::Torpedo(s) => s.wet,
-            MotionState::Buoy | MotionState::Cloud => self.position.y < 0.0,
+            MotionState::Buoy => self.position.y <= 0.0,
+            MotionState::Cloud => self.position.y < 0.0,
             _ => false,
         }
     }
@@ -220,9 +224,10 @@ impl Unit {
         sonar.towed.is_none_or(|t| (*t.speed[0]..=*t.speed[1]).contains(&self.velocity.with_y(0.0).length()))
     }
 
-    /// Whether a sonar hears now.
+    /// Whether a sonar hears now, which that of a buoy does not while it falls. One on the cable of a helicopter is out only while it hangs in the water.
     pub fn listens(&self, component: usize) -> bool {
-        matches!(&self.kind.equipment[component].spec, Component::Sonar(s) if self.works(component) && self.trails(s))
+        let Component::Sonar(sonar) = &self.kind.equipment[component].spec else { return false };
+        self.works(component) && self.trails(sonar) && (!matches!(self.motion, MotionState::Buoy) || self.is_afloat())
     }
 
     /// Sonars of the unit with their places among the components.
@@ -231,15 +236,21 @@ impl Unit {
     }
 
     /// Place at which a sonar hears.
-    fn ear(&self, sonar: &Sonar, terrain: &Terrain) -> DVec3 {
-        let keel = self.keel();
-        let depth = sonar.towed.map_or(0.0, |t| *t.depth);
+    pub(crate) fn ear(&self, component: usize, sonar: &Sonar, terrain: &Terrain) -> DVec3 {
+        let keel = if sonar.dipped.is_some() { self.position.with_y(0.0) } else { self.keel() };
+        let depth = match (&self.motion, sonar.towed, sonar.dipped) {
+            // The hydrophone of a buoy hangs at its mount.
+            (MotionState::Buoy, ..) => -self.mount(component, 0).at.y,
+            (_, Some(towed), _) => *towed.depth,
+            (.., Some(dipped)) => *dipped.depth,
+            _ => 0.0,
+        };
         keel.with_y((keel.y - depth).max(terrain.ground(keel.x, keel.z) + OFF_GROUND).min(keel.y))
     }
 
     /// Whether a sonar covers a direction in the plane.
     pub(super) fn hears_toward(&self, sonar: &Sonar, offset: DVec2) -> bool {
-        sonar.towed.is_some() || flat(self.forward()).angle_to(offset).abs() <= *sonar.azimuth
+        sonar.towed.is_some() || sonar.dipped.is_some() || flat(self.forward()).angle_to(offset).abs() <= *sonar.azimuth
     }
 
     /// Takes in the bearings that other units have reported. Only units with a sonar make something of them.
@@ -271,6 +282,7 @@ impl Unit {
                         listened: 0.0,
                         told: b.heard.time,
                         others: BTreeMap::new(),
+                        news: false,
                         unit: b.unit,
                     };
                     let i = self.senses.sounds.partition_point(|s| s.id < b.id);
@@ -282,6 +294,7 @@ impl Unit {
             sound.time = sound.time.max(b.heard.time);
             (sound.class, sound.hostile) = (sound.class.or(b.class), sound.hostile.or(b.hostile));
             sound.others.insert(b.by, b.heard.time);
+            sound.news |= b.by_buoy;
         }
     }
 }
@@ -319,7 +332,7 @@ impl World {
                         self.home(i, component, now);
                     }
                 } else if self.begins(i, component, *sonar.period, true, now) {
-                    let caught = self.catch(i, sonar, side, now);
+                    let caught = self.catch(i, (component, sonar), side, now);
                     heard |= !caught.is_empty();
                     caught.into_iter().for_each(|c| _ = self.take_in(i, side, c, now));
                 }
@@ -331,7 +344,7 @@ impl World {
                 caught.into_iter().for_each(|c| _ = self.take_in(i, side, c, now));
             }
             self.units[i].senses.sounds.retain(|s| now - s.time <= SILENCE);
-            if heard {
+            if heard || self.units[i].senses.sounds.iter().any(|s| s.news) {
                 self.plot(i, now);
             }
         }
@@ -358,10 +371,10 @@ impl World {
     }
 
     /// Everything that a sonar of a unit hears now.
-    fn catch(&mut self, i: usize, sonar: &Sonar, side: SideId, now: f64) -> Vec<Catch> {
+    fn catch(&mut self, i: usize, (component, sonar): (usize, &Sonar), side: SideId, now: f64) -> Vec<Catch> {
         let sources = self.sources(Some(side));
         let me = &self.units[i];
-        let (id, from) = (me.id, me.ear(sonar, &self.terrain));
+        let (id, from) = (me.id, me.ear(component, sonar, &self.terrain));
         let reach = *sonar.range * me.hearing(sonar);
         let mut all = vec![];
         for s in sources.iter().filter(|s| s.noise > 0.0 && sonar.seeks(s.class)) {
@@ -387,7 +400,8 @@ impl World {
             self.events.push(Event::Heard { side, contact: id });
         }
         let unit = &mut self.units[i];
-        self.progress.heard.insert((unit.id, c.unit));
+        // What a buoy hears counts for whoever has dropped it as well.
+        self.progress.heard.extend([Some(unit.id), unit.launch.map(|l| l.by)].into_iter().flatten().map(|by| (by, c.unit)));
         // The screws of a torpedo are unmistakable, and all torpedoes are about equally loud and fast.
         let runs = c.class == Class::Torpedo;
         let (usual, expected) = if runs { (TORPEDO_NOISE, TORPEDO) } else { (USUAL_NOISE, EXPECTED) };
@@ -402,7 +416,7 @@ impl World {
         let known = known.filter(|k| sounds[*k].id == id || { sounds.remove(*k); false });
         let direction = DVec3::new(c.toward.x, 0.0, c.toward.y);
         let k = known.unwrap_or_else(|| {
-            let sound = Sound { id, class: None, hostile: None, from: c.from, direction, strength: c.strength, since: now, time: now, pinged: None, depth: None, trace: Trace::new(&heard, &expected), heard, listened: 0.0, told: f64::NEG_INFINITY, others: BTreeMap::new(), unit: c.unit };
+            let sound = Sound { id, class: None, hostile: None, from: c.from, direction, strength: c.strength, since: now, time: now, pinged: None, depth: None, trace: Trace::new(&heard, &expected), heard, listened: 0.0, told: f64::NEG_INFINITY, others: BTreeMap::new(), news: false, unit: c.unit };
             let k = sounds.partition_point(|s| s.id < id);
             sounds.insert(k, sound);
             k
@@ -427,13 +441,15 @@ impl World {
         id
     }
 
-    /// Makes contacts of the sounds of a unit whose place is well enough known, and reports both over its datalinks from time to time.
+    /// Makes contacts of the sounds of a unit whose place is well enough known, also from bearings of buoys alone, and reports both over its datalinks from time to time.
     fn plot(&mut self, i: usize, now: f64) {
         let unit = &mut self.units[i];
         let Some(side) = unit.side else { return };
         let own = flat(unit.position);
         let (mut contacts, mut bearings) = (vec![], vec![]);
-        for sound in unit.senses.sounds.iter_mut().filter(|s| s.time == now) {
+        for sound in unit.senses.sounds.iter_mut().filter(|s| s.time == now || s.news) {
+            sound.news = false;
+            let hears = sound.time == now;
             let fix = sound.trace.fix(own, now);
             let mut place = None;
             if let Some((plot, class)) = fix.zip(sound.class) {
@@ -442,7 +458,7 @@ impl World {
                 let error = plot.ellipse().0[0];
                 let estimate = Estimate::heard(position, velocity, error, now, class);
                 let times = Times { steady: now + TRUST, fades: now + memory(class), watched: f64::NEG_INFINITY, viewed: f64::NEG_INFINITY, lit: f64::NEG_INFINITY };
-                let contact = Contact { id: sound.id, position, velocity, seen: now, error, class, hostile: sound.hostile == Some(true), under: matches!(class, Class::Submarine | Class::Mine), unit: sound.unit, estimate, times, first: now };
+                let contact = Contact { id: sound.id, position, velocity, seen: sound.time, error, class, hostile: sound.hostile == Some(true), under: matches!(class, Class::Submarine | Class::Mine), unit: sound.unit, estimate, times, first: now };
                 let known = &mut unit.senses.known;
                 match known.binary_search_by_key(&sound.id, |c| c.id) {
                     Ok(k) if known[k].yields_to_sound(now) => {
@@ -462,10 +478,13 @@ impl World {
             if now - sound.told >= TELLING {
                 sound.told = now;
                 contacts.extend(place);
-                bearings.push(Bearing { id: sound.id, unit: sound.unit, class: sound.class, hostile: sound.hostile, by: unit.id, from: sound.from, strength: sound.strength, heard: sound.heard });
+                if !hears {
+                    continue;
+                }
+                bearings.push(Bearing { id: sound.id, unit: sound.unit, class: sound.class, hostile: sound.hostile, by: unit.id, by_buoy: unit.kind.def.is_listener(), from: sound.from, strength: sound.strength, heard: sound.heard });
             }
         }
-        if bearings.is_empty() {
+        if bearings.is_empty() && contacts.is_empty() {
             return;
         }
         let links: Vec<(usize, Datalink)> = unit.kind.equipment.iter().enumerate().filter_map(|(k, e)| if let Component::Datalink(l) = &e.spec { Some((k, l.clone())) } else { None }).filter(|(_, l)| l.mode.tells()).collect();
@@ -486,7 +505,7 @@ impl World {
         if able.iter().all(|(i, _)| !state(*i).working) {
             return Err(Refusal::Broken);
         }
-        let Some((i, sonar)) = able.into_iter().find(|(i, _)| unit.listens(*i)) else { return Err(Refusal::Folded) };
+        let Some((i, sonar)) = able.into_iter().find(|(i, _)| unit.listens(*i)) else { return Err(unit.dipped().and_then(|_| self.can_dip(unit).err()).unwrap_or(Refusal::Folded)) };
         if unit.senses.pinged.is_some_and(|last| now - last < *sonar.interval) { Err(Refusal::NotReady) } else { Ok(i) }
     }
 
@@ -501,7 +520,7 @@ impl World {
         let range = *sonar.ping.unwrap();
         self.units[i].senses.pinged = Some(now);
 
-        let from = self.units[i].ear(sonar, &self.terrain);
+        let from = self.units[i].ear(component, sonar, &self.terrain);
         // The logic of a torpedo gets the echoes, and nobody else.
         let runs = self.units[i].torpedo().is_some();
         let mut echoes = vec![];

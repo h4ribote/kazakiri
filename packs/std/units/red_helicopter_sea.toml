@@ -1,0 +1,47 @@
+# Helicopter of the red side that looks for submarines.
+extends = "std:red_helicopter"
+name = { ja = "赤軍対潜ヘリコプター", en = "Red submarine hunter" }
+description = { ja = "潜水艦を探す赤軍の大型ヘリコプター。ソノブイを落とし、海面近くで止まってソナーを水中へ下ろし、軽魚雷 4 本で攻撃する。青軍のものより多く積むが、ソナーは近くしか聞こえない。", en = "Large helicopter of the red side that looks for submarines. It drops buoys, lets a sonar down while it hovers close to the water and attacks with four light torpedoes. It carries more than the blue one, but its sonar hears less far." }
+model = "std:red_helicopter_sea"
+
+# The player chooses the weapons by numbers in this order.
+[components]
+lance = { remove = true }
+guidance = { remove = true }
+hold = { remove = true }
+
+[components.torpedo]
+type = "launcher"
+unit = "std:light_torpedo"
+count = 4
+refill = "240s"
+mounts = ["pylon_1", "pylon_2", "pylon_3", "pylon_4"]
+shown = true
+against = ["submarine"]
+at_places = true
+interval = "3s"
+range = ["300m", "5km"]
+below = "150m"
+slower = "220km/h"
+
+[components.buoy]
+type = "launcher"
+unit = "std:sonobuoy"
+count = 24
+refill = "150s"
+mounts = ["dispenser"]
+needs_target = false
+interval = "2s"
+speed = "3m/s"
+
+# The cable ends below the usual depth of the layer, so that this sonar hears what the buoys do not.
+[components.sonar]
+type = "sonar"
+mount = "sonar"
+range = "2.5km"
+ping = "3500m"
+setup = "25s"
+dipped = { depth = "100m", below = "25m", slower = "2m/s" }
+
+[components.crew]
+weapons = ["gun"]

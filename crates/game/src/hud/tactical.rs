@@ -188,6 +188,9 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
         }
     }
     mines(canvas, frame, middle, radius, &at);
+    for buoy in sonar::buoys(frame).map(|b| (at(b.at), b)).filter(|(place, _)| place.length() <= 1.0) {
+        listener(canvas, middle + buoy.0 * radius, &buoy.1);
+    }
     sounds(canvas, frame, middle, radius, &at, range);
     // Hostile contacts lie on top of the others.
     let mut contacts: Vec<_> = known(frame.session, frame.unit).collect();
@@ -302,6 +305,14 @@ fn friends(canvas: &mut Canvas, frame: &Frame, middle: Vec2, radius: f32, at: &d
 
 pub fn diamond(canvas: &mut Canvas, at: Vec2, r: f32, color: Color) {
     canvas.path(&[at - Vec2::Y * r, at + Vec2::X * r, at + Vec2::Y * r, at - Vec2::X * r, at - Vec2::Y * r], 1.8, color);
+}
+
+/// Small circle for a buoy that listens, which is filled while it hears something.
+pub fn listener(canvas: &mut Canvas, at: Vec2, buoy: &sonar::Buoy) {
+    canvas.circle(at, 3.6, 1.4, buoy.color);
+    if buoy.hears {
+        canvas.disc(at, 1.8, buoy.color);
+    }
 }
 
 /// Shape for the class of a contact, with a line that points along its course.

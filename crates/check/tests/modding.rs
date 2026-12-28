@@ -63,8 +63,9 @@ fn examples() -> Vec<Example> {
 }
 
 /// Definitions that parts of definitions in the document complete.
-const BASES: [(&str, &str, &str); 8] = [
+const BASES: [(&str, &str, &str); 9] = [
     ("aircraft", "units", "extends = \"std:interceptor\""),
+    ("helicopter", "units", "extends = \"std:helicopter\""),
     ("vehicle", "units", "extends = \"std:truck\""),
     (
         "missile",
@@ -505,6 +506,7 @@ const HOSTS: &[(&str, &str, &str)] = &[
     ("Cushion", "unit", "motion = { type = 'ship', length = '9m', beam = '9m', draft = '9m', center = [0, 0, 0], max_speed = '9m/s', response = '9s', turning_radius = '9m', cushion = { climb = '1deg', step = '1m', @ } }"),
     ("Motion.missile", "unit", "motion = { type = 'missile', drag = 1, max_load = 1, lifetime = '9s', @ }"),
     ("Motion.torpedo", "unit", "motion = { type = 'torpedo', speed = '9m/s', turning_radius = '9m', run = '1km', @ }"),
+    ("Motion.buoy", "unit", "motion = { type = 'buoy', depth = '9m', @ }"),
     ("Motion.cloud", "unit", "motion = { type = 'cloud', sink = '1m/s', bloom = '1s', lifetime = '1s', @ }"),
     ("Motion.fixed", "unit", "motion = { type = 'fixed', @ }"),
     ("Component.radar", "component","type = 'radar', band = 'X', range = '1km', @"),

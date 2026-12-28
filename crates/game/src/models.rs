@@ -317,9 +317,9 @@ fn find_parts(
 ) {
     // Glass and the disc of a turning rotor let the light through.
     let clear = |entity| paints.get(entity).ok().and_then(|p| materials.get(&p.0)).is_some_and(|m| m.alpha_mode == AlphaMode::Blend);
-    let mut simplify = |model: &Model| {
+    let mut simplify = |model: &Model, hidden: &BTreeSet<&str>| {
         for entity in children.iter_descendants(ready.entity) {
-            if nodes.get(entity).is_ok_and(|(name, ..)| model.hidden.iter().any(|h| h == name.as_str())) {
+            if nodes.get(entity).is_ok_and(|(name, ..)| hidden.contains(name.as_str()) || model.hidden.iter().any(|h| h == name.as_str())) {
                 commands.entity(entity).insert(Visibility::Hidden);
             }
             if bounds.get(entity).is_ok_and(|b| Vec3::from(b.half_extents).length() < SHADOWLESS) || clear(entity) {
@@ -328,13 +328,13 @@ fn find_parts(
         }
     };
     if let Ok(Plain(model)) = plain.get(ready.entity) {
-        return simplify(model);
+        return simplify(model, &covered_at_rest(model));
     }
     let Ok(root) = bodies.get(ready.entity).map(|b| b.parent()) else { return };
     let Ok(mut shown) = shown.get_mut(root) else { return };
     let kind = shown.kind.clone();
     let Some(model) = &kind.model else { return };
-    simplify(model);
+    simplify(model, &BTreeSet::new());
     shown.values = vec![Smooth::default(); model.animations.len() + model.slides.len()];
     let mut parts: HashMap<&str, Entity> = HashMap::default();
     for entity in children.iter_descendants(ready.entity) {
@@ -423,6 +423,11 @@ fn along(input: f64, from: [f64; 2], to: [f64; 2]) -> f64 {
 /// Index of the part of a cycle that an input shows.
 fn turn_of(input: f64, length: f64, parts: usize) -> usize {
     ((input / length).rem_euclid(1.0) * parts as f64) as usize % parts
+}
+
+/// Parts that something does not show while it hangs on a mount, where every input is 0.
+fn covered_at_rest(model: &Model) -> BTreeSet<&str> {
+    model.shows.values().filter(|s| !(s.from[0]..=s.from[1]).contains(&0.0)).flat_map(|s| &s.parts).map(String::as_str).collect()
 }
 
 /// Parts that a unit does not show now, because of the cycles and the ranges of its model. A range without its input hides nothing.

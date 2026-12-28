@@ -1606,6 +1606,17 @@
               },
               "type": "array"
             },
+            "dipped": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Dipped"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Hangs on a cable below a helicopter and hears in all directions. It needs the time `setup`."
+            },
             "error": {
               "allOf": [
                 {
@@ -1897,6 +1908,17 @@
               "description": "The missile homes on radars, so that a warning receiver of the unit has to hear a radar of the target now.",
               "type": "boolean"
             },
+            "below": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Greatest height above the ground or the water at which an aircraft releases. Must be above 0m and at most 30km."
+            },
             "count": {
               "format": "uint32",
               "maximum": 5000,
@@ -2021,6 +2043,17 @@
               "default": false,
               "description": "Loaded units are visible on their mounts.",
               "type": "boolean"
+            },
+            "slower": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Speed"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Highest speed at which an aircraft releases. Must be above 0m/s and at most 1000m/s."
             },
             "speed": {
               "allOf": [
@@ -3129,6 +3162,24 @@
               ],
               "description": "Classes that the sonar looks for; empty means ships, submarines, torpedoes, mines and decoys."
             },
+            "dipped": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/DippedChanges"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Hangs on a cable below a helicopter and hears in all directions. It needs the time `setup`."
+            },
             "error": {
               "anyOf": [
                 {
@@ -3612,6 +3663,24 @@
               "default": false,
               "description": "The missile homes on radars, so that a warning receiver of the unit has to hear a radar of the target now."
             },
+            "below": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Greatest height above the ground or the water at which an aircraft releases. Must be above 0m and at most 30km."
+            },
             "count": {
               "anyOf": [
                 {
@@ -3841,6 +3910,24 @@
               ],
               "default": false,
               "description": "Loaded units are visible on their mounts."
+            },
+            "slower": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Speed"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Highest speed at which an aircraft releases. Must be above 0m/s and at most 1000m/s."
             },
             "speed": {
               "anyOf": [
@@ -5273,6 +5360,94 @@
       },
       "type": "object"
     },
+    "Dipped": {
+      "additionalProperties": false,
+      "description": "Cable of a sonar below a helicopter. While the sonar is switched on, it goes down by itself as soon as the helicopter hovers low over water, and comes up when it does not.",
+      "properties": {
+        "below": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Greatest height of the wheels above the water at which it goes down. Must be above 0m and at most 200m."
+        },
+        "depth": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Depth of the sonar in the water. Where the water is shallower, it hangs above the ground. Must be above 0m and at most 1km."
+        },
+        "slower": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Speed"
+            }
+          ],
+          "description": "Highest speed over the water at which it goes down. Must be above 0m/s and at most 50m/s."
+        }
+      },
+      "required": [
+        "depth",
+        "below",
+        "slower"
+      ],
+      "type": "object"
+    },
+    "DippedChanges": {
+      "additionalProperties": false,
+      "description": "Cable of a sonar below a helicopter. While the sonar is switched on, it goes down by itself as soon as the helicopter hovers low over water, and comes up when it does not.",
+      "properties": {
+        "below": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Greatest height of the wheels above the water at which it goes down. Must be above 0m and at most 200m."
+        },
+        "depth": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Depth of the sonar in the water. Where the water is shallower, it hangs above the ground. Must be above 0m and at most 1km."
+        },
+        "slower": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Speed"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Highest speed over the water at which it goes down. Must be above 0m/s and at most 50m/s."
+        }
+      },
+      "type": "object"
+    },
     "Dive": {
       "additionalProperties": false,
       "description": "How a submarine dives. Depths tell how much deeper than afloat the hull lies.",
@@ -6680,6 +6855,17 @@
               "minItems": 3,
               "type": "array"
             },
+            "parachute": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Speed"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Speed to which a parachute slows the fall from an aircraft. It comes off in the water. Without it the torpedo falls freely. Must be above 0m/s and at most 100m/s."
+            },
             "run": {
               "allOf": [
                 {
@@ -6727,7 +6913,29 @@
                   "$ref": "#/definitions/Length"
                 }
               ],
-              "description": "Depth of its middle. Where the water is shallower, it lies on the ground. Must be above 0m and at most 200m."
+              "description": "Depth of its middle. Where the water is shallower, it lies on the ground. At 0 it floats on the surface. Must be between 0m and 200m."
+            },
+            "lifetime": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Time after the release at which it sinks. Without it the buoy stays. Must be above 0s and at most 600min."
+            },
+            "parachute": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Speed"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Speed to which a parachute slows the fall from an aircraft. Without it the buoy falls freely. Must be above 0m/s and at most 100m/s."
             },
             "type": {
               "const": "buoy",
@@ -7830,6 +8038,24 @@
               ],
               "description": "Point about which the model turns."
             },
+            "parachute": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Speed"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Speed to which a parachute slows the fall from an aircraft. It comes off in the water. Without it the torpedo falls freely. Must be above 0m/s and at most 100m/s."
+            },
             "run": {
               "anyOf": [
                 {
@@ -7899,7 +8125,43 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Depth of its middle. Where the water is shallower, it lies on the ground. Must be above 0m and at most 200m."
+              "description": "Depth of its middle. Where the water is shallower, it lies on the ground. At 0 it floats on the surface. Must be between 0m and 200m."
+            },
+            "lifetime": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time after the release at which it sinks. Without it the buoy stays. Must be above 0s and at most 600min."
+            },
+            "parachute": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Speed"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Speed to which a parachute slows the fall from an aircraft. Without it the buoy falls freely. Must be above 0m/s and at most 100m/s."
             },
             "type": {
               "const": "buoy",

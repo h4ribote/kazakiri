@@ -1,0 +1,46 @@
+# Helicopter of the blue side that looks for submarines, at home on the corvette.
+extends = "std:helicopter"
+name = { ja = "対潜ヘリコプター", en = "Submarine hunter" }
+description = { ja = "潜水艦を探すヘリコプター。ソノブイを落として音を聞き、海面近くで止まるとソナーが水中へ下りて、水温の境目の下も探信音で探れる。見つけた潜水艦には軽魚雷を落とす。コルベットに降りられる。", en = "Helicopter that looks for submarines. It drops buoys that listen, and lets a sonar down while it hovers close to the water, whose pings also find what hides below the layer. Light torpedoes are its weapon. It lands on the corvette." }
+model = "std:helicopter_sea"
+
+# The player chooses the weapons by numbers in this order.
+[components]
+lance = { remove = true }
+guidance = { remove = true }
+
+[components.torpedo]
+type = "launcher"
+unit = "std:light_torpedo"
+count = 2
+refill = "180s"
+mounts = ["pylon_1", "pylon_2"]
+shown = true
+against = ["submarine"]
+at_places = true
+interval = "3s"
+range = ["300m", "5km"]
+below = "150m"
+slower = "220km/h"
+
+[components.buoy]
+type = "launcher"
+unit = "std:sonobuoy"
+count = 16
+refill = "120s"
+mounts = ["dispenser"]
+needs_target = false
+interval = "2s"
+speed = "3m/s"
+
+# The cable ends below the usual depth of the layer, so that this sonar hears what the buoys do not.
+[components.sonar]
+type = "sonar"
+mount = "sonar"
+range = "3km"
+ping = "4km"
+setup = "20s"
+dipped = { depth = "100m", below = "25m", slower = "2m/s" }
+
+[components.crew]
+weapons = ["gun"]

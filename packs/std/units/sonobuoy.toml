@@ -1,0 +1,26 @@
+# Buoy that an aircraft drops, whose hydrophone hangs a little below the surface and therefore above the layer.
+name = { ja = "ソノブイ", en = "Sonobuoy" }
+description = { ja = "航空機から落とす使い捨てのソナー。パラシュートで海に降りて浮き、周りの音の方向を味方に知らせ、やがて沈む。水中マイクは浅く、水温の境目より下の音はほとんど聞こえない。", en = "Sonar that an aircraft drops and leaves behind. It comes down on a parachute, floats, tells its side the directions of the sounds around it, and sinks after a while. Its hydrophone hangs so shallow that it hardly hears anything below the layer." }
+class = "structure"
+model = "std:sonobuoy"
+size = "0.3m"
+health = 3
+signature = { front = "0.01m2", side = "0.01m2", rear = "0.01m2" }
+
+[motion]
+type = "buoy"
+depth = "0m"
+parachute = "30m/s"
+lifetime = "30min"
+
+[components.sonar]
+type = "sonar"
+mount = "sonar"
+range = "2km"
+azimuth = "180deg"
+
+[components.link]
+type = "datalink"
+net = "tactical"
+range = "40km"
+mode = "send"

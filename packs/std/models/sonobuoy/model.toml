@@ -1,8 +1,12 @@
-# The buoy floats with the waterline at y = 0; its parachute belongs to the fall and stays out of sight on the water.
+# The buoy floats with the waterline at y = 0.
 file = "sonobuoy.glb"
-hidden = ["parachute"]
 
 [mounts]
 aerial = { at = [0.0, 0.84, 0.0], direction = [0.0, 1.0, 0.0] }
 sonar = { at = [0.0, -9.75, 0.0], part = "hydrophone" }
 parachute = { at = [0.0, 0.26, 0.0], direction = [0.0, 1.0, 0.0] }
+
+[shows]
+# The parachute belongs to the fall, and the hydrophone goes down on its cable once the buoy floats.
+parachute = { parts = ["parachute"], input = "deployed", from = [0.5, 1.0] }
+hydrophone = { parts = ["hydrophone"], input = "power", from = [0.5, 1.0] }

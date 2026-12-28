@@ -163,6 +163,11 @@ pub enum Refusal {
     NoRunway,
     /// No level and free ground is near enough for the helicopter.
     NoGround,
+    /// The helicopter is not over water that is deep enough for its sonar, or an aircraft not over water for what belongs there.
+    NoWater,
+    /// The aircraft is higher or faster than its launcher or its sonar works.
+    High,
+    Fast,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

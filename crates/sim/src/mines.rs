@@ -1,6 +1,5 @@
 //! Mines: how they fall to their depth, the fields in which they lie from the start, who knows their places, and ships that lay them or are warned of them.
 
-use crate::air::GRAVITY;
 use crate::flight::STEP;
 use crate::kind::Kinds;
 use crate::random::Random;
@@ -49,21 +48,25 @@ pub struct Mine {
 /// Mines whose places a side knows without having found them, by the units behind them.
 pub(crate) type Chart = BTreeMap<UnitId, Mine>;
 
-/// Moves a mine by one step: it falls, and goes to its depth in the water.
+/// Moves a mine or a buoy by one step: it falls, and goes to its depth in the water or floats.
 pub(crate) fn settle(unit: &mut Unit, spec: &Buoy, terrain: &Terrain) {
     let ground = terrain.ground(unit.position.x, unit.position.z);
+    unit.attitude = DQuat::IDENTITY;
+    if *spec.depth == 0.0 && unit.position.y <= 0.0 && ground < 0.0 {
+        (unit.position.y, unit.velocity) = (0.0, DVec3::ZERO);
+        return;
+    }
     if unit.position.y >= 0.0 {
-        unit.velocity.y -= GRAVITY * STEP;
-    } else {
-        let left = (-*spec.depth).max(ground + BENEATH / 2.0) - unit.position.y;
-        let wanted = DVec3::Y * (left / STEP).clamp(-SETTLES, SETTLES);
-        unit.velocity += (wanted - unit.velocity) * (STEP / SLOWING);
-        if left.abs() < 0.05 && unit.velocity.length() < 0.2 {
-            unit.velocity = DVec3::ZERO;
-        }
+        unit.fall();
+        return;
+    }
+    let left = (-*spec.depth).max(ground + BENEATH / 2.0) - unit.position.y;
+    let wanted = DVec3::Y * (left / STEP).clamp(-SETTLES, SETTLES);
+    unit.velocity += (wanted - unit.velocity) * (STEP / SLOWING);
+    if left.abs() < 0.05 && unit.velocity.length() < 0.2 {
+        unit.velocity = DVec3::ZERO;
     }
     unit.position += unit.velocity * STEP;
-    unit.attitude = DQuat::IDENTITY;
 }
 
 /// Distance of a point from a line with several corners, or infinity without a line.
@@ -154,7 +157,7 @@ impl World {
     /// Notes a mine that a launcher has released on the chart of its side, where it goes down.
     pub(crate) fn chart(&mut self, mine: UnitId) {
         let Some(unit) = self.get(mine) else { return };
-        let (Motion::Buoy(spec), Some(side)) = (&unit.kind.def.motion, unit.side) else { return };
+        let (Motion::Buoy(spec), Some(side)) = (&unit.kind.def.motion, unit.side.filter(|_| unit.kind.def.is_mine())) else { return };
         let at = unit.position.with_y(-*spec.depth);
         self.charts[side.0].insert(mine, Mine { at, own: true });
     }
@@ -163,7 +166,7 @@ impl World {
     pub(crate) fn strike_mines(&mut self, gone: &[(UnitId, DVec3)]) {
         for (side, chart) in self.charts.iter_mut().enumerate() {
             for (mine, at) in gone {
-                let near = |u: &&Unit| u.alive() && u.side == Some(SideId(side)) && u.class().fights() && u.position.distance(*at) < NOTICED;
+                let near = |u: &&Unit| u.alive() && u.side == Some(SideId(side)) && u.kind.def.fights() && u.position.distance(*at) < NOTICED;
                 if chart.contains_key(mine) && self.units.iter().any(|u| near(&u)) {
                     chart.remove(mine);
                 }
@@ -227,7 +230,7 @@ impl World {
         if !inside || last.is_some_and(|l| l.distance(unit.position) < SPACING) || self.mine_ahead(unit.id).is_some() {
             return None;
         }
-        let is_mine = |l: &Launcher| self.kinds.get(&l.unit).is_ok_and(|k| matches!(k.def.motion, Motion::Buoy(_)));
+        let is_mine = |l: &Launcher| self.kinds.get(&l.unit).is_ok_and(|k| k.def.is_mine());
         (0..unit.equipment.len()).find(|i| matches!(&unit.kind.equipment[*i].spec, Component::Launcher(l) if is_mine(l)) && self.can_release(unit, *i, None).is_ok())
     }
 }

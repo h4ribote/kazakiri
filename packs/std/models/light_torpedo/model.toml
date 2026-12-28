@@ -7,3 +7,8 @@ rail = { at = [0.0, 0.0, 0.0] }
 seeker = { at = [0.0, -0.162, -1.3] }
 screw = { at = [0.0, -0.162, 1.23], direction = [0.0, 0.0, 1.0] }
 parachute = { at = [0.0, -0.162, 1.4], direction = [0.0, 0.0, 1.0] }
+
+[shows]
+parachute = { parts = ["parachute"], input = "deployed", from = [0.5, 1.0] }
+# The pack comes off in the water.
+pack = { parts = ["parachute_pack"], input = "power", from = [0.0, 0.5] }

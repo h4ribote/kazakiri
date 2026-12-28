@@ -1,6 +1,7 @@
 //! Aircraft that start in the air without the speed that carries them, or on a runway without wheels, and helicopters that start where they cannot stand.
 
 use super::{Places, STANDING};
+use crate::deck::has_room;
 use crate::kind::Kind;
 use crate::pilot::runway_needed;
 use crate::rotor::{SLOPE, State};
@@ -50,10 +51,10 @@ impl Places<'_> {
         let mistake = |(name, placement): (&String, &Placement)| {
             let Start::Deck(berth) = &placement.start else { return None };
             let (craft, ship) = (kind(name)?.helicopter.as_ref()?, kind(&berth.ship)?);
-            let at = ship.model.as_ref()?.mounts.get(&berth.place)?.at;
+            let mount = ship.model.as_ref()?.mounts.get(&berth.place)?;
             let item = Item::default().key("units").key(name).key("start").key("deck").key("place");
-            let narrow = !ship.def.deck()?.has_room(at, *craft.spec.rotor.radius);
-            (narrow && !(self.known)(&item)).then(|| (item, format!("the rotor of \"{name}\" reaches over the edge of the deck or into a structure at \"{}\"", berth.place)))
+            let narrow = !has_room(ship.def.deck()?, craft, mount.at, mount.direction);
+            (narrow && !(self.known)(&item)).then(|| (item, format!("a wheel of \"{name}\" stands beside the deck or its rotor reaches into a structure at \"{}\"", berth.place)))
         };
         let found: Vec<_> = self.mission.units.iter().filter_map(mistake).collect();
         self.found.extend(found);

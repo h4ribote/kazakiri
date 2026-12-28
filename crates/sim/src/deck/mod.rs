@@ -8,6 +8,7 @@ pub(crate) use crew::StartState;
 use crate::aircraft::Aircraft;
 use crate::flight::facing;
 use crate::kind::{Hull, Kind};
+use crate::rotor::Helicopter;
 use crate::ship::heading;
 use crate::unit::{MotionState, SideId, Unit, UnitId};
 use crate::vehicle::block::Block;
@@ -336,11 +337,11 @@ impl World {
     /// First free place on the deck of a ship with room for the rotor of a helicopter. Those that others are on their way to are not free.
     pub(crate) fn free_berth(&self, ship: &Unit, id: UnitId) -> Option<String> {
         let (deck, kind) = (Deck::of(ship)?, &self.get(id)?.kind);
-        let rotor = *kind.helicopter.as_ref()?.spec.rotor.radius;
+        let craft = kind.helicopter.as_ref()?;
         let taken = self.taken(&deck, id);
         let suits = |name: &&String| {
-            let free = |l: Lashing| !taken.iter().any(|t| footprint(kind, &l).touch(t).is_some()) && deck.spec.has_room(l.at, rotor);
-            deck.berth(kind, name).is_some_and(free)
+            let free = |l: Lashing| !taken.iter().any(|t| footprint(kind, &l).touch(t).is_some());
+            deck.berth(kind, name).is_some_and(free) && deck.mount(name).is_some_and(|(at, nose)| has_room(deck.spec, craft, at, nose))
         };
         deck.spec.mounts.iter().filter(|_| self.deck_works(ship)).find(suits).cloned()
     }
@@ -351,6 +352,13 @@ impl World {
         own.sort_by(|a, b| a.0.total_cmp(&b.0));
         own.into_iter().find_map(|(_, ship)| Some((ship.id, self.free_berth(ship, id)?)))
     }
+}
+
+/// Whether a deck has room for a helicopter whose center stands over a mount.
+pub(crate) fn has_room(deck: &Spec, craft: &Helicopter, at: DVec3, nose: DVec3) -> bool {
+    let turn = facing(nose.with_y(0.0));
+    let place = |p: DVec3| at + turn * (p - craft.spec.center).with_y(0.0);
+    deck.has_room(place(craft.spec.rotor.at), *craft.spec.rotor.radius, craft.spec.contacts.iter().map(|c| place(*c)))
 }
 
 /// Box that a unit takes where it is tied. The disc of a rotor counts as a square.
@@ -419,10 +427,11 @@ mod tests {
                 for name in places {
                     let berth = deck.berth(kind, name).unwrap();
                     assert!(footprint(kind, &berth).touch(&lane).is_none(), "{} on {name} of {ship}", kind.id);
-                    let rotor = kind.helicopter.as_ref().map(|h| *h.spec.rotor.radius);
-                    assert!(rotor.is_none_or(|r| deck.spec.has_room(berth.at, r)), "the rotor of {} on {name} of {ship}", kind.id);
+                    let craft = kind.helicopter.as_ref();
+                    let (mount, nose) = deck.mount(name).unwrap();
+                    assert!(craft.is_none_or(|c| has_room(deck.spec, c, mount, nose)), "the rotor of {} on {name} of {ship}", kind.id);
                     let at = DVec2::new(berth.at.x, berth.at.z);
-                    assert!(rotor.is_none() || !deck.spec.obstacles.iter().any(|o| o.covers(at, kind.hull.high.z)), "the tail of {} turns on {name} of {ship}", kind.id);
+                    assert!(craft.is_none() || !deck.spec.obstacles.iter().any(|o| o.covers(at, kind.hull.high.z)), "the tail of {} turns on {name} of {ship}", kind.id);
                 }
             }
         }

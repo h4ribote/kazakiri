@@ -1,6 +1,6 @@
 # Small warship that looks for submarines.
 name = { ja = "コルベット", en = "Corvette" }
-description = { ja = "潜水艦を探す小さな艦。艦首と曳航のソナーで聞き、探信音で場所を突き止め、軽魚雷と対潜ロケットで攻撃する。空からの攻撃には砲しかない。", en = "Small ship that looks for submarines. It listens with a sonar in the bow and another one on a cable, finds places with pings and attacks with light torpedoes and depth rockets. Against aircraft it has nothing but its gun." }
+description = { ja = "潜水艦を探す小さな艦。艦首と曳航のソナーで聞き、探信音で場所を突き止め、軽魚雷と対潜ロケットで攻撃する。後部の甲板にヘリコプターが 1 機降りられる。空からの攻撃には砲しかない。", en = "Small ship that looks for submarines. It listens with a sonar in the bow and another one on a cable, finds places with pings and attacks with light torpedoes and depth rockets. One helicopter has room on its deck. Against aircraft it has nothing but its gun." }
 class = "ship"
 model = "std:corvette"
 health = 160
@@ -143,6 +143,20 @@ mounts = ["decoy_1", "decoy_2", "decoy_3", "decoy_4", "decoy_5", "decoy_6"]
 needs_target = false
 interval = "0.5s"
 speed = "45m/s"
+
+# Behind the hangar there is room for one helicopter, whose rotor reaches over both sides of the ship.
+[components.flight_deck]
+type = "deck"
+mounts = ["helipad"]
+height = "5.75m"
+outline = [[-5.6, 67.5], [5.6, 67.5], [5.6, 78.0], [5.4, 88.3], [-5.4, 88.3], [-5.6, 78.0]]
+# The hangar, the house with the bridge, the funnel and the mast.
+obstacles = [
+    { from = [-4.9, 57.0], to = [4.9, 67.4], top = "11.5m" },
+    { from = [-4.3, 26.5], to = [4.3, 57.0], top = "14m" },
+    { from = [-2.7, 48.0], to = [2.7, 57.0], top = "18.5m" },
+    { from = [-1.5, 40.0], to = [1.5, 48.0], top = "26m" },
+]
 
 [components.gunnery]
 type = "fire_control"

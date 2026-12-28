@@ -1,0 +1,195 @@
+name = { ja = "対潜ヘリコプターの練習", en = "Submarine hunter practice" }
+order = 18
+map = "std:archipelago"
+player = "kingfisher"
+
+[briefing]
+ja = """
+コルベットの甲板からヘリコプターで飛び立ち、撃ち返してこない標的潜水艦を 2 隻探して沈める。失敗はなく、魚雷を使い切っても、また満載で始められる。
+浅い 1 隻目は、ソノブイ (3) を 2 個落として音で突き止める。1 個は方向だけを教え、離れた 2 個の線が交わる所に潜水艦がいる。魚雷 (2) は低くゆっくり飛んで落とす。
+水温の境目の下にいる 2 隻目には、ブイが届かない。海面の近くで止まるとソナーが水中へ下り、P の探信音で見つかる。最後に L でコルベットに降りる。. で時間を加速できる。
+"""
+en = """
+Take off from the deck of a corvette in a helicopter, and find and sink two target submarines that never shoot back. You cannot fail, and whoever has fired both torpedoes starts again with a full load.
+Two sonobuoys (3) find the first, shallow boat by its sound. One buoy only tells a direction, and the boat lies where the lines of two of them cross. Fly low and slowly to release a torpedo (2).
+The second boat hides below the layer, where the buoys do not hear it. Hover close to the water, and a sonar goes down, whose pings (P) find the boat. In the end, L lands you on the corvette. The key . speeds up time.
+"""
+
+[environment]
+layer = "60m"
+
+[sides.blue]
+name = { ja = "青軍", en = "Blue" }
+color = "#4f9dff"
+enemies = ["red"]
+
+[sides.red]
+name = { ja = "標的", en = "Targets" }
+color = "#ff5a4f"
+
+[units.kingfisher]
+unit = "std:helicopter_sea"
+side = "blue"
+name = { ja = "カワセミ", en = "Kingfisher" }
+start = { deck = { ship = "cormorant", place = "helipad" } }
+
+# It leaves the search to the helicopter.
+[units.cormorant]
+unit = "std:corvette"
+side = "blue"
+name = { ja = "コーモラント (コルベット)", en = "Cormorant (corvette)" }
+start = { at = [-14000, -3500], heading = "20deg" }
+orders = { hold_fire = true, switches = { sonar = false, towed_sonar = false } }
+
+[units.shallow_boat]
+unit = "std:target_boat"
+side = "red"
+start = { at = [-13400, -1600], heading = "90deg", speed = "5kt", depth = "30m" }
+orders = { route = "shallow_round" }
+
+[units.deep_boat]
+unit = "std:target_boat"
+side = "red"
+start = { at = [-12600, -300], heading = "90deg", speed = "6kt", depth = "100m" }
+orders = { route = "deep_round" }
+waits = true
+
+[routes.shallow_round]
+points = [[-12700, -1600], [-12700, -700], [-13600, -700], [-13600, -1600]]
+repeat = true
+speed = "5kt"
+
+[routes.deep_round]
+points = [[-11800, -300], [-11800, 600], [-12800, 600], [-12800, -300]]
+repeat = true
+speed = "6kt"
+
+[zones.first_buoy]
+at = [-13600, -2300]
+radius = "300m"
+
+[zones.dip]
+at = [-12900, -500]
+radius = "600m"
+
+[zones.ship]
+at = [-14000, -3500]
+radius = "200m"
+
+[objectives.hear]
+text = { ja = "目標地点でソノブイを落とし (3 と Space)、潜水艦の音を聞く", en = "Drop a sonobuoy at the mark (3 and Space) and hear the submarine" }
+mark = { zone = "first_buoy" }
+
+[objectives.place]
+text = { ja = "離れた所に 2 個目を落とし、場所を突き止める", en = "Drop another one farther on and find its place" }
+hidden = true
+
+[objectives.shallow]
+text = { ja = "軽魚雷で沈める (2)", en = "Sink it with a light torpedo (2)" }
+hidden = true
+
+[objectives.dip]
+text = { ja = "海面の近くで止まり、下ろしたソナーで 2 隻目を探す (P)", en = "Hover close to the water and find the second one with the lowered sonar (P)" }
+mark = { zone = "dip" }
+hidden = true
+
+[objectives.deep]
+text = { ja = "2 隻目を軽魚雷で沈める", en = "Sink the second one with a light torpedo" }
+hidden = true
+
+[objectives.home]
+text = { ja = "コーモラントに降りる (L)", en = "Land on Cormorant (L)" }
+mark = { zone = "ship" }
+hidden = true
+
+[triggers.welcome]
+when = "start"
+delay = "2s"
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "Shift を押し続けて甲板から上がり、北東 1 km の目標地点へ飛べ。着いたら 3 でソノブイを選び、Space で落とす。どんな高さからでも、パラシュートで海に降りる。", en = "Hold Shift to rise from the deck, and fly to the mark 1 km northeast. Take the sonobuoys with 3 there, and drop one with Space. From any height it comes down on a parachute." } } }]
+
+[triggers.heard]
+when = { heard = { unit = "shallow_boat", by = "kingfisher" } }
+delay = "4s"
+do = [
+    { complete = "hear" },
+    { reveal = "place" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "ブイが聞きつけた。潜水艦は円の表示の線の先にいるが、距離は分からない。線から横へ 1 km ほど離れて、2 個目を落とせ。", en = "The buoy hears it. The boat lies somewhere on the line in the round display, but its distance is unknown. Fly about 1 km off to one side of the line and drop a second buoy." } } },
+]
+
+[triggers.patience]
+when = { all = [{ done = "heard" }, { not = { detected = { unit = "shallow_boat", by = "blue" } } }] }
+delay = "120s"
+do = []
+
+[triggers.another]
+when = { all = [{ done = "patience" }, { not = { detected = { unit = "shallow_boat", by = "blue" } } }] }
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "まだ分からないなら、2 個の線がなるべく直角に交わる所へ、もう 1 個落とせ。ブイは 16 個ある。", en = "If the place is still unknown, drop one more where the lines will cross at a wide angle. You have 16 of them." } } }]
+
+[triggers.found]
+when = { detected = { unit = "shallow_boat", by = "blue" } }
+delay = "2s"
+do = [
+    { complete = "hear" },
+    { complete = "place" },
+    { reveal = "shallow" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "場所が分かった。2 で軽魚雷にし、T で潜水艦を選べ。高さ 150 m と速さ 119 kt より低く遅く飛び、300 m より離れて「発射可能」と出たら Space で落とす。", en = "Now its place is known. Take a torpedo with 2 and choose the boat with T. Fly lower than 150 m and slower than 119 knots, and press Space at more than 300 m from it, when you read READY TO LAUNCH." } } },
+]
+
+[triggers.dropped]
+when = { all = [{ launched = { by = "kingfisher", class = "torpedo" } }, { not = { destroyed = ["shallow_boat"] } }] }
+delay = "3s"
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "魚雷はパラシュートで海に降り、そこから自分で潜水艦を探す。当たるまで待て。", en = "The torpedo comes down on its parachute and then looks for the boat by itself. Wait for the hit." } } }]
+
+[triggers.shallow_sunk]
+when = { destroyed = ["shallow_boat"] }
+delay = "3s"
+do = [
+    { complete = "hear" },
+    { complete = "place" },
+    { complete = "shallow" },
+    { reveal = "dip" },
+    { spawn = ["deep_boat"] },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "命中だ。2 隻目は水温の境目の下にいて、ブイには聞こえない。次の目標地点で W を離して止まり、Ctrl で 25 m より低く降りろ。ソナーがひとりでに下りる。", en = "A hit. The second boat is below the layer, where no buoy hears it. At the next mark, let go of W to stop, and go down with Ctrl to less than 25 m. The sonar goes down by itself." } } },
+]
+
+[triggers.over_the_place]
+when = { all = [{ done = "shallow_sunk" }, { inside = { unit = "kingfisher", zone = "dip" } }] }
+delay = "15s"
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "左下の「吊下ソナー」に深さが緑で出たら、P で探信音を打て。動くとソナーは上がってくる。", en = "When DIPPED SONAR at the lower left shows its depth in green, send a ping with P. The sonar comes up as soon as you move." } } }]
+
+[triggers.deep_found]
+when = { detected = { unit = "deep_boat", by = "blue" } }
+delay = "2s"
+do = [
+    { complete = "dip" },
+    { reveal = "deep" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "見つけた。T で選び、もう 1 本の魚雷を落とせ。近すぎれば離れるか、向きは気にせず止まったまま放ってよい。", en = "There it is. Choose it with T and drop the other torpedo. You may release it from the hover, whichever way you look." } } },
+]
+
+[triggers.deep_sunk]
+when = { all = [{ done = "shallow_sunk" }, { destroyed = ["deep_boat"] }] }
+delay = "3s"
+do = [
+    { complete = "dip" },
+    { complete = "deep" },
+    { reveal = "home" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "よくやった。コーモラントに戻れ。L を押せば、ひとりでに甲板へ降りる。", en = "Well done. Return to Cormorant. Press L, and the helicopter lands on the deck by itself." } } },
+]
+
+[triggers.landed]
+when = { all = [{ done = "deep_sunk" }, { on_deck = { unit = "kingfisher", ship = "cormorant" } }] }
+delay = "2s"
+do = [{ complete = "home" }]
+
+[triggers.empty]
+when = { all = [{ spent = { unit = "kingfisher", launcher = "torpedo" } }, { any = [{ not = { destroyed = ["shallow_boat"] } }, { all = [{ done = "shallow_sunk" }, { not = { destroyed = ["deep_boat"] } }] }] }] }
+repeat = true
+do = [
+    { restart = ["kingfisher"] },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "カワセミは魚雷を積み直し、甲板に戻った。落としたブイはまだ聞いている。", en = "Kingfisher is loaded again and back on the deck. The buoys that you have dropped still listen." } } },
+]
+
+[triggers.lost]
+when = { destroyed = ["kingfisher"] }
+repeat = true
+do = [{ restart = ["kingfisher"] }]

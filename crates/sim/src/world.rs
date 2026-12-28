@@ -222,7 +222,7 @@ impl World {
     pub(crate) fn add(&mut self, kind: Arc<Kind>, name: &str, side: Option<SideId>, position: DVec3, velocity: DVec3, attitude: DQuat) -> UnitId {
         let id = UnitId(self.next);
         self.next += 1;
-        if let Some(side) = side.filter(|_| kind.def.class.fights()) {
+        if let Some(side) = side.filter(|_| kind.def.fights()) {
             self.progress.fielded.insert(side);
         }
         let motion = match &kind.def.motion {

@@ -123,11 +123,10 @@ impl Deck {
         corners.zip(next).filter(|(a, b)| (a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x)).count() % 2 == 1
     }
 
-    /// Whether a circle in the model lies on the surface and clear of its structures.
-    pub fn has_room(&self, at: DVec3, radius: f64) -> bool {
-        let p = DVec2::new(at.x, at.z);
-        let rim = (0..12).map(|i| p + DVec2::from_angle(i as f64 / 12.0 * std::f64::consts::TAU) * radius);
-        rim.chain([p]).all(|p| self.covers(p)) && !self.obstacles.iter().any(|o| o.covers(p, radius))
+    /// Whether a helicopter has room at a place in the model: its wheels stand on the surface, and its rotor turns clear of the structures. The rotor may reach over the edge.
+    pub fn has_room(&self, rotor: DVec3, radius: f64, mut wheels: impl Iterator<Item = DVec3>) -> bool {
+        let flat = |p: DVec3| DVec2::new(p.x, p.z);
+        wheels.all(|w| self.covers(flat(w))) && !self.obstacles.iter().any(|o| o.covers(flat(rotor), radius))
     }
 }
 
@@ -141,8 +140,9 @@ mod tests {
         for (x, z, on) in [(10.0, 10.0, true), (2.0, 30.0, true), (10.0, 30.0, false), (21.0, 5.0, false), (10.0, -1.0, false)] {
             assert_eq!(deck.covers(DVec2::new(x, z)), on, "{x}, {z}");
         }
-        assert!(deck.has_room(DVec3::new(7.0, 9.0, 10.0), 5.0) && !deck.has_room(DVec3::new(4.0, 9.0, 10.0), 5.0), "the second one reaches over the edge");
-        assert!(!deck.has_room(DVec3::new(12.0, 9.0, 8.0), 4.0), "a structure is in the way");
+        let stands = |x: f64, z: f64, radius: f64| deck.has_room(DVec3::new(x, 9.0, z), radius, [-2.0, 2.0].into_iter().map(|aside| DVec3::new(x + aside, 9.0, z)));
+        assert!(stands(4.0, 10.0, 5.0) && !stands(1.0, 10.0, 5.0), "the rotor reaches over the edge at the first place, and a wheel stands beside the deck at the second one");
+        assert!(!stands(12.0, 8.0, 4.0), "a structure is in the way");
         assert_eq!(deck.profile(-5.0), (9.0, 0.0));
     }
 

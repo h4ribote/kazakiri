@@ -49,6 +49,24 @@ pub struct Sonar {
     /// Hangs on a cable behind the ship and hears in all directions.
     #[serde(default)]
     pub towed: Option<Towed>,
+    /// Hangs on a cable below a helicopter and hears in all directions. It needs the time `setup`.
+    #[serde(default)]
+    pub dipped: Option<Dipped>,
+}
+
+/// Cable of a sonar below a helicopter. While the sonar is switched on, it goes down by itself as soon as the helicopter hovers low over water, and comes up when it does not.
+#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Dipped {
+    /// Depth of the sonar in the water. Where the water is shallower, it hangs above the ground.
+    #[schemars(extend("above" = "0m", "most" = "1km"))]
+    pub depth: Length,
+    /// Greatest height of the wheels above the water at which it goes down.
+    #[schemars(extend("above" = "0m", "most" = "200m"))]
+    pub below: Length,
+    /// Highest speed over the water at which it goes down.
+    #[schemars(extend("above" = "0m/s", "most" = "50m/s"))]
+    pub slower: Speed,
 }
 
 /// Cable of a sonar behind a ship.

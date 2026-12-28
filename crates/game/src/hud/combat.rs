@@ -84,7 +84,7 @@ fn rank(contact: &Contact, chosen: bool) -> u8 {
 pub fn comrades<'a>(frame: &Frame<'a>) -> Vec<(&'a Unit, bool)> {
     let session = frame.session;
     let near = |u: &Unit| u.position.distance(frame.position);
-    let others = session.world.units().iter().filter(|u| u.alive() && u.side == frame.unit.side && u.id != frame.unit.id && u.class().fights());
+    let others = session.world.units().iter().filter(|u| u.alive() && u.side == frame.unit.side && u.id != frame.unit.id && u.kind.def.fights());
     let mut all: Vec<(&Unit, bool)> = others.map(|u| (u, session.comrade(u.id).is_some_and(|m| m.matters))).collect();
     all.sort_by(|a, b| b.1.cmp(&a.1).then(near(a.0).total_cmp(&near(b.0))));
     all

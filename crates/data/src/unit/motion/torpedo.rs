@@ -20,4 +20,8 @@ pub struct Torpedo {
     /// Way through the water after which it stops and sinks.
     #[schemars(extend("above" = "0m", "most" = "100km"))]
     pub run: Length,
+    /// Speed to which a parachute slows the fall from an aircraft. It comes off in the water. Without it the torpedo falls freely.
+    #[serde(default)]
+    #[schemars(extend("above" = "0m/s", "most" = "100m/s"))]
+    pub parachute: Option<Speed>,
 }

@@ -1,15 +1,17 @@
 //! What the sonars of the unit tell: directions as lines, places with the ellipse of their error, the state of the sonars, and how to make a place of a direction.
 
 use super::combat::Row;
-use super::{AMBER, DIM, Frame, GRAY, GREEN, RED, WHITE, warning_place};
+use super::flight::KNOTS;
+use super::{AMBER, BLUE, DIM, Frame, GRAY, GREEN, RED, WHITE, warning_place};
 use crate::canvas::{Align, BESIDE, Canvas, wrap};
 use crate::combat::target_sound;
-use crate::words::{Hearing, bearing, distance};
+use crate::words::{Hearing, Words, bearing, distance};
 use bevy::prelude::{Alpha, Color, Vec2};
 use kazakiri_data::unit::component::Sonar;
 use kazakiri_sim::event::Refusal;
 use kazakiri_sim::glam::{DVec2, DVec3};
 use kazakiri_sim::sensors::Sound;
+use kazakiri_sim::ship::Stage;
 use kazakiri_sim::sound;
 use std::f64::consts::TAU;
 
@@ -94,19 +96,112 @@ pub fn rows(frame: &Frame) -> Vec<Row> {
         };
         rows.push(row("G", Hearing::Towed, value, color));
     }
+    rows.extend(Dip::of(frame).map(|dip| row("", Hearing::Dipped, dip.text(words), dip.color())));
     if unit.sonars().any(|(_, s)| s.ping.is_some()) {
         let (value, color) = match frame.session.world.can_ping(unit) {
             Ok(_) => (text(Hearing::Ready), GREEN),
-            Err(reason) => (words.refusal(reason).to_string(), if reason == Refusal::NotReady { DIM } else { AMBER }),
+            // A helicopter on its way does not mean to ping.
+            Err(reason) => (words.refusal(reason).to_string(), if matches!(reason, Refusal::NotReady | Refusal::NoWater | Refusal::High | Refusal::Fast) { DIM } else { AMBER }),
         };
         rows.push(row("P", Hearing::Ping, value, color));
     }
-    if unit.sonars().next().is_some() {
+    // What makes no noise in the water hears equally well at any speed at which its sonar works.
+    if unit.sonars().next().is_some() && unit.kind.def.noise.is_some() {
         let best = unit.sonars().filter(|(i, _)| unit.listens(*i)).map(|(_, s)| unit.hearing(s)).fold(0.0, f64::max);
         let reach = sound::distance(unit.noise(), ORDINARY, 1.0);
         rows.push(row("", Hearing::Ears, format!("{:.0} %  {}", best * 100.0, distance(reach)), if best < DEAF || reach > LOUD { AMBER } else { GREEN }));
     }
     rows
+}
+
+/// State of the sonar on the cable of a helicopter.
+pub enum Dip {
+    Broken,
+    Off,
+    /// It hears at a depth in metres, above or below the layer if there is one.
+    Works(f64, Option<Stage>),
+    /// It is at a depth on its way down or up.
+    Lowers(f64),
+    Raises(f64),
+    /// The helicopter has to be below a height in metres or a speed in knots before it goes down.
+    High(f64),
+    Fast(f64),
+    NoWater,
+}
+
+impl Dip {
+    pub fn of(frame: &Frame) -> Option<Dip> {
+        let (unit, world) = (frame.unit, &frame.session.world);
+        let (i, spec) = unit.dipped()?;
+        let state = &unit.equipment[i];
+        let depth = world.dips_to(unit)?;
+        Some(match world.can_dip(unit) {
+            _ if !state.working => Dip::Broken,
+            _ if !state.on => Dip::Off,
+            Ok(()) if unit.listens(i) => Dip::Works(depth, world.layer().map(|layer| if depth < layer { Stage::AboveLayer } else { Stage::BelowLayer })),
+            Ok(()) => Dip::Lowers(state.out * depth),
+            Err(_) if state.out > 0.0 => Dip::Raises(state.out * depth),
+            Err(Refusal::High) => Dip::High(*spec.below),
+            Err(Refusal::Fast) => Dip::Fast(*spec.slower * KNOTS),
+            Err(_) => Dip::NoWater,
+        })
+    }
+
+    pub fn color(&self) -> Color {
+        match self {
+            Dip::Works(..) => GREEN,
+            Dip::Off | Dip::High(_) | Dip::NoWater => DIM,
+            Dip::Broken | Dip::Lowers(_) | Dip::Raises(_) | Dip::Fast(_) => AMBER,
+        }
+    }
+
+    fn text(&self, words: &Words) -> String {
+        match self {
+            Dip::Broken => words.broken.into(),
+            Dip::Off => words.off.into(),
+            Dip::Works(depth, side) => format!("{depth:.0} m  {}", side.map_or(words.hearing(Hearing::Listens), |s| words.stage(s))),
+            Dip::Lowers(depth) => format!("{} {depth:.0} m", words.hearing(Hearing::Lowers)),
+            Dip::Raises(depth) => format!("{} {depth:.0} m", words.hearing(Hearing::Raises)),
+            Dip::High(below) => words.limits(Some(*below), None),
+            Dip::Fast(slower) => words.limits(None, Some(*slower)),
+            Dip::NoWater => words.refusal(Refusal::NoWater).into(),
+        }
+    }
+
+    /// The same in the short words of a screen in the cockpit.
+    pub fn label(&self) -> String {
+        match self {
+            Dip::Broken => "DIP BROKEN".into(),
+            Dip::Off => "DIP OFF".into(),
+            Dip::Works(depth, None) => format!("DIP {depth:.0}M"),
+            Dip::Works(depth, Some(side)) => format!("DIP {depth:.0}M {} LYR", if *side == Stage::AboveLayer { "ABOVE" } else { "BELOW" }),
+            Dip::Lowers(depth) => format!("DIP DOWN {depth:.0}M"),
+            Dip::Raises(depth) => format!("DIP UP {depth:.0}M"),
+            Dip::High(below) => format!("DIP <{below:.0}M"),
+            Dip::Fast(slower) => format!("DIP <{slower:.0}KT"),
+            Dip::NoWater => "DIP NO WATER".into(),
+        }
+    }
+}
+
+/// Buoy of the own side, as both displays draw it.
+pub struct Buoy {
+    pub at: DVec3,
+    pub color: Color,
+    /// It hears something now.
+    pub hears: bool,
+}
+
+/// Time in seconds after a sound for which a buoy counts as hearing it.
+const HEARS: f64 = 5.0;
+
+/// Buoys that listen for the side of the unit.
+pub fn buoys<'a>(frame: &Frame<'a>) -> impl Iterator<Item = Buoy> + use<'a> {
+    let world = &frame.session.world;
+    world.listeners(frame.unit).map(|u| {
+        let hears = world.sounds(u.id).iter().any(|s| world.time() - s.time < HEARS);
+        Buoy { at: u.position, color: if hears { GREEN } else { BLUE }, hears }
+    })
 }
 
 /// Whether a ship is too slow for the cable of a sonar.
@@ -126,7 +221,7 @@ pub fn notices(canvas: &mut Canvas, frame: &Frame) {
     if let Some(s) = sounds.iter().filter(|s| s.pinged.is_some_and(|t| now - t < ANNOUNCED)).max_by(|a, b| a.pinged.partial_cmp(&b.pinged).unwrap()) {
         announce(canvas, below, 24.0, frame.beat(AMBER), &format!("{} {}", frame.words.hearing(Hearing::Pinged), bearing(s.direction)));
     } else if sounds.iter().any(|s| !s.is_fixed() && (TEACHING[0]..TEACHING[1]).contains(&(now - s.since))) {
-        announce(canvas, below, 16.0, WHITE, frame.words.hearing(Hearing::TurnToFind));
+        announce(canvas, below, 16.0, WHITE, frame.words.hearing(if frame.unit.dipped().is_some() { Hearing::PingToFind } else { Hearing::TurnToFind }));
     }
 }
 
@@ -143,7 +238,6 @@ mod tests {
     use crate::hands::Handling;
     use crate::session::Session;
     use crate::session::tests::trial;
-    use crate::words::Words;
     use bevy::prelude::Rect;
     use kazakiri_data::unit::Class;
     use kazakiri_sim::{Drive, Order};

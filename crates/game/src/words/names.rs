@@ -78,6 +78,9 @@ impl Words {
             Refusal::TooHigh => ["地面の近くまで降りる必要がある", "COME DOWN TO THE GROUND"],
             Refusal::NoRunway => ["自動で着陸できる滑走路も甲板もない", "NO RUNWAY OR DECK FOR AN AUTOMATIC LANDING"],
             Refusal::NoGround => ["近くに降りられる場所がない", "NO PLACE TO LAND NEAR"],
+            Refusal::NoWater => ["水の上ではない", "NOT OVER WATER"],
+            Refusal::High => ["高すぎる", "TOO HIGH"],
+            Refusal::Fast => ["速すぎる", "TOO FAST"],
         })
     }
 

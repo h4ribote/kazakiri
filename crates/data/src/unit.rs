@@ -160,6 +160,21 @@ pub struct Heat {
 }
 
 impl Unit {
+    /// Whether the unit fights and missions count it. A buoy only listens for others, whatever its class.
+    pub fn fights(&self) -> bool {
+        self.class.fights() && !matches!(self.motion, Motion::Buoy(_))
+    }
+
+    /// Whether the unit lies in the water and waits for ships.
+    pub fn is_mine(&self) -> bool {
+        self.class == Class::Mine && matches!(self.motion, Motion::Buoy(_))
+    }
+
+    /// Whether the unit is a buoy with a sonar.
+    pub fn is_listener(&self) -> bool {
+        matches!(self.motion, Motion::Buoy(_)) && self.components.values().any(|c| matches!(c, Component::Sonar(_)))
+    }
+
     /// Width, height and length in a hold, or `None` for units that cannot be carried.
     pub fn parcel(&self) -> Option<[f64; 3]> {
         let driven = || if let Motion::Vehicle(m) = &self.motion { Some([*m.width, *m.height, *m.length]) } else { None };

@@ -47,6 +47,14 @@ pub struct Launcher {
     #[serde(default)]
     #[schemars(extend("above" = "0m", "most" = "1km"))]
     pub depth: Option<Length>,
+    /// Greatest height above the ground or the water at which an aircraft releases.
+    #[serde(default)]
+    #[schemars(extend("above" = "0m", "most" = "30km"))]
+    pub below: Option<Length>,
+    /// Highest speed at which an aircraft releases.
+    #[serde(default)]
+    #[schemars(extend("above" = "0m/s", "most" = "1000m/s"))]
+    pub slower: Option<Speed>,
     /// Shortest and longest distance to the target.
     #[serde(default = "any_distance")]
     #[schemars(extend("least" = "0m", "rising" = "strictly"))]

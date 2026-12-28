@@ -7,6 +7,7 @@ mod carrier;
 mod covering;
 mod drone;
 mod helicopter;
+mod hunter;
 mod jamming;
 mod landing;
 mod mines;

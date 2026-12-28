@@ -3,7 +3,7 @@
 use super::combat::{comrades, paint, state_lines, summary};
 use super::shells::{self, next_impact, under_way};
 use super::supply::hint;
-use super::tactical::{Coast, bearings, diamond, plot, symbol};
+use super::tactical::{Coast, bearings, diamond, listener, plot, symbol};
 use super::vehicle::progress_line;
 use super::{AMBER, BLUE, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, falling, mines, noise, scope, sonar, torpedo};
 use crate::atlas::{area, pointed};
@@ -311,6 +311,11 @@ impl Sheet<'_, '_> {
         for m in world.units().iter().filter(flies) {
             if let Some(at) = self.inside(flat(m.position)) {
                 self.mark(at, m.velocity, Class::Missile, BLUE);
+            }
+        }
+        for buoy in sonar::buoys(frame) {
+            if let Some(at) = self.inside(flat(buoy.at)) {
+                listener(self.canvas, at, &buoy);
             }
         }
         for t in torpedo::running(frame) {
