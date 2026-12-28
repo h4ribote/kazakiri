@@ -1,0 +1,714 @@
+name = { ja = "第一波", en = "The first wave" }
+order = 90
+map = "std:kalvessa"
+player = "cormorant"
+
+[briefing]
+ja = """
+カルヴェッサ島の東の港町マルサヴェルに、最初の部隊を上陸させる。沖には機雷原があり、掃海路の手前で潜水艦が待っている。2 隻のコルベットが道を開き、揚陸艦アルバトロスと舟艇クラブが、港の北の浜へ戦車を運ぶ。
+浜を見下ろす敵を倒し、港を奪い、反撃が終わるまで守り抜け。戦車が 1 両も残らなければ失敗になる。
+任務は海から陸へ、席から席へ移っていく。次にどの席が要るかは無線が伝える。N で乗り換え、乗っていない部隊は自分の任務を進める。待つ間は . で時間を速められる。
+"""
+en = """
+Land the first troops at Marsavel, the port in the east of Kalvessa. A minefield lies off the coast, and a submarine waits before the swept way through it. Two corvettes open the way, and the landing ship Albatross and the two boats Crab bring tanks to the beach north of the harbor.
+Beat the enemy above the beach, take the port, and hold it until the counterattack is over. You fail if no tank is left.
+The work goes from the sea to the land and from seat to seat, and the radio tells which seat is needed next. N changes the seat, and all others carry out their tasks on their own. The key . speeds up time while you wait.
+"""
+
+[environment]
+sun_heading = "95deg"
+sun_elevation = "18deg"
+sun_color = "#ffe9c8"
+clouds = 0.25
+layer = "60m"
+
+[sides.blue]
+name = { ja = "青軍", en = "Blue" }
+color = "#4f9dff"
+enemies = ["red"]
+
+[sides.red]
+name = { ja = "赤軍", en = "Red" }
+color = "#ff5a4f"
+
+[units.cormorant]
+unit = "std:corvette"
+side = "blue"
+name = { ja = "コーモラント (コルベット)", en = "Cormorant (corvette)" }
+start = { at = [13000, 500], heading = "285deg", speed = "8kt" }
+orders = { hunt = { classes = ["submarine"], zone = "approach" }, attack = ["boat_1", "boat_2"], hold_fire = true }
+
+[units.petrel]
+unit = "std:corvette"
+side = "blue"
+name = { ja = "ペトレル (コルベット)", en = "Petrel (corvette)" }
+start = { at = [13300, 2800], heading = "265deg", speed = "8kt" }
+orders = { hunt = { classes = ["submarine"], zone = "approach" }, attack = ["boat_1", "boat_2"], hold_fire = true }
+playable = true
+
+[units.kingfisher]
+unit = "std:helicopter_sea"
+side = "blue"
+name = { ja = "カワセミ (ヘリコプター)", en = "Kingfisher (helicopter)" }
+start = { deck = { ship = "cormorant", place = "helipad" } }
+playable = true
+
+[units.albatross]
+unit = "std:landing_ship"
+side = "blue"
+name = { ja = "アルバトロス (揚陸艦)", en = "Albatross (landing ship)" }
+start = { at = [15100, 1700], heading = "270deg", speed = "5kt" }
+orders = { route = "gather_ship" }
+playable = true
+
+[units.crab_1]
+unit = "std:landing_craft"
+side = "blue"
+name = { ja = "クラブ 1 (舟艇)", en = "Crab 1 (landing boat)" }
+start = { at = [13300, 1150], heading = "270deg", speed = "8kt" }
+orders = { route = "gather_1" }
+playable = true
+
+[units.crab_2]
+unit = "std:landing_craft"
+side = "blue"
+name = { ja = "クラブ 2 (舟艇)", en = "Crab 2 (landing boat)" }
+start = { at = [13500, 1700], heading = "270deg", speed = "8kt" }
+orders = { route = "gather_2" }
+playable = true
+
+[units.anvil_1]
+unit = "std:tank"
+side = "blue"
+name = { ja = "アンビル 1 (戦車)", en = "Anvil 1 (tank)" }
+start = { aboard = "crab_1" }
+orders = { route = "crest_1", attack = ["shore_ifv", "reserve_1", "reserve_2"] }
+playable = true
+
+[units.anvil_2]
+unit = "std:tank"
+side = "blue"
+name = { ja = "アンビル 2 (戦車)", en = "Anvil 2 (tank)" }
+start = { aboard = "crab_2" }
+orders = { route = "crest_2", attack = ["shore_ifv", "reserve_2", "reserve_1"] }
+playable = true
+
+# The teams leave the ship first, so that their carrier finds them on the beach.
+[units.lynx]
+unit = "std:team_watch"
+side = "blue"
+name = { ja = "リンクス (観測班)", en = "Lynx (observers)" }
+start = { aboard = "albatross" }
+orders = { board = "badger" }
+
+[units.adder]
+unit = "std:team_lance"
+side = "blue"
+name = { ja = "アダー (対戦車班)", en = "Adder (anti-tank team)" }
+start = { aboard = "albatross" }
+orders = { board = "badger" }
+
+[units.badger]
+unit = "std:apc"
+side = "blue"
+name = { ja = "バジャー (兵員輸送車)", en = "Badger (carrier)" }
+start = { aboard = "albatross" }
+orders = { route = "to_crest" }
+playable = true
+
+[units.anvil_3]
+unit = "std:tank"
+side = "blue"
+name = { ja = "アンビル 3 (戦車)", en = "Anvil 3 (tank)" }
+start = { aboard = "albatross" }
+orders = { route = "crest_1", attack = ["reserve_1", "reserve_2", "shore_ifv"] }
+playable = true
+
+[units.hammer]
+unit = "std:ifv"
+side = "blue"
+name = { ja = "ハンマー (戦闘車)", en = "Hammer (fighting vehicle)" }
+start = { aboard = "albatross" }
+orders = { route = "crest_2", attack = ["shore_ifv", "reserve_2", "reserve_1"] }
+playable = true
+
+[units.mule]
+unit = "std:supply_truck"
+side = "blue"
+name = { ja = "ミュール (補給車)", en = "Mule (supply truck)" }
+start = { aboard = "albatross" }
+orders = { route = "to_crest" }
+
+[units.shark]
+unit = "std:red_submarine"
+side = "red"
+start = { at = [10900, 2300], heading = "160deg", speed = "4kt", depth = "50m" }
+orders = { route = "lair" }
+loads = { torpedo = 1 }
+
+# Both boats lie hidden behind the southern cape.
+[units.boat_1]
+unit = "std:patrol_boat"
+side = "red"
+start = { at = [7700, -3500], heading = "60deg", speed = "12kt" }
+orders = { route = "sortie", attack = ["crab_1", "crab_2", "albatross"] }
+waits = true
+
+[units.boat_2]
+unit = "std:patrol_boat"
+side = "red"
+start = { at = [7600, -3650], heading = "60deg", speed = "12kt" }
+orders = { route = "sortie", attack = ["crab_2", "crab_1", "albatross"] }
+waits = true
+
+[units.shore_ifv]
+unit = "std:red_ifv"
+side = "red"
+start = { at = [6200, 2000], heading = "80deg" }
+orders = { positions = ["slope"], attack = ["anvil_1", "anvil_2", "anvil_3", "hammer", "badger", "mule"], hold_fire = true }
+
+[units.shore_lance]
+unit = "std:red_team_lance"
+side = "red"
+start = { at = [6550, 2250], heading = "100deg" }
+orders = { attack = ["anvil_1", "anvil_2", "anvil_3", "hammer", "badger", "mule"], hold_fire = true }
+loads = { lance = 3 }
+
+[units.howitzer]
+unit = "std:red_howitzer"
+side = "red"
+start = { at = [5500, 3000], heading = "110deg" }
+orders = { hold_fire = true }
+
+# Both tanks come over the hill when the first tank is ashore.
+[units.reserve_1]
+unit = "std:red_tank"
+side = "red"
+start = { at = [5960, 3150], heading = "150deg" }
+orders = { hold_fire = true }
+
+[units.reserve_2]
+unit = "std:red_tank"
+side = "red"
+start = { at = [5870, 3250], heading = "150deg" }
+orders = { hold_fire = true }
+
+# A team beside the road into the town, and two vehicles between the houses and the containers.
+[units.port_lance]
+unit = "std:red_team_lance"
+side = "red"
+start = { at = [5962, 1130], heading = "10deg" }
+orders = { attack = ["anvil_1", "anvil_2", "anvil_3", "hammer", "badger", "mule"], hold_fire = true }
+loads = { lance = 2 }
+
+[units.port_tank]
+unit = "std:red_tank"
+side = "red"
+start = { at = [6175, 560], heading = "0deg" }
+orders = { positions = ["offices"], attack = ["anvil_1", "anvil_2", "anvil_3", "hammer", "badger", "mule"], hold_fire = true }
+
+[units.port_ifv]
+unit = "std:red_ifv"
+side = "red"
+start = { at = [6150, 690], heading = "340deg" }
+orders = { positions = ["gate"], attack = ["anvil_1", "anvil_2", "anvil_3", "hammer", "badger", "mule"], hold_fire = true }
+
+[units.counter_1]
+unit = "std:red_tank"
+side = "red"
+start = { at = [6579, -1614], heading = "345deg" }
+orders = { route = "counterattack", attack = ["anvil_1", "anvil_2", "anvil_3", "hammer", "badger", "mule"], hold_fire = true }
+waits = true
+
+[units.counter_2]
+unit = "std:red_tank"
+side = "red"
+start = { at = [6599, -1660], heading = "345deg" }
+orders = { route = "counterattack", attack = ["anvil_2", "anvil_3", "anvil_1", "hammer", "badger", "mule"], hold_fire = true }
+waits = true
+
+[units.counter_3]
+unit = "std:red_tank"
+side = "red"
+start = { at = [6600, -1715], heading = "0deg" }
+orders = { route = "counterattack", attack = ["hammer", "anvil_1", "anvil_2", "anvil_3", "badger", "mule"], hold_fire = true }
+waits = true
+
+# Two vehicles come over the ridge in the west.
+[units.counter_5]
+unit = "std:red_tank"
+side = "red"
+start = { at = [4720, 1268], heading = "160deg" }
+orders = { route = "from_the_west", attack = ["anvil_1", "anvil_2", "anvil_3", "hammer", "badger", "mule"], hold_fire = true }
+waits = true
+
+[units.counter_6]
+unit = "std:red_tank"
+side = "red"
+start = { at = [4698, 1312], heading = "150deg" }
+orders = { route = "from_the_west", attack = ["hammer", "anvil_2", "anvil_1", "anvil_3", "badger", "mule"], hold_fire = true }
+waits = true
+
+[units.hover]
+unit = "std:red_landing_craft"
+side = "red"
+start = { at = [7600, -3600], heading = "60deg", speed = "20kt" }
+orders = { route = "around_the_cape", hold_fire = true }
+waits = true
+
+[units.counter_4]
+unit = "std:red_tank"
+side = "red"
+start = { aboard = "hover" }
+orders = { route = "from_the_sea", attack = ["anvil_3", "anvil_1", "anvil_2", "hammer", "badger", "mule"], hold_fire = true }
+waits = true
+
+[routes.lair]
+points = [[11200, 900], [10900, 2300]]
+repeat = true
+speed = "4kt"
+
+[routes.gather_ship]
+points = [[14300, 1600]]
+speed = "5kt"
+
+[routes.gather_1]
+points = [[11800, 1000]]
+speed = "8kt"
+
+[routes.gather_2]
+points = [[12000, 1400]]
+speed = "8kt"
+
+# The swept way leads straight to the beach of the large ship, which needs a long run.
+[routes.lane]
+points = [[11150, 865], [9600, 1554], [8150, 2200]]
+speed = "16kt"
+
+# No faster than the boats, the large ship stays behind them.
+[routes.lane_ship]
+points = [[11150, 865], [9600, 1554], [8150, 2200]]
+speed = "12kt"
+
+# The corvettes end beside the way of the landing ships.
+[routes.support]
+points = [[11150, 865], [8300, 2130], [8050, 1300]]
+speed = "22kt"
+
+[routes.support_south]
+points = [[11150, 865], [8300, 2130], [8100, 750]]
+speed = "22kt"
+
+[routes.battery]
+points = [[8050, 1300]]
+speed = "16kt"
+
+[routes.battery_south]
+points = [[8100, 750]]
+speed = "16kt"
+
+[routes.before_the_beach]
+points = [[7690, 1190]]
+speed = "12kt"
+
+[routes.stand_off]
+points = [[7900, 500]]
+speed = "8kt"
+
+[routes.balcony]
+points = [[9400, 1700], [9400, 2700]]
+speed = "90km/h"
+altitude = "300m"
+repeat = true
+
+[routes.sortie]
+points = [[8800, -3300], [10300, -1500], [10800, -200]]
+speed = "24kt"
+
+[routes.crest_1]
+points = [[6750, 2200], [6450, 2050]]
+speed = "24km/h"
+
+[routes.crest_2]
+points = [[7050, 2300], [6600, 2300]]
+speed = "24km/h"
+
+[routes.to_crest]
+points = [[7000, 2330]]
+speed = "24km/h"
+
+[routes.reserve]
+points = [[6250, 2650], [6650, 2350]]
+speed = "24km/h"
+
+[routes.to_port]
+points = [[6400, 1750], [5930, 1260], [6100, 1000], [6220, 760]]
+speed = "26km/h"
+
+[routes.to_port_east]
+points = [[6400, 1750], [5930, 1260], [6100, 1000], [6240, 560]]
+speed = "26km/h"
+
+# Where the southern road enters the port.
+[routes.to_the_gate]
+points = [[6400, 1750], [5930, 1260], [6100, 900], [6110, 500]]
+speed = "26km/h"
+
+[routes.counterattack]
+points = [[6350, -350], [6060, 250], [6200, 700]]
+speed = "36km/h"
+
+[routes.from_the_west]
+points = [[4870, 850], [5040, 640], [5270, 765], [5600, 785], [5930, 740], [6150, 680]]
+speed = "30km/h"
+
+[routes.around_the_cape]
+points = [[8900, -3300], [9100, -2200], [8900, -1000]]
+speed = "35kt"
+
+[routes.from_the_sea]
+points = [[6250, 150], [6200, 700]]
+speed = "26km/h"
+
+# The submarine leaves alone what keeps outside of it, like the landing ship at first.
+[zones.ambush]
+at = [12000, 1500]
+radius = "2km"
+
+[zones.approach]
+at = [12200, 1500]
+radius = "3500m"
+
+[zones.lane]
+at = [9600, 1554]
+radius = "1300m"
+
+[zones.station]
+at = [8100, 1000]
+radius = "700m"
+
+[zones.cape]
+at = [9100, -1700]
+radius = "600m"
+
+[zones.run_up]
+at = [9280, 1697]
+radius = "350m"
+
+[zones.lagoon]
+at = [8100, 2100]
+radius = "450m"
+
+[zones.before_the_beach]
+at = [7690, 1190]
+radius = "120m"
+
+[zones.beach]
+at = [7400, 2250]
+radius = "400m"
+
+[zones.crest]
+at = [6850, 2250]
+radius = "650m"
+
+[zones.slope]
+at = [6200, 2000]
+radius = "40m"
+
+[zones.gate]
+at = [6150, 690]
+radius = "30m"
+
+[zones.offices]
+at = [6175, 560]
+radius = "30m"
+
+[zones.port]
+at = [6200, 720]
+radius = "420m"
+
+[fields.belt]
+unit = "std:mine"
+side = "red"
+at = [9600, 1554]
+radius = "1300m"
+count = 44
+swept = { lane = "400m" }
+known = ["blue"]
+
+[objectives.passage]
+text = { ja = "揚陸部隊を機雷原の内側へ通す", en = "Get the ships through the mines" }
+mark = { zone = "lane" }
+
+[objectives.beachhead]
+text = { ja = "浜の上の敵車両を撃破する", en = "Destroy the vehicles above the beach" }
+mark = { zone = "crest" }
+hidden = true
+
+[objectives.port]
+text = { ja = "マルサヴェル港を奪う", en = "Take the port of Marsavel" }
+mark = { zone = "port" }
+hidden = true
+
+[objectives.hold]
+text = { ja = "反撃が終わるまで港を守る", en = "Hold the port against the counterattack" }
+mark = { zone = "port" }
+hidden = true
+
+[objectives.submarine]
+text = { ja = "掃海路の手前の潜水艦を沈める", en = "Sink the submarine before the swept way" }
+required = false
+mark = { zone = "approach" }
+
+[objectives.fleet]
+text = { ja = "揚陸艦と舟艇を 1 隻も失わない", en = "Lose neither the landing ship nor a boat" }
+required = false
+
+[objectives.howitzer]
+text = { ja = "浜を撃つ榴弾砲を黙らせる", en = "Silence the howitzer that shells the beach" }
+required = false
+hidden = true
+
+[triggers.welcome]
+when = "start"
+delay = "2s"
+do = [{ message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "コーモラント、掃海路の手前に潜水艦がいる。10 kt より遅く進んで聞き、P の探信音で場所を突き止めろ。揚陸部隊は、道が開くまで沖で待つ。", en = "Cormorant, a submarine waits before the swept way. Listen at less than 10 knots, and find its place with a ping (P). The landing force waits farther out until the way is open." } } }]
+
+[triggers.buoys]
+when = { all = [{ time = "45s" }, { manned = "cormorant" }, { not = { detected = { unit = "shark", by = "blue" } } }, { not = { destroyed = ["kingfisher"] } }] }
+do = [{ message = { from = { ja = "カワセミ", en = "Kingfisher" }, text = { ja = "カワセミは甲板で待機中。N で乗り換えて西へ飛び、ソノブイ (3) を落とせば、もっと早く見つかる。その間、コーモラントは乗員が動かす。", en = "Kingfisher is ready on your deck. Change to me with N, fly west and drop sonobuoys (3) to find it sooner. The crew runs Cormorant meanwhile." } } }]
+
+[triggers.submarine_found]
+when = { detected = { unit = "shark", by = "blue" } }
+delay = "2s"
+do = []
+
+[triggers.submarine_found_told]
+when = { all = [{ done = "submarine_found" }, { not = { destroyed = ["shark"] } }] }
+do = [{ message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "潜水艦を捉えた。T で選び、2 か 3 の軽魚雷を放て。3.5 km より近ければ、4 の対潜ロケットも届く。向こうも探信音を聞いている。すぐに撃ってくるぞ。", en = "We have the submarine. Choose it with T and release a light torpedo with 2 or 3. Within 3.5 km the depth rockets (4) reach it as well. It has heard the ping, too, and will soon shoot back." } } }]
+
+# The submarine notices the pings that find it.
+[triggers.submarine_warned]
+when = { any = [{ detected = { unit = "shark", by = "blue" } }, { time = "3min" }] }
+delay = "40s"
+do = [{ order = { unit = "shark", orders = { hunt = { classes = ["ship"], zone = "ambush" } } } }]
+
+[triggers.torpedo]
+when = { launched = { by = "shark", class = "torpedo" } }
+delay = "1s"
+do = [{ message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "魚雷だ! 赤く出る方位へ艦尾を向け、全速で離れろ。近づいてきたら C で囮を放ち、横へ曲がれ。", en = "Torpedo in the water! Turn your stern to the bearing in red and go to full speed. When it comes close, release a noisemaker with C and turn away to the side." } } }]
+
+# The helicopter leaves the deck of a ship that may be hit.
+[triggers.kingfisher_leaves]
+when = { launched = { by = "shark", class = "torpedo" } }
+do = [{ order = { unit = "kingfisher", orders = { route = "balcony" } } }]
+
+[triggers.submarine_sunk]
+when = { destroyed = ["shark"] }
+delay = "3s"
+do = [
+    { complete = "submarine" },
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "潜水艦は沈んだ。コルベットは掃海路へ進め。地図の青い 2 本の線の間に機雷はない。抜けたら浜の沖に留まり、揚陸艦の道を空けろ。", en = "The submarine is sunk. Corvettes, go through the swept way: between the two blue lines on the map there are no mines. Then lie off the beach, and leave the way free for the landing ships." } } },
+]
+
+[triggers.time_is_up]
+when = { time = "5min" }
+do = []
+
+[triggers.submarine_left]
+when = { all = [{ done = "time_is_up" }, { not = { done = "submarine_sunk" } }] }
+do = [{ message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "もう待てない。揚陸部隊は掃海路へ向かう。コルベットは潜水艦を追い続け、揚陸艦に近づけるな。", en = "We cannot wait any longer. The landing force sets off for the swept way. Corvettes, stay on the submarine and keep it away from the landing ships." } } }]
+
+# Until then a torpedo of the submarine may still be under way.
+[triggers.go]
+when = { done = "time_is_up" }
+do = [
+    { order = { unit = "crab_1", orders = { route = "lane" } } },
+    { order = { unit = "crab_2", orders = { route = "lane" } } },
+    { order = { unit = "kingfisher", orders = { route = "balcony" } } },
+]
+
+[triggers.lookout]
+when = { done = "go" }
+delay = "50s"
+do = []
+
+[triggers.lookout_told]
+when = { all = [{ done = "lookout" }, { not = { destroyed = ["kingfisher"] } }] }
+do = [{ message = { from = { ja = "カワセミ", en = "Kingfisher" }, text = { ja = "カワセミは浜の沖 2 km へ出て、空から敵を探す。見つけたものは、全員の地図に載る。自分の目で見たければ N で乗り換えてくれ。", en = "Kingfisher goes to a place 2 km off the beach and looks for the enemy from the air. Whatever I find appears on every map. Change to me with N if you want to look for yourself." } } }]
+
+[triggers.ship_goes]
+when = { done = "go" }
+delay = "20s"
+do = [{ order = { unit = "albatross", orders = { route = "lane_ship" } } }]
+
+[triggers.corvettes_go]
+when = { done = "submarine_sunk" }
+do = [
+    { order = { unit = "cormorant", orders = { route = "support", attack = ["boat_1", "boat_2"], hold_fire = true } } },
+    { order = { unit = "petrel", orders = { route = "support_south", attack = ["boat_2", "boat_1"], hold_fire = true } } },
+]
+
+# From farther away most of the shells would miss.
+[triggers.petrel_fires]
+when = { all = [{ done = "corvettes_go" }, { inside = { unit = "petrel", zone = "station" } }] }
+do = [{ order = { unit = "petrel", orders = { route = "battery_south", attack = ["shore_lance", "shore_ifv", "boat_2", "boat_1"], hold_fire = true } } }]
+
+[triggers.boats]
+when = { done = "go" }
+delay = "5min"
+do = [
+    { spawn = ["boat_1", "boat_2"] },
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "哨戒艇が 2 隻、南の岬を回って舟艇を狙ってくる。コルベットの主砲 (1) で、近づく前に沈めろ。T で選び、「射撃可能」の間 Space を押し続ける。", en = "Two patrol boats come around the southern cape for our landing boats. Sink them with the guns of the corvettes (1) before they get near: choose one with T, and hold Space while you read READY TO FIRE." } } },
+]
+
+[triggers.boats_sunk]
+when = { all = [{ done = "boats" }, { destroyed = ["boat_1", "boat_2"] }] }
+delay = "3s"
+do = [{ message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "哨戒艇は 2 隻とも沈んだ。海はこちらのものだ。", en = "Both patrol boats are sunk. The sea is ours." } } }]
+
+[triggers.boats_sunk_early]
+when = { all = [{ done = "boats_sunk" }, { not = { done = "passed" } }, { any = [{ manned = "cormorant" }, { manned = "petrel" }] }] }
+delay = "6s"
+do = [{ message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "次は舟艇の番だ。N でクラブに移れば、自分で戦車を浜に乗り上げられる。任せるなら、. で時間を進めて上陸を待て。", en = "The landing boats are next. Change to one of them with N to run a tank onto the beach yourself, or leave it to the crew and speed up time with the key . until they land." } } }]
+
+# From the swept way the boat would come from the side, and first goes to a place straight before its beach.
+[triggers.crab_1_turns]
+when = { inside = { unit = "crab_1", zone = "lagoon" } }
+do = [{ order = { unit = "crab_1", orders = { route = "before_the_beach" } } }]
+
+[triggers.crab_1_lands]
+when = { inside = { unit = "crab_1", zone = "before_the_beach" } }
+do = [{ order = { unit = "crab_1", orders = { beach = { at = [6965, 1984], heading = "318deg" }, route = "stand_off" } } }]
+
+[triggers.crab_2_lands]
+when = { inside = { unit = "crab_2", zone = "lagoon" } }
+do = [{ order = { unit = "crab_2", orders = { beach = { at = [7612, 2284], heading = "324deg" }, route = "stand_off" } } }]
+
+[triggers.albatross_lands]
+when = { inside = { unit = "albatross", zone = "run_up" } }
+do = [{ order = { unit = "albatross", orders = { beach = { at = [7727, 2388], heading = "294deg" }, route = "stand_off" } } }]
+
+[triggers.passed]
+when = { any = [{ done = "crab_1_turns" }, { done = "crab_2_lands" }, { done = "albatross_lands" }] }
+do = [
+    { complete = "passage" },
+    { reveal = "beachhead" },
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "先頭が機雷原を抜けた。浜は静かだが、敵は戦車が降りるのを待っている。舟艇は浜へまっすぐ、6 kt より遅く乗り上げ、F で戦車を降ろせ。", en = "The first of them is through the minefield. The shore is silent, but they only wait for our tanks. Boats, run straight onto the beach at less than 6 knots, and set the tank down with F." } } },
+]
+
+[triggers.ashore]
+when = { any = [
+    { all = [{ not = { carried = "anvil_1" } }, { not = { destroyed = ["anvil_1"] } }] },
+    { all = [{ not = { carried = "anvil_2" } }, { not = { destroyed = ["anvil_2"] } }] },
+    { all = [{ not = { carried = "anvil_3" } }, { not = { destroyed = ["anvil_3"] } }] },
+] }
+delay = "15s"
+do = [
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "アンビルが上陸した。N で戦車に移れ。斜面の上に歩兵戦闘車と対戦車班がいる。北の街道からも、戦車が 2 両こちらへ向かっている。", en = "Anvil is ashore. Change to a tank with N. A fighting vehicle and an anti-tank team wait on the slope above you, and two tanks are coming down the road from the north." } } },
+    { order = { unit = "howitzer", orders = { bombard = "beach", hold_fire = true } } },
+    { order = { unit = "reserve_1", orders = { route = "reserve", attack = ["anvil_1", "anvil_2", "anvil_3", "hammer", "badger", "mule"], hold_fire = true } } },
+    { order = { unit = "reserve_2", orders = { route = "reserve", attack = ["anvil_2", "anvil_1", "anvil_3", "hammer", "badger", "mule"], hold_fire = true } } },
+]
+
+[triggers.shelled]
+when = { launched = { by = "howitzer", class = "shell" } }
+delay = "20s"
+do = []
+
+[triggers.shelled_told]
+when = { all = [{ done = "shelled" }, { not = { destroyed = ["howitzer"] } }] }
+do = [
+    { reveal = "howitzer" },
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "榴弾砲が浜を撃っている。西の丘の上だ。浜に留まるな。手の空いた戦車があれば、丘へ回って黙らせろ。", en = "A howitzer shells the beach from the hill in the west. Do not stay there. If a tank can be spared, send it around to the hill and silence the gun." } } },
+]
+
+[triggers.howitzer_lost]
+when = { destroyed = ["howitzer"] }
+do = [{ complete = "howitzer" }]
+
+[triggers.beach_clear]
+when = { all = [{ done = "ashore" }, { destroyed = ["shore_ifv", "reserve_1", "reserve_2"] }] }
+delay = "4s"
+do = [
+    { complete = "beachhead" },
+    { reveal = "port" },
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "浜の上は片付いた。アンビルとハンマーは街道を南へ下り、港を奪え。町の入口に対戦車班、埠頭に戦闘車両がいるはずだ。", en = "The slope above the beach is clear. Anvil and Hammer, follow the road south and take the port. Expect an anti-tank team where the road enters the town, and vehicles on the quay." } } },
+    { order = { unit = "anvil_1", orders = { route = "to_port", attack = ["port_tank", "port_ifv"] } } },
+    { order = { unit = "anvil_2", orders = { route = "to_port_east", attack = ["port_tank", "port_ifv"] } } },
+    { order = { unit = "anvil_3", orders = { route = "to_port", attack = ["port_tank", "port_ifv"] } } },
+    { order = { unit = "hammer", orders = { route = "to_port_east", attack = ["port_ifv", "port_tank"] } } },
+]
+
+[triggers.port_taken]
+when = { all = [{ done = "beach_clear" }, { held = { zone = "port", side = "blue" } }] }
+delay = "10s"
+do = [
+    { complete = "port" },
+    { reveal = "hold" },
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "港は我々のものだ。だが反撃が来る。戦車が南の街道と西の尾根から、もう 1 両はホバークラフトで海から来る。戦車は町の陰で迎え撃て。海の方は、コルベットの主砲 (1) で止められる。", en = "The port is ours, but they are coming back: along the road from the south, over the ridge in the west, and with a hovercraft from the sea. Tanks, meet them from the cover of the town. The guns of the corvettes (1) can stop the hovercraft." } } },
+    { spawn = ["counter_1", "counter_2", "counter_3", "counter_5", "counter_6", "hover", "counter_4"] },
+    { order = { unit = "cormorant", orders = { route = "battery", attack = ["hover"], hold_fire = true } } },
+    { order = { unit = "petrel", orders = { route = "battery_south", attack = ["hover"], hold_fire = true } } },
+    { order = { unit = "badger", orders = { route = "to_the_gate", unload = true } } },
+    { order = { unit = "mule", orders = { route = "to_port" } } },
+]
+
+[triggers.hover_lands]
+when = { inside = { unit = "hover", zone = "cape" } }
+do = [{ order = { unit = "hover", orders = { beach = { at = [7233, -560], heading = "240deg", stays = true }, hold_fire = true } } }]
+
+[triggers.hover_sunk]
+when = { all = [{ done = "port_taken" }, { destroyed = ["hover", "counter_4"] }, { not = { done = "counter_beaten" } }] }
+delay = "3s"
+do = [{ message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "ホバークラフトは戦車ごと沈んだ。海からは、もう来ない。", en = "The hovercraft is gone, and its tank with it. Nobody else comes from the sea." } } }]
+
+# The counterattack is over when everybody is beaten, or when it has come to a halt before the port.
+[triggers.long_enough]
+when = { done = "port_taken" }
+delay = "9min"
+do = []
+
+[triggers.counter_beaten]
+when = { all = [{ done = "port_taken" }, { any = [{ destroyed = ["counter_1", "counter_2", "counter_3", "counter_4", "counter_5", "counter_6"] }, { all = [{ done = "long_enough" }, { held = { zone = "port", side = "blue" } }] }] }] }
+delay = "5s"
+do = [
+    { complete = "hold" },
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "反撃は止まった。港は守られた。次の波は、浜ではなく埠頭に着く。よくやった。", en = "The counterattack is over, and the port is safe. The next wave will come in at the piers instead of the beach. Well done." } } },
+]
+
+[triggers.port_in_danger]
+when = { all = [{ done = "port_taken" }, { held = { zone = "port", side = "red" } }] }
+delay = "10s"
+do = [{ message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "港に敵しかいない。3 分以内に戻って取り返せ。", en = "Only the enemy is left in the port. Get back in there within three minutes." } } }]
+
+[triggers.port_waits]
+when = { done = "port_in_danger" }
+delay = "3min"
+do = []
+
+[triggers.port_lost]
+when = { all = [{ done = "port_waits" }, { held = { zone = "port", side = "red" } }] }
+do = [
+    { fail = "hold" },
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "港は奪い返された。作戦を中止する。", en = "They have taken the port back. We are calling off the operation." } } },
+]
+
+[triggers.ship_lost]
+when = { any = [{ destroyed = ["albatross"] }, { destroyed = ["crab_1"] }, { destroyed = ["crab_2"] }] }
+do = [
+    { fail = "fleet" },
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "揚陸部隊の船が 1 隻沈んだ。残った部隊で上陸を続ける。", en = "One of our landing ships is sunk. We go on with those that are left." } } },
+]
+
+[triggers.fleet_safe]
+when = { all = [{ done = "counter_beaten" }, { not = { done = "ship_lost" } }] }
+do = [{ complete = "fleet" }]
+
+[triggers.no_army]
+when = { destroyed = ["anvil_1", "anvil_2", "anvil_3"] }
+delay = "5s"
+do = [
+    { fail = "hold" },
+    { message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "戦車がすべて失われた。港は守れない。作戦を中止する。", en = "All tanks are lost, and nobody can hold the port. We are calling off the operation." } } },
+]

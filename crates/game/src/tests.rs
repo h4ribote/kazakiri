@@ -7,6 +7,7 @@ mod bombs;
 mod carrier;
 mod covering;
 mod drone;
+mod first_wave;
 mod helicopter;
 mod hunter;
 mod jamming;

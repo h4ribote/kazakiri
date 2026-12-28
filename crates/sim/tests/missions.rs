@@ -896,6 +896,93 @@ fn the_umbrella_is_lost_with_a_store() {
     }
 }
 
+/// Plays the mission of the landing as the radio says: hunts the submarine in the corvette, turns away from its torpedo, takes the port in a tank and returns to the guns of the corvette against the hovercraft. The crews do everything else.
+fn follow_the_first_wave(seed: u64) -> (World, Vec<(f64, Event)>) {
+    let mut w = standard("std:first_wave", seed);
+    let ship = w.player();
+    let mut all = run(&mut w, 3.0, |_| {});
+    let mut pinged = f64::NEG_INFINITY;
+    while w.time() < 2700.0 && w.mission().outcome.is_none() {
+        let now = w.time();
+        let seat = w.player();
+        let mut orders = vec![];
+        if seat == ship && w.get(ship).is_some_and(|u| u.manned) {
+            if now > pinged + 20.0 {
+                orders.push(Order::Ping);
+                pinged = now;
+            }
+            orders.push(Order::Target(w.known(ship).iter().find(|c| c.hostile && c.class == Class::Submarine).map(|c| c.id)));
+            let hunted = w.units().iter().any(|u| u.alive() && u.kind.id.0 == "std:light_torpedo");
+            let launcher = ["torpedo_r", "torpedo_l"].into_iter().find(|name| w.can_launch(ship, part(&w, ship, name)).is_ok());
+            orders.extend(launcher.filter(|_| !hunted).map(|name| Order::Launch(name.into())));
+            if let Some(line) = w.torpedoes_near(ship).first().map(|l| l.with_y(0.0)) {
+                let off = w.get(ship).unwrap().forward().cross(-line.normalize_or(DVec3::X)).y;
+                orders.push(Order::Drive(Drive { throttle: 1.0, turn: (-3.0 * off).clamp(-1.0, 1.0), brake: false }));
+                if line.length() < 1800.0 && (now as u64).is_multiple_of(20) {
+                    orders.push(Order::Launch("noisemaker".into()));
+                }
+            }
+            if said(&all, "The submarine is sunk") > 0 && now > 420.0 {
+                orders.push(Order::Release);
+            }
+        }
+        let mut commands: Vec<Command> = orders.into_iter().map(|order| Command { unit: seat, order }).collect();
+        let returns = said(&all, "The guns of the corvettes (1) can stop") > 0;
+        if seat == ship && said(&all, "Change to a tank with N") > 0 && !returns {
+            let tank = ["anvil_1", "anvil_2", "anvil_3"].into_iter().find_map(|name| w.find(name)).unwrap().id;
+            commands.extend([Order::Board, Order::Release].map(|order| Command { unit: tank, order }));
+        }
+        // The guns of the corvettes are wanted against the hovercraft.
+        if returns && let Some(gunner) = ["cormorant", "petrel"].into_iter().find_map(|name| w.find(name)).filter(|u| u.id != seat && u.alive()) {
+            commands.extend([Order::Board, Order::Release].map(|order| Command { unit: gunner.id, order }));
+        }
+        w.step(&commands);
+        all.extend(w.events().iter().map(|e| (now, e.clone())));
+        all.extend(run(&mut w, 1.0, |_| {}));
+    }
+    (w, all)
+}
+
+#[test]
+fn a_player_who_follows_the_radio_lands_with_the_first_wave() {
+    let (mut won, mut survived) = (0, 0);
+    for seed in 1..=4 {
+        let (w, events) = follow_the_first_wave(seed);
+        // Whether or not the submarine is sunk by then, the landing force sets off.
+        assert!(said(&events, "through the swept way: between") + said(&events, "We cannot wait any longer") > 0, "seed {seed}: {:?}", messages(&events));
+        let steps = ["find its place with a ping", "We have the submarine", "Two patrol boats come", "is through the minefield", "Anvil is ashore", "take the port. Expect", "The port is ours"];
+        assert_eq!(steps.map(|part| said(&events, part)), [1; 7], "seed {seed}: {:?}", messages(&events));
+        let time = |part: &str| messages(&events).iter().find(|m| m.1.contains(part)).unwrap().0;
+        assert!(steps.windows(2).all(|s| time(s[0]) < time(s[1])), "seed {seed}: {:?}", messages(&events));
+        won += (w.mission().outcome == Some(true)) as u32;
+        survived += w.get(w.player()).is_some_and(|u| u.alive()) as u32;
+    }
+    assert!(won >= 2 && survived >= 3, "{won} won and {survived} survived of 4");
+}
+
+#[test]
+fn automatic_crews_land_and_hold_the_port() {
+    let won = (1..=4).filter(|seed| {
+        let mut w = standard("std:first_wave", *seed);
+        play(&mut w, 45.0);
+        w.mission().outcome == Some(true)
+    });
+    assert!(won.count() >= 2);
+}
+
+#[test]
+fn the_first_wave_is_lost_with_the_ships_that_carry_its_tanks() {
+    let mut w = standard("std:first_wave", 1);
+    let mut events = vec![];
+    for ship in ["crab_1", "albatross", "crab_2"] {
+        assert_eq!(w.mission().outcome, None, "before the loss of {ship}");
+        events.extend(kill(&mut w, ship));
+    }
+    events.extend(run(&mut w, 6.0, |_| {}));
+    assert_eq!((w.mission().outcome, objective(&w, "fleet"), objective(&w, "hold")), (Some(false), Status::Failed, Status::Failed));
+    assert_eq!((said(&events, "One of our landing ships is sunk"), said(&events, "All tanks are lost")), (1, 1));
+}
+
 #[test]
 fn the_practice_cannot_fail() {
     for (mission, seats) in [("std:practice", vec!["heron", "badger", "otter", "picket", "boulder", "hailstone", "merlin", "gull", "pelican", "ferry", "carrier"]), ("std:air_practice", vec!["argus", "kestrel"])] {
