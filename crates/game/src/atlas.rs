@@ -15,7 +15,7 @@ use kazakiri_sim::glam::{DVec2, DVec3};
 use kazakiri_sim::sensors::Sound;
 use kazakiri_sim::{Contact, ContactId, Order, Unit, UnitId};
 
-/// Distance from the middle of the map to its edge in metres at the strongest magnification, and share of the size of the land or of the sight of a radar plane at the weakest one.
+/// Distance from the middle of the map to its edge in metres at the strongest magnification, and factor of the size of the land, of the distance of the farthest enemy or of the sight of a radar plane at the weakest one.
 const NEAREST: f64 = 300.0;
 const BEYOND: f64 = 1.05;
 /// Factor of the distance that the map shows for each step of the wheel, and the steps in a second while a key is held.
@@ -104,10 +104,12 @@ impl Atlas {
     }
 }
 
-/// Longest distance from the middle of the map to its edge: beyond the land, and for whoever commands a radar plane as far as it sees.
-fn widest(unit: &Unit, land: f64) -> f64 {
+/// Longest distance from the middle of the map to its edge: beyond the land and every enemy that the unit knows of, and for whoever commands a radar plane as far as it sees.
+fn widest(session: &Session, unit: &Unit, land: f64) -> f64 {
     let seen = if Handling::of(&unit.kind) == Handling::Crew { reach(&unit.kind) } else { 0.0 };
-    (land.max(seen) * BEYOND).max(NEAREST)
+    let now = session.world.time();
+    let enemies = known(session, unit).filter(|c| c.hostile).map(|c| flat(c.at(now) - unit.position).length()).fold(0.0, f64::max);
+    (land.max(seen).max(enemies) * BEYOND).max(NEAREST)
 }
 
 /// Distance that the map shows at first: up to the target, the chosen place and the range of a weapon that fires at places, as far as anything lies there, and a usual one for the kind of unit.
@@ -163,7 +165,7 @@ pub fn unfold(session: Res<Session>, show: Res<Show>, content: Res<Content>, sel
     let land = session.world.terrain.half_size;
     if !seated || atlas.plot(flat(unit.position)).abs().max_element() > 1.0 {
         let half = first_look(&session, unit, selection.component(&Roles::of(&unit.kind, &content.kinds)));
-        *atlas = Atlas { half: half.clamp(NEAREST, widest(unit, land)), ..Atlas::around(flat(unit.position), 0.0) };
+        *atlas = Atlas { half: half.clamp(NEAREST, widest(&session, unit, land)), ..Atlas::around(flat(unit.position), 0.0) };
     }
     (atlas.seat, atlas.open) = (Some(unit.id), true);
 }
@@ -187,7 +189,7 @@ fn steer(
     atlas.shift(way * SPEED * time.delta_secs_f64(), land);
     let steps = wheel(&scroll) as f64 + held(KeyCode::PageUp, KeyCode::PageDown) * PACE * time.delta_secs_f64();
     if steps != 0.0 {
-        atlas.zoom(steps, widest(unit, land), land);
+        atlas.zoom(steps, widest(&session, unit, land), land);
     }
     if keys.just_pressed(KeyCode::Home) {
         *atlas = Atlas { middle: flat(unit.position), cursor: DVec2::ZERO, ..atlas.clone() };
