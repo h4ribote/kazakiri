@@ -33,18 +33,18 @@ airfields = ["main"]
 name = { ja = "赤軍", en = "Red" }
 color = "#ff5a4f"
 
-# The battery stands in the fields east of Merulla, from where it looks over the sea.
+# The battery stands in the open fields beside the main road north of Merulla, from where it looks over the sea.
 [units.lantern]
 unit = "std:sam_radar"
 side = "blue"
 name = { ja = "ランタン (レーダー車)", en = "Lantern (radar)" }
-start = { at = [7400, -1180], heading = "70deg" }
+start = { at = [6645, -1185], heading = "70deg" }
 
 [units.quiver_1]
 unit = "std:sam_launcher"
 side = "blue"
 name = { ja = "クイーバー 1 (発射車)", en = "Quiver 1 (launcher)" }
-start = { at = [7320, -1220], heading = "70deg" }
+start = { at = [6625, -1235], heading = "70deg" }
 orders = { hold_fire = true }
 playable = true
 
@@ -52,7 +52,7 @@ playable = true
 unit = "std:sam_launcher"
 side = "blue"
 name = { ja = "クイーバー 2 (発射車)", en = "Quiver 2 (launcher)" }
-start = { at = [7350, -1285], heading = "70deg" }
+start = { at = [6600, -1200], heading = "70deg" }
 orders = { hold_fire = true }
 playable = true
 
@@ -60,7 +60,7 @@ playable = true
 unit = "std:sam_command"
 side = "blue"
 name = { ja = "スチュワード (指令車)", en = "Steward (command)" }
-start = { at = [7300, -1120], heading = "70deg" }
+start = { at = [6480, -1190], heading = "70deg" }
 playable = true
 
 [units.viper]
@@ -96,7 +96,7 @@ start = { at = [6250, 60], heading = "80deg" }
 unit = "std:supply_truck"
 side = "blue"
 name = { ja = "ミュール 1 (弾薬)", en = "Mule 1 (ammunition)" }
-start = { at = [7318, -1258], heading = "70deg" }
+start = { at = [6572, -1243], heading = "70deg" }
 
 [units.mule_2]
 unit = "std:supply_truck"
@@ -197,21 +197,21 @@ points = [[-8000, 8000]]
 speed = "180m/s"
 altitude = "7000m"
 
-# Through Merulla to the new position.
+# Along the main road to the new position.
 [routes.move_lantern]
-points = [[6580, -1240], [6440, -800], [6220, -600], [6330, -530]]
+points = [[6440, -800], [6220, -600], [6330, -530]]
 speed = "60km/h"
 
 [routes.move_quiver_1]
-points = [[6580, -1240], [6440, -800], [6250, -680], [6370, -630]]
+points = [[6440, -800], [6250, -680], [6370, -630]]
 speed = "60km/h"
 
 [routes.move_quiver_2]
-points = [[6580, -1240], [6440, -800], [6240, -750], [6350, -700]]
+points = [[6440, -800], [6240, -750], [6350, -700]]
 speed = "60km/h"
 
 [routes.move_steward]
-points = [[6580, -1240], [6440, -800], [6190, -560], [6270, -500]]
+points = [[6440, -800], [6190, -560], [6270, -500]]
 speed = "60km/h"
 
 [routes.raid]
@@ -248,7 +248,7 @@ at = [7000, -1000]
 radius = "55km"
 
 [zones.post_1]
-at = [7400, -1180]
+at = [6645, -1185]
 radius = "150m"
 
 [zones.post_2]
@@ -456,16 +456,15 @@ when = { done = "second_wave" }
 delay = "5min"
 do = []
 
-# The enemy knows the first position now.
+# The enemy knows the first position now. The launchers save their missiles for the last wave.
 [triggers.found_out]
 when = { all = [{ done = "second_wave" }, { any = [{ destroyed = ["growl"] }, { spent = { unit = "growl", launcher = "owl" } }, { done = "second_wave_time" }] }] }
 delay = "10s"
 do = [
     { order = { unit = "lantern", orders = { route = "move_lantern", switches = { radar = true } } } },
-    { order = { unit = "quiver_1", orders = { route = "move_quiver_1" } } },
-    { order = { unit = "quiver_2", orders = { route = "move_quiver_2" } } },
+    { order = { unit = "quiver_1", orders = { route = "move_quiver_1", hold_fire = true } } },
+    { order = { unit = "quiver_2", orders = { route = "move_quiver_2", hold_fire = true } } },
     { order = { unit = "steward", orders = { route = "move_steward" } } },
-    { order = { unit = "quiver_3", orders = {} } },
 ]
 
 [triggers.time_to_move]
@@ -473,7 +472,7 @@ when = { all = [{ done = "found_out" }, { not = { destroyed = ["kraken"] } }] }
 do = [
     { reveal = "move" },
     { reveal = "launch_ship" },
-    { message = { from = { ja = "アーガス", en = "Argus" }, text = { ja = "貨物船が船倉を開けた。中は弾道ミサイルだ。あれは動かないものにしか当たらないが、敵はランタンの場所を知っている。G で撤収し、メルッラを通って北の円へ移れ。4 分ある。", en = "The freighter has opened its hold, and there are ballistic missiles inside. They only hit what does not move, but the enemy knows where Lantern stands. Pack up with G and drive through Merulla to the circle in the north. You have four minutes." } } },
+    { message = { from = { ja = "アーガス", en = "Argus" }, text = { ja = "貨物船が船倉を開けた。中は弾道ミサイルだ。あれは動かないものにしか当たらないが、敵はランタンの場所を知っている。G で撤収し、西の街道に出て、北の円まで走れ。4 分ある。", en = "The freighter has opened its hold, and there are ballistic missiles inside. They only hit what does not move, but the enemy knows where Lantern stands. Pack up with G, and take the main road west of you north to the circle. You have four minutes." } } },
 ]
 
 [triggers.first_launch]
@@ -516,8 +515,13 @@ do = []
 # Everything at once.
 [triggers.last_wave]
 when = { all = [{ done = "pause" }, { any = [{ done = "in_place" }, { done = "pause_long" }] }] }
-delay = "60s"
-do = [{ spawn = ["pawn_1", "pawn_2"] }]
+delay = "100s"
+do = [
+    { spawn = ["pawn_1", "pawn_2"] },
+    { order = { unit = "quiver_1", orders = {} } },
+    { order = { unit = "quiver_2", orders = {} } },
+    { order = { unit = "quiver_3", orders = {} } },
+]
 
 [triggers.last_wave_told]
 when = { all = [{ done = "last_wave" }, { not = { destroyed = ["kraken"] } }] }

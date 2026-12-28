@@ -6,7 +6,7 @@ use kazakiri_data::unit::Class;
 use kazakiri_sim::event::Status;
 use kazakiri_sim::glam::{DQuat, DVec2, DVec3};
 use kazakiri_sim::unit::MotionState;
-use kazakiri_sim::{Command, Controls, Course, Defence, Drive, Event, Kinds, Order, STEP, UnitId, Way, World, rotor};
+use kazakiri_sim::{Command, Controls, Course, Defence, Drive, Event, Kinds, Order, STEP, Unit, UnitId, Way, World, rotor};
 use std::f64::consts::FRAC_PI_2;
 use support::*;
 
@@ -815,14 +815,71 @@ fn automatic_pilots_stop_the_column_at_the_ridge() {
     assert!(won.count() >= 2);
 }
 
+/// Middle line of a road of the map from the place nearest to one point to the place nearest to another one.
+fn along_the_road(w: &World, name: &str, ends: [[f64; 2]; 2]) -> Vec<DVec2> {
+    let line: Vec<DVec2> = w.terrain.layout().roads.iter().filter(|r| r.name == name).flat_map(|r| &r.points).map(|p| DVec2::new(p.at.x, p.at.z)).collect();
+    let [from, to] = ends.map(|[east, north]| {
+        let far = |i: &usize| line[*i].distance(DVec2::new(east, -north));
+        (0..line.len()).min_by(|a, b| far(a).total_cmp(&far(b))).unwrap()
+    });
+    if from < to { line[from..=to].to_vec() } else { line[to..=from].iter().rev().copied().collect() }
+}
+
+/// Somebody who drives along a line with the keys W, A, D and B alone, which are either pressed or not, and who sees only after a moment what they have done.
+struct Hands {
+    line: Vec<DVec2>,
+    next: usize,
+    pressed: Drive,
+}
+
+impl Hands {
+    /// Keys that are pressed now. The next ones follow from what is seen now.
+    fn drive(&mut self, w: &World, unit: &Unit) -> Drive {
+        let flat = |v: DVec3| DVec2::new(v.x, v.z);
+        let (at, ahead, speed) = (flat(unit.position), flat(unit.forward()).normalize(), unit.velocity.length());
+        while self.next + 1 < self.line.len() && at.distance(self.line[self.next]) < 4.0 + 0.6 * speed {
+            self.next += 1;
+        }
+        // Angle to the right toward a place of the line some way ahead.
+        let toward = |mut left: f64| {
+            let mut from = at;
+            for to in &self.line[self.next..] {
+                let step = from.distance(*to);
+                if step >= left {
+                    from = from.lerp(*to, left / step);
+                    break;
+                }
+                (from, left) = (*to, left - step);
+            }
+            ahead.angle_to(from - at)
+        };
+        let (aside, bend) = (toward(5.0 + 0.8 * speed), toward(12.0 + 2.5 * speed).abs());
+        let mut wanted: f64 = if bend > 0.6 { 4.0 } else if bend > 0.25 { 9.0 } else { 14.0 };
+        // Nobody drives into those ahead.
+        let gap = |u: &&Unit| (u.id != unit.id && u.grounded()).then(|| flat(u.position) - at).filter(|line| line.dot(ahead) > 0.0 && line.perp_dot(ahead).abs() < 3.5).map(|line| line.length());
+        if let Some(gap) = w.units().iter().filter_map(|u| gap(&u)).min_by(f64::total_cmp) {
+            wanted = wanted.min((gap - 14.0).max(0.0));
+        }
+        let turn = if aside.abs() > 0.05 { aside.signum() } else { 0.0 };
+        let next = Drive { throttle: if speed < wanted { 1.0 } else { 0.0 }, turn, brake: speed > wanted + 2.0 };
+        std::mem::replace(&mut self.pressed, next)
+    }
+}
+
 /// Plays the mission of the umbrella in the radar vehicle and does what the radio says, while the crews do everything else.
 fn follow_the_umbrella(seed: u64) -> (World, Vec<(f64, Event)>) {
     let mut w = standard("std:umbrella", seed);
     let lantern = w.player();
     let (mut all, mut news) = (vec![], vec![]);
     let (mut hidden, mut packed) = (None, None);
+    // Over the field to the main road, which leads into the circle.
+    let field = [[6655.0, -1170.0], [6635.0, -1160.0], [6590.0, -1165.0]].map(|[east, north]| DVec2::new(east, -north));
+    let line = [field.to_vec(), along_the_road(&w, "south_coast", [[6545.0, -1140.0], [6400.0, -560.0]])].concat();
+    let mut hands = Hands { line, next: 0, pressed: Drive::default() };
     while w.time() < 2700.0 && w.mission().outcome.is_none() {
-        news.extend(run(&mut w, 1.0, |_| {}));
+        // At the wheel the player looks more often.
+        let drives = packed.is_some() && said(&all, "This is the place") == 0;
+        news.extend(run(&mut w, if drives { 0.25 } else { 1.0 }, |_| {}));
         let hears = |part: &str| said(&news, part) > 0;
         let now = w.time();
         let mut orders = vec![];
@@ -843,13 +900,13 @@ fn follow_the_umbrella(seed: u64) -> (World, Vec<(f64, Event)>) {
             orders.push(Order::SetUp(false));
             packed = Some(now);
         }
-        // The drive takes about two minutes.
-        if packed.is_some_and(|since| now > since + 150.0) && !w.get(lantern).unwrap().is_set_up() && said(&all, "This is the place") == 0 {
-            let (x, z) = w.mission().mission.zones["post_2"].at.xz();
-            let y = w.terrain.ground(x, z) + 1.7;
-            w.get_mut(lantern).unwrap().position = DVec3::new(x, y, z);
+        if drives && let Some(unit) = w.get(lantern).filter(|u| u.is_packed()) {
+            orders.push(Order::Drive(hands.drive(&w, unit)));
         }
         if hears("This is the place") {
+            orders.push(Order::Drive(Drive { brake: true, ..Drive::default() }));
+        }
+        if said(&all, "This is the place") > 0 && w.get(lantern).is_some_and(|u| u.is_packed() && u.velocity.length() < 0.1) {
             orders.extend([Order::Switch("radar".into(), true), Order::SetUp(true)]);
         }
         all.append(&mut news);
@@ -869,9 +926,10 @@ fn a_player_who_follows_the_radio_survives_below_the_umbrella() {
         assert_eq!(lantern.health, lantern.kind.def.health, "seed {seed}");
         let steps = ["It turns toward the nearest enemy", "a reconnaissance drone", "two fighters come from the east", "Now, radar on with R", "a jammer behind it", "A missile is following", "Pack up with G", "The ship has launched", "You are set up again", "Now everything comes at once"];
         assert_eq!(steps.map(|part| said(&events, part)), [1; 10], "seed {seed}: {:?}", messages(&events));
-        // The first missile falls on the place that the battery has left, about a minute after its launch.
+        // The first missile falls on the place that the battery has left, about a minute after its launch. Of the four minutes for the move, one is left.
         let time = |part: &str| messages(&events).iter().find(|m| m.1.contains(part)).unwrap().0;
         assert!(time("This is the place") < time("The ship has launched") + 45.0 && objective(&w, "move") == Status::Complete, "seed {seed}: {:?}", messages(&events));
+        assert!(time("You are set up again") < time("Pack up with G") + 180.0, "seed {seed}: {:?}", messages(&events));
         won += (w.mission().outcome == Some(true)) as u32;
     }
     assert!(won >= 2, "{won} of 4");
