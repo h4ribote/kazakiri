@@ -1,7 +1,7 @@
 # Radar vehicle of the long range air defence, whose panel measures all targets in its sector at the same time.
 extends = "std:sam_launcher"
 name = { ja = "対空レーダー車", en = "Air defence radar" }
-description = { ja = "発射車の目となる大きな平面アンテナ。前方 90 度の目標をまとめて捉える。指令車から知らせが届く間は、敵が近づくまで電波を出さない。", en = "Large flat antenna that sees for the launchers and holds all targets in the 90 degrees before it. While the command vehicle brings news, it stays silent until an enemy comes near." }
+description = { ja = "発射車の目となる大きな平面アンテナ。敵の方へ回り、90 度の幅の中の目標をまとめて捉える。指令車から知らせが届く間は、敵が近づくまで電波を出さない。", en = "Large flat antenna that sees for the launchers. It turns toward the enemy and holds all targets in a sector of 90 degrees. While the command vehicle brings news, it stays silent until an enemy comes near." }
 model = "std:sam_radar"
 
 [motion]

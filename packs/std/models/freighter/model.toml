@@ -5,6 +5,8 @@ file = "freighter.glb"
 eye = { at = [0.0, 16.35, 80.0] }
 surface_radar = { at = [0.0, 23.35, 84.6] }
 funnel = { at = [0.0, 19.4, 90.7], direction = [0.0, 1.0, 0.0] }
+# In the hatch of the middle hold.
+hold = { at = [0.0, 6.0, 45.0], direction = [0.0, 1.0, 0.0] }
 
 [animations]
 surface_radar = { parts = ["surface_radar.surface_search_rotor"], input = "surface_radar.scan", to = ["0deg", "-360deg"] }

@@ -1,0 +1,24 @@
+# Converted freighter of the red side that launches ballistic missiles upright out of its hold.
+extends = "std:freighter"
+name = { ja = "赤軍弾道ミサイル発射船", en = "Red launch ship" }
+description = { ja = "船倉に弾道ミサイルを 6 発積む、改造した貨物船。陸から遠く離れて、施設や決まった場所を撃つ。身を守る武器は無い。", en = "Converted freighter with six ballistic missiles in its hold. It fires at structures and fixed places from far off the coast, and has nothing to defend itself with." }
+
+[components.launcher]
+type = "launcher"
+unit = "std:red_ballista"
+count = 6
+refill = "600s"
+mounts = ["hold"]
+against = ["structure"]
+at_places = true
+interval = "75s"
+range = ["20km", "280km"]
+speed = "8m/s"
+error = 0.001
+
+[components.crew]
+type = "fire_control"
+weapons = ["launcher"]
+engages = ["structure"]
+reaction = "15s"
+rests_when_manned = true

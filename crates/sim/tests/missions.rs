@@ -814,6 +814,87 @@ fn automatic_pilots_stop_the_column_at_the_ridge() {
     assert!(won.count() >= 2);
 }
 
+/// Plays the mission of the umbrella in the radar vehicle and does what the radio says, while the crews do everything else.
+fn follow_the_umbrella(seed: u64) -> (World, Vec<(f64, Event)>) {
+    let mut w = standard("std:umbrella", seed);
+    let lantern = w.player();
+    let (mut all, mut news) = (vec![], vec![]);
+    let (mut hidden, mut packed) = (None, None);
+    while w.time() < 2700.0 && w.mission().outcome.is_none() {
+        news.extend(run(&mut w, 1.0, |_| {}));
+        let hears = |part: &str| said(&news, part) > 0;
+        let now = w.time();
+        let mut orders = vec![];
+        if hears("set up with G. Until your antenna stands") {
+            orders.extend([Order::Drive(Drive { brake: true, ..Drive::default() }), Order::SetUp(true)]);
+        }
+        if hears("switch the radar off with R") || hears("The radar of Lantern stays off") {
+            orders.push(Order::Switch("radar".into(), false));
+        }
+        if hears("Now, radar on with R") || hears("With the radar on you can fire") || (packed.is_none() && hidden.is_some_and(|since| now > since + 60.0)) {
+            orders.push(Order::Switch("radar".into(), true));
+            hidden = None;
+        }
+        if hears("A missile is following the radio waves") {
+            hidden = Some(now);
+        }
+        if hears("Pack up with G") {
+            orders.push(Order::SetUp(false));
+            packed = Some(now);
+        }
+        // The drive takes about two minutes.
+        if packed.is_some_and(|since| now > since + 150.0) && !w.get(lantern).unwrap().is_set_up() && said(&all, "This is the place") == 0 {
+            let (x, z) = w.mission().mission.zones["post_2"].at.xz();
+            let y = w.terrain.ground(x, z) + 1.7;
+            w.get_mut(lantern).unwrap().position = DVec3::new(x, y, z);
+        }
+        if hears("This is the place") {
+            orders.extend([Order::Switch("radar".into(), true), Order::SetUp(true)]);
+        }
+        all.append(&mut news);
+        w.step(&orders.into_iter().map(|order| Command { unit: lantern, order }).collect::<Vec<_>>());
+        news.extend(w.events().iter().map(|e| (now, e.clone())));
+    }
+    all.append(&mut news);
+    (w, all)
+}
+
+#[test]
+fn a_player_who_follows_the_radio_survives_below_the_umbrella() {
+    let mut won = 0;
+    for seed in 1..=4 {
+        let (w, events) = follow_the_umbrella(seed);
+        let lantern = w.find("lantern").filter(|u| u.alive()).unwrap_or_else(|| panic!("seed {seed}: the radar vehicle is lost"));
+        assert_eq!(lantern.health, lantern.kind.def.health, "seed {seed}");
+        let steps = ["It turns toward the nearest enemy", "a reconnaissance drone", "two fighters come from the east", "Now, radar on with R", "a jammer behind it", "A missile is following", "Pack up with G", "The ship has launched", "You are set up again", "Now everything comes at once"];
+        assert_eq!(steps.map(|part| said(&events, part)), [1; 10], "seed {seed}: {:?}", messages(&events));
+        // The first missile falls on the place that the battery has left, about a minute after its launch.
+        let time = |part: &str| messages(&events).iter().find(|m| m.1.contains(part)).unwrap().0;
+        assert!(time("This is the place") < time("The ship has launched") + 45.0 && objective(&w, "move") == Status::Complete, "seed {seed}: {:?}", messages(&events));
+        won += (w.mission().outcome == Some(true)) as u32;
+    }
+    assert!(won >= 2, "{won} of 4");
+}
+
+#[test]
+fn automatic_crews_hold_the_umbrella() {
+    let won = (1..=4).filter(|seed| {
+        let mut w = standard("std:umbrella", *seed);
+        play(&mut w, 45.0);
+        w.mission().outcome == Some(true)
+    });
+    assert!(won.count() >= 2);
+}
+
+#[test]
+fn the_umbrella_is_lost_with_a_store() {
+    for (store, name) in [("port_store", "port"), ("airfield_store", "airfield")] {
+        let mut w = standard("std:umbrella", 1);
+        let events = kill(&mut w, store);
+        assert_eq!((w.mission().outcome, objective(&w, name), said(&events, "has blown up")), (Some(false), Status::Failed, 1));
+    }
+}
+
 #[test]
 fn the_practice_cannot_fail() {
     for (mission, seats) in [("std:practice", vec!["heron", "badger", "otter", "picket", "boulder", "hailstone", "merlin", "gull", "pelican", "ferry", "carrier"]), ("std:air_practice", vec!["argus", "kestrel"])] {

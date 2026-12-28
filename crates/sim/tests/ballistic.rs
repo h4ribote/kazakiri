@@ -96,6 +96,25 @@ fn a_carrier_raises_its_missile_before_it_fires() {
     }
 }
 
+#[test]
+fn a_ship_launches_upright_out_of_its_hold() {
+    let mut library = library();
+    add_map(&mut library, "test:shores", SHORES);
+    let text = "[units.ship]\nunit = 'std:red_launch_ship'\nside = 'red'\nstart = { at = [30000, 0] }\norders = { bombard = 'harbor' }\n[zones.harbor]\nat = [0, 60000]\nradius = '300m'";
+    let mut w = try_world(library, "test:shores", text, 1).unwrap_or_else(|e| panic!("{e}"));
+    let ship = id(&w, "ship");
+    let mut rising = vec![];
+    let events = run(&mut w, 220.0, |w| {
+        rising.extend(w.events().iter().filter_map(|e| if let Event::Launched { unit, .. } = e { w.get(*unit).map(|m| m.velocity.normalize().y) } else { None }));
+    });
+    let fired: Vec<f64> = events.iter().filter(|(_, e)| matches!(e, Event::Launched { by, .. } if *by == ship)).map(|(t, _)| *t).collect();
+    assert!(fired.len() >= 3 && fired.windows(2).all(|t| t[1] - t[0] > 74.9) && rising.iter().all(|up| *up > 0.99), "{fired:?} with {rising:?}");
+    let falls: Vec<f64> = events.iter().filter_map(|(_, e)| if let Event::Exploded { at, .. } = e { Some(DVec2::new(at.x, at.z + APART).length()) } else { None }).collect();
+    assert!(!falls.is_empty() && falls.iter().all(|off| *off < 700.0), "{falls:?}");
+    let unit = w.get(ship).unwrap();
+    assert_eq!(unit.health, unit.kind.def.health, "the missiles leave the ship unhurt");
+}
+
 /// How many of a number of missiles come down on the place that some units defend.
 fn arrive(kind: &str, defenders: &str, count: u64) -> usize {
     let come = |seed: u64| {

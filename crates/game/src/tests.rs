@@ -16,6 +16,7 @@ mod radar_plane;
 pub mod ready;
 mod ridge;
 mod torpedoes;
+mod umbrella;
 mod wrecks;
 
 use crate::atlas::Atlas;
