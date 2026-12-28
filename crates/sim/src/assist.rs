@@ -82,11 +82,14 @@ pub fn surfaces(craft: &Aircraft, state: &State, flow: &Flow, controls: &Control
     let down = state.attitude.inverse() * DVec3::NEG_Y;
     let course = controls.aim.map(|aim| course(state, flow, aim.normalize(), craft));
 
-    // Load factor that keeps the flight path straight.
+    // Load factor that keeps the flight path straight. Under a stick, the wing leaves to the engines what they carry with the nose above the path.
     let steady = -down.y;
+    let carried = craft.thrust(state.power, state.reheat, flow.mach, flow.density) * flow.alpha.sin() / (mass * GRAVITY);
+    let lift_up = DVec3::X.cross(flow.velocity).normalize_or(DVec3::Y);
+    let by_hand = -down.dot(lift_up) - carried;
     let load = match (controls.pitch, &course) {
-        (Some(stick), _) if stick >= 0.0 => steady + stick * (performance.max_load - steady),
-        (Some(stick), _) => steady - stick * (performance.min_load - steady),
+        (Some(stick), _) if stick >= 0.0 => by_hand + stick * (performance.max_load - by_hand),
+        (Some(stick), _) => by_hand - stick * (performance.min_load - by_hand),
         (None, Some(c)) => c.load,
         (None, None) => steady,
     }
