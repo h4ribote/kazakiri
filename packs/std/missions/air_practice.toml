@@ -74,7 +74,7 @@ radius = "1500m"
 text = { ja = "アーガスかケストレルを着陸させる (いつでもよい)", en = "Land Argus or Kestrel (whenever you like)" }
 
 [objectives.station]
-text = { ja = "アーガスで北の円の上を回る", en = "Circle over the area in the north with Argus" }
+text = { ja = "アーガスで北の円の上を回る", en = "Circle in the north with Argus" }
 required = false
 hidden = true
 mark = { zone = "station" }
