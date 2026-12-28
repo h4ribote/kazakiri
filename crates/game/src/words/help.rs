@@ -1,6 +1,7 @@
 //! Meaning of the keys for every kind of controls.
 
 use super::Words;
+use crate::hands::Handling;
 use crate::settings::Piloting;
 
 /// Controls to explain, with what the explanation depends on.
@@ -9,6 +10,7 @@ pub enum Lesson {
     /// With the speed in knots at which it lifts off and comes in, it learns how to take off, or in the air how to land.
     Aircraft { flies: bool, speed: Option<f64> },
     Drone { piloting: Piloting },
+    Crew,
     Helicopter { piloting: Piloting, retracts: bool },
     Ship,
     Submarine,
@@ -50,6 +52,42 @@ V right wheel cockpit, look around, distance or zoom
 {panel}
 N , .         next unit, speed of time
 Tab F3 F12    map, frame rate, screenshot
+H Esc         this help, pause",
+];
+
+/// The keys for whoever commands the crew of an aircraft and watches the map.
+const CREW: [&str; 2] = [
+    "\
+Tab           地図 (レーダーの画面)
+A D           針路を左右に変える
+Shift Ctrl    高度を上げる、下げる
+W S           速度を上げる、下げる
+B             カーソルの場所を回る、直進に戻る
+L             近い飛行場に自動で着陸
+T             次の探知目標を選ぶ
+Y 中ボタン    中央の目標を選ぶ、もう一度で解除
+{systems}
+マウス        見回す、地図のカーソル
+V ホイール    視点、距離、地図の拡大
+{panel}
+N , .         次のユニットに移る、時間の加速
+F3 F12        性能、画像
+H Esc         この説明、一時停止",
+    "\
+Tab           map (screen of the radar)
+A D           course to the left, right
+Shift Ctrl    go higher, lower
+W S           fly faster, slower
+B             circle the cursor, go straight on
+L             land on a near airfield
+T             next contact
+Y, middle     contact in the middle, again: none
+{systems}
+Mouse         look around, cursor of the map
+V, wheel      view, distance, scale of the map
+{panel}
+N , .         next unit, speed of time
+F3 F12        frame rate, screenshot
 H Esc         this help, pause",
 ];
 
@@ -314,6 +352,11 @@ const MAP_BESIDE_THE_STICK: [&str; 2] = [
     "右 + マウス 矢印: カーソル   左 Enter: 目標か場所を選ぶ\nBackSpace: 解除   ホイール PgUp PgDn: 拡大   Home: 自分   Tab: 閉じる",
     "Right + mouse, arrows: cursor   Left, Enter: choose target or place\nBackspace: clear   Wheel, PgUp, PgDn: zoom   Home: own unit   Tab: close",
 ];
+/// The same for whoever commands a crew, which circles where the cursor stands.
+const MAP_FOR_THE_CREW: [&str; 2] = [
+    "左 Enter: 目標を選ぶ   右 BackSpace: 解除   B: カーソルの場所を回る\n矢印: カーソル   ホイール PgUp PgDn: 拡大   Home: 自分   Tab: 閉じる",
+    "Left, Enter: choose target   Right, Backspace: clear   B: circle here\nArrows: cursor   Wheel, PgUp, PgDn: zoom   Home: own unit   Tab: close",
+];
 const PANEL: [&str; 2] = ["Z M           計器盤に寄る、画面のページを替える", "Z M           lean to the panel, turn the page of a screen"];
 /// Number of the keys that only some units need.
 pub const SPECIAL_KEYS: usize = SYSTEMS.len();
@@ -335,9 +378,13 @@ const TAKEOFF: [&str; 2] = ["離陸: F、Shift を押し続ける、{speed} kt �
 const LANDING: [&str; 2] = ["着陸: G、F、{speed} kt、灯の球を横の線に合わせる", "Landing: G, F, {speed} kt, keep the ball at its line"];
 
 impl Words {
-    /// Meaning of the keys while the large map is open, with the mouse for the cursor or as a stick.
-    pub fn map_keys(&self, has_stick: bool) -> &'static str {
-        self.pick(if has_stick { MAP_BESIDE_THE_STICK } else { MAP })
+    /// Meaning of the keys while the large map is open.
+    pub fn map_keys(&self, handling: Handling, piloting: Piloting) -> &'static str {
+        self.pick(match handling {
+            Handling::Crew => MAP_FOR_THE_CREW,
+            _ if handling.has_stick(piloting) => MAP_BESIDE_THE_STICK,
+            _ => MAP,
+        })
     }
 
     /// Meaning of the keys, as far as the unit has the systems and instruments for them.
@@ -346,6 +393,7 @@ impl Words {
             Lesson::Aircraft { .. } => AIRCRAFT,
             Lesson::Drone { piloting: Piloting::Keys } => DRONE,
             Lesson::Drone { piloting: Piloting::Stick } => DRONE_STICK,
+            Lesson::Crew => CREW,
             Lesson::Helicopter { piloting: Piloting::Keys, .. } => HELICOPTER,
             Lesson::Helicopter { piloting: Piloting::Stick, .. } => HELICOPTER_STICK,
             Lesson::Ship => SHIP,
@@ -384,7 +432,7 @@ mod tests {
     #[test]
     fn both_languages_explain_the_same_keys() {
         let helicopter = |piloting| Lesson::Helicopter { piloting, retracts: true };
-        for lesson in [Lesson::Aircraft { flies: true, speed: None }, helicopter(Piloting::Keys), helicopter(Piloting::Stick), Lesson::Drone { piloting: Piloting::Keys }, Lesson::Drone { piloting: Piloting::Stick }, Lesson::Ship, Lesson::Submarine, Lesson::Vehicle] {
+        for lesson in [Lesson::Aircraft { flies: true, speed: None }, helicopter(Piloting::Keys), helicopter(Piloting::Stick), Lesson::Drone { piloting: Piloting::Keys }, Lesson::Drone { piloting: Piloting::Stick }, Lesson::Crew, Lesson::Ship, Lesson::Submarine, Lesson::Vehicle] {
             let keys = |language: &str| Words::of(language).help(lesson, [true; SPECIAL_KEYS], true).lines().map(|l| l.split_whitespace().next().unwrap().trim_end_matches(',').to_string()).collect::<Vec<_>>();
             let same = |(ja, en): (&String, &String)| ja == en || !ja.is_ascii();
             let (ja, en) = (keys("ja"), keys("en"));

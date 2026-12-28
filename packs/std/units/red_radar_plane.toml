@@ -1,0 +1,97 @@
+# Radar plane of the red side with four propellers. It leads the others on the net "control", but hears nothing from them.
+name = { ja = "赤軍早期警戒機", en = "Red radar plane" }
+description = { ja = "背中の細長いアンテナで左右を見張り、見つけた敵を赤軍に知らせる。前と後ろは見えない。赤軍はこの機体と管制レーダー車に頼るので、失うと遠くが見えなくなる。", en = "The long antenna on its back watches both sides and leads the red side to what it finds, but is blind ahead and behind. The red side relies on it and on its control radar, and does not see far without them." }
+class = "aircraft"
+model = "std:red_radar_plane"
+health = 140
+signature = { front = "30m2", side = "100m2", rear = "30m2" }
+
+[motion]
+type = "aircraft"
+commanded = true
+center = [0.0, 3.4, 16.6]
+length = "41.9m"
+mass = { empty = "52t", fuel = "20t" }
+wing = { area = "185m2", span = "46m", stall = "15deg" }
+engine = { dry = "190kN", dry_flow = "1.4kg/s", spool = "2s" }
+legs = [
+    { at = [0.0, 0.0, 5.3], steers = true },
+    { at = [-2.45, 0.0, 17.6], brakes = true },
+    { at = [2.45, 0.0, 17.6], brakes = true },
+]
+hull = [
+    [0.0, 3.0, 0.3],
+    [0.0, 1.2, 6.0],
+    [0.0, 1.2, 20.0],
+    [0.0, 4.2, 41.5],
+    [-23.0, 5.4, 17.5],
+    [23.0, 5.4, 17.5],
+    [0.0, 8.6, 20.0],
+    [0.0, 11.7, 39.0],
+]
+
+[motion.performance]
+dry_speed = "640km/h"
+landing_speed = "115kt"
+roll_rate = "25deg/s"
+max_load = 2.5
+min_load = -1.0
+
+# One antenna on each side of the housing. Together they leave 60 degrees open ahead and as many behind.
+[components.radar_l]
+type = "radar"
+mount = "radar_l"
+band = "S"
+range = "100km"
+azimuth = "60deg"
+elevation = ["-40deg", "15deg"]
+beam = "1.2deg"
+period = "8s"
+detects = ["aircraft", "missile"]
+minimum_speed = "40m/s"
+over_land = 0.4
+
+[components.radar_r]
+type = "radar"
+mount = "radar_r"
+band = "S"
+range = "100km"
+azimuth = "60deg"
+elevation = ["-40deg", "15deg"]
+beam = "1.2deg"
+period = "8s"
+detects = ["aircraft", "missile"]
+minimum_speed = "40m/s"
+over_land = 0.4
+
+# Looks ahead from below the chin and finds ships only.
+[components.sea_radar]
+type = "radar"
+band = "X"
+range = "40km"
+azimuth = "100deg"
+elevation = ["-40deg", "5deg"]
+period = "5s"
+detects = ["ship", "submarine"]
+
+[components.warning]
+type = "warning"
+bands = ["S", "X"]
+
+# The side hears the plane, but the plane does not hear the side.
+[components.control]
+type = "datalink"
+net = "control"
+mode = "send"
+range = "250km"
+delay = "5s"
+
+[components.chaff]
+type = "launcher"
+unit = "std:chaff"
+count = 96
+refill = "60s"
+mounts = ["dispenser_l", "dispenser_r"]
+needs_target = false
+interval = "0.4s"
+speed = "20m/s"

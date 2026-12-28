@@ -243,14 +243,24 @@ fn the_dish_gives_up_a_target_that_it_cannot_see() {
 }
 
 #[test]
-fn a_control_radar_tells_fighters_of_targets_far_beyond_their_own_radars() {
-    let fighter = "[units.fighter]\nunit = 'std:interceptor'\nside = 'blue'\nstart = { at = [0, -20000], altitude = '6000m', heading = '180deg', speed = '250m/s' }\norders = { switches = { radar = false } }\n";
-    let control = "[units.control]\nunit = 'std:control_radar'\nside = 'blue'\nstart = { at = [0, 0] }\n";
-    let mut sky = Sky::new(&format!("{fighter}{control}"), &[from_north(130_000.0)], 1);
+fn a_control_radar_leads_those_who_listen() {
+    // The gun and the command vehicle listen to the control radar. The tank only exchanges reports with its like.
+    let guns = "[units.gun]\nunit = 'std:red_aa_vehicle'\nside = 'blue'\nstart = { at = [2000, 1000] }\n[units.command]\nunit = 'std:red_sam_command'\nside = 'blue'\nstart = { at = [-250, -200] }\nset_up = true\n";
+    let control = "[units.control]\nunit = 'std:control_radar'\nside = 'blue'\nstart = { at = [0, 1000] }\n";
+    let mut sky = Sky::new(&format!("{RED}{guns}{control}{TANK}"), &[from_north(130_000.0)], 1);
     sky.fly(60.0, keep);
-    assert!(sky.knows("fighter").is_none(), "the dish is still folded");
+    assert!(sky.knows("gun").is_none() && sky.works("radar", "radar"), "the dish of the control radar is still folded, and the battery has to look itself");
     sky.fly(30.0, keep);
     let (now, target) = (sky.w.time(), sky.w.get(sky.flyers[0]).unwrap().position);
-    let contact = sky.knows("fighter").expect("the control radar is set up now");
-    assert!(contact.at(now).distance(target) < 3000.0 && !contact.is_lit(now), "{contact:?}");
+    for listener in ["gun", "command", "launcher"] {
+        let contact = sky.knows(listener).unwrap_or_else(|| panic!("the {listener} is not led"));
+        assert!(contact.at(now).distance(target) < 3000.0 && !contact.is_lit(now), "{contact:?}");
+    }
+    assert!(!sky.works("radar", "radar") && sky.knows("tank").is_none());
+    // Without the control radar nobody watches for them any more.
+    let control = sky.unit("control");
+    let radar = part(&sky.w, control, "radar");
+    sky.w.get_mut(control).unwrap().equipment[radar].working = false;
+    sky.fly(35.0, keep);
+    assert!(sky.knows("gun").is_none() && sky.works("radar", "radar"));
 }

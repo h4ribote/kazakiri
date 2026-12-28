@@ -27,6 +27,9 @@ pub struct Aircraft {
     /// A human flies it from afar, and gives course, height and speed while looking through its camera.
     #[serde(default)]
     pub remote: bool,
+    /// A crew flies it, and a human in it only gives course, height and speed.
+    #[serde(default)]
+    pub commanded: bool,
     #[serde(default)]
     pub overrides: Overrides,
 }

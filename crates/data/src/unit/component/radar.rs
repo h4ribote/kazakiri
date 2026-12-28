@@ -43,6 +43,10 @@ pub struct Radar {
     /// 0 suppresses nothing, like leaving the entry out.
     #[serde(default)]
     pub minimum_speed: Option<Speed>,
+    /// Share of its range at which the radar still finds what flies over land so low that the beam shines on the ground as well. A radar that looks down from above has a small one.
+    #[serde(default = "whole")]
+    #[schemars(range(min = 0, max = 1))]
+    pub over_land: f64,
     /// Follows shells and missiles back along their path and reports the vehicle or building that has fired them at its place. Each of them is worth one measurement from the second look at it on.
     #[serde(default)]
     pub traces: bool,
@@ -69,6 +73,10 @@ pub enum RadarRole {
     Fire,
     /// Guides only the unit that carries it; its detections are not reported to the side.
     Seeker,
+}
+
+fn whole() -> f64 {
+    1.0
 }
 
 fn turn_rate() -> AngularRate {

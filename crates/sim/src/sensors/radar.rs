@@ -129,7 +129,7 @@ impl Scene<'_> {
     }
 
     /// Everything that a radar would see now if no land lay between, from the strongest echo to the weakest.
-    fn look(&self, radar: &Antenna<Radar>, noise: &[(DVec3, f64)]) -> Vec<Echo> {
+    fn look(&self, radar: &Antenna<Radar>, noise: &[(DVec3, f64)], terrain: &Terrain) -> Vec<Echo> {
         let me = &self.bodies[radar.body];
         let spec = radar.spec;
         let reach = spec.range.powi(4);
@@ -161,6 +161,13 @@ impl Scene<'_> {
             let mut strength = ratio * cross_section(&target.echo, target.forward, direction);
             if let Some(limit) = spec.minimum_speed.filter(|v| **v > 0.0) {
                 strength *= (target.velocity.dot(direction) / *limit).powi(2).clamp(CLUTTER_REST, 1.0);
+            }
+            if spec.over_land < 1.0 && strength >= 1.0 {
+                // The beam that holds a low target also shines on the land below it.
+                let ground = terrain.ground(blip.position.x, blip.position.z);
+                if ground > 0.0 && blip.position.y - ground < distance * *spec.beam {
+                    strength *= spec.over_land.powi(4);
+                }
             }
             if strength < 1.0 {
                 continue;
@@ -241,7 +248,7 @@ impl World {
             return;
         }
         let noise = scene.noise(radar, &mut self.airwaves, &self.terrain, &self.statics, now);
-        let mut echoes = scene.look(radar, &noise);
+        let mut echoes = scene.look(radar, &noise, &self.terrain);
         let reports = radar.spec.role != RadarRole::Seeker && me.side.is_some();
         let mut open = |e: &Echo| self.airwaves.line(&self.terrain, &self.statics, (me.id, radar.place), (scene.bodies[e.body].id, scene.bodies[e.body].top), now).1;
         if reports {

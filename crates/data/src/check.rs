@@ -8,7 +8,7 @@ use crate::plant::Growths;
 use crate::problem::{Item, Problem, guarded, hint};
 use crate::quantity::{Length, Point};
 use crate::surface::Border;
-use crate::unit::component::{Goods, Launcher, RadarRole, Supply};
+use crate::unit::component::{Goods, Launcher, LinkMode, RadarRole, Supply};
 use crate::unit::{Class, Component, Motion, Unit};
 use crate::{Composition, Id, IndexMap, Library, Map, Model, Plant, Prop, Style, Surface, fit, glb, instrument, model, sense, tint};
 use std::path::Path;
@@ -148,7 +148,7 @@ impl Library {
     /// Finds orders to attack a class that neither the unit itself nor anybody on its nets can detect.
     fn unseen_targets(&self, mission: &Mission) -> Found {
         let kind = |name: &str| mission.units.get(name).and_then(|p| Some((&p.side, &self.units.get(&p.unit)?.value)));
-        let nets = |unit: &Unit| unit.components.values().filter_map(|c| if let Component::Datalink(l) = c { Some(l.net.clone()) } else { None }).collect::<Vec<_>>();
+        let nets = |unit: &Unit, suits: fn(LinkMode) -> bool| unit.components.values().filter_map(|c| if let Component::Datalink(l) = c { suits(l.mode).then(|| l.net.clone()) } else { None }).collect::<Vec<_>>();
         let detects = |unit: &Unit, class: Class| {
             unit.components.values().any(|c| match c {
                 Component::Radar(r) => r.role != RadarRole::Seeker && class.sought(&r.detects),
@@ -165,8 +165,8 @@ impl Library {
         let mut found = vec![];
         for (item, name, orders) in given.chain(later) {
             let Some((side, unit)) = kind(name) else { continue };
-            let own = nets(unit);
-            let linked = |n: &String| kind(n).is_some_and(|(s, u)| n == name || (s == side && nets(u).iter().any(|net| own.contains(net))));
+            let own = nets(unit, LinkMode::hears);
+            let linked = |n: &String| kind(n).is_some_and(|(s, u)| n == name || (s == side && nets(u, LinkMode::tells).iter().any(|net| own.contains(net))));
             let helpers: Vec<&Unit> = mission.units.keys().filter(|n| linked(n)).filter_map(|n| Some(&**kind(n)?.1)).collect();
             for (i, target) in orders.attack.iter().enumerate() {
                 // Radars never show the own side, which is a mistake of another kind.

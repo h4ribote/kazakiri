@@ -10,6 +10,7 @@ mod helicopter;
 pub mod hits;
 mod map;
 mod radio;
+mod scope;
 mod shells;
 mod ship;
 mod sonar;
@@ -55,6 +56,7 @@ use tactical::Coast;
 pub use combat::Hindrance;
 pub use flight::Danger;
 pub use radio::{Radio, Said};
+pub use scope::reach;
 
 pub const GREEN: Color = Color::srgb(0.42, 1.0, 0.52);
 pub const DIM: Color = Color::srgba(0.42, 1.0, 0.52, 0.65);
@@ -82,7 +84,7 @@ pub struct Show {
 impl Show {
     /// What a player sees at first.
     pub fn at_first() -> Show {
-        Show { strange: vec![Handling::Aircraft, Handling::Drone, Handling::Helicopter, Handling::Ship, Handling::Vehicle], ..default() }
+        Show { strange: vec![Handling::Aircraft, Handling::Drone, Handling::Crew, Handling::Helicopter, Handling::Ship, Handling::Vehicle], ..default() }
     }
 
     /// Opens the help of controls that the player has not had before.
@@ -230,7 +232,7 @@ fn goes_anywhere(kind: &Kind) -> bool {
 fn nearest(goals: &mut Vec<Goal>, (handling, anywhere): (Handling, bool), from: DVec3, terrain: &Terrain) -> Option<Goal> {
     let suits = |g: &Goal| match handling {
         _ if anywhere => true,
-        Handling::Aircraft | Handling::Drone | Handling::Helicopter => true,
+        Handling::Aircraft | Handling::Drone | Handling::Crew | Handling::Helicopter => true,
         Handling::Ship => terrain.ground(g.at.x, g.at.z) < 0.0,
         Handling::Vehicle => terrain.ground(g.at.x, g.at.z) >= 0.0,
     };
@@ -310,7 +312,7 @@ fn draw(
     }
     // Ships, vehicles and helicopters have a compass beside the messages, and a cockpit has its glass there.
     let room = match (map, hands.handling) {
-        (Some(map), Handling::Drone | Handling::Helicopter) if !instruments => sight::compass_edge(canvas).min(map.min.x - 12.0),
+        (Some(map), Handling::Drone | Handling::Crew | Handling::Helicopter) if !instruments => sight::compass_edge(canvas).min(map.min.x - 12.0),
         (Some(map), _) => map.min.x - 12.0,
         _ if instruments => size.x / 2.0 - 160.0,
         (None, Handling::Aircraft) => f32::INFINITY,
@@ -326,6 +328,7 @@ fn draw(
         let lesson = match hands.handling {
             Handling::Aircraft => Lesson::Aircraft { flies: unit.is_some_and(|u| u.flies()), speed },
             Handling::Drone => Lesson::Drone { piloting: settings.helicopter },
+            Handling::Crew => Lesson::Crew,
             Handling::Helicopter => Lesson::Helicopter { piloting: settings.helicopter, retracts: unit.and_then(|u| u.kind.helicopter.as_ref()).is_some_and(|h| h.spec.gear.is_some()) },
             Handling::Ship if unit.is_some_and(|u| u.dive().is_some()) => Lesson::Submarine,
             Handling::Ship => Lesson::Ship,
@@ -393,7 +396,7 @@ fn draw(
         selection: &selection,
         show: &show,
         handling,
-        piloting: settings.helicopter,
+        piloting: handling.piloting(settings.helicopter),
         hands: &hands,
         view: &view,
         gaze: gaze.0,
@@ -414,7 +417,7 @@ fn draw(
     }
     match frame.handling {
         Handling::Aircraft => flight::draw(canvas, &frame),
-        Handling::Drone => drone::draw(canvas, &frame),
+        Handling::Drone | Handling::Crew => drone::draw(canvas, &frame),
         Handling::Helicopter => {
             helicopter::draw(canvas, &frame);
             vehicle::progress(canvas, &frame);
@@ -461,7 +464,7 @@ const HEADING: f32 = 22.0;
 fn numbers_top(canvas: &Canvas, handling: Handling, show: &Show) -> f32 {
     match handling {
         Handling::Aircraft => flight::columns(canvas, show)[0].y,
-        Handling::Drone => drone::numbers_end(canvas).y - drone::NUMBERS.y,
+        Handling::Drone | Handling::Crew => drone::numbers_end(canvas).y - drone::NUMBERS.y,
         Handling::Helicopter => helicopter::numbers_end(canvas).y - helicopter::NUMBERS.y,
         Handling::Ship | Handling::Vehicle => left_column(canvas).y - HEADING,
     }
@@ -616,7 +619,7 @@ mod tests {
     fn help_leaves_the_state_of_the_unit_visible() {
         for size in [Vec2::new(1477.0, 831.0), Vec2::new(1506.0, 847.0), Vec2::new(1130.0, 850.0)] {
             let helicopter = |piloting| Lesson::Helicopter { piloting, retracts: true };
-            let lessons = [Lesson::Aircraft { flies: false, speed: Some(140.0) }, Lesson::Aircraft { flies: true, speed: Some(140.0) }, helicopter(Piloting::Keys), helicopter(Piloting::Stick), Lesson::Drone { piloting: Piloting::Keys }, Lesson::Drone { piloting: Piloting::Stick }, Lesson::Ship, Lesson::Submarine, Lesson::Vehicle];
+            let lessons = [Lesson::Aircraft { flies: false, speed: Some(140.0) }, Lesson::Aircraft { flies: true, speed: Some(140.0) }, helicopter(Piloting::Keys), helicopter(Piloting::Stick), Lesson::Drone { piloting: Piloting::Keys }, Lesson::Drone { piloting: Piloting::Stick }, Lesson::Crew, Lesson::Ship, Lesson::Submarine, Lesson::Vehicle];
             for (language, lesson) in ["ja", "en"].into_iter().flat_map(|l| lessons.map(|lesson| (l, lesson))) {
                 let mut canvas = Canvas::default();
                 canvas.size = size;
@@ -630,7 +633,7 @@ mod tests {
                 let speed = match lesson {
                     Lesson::Aircraft { .. } => flight::columns(&canvas, &Show { help: true, ..default() })[0] + Vec2::Y * 97.0,
                     Lesson::Helicopter { .. } => helicopter::numbers_end(&canvas),
-                    Lesson::Drone { .. } => drone::numbers_end(&canvas),
+                    Lesson::Drone { .. } | Lesson::Crew => drone::numbers_end(&canvas),
                     _ => left_column(&canvas) + Vec2::Y * 100.0,
                 };
                 assert!(!canvas.is_taken(Rect::from_corners(Vec2::new(0.0, 60.0), speed)), "the speed at {size}");
@@ -643,7 +646,7 @@ mod tests {
     fn help_in_a_cockpit_leaves_the_glass_and_the_panel_visible() {
         for size in [Vec2::new(1477.0, 831.0), Vec2::new(1130.0, 850.0)] {
             let helicopter = |piloting| Lesson::Helicopter { piloting, retracts: true };
-            let lessons = [Lesson::Aircraft { flies: false, speed: Some(140.0) }, Lesson::Aircraft { flies: true, speed: Some(140.0) }, helicopter(Piloting::Keys), helicopter(Piloting::Stick)];
+            let lessons = [Lesson::Aircraft { flies: false, speed: Some(140.0) }, Lesson::Aircraft { flies: true, speed: Some(140.0) }, helicopter(Piloting::Keys), helicopter(Piloting::Stick), Lesson::Crew];
             for (language, lesson) in ["ja", "en"].into_iter().flat_map(|l| lessons.map(|lesson| (l, lesson))) {
                 let mut canvas = Canvas::default();
                 canvas.size = size;

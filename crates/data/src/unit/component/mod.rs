@@ -15,7 +15,7 @@ mod turret;
 mod warhead;
 mod warning;
 
-pub use datalink::Datalink;
+pub use datalink::{Datalink, LinkMode};
 pub use deck::{Deck, DeckLanding, DeckObstacle, DeckRise, DeckStart};
 pub use fire_control::FireControl;
 pub use gun::Gun;

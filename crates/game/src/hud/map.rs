@@ -5,7 +5,7 @@ use super::shells::{self, next_impact, under_way};
 use super::supply::hint;
 use super::tactical::{Coast, bearings, diamond, plot, symbol};
 use super::vehicle::progress_line;
-use super::{AMBER, BLUE, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, sonar};
+use super::{AMBER, BLUE, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, scope, sonar};
 use crate::atlas::{area, pointed};
 use crate::canvas::{Align, Canvas, LINE, area as room, turned, width};
 use crate::chart::SEA;
@@ -29,6 +29,10 @@ const HOUSE: f64 = 4.0;
 const DANGER: f64 = 200.0;
 /// Radius in units of the canvas from which a circle on the ground is drawn.
 const NOTICED: f32 = 4.0;
+/// The same for the name of such a circle.
+const NAMED: f32 = 30.0;
+/// Width of the map in units of the canvas from which its scale fits beside the keys.
+const WIDE: f32 = 620.0;
 
 const PAVED: Color = Color::srgb(0.62, 0.59, 0.50);
 const WALLS: Color = Color::srgb(0.78, 0.62, 0.52);
@@ -99,17 +103,18 @@ impl Sheet<'_, '_> {
         (0..steps).for_each(|i| self.line(corner(i), corner(i + 1), width, color));
     }
 
-    /// Writes beside a mark, at the side where there is room, unless another name is in the way.
-    fn name(&mut self, at: Vec2, gap: f32, size: f32, color: Color, text: &str) {
+    /// Writes beside a mark, at the side where there is room, unless another name is in the way. Tells whether it is written.
+    fn name(&mut self, at: Vec2, gap: f32, size: f32, color: Color, text: &str) -> bool {
         let high = size * LINE * text.lines().count() as f32;
         for (place, align) in [(at + Vec2::new(gap, -high / 2.0), Align::Left), (at + Vec2::new(-gap, -high / 2.0), Align::Right), (at + Vec2::new(0.0, gap), Align::Center), (at + Vec2::new(0.0, -gap - high), Align::Center)] {
             let needed = room(place, align, size, text);
             if self.area.contains(needed.min) && self.area.contains(needed.max) && self.names.iter().all(|n| n.intersect(needed).is_empty()) {
                 self.names.push(needed);
                 self.canvas.text(place, align, size, color, text);
-                return;
+                return true;
             }
         }
+        false
     }
 
     /// Lines of text on a dark ground at a corner of the map, given by the direction from its middle.
@@ -215,6 +220,35 @@ impl Sheet<'_, '_> {
             }
             if Some(c.id) == chosen {
                 self.canvas.circle(at, 10.0, 1.8, color);
+            }
+            // Whoever commands a radar plane reads the way of a minute and the height of every aircraft.
+            if frame.handling == Handling::Crew && c.class == Class::Aircraft {
+                self.line(at, self.at(flat(scope::ahead(c, now))), 1.2, color);
+                self.name(at, 11.0, 12.0, color, &distance(c.at(now).y));
+            }
+        }
+    }
+
+    /// How far the radars of a radar plane see, and the edges of the sectors in which they are blind.
+    fn scope(&mut self, cover: &scope::Cover) {
+        let own = flat(self.frame.position);
+        cover.rings.iter().for_each(|ring| self.circle(own, ring.radius, 1.2, ring.color));
+        cover.gaps.iter().flat_map(|(edges, _)| edges).for_each(|edge| self.line(self.at(own), self.at(own + *edge), 1.2, scope::BLIND));
+    }
+
+    /// The names of the circles and sectors.
+    fn scope_names(&mut self, cover: &scope::Cover) {
+        let (own, scale) = (flat(self.frame.position), self.scale());
+        for ring in cover.rings.iter().filter(|r| r.radius as f32 * scale > NAMED) {
+            // The name stands where the circle lies on the map and room is left, at best in the north.
+            let on = |i: i32| own + DVec2::from_angle(f64::from(i) * 0.4 - std::f64::consts::FRAC_PI_2) * ring.radius;
+            let _ = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7].into_iter().any(|i| self.inside(on(i)).is_some_and(|at| self.name(at, 5.0, 12.0, ring.color.with_alpha(0.8), ring.name)));
+        }
+        for (edges, middle) in &cover.gaps {
+            // The name stands in the middle of the part of the sector that lies on the map.
+            let from = self.at(own);
+            if let Some((a, b)) = cut(self.area, from, from + (*middle * edges[0].length()).as_vec2() * self.scale()) {
+                self.name(a.lerp(b, 0.6), 5.0, 12.0, scope::BLIND, self.frame.words.scope_blind);
             }
         }
     }
@@ -367,6 +401,9 @@ impl Sheet<'_, '_> {
         if let Some(contact) = pointed(frame.session, frame.unit, frame.atlas, self.area.width()) {
             self.canvas.circle(at, 17.0, 1.4, WHITE);
             text = format!("{}\n{text}", frame.words.class(contact.class));
+            if contact.class == Class::Aircraft {
+                text = format!("{text}\n{}", scope::flight(contact, frame.session.world.time()));
+            }
         }
         let size = 13.0;
         let extent = room(Vec2::ZERO, Align::Left, size, &text).size();
@@ -381,7 +418,7 @@ impl Sheet<'_, '_> {
     fn scale_bar(&mut self) {
         let length = rounded(self.frame.atlas.half * 0.5);
         let wide = length as f32 * self.scale();
-        let right = self.area.max - Vec2::new(16.0, 16.0);
+        let right = self.area.max - Vec2::new(16.0, if self.area.width() > WIDE { 16.0 } else { 60.0 });
         let left = right - Vec2::X * wide;
         self.canvas.path(&[left - Vec2::Y * 6.0, left, right, right - Vec2::Y * 6.0], 1.8, WHITE);
         let text = if length < 1000.0 { format!("{length:.0} m") } else { format!("{:.0} km", length / 1000.0) };
@@ -426,21 +463,25 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
     let area = area(canvas.size, frame.handling);
     let mut sheet = Sheet { canvas, frame, area, names: vec![] };
     sheet.land(coast);
+    let cover = scope::cover(frame);
+    sheet.scope(&cover);
 
     // What the corners hold keeps its room free of names.
     let mut lines: Vec<(Color, String)> = frame.selection.component(&frame.roles).map(|w| state_lines(frame, w)).into_iter().flatten().collect();
     lines.extend(progress_line(frame).map(|text| (AMBER, text)));
     lines.extend(report(frame));
+    lines.extend(scope::report(frame));
     lines.extend(frame.selection.component(&frame.roles).and_then(|w| hint(frame, w)));
     if !lines.is_empty() {
         sheet.note(Vec2::new(-1.0, -1.0), 16.0, &lines);
     }
     sheet.scale_bar();
-    sheet.note(Vec2::new(-1.0, 1.0), 12.0, &frame.words.map_keys(frame.handling.has_stick(frame.piloting)).lines().map(|l| (GRAY, l.to_string())).collect::<Vec<_>>());
+    sheet.note(Vec2::new(-1.0, 1.0), 12.0, &frame.words.map_keys(frame.handling, frame.piloting).lines().map(|l| (GRAY, l.to_string())).collect::<Vec<_>>());
 
     sheet.readout();
 
     sheet.aim();
+    sheet.scope_names(&cover);
     sheet.objectives();
     sheet.threats();
     sheet.sounds();

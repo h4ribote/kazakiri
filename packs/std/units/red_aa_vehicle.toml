@@ -6,3 +6,10 @@ model = "std:red_aa_vehicle"
 length = "6.9m"
 height = "3.86m"
 center = [0.0, 1.2, 3.4]
+
+# Hears the control radar and the radar plane.
+[components.control]
+type = "datalink"
+net = "control"
+mode = "listen"
+range = "200km"

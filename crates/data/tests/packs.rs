@@ -864,6 +864,10 @@ fn entries_of_units_fit_together() {
         ("components.ears = { type = \"radar\", band = \"X\", range = \"9km\", quiet_beyond = \"9km\" }", "components.ears.quiet_beyond: \"quiet_beyond\" needs a component with type = \"datalink\", over which others tell the unit what they see"),
         ("components.ears = { type = \"radar\", band = \"X\", range = \"9km\", role = \"seeker\", quiet_beyond = \"9km\" }", "components.ears.quiet_beyond: \"quiet_beyond\" has no effect with the role \"seeker\"; a missile switches its radar by its logic"),
         ("components.net = { type = \"datalink\", net = \"own\", range = \"9km\", relays = true }", "components.net.relays: \"relays\" passes news on to the other datalinks of the unit, which has none; add one with the net of its partners"),
+        (
+            "components = { net = { type = \"datalink\", net = \"own\", range = \"9km\", mode = \"listen\", relays = true }, far = { type = \"datalink\", net = \"other\", range = \"9km\", mode = \"listen\" } }",
+            "components.net.relays: \"relays\" passes nothing on, because no pair of the datalinks of the unit has one that hears and one that tells; change a \"mode\"",
+        ),
         ("components.cannon.guided = true", "components.cannon.guided: nothing measures targets for this launcher; the unit needs a radar with role = \"fire\" or a component with type = \"datalink\""),
         ("components.cannon = { guided = true, needs_target = false }", "components.cannon.guided: \"guided\" asks for a target that a fire radar measures, but \"needs_target\" is false"),
         ("components.cannon = { guided = true, at_places = true }", "components.cannon.guided: \"guided\" asks for a target that a fire radar measures, but the launcher also releases at mere places"),
@@ -889,6 +893,7 @@ fn entries_of_units_fit_together() {
         // A radar of the unit itself or a net may measure the target.
         "components = { cannon = { guided = true }, ears = { type = \"radar\", band = \"X\", range = \"9km\", role = \"fire\" } }",
         "components = { cannon = { guided = true }, net = { type = \"datalink\", net = \"own\", range = \"9km\" }, far = { type = \"datalink\", net = \"other\", range = \"9km\", relays = true } }",
+        "components = { net = { type = \"datalink\", net = \"own\", range = \"9km\", mode = \"send\" }, far = { type = \"datalink\", net = \"other\", range = \"9km\", mode = \"listen\", relays = true } }",
         // The rocket needs a high arc.
         "components.cannon = { unit = \"b:rocket\", lob = { elevation = \"50deg\", least = 0.2 } }",
     ];

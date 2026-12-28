@@ -1,7 +1,7 @@
 # Command vehicle of the long range air defence of the red side.
 extends = "std:red_sam_launcher"
 name = { ja = "赤軍対空指令車", en = "Red air defence command vehicle" }
-description = { ja = "伸縮マストで、外の味方が見つけた敵を部隊に、部隊が見つけた敵を外の味方に伝える。機関銃しか持たない。", en = "Its telescopic mast passes on to the battery what others find, and to the others what the battery finds. It only has a machine gun." }
+description = { ja = "伸縮マストで、管制レーダー車と早期警戒機が見つけた敵を聞き、部隊に伝える。部隊が見つけた敵は外に伝えない。機関銃しか持たない。", en = "Its telescopic mast hears what the control radar and the radar plane find, and passes it on to the battery. What the battery finds stays there. It only has a machine gun." }
 model = "std:red_sam_command"
 
 [motion]
@@ -22,9 +22,9 @@ delay = "1s"
 [components.link]
 type = "datalink"
 mount = "relay"
-net = "tactical"
-range = "80km"
-delay = "1s"
+net = "control"
+mode = "listen"
+range = "200km"
 relays = true
 
 [components.lookout]

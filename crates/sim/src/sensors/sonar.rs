@@ -415,7 +415,7 @@ impl World {
         if bearings.is_empty() {
             return;
         }
-        let links: Vec<(usize, Datalink)> = unit.kind.equipment.iter().enumerate().filter_map(|(k, e)| if let Component::Datalink(l) = &e.spec { Some((k, l.clone())) } else { None }).collect();
+        let links: Vec<(usize, Datalink)> = unit.kind.equipment.iter().enumerate().filter_map(|(k, e)| if let Component::Datalink(l) = &e.spec { Some((k, l.clone())) } else { None }).filter(|(_, l)| l.mode.tells()).collect();
         for (component, link) in links {
             let contacts = contacts.iter().map(|c| Contact { times: c.times.reported(*link.delay), ..c.clone() }).collect();
             self.airwaves.reports.push(Report { due: now + *link.delay, from: unit.id, component, relayed: false, contacts, bearings: bearings.clone(), lost: BTreeSet::new() });

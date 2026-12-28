@@ -99,6 +99,8 @@ pub struct Words {
     /// State of a drone: altitude above the sea, and what its automatic pilot does.
     pub altitude: &'static str,
     pub circles: &'static str,
+    /// The same for a crew.
+    pub crew_circles: &'static str,
     pub keeps_course: &'static str,
     pub engine_lost: &'static str,
     /// The ground below is too steep to land on.
@@ -130,6 +132,15 @@ pub struct Words {
     no_place: &'static str,
     /// No weapon of the unit fires at places.
     pub no_place_weapon: &'static str,
+    /// Circles of the radar on the map: how far it sees fighters and what flies 100 m high, what it cannot see below itself, and sectors in which it sees nothing.
+    pub scope_fighter: &'static str,
+    pub scope_low: &'static str,
+    pub scope_below: &'static str,
+    pub scope_blind: &'static str,
+    /// State of the radar for whoever commands its crew. `{count}` stands for the number of aircraft, and `{where}` for the distance and the bearing of the nearest one.
+    pub scope_silent: &'static str,
+    pub scope_clear: &'static str,
+    in_the_air: &'static str,
     /// Next shot in a high arc: `{time}` stands for the seconds of its flight, and `{radius}` for the distance within which most shots fall.
     flight: &'static str,
     /// Own shells in high arcs: `{time}` stands for the seconds until the first one comes down, and `{count}` for their number.
@@ -209,6 +220,11 @@ impl Words {
     /// Time of flight and precision of the next shot in a high arc.
     pub fn flight(&self, seconds: f64, radius: f64) -> String {
         self.flight.replace("{time}", &format!("{seconds:.0}")).replace("{radius}", &distance(radius))
+    }
+
+    /// Number of aircraft of the enemy, with the distance and the bearing of the nearest one.
+    pub fn enemies_in_the_air(&self, count: usize, distance: &str, bearing: &str) -> String {
+        self.in_the_air.replace("{count}", &count.to_string()).replace("{where}", &format!("{distance}  {bearing}"))
     }
 
     /// Own shells in high arcs, with the time until the first one comes down.
@@ -298,6 +314,7 @@ const JAPANESE: Words = Words {
     hovers: "空中停止中   マウスを動かすと飛ぶ",
     altitude: "高度",
     circles: "旋回中   B で直進に戻る",
+    crew_circles: "旋回中   A D で針路に戻る",
     keeps_course: "針路を維持中   マウスを動かすと飛ぶ",
     engine_lost: "エンジン停止",
     steep: "着陸できない斜面",
@@ -321,6 +338,13 @@ const JAPANESE: Words = Words {
     blocked: "手前で遮られる",
     no_place: "場所か目標を地図で選ぶ (Tab)",
     no_place_weapon: "場所を撃てる兵装がない",
+    scope_fighter: "戦闘機が見える範囲",
+    scope_low: "高度 100 m が見える範囲",
+    scope_below: "真下の死角",
+    scope_blind: "死角",
+    scope_silent: "レーダー停止中 (R)",
+    scope_clear: "敵機なし",
+    in_the_air: "敵機 {count}  最も近い {where}",
     flight: "飛翔 {time} 秒  散布 {radius}",
     volley: "弾着まで {time} 秒  飛行中 {count} 発",
     friends_near: "味方が近い",
@@ -423,6 +447,7 @@ const ENGLISH: Words = Words {
     hovers: "HOVERS   move the mouse to fly",
     altitude: "ALT",
     circles: "CIRCLES   B to go straight on",
+    crew_circles: "CIRCLES   A D for a new course",
     keeps_course: "KEEPS COURSE   move the mouse to fly",
     engine_lost: "ENGINES OUT",
     steep: "TOO STEEP TO LAND",
@@ -446,6 +471,13 @@ const ENGLISH: Words = Words {
     blocked: "NO CLEAR SHOT",
     no_place: "CHOOSE A PLACE OR TARGET ON THE MAP (TAB)",
     no_place_weapon: "No weapon of this unit fires at places",
+    scope_fighter: "SEES FIGHTERS",
+    scope_low: "SEES 100 m HIGH",
+    scope_below: "BLIND BELOW",
+    scope_blind: "BLIND",
+    scope_silent: "RADAR OFF (R)",
+    scope_clear: "NO ENEMY AIRCRAFT",
+    in_the_air: "ENEMY AIRCRAFT {count}  NEAREST {where}",
     flight: "FLIGHT {time} s  SPREAD {radius}",
     volley: "IMPACT IN {time} s  {count} UNDER WAY",
     friends_near: "FRIENDLY UNITS NEAR",

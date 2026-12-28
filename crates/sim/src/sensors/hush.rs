@@ -58,10 +58,10 @@ impl World {
         for own in scene.links.iter().filter(|l| owner(l) == me) {
             for inner in scene.links.iter().filter(|l| owner(l) != me) {
                 let outer = || scene.links.iter().filter(|l| l.body == inner.body && l.component != inner.component && (l.spec.relays || inner.spec.relays));
-                if outer().next().is_none() || !joins(own, inner) {
+                if outer().next().is_none() || !joins(inner, own) {
                     continue;
                 }
-                if outer().any(|out| scene.links.iter().filter(|far| owner(far) != me && searches(far.body)).any(|far| joins(out, far))) {
+                if outer().any(|out| scene.links.iter().filter(|far| owner(far) != me && searches(far.body)).any(|far| joins(far, out))) {
                     return true;
                 }
             }

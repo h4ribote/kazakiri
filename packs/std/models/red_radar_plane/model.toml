@@ -1,12 +1,13 @@
 file = "red_radar_plane.glb"
-# The discs show the propellers when they turn too fast for the eye, in place of prop_blades_1 to prop_blades_4.
-hidden = ["prop_disc_1", "prop_disc_2", "prop_disc_3", "prop_disc_4"]
 hidden_from_cockpit = ["pilot"]
 
 [mounts]
 eye = { at = [-0.55, 4.82, 3.15] }
 eye_right = { at = [0.55, 4.82, 3.15] }
 radar = { at = [0.0, 8.1, 20.0] }
+# The same place with a look to each side.
+radar_l = { at = [0.0, 8.1, 20.0], direction = [-1.0, 0.0, 0.0] }
+radar_r = { at = [0.0, 8.1, 20.0], direction = [1.0, 0.0, 0.0] }
 nozzle_inner_l = { at = [-5.95, 4.52, 15.3] }
 nozzle_inner_r = { at = [5.95, 4.52, 15.3] }
 nozzle_outer_l = { at = [-12.05, 4.44, 16.1] }
@@ -14,9 +15,12 @@ nozzle_outer_r = { at = [12.05, 4.44, 16.1] }
 dispenser_l = { at = [-2.14, 2.9, 25.2], direction = [-1.0, 0.0, 0.0] }
 dispenser_r = { at = [2.14, 2.9, 25.2], direction = [1.0, 0.0, 0.0] }
 
+[shows]
+# The discs take the place of the blades as soon as the engines run, because they turn too fast for the eye.
+blades = { parts = ["prop_blades_1", "prop_blades_2", "prop_blades_3", "prop_blades_4"], input = "power", from = [0.0, 0.03] }
+discs = { parts = ["prop_disc_1", "prop_disc_2", "prop_disc_3", "prop_disc_4"], input = "power", from = [0.03, 2.0] }
+
 [animations]
-# A component with the name "propeller" counts the turns.
-propellers = { parts = ["prop_1", "prop_2", "prop_3", "prop_4"], input = "propeller.scan", to = ["0deg", "-360deg"] }
 flaps = { parts = ["flap_inner_l", "flap_inner_r", "flap_outer_l", "flap_outer_r"], input = "flaps", to = ["0deg", "38deg"] }
 aileron_l = { parts = ["aileron_l"], input = "aileron", from = [-1, 1], to = ["-22deg", "22deg"] }
 aileron_r = { parts = ["aileron_r"], input = "aileron", from = [-1, 1], to = ["22deg", "-22deg"] }

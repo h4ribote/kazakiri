@@ -110,7 +110,9 @@ impl World {
                 pictures[side.0].strike_out(gone);
             }
             for (component, e) in unit.kind.equipment.iter().enumerate() {
-                if let Component::Datalink(link) = &e.spec {
+                if let Component::Datalink(link) = &e.spec
+                    && link.mode.tells()
+                {
                     airwaves.reports.push(Report { due: now + *link.delay, from: unit.id, component, relayed: false, contacts: vec![], bearings: vec![], lost: BTreeSet::from([gone]) });
                 }
             }
@@ -186,11 +188,11 @@ impl World {
 }
 
 impl Airwaves {
-    /// Whether two antennas on the same net are near enough and nothing lies between them.
+    /// Whether the first of two antennas on the same net tells the second one what it knows: both are near enough, and nothing lies between them.
     pub(super) fn joins(&mut self, terrain: &Terrain, statics: &Statics, scene: &Scene, [a, b]: [&Antenna<Datalink>; 2], now: f64) -> bool {
         let range = a.spec.range.min(*b.spec.range);
         let id = |l: &Antenna<Datalink>| scene.bodies[l.body].id;
-        a.place.distance_squared(b.place) <= range * range && above_horizon(a.place, b.place) && self.line(terrain, statics, (id(a), a.place), (id(b), b.place), now).0
+        a.spec.mode.tells() && b.spec.mode.hears() && a.place.distance_squared(b.place) <= range * range && above_horizon(a.place, b.place) && self.line(terrain, statics, (id(a), a.place), (id(b), b.place), now).0
     }
 }
 
@@ -200,7 +202,7 @@ fn relay(scene: &Scene, arrival: &Arrival, mut hears: impl FnMut(usize, Origin) 
     for (i, over) in scene.links.iter().enumerate() {
         let others = scene.links.iter().enumerate().filter(|(k, l)| l.body == over.body && *k != i);
         let from: Vec<usize> = others.filter(|(_, l)| l.spec.relays || over.spec.relays).map(|(k, _)| k).collect();
-        if from.is_empty() {
+        if from.is_empty() || !over.spec.mode.tells() {
             continue;
         }
         let me = scene.bodies[over.body].id;

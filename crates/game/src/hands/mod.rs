@@ -11,6 +11,7 @@ mod vehicle;
 pub use cargo::{Passage, passage};
 pub use ship::{TELEGRAPH, notch};
 
+use crate::atlas::Atlas;
 use crate::combat::target;
 use crate::hud::Show;
 use crate::models::Posts;
@@ -34,6 +35,8 @@ pub enum Handling {
     Aircraft,
     /// An aircraft that a human guides from afar.
     Drone,
+    /// An aircraft that a crew flies by the word of a human, who looks at the map as at the screen of a radar.
+    Crew,
     Helicopter,
     Ship,
     Vehicle,
@@ -42,6 +45,7 @@ pub enum Handling {
 impl Handling {
     pub fn of(kind: &Kind) -> Handling {
         match &kind.def.motion {
+            Motion::Aircraft(a) if a.commanded => Handling::Crew,
             Motion::Aircraft(a) if a.remote => Handling::Drone,
             Motion::Ship(_) => Handling::Ship,
             Motion::Vehicle(_) => Handling::Vehicle,
@@ -57,7 +61,12 @@ impl Handling {
 
     /// Whether the unit moves through the air, so that the player needs the view ahead.
     pub fn is_in_the_air(self) -> bool {
-        matches!(self, Handling::Aircraft | Handling::Drone | Handling::Helicopter)
+        matches!(self, Handling::Aircraft | Handling::Drone | Handling::Crew | Handling::Helicopter)
+    }
+
+    /// The way of control that counts, given the one that the settings choose for helicopters and drones. A crew always listens to the keys.
+    pub fn piloting(self, chosen: Piloting) -> Piloting {
+        if self == Handling::Crew { Piloting::Keys } else { chosen }
     }
 }
 
@@ -124,7 +133,8 @@ fn take_seat(mut hands: ResMut<Hands>, mut session: Option<ResMut<Session>>) {
     // On an approach the stick in its middle keeps the way down, which a level flight would leave.
     let comes_down = unit.flight().is_some_and(|s| s.gear > 0.5);
     let held = (flies && !comes_down).then(|| unit.forward().with_y(0.0).normalize_or(DVec3::NEG_Z));
-    let course = drone::present(unit).filter(|_| handling == Handling::Drone);
+    let orbit = session.as_ref().and_then(|s| drone::orbit(unit, &s.world)).filter(|_| handling == Handling::Crew);
+    let course = orbit.or_else(|| drone::present(unit)).filter(|_| matches!(handling, Handling::Drone | Handling::Crew));
     let grip = session.as_ref().map_or_else(Grip::default, |s| Grip::of(unit, &s.world));
     *hands = Hands { handling, controls, grip, course, drive: unit.drive, rolls_on: true, held, captured, ..default() };
     if hands.handling == Handling::Vehicle
@@ -191,16 +201,21 @@ fn axis(keys: &ButtonInput<KeyCode>, plus: KeyCode, minus: KeyCode) -> Option<f6
     keys.any_pressed([plus, minus]).then_some(held(plus) - held(minus))
 }
 
-fn drive(keys: Res<ButtonInput<KeyCode>>, time: Res<Time>, (settings, view, gaze): (Res<Settings>, Res<View>, Res<Gaze>), mut hands: ResMut<Hands>, mut session: ResMut<Session>) {
+fn drive(keys: Res<ButtonInput<KeyCode>>, time: Res<Time>, (settings, view, gaze, show, atlas): (Res<Settings>, Res<View>, Res<Gaze>, Res<Show>, Res<Atlas>), mut hands: ResMut<Hands>, mut session: ResMut<Session>) {
     let Some(unit) = session.player().filter(|u| u.alive()) else { return };
     let (id, defence) = (unit.id, unit.defence);
     let turn = axis(&keys, KeyCode::KeyD, KeyCode::KeyA).unwrap_or(0.0);
-    if matches!(hands.handling, Handling::Drone | Handling::Helicopter) && landing::hand_over(&keys, &mut hands, &mut session) {
+    if matches!(hands.handling, Handling::Drone | Handling::Crew | Handling::Helicopter) && landing::hand_over(&keys, &mut hands, &mut session) {
         return;
     }
     match hands.handling {
         Handling::Aircraft => return,
-        Handling::Drone => return drone::steer(&keys, time.delta_secs_f64(), (view.magnified, gaze.0), &settings, &mut hands, &mut session),
+        Handling::Drone | Handling::Crew => {
+            // On the open map a crew circles around the cursor.
+            let on_map = show.large_map && hands.handling == Handling::Crew;
+            let place = if on_map { atlas.place() } else { gaze.0 };
+            return drone::steer(&keys, time.delta_secs_f64(), (view.magnified, place, on_map),hands.handling.piloting(settings.helicopter), &mut hands, &mut session);
+        }
         Handling::Helicopter => {
             cargo::pass(&keys, &mut session);
             return helicopter::steer(&keys, view.magnified, &settings, &mut hands, &mut session);

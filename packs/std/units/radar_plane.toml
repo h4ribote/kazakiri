@@ -1,0 +1,82 @@
+# Radar plane of the blue side. It shares everything that its turning dish finds with the whole net.
+name = { ja = "早期警戒機", en = "Radar plane" }
+description = { ja = "背中の皿形アンテナで、低く飛ぶ機体まで遠くから見つけ、味方全体に知らせる大型機。武器は無く、足も遅い。真下と、横切って飛ぶ遅い機体は見えない。", en = "Large aircraft whose turning dish finds even low flying aircraft from afar and tells the whole side. It is slow and unarmed, and does not see what is right below it or slowly crosses its line of sight." }
+class = "aircraft"
+model = "std:radar_plane"
+health = 160
+signature = { front = "25m2", side = "110m2", rear = "30m2" }
+
+[motion]
+type = "aircraft"
+commanded = true
+center = [0.0, 3.3, 21.4]
+length = "43m"
+mass = { empty = "75t", fuel = "50t" }
+wing = { area = "240m2", span = "42.3m", stall = "15deg" }
+engine = { dry = "420kN", dry_flow = "4.6kg/s", spool = "4s" }
+legs = [
+    { at = [0.0, 0.0, 5.24], steers = true },
+    { at = [-2.75, 0.0, 22.5], brakes = true },
+    { at = [2.75, 0.0, 22.5], brakes = true },
+]
+hull = [
+    [0.0, 3.4, 0.3],
+    [0.0, 2.1, 6.0],
+    [0.0, 2.1, 24.0],
+    [0.0, 3.6, 42.8],
+    [-7.0, 0.95, 18.5],
+    [7.0, 0.95, 18.5],
+    [-21.1, 4.2, 28.0],
+    [21.1, 4.2, 28.0],
+    [0.0, 9.8, 26.2],
+    [0.0, 12.4, 41.0],
+]
+
+[motion.performance]
+dry_speed = "880km/h"
+landing_speed = "135kt"
+roll_rate = "25deg/s"
+max_load = 2.5
+min_load = -1.0
+
+# The dish turns once in ten seconds. What flies straight below or above it lies outside of the beam.
+[components.radar]
+type = "radar"
+mount = "radar"
+band = "S"
+range = "120km"
+elevation = ["-40deg", "15deg"]
+beam = "1deg"
+period = "10s"
+detects = ["aircraft", "missile"]
+minimum_speed = "40m/s"
+over_land = 0.4
+
+[components.sea_radar]
+type = "radar"
+mount = "radar"
+band = "S"
+range = "60km"
+elevation = ["-40deg", "5deg"]
+beam = "1deg"
+period = "10s"
+detects = ["ship", "submarine"]
+
+[components.warning]
+type = "warning"
+bands = ["S", "X"]
+
+[components.link]
+type = "datalink"
+net = "tactical"
+range = "250km"
+
+[components.chaff]
+type = "launcher"
+unit = "std:chaff"
+count = 120
+refill = "60s"
+mounts = ["dispenser_l", "dispenser_r"]
+needs_target = false
+interval = "0.4s"
+speed = "20m/s"

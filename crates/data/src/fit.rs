@@ -1,7 +1,7 @@
 //! Units whose entries contradict each other, or do not go together with the units that they release.
 
 use crate::problem::{Item, list};
-use crate::unit::component::{Launcher, RadarRole, Turret};
+use crate::unit::component::{Datalink, Launcher, RadarRole, Turret};
 use crate::unit::motion::{Dive, Ship};
 use crate::unit::{Class, Component, Motion, Unit};
 use crate::{Id, Library, Vec3};
@@ -244,11 +244,15 @@ impl Fits<'_> {
         let all = &self.unit.components;
         let links = all.values().filter(|c| matches!(c, Component::Datalink(_))).count();
         let lights = all.values().any(|c| matches!(c, Component::Radar(r) if r.role == RadarRole::Fire));
+        let passes = |name: &String, l: &Datalink| {
+            all.iter().any(|(other, c)| matches!(c, Component::Datalink(o) if other != name && ((l.mode.hears() && o.mode.tells()) || (o.mode.hears() && l.mode.tells()))))
+        };
         let mut mistakes: Vec<(Vec<Item>, String)> = vec![];
         for (name, c) in all {
             let entry = |entry: &str| component(name).key(entry);
             match c {
                 Component::Datalink(l) if l.relays && links < 2 => mistakes.push((vec![entry("relays")], "\"relays\" passes news on to the other datalinks of the unit, which has none; add one with the net of its partners".into())),
+                Component::Datalink(l) if l.relays && !passes(name, l) => mistakes.push((vec![entry("relays"), entry("mode")], "\"relays\" passes nothing on, because no pair of the datalinks of the unit has one that hears and one that tells; change a \"mode\"".into())),
                 Component::Radar(r) if r.quiet_beyond.is_some() && r.role == RadarRole::Seeker => mistakes.push((vec![entry("quiet_beyond"), entry("role")], "\"quiet_beyond\" has no effect with the role \"seeker\"; a missile switches its radar by its logic".into())),
                 Component::Radar(r) if r.quiet_beyond.is_some() && links == 0 => mistakes.push((vec![entry("quiet_beyond")], "\"quiet_beyond\" needs a component with type = \"datalink\", over which others tell the unit what they see".into())),
                 Component::Launcher(l) if l.guided && !l.needs_target => mistakes.push((vec![entry("guided"), entry("needs_target")], "\"guided\" asks for a target that a fire radar measures, but \"needs_target\" is false".into())),

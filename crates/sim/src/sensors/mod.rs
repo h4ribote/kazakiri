@@ -444,7 +444,9 @@ impl World {
         }
         contacts.sort_by_key(|c| c.id);
         for (component, e) in unit.kind.equipment.iter().enumerate() {
-            if let Component::Datalink(link) = &e.spec {
+            if let Component::Datalink(link) = &e.spec
+                && link.mode.tells()
+            {
                 // Reports count as fresh from their arrival.
                 let contacts = contacts.iter().map(|c| Contact { times: c.times.reported(*link.delay), ..c.clone() }).collect();
                 self.airwaves.reports.push(Report { due: now + *link.delay, from: unit.id, component, relayed: false, contacts, bearings: vec![], lost: BTreeSet::new() });

@@ -34,7 +34,7 @@ fn off_course(s: &State, aim: DVec3) -> f64 {
 
 #[test]
 fn performance_goals_are_met() {
-    for (unit, properties) in [("std:interceptor", 6), ("test:trainer", 4), ("test:freighter", 4)] {
+    for (unit, properties) in [("std:interceptor", 6), ("test:trainer", 4), ("test:freighter", 4), ("std:radar_plane", 4), ("std:red_radar_plane", 4)] {
         let results = trial::measure(&solved(unit));
         assert_eq!(results.len(), properties, "{unit}");
         for r in results {

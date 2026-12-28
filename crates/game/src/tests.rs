@@ -6,6 +6,7 @@ mod drone;
 mod helicopter;
 mod landing;
 mod practice;
+mod radar_plane;
 pub mod ready;
 mod wrecks;
 

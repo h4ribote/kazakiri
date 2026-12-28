@@ -33,4 +33,12 @@ detects = ["aircraft", "missile"]
 minimum_speed = "40m/s"
 
 [components.link]
+remove = true
+
+# The side hears the radar, but the radar does not hear the side.
+[components.control]
+type = "datalink"
+net = "control"
+mode = "send"
 range = "250km"
+delay = "5s"

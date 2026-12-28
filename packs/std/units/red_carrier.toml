@@ -128,6 +128,13 @@ type = "datalink"
 net = "tactical"
 range = "150km"
 
+# Hears the control radar and the radar plane.
+[components.control]
+type = "datalink"
+net = "control"
+mode = "listen"
+range = "200km"
+
 # Six drums with eight upright tubes each, which take turns from side to side.
 [components.shrike]
 type = "launcher"

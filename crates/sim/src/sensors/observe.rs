@@ -44,13 +44,13 @@ impl World {
         })
     }
 
-    /// Whether the datalinks of two units connect them directly.
+    /// Whether a unit hears another one directly over a datalink.
     fn hears(&self, unit: &Unit, sender: &Unit) -> bool {
         let links = |u: &Unit| -> Vec<(Datalink, DVec3)> {
             let working = (0..u.equipment.len()).filter(|i| u.works(*i));
             working.filter_map(|i| if let Component::Datalink(l) = &u.kind.equipment[i].spec { Some((l.clone(), u.muzzle(i).0)) } else { None }).collect()
         };
         let own = links(unit);
-        links(sender).iter().any(|(theirs, from)| own.iter().any(|(ours, to)| theirs.net == ours.net && from.distance(*to) <= theirs.range.min(*ours.range) && above_horizon(*from, *to) && !self.terrain.blocks(*from, *to)))
+        links(sender).iter().any(|(theirs, from)| own.iter().any(|(ours, to)| theirs.net == ours.net && theirs.mode.tells() && ours.mode.hears() && from.distance(*to) <= theirs.range.min(*ours.range) && above_horizon(*from, *to) && !self.terrain.blocks(*from, *to)))
     }
 }

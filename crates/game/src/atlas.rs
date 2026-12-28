@@ -2,7 +2,7 @@
 
 use crate::combat::{Roles, Selection, at_places, can_be_target, known, target};
 use crate::hands::{Handling, Hands, HandsSet, wheel};
-use crate::hud::{Radio, Show};
+use crate::hud::{Radio, Show, reach};
 use crate::place::Stage;
 use crate::session::{Content, Scripted, Session};
 use crate::settings::Settings;
@@ -14,7 +14,7 @@ use kazakiri_data::unit::component::UNLIMITED;
 use kazakiri_sim::glam::{DVec2, DVec3};
 use kazakiri_sim::{Contact, Order, Unit, UnitId};
 
-/// Distance from the middle of the map to its edge in metres at the strongest magnification, and beyond the land at the weakest one.
+/// Distance from the middle of the map to its edge in metres at the strongest magnification, and share of the size of the land or of the sight of a radar plane at the weakest one.
 const NEAREST: f64 = 300.0;
 const BEYOND: f64 = 1.05;
 /// Factor of the distance that the map shows for each step of the wheel, and the steps in a second while a key is held.
@@ -67,6 +67,12 @@ impl Atlas {
         self.middle + self.cursor * self.half
     }
 
+    /// The same as a place in the world at the height of the sea.
+    pub fn place(&self) -> DVec3 {
+        let p = self.point();
+        DVec3::new(p.x, 0.0, p.y)
+    }
+
     /// Where a place lies on the map, from -1 at the left and upper edges to 1 at the right and lower ones.
     pub fn plot(&self, place: DVec2) -> Vec2 {
         ((place - self.middle) / self.half).as_vec2()
@@ -89,18 +95,25 @@ impl Atlas {
         self.middle = (self.middle + (wanted - self.cursor) * self.half).clamp(DVec2::splat(-land), DVec2::splat(land));
     }
 
-    /// Changes the magnification by steps, inward if they are positive. The place under the cursor stays there.
-    fn zoom(&mut self, steps: f64, land: f64) {
+    /// Changes the magnification by steps, inward if they are positive, up to a widest distance to the edge. The place under the cursor stays there.
+    fn zoom(&mut self, steps: f64, widest: f64, land: f64) {
         let place = self.point();
-        self.half = (self.half * STEP.powf(steps)).clamp(NEAREST, (land * BEYOND).max(NEAREST));
+        self.half = (self.half * STEP.powf(steps)).clamp(NEAREST, widest);
         self.middle = (place - self.cursor * self.half).clamp(DVec2::splat(-land), DVec2::splat(land));
     }
+}
+
+/// Longest distance from the middle of the map to its edge: beyond the land, and for whoever commands a radar plane as far as it sees.
+fn widest(unit: &Unit, land: f64) -> f64 {
+    let seen = if Handling::of(&unit.kind) == Handling::Crew { reach(&unit.kind) } else { 0.0 };
+    (land.max(seen) * BEYOND).max(NEAREST)
 }
 
 /// Distance that the map shows at first: up to the target, the chosen place and the range of a weapon that fires at places, as far as anything lies there, and a usual one for the kind of unit.
 fn first_look(session: &Session, unit: &Unit, weapon: Option<usize>) -> f64 {
     let usual: f64 = match Handling::of(&unit.kind) {
         Handling::Aircraft => 40_000.0,
+        Handling::Crew => 60_000.0,
         Handling::Drone | Handling::Helicopter => 10_000.0,
         Handling::Ship => 20_000.0,
         Handling::Vehicle => 5_000.0,
@@ -142,7 +155,7 @@ pub fn unfold(session: Res<Session>, show: Res<Show>, content: Res<Content>, sel
     let land = session.world.terrain.half_size;
     if !seated || atlas.plot(flat(unit.position)).abs().max_element() > 1.0 {
         let half = first_look(&session, unit, selection.component(&Roles::of(&unit.kind, &content.kinds)));
-        *atlas = Atlas { half: half.clamp(NEAREST, (land * BEYOND).max(NEAREST)), ..Atlas::around(flat(unit.position), 0.0) };
+        *atlas = Atlas { half: half.clamp(NEAREST, widest(unit, land)), ..Atlas::around(flat(unit.position), 0.0) };
     }
     (atlas.seat, atlas.open) = (Some(unit.id), true);
 }
@@ -166,7 +179,7 @@ fn steer(
     atlas.shift(way * SPEED * time.delta_secs_f64(), land);
     let steps = wheel(&scroll) as f64 + held(KeyCode::PageUp, KeyCode::PageDown) * PACE * time.delta_secs_f64();
     if steps != 0.0 {
-        atlas.zoom(steps, land);
+        atlas.zoom(steps, widest(unit, land), land);
     }
     if keys.just_pressed(KeyCode::Home) {
         *atlas = Atlas { middle: flat(unit.position), cursor: DVec2::ZERO, ..atlas.clone() };
@@ -186,6 +199,7 @@ fn steer(
                     }
                     orders.push(Order::Spot(Some(atlas.point())));
                 }
+                None if hands.handling == Handling::Crew => {}
                 None => radio.note(words.no_place_weapon, session.time()),
             }
         }
@@ -210,13 +224,13 @@ mod tests {
         let place = atlas.point();
         assert_eq!(place, DVec2::new(5000.0, -4000.0));
         for steps in [3.0, 2.0, -4.0] {
-            atlas.zoom(steps, LAND);
+            atlas.zoom(steps, LAND * BEYOND, LAND);
             assert!(atlas.point().distance(place) < 1e-6);
         }
         assert!((atlas.half - 6400.0).abs() < 1e-6 && atlas.plot(place).distance(Vec2::new(0.5, -0.25)) < 1e-6);
-        atlas.zoom(99.0, LAND);
+        atlas.zoom(99.0, LAND * BEYOND, LAND);
         assert_eq!(atlas.half, NEAREST);
-        atlas.zoom(-99.0, LAND);
+        atlas.zoom(-99.0, LAND * BEYOND, LAND);
         assert_eq!(atlas.half, LAND * BEYOND);
     }
 
@@ -234,7 +248,7 @@ mod tests {
     #[test]
     fn the_map_leaves_room_on_every_window() {
         for size in [Vec2::new(1130.0, 850.0), Vec2::new(1511.0, 850.0), Vec2::new(1984.0, 850.0)] {
-            for handling in [Handling::Aircraft, Handling::Helicopter, Handling::Ship, Handling::Vehicle] {
+            for handling in [Handling::Aircraft, Handling::Crew, Handling::Helicopter, Handling::Ship, Handling::Vehicle] {
                 let area = area(size, handling);
                 assert!((area.width() - area.height()).abs() < 0.01 && area.width() > 500.0, "{area:?}");
                 // The state of the unit stays free at the lower left.

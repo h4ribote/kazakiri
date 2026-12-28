@@ -4,6 +4,7 @@ use super::flight::{KNOTS, dangers, grade, height, is_thirsty, landing, stick};
 use super::helicopter::path;
 use super::{AMBER, DENSE, DIM, Frame, GREEN, OUTSIDE, by_itself, left_column, sight, state_rows, warning_place};
 use crate::canvas::{Align, Canvas};
+use crate::hands::Handling;
 use crate::settings::Piloting;
 use crate::words::degrees;
 use bevy::prelude::Vec2;
@@ -37,7 +38,7 @@ fn doing(frame: &Frame) -> Option<&'static str> {
     let words = frame.words;
     match (frame.hands.course, frame.piloting) {
         (Some(_), Piloting::Keys) if frame.unit.grounded() => Some(words.climb_to_start),
-        (Some(course), _) if matches!(course.way, Way::Around { .. }) => Some(words.circles),
+        (Some(course), _) if matches!(course.way, Way::Around { .. }) => Some(if frame.handling == Handling::Crew { words.crew_circles } else { words.circles }),
         (Some(_), Piloting::Stick) if !frame.unit.grounded() => Some(words.keeps_course),
         _ => None,
     }

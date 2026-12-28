@@ -1059,6 +1059,14 @@
               "default": true,
               "type": "boolean"
             },
+            "over_land": {
+              "default": 1.0,
+              "description": "Share of its range at which the radar still finds what flies over land so low that the beam shines on the ground as well. A radar that looks down from above has a small one.",
+              "format": "double",
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
             "period": {
               "allOf": [
                 {
@@ -1437,6 +1445,14 @@
                 }
               ],
               "description": "Time from a measurement of this unit until the others receive it."
+            },
+            "mode": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/LinkMode"
+                }
+              ],
+              "description": "Whether the unit tells the others on the net what it finds, hears what they find, or both."
             },
             "mount": {
               "default": null,
@@ -2295,6 +2311,21 @@
               ],
               "default": true
             },
+            "over_land": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": 1.0,
+              "description": "Share of its range at which the radar still finds what flies over land so low that the beam shines on the ground as well. A radar that looks down from above has a small one."
+            },
             "period": {
               "anyOf": [
                 {
@@ -2917,6 +2948,21 @@
                 }
               ],
               "description": "Time from a measurement of this unit until the others receive it."
+            },
+            "mode": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/LinkMode"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Whether the unit tells the others on the net what it finds, hears what they find, or both."
             },
             "mount": {
               "anyOf": [
@@ -4906,6 +4952,25 @@
       "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m|km|mm|ft|nm)\\s*$",
       "type": "string"
     },
+    "LinkMode": {
+      "oneOf": [
+        {
+          "const": "exchange",
+          "description": "Tells and hears.",
+          "type": "string"
+        },
+        {
+          "const": "send",
+          "description": "Only tells.",
+          "type": "string"
+        },
+        {
+          "const": "listen",
+          "description": "Only hears.",
+          "type": "string"
+        }
+      ]
+    },
     "Lob": {
       "additionalProperties": false,
       "description": "High arc of the shells of a cannon or of rockets. The barrel is raised, and the charge or the time for which the engine burns is chosen so that the shot comes down on the target.",
@@ -5102,6 +5167,11 @@
               "maxItems": 3,
               "minItems": 3,
               "type": "array"
+            },
+            "commanded": {
+              "default": false,
+              "description": "A crew flies it, and a human in it only gives course, height and speed.",
+              "type": "boolean"
             },
             "engine": {
               "$ref": "#/definitions/Engine"
@@ -5745,6 +5815,18 @@
                 }
               ],
               "description": "Center of mass."
+            },
+            "commanded": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": false,
+              "description": "A crew flies it, and a human in it only gives course, height and speed."
             },
             "engine": {
               "anyOf": [
