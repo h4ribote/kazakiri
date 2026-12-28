@@ -161,6 +161,11 @@ impl World {
         holds(carrier).find(|i| hold(carrier, *i).takes(inside(*i).chain([parcel])))
     }
 
+    /// Whether a unit takes part in a loading or unloading, as the carrier or as the one that passes.
+    fn is_passing(&self, id: UnitId) -> bool {
+        self.units.iter().any(|u| u.transfer.is_some_and(|t| u.id == id || t.unit == id))
+    }
+
     /// Hold into which a carrier could load a unit now, or the reason why it cannot.
     pub fn can_load(&self, carrier: UnitId, unit: UnitId) -> Result<usize, Refusal> {
         let carrier = self.get(carrier).filter(|c| c.alive() && c.kind.def.holds().next().is_some()).ok_or(Refusal::Unknown)?;
@@ -185,7 +190,7 @@ impl World {
         if !near {
             return Err(Refusal::TooFar);
         }
-        if !passenger.is_packed() || self.units.iter().any(|u| u.transfer.is_some_and(|t| u.id == carrier.id || t.unit == unit)) {
+        if !passenger.is_packed() || self.is_passing(carrier.id) || self.is_passing(unit) {
             return Err(Refusal::NotReady);
         }
         self.rests(carrier).and_then(|_| self.rests(other.unwrap_or(passenger))).map(|_| place)
@@ -216,7 +221,7 @@ impl World {
         if !carrier.equipment[cargo.hold].working {
             return Err(Refusal::Broken);
         }
-        if carrier.transfer.is_some() {
+        if self.is_passing(carrier.id) || self.is_passing(cargo.unit.id) {
             return Err(Refusal::NotReady);
         }
         self.rests(carrier)?;
@@ -275,9 +280,9 @@ impl World {
 
     /// Goes on with loading and unloading, lets automatic crews begin with it, and closes the doors of carriers that move.
     pub(crate) fn move_cargo(&mut self) {
-        let busy: Vec<(UnitId, Transfer)> = self.units.iter_mut().filter(|u| u.alive()).filter_map(|u| Some((u.id, u.transfer.take()?))).collect();
-        for (carrier, transfer) in busy {
-            self.go_on(carrier, transfer);
+        let busy: Vec<UnitId> = self.units.iter().filter(|u| u.transfer.is_some()).map(|u| u.id).collect();
+        for carrier in busy {
+            self.go_on(carrier);
         }
         for unit in self.units.iter_mut().filter(|u| u.transfer.is_none()) {
             let shut: Vec<usize> = unit.kind.def.holds().map(|(i, ..)| i).filter(|i| is_shut_by_way(unit, *i)).collect();
@@ -286,8 +291,9 @@ impl World {
         self.attend_cargo();
     }
 
-    /// Goes on with one transfer for a tick, as long as nothing has changed that forbids it.
-    fn go_on(&mut self, id: UnitId, mut transfer: Transfer) {
+    /// Goes on with the transfer of a carrier for a tick, as long as nothing has changed that forbids it.
+    fn go_on(&mut self, id: UnitId) {
+        let Some(mut transfer) = self.get_mut(id).and_then(|u| u.transfer.take()) else { return };
         let possible = if transfer.loads { self.can_load(id, transfer.unit).map(|_| ()) } else { self.can_unload(id, Some(transfer.unit)).map(|_| ()) };
         let until = self.time() + 2.0 * TICK;
         let from = self.carrier_of(transfer.unit).map(|o| (o.id, o.cargo.iter().find(|c| c.unit.id == transfer.unit).unwrap().hold));

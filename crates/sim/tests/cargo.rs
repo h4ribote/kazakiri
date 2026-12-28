@@ -158,6 +158,53 @@ fn what_cannot_be_carried_is_refused() {
 }
 
 #[test]
+fn a_unit_takes_part_in_one_loading_at_a_time() {
+    let others = [placed("van", "test:van", [0.0, -20.0], ""), placed("post", "test:post", [0.0, -34.0], "")].concat();
+    // The van stands behind the hauler, and the post behind the van.
+    let begin = |first: &str, second: &str| {
+        let (mut world, hauler) = world_with("test:meadow", "test:hauler", [0.0, 0.0], &others);
+        let [van, post] = ["van", "post"].map(|n| id(&world, n));
+        let order = |by: &str| if by == "van" { (van, Order::Load(post)) } else { (hauler, Order::Load(van)) };
+        let mut refused = vec![];
+        for (unit, order) in [first, second].map(order) {
+            refused = refusals(&act(&mut world, unit, Some(order), REST, 0.5));
+        }
+        let events = act(&mut world, hauler, None, REST, 8.0);
+        let loaded: Vec<UnitId> = events.iter().filter_map(|e| if let Event::Loaded { unit, .. } = e { Some(*unit) } else { None }).collect();
+        (refused, loaded, van, post)
+    };
+    let (refused, loaded, _, post) = begin("van", "player");
+    assert_eq!((refused, loaded), (vec![Refusal::NotReady], vec![post]), "a carrier that loads stays outside");
+    let (refused, loaded, van, _) = begin("player", "van");
+    assert_eq!((refused, loaded), (vec![Refusal::NotReady], vec![van]), "a carrier that gets in loads nothing");
+
+    // Without humans it is the same, whichever unit comes first in the mission.
+    let hauler = placed("hauler", "test:hauler", [0.0, 0.0], "");
+    let van = placed("van", "test:van", [0.0, -20.0], "orders = { board = 'hauler' }");
+    let post = placed("post", "test:post", [0.0, -34.0], "orders = { board = 'van' }");
+    for list in [[&hauler, &van, &post], [&van, &hauler, &post], [&post, &van, &hauler]] {
+        let (mut world, _) = world_with("test:meadow", "test:tank", [800.0, 0.0], &list.map(String::as_str).concat());
+        run(&mut world, 30.0, |w| {
+            let inside = w.units().iter().map(|u| u.cargo.len()).sum::<usize>();
+            assert_eq!(w.units().len() + inside, 4);
+        });
+        assert_eq!(world.units().len(), 3, "one of them has got in");
+    }
+}
+
+#[test]
+fn a_unit_that_gets_over_is_not_set_down() {
+    let text = "[units.load]\nunit = 'test:car'\nside = 'blue'\nstart = { aboard = 'ship' }\n[units.ship]\nunit = 'test:hauler'\nside = 'blue'\nstart = { at = [0, -20], heading = '180deg' }";
+    let (mut world, craft) = world_with("test:meadow", "test:hauler", [0.0, 0.0], text);
+    let (ship, load) = (id(&world, "ship"), world.find("ship").unwrap().cargo[0].unit.id);
+    act(&mut world, craft, Some(Order::Load(load)), REST, 1.0);
+    assert_eq!(world.can_unload(ship, None), Err(Refusal::NotReady));
+    assert_eq!(refusals(&act(&mut world, ship, Some(Order::Unload(Some(load))), REST, 1.0)), [Refusal::NotReady]);
+    act(&mut world, craft, None, REST, 20.0);
+    assert_eq!(world.carrier_of(load).unwrap().id, craft);
+}
+
+#[test]
 fn driving_off_ends_the_loading() {
     let (mut world, van) = world_with("test:meadow", "test:van", [0.0, 0.0], &placed("post", "test:post", [0.0, -12.0], ""));
     let post = id(&world, "post");
