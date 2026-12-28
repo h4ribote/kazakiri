@@ -63,7 +63,7 @@ fn examples() -> Vec<Example> {
 }
 
 /// Definitions that parts of definitions in the document complete.
-const BASES: [(&str, &str, &str); 5] = [
+const BASES: [(&str, &str, &str); 6] = [
     ("aircraft", "units", "extends = \"std:interceptor\""),
     ("vehicle", "units", "extends = \"std:truck\""),
     (
@@ -87,6 +87,18 @@ name = "Ship"
 class = "ship"
 signature = { front = "1000m2", side = "3000m2", rear = "1000m2" }
 motion = { type = "ship", length = "90m", beam = "12m", draft = "4m", center = [0, 0, 45], max_speed = "20kt", response = "40s", turning_radius = "400m" }
+"#,
+    ),
+    (
+        "torpedo",
+        "units",
+        r#"
+name = "Torpedo"
+class = "torpedo"
+signature = { front = "0.1m2", side = "0.2m2", rear = "0.1m2" }
+motion = { type = "torpedo", speed = "50kt", turning_radius = "90m", run = "9km" }
+components.sonar = { type = "sonar", range = "300m", ping = "1km" }
+components.warhead = { type = "warhead", damage = 100, radius = "20m", fuse = "3m" }
 "#,
     ),
     ("map", "maps", "name = \"Map\"\nsize = \"20km\""),
@@ -408,17 +420,18 @@ fn tables_describe_all_types() {
 
 #[test]
 fn signals_and_switches_are_those_of_the_simulation() {
-    // A missile with one component of every type, named like its type.
+    // A torpedo with one component of every type, named like its type.
     let unit: Unit = toml::from_str(
         r#"
 name = "All"
-class = "missile"
+class = "torpedo"
 signature = { front = "1m2", side = "1m2", rear = "1m2" }
-motion = { type = "missile", drag = 0, max_load = 1, lifetime = "1s" }
+motion = { type = "torpedo", speed = "9m/s", turning_radius = "9m", run = "1km" }
 [components]
 radar = { type = "radar", band = "X", range = "1km" }
 optic = { type = "optic", role = "seeker", range = "1km" }
-sonar = { type = "sonar", range = "1km" }
+sonar = { type = "sonar", range = "1km", ping = "1km" }
+wire = { type = "wire", length = "1km", breaks_above = "9m/s" }
 jammer = { type = "jammer", band = "X", range = "1km" }
 warning = { type = "warning", bands = ["X"] }
 datalink = { type = "datalink", net = "n", range = "1km" }
@@ -460,6 +473,7 @@ const HOSTS: &[(&str, &str, &str)] = &[
     ("Beaching", "unit", "motion = { type = 'ship', length = '9m', beam = '9m', draft = '9m', center = [0, 0, 0], max_speed = '9m/s', response = '9s', turning_radius = '9m', beaching = { foot = '1m', draft = '1m', @ } }"),
     ("Cushion", "unit", "motion = { type = 'ship', length = '9m', beam = '9m', draft = '9m', center = [0, 0, 0], max_speed = '9m/s', response = '9s', turning_radius = '9m', cushion = { climb = '1deg', step = '1m', @ } }"),
     ("Motion.missile", "unit", "motion = { type = 'missile', drag = 1, max_load = 1, lifetime = '9s', @ }"),
+    ("Motion.torpedo", "unit", "motion = { type = 'torpedo', speed = '9m/s', turning_radius = '9m', run = '1km', @ }"),
     ("Motion.cloud", "unit", "motion = { type = 'cloud', sink = '1m/s', bloom = '1s', lifetime = '1s', @ }"),
     ("Motion.fixed", "unit", "motion = { type = 'fixed', @ }"),
     ("Component.radar", "component","type = 'radar', band = 'X', range = '1km', @"),

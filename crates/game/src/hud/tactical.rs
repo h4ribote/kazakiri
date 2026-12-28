@@ -1,9 +1,9 @@
 //! Round map around the player's unit with its heading at the top, and the ring that shows where radars look from and missiles come from.
 
 use super::combat::{comrades, paint};
-use super::{AMBER, BLUE, DIM, Frame, GREEN, RED, WHITE, sonar};
+use super::{AMBER, BLUE, DIM, Frame, GREEN, RED, WHITE, sonar, torpedo};
 use crate::canvas::{Align, Canvas, LINE, turned};
-use crate::combat::{known, target, warnings};
+use crate::combat::{expected, known, target, target_sound, warnings};
 use crate::hands::Handling;
 use crate::session::Session;
 use crate::words::degrees;
@@ -132,7 +132,9 @@ const BORDER: Vec2 = Vec2::new(98.0, 46.0);
 /// Range in metres that shows the target or the chosen place, and the objective.
 pub fn fitting(frame: &Frame) -> f64 {
     let far = |p: DVec3| (p - frame.position).with_y(0.0).length();
-    let chosen = target(frame.session, frame.unit).map(|c| c.at(frame.session.time())).or(frame.unit.spot).map(far);
+    let now = frame.session.time();
+    let sound = || target_sound(frame.session, frame.unit).map(|s| expected(s, now));
+    let chosen = target(frame.session, frame.unit).map(|c| c.at(now)).or_else(sound).or(frame.unit.spot).map(far);
     Reach::of(frame.handling).range(chosen, frame.goal.as_ref().map(|g| far(g.at)))
 }
 
@@ -204,6 +206,12 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
             symbol(canvas, middle + place * radius, plot(m.velocity.with_y(0.0), heading, 1.0), Class::Missile, BLUE);
         }
     }
+    for t in torpedo::running(frame) {
+        let place = at(t.position);
+        if place.length() <= 1.0 {
+            symbol(canvas, middle + place * radius, plot(t.velocity.with_y(0.0), heading, 1.0), Class::Torpedo, BLUE);
+        }
+    }
     friends(canvas, frame, middle, radius, &at, heading);
     if frame.handling == Handling::Aircraft {
         canvas.path(&[Vec2::new(-5.0, 6.0), Vec2::new(0.0, -7.0), Vec2::new(5.0, 6.0)].map(|d| middle + d), 1.8, GREEN);
@@ -233,6 +241,9 @@ fn sounds(canvas: &mut Canvas, frame: &Frame, middle: Vec2, radius: f32, at: &dy
             if let Some((a, b)) = clip(place(pair[0]), place(pair[1])) {
                 canvas.line(middle + a * radius, middle + b * radius, 1.2, mark.color);
             }
+        }
+        if let Some(p) = mark.target.map(place) {
+            canvas.circle(middle + p.clamp_length_max(1.0) * radius, 10.0, 1.6, mark.color.with_alpha(1.0));
         }
         let rim = mark.line.and_then(|[a, b]| clip(place(a), place(b))).map(|(_, b)| b * 0.74);
         if let Some(p) = rim.filter(|p| named.iter().all(|n| n.distance(*p) > 0.3)) {

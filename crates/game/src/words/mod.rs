@@ -4,10 +4,12 @@ mod flood;
 mod help;
 mod names;
 mod sonar;
+mod torpedo;
 
 pub use flood::Leaking;
 pub use help::{Lesson, SPECIAL_KEYS};
 pub use sonar::Hearing;
+pub use torpedo::Running;
 
 use crate::hands::{TELEGRAPH, notch};
 use crate::hud::{Danger, Hindrance};
@@ -216,6 +218,7 @@ impl Words {
             Hindrance::Outside => self.outside,
             Hindrance::Turning => self.turning,
             Hindrance::NoPlace => self.no_place,
+            Hindrance::NoQuarry => self.running(Running::NoQuarry),
             Hindrance::Packed => self.set_up_first,
             Hindrance::Loose => self.loose,
             Hindrance::Beyond => self.beyond,

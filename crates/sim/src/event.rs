@@ -137,6 +137,8 @@ pub enum Refusal {
     TooFar,
     /// The weapon or its target is under water.
     UnderWater,
+    /// The submarine is deeper than its launcher works.
+    TooDeep,
     /// No fire radar on a net of the unit measures the target.
     Unlit,
     /// The ground slopes too much for setting up.

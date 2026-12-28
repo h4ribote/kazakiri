@@ -1,0 +1,23 @@
+# Light torpedo of surface ships. It has no wire and runs to where the target was at the release.
+extends = "std:torpedo"
+name = { ja = "軽魚雷", en = "Light torpedo" }
+description = { ja = "水上艦の軽魚雷。有線はなく、発射時に分かっていた場所へ向かって自分で探す。", en = "Light torpedo of surface ships. Without a wire it runs to where the target was at the release and searches there." }
+model = "std:light_torpedo"
+noise = { quiet = 45, full = 45 }
+
+[motion]
+center = [0.0, -0.162, 0.0]
+speed = "45kt"
+turning_radius = "60m"
+run = "6km"
+
+[components]
+wire = { remove = true }
+
+[components.warhead]
+damage = 110
+radius = "12m"
+arming = "8s"
+
+[logic]
+sent = { first = ["launch.track"] }

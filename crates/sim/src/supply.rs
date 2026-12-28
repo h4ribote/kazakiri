@@ -238,7 +238,7 @@ impl World {
         let giver = self.get(by).unwrap();
         let (own, endless) = (supply(giver, i), supply(giver, i).stock.is_none());
         let wants = |u: &&Unit| own.gives.iter().any(|g| has(giver, i, *g) && u.takes(*g, endless, now) && !u.is_taken(*g, Some(by), now));
-        let solid = |u: &&Unit| u.class().fights() && !matches!(u.motion, MotionState::Missile(_) | MotionState::Cloud);
+        let solid = |u: &&Unit| u.class().fights() && !matches!(u.motion, MotionState::Missile(_) | MotionState::Torpedo(_) | MotionState::Cloud);
         let far = |u: &&Unit| flat(u.position).distance(flat(giver.position)) > *own.range + u.kind.hull.reach() + giver.kind.hull.reach();
         let around = self.units.iter().filter(|u| u.id != by && u.alive() && u.side.is_some() && u.side == giver.side && !far(u)).filter(solid);
         let mut near: Vec<(f64, UnitId)> = around.filter(|u| rests_beside(giver, u)).filter(wants).map(|u| (gap(giver, u), u.id)).filter(|(gap, _)| *gap <= *own.range).collect();

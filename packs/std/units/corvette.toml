@@ -1,6 +1,6 @@
 # Small warship that looks for submarines.
 name = { ja = "コルベット", en = "Corvette" }
-description = { ja = "潜水艦を探す小さな艦。艦首と曳航のソナーで聞き、探信音で場所を突き止める。自分を守る兵器は砲だけ。", en = "Small ship that looks for submarines. It listens with a sonar in the bow and another one on a cable, and finds places with pings. A gun is all that protects it." }
+description = { ja = "潜水艦を探す小さな艦。艦首と曳航のソナーで聞き、探信音で場所を突き止め、軽魚雷で攻撃する。空からの攻撃には砲しかない。", en = "Small ship that looks for submarines. It listens with a sonar in the bow and another one on a cable, finds places with pings and attacks with light torpedoes. Against aircraft it has nothing but its gun." }
 class = "ship"
 model = "std:corvette"
 health = 160
@@ -82,6 +82,42 @@ range = ["100m", "11km"]
 speed = "880m/s"
 spread = "0.12deg"
 turret = { rate = "60deg/s", pivot = [0.0, 8.6, 15.15], azimuth = ["-145deg", "145deg"], elevation = ["-4deg", "70deg"] }
+
+# The tubes on both sides swing out before they release.
+[components.torpedo_l]
+type = "launcher"
+unit = "std:light_torpedo"
+count = 3
+refill = "6min"
+mounts = ["torpedo_1", "torpedo_3", "torpedo_5"]
+against = ["submarine"]
+at_places = true
+interval = "2s"
+range = ["400m", "6km"]
+speed = "12m/s"
+turret = { rate = "25deg/s", azimuth = ["-50deg", "0deg"], elevation = ["0deg", "0deg"] }
+
+[components.torpedo_r]
+type = "launcher"
+unit = "std:light_torpedo"
+count = 3
+refill = "6min"
+mounts = ["torpedo_2", "torpedo_4", "torpedo_6"]
+against = ["submarine"]
+at_places = true
+interval = "2s"
+range = ["400m", "6km"]
+speed = "12m/s"
+turret = { rate = "25deg/s", azimuth = ["0deg", "50deg"], elevation = ["0deg", "0deg"] }
+
+[components.noisemaker]
+type = "launcher"
+unit = "std:noisemaker"
+count = 8
+refill = "5min"
+mounts = ["towed_sonar"]
+needs_target = false
+interval = "2s"
 
 [components.decoy]
 type = "launcher"

@@ -11,6 +11,7 @@ mod post;
 mod practice;
 mod radar_plane;
 pub mod ready;
+mod torpedoes;
 mod wrecks;
 
 use crate::atlas::Atlas;

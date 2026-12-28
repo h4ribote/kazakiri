@@ -44,7 +44,7 @@ pub struct Unit {
     pub armor: Armor,
     /// Radar cross section.
     pub signature: Signature,
-    /// Noise that a ship makes in the water. Without it nobody hears the ship.
+    /// Noise that a ship, a torpedo or a cloud makes in the water. Without it nobody hears the unit.
     #[serde(default)]
     pub noise: Option<Noise>,
     /// How warm the unit looks to optics that sense heat. Without it they never find the unit.
@@ -135,7 +135,7 @@ pub struct Signature {
     pub rear: Area,
 }
 
-/// Noise at rest and at the highest speed. A sonar hears four times as much noise twice as far away.
+/// Noise at rest and at the highest speed. A sonar hears four times as much noise twice as far away. A cloud makes the noise at rest until it fades.
 #[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Noise {
@@ -181,7 +181,7 @@ impl Unit {
         match &self.motion {
             Motion::Aircraft(_) | Motion::Helicopter(_) | Motion::Ship(_) | Motion::Vehicle(_) => true,
             Motion::Fixed(_) => self.components.values().any(|c| matches!(c, Component::Launcher(_) | Component::Gun(_) | Component::Optic(_))),
-            Motion::Missile(_) | Motion::Cloud(_) => false,
+            Motion::Missile(_) | Motion::Torpedo(_) | Motion::Cloud(_) => false,
         }
     }
 
@@ -193,6 +193,7 @@ impl Unit {
             Motion::Ship(m) => m.center,
             Motion::Vehicle(m) => m.center,
             Motion::Missile(m) => m.center,
+            Motion::Torpedo(m) => m.center,
             Motion::Cloud(_) | Motion::Fixed(_) => Vec3::ZERO,
         }
     }
@@ -216,7 +217,7 @@ impl Unit {
             // The superstructure of a ship is about as high as the ship is wide.
             Motion::Ship(m) => upright(*m.beam, *m.length, -*m.draft, m.dive.as_ref().map_or(*m.beam, |d| *d.top)),
             Motion::Vehicle(m) => upright(*m.width, *m.length, 0.0, *m.height),
-            Motion::Missile(_) => cube(0.5),
+            Motion::Missile(_) | Motion::Torpedo(_) => cube(0.5),
             Motion::Cloud(_) => cube(1.0),
             Motion::Fixed(Fixed { body: Some([width, height, length]), .. }) => upright(**width, **length, 0.0, **height),
             Motion::Fixed(_) => cube(10.0),

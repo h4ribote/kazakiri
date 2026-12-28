@@ -56,7 +56,7 @@ impl World {
         // Aircraft that come down to the deck need a ship that goes straight on.
         let steady = self.expects_landing(id);
         let ordered = course.filter(|_| !steady).map_or((state.course, state.order), |(course, speed)| (course.unwrap_or(state.heading), speed));
-        let answer = self.answer_attack(unit, spec, ordered, on_route, &mut orders.alarm);
+        let answer = self.dodge(unit, spec, &mut orders.dodge).unwrap_or_else(|| self.answer_attack(unit, spec, ordered, on_route, &mut orders.alarm));
 
         let unit = self.get_mut(id).unwrap();
         (unit.orders, unit.target) = (orders, target);

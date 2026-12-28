@@ -115,7 +115,7 @@ impl Places<'_> {
                     ground::set_up(terrain, start, spec, setup)
                 }),
                 Motion::Helicopter(_) => air::helicopter(terrain, self.kinds.get(&placement.unit).ok(), start),
-                Motion::Aircraft(_) | Motion::Missile(_) | Motion::Cloud(_) => None,
+                Motion::Aircraft(_) | Motion::Missile(_) | Motion::Torpedo(_) | Motion::Cloud(_) => None,
             };
             self.found.extend(mistake.map(|message| (item, message)));
         }

@@ -4,11 +4,13 @@ pub(crate) mod beach;
 mod captain;
 mod cushion;
 mod dive;
+mod dodge;
 mod flood;
 
 pub use beach::{Flaw, GENTLY, Landfall};
 pub(crate) use cushion::rides;
 pub use dive::{Dive, Stage};
+pub(crate) use dodge::Dodge;
 pub use flood::{Compartment, Flood};
 
 use crate::air::GRAVITY;

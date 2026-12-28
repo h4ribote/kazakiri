@@ -6,7 +6,7 @@ use crate::ship::{along, heading, wrap};
 use crate::unit::Unit;
 use crate::weapons::sideways;
 use crate::world::{TICK, World};
-use kazakiri_data::unit::component::{Component, RadarRole};
+use kazakiri_data::unit::component::{Component, Launcher, RadarRole};
 use kazakiri_data::unit::motion::Ship;
 use kazakiri_data::unit::{Class, Motion};
 use std::f64::consts::{PI, TAU};
@@ -241,12 +241,17 @@ impl World {
         Some(launcher)
     }
 
-    /// Loaded launchers of clouds that look like a target, with the radar cross section of the clouds.
+    /// Whether a launcher releases a decoy that makes noise in the water.
+    pub(crate) fn is_noisy(&self, launcher: &Launcher) -> bool {
+        self.kinds.get(&launcher.unit).is_ok_and(|k| k.def.class == Class::Decoy && k.def.noise.is_some())
+    }
+
+    /// Loaded launchers of clouds in the air that look like a target, with the radar cross section of the clouds.
     fn decoys<'a>(&'a self, unit: &'a Unit) -> impl Iterator<Item = (usize, f64)> + 'a {
         unit.kind.equipment.iter().enumerate().filter(|(i, _)| unit.equipment[*i].active() && unit.equipment[*i].count > 0).filter_map(|(i, e)| {
             let Component::Launcher(l) = &e.spec else { return None };
             let def = &self.kinds.get(&l.unit).ok()?.def;
-            (!l.needs_target && def.class == Class::Decoy && matches!(def.motion, Motion::Cloud(_))).then(|| (i, *def.signature.side))
+            (!l.needs_target && !self.is_noisy(l) && def.class == Class::Decoy && matches!(def.motion, Motion::Cloud(_))).then(|| (i, *def.signature.side))
         })
     }
 }

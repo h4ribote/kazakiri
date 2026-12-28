@@ -20,6 +20,7 @@ use crate::setup::{SETUP, SetupState};
 use crate::ship::ShipState;
 use crate::statics::Statics;
 use crate::supply::Service;
+use crate::torpedo::TorpedoState;
 use crate::unit::{EquipmentState, MotionState, SideId, Unit, UnitId};
 use crate::vehicle::way::Ways;
 use crate::vehicle::VehicleState;
@@ -225,6 +226,7 @@ impl World {
             Motion::Ship(spec) => MotionState::Ship(ShipState::new(crate::ship::heading(attitude * DVec3::NEG_Z), velocity.length(), (kind.center.y - position.y).max(0.0), self.layer, spec)),
             Motion::Vehicle(_) => MotionState::Vehicle(VehicleState::new(attitude, velocity.length())),
             Motion::Missile(_) => MotionState::Missile(MissileState::default()),
+            Motion::Torpedo(_) => MotionState::Torpedo(TorpedoState::new(position.y < 0.0)),
             Motion::Cloud(_) => MotionState::Cloud,
             Motion::Fixed(_) => MotionState::Fixed,
         };
@@ -281,6 +283,7 @@ impl World {
             self.set_up();
             self.move_cargo();
             self.sense();
+            self.guide_by_wire();
             self.think();
             self.steer();
             self.serve_decks();

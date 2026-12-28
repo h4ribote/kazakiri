@@ -132,6 +132,7 @@ impl Library {
                     }
                 }
                 Component::Warhead(_) => {}
+                Component::Wire(_) => {}
             }
             let entry = at.key(component.mounting());
             let mounts: Vec<(Item, &str)> = match component.mounting() {

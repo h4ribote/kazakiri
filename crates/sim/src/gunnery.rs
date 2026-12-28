@@ -11,7 +11,7 @@ use crate::vehicle::block::{Block, flat};
 use crate::weapons::{GUN_ERROR, LAUNCHER_ERROR, points_at, turret};
 use crate::world::World;
 use glam::{DQuat, DVec2, DVec3};
-use kazakiri_data::unit::component::Lob;
+use kazakiri_data::unit::component::{Lob, Turret};
 use kazakiri_data::unit::{Class, Component};
 use kazakiri_terrain::Terrain;
 
@@ -29,6 +29,8 @@ const SAMPLE: f64 = 0.1;
 const TALLEST: f64 = 400.0;
 /// Lowest height above the surface at which weapons aim at a contact.
 const LOWEST: f64 = 0.8;
+/// Depth in metres at which land in the way of a torpedo is looked for.
+const RUNNING: f64 = 5.0;
 /// Distance before a contact at which its hull begins.
 const BESIDE: f64 = 3.0;
 /// Way of a missile after which it has sunk the most, and how far.
@@ -244,6 +246,14 @@ impl Unit {
         self.noticed[i].exposed.iter().find(|(i, _)| *i == component).map(|(_, lift)| *lift)
     }
 
+    /// Bearing of a tube on deck that has swung out as far as it can to the side of a mark, so that a torpedo falls into the water beside the ship. It turns toward its target there.
+    fn swung_out(&self, component: usize, turret: &Turret, toward: &Bearing) -> Bearing {
+        let [left, right] = [*turret.azimuth[0], *turret.azimuth[1]];
+        let azimuth = if right <= 0.0 || (left < 0.0 && toward.azimuth < 0.0) { left } else { right };
+        let direction = self.attitude * self.mount(component, 0).turned(azimuth, 0.0) * DVec3::NEG_Z;
+        Bearing { azimuth, elevation: 0.0, direction, ..*toward }
+    }
+
     /// Bearing of a component along a direction in the world.
     fn bearing_along(&self, component: usize, from: DVec3, direction: DVec3, time: f64) -> Bearing {
         let mount = self.mount(component, 0);
@@ -286,7 +296,11 @@ impl World {
     fn mark(&self, unit: &Unit, component: usize, target: Option<ContactId>) -> Option<Mark> {
         let now = self.time();
         let contact = target.and_then(|t| self.contact(unit, t)).map(|c| Mark { contact: Some(c.id), at: c.at(now), velocity: c.velocity_at(now) });
-        let place = || unit.spot_for(component).or(unit.focus.filter(|_| unit.manned));
+        // A torpedo also runs to where a sound without a known place seems to come from.
+        let heard = || target.filter(|_| self.runs(&unit.kind.equipment[component].spec)).and_then(|t| Some((t, self.expected(unit, t)?)));
+        let contact = contact.or_else(|| heard().map(|(t, e)| Mark { contact: Some(t), at: e.at, velocity: e.velocity }));
+        // Nobody looks at what a torpedo runs to.
+        let place = || unit.spot_for(component).or(unit.focus.filter(|_| unit.manned && !self.runs(&unit.kind.equipment[component].spec)));
         contact.or_else(|| place().map(Mark::place))
     }
 
@@ -299,13 +313,32 @@ impl World {
 
     /// Whether land and buildings leave a component a free way to a contact, as far as it needs one.
     pub(crate) fn open(&self, unit: &Unit, component: usize, contact: ContactId) -> bool {
-        !self.needs_free_way(&unit.kind.equipment[component].spec) || unit.exposure(component, contact).is_some()
+        let spec = &unit.kind.equipment[component].spec;
+        if self.runs(spec) {
+            return self.expected(unit, contact).is_none_or(|e| self.has_water(unit, e.at));
+        }
+        !self.needs_free_way(spec) || unit.exposure(component, contact).is_some()
+    }
+
+    /// Whether a torpedo that a component releases now would run into land before its target or the chosen place.
+    pub fn runs_aground(&self, unit: UnitId, component: usize) -> bool {
+        let Some(unit) = self.get(unit).filter(|u| self.runs(&u.kind.equipment[component].spec)) else { return false };
+        self.aim(unit, component, unit.target).is_some_and(|m| !self.has_water(unit, m.at))
+    }
+
+    /// Whether no land lies in the water between a unit and a place, which a torpedo would run into.
+    pub(crate) fn has_water(&self, unit: &Unit, at: DVec3) -> bool {
+        !self.terrain.blocks(unit.position.with_y(-RUNNING), at.with_y(-RUNNING))
     }
 
     /// How a component has to point at a mark, or `None` if its shells or rounds do not reach it. A cannon with a high arc uses it wherever its smallest charge allows, and fires flat at what is nearer. A human may fire a gun at a place that they do not reach, such as the sky.
     pub(crate) fn bearing(&self, unit: &Unit, component: usize, mark: &Mark) -> Option<Bearing> {
         let spec = &unit.kind.equipment[component].spec;
-        let Some(shell) = self.projectile(spec) else { return Some(self.straight(unit, component, mark)) };
+        let Some(shell) = self.projectile(spec) else {
+            let straight = self.straight(unit, component, mark);
+            let tube = turret(&unit.kind, component).filter(|_| self.runs(spec));
+            return Some(tube.map_or(straight, |t| unit.swung_out(component, t, &straight)));
+        };
         let (from, at) = unit.aims_from(component, mark.at);
         let throw = arc(spec).zip(turret(&unit.kind, component)).and_then(|(a, t)| lob(&shell, a, *t.elevation[1], from, unit.velocity, &Mark { at, ..*mark }));
         if let Some(throw) = throw {
@@ -389,7 +422,7 @@ impl World {
             let along = (at - from).dot(line);
             along > -reach && along < way + reach && at.distance_squared(from + line * along) < (reach + angle * along.max(0.0)).powi(2)
         };
-        let moves = |o: &Unit| !matches!(o.motion, MotionState::Fixed | MotionState::Missile(_) | MotionState::Cloud);
+        let moves = |o: &Unit| !matches!(o.motion, MotionState::Fixed | MotionState::Missile(_) | MotionState::Torpedo(_) | MotionState::Cloud);
         let own = |o: &Unit| {
             let frame = angle * o.position.distance(from);
             let grown = Hull { low: o.kind.hull.low - frame, high: o.kind.hull.high + frame };

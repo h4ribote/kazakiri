@@ -505,6 +505,78 @@
             "height"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Swings to both sides of the course that the input asks for, or of the course held when the input became empty, so that a seeker covers a wider sector.",
+          "properties": {
+            "angle": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                }
+              ],
+              "description": "Largest angle to that course. Must be above 0deg and at most 90deg."
+            },
+            "block": {
+              "const": "weave",
+              "type": "string"
+            },
+            "input": {
+              "type": "string"
+            },
+            "period": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                }
+              ],
+              "description": "Time for a swing to one side, to the other and back. Must be above 0s and at most 10min."
+            }
+          },
+          "required": [
+            "block",
+            "input",
+            "angle",
+            "period"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Replaces the vertical part of a wanted acceleration so that the unit holds a depth, or runs higher where the ground is near. An empty input leads straight on at that depth.",
+          "properties": {
+            "block": {
+              "const": "at_depth",
+              "type": "string"
+            },
+            "clear": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Water that is kept below the unit. Must be between 0m and 1km."
+            },
+            "depth": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Must be between 0m and 1km."
+            },
+            "input": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "block",
+            "input",
+            "depth",
+            "clear"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -904,6 +976,108 @@
             }
           },
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Swings to both sides of the course that the input asks for, or of the course held when the input became empty, so that a seeker covers a wider sector.",
+          "properties": {
+            "angle": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Angle"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Largest angle to that course. Must be above 0deg and at most 90deg."
+            },
+            "block": {
+              "const": "weave",
+              "type": "string"
+            },
+            "input": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            },
+            "period": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time for a swing to one side, to the other and back. Must be above 0s and at most 10min."
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Replaces the vertical part of a wanted acceleration so that the unit holds a depth, or runs higher where the ground is near. An empty input leads straight on at that depth.",
+          "properties": {
+            "block": {
+              "const": "at_depth",
+              "type": "string"
+            },
+            "clear": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Water that is kept below the unit. Must be between 0m and 1km."
+            },
+            "depth": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Must be between 0m and 1km."
+            },
+            "input": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
         }
       ]
     },
@@ -1043,7 +1217,7 @@
               "type": "null"
             }
           ],
-          "description": "Noise that a ship makes in the water. Without it nobody hears the ship."
+          "description": "Noise that a ship, a torpedo or a cloud makes in the water. Without it nobody hears the unit."
         },
         "setup": {
           "anyOf": [
@@ -1640,6 +1814,17 @@
               "minimum": 0,
               "type": "integer"
             },
+            "depth": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Greatest depth of a submarine, measured from its hull afloat, at which the launcher releases. Without it the launcher only works while its mount is above the water. Must be above 0m and at most 1km."
+            },
             "direct": {
               "default": false,
               "description": "The missile flies straight at its target, so that automatic pilots and fire control only release it while no land lies between the mount and the target. Shells of cannons are always tested along their path.",
@@ -1751,7 +1936,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Turns the launcher toward the target before a release. Without it, units leave along their mounts."
+              "description": "Turns the launcher toward the target before a release. Without it, units leave along their mounts. A tube for torpedoes swings out as far as it can to the side of the target instead."
             },
             "type": {
               "const": "launcher",
@@ -2311,6 +2496,38 @@
             "damage",
             "radius",
             "fuse"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Wire from a torpedo to the unit that has released it, which tells it where the target is.",
+          "properties": {
+            "breaks_above": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Speed"
+                }
+              ],
+              "description": "Speed of the unit above which the wire breaks. Must be above 0m/s and at most 100m/s."
+            },
+            "length": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Way of both together after which the wire breaks. Must be above 0m and at most 100km."
+            },
+            "type": {
+              "const": "wire",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "length",
+            "breaks_above"
           ],
           "type": "object"
         }
@@ -3249,6 +3466,24 @@
                 }
               ]
             },
+            "depth": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Greatest depth of a submarine, measured from its hull afloat, at which the launcher releases. Without it the launcher only works while its mount is above the water. Must be above 0m and at most 1km."
+            },
             "direct": {
               "anyOf": [
                 {
@@ -3458,7 +3693,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Turns the launcher toward the target before a release. Without it, units leave along their mounts."
+              "description": "Turns the launcher toward the target before a release. Without it, units leave along their mounts. A tube for torpedoes swings out as far as it can to the side of the target instead."
             },
             "type": {
               "const": "launcher",
@@ -4373,6 +4608,47 @@
             },
             "type": {
               "const": "warhead",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Wire from a torpedo to the unit that has released it, which tells it where the target is.",
+          "properties": {
+            "breaks_above": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Speed"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Speed of the unit above which the wire breaks. Must be above 0m/s and at most 100m/s."
+            },
+            "length": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Way of both together after which the wire breaks. Must be above 0m and at most 100km."
+            },
+            "type": {
+              "const": "wire",
               "type": "string"
             }
           },
@@ -6169,7 +6445,64 @@
         },
         {
           "additionalProperties": false,
-          "description": "Floats in the air, spreads and fades, such as chaff.",
+          "description": "Runs through the water, into which it falls after a release above it.",
+          "properties": {
+            "center": {
+              "default": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "description": "Point about which the model turns.",
+              "items": {
+                "maximum": 1000,
+                "minimum": -1000,
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "run": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Way through the water after which it stops and sinks. Must be above 0m and at most 100km."
+            },
+            "speed": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Speed"
+                }
+              ],
+              "description": "Speed that its engine reaches and holds. Must be above 0m/s and at most 100m/s."
+            },
+            "turning_radius": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Radius of its sharpest turn at that speed, to every side. Must be above 0m and at most 1km."
+            },
+            "type": {
+              "const": "torpedo",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "speed",
+            "turning_radius",
+            "run"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Floats in the air or, after a release under water, in the water, spreads and fades, such as chaff.",
           "properties": {
             "bloom": {
               "allOf": [
@@ -6209,7 +6542,7 @@
                   "$ref": "#/definitions/Duration"
                 }
               ],
-              "description": "Time in which the air takes most of the initial speed."
+              "description": "Time in which the air or the water takes most of the initial speed."
             },
             "type": {
               "const": "cloud",
@@ -7196,7 +7529,86 @@
         },
         {
           "additionalProperties": false,
-          "description": "Floats in the air, spreads and fades, such as chaff.",
+          "description": "Runs through the water, into which it falls after a release above it.",
+          "properties": {
+            "center": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 1000,
+                    "minimum": -1000,
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "description": "Point about which the model turns."
+            },
+            "run": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Way through the water after which it stops and sinks. Must be above 0m and at most 100km."
+            },
+            "speed": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Speed"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Speed that its engine reaches and holds. Must be above 0m/s and at most 100m/s."
+            },
+            "turning_radius": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Radius of its sharpest turn at that speed, to every side. Must be above 0m and at most 1km."
+            },
+            "type": {
+              "const": "torpedo",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Floats in the air or, after a release under water, in the water, spreads and fades, such as chaff.",
           "properties": {
             "bloom": {
               "anyOf": [
@@ -7271,7 +7683,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Time in which the air takes most of the initial speed."
+              "description": "Time in which the air or the water takes most of the initial speed."
             },
             "type": {
               "const": "cloud",
@@ -7329,7 +7741,7 @@
     },
     "Noise": {
       "additionalProperties": false,
-      "description": "Noise at rest and at the highest speed. A sonar hears four times as much noise twice as far away.",
+      "description": "Noise at rest and at the highest speed. A sonar hears four times as much noise twice as far away. A cloud makes the noise at rest until it fades.",
       "properties": {
         "full": {
           "format": "double",
@@ -7352,7 +7764,7 @@
     },
     "NoiseChanges": {
       "additionalProperties": false,
-      "description": "Noise at rest and at the highest speed. A sonar hears four times as much noise twice as far away.",
+      "description": "Noise at rest and at the highest speed. A sonar hears four times as much noise twice as far away. A cloud makes the noise at rest until it fades.",
       "properties": {
         "full": {
           "anyOf": [
@@ -8834,7 +9246,7 @@
           "$ref": "#/definitions/Remove"
         }
       ],
-      "description": "Noise that a ship makes in the water. Without it nobody hears the ship."
+      "description": "Noise that a ship, a torpedo or a cloud makes in the water. Without it nobody hears the unit."
     },
     "patch": {
       "description": "The entries of this file change another definition itself, named as `pack:name`.",

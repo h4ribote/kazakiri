@@ -39,6 +39,7 @@ pub(crate) fn check(library: &Library, id: &Id, unit: &Unit) -> Vec<(Item, Strin
     fits.fire_controls();
     fits.setup();
     fits.sounds();
+    fits.torpedoes();
     fits.parcel();
     fits.found
 }
@@ -68,6 +69,7 @@ impl Fits<'_> {
             }
             Motion::Ship(_) => ("ship", Class::Ship),
             Motion::Vehicle(_) => ("vehicle", Class::Vehicle),
+            Motion::Torpedo(_) => ("torpedo", Class::Torpedo),
             Motion::Cloud(_) => ("cloud", Class::Decoy),
             // Missiles may also be decoys that fly.
             Motion::Missile(_) if class.fights() => ("missile", Class::Missile),
@@ -235,12 +237,42 @@ impl Fits<'_> {
         }
     }
 
-    /// Checks that only ships hear and are heard in the water, and what their sonars can do.
+    /// Checks what a torpedo needs, and that only torpedoes have wires and only submarines release at a depth.
+    fn torpedoes(&mut self) {
+        let runs = matches!(self.unit.motion, Motion::Torpedo(_));
+        let of = |wanted: fn(&Component) -> bool| self.unit.components.iter().filter(move |(_, c)| wanted(c)).map(|(name, _)| component(name)).collect::<Vec<_>>();
+        let (sonars, wires, warheads) = (of(|c| matches!(c, Component::Sonar(_))), of(|c| matches!(c, Component::Wire(_))), of(|c| matches!(c, Component::Warhead(_))));
+        let mut mistakes: Vec<(Vec<Item>, String)> = vec![];
+        if runs {
+            if warheads.is_empty() {
+                mistakes.push((vec![motion("type")], "a torpedo without a warhead does no harm; it needs a component with type = \"warhead\"".into()));
+            }
+            if sonars.is_empty() && wires.is_empty() {
+                mistakes.push((vec![motion("type")], "nothing tells the torpedo where its target is; it needs a component with type = \"sonar\" or type = \"wire\"".into()));
+            }
+            for (what, all) in [("sonar", &sonars), ("wire", &wires)] {
+                mistakes.extend(all.get(1).map(|second| (vec![second.clone(), all[0].clone()], format!("a torpedo has at most one {what}"))));
+            }
+        } else {
+            mistakes.extend(wires.into_iter().map(|wire| (vec![wire, motion("type")], "only units with the motion \"torpedo\" have a wire".into())));
+        }
+        let dives = matches!(&self.unit.motion, Motion::Ship(s) if s.dive.is_some());
+        for (name, c) in &self.unit.components {
+            if let Component::Launcher(Launcher { depth: Some(_), .. }) = c
+                && !dives
+            {
+                mistakes.push((vec![component(name).key("depth"), motion("type")], "only a submarine, which has a table \"dive\" in its motion, releases at a depth".into()));
+            }
+        }
+        mistakes.into_iter().for_each(|(items, message)| self.add(&items, message));
+    }
+
+    /// Checks that only what is in the water hears and is heard there, and what sonars can do.
     fn sounds(&mut self) {
-        let afloat = matches!(self.unit.motion, Motion::Ship(_));
+        let hears = matches!(self.unit.motion, Motion::Ship(_) | Motion::Torpedo(_));
         let noise = Item::default().key("noise");
-        if self.unit.noise.is_some() && !afloat {
-            self.add(&[noise.clone(), motion("type")], "only units with the motion \"ship\" make noise in the water".into());
+        if self.unit.noise.is_some() && !hears && !matches!(self.unit.motion, Motion::Cloud(_)) {
+            self.add(&[noise.clone(), motion("type")], "only units with the motion \"ship\", \"torpedo\" or \"cloud\" make noise in the water".into());
         }
         if let Some(n) = self.unit.noise.filter(|n| n.full < n.quiet) {
             self.add(&[noise.key("full"), noise.key("quiet")], format!("the noise of {} at the highest speed is below that of {} at rest", n.full, n.quiet));
@@ -248,8 +280,11 @@ impl Fits<'_> {
         for (name, c) in &self.unit.components {
             let Component::Sonar(sonar) = c else { continue };
             let at = component(name);
-            if !afloat {
-                self.add(&[at.clone(), motion("type")], "only units with the motion \"ship\" can carry a sonar".into());
+            if !hears {
+                self.add(&[at.clone(), motion("type")], "only units with the motion \"ship\" or \"torpedo\" can carry a sonar".into());
+            }
+            if sonar.towed.is_some() && !matches!(self.unit.motion, Motion::Ship(_)) {
+                self.add(&[at.key("towed"), motion("type")], "only units with the motion \"ship\" tow a sonar".into());
             }
             if let Some(ping) = sonar.ping.filter(|p| **p < *sonar.range) {
                 self.add(&[at.key("ping"), at.key("range")], format!("the ping reaches {:.0}m, less than the {:.0}m at which the noise 1 is heard; it must reach at least as far", *ping, *sonar.range));

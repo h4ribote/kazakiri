@@ -1,6 +1,6 @@
 # Nuclear submarine of the blue side.
 name = { ja = "潜水艦", en = "Submarine" }
-description = { ja = "潜ったまま速く静かに動く潜水艦。ソナーで遠くの船の音を聞く。潜望鏡深度ではマストだけを水面に出し、敵を見つけ、味方の情報を受け取る。", en = "Fast and quiet under water, where its sonars hear ships far away. At periscope depth only its masts break the surface, find the enemy and receive the reports of the own side." }
+description = { ja = "潜ったまま速く静かに動く潜水艦。ソナーで遠くの船の音を聞く。潜望鏡深度ではマストだけを水面に出し、敵を見つけ、味方の情報を受け取る。有線の重魚雷で船と潜水艦を攻撃する。", en = "Fast and quiet under water, where its sonars hear ships far away. At periscope depth only its masts break the surface, find the enemy and receive the reports of the own side. Its heavy torpedoes on wires attack ships and submarines." }
 class = "submarine"
 model = "std:submarine"
 health = 140
@@ -81,3 +81,25 @@ mount = "listening"
 net = "tactical"
 range = "150km"
 setup = "5s"
+
+[components.torpedo]
+type = "launcher"
+unit = "std:torpedo"
+count = 16
+refill = "10min"
+mounts = ["torpedo_1", "torpedo_2", "torpedo_3", "torpedo_4"]
+against = ["ship", "submarine"]
+at_places = true
+depth = "250m"
+interval = "8s"
+range = ["600m", "19km"]
+speed = "10m/s"
+
+[components.noisemaker]
+type = "launcher"
+unit = "std:noisemaker"
+count = 10
+refill = "5min"
+needs_target = false
+depth = "350m"
+interval = "2s"

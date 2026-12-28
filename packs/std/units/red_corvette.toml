@@ -1,6 +1,6 @@
 # Small and fast hunter of submarines of the red side.
 name = { ja = "赤軍コルベット", en = "Red corvette" }
-description = { ja = "潜水艦を探す小型で速い艦。探信音を使って近くの潜水艦を突き止める。艦尾の機関砲で飛んでくるものを撃つ。", en = "Small, fast ship that looks for submarines and finds those nearby with pings. The gun at its stern shoots at what flies toward it." }
+description = { ja = "潜水艦を探す小型で速い艦。探信音を使って近くの潜水艦を突き止め、有線の重魚雷で攻撃する。艦尾の機関砲で飛んでくるものを撃つ。", en = "Small, fast ship that looks for submarines, finds those nearby with pings and attacks them with heavy torpedoes on wires. The gun at its stern shoots at what flies toward it." }
 class = "ship"
 model = "std:red_corvette"
 health = 130
@@ -97,6 +97,29 @@ penetration = 25
 spread = "0.15deg"
 error = "2deg"
 turret = { rate = "90deg/s", pivot = [0.0, 7.28, 53.84], azimuth = ["-140deg", "140deg"], elevation = ["-10deg", "80deg"] }
+
+# The four tubes swing out to either side before they release.
+[components.torpedo]
+type = "launcher"
+unit = "std:red_torpedo"
+count = 4
+refill = "8min"
+mounts = ["torpedo_1", "torpedo_2", "torpedo_3", "torpedo_4"]
+against = ["ship", "submarine"]
+at_places = true
+interval = "3s"
+range = ["600m", "11km"]
+speed = "14m/s"
+turret = { rate = "20deg/s", azimuth = ["-60deg", "60deg"], elevation = ["0deg", "0deg"] }
+
+[components.noisemaker]
+type = "launcher"
+unit = "std:noisemaker"
+count = 8
+refill = "5min"
+mounts = ["towed_sonar"]
+needs_target = false
+interval = "2s"
 
 [components.decoy]
 type = "launcher"

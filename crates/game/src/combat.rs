@@ -13,6 +13,7 @@ use kazakiri_data::unit::component::{Launcher, RadarRole};
 use kazakiri_data::unit::{Class, Component, Motion};
 use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::picture::Threat;
+use kazakiri_sim::sensors::Sound;
 use kazakiri_sim::{Contact, ContactId, Kind, Kinds, Order, Unit};
 
 /// Components of a unit by their use, as indices into its equipment.
@@ -95,7 +96,15 @@ fn is_guided(weapon: &Component) -> bool {
 
 /// Whether a weapon that is fired at places has neither a target nor a place while the large map is open, on which the line of sight of the player does not count.
 pub fn lacks_place(session: &Session, unit: &Unit, weapon: usize, show: &Show) -> bool {
-    show.large_map && at_places(&unit.kind.equipment[weapon].spec) && unit.spot.is_none() && target(session, unit).is_none()
+    show.large_map && at_places(&unit.kind.equipment[weapon].spec) && unit.spot.is_none() && target(session, unit).is_none() && target_sound(session, unit).is_none()
+}
+
+/// Launcher of decoys for the key: one that makes noise in the water while a torpedo comes near or the unit is under water, and else one for the air, as far as either has any left.
+fn decoy(session: &Session, unit: &Unit, roles: &Roles, kinds: &Kinds) -> Option<usize> {
+    let in_water = unit.submerged() || !session.world.torpedoes_near(unit.id).is_empty();
+    let noisy = |i: usize| matches!(&unit.kind.equipment[i].spec, Component::Launcher(l) if kinds.get(&l.unit).is_ok_and(|k| k.def.noise.is_some()));
+    let rank = |i: &usize| (unit.equipment[*i].count == 0, noisy(*i) != in_water);
+    roles.countermeasures.iter().copied().min_by_key(rank)
 }
 
 /// Weapon that the launch key releases, as an index into `Roles::weapons`.
@@ -167,7 +176,26 @@ fn choices(session: &Session, unit: &Unit, weapon: Option<usize>) -> Vec<Choice>
         Some(_) => Use::Later,
         None => Use::Other,
     };
-    known(session, unit).filter(|c| can_be_target(c)).map(|c| Choice { id: c.id, at: c.at(now), worth: worth(c) }).collect()
+    let contacts = known(session, unit).filter(|c| can_be_target(c)).map(|c| Choice { id: c.id, at: c.at(now), worth: worth(c) });
+    let sounds = target_sounds(session, unit, weapon).map(|s| {
+        let at = expected(s, now);
+        let range = weapon.and_then(|w| if let Component::Launcher(l) = &unit.kind.equipment[w].spec { Some(*l.range[0]..=*l.range[1]) } else { None });
+        Choice { id: s.id, at, worth: if range.is_some_and(|r| r.contains(&at.distance(unit.position))) { Use::Now } else { Use::Later } }
+    });
+    contacts.chain(sounds).collect()
+}
+
+/// Place from which a sound seems to come.
+pub fn expected(sound: &Sound, now: f64) -> DVec3 {
+    let at = sound.plot(now).at;
+    DVec3::new(at.x, 0.0, at.y)
+}
+
+/// Sounds whose place is not known, at which torpedoes can be released if such a weapon is chosen. Those that the crew does not recognize yet are among them.
+pub fn target_sounds<'a>(session: &'a Session, unit: &'a Unit, weapon: Option<usize>) -> impl Iterator<Item = &'a Sound> {
+    let runs = weapon.is_some_and(|w| session.world.runs(&unit.kind.equipment[w].spec));
+    let fits = |s: &&Sound| s.hostile != Some(false) && matches!(s.class, None | Some(Class::Ship | Class::Submarine));
+    session.world.sounds(unit.id).iter().filter(move |_| runs).filter(fits).filter(|s| !known(session, unit).any(|c| c.id == s.id))
 }
 
 /// Time in seconds after which another press of the key for the next target begins a new round.
@@ -245,6 +273,12 @@ pub fn is_attacked(session: &Session, unit: &Unit) -> bool {
 /// Contact at which the unit aims, as far as it still knows it.
 pub fn target<'a>(session: &'a Session, unit: &Unit) -> Option<&'a Contact> {
     known(session, unit).find(|c| Some(c.id) == unit.target)
+}
+
+/// Sound at which the unit aims, while its place is not known.
+pub fn target_sound<'a>(session: &'a Session, unit: &Unit) -> Option<&'a Sound> {
+    let id = unit.target.filter(|_| target(session, unit).is_none())?;
+    session.world.sounds(unit.id).iter().find(|s| s.id == id)
 }
 
 pub struct CombatPlugin;
@@ -346,11 +380,10 @@ fn keys(keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>,
         orders.extend(pulled.clone().map(|gun| Order::Fire(gun, true)));
         selection.pulled = pulled;
     }
-    // An empty dispenser hands over to the next one.
     if keys.just_pressed(KeyCode::KeyC)
-        && let Some(i) = roles.countermeasures.iter().find(|i| unit.equipment[**i].count > 0).or(roles.countermeasures.first())
+        && let Some(i) = decoy(&session, unit, &roles, &content.kinds)
     {
-        orders.push(Order::Launch(name(*i)));
+        orders.push(Order::Launch(name(i)));
     }
     for (key, components) in [(KeyCode::KeyJ, roles.jammer.as_slice()), (KeyCode::KeyR, &roles.radars), (KeyCode::KeyZ, &roles.masts), (KeyCode::KeyG, &roles.tails), (KeyCode::KeyG, &roles.ramps)] {
         if keys.just_pressed(key) {

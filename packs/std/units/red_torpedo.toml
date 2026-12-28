@@ -1,0 +1,17 @@
+# Heavy torpedo of the red side, slower and with a shorter run, but with a larger warhead.
+extends = "std:torpedo"
+name = { ja = "赤軍魚雷", en = "Red torpedo" }
+description = { ja = "赤軍の重魚雷。青軍のものより遅く航走距離も短いが、弾頭は大きい。", en = "Heavy torpedo of the red side. It is slower than the blue one and does not run as far, but its warhead is larger." }
+model = "std:red_torpedo"
+noise = { quiet = 70, full = 70 }
+
+[motion]
+speed = "50kt"
+turning_radius = "100m"
+run = "11km"
+
+[components.wire]
+length = "14km"
+
+[components.warhead]
+damage = 320

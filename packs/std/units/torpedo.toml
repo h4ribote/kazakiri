@@ -1,0 +1,53 @@
+# Heavy torpedo of submarines. A wire tells it where the target is, until its own sonar finds it.
+name = { ja = "魚雷", en = "Torpedo" }
+description = { ja = "潜水艦の重魚雷。有線で目標へ導かれ、近づくと探信音を出して自分で追う。", en = "Heavy torpedo of submarines. A wire leads it to the target, and nearby it follows the echoes of its own pings." }
+class = "torpedo"
+model = "std:torpedo"
+signature = { front = "0.1m2", side = "0.5m2", rear = "0.1m2" }
+noise = { quiet = 60, full = 60 }
+
+[motion]
+type = "torpedo"
+center = [0.0, -0.267, 0.0]
+speed = "55kt"
+turning_radius = "90m"
+run = "19km"
+
+[components.sonar]
+type = "sonar"
+range = "300m"
+deaf_at = "80kt"
+azimuth = "50deg"
+error = "2deg"
+ping = "1500m"
+period = "0.5s"
+interval = "1s"
+detects = ["ship", "submarine"]
+
+[components.wire]
+type = "wire"
+length = "20km"
+breaks_above = "12kt"
+
+[components.warhead]
+type = "warhead"
+damage = 300
+radius = "18m"
+fuse = "3m"
+against = ["ship", "submarine"]
+arming = "18s"
+
+[logic]
+last = { block = "hold", input = "sonar.track", time = "5s" }
+found = { block = "present", input = "last" }
+sent = { block = "select", first = ["wire.track", "launch.track"] }
+way = { block = "range", input = "sent" }
+close = { block = "compare", input = "way", below = "2500m" }
+near = { block = "latch", input = "close" }
+"sonar.ping" = { block = "any", inputs = ["near", "found"] }
+course = { block = "guide", input = "last", law = { pursuit = 0.8 } }
+straight = { block = "guide", input = "sent", law = { pursuit = 0.5 } }
+search = { block = "weave", input = "sent", angle = "35deg", period = "24s" }
+run = { block = "when", condition = "near", then = "search", otherwise = "straight" }
+level = { block = "at_depth", input = "run", depth = "10m", clear = "8m" }
+steer = { block = "when", condition = "found", then = "course", otherwise = "level" }

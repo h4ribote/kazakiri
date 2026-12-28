@@ -4,11 +4,12 @@ use super::flight::grade;
 use super::map::report;
 use super::sight::{is_rapid, loading};
 use super::supply;
+use super::torpedo;
 use super::tactical::diamond;
 use super::zone::{self, Place, place};
 use super::{AMBER, BLUE, Caption, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, cue, falling, right_column, warning_place};
 use crate::canvas::{Align, Canvas, LINE, rows, width, wrap};
-use crate::combat::{at_places, is_cannon, known, lacks_place, suits, target};
+use crate::combat::{at_places, expected, is_cannon, known, lacks_place, suits, target, target_sound};
 use crate::hands::{Handling, Passage, passage};
 use crate::words::{Words, bearing, distance};
 use bevy::prelude::{Alpha, Color, Vec2};
@@ -30,8 +31,14 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     }
     // An aircraft has the data of the target beside its mark, and its systems in the block of its own state.
     if frame.handling != Handling::Aircraft {
+        let (words, now) = (frame.words, frame.session.time());
         if let Some(contact) = chosen {
-            describe(canvas, frame, contact);
+            let (metres, closing) = approach(frame, contact);
+            describe(canvas, frame, (words.class(contact.class), paint(contact, now)), (distance(metres), contact.at(now), Some(closing)));
+        } else if let Some(sound) = target_sound(frame.session, frame.unit) {
+            let at = expected(sound, now);
+            let color = if sound.hostile == Some(true) { RED } else { WHITE };
+            describe(canvas, frame, (words.source(sound.class), color), (words.about(&distance(at.distance(frame.position))), at, None));
         }
         systems(canvas, frame);
     }
@@ -206,19 +213,16 @@ fn objective(canvas: &mut Canvas, frame: &Frame, goal: &Goal) -> Caption {
     Caption { places: around(top, r, 14.0, rows(&text), [3, 1, 2, 0]), size: 14.0, color: AMBER, text }
 }
 
-/// Data of the selected target at the right of the flight data.
-fn describe(canvas: &mut Canvas, frame: &Frame, contact: &Contact) {
-    let now = frame.session.time();
-    let place = contact.at(now);
+/// Data of the selected target at the right of the flight data: its name with a color, its distance, its place and the speed at which the unit comes nearer, which is not known of a mere sound.
+fn describe(canvas: &mut Canvas, frame: &Frame, (name, color): (&'static str, Color), (metres, place, closing): (String, DVec3, Option<f64>)) {
     let words = frame.words;
     // Ships show nothing else in this column.
     let corner = right_column(canvas, frame.handling, frame.show) + Vec2::Y * if frame.handling == Handling::Ship { -22.0 } else { 92.0 };
     canvas.plate(corner, corner + Vec2::new(142.0, 102.0), 1.0);
-    let color = paint(contact, now);
     canvas.text(corner, Align::Left, 14.0, DIM, words.target);
-    canvas.text(corner + Vec2::Y * 18.0, Align::Left, 18.0, color, words.class(contact.class));
-    let (metres, closing) = approach(frame, contact);
-    let rows = [(words.distance, distance(metres)), (words.bearing, bearing(place - frame.position)), (words.closure, format!("{:+} m/s", closing.round() as i32))];
+    canvas.text(corner + Vec2::Y * 18.0, Align::Left, 18.0, color, name);
+    let closing = closing.map_or("---".into(), |c| format!("{:+} m/s", c.round() as i32));
+    let rows = [(words.distance, metres), (words.bearing, bearing(place - frame.position)), (words.closure, closing)];
     for (i, (name, value)) in rows.into_iter().enumerate() {
         let y = 44.0 + i as f32 * 20.0;
         canvas.text(corner + Vec2::Y * (y + 2.0), Align::Left, 13.0, DIM, name);
@@ -226,11 +230,16 @@ fn describe(canvas: &mut Canvas, frame: &Frame, contact: &Contact) {
     }
 }
 
-/// Name of what a launcher releases, or of a gun. Guns that would have the same name are numbered.
+/// Name of what a launcher releases, or of a gun. Launchers of the same unit are numbered, and so are guns that would have the same name.
 pub fn loaded_name(kind: &Kind, component: usize, kinds: &Kinds, words: &Words, language: &str) -> String {
     let equipment = &kind.equipment;
     if let Component::Launcher(l) = &equipment[component].spec {
-        return kinds.get(&l.unit).map_or(equipment[component].name.clone(), |k| k.def.name.get(language).to_string());
+        let name = kinds.get(&l.unit).map_or(equipment[component].name.clone(), |k| k.def.name.get(language).to_string());
+        let alike: Vec<usize> = (0..equipment.len()).filter(|i| matches!(&equipment[*i].spec, Component::Launcher(o) if o.unit == l.unit)).collect();
+        return match alike.iter().position(|i| *i == component) {
+            Some(i) if alike.len() > 1 => format!("{name} {}", i + 1),
+            _ => name,
+        };
     }
     let own = |i: usize| match &equipment[i].spec {
         Component::Gun(Gun { name: Some(name), .. }) => name.get(language),
@@ -277,6 +286,8 @@ pub enum Hindrance {
     Turning,
     /// The weapon fires at places, and none is chosen on the large map.
     NoPlace,
+    /// A torpedo has neither a contact nor a sound nor a place to run to.
+    NoQuarry,
     /// The weapon works only after the vehicle has set up.
     Packed,
     /// The missile gets there only as long as the target does not turn away.
@@ -303,11 +314,12 @@ pub fn readiness(frame: &Frame, weapon: usize) -> Result<(), Hindrance> {
     let fits = target(frame.session, frame.unit).is_none_or(|c| suits(spec, c.class));
     let turns = frame.lay.is_some_and(|l| !l.settled);
     let kinds = &frame.content.kinds;
-    let blocked = frame.lay.is_some_and(|l| l.settled && l.blocked);
+    let blocked = frame.lay.is_some_and(|l| l.settled && l.blocked) || frame.session.world.runs_aground(frame.unit.id, weapon);
     match if matches!(spec, Component::Gun(_)) { can_fire(frame, weapon) } else { frame.session.world.can_launch(frame.unit.id, weapon) } {
         Err(reason @ (Refusal::Unknown | Refusal::Broken | Refusal::Empty)) => Err(Hindrance::Refused(reason)),
         // Setting up takes long, so that it comes before the choice of a place.
         Err(_) if is_put_away(frame.unit, weapon) => Err(Hindrance::Packed),
+        Err(Refusal::NoTarget) if frame.session.world.runs(spec) && !frame.show.large_map => Err(Hindrance::NoQuarry),
         Err(Refusal::NoTarget) if at_places(spec) => Err(Hindrance::NoPlace),
         Err(Refusal::NoTarget) => Err(Hindrance::Refused(Refusal::NoTarget)),
         _ if lacks_place(frame.session, frame.unit, weapon, frame.show) => Err(Hindrance::NoPlace),
@@ -354,7 +366,7 @@ fn release(canvas: &mut Canvas, frame: &Frame) {
     let at = Vec2::new(canvas.size.x / 2.0, canvas.size.y * 0.69);
     let (name, ready, text) = state(frame, weapon);
     let size = if ready { 20.0 } else { 16.0 };
-    let further: Vec<(Color, String)> = report(frame).into_iter().chain(supply::hint(frame, weapon)).collect();
+    let further: Vec<(Color, String)> = report(frame).into_iter().chain(torpedo::lines(frame)).chain(supply::hint(frame, weapon)).collect();
     if frame.handling != Handling::Aircraft {
         // The own hull lies behind the text there.
         let half = further.iter().map(|(_, t)| width(t, 15.0)).fold(width(&name, 17.0).max(width(text, size)), f32::max) / 2.0;

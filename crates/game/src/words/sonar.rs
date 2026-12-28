@@ -37,6 +37,11 @@ impl Words {
         })
     }
 
+    /// Distance that is only roughly known.
+    pub fn about(&self, distance: &str) -> String {
+        format!("{} {distance}", self.pick(["約", "about"]))
+    }
+
     /// Name of a source of sound, whose class the crew may not know yet.
     pub fn source(&self, class: Option<Class>) -> &'static str {
         class.map_or_else(|| self.pick(["不明", "UNKNOWN"]), |c| self.class(c))

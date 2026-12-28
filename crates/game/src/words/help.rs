@@ -289,12 +289,13 @@ A D           舵 (離すと中央に戻る)
 Q E           一段深く、一段浅く
 マウス        見回す
 V 右ボタン    水上では艦橋、水中では潜望鏡から見る
-T             次の探知目標を選ぶ
+T             次の目標か音を選ぶ
 Y 中ボタン    中央の目標を選ぶ、もう一度で解除
+Space 左      目標、音、地図の場所へ魚雷を発射
 {systems}
 ホイール      艦との距離、照準器の倍率
 N , .         次のユニットに移る、時間の加速
-Tab F3 F12    地図、性能表示、画像を保存
+Tab F3 F12    地図で目標や場所を選ぶ、性能、画像
 H Esc         この説明、一時停止",
     "\
 W S           engine telegraph up, down
@@ -302,8 +303,9 @@ A D           rudder (returns to the middle)
 Q E           one stage deeper, higher
 Mouse         look around
 V, right      bridge, or the periscope under water
-T             next contact
+T             next contact or sound
 Y, middle     contact in the middle, again: none
+Space, left   torpedo at it or at a place on the map
 {systems}
 Wheel         distance to the boat, magnification
 N , .         next unit, speed of time
@@ -484,7 +486,7 @@ mod tests {
         let bare = |language: &str, lesson| Words::of(language).help(lesson, [false; SPECIAL_KEYS], false);
         assert!([Lesson::Vehicle, Lesson::Post, Lesson::Ship, Lesson::Submarine].into_iter().all(|lesson| !bare("ja", lesson).contains('{')));
         let [ship, boat] = [Lesson::Ship, Lesson::Submarine].map(|lesson| bare("en", lesson));
-        assert!(["guns", "defence", "fire", "weapon"].iter().all(|word| ship.contains(word) && !boat.contains(word)));
+        assert!(["guns", "defence", "fire", "weapon"].iter().all(|word| ship.contains(word) && !boat.contains(word)) && boat.contains("torpedo"));
         assert!(boat.contains("Q E ") && !ship.contains("Q E "));
         let panel = |instruments| Words::of("en").help(Lesson::Aircraft { flies: true, speed: None }, [true; SPECIAL_KEYS], instruments);
         assert!(panel(true).contains("Z M  ") && !panel(false).contains("Z M  ") && !panel(false).contains('{'));

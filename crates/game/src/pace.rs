@@ -21,7 +21,7 @@ pub struct Pace {
     load: f64,
     /// Highest share that it may take before the acceleration drops.
     pub budget: f64,
-    /// A missile comes near the player's unit.
+    /// A missile or a torpedo comes near the player's unit.
     alarmed: bool,
     /// Shallow water lies ahead of the player's ship.
     shallow: bool,
@@ -99,7 +99,7 @@ fn matters(session: &Session, event: &Event) -> bool {
 /// Returns to real time when something demands the attention of the player.
 fn attend(session: Res<Session>, mut pace: ResMut<Pace>) {
     let own = session.world.player();
-    let alarmed = session.player().is_some_and(|u| is_attacked(&session, u));
+    let alarmed = session.player().is_some_and(|u| is_attacked(&session, u)) || !session.world.torpedoes_near(own).is_empty();
     let shallow = session.world.shoal(own).is_some();
     if (alarmed && !pace.alarmed) || (shallow && !pace.shallow) || session.events.iter().any(|e| matters(&session, e)) {
         pace.rate = 1;

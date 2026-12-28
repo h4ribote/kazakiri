@@ -14,6 +14,7 @@ mod supply;
 mod turret;
 mod warhead;
 mod warning;
+mod wire;
 
 pub use datalink::{Datalink, LinkMode};
 pub use deck::{Deck, DeckLanding, DeckObstacle, DeckRise, DeckStart};
@@ -29,6 +30,7 @@ pub use supply::{Goods, Supply};
 pub use turret::Turret;
 pub use warhead::Warhead;
 pub use warning::Warning;
+pub use wire::Wire;
 
 use crate::quantity::*;
 use schemars::JsonSchema;
@@ -50,6 +52,7 @@ pub enum Component {
     Supply(Supply),
     Deck(Deck),
     Warhead(Warhead),
+    Wire(Wire),
 }
 
 impl Component {
@@ -68,7 +71,7 @@ impl Component {
             Component::Hold(c) => c.mounts.first().map(|m| m.as_str()),
             Component::Supply(c) => c.mount.as_deref(),
             Component::Deck(c) => c.mounts.first().map(|m| m.as_str()),
-            Component::Warhead(_) => None,
+            Component::Warhead(_) | Component::Wire(_) => None,
         }
     }
 

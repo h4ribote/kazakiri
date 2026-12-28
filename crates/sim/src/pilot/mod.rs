@@ -23,7 +23,7 @@ use crate::evasion::Alarm;
 use crate::flight::Controls;
 use crate::picture::{Contact, ContactId, Threat};
 use crate::ship::beach::Stage;
-use crate::ship::heading;
+use crate::ship::{Dodge, heading};
 use crate::unit::{MotionState, Unit, UnitId};
 use crate::vehicle::driver::Driver;
 use crate::world::World;
@@ -69,6 +69,8 @@ pub struct Orders {
     pub(crate) sought: Option<(UnitId, DVec3)>,
     /// Attack on a ship by missiles.
     pub(crate) alarm: Alarm,
+    /// The same by torpedoes.
+    pub(crate) dodge: Dodge,
     /// How far a ship has landed on its beach.
     pub(crate) landing: Stage,
     /// Progress of the driver of a vehicle.

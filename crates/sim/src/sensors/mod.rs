@@ -3,6 +3,7 @@
 //! A radar sees a target when the echo is stronger than the noise of its receiver and of the jammers, and an optic when it looks large or warm enough. Seekers follow one target for their own unit. Other optics, search radars and fire control radars report to their unit and over its datalinks; each unit keeps its own list of contacts, and the picture of the side collects all of them.
 
 mod emerged;
+mod homing;
 mod hush;
 mod link;
 mod observe;
@@ -12,6 +13,7 @@ pub mod sonar;
 mod trace;
 mod warning;
 
+pub(crate) use homing::Homing;
 pub(crate) use radar::cross_section;
 pub use sonar::Sound;
 
@@ -487,6 +489,8 @@ impl Unit {
                 }
             },
             Source::Jam(i) => self.senses.watches[i].jam.map_or(Signal::Empty, Signal::Bearing),
+            Source::Homing => self.homes(now),
+            Source::Wire => self.torpedo().and_then(|s| s.told).map_or(Signal::Empty, |(position, velocity)| Signal::Track { position, velocity }),
             Source::Threat => self.senses.threats.first().map_or(Signal::Empty, |t| Signal::Bearing(t.direction)),
         }
     }

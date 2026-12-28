@@ -17,12 +17,11 @@ const INNER: f64 = 2.0 / 3.0;
 impl World {
     /// Keeps the last place of a contact that a human has chosen after it has faded, for weapons that release at places. It is dropped if the end of the unit there is known.
     pub(super) fn keep_place(&mut self, id: UnitId) {
-        let now = self.time();
         let unit = self.get(id).unwrap();
         if !unit.manned || !unit.kind.equipment.iter().any(|e| matches!(&e.spec, Component::Launcher(l) if l.releases_at_places())) {
             return;
         }
-        let aimed = unit.target.and_then(|t| self.contact(unit, t)).map(|c| (c.unit, c.at(now)));
+        let aimed = unit.target.and_then(|t| self.expected(unit, t)).map(|e| (e.unit, e.at));
         let faded = unit.target.is_some() && aimed.is_none();
         let last = unit.aimed.filter(|(behind, _)| faded && !unit.senses.lost.contains(behind));
         let spot = last.map(|(_, at)| DVec3::new(at.x, self.terrain.surface(at.x, at.z), at.z));
@@ -35,7 +34,7 @@ impl World {
 
     /// Whether another unit of the side is so near to a place that automatic fire spares it.
     pub(super) fn spares(&self, unit: &Unit, place: DVec3) -> bool {
-        let stays = |o: &Unit| !matches!(o.motion, MotionState::Missile(_) | MotionState::Cloud);
+        let stays = |o: &Unit| !matches!(o.motion, MotionState::Missile(_) | MotionState::Torpedo(_) | MotionState::Cloud);
         self.units.iter().any(|o| o.id != unit.id && o.side == unit.side && o.side.is_some() && o.alive() && stays(o) && o.position.distance(place) < SPARED)
     }
 

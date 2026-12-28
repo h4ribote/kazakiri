@@ -16,6 +16,7 @@ use crate::sensors::Senses;
 use crate::setup::{SetupState, settled};
 use crate::ship::ShipState;
 use crate::supply::Service;
+use crate::torpedo::TorpedoState;
 use crate::vehicle::VehicleState;
 use crate::vehicle::driver::Driver;
 use crate::weapons::Noticed;
@@ -123,6 +124,7 @@ pub enum MotionState {
     Ship(ShipState),
     Vehicle(VehicleState),
     Missile(MissileState),
+    Torpedo(TorpedoState),
     Cloud,
     Fixed,
 }
@@ -282,9 +284,9 @@ impl Unit {
         self.launch.and_then(|l| l.prey)
     }
 
-    /// Contact that a missile in flight was launched at.
+    /// Contact that a missile or a torpedo on its way was launched at.
     pub(crate) fn quarry(&self) -> Option<ContactId> {
-        self.launch.filter(|_| matches!(self.motion, MotionState::Missile(_))).and_then(|l| l.target?.contact)
+        self.launch.filter(|_| matches!(self.motion, MotionState::Missile(_) | MotionState::Torpedo(_))).and_then(|l| l.target?.contact)
     }
 
     pub fn flight(&self) -> Option<&State> {
@@ -456,6 +458,7 @@ impl Unit {
             (MotionState::Vehicle(s), "swim") => Some(s.swim),
             (MotionState::Vehicle(s), "screw") => Some(s.screw),
             (MotionState::Missile(s), "power") => Some(s.burning as u8 as f64),
+            (MotionState::Torpedo(s), "power") => Some(s.wet as u8 as f64),
             _ => None,
         }
     }

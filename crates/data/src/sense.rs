@@ -168,6 +168,7 @@ impl Senses<'_> {
         for (name, placement) in &mission.units {
             let what = match self.motion(name) {
                 Some(Motion::Missile(_)) => Some("missile"),
+                Some(Motion::Torpedo(_)) => Some("torpedo"),
                 Some(Motion::Cloud(_)) => Some("decoy"),
                 _ => None,
             };

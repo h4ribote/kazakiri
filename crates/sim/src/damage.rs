@@ -32,6 +32,9 @@ const RESISTANCE: i32 = 6;
 pub(crate) const BLAST_PENETRATION: f64 = 0.1;
 /// Depth of water in metres that shields a hull from explosions above it.
 const SHIELD: f64 = 2.0;
+/// Depth in metres from which an explosion counts as one in the water, and the share of its damage that reaches what is above the water.
+const IMMERSED: f64 = 0.5;
+const MUFFLED: f64 = 0.1;
 /// Largest gain of armor by a slanting hit.
 const SLANT: f64 = 1.5;
 
@@ -187,7 +190,7 @@ impl World {
         // Shells are too small to meet each other.
         let all = Row::new(&bodies);
         let large = Row { units: all.units.iter().copied().filter(|(_, u)| !shell(u)).collect(), ..all };
-        let missiles = bodies.iter().filter(|u| matches!(u.kind.def.motion, Motion::Missile(_)));
+        let missiles = bodies.iter().filter(|u| matches!(u.kind.def.motion, Motion::Missile(_) | Motion::Torpedo(_)));
         let impacts: Vec<Impact> = missiles.filter_map(|u| self.impact(u, if shell(u) { &large } else { &all })).collect();
         for impact in &impacts {
             let missile = self.get_mut(impact.missile).unwrap();
@@ -207,14 +210,18 @@ impl World {
         self.leave();
     }
 
-    /// Decides whether and where a missile ended its flight during the last step, on one of the given bodies or on the surface.
+    /// Decides whether and where a missile ended its flight during the last step, on one of the given bodies or on the surface, or a torpedo its run, which the surface of the water does not end.
     fn impact(&self, missile: &Unit, bodies: &Row) -> Option<Impact> {
-        let Motion::Missile(motion) = &missile.kind.def.motion else { return None };
+        let runs = missile.torpedo().is_some();
+        if missile.run_left().is_some_and(|left| left <= 0.0) {
+            // Without an engine it sinks, and its warhead stays silent.
+            return Some(Impact { missile: missile.id, at: missile.position, on_water: false, touched: None, warhead: None });
+        }
         let end = missile.position;
         let at = |t: f64| end - missile.velocity * STEP * (1.0 - t);
         let age = self.time() - missile.born;
         let armed = warhead(missile).filter(|(_, w)| age >= *w.arming);
-        let below = |p: DVec3| p.y <= 0.0 || (p.y <= self.terrain.ceiling(p.x, p.z) && p.y <= self.terrain.ground(p.x, p.z));
+        let below = |p: DVec3| (p.y <= 0.0 && !runs) || (p.y <= self.terrain.ceiling(p.x, p.z) && p.y <= self.terrain.ground(p.x, p.z));
 
         let mut when: Option<(f64, bool, Option<(UnitId, DVec3)>)> = None;
         let mut consider = |t: f64, water: bool, touched: Option<(UnitId, DVec3)>| {
@@ -230,7 +237,8 @@ impl World {
             consider(met.share, false, None);
         }
         let reach = |target: &Unit| armed.filter(|(_, w)| target.class().sought(&w.against)).map_or(0.0, |(_, w)| *w.fuse);
-        let sought = |u: &Unit| self.hostile(missile.side, u.side) || missile.prey() == Some(u.id);
+        // A torpedo cannot tell a neutral ship from a hostile one.
+        let sought = |u: &Unit| self.hostile(missile.side, u.side) || missile.prey() == Some(u.id) || (runs && u.side != missile.side);
         // Shells also break on neutral units and buildings, which no fuse looks for.
         let shell = missile.launch.is_some_and(|l| l.shell);
         let blocks = |u: &Unit| shell && u.side != missile.side && matches!(u.kind.def.motion, Motion::Ship(_) | Motion::Vehicle(_) | Motion::Aircraft(_) | Motion::Helicopter(_) | Motion::Fixed(_));
@@ -249,10 +257,11 @@ impl World {
                 consider(t, false, touches.then_some((target.id, missile.velocity - target.velocity)));
             }
         }
-        if age >= *motion.lifetime || armed.is_some_and(|(i, _)| missile.detonates(i)) {
+        let spent = matches!(&missile.kind.def.motion, Motion::Missile(m) if age >= *m.lifetime);
+        if spent || armed.is_some_and(|(i, _)| missile.detonates(i)) {
             consider(1.0, false, None);
         }
-        when.map(|(t, on_water, touched)| Impact { missile: missile.id, at: at(t), on_water, touched, warhead: armed.map(|(_, w)| w.clone()) })
+        when.map(|(t, water, touched)| Impact { missile: missile.id, at: at(t), on_water: water || (runs && at(t).y < 0.0), touched, warhead: armed.map(|(_, w)| w.clone()) })
     }
 
     /// Damages everything around a point, as far as armor and the things in between let it. A unit that the warhead touches meets its full penetration.
@@ -270,11 +279,14 @@ impl World {
                 None => passes(BLAST_PENETRATION * warhead.penetration, facing_blast(armor, hull, local)) * self.statics.exposure(at, u.place(local.clamp(hull.low, hull.high)), None),
             }
         };
-        // The water keeps an explosion in the air away from a submarine below it.
-        let shielded = |u: &Unit| at.y > -SHIELD && u.covered().is_some_and(|c| c > SHIELD);
+        // The water keeps an explosion in the air away from what is below it.
+        let sunk = |u: &Unit| u.covered().or(u.torpedo().map(|_| -u.position.y));
+        let shielded = |u: &Unit| at.y > -SHIELD && sunk(u).is_some_and(|c| c > SHIELD);
+        // An explosion in the water hardly reaches what is not in it.
+        let muffled = |u: &Unit| if at.y <= -IMMERSED &&!matches!(u.motion, MotionState::Ship(_) | MotionState::Torpedo(_)) { MUFFLED } else { 1.0 };
         let within = |u: &&Unit| u.position.distance(at) < *warhead.radius + u.kind.hull.reach() && !shielded(u);
         let near = self.units.iter().filter(|u| u.alive() && !matches!(u.motion, MotionState::Cloud)).filter(within).map(|u| (u, strength(u.distance(at)))).filter(|(_, d)| *d > 0.0);
-        let hit: Vec<(UnitId, f64, f64)> = near.map(|(u, damage)| (u.id, damage, share(u))).collect();
+        let hit: Vec<(UnitId, f64, f64)> = near.map(|(u, damage)| (u.id, damage, share(u) * muffled(u))).collect();
         for (id, damage, share) in hit {
             let from = match touched.filter(|(t, _)| *t == id) {
                 Some((_, way)) => -way,
@@ -372,7 +384,7 @@ impl World {
         for e in &mut unit.equipment {
             (e.working, e.on, e.aim) = (false, false, None);
         }
-        if matches!(unit.motion, MotionState::Missile(_)) {
+        if matches!(unit.motion, MotionState::Missile(_) | MotionState::Torpedo(_)) {
             unit.leaves = Some(now);
         }
     }

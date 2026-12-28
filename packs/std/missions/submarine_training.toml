@@ -30,6 +30,7 @@ side = "blue"
 name = { ja = "マンタ", en = "Manta" }
 start = { at = [-14000, -3000], heading = "40deg", speed = "8kt" }
 orders = { route = "passage" }
+loads = { torpedo = 0 }
 
 [units.guard_1]
 unit = "std:patrol_boat"

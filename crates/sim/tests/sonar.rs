@@ -388,7 +388,7 @@ fn contradictions_in_sonars_and_noise_are_mistakes() {
     assert!(found.contains("the ping reaches 3000m, less than the 4000m at which the noise 1 is heard"), "{found}");
     let ashore = "name = 'Hut'\nclass = 'structure'\nsignature = { front = '1m2', side = '1m2', rear = '1m2' }\nnoise = { quiet = 1, full = 2 }\nmotion = { type = 'fixed' }\n";
     let found = mistakes(&(ashore.to_string() + EAR), "");
-    assert!(found.contains("only units with the motion \"ship\" make noise") && found.contains("only units with the motion \"ship\" can carry a sonar"), "{found}");
+    assert!(found.contains("only units with the motion \"ship\", \"torpedo\" or \"cloud\" make noise") && found.contains("only units with the motion \"ship\" or \"torpedo\" can carry a sonar"), "{found}");
     let found = mistakes(DRUM, "ping = true");
     assert!(found.contains("\"player\" has no sonar with an entry \"ping\""), "{found}");
 }

@@ -1,0 +1,14 @@
+# Buoy that boils and roars in the water, so that torpedoes follow it instead of the ship.
+name = { ja = "魚雷用デコイ", en = "Noisemaker" }
+description = { ja = "水中で泡と大きな音を出し続け、魚雷を引きつける。", en = "Makes bubbles and much noise in the water, which attracts torpedoes." }
+class = "decoy"
+size = "9m"
+signature = { front = "0.1m2", side = "0.1m2", rear = "0.1m2" }
+noise = { quiet = 250, full = 250 }
+
+[motion]
+type = "cloud"
+sink = "0.3m/s"
+slowing = "1.5s"
+bloom = "1s"
+lifetime = "90s"

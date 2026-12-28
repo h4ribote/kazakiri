@@ -6,6 +6,7 @@ mod fixed;
 mod helicopter;
 mod missile;
 mod ship;
+mod torpedo;
 mod vehicle;
 
 pub use aircraft::{Aircraft, Engine, Leg, MassLimits, Overrides, Performance, Wing};
@@ -14,6 +15,7 @@ pub use fixed::Fixed;
 pub use helicopter::{Helicopter, Rotor};
 pub use missile::{Missile, Stage};
 pub use ship::{Beaching, Cushion, Dive, Flooding, Ship};
+pub use torpedo::Torpedo;
 pub use vehicle::{Steering, Swims, Vehicle};
 
 use schemars::JsonSchema;
@@ -31,7 +33,9 @@ pub enum Motion {
     /// Drives over land on tracks or wheels.
     Vehicle(Vehicle),
     Missile(Missile),
-    /// Floats in the air, spreads and fades, such as chaff.
+    /// Runs through the water, into which it falls after a release above it.
+    Torpedo(Torpedo),
+    /// Floats in the air or, after a release under water, in the water, spreads and fades, such as chaff.
     Cloud(Cloud),
     /// Stands on the ground.
     Fixed(Fixed),

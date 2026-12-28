@@ -19,7 +19,7 @@ pub struct Launcher {
     /// Classes of targets that automatic pilots and fire control use the launcher against; empty means all except torpedoes and mines.
     #[serde(default)]
     pub against: Vec<Class>,
-    /// Turns the launcher toward the target before a release. Without it, units leave along their mounts.
+    /// Turns the launcher toward the target before a release. Without it, units leave along their mounts. A tube for torpedoes swings out as far as it can to the side of the target instead.
     #[serde(default)]
     pub turret: Option<Turret>,
     /// Loaded units are visible on their mounts.
@@ -37,6 +37,10 @@ pub struct Launcher {
     /// The missile flies straight at its target, so that automatic pilots and fire control only release it while no land lies between the mount and the target. Shells of cannons are always tested along their path.
     #[serde(default)]
     pub direct: bool,
+    /// Greatest depth of a submarine, measured from its hull afloat, at which the launcher releases. Without it the launcher only works while its mount is above the water.
+    #[serde(default)]
+    #[schemars(extend("above" = "0m", "most" = "1km"))]
+    pub depth: Option<Length>,
     /// Shortest and longest distance to the target.
     #[serde(default = "any_distance")]
     #[schemars(extend("least" = "0m", "rising" = "strictly"))]

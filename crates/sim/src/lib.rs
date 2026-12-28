@@ -33,6 +33,7 @@ mod sight;
 pub mod sound;
 pub mod statics;
 pub mod supply;
+pub mod torpedo;
 pub mod trial;
 pub mod unit;
 pub mod vehicle;

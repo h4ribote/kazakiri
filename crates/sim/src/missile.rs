@@ -1,9 +1,10 @@
-//! Motion of missiles and clouds, and the logic that steers them.
+//! Motion of missiles and clouds, and the logic that steers missiles and torpedoes.
 
 use crate::air::{self, GRAVITY, SEA_DENSITY};
 use crate::ballistics::{burning, stage_at};
 use crate::flight::STEP;
 use crate::logic::{Effect, Here, Signal};
+use crate::torpedo;
 use crate::unit::{MotionState, Unit};
 use crate::world::World;
 use glam::{DQuat, DVec3};
@@ -12,6 +13,8 @@ use kazakiri_data::unit::motion::Missile;
 
 /// Angle between nose and flight path at the highest load that the air allows.
 const STEEPEST_ATTACK: f64 = 0.3;
+/// Least depth in metres of a cloud in the water.
+const FLOATING: f64 = 0.1;
 
 #[derive(Clone, Debug, Default)]
 pub struct MissileState {
@@ -24,33 +27,53 @@ impl World {
     /// Runs the logic of every unit and sets its switches.
     pub(crate) fn think(&mut self) {
         let time = self.time();
+        let mut pings = vec![];
         for unit in self.units.iter_mut().filter(|u| u.alive() && u.kind.program.slots > 0) {
             let kind = unit.kind.clone();
             let program = &kind.program;
             for (slot, source) in program.inputs.iter().enumerate() {
                 unit.signals[slot] = unit.sense(*source, time, &self.terrain);
             }
-            let load = if let Motion::Missile(spec) = &kind.def.motion { agility(spec, air::at(unit.position.y).density, unit.velocity.length()).min(spec.max_load * GRAVITY) } else { 0.0 };
+            let load = match &kind.def.motion {
+                Motion::Missile(spec) => agility(spec, air::at(unit.position.y).density, unit.velocity.length()).min(spec.max_load * GRAVITY),
+                Motion::Torpedo(spec) => torpedo::agility(spec, unit.velocity.length()),
+                _ => 0.0,
+            };
             program.run(&mut unit.signals, &mut unit.memory, &Here { time, position: unit.position, velocity: unit.velocity, load, terrain: &self.terrain });
             for (effect, slot) in &program.effects {
-                if let (Effect::On(component), Signal::Flag(on)) = (effect, unit.signals[*slot]) {
-                    unit.equipment[*component].on = on;
+                match (effect, unit.signals[*slot]) {
+                    (Effect::On(component), Signal::Flag(on)) => unit.equipment[*component].on = on,
+                    (Effect::Ping, Signal::Flag(true)) => pings.push(unit.id),
+                    _ => {}
                 }
             }
         }
+        // Those that cannot ping yet try again.
+        pings.into_iter().for_each(|id| _ = self.ping(id));
     }
 
-    /// Moves missiles and clouds by one step. Missiles pass through every obstacle here, and `settle` finds what they have touched on their way.
+    /// Moves missiles, torpedoes and clouds by one step. Missiles and torpedoes pass through every obstacle here, and `settle` finds what they have touched on their way.
     pub(crate) fn move_missiles(&mut self) {
         let time = self.time();
         for unit in self.units.iter_mut().filter(|u| u.alive()) {
             let kind = unit.kind.clone();
             match &kind.def.motion {
                 Motion::Missile(spec) => fly(unit, spec, time),
+                Motion::Torpedo(spec) => torpedo::run(unit, spec, &self.terrain),
                 Motion::Cloud(spec) => {
-                    unit.velocity += (DVec3::NEG_Y * *spec.sink - unit.velocity) * (STEP / spec.slowing.max(STEP));
+                    // What makes noise in the water falls into it first.
+                    let falls = kind.def.noise.is_some() && unit.position.y >= 0.0;
+                    if falls {
+                        unit.velocity.y -= GRAVITY * STEP;
+                    } else {
+                        unit.velocity += (DVec3::NEG_Y * *spec.sink - unit.velocity) * (STEP / spec.slowing.max(STEP));
+                    }
+                    // One in the water stays there.
+                    let highest = if unit.position.y < 0.0 { -FLOATING } else { f64::INFINITY };
                     unit.position += unit.velocity * STEP;
-                    unit.position.y = unit.position.y.max(self.terrain.surface(unit.position.x, unit.position.z));
+                    let (x, z) = (unit.position.x, unit.position.z);
+                    let lowest = if falls || highest < 0.0 { self.terrain.ground(x, z) } else { self.terrain.surface(x, z) };
+                    unit.position.y = unit.position.y.min(highest).max(lowest);
                 }
                 _ => {}
             }
@@ -128,7 +151,7 @@ fn fly(unit: &mut Unit, spec: &Missile, time: f64) {
 }
 
 /// Attitude with the nose along a direction, reached the shortest way while the wings slowly become level.
-fn turned(attitude: DQuat, nose: DVec3) -> DQuat {
+pub(crate) fn turned(attitude: DQuat, nose: DVec3) -> DQuat {
     let nose = nose.normalize();
     let attitude = DQuat::from_rotation_arc(attitude * DVec3::NEG_Z, nose) * attitude;
     let tilt = (attitude * DVec3::X).y;

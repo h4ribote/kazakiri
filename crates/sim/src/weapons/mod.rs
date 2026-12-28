@@ -15,13 +15,21 @@ use crate::picture::{Contact, ContactId, find};
 use crate::ship::wrap;
 use crate::unit::{Unit, UnitId};
 use crate::world::World;
+use glam::DVec3;
 use kazakiri_data::unit::component::{Launcher, Turret};
-use kazakiri_data::unit::{Class, Component};
+use kazakiri_data::unit::{Class, Component, Motion};
 use std::f64::consts::TAU;
 
 /// Largest error of direction with which launchers and guns do their work.
 pub(crate) const LAUNCHER_ERROR: f64 = 0.05;
 pub(crate) const GUN_ERROR: f64 = 0.03;
+
+/// Expected place and velocity of something that a unit knows of, with the unit behind it.
+pub(crate) struct Expected {
+    pub unit: UnitId,
+    pub at: DVec3,
+    pub velocity: DVec3,
+}
 
 /// How a launcher, a gun or a fire radar turns.
 pub(crate) fn turret(kind: &Kind, component: usize) -> Option<&Turret> {
@@ -69,6 +77,22 @@ impl World {
     /// Contact that a unit may use.
     pub(crate) fn contact(&self, unit: &Unit, id: ContactId) -> Option<&Contact> {
         find(self.known(unit.id), id)
+    }
+
+    /// Whether a component releases torpedoes.
+    pub fn runs(&self, spec: &Component) -> bool {
+        matches!(spec, Component::Launcher(l) if self.kinds.get(&l.unit).is_ok_and(|k| matches!(k.def.motion, Motion::Torpedo(_))))
+    }
+
+    /// Where a unit expects a contact now, or the source of a sound that it hears without knowing the place well enough for a contact.
+    pub(crate) fn expected(&self, unit: &Unit, id: ContactId) -> Option<Expected> {
+        let now = self.time();
+        if let Some(c) = self.contact(unit, id) {
+            return Some(Expected { unit: c.unit, at: c.at(now), velocity: c.velocity_at(now) });
+        }
+        let sound = self.sounds(unit.id).iter().find(|s| s.id == id)?;
+        let plot = sound.plot(now);
+        Some(Expected { unit: sound.unit, at: DVec3::new(plot.at.x, -sound.depth.unwrap_or(0.0), plot.at.y), velocity: DVec3::new(plot.velocity.x, 0.0, plot.velocity.y) })
     }
 
     /// Whether the limits of a turret, and of the one that carries it, allow a bearing. Launchers of missiles may be raised less or more than the target needs.

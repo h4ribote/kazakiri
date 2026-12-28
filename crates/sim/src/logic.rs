@@ -3,7 +3,7 @@
 use crate::kind::Mistakes;
 use crate::unit::Unit;
 use crate::world::TICK;
-use glam::DVec3;
+use glam::{DQuat, DVec3};
 use kazakiri_data::problem::{hint, list, similar};
 use kazakiri_data::unit::component::OpticRole;
 use kazakiri_data::unit::logic::{Block, Law, SignalType};
@@ -16,6 +16,10 @@ const BEARING_MEMORY: f64 = 0.3;
 const PULL_UP: f64 = 0.5;
 const REACTION: f64 = 0.5;
 const SETTLING: f64 = 0.5;
+/// Turning rate for each radian of deviation with which `Weave` follows its swings.
+const SWINGING: f64 = 1.0;
+/// Rate with which `AtDepth` corrects the vertical speed. The depth follows at a quarter of it, so that it does not swing.
+const LEVELING: f64 = 1.2;
 
 /// Value of a signal at one moment.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -50,6 +54,9 @@ pub(crate) enum Source {
     Track(usize),
     Jam(usize),
     Threat,
+    /// What the sonar of a torpedo follows, and the target that its wire tells.
+    Homing,
+    Wire,
 }
 
 /// What a block with a reserved name acts on; the numbers are indices of components.
@@ -59,6 +66,7 @@ pub(crate) enum Effect {
     On(usize),
     Cue(usize),
     Detonate(usize),
+    Ping,
 }
 
 fn offered(def: &kazakiri_data::Unit) -> Vec<(String, SignalType, Source)> {
@@ -81,7 +89,9 @@ fn offered(def: &kazakiri_data::Unit) -> Vec<(String, SignalType, Source)> {
             Component::Datalink(_) => add("track", Source::Track(i)),
             Component::Optic(o) if o.role == OpticRole::Seeker => add("track", Source::Track(i)),
             Component::Optic(_) => {}
+            Component::Sonar(_) if runs(def) => add("track", Source::Homing),
             Component::Sonar(_) => {}
+            Component::Wire(_) => add("track", Source::Wire),
             Component::Jammer(_) => {}
             Component::Launcher(_) => {}
             Component::Gun(_) => {}
@@ -95,9 +105,14 @@ fn offered(def: &kazakiri_data::Unit) -> Vec<(String, SignalType, Source)> {
     all
 }
 
+/// Whether the unit is a torpedo.
+fn runs(def: &kazakiri_data::Unit) -> bool {
+    matches!(def.motion, Motion::Torpedo(_))
+}
+
 fn accepted(def: &kazakiri_data::Unit) -> Vec<(String, SignalType, Effect)> {
     let mut all = vec![];
-    if matches!(def.motion, Motion::Missile(_)) {
+    if matches!(def.motion, Motion::Missile(_) | Motion::Torpedo(_)) {
         all.push(("steer".to_string(), SignalType::Vector, Effect::Steer));
     }
     for (i, (name, component)) in def.components.iter().enumerate() {
@@ -112,8 +127,15 @@ fn accepted(def: &kazakiri_data::Unit) -> Vec<(String, SignalType, Effect)> {
                     all.push((format!("{name}.cue"), SignalType::Target, Effect::Cue(i)));
                 }
             }
-            Component::Sonar(_) | Component::Jammer(_) => all.push((format!("{name}.on"), SignalType::Flag, Effect::On(i))),
+            Component::Sonar(s) => {
+                all.push((format!("{name}.on"), SignalType::Flag, Effect::On(i)));
+                if s.ping.is_some() && runs(def) {
+                    all.push((format!("{name}.ping"), SignalType::Flag, Effect::Ping));
+                }
+            }
+            Component::Jammer(_) => all.push((format!("{name}.on"), SignalType::Flag, Effect::On(i))),
             Component::Warhead(_) => all.push((format!("{name}.detonate"), SignalType::Flag, Effect::Detonate(i))),
+            Component::Wire(_) => {}
             Component::Warning(_) => {}
             Component::Datalink(_) => {}
             Component::Launcher(_) => {}
@@ -154,13 +176,15 @@ enum Op {
     Pursuit(usize, f64),
     Skim(usize, f64),
     Clear(usize, f64),
+    Weave(usize, f64, f64),
+    AtDepth(usize, f64, f64),
 }
 
 impl Op {
     /// Number of values that the block remembers.
     fn memory(&self) -> usize {
         match self {
-            Op::Latch(_) => 1,
+            Op::Latch(_) | Op::Weave(..) => 1,
             Op::Hold(..) | Op::ProNav(..) => 2,
             _ => 0,
         }
@@ -196,7 +220,9 @@ fn reads(block: &Block) -> Vec<&String> {
         | Block::Hold { input, .. }
         | Block::Guide { input, .. }
         | Block::Skim { input, .. }
-        | Block::Clear { input, .. } => vec![input],
+        | Block::Clear { input, .. }
+        | Block::Weave { input, .. }
+        | Block::AtDepth { input, .. } => vec![input],
     }
 }
 
@@ -266,7 +292,7 @@ impl Program {
         let guided = accepted.iter().find(|(_, _, e)| matches!(e, Effect::Steer)).map(|(n, ..)| n).filter(|n| !def.logic.contains_key(*n));
         match guided {
             Some(steer) if !unread.is_empty() && unread.iter().all(|n| similar(n, [steer.as_str()]).is_empty()) => {
-                mistakes.add(&["logic"], format!("a missile needs a block named \"{steer}\"; without it, nothing reads {}", unread.join(", ")));
+                mistakes.add(&["logic"], format!("a {} needs a block named \"{steer}\"; without it, nothing reads {}", if runs(def) { "torpedo" } else { "missile" }, unread.join(", ")));
             }
             _ => {
                 for name in unread {
@@ -367,6 +393,8 @@ fn translate(name: &str, block: &Block, known: &[(&str, SignalType)], mistakes: 
         Block::Guide { input, law: Law::Pursuit(gain) } => (Op::Pursuit(need(input, Target)?, *gain), Vector),
         Block::Skim { input, height } => (Op::Skim(need(input, Vector)?, **height), Vector),
         Block::Clear { input, height } => (Op::Clear(need(input, Vector)?, **height), Vector),
+        Block::Weave { input, angle, period } => (Op::Weave(need(input, Target)?, **angle, **period), Vector),
+        Block::AtDepth { input, depth, clear } => (Op::AtDepth(need(input, Vector)?, **depth, **clear), Vector),
     })
 }
 
@@ -385,6 +413,12 @@ impl Here<'_> {
     fn surface(&self, after: f64) -> f64 {
         let p = self.position + self.velocity * after;
         self.terrain.surface(p.x, p.z)
+    }
+
+    /// Height of the ground there, also under the sea.
+    fn ground(&self, after: f64) -> f64 {
+        let p = self.position + self.velocity * after;
+        self.terrain.ground(p.x, p.z)
     }
 }
 
@@ -426,18 +460,21 @@ fn evaluate(op: &Op, signals: &[Signal], memory: &mut [Signal], here: &Here) -> 
             }
         }
         Op::ProNav(i, gain) => navigate(signals[*i], *gain, memory, here),
-        Op::Pursuit(i, gain) => {
-            let toward = match signals[*i] {
-                Signal::Track { position, .. } => position - here.position,
-                Signal::Bearing(direction) => direction,
-                _ => return Signal::Empty,
-            };
-            let along = here.velocity.normalize_or_zero();
-            let across = toward - along * toward.dot(along);
-            let angle = across.length().atan2(toward.dot(along));
-            // Straight away from the target every side is equal, and the turn to the right is taken.
-            let side = across.try_normalize().unwrap_or(along.cross(DVec3::Y).normalize_or_zero());
-            Signal::Vector(side * here.velocity.length() * gain * angle)
+        Op::Pursuit(i, gain) => direction_to(signals[*i], here).map_or(Signal::Empty, |toward| Signal::Vector(pursue(toward, *gain, here))),
+        Op::Weave(i, angle, period) => {
+            let toward = direction_to(signals[*i], here).map(|d| d.with_y(0.0)).filter(|d| d.length() > 0.0);
+            let held = if let Signal::Vector(v) = memory[0] { Some(v) } else { None };
+            let course = toward.or(held).unwrap_or(here.velocity.with_y(0.0)).normalize_or(DVec3::NEG_Z);
+            memory[0] = Signal::Vector(course);
+            let swing = angle * (std::f64::consts::TAU * here.time / period).sin();
+            Signal::Vector(pursue(DQuat::from_rotation_y(-swing) * course, SWINGING, here))
+        }
+        Op::AtDepth(i, depth, clear) => {
+            let wanted = if let Signal::Vector(v) = signals[*i] { v } else { DVec3::ZERO };
+            let speed = here.velocity.length();
+            let ground = (0..=5).map(|t| here.ground(t as f64)).fold(f64::MIN, f64::max);
+            let level = (-depth).max(ground + clear) - here.position.y;
+            Signal::Vector(wanted.with_y(LEVELING * ((LEVELING / 4.0 * level).clamp(-0.5 * speed, 0.5 * speed) - here.velocity.y)))
         }
         Op::Skim(i, height) => {
             let wanted = if let Signal::Vector(v) = signals[*i] { v } else { DVec3::ZERO };
@@ -466,6 +503,25 @@ fn evaluate(op: &Op, signals: &[Signal], memory: &mut [Signal], here: &Here) -> 
             other => other,
         },
     }
+}
+
+/// Way to a target, or only a direction toward it.
+fn direction_to(target: Signal, here: &Here) -> Option<DVec3> {
+    match target {
+        Signal::Track { position, .. } => Some(position - here.position),
+        Signal::Bearing(direction) => Some(direction),
+        _ => None,
+    }
+}
+
+/// Acceleration that turns the course toward a direction, at a number of radians per second for each radian of deviation.
+fn pursue(toward: DVec3, gain: f64, here: &Here) -> DVec3 {
+    let along = here.velocity.normalize_or_zero();
+    let across = toward - along * toward.dot(along);
+    let angle = across.length().atan2(toward.dot(along));
+    // Straight away from the target every side is equal, and the turn to the right is taken.
+    let side = across.try_normalize().unwrap_or(along.cross(DVec3::Y).normalize_or_zero());
+    side * here.velocity.length() * gain * angle
 }
 
 /// Proportional navigation. Without a distance the rate of the direction is averaged, and the own speed stands for the closing speed.

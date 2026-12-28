@@ -5,7 +5,7 @@ use super::shells::{self, next_impact, under_way};
 use super::supply::hint;
 use super::tactical::{Coast, bearings, diamond, plot, symbol};
 use super::vehicle::progress_line;
-use super::{AMBER, BLUE, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, falling, scope, sonar};
+use super::{AMBER, BLUE, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, falling, scope, sonar, torpedo};
 use crate::atlas::{area, pointed};
 use crate::canvas::{Align, Canvas, LINE, area as room, turned, width};
 use crate::chart::SEA;
@@ -274,7 +274,7 @@ impl Sheet<'_, '_> {
         self.canvas.path(&[at - r, at + Vec2::new(r, -r), at + r, at + Vec2::new(-r, r), at - r], 1.4, color);
     }
 
-    /// Own units, with frames around those that supply others and around airfields that serve the side, and missiles without those in high arcs, which have lines of their own. The names of units that the player may take over or on which the mission depends are written.
+    /// Own units, with frames around those that supply others and around airfields that serve the side, torpedoes, and missiles without those in high arcs, which have lines of their own. The names of units that the player may take over or on which the mission depends are written.
     fn own(&mut self) {
         let frame = self.frame;
         let world = &frame.session.world;
@@ -282,6 +282,11 @@ impl Sheet<'_, '_> {
         for m in world.units().iter().filter(flies) {
             if let Some(at) = self.inside(flat(m.position)) {
                 self.mark(at, m.velocity, Class::Missile, BLUE);
+            }
+        }
+        for t in torpedo::running(frame) {
+            if let Some(at) = self.inside(flat(t.position)) {
+                self.mark(at, t.velocity, Class::Torpedo, BLUE);
             }
         }
         for base in world.bases(frame.unit) {
@@ -341,6 +346,9 @@ impl Sheet<'_, '_> {
                 self.line(self.at(a), self.at(b), wide, mark.color);
             }
             mark.ellipse.windows(2).for_each(|pair| self.line(self.at(pair[0]), self.at(pair[1]), 1.4, mark.color));
+            if let Some(at) = mark.target.and_then(|p| self.inside(p)) {
+                self.canvas.circle(at, 10.0, 1.8, mark.color.with_alpha(1.0));
+            }
             if let Some((a, b)) = mark.line.and_then(|[a, b]| cut(self.area, self.at(a), self.at(b))) {
                 self.name(b - (b - a).normalize_or_zero() * 26.0, 5.0, 12.0, mark.color.with_alpha(1.0), mark.name);
             }
@@ -487,6 +495,7 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
     lines.extend(weapon);
     lines.extend(progress_line(frame).map(|text| (AMBER, text)));
     lines.extend(report(frame));
+    lines.extend(torpedo::lines(frame));
     lines.extend(scope::report(frame));
     lines.extend(frame.selection.component(&frame.roles).and_then(|w| hint(frame, w)));
     if !lines.is_empty() {

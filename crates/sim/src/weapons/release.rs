@@ -38,7 +38,12 @@ impl World {
         if self.time() < state.ready || unit.grounded() || !unit.manned && self.time() < state.filling {
             return Err(Refusal::NotReady);
         }
-        if unit.is_flooded(component) || (launcher.needs_target && target.and_then(|t| self.contact(unit, t)).is_some_and(|c| c.under)) {
+        match launcher.depth {
+            Some(depth) if unit.dive().is_some_and(|(d, _)| d.sunk > *depth) => return Err(Refusal::TooDeep),
+            None if unit.is_flooded(component) => return Err(Refusal::UnderWater),
+            _ => {}
+        }
+        if launcher.needs_target && !self.runs(&unit.kind.equipment[component].spec) && target.and_then(|t| self.contact(unit, t)).is_some_and(|c| c.under) {
             return Err(Refusal::UnderWater);
         }
         let cannon = self.shell(&unit.kind.equipment[component].spec).is_some();
@@ -100,9 +105,11 @@ impl World {
         let lobbed = thrown.map(|b| Lobbed { charge, component, lands: now + b.time });
         let (speed, shell) = (shell.map_or(*launcher.speed, |s| s.leaves(charge)), shell.is_some());
         let (spread, from, carried, forward) = (*launcher.spread, unit.position, unit.velocity, unit.forward());
-        let contact = target.and_then(|t| self.contact(unit, t));
+        // Only torpedoes run to a sound without a known place.
+        let aimed = target.filter(|t| self.contact(unit, *t).is_some() || self.runs(&equipment.spec)).and_then(|t| Some((t, self.expected(unit, t)?)));
         let spot = mark.filter(|_| lobbed.is_some() || unit.spot_for(component).is_some()).map(|m| Goal { contact: None, at: m.at, velocity: DVec3::ZERO });
-        let (mut known, prey) = (contact.map(|c| Goal { contact: Some(c.id), at: c.at(now), velocity: c.velocity_at(now) }).or(spot), contact.map(|c| c.unit));
+        let mut known = aimed.as_ref().map(|(t, e)| Goal { contact: Some(*t), at: e.at, velocity: e.velocity }).or(spot);
+        let prey = aimed.map(|(_, e)| e.unit);
         let (side, carrier, ready, class, error) = (unit.side, unit.class(), now + *launcher.interval, kind.def.class, launcher.error);
         if let Some(goal) = known.as_mut().filter(|_| error > 0.0 && !shell) {
             let off = error * from.distance(goal.at);

@@ -36,6 +36,9 @@ const LEAK: TrailStyle = TrailStyle { interval: 0.1, life: 7.0, radius: 0.6, gro
 const FALL: TrailStyle = TrailStyle { interval: 0.1, life: 18.0, radius: 1.8, growth: 2.2, tint: [Tint::new(0.03, 0.03, 0.03, 0.85), Tint::new(0.16, 0.16, 0.17, 0.6)], flat: false };
 const WAKE: TrailStyle = TrailStyle { interval: 0.8, life: 40.0, radius: 1.0, growth: 0.45, tint: [Tint::new(0.55, 0.70, 0.76, 0.45), Tint::new(0.30, 0.48, 0.56, 0.2)], flat: true };
 
+/// Depth in metres of a noisemaker down to which its bubbles are seen at the surface, and depth from which an explosion shows no fire.
+const FOAMS: f64 = 25.0;
+const SMOTHERED: f64 = 0.5;
 const FOAM: Tint = Tint::new(0.80, 0.90, 0.93, 0.75);
 const FIRE: Tint = Tint::glowing(1.0, 0.42, 0.10, 0.9);
 const RUNWAY_LAMP: Tint = Tint::glowing(1.0, 0.82, 0.50, 0.9);
@@ -52,6 +55,8 @@ pub struct Effects {
     trails: BTreeMap<UnitId, Trail>,
     /// Shells of cannons in flight, which glow.
     shells: BTreeSet<UnitId>,
+    /// Torpedoes and noisemakers that have not fallen into the water yet.
+    dry: BTreeSet<UnitId>,
     /// Units that existed after the previous step, because events can name units that are already gone.
     roster: BTreeMap<UnitId, Arc<Kind>>,
     random: Random,
@@ -59,7 +64,7 @@ pub struct Effects {
 
 impl Default for Effects {
     fn default() -> Self {
-        Effects { puffs: vec![], gunfire: vec![], eye: DVec3::ZERO, trails: BTreeMap::new(), shells: BTreeSet::new(), roster: BTreeMap::new(), random: Random::new(1) }
+        Effects { puffs: vec![], gunfire: vec![], eye: DVec3::ZERO, trails: BTreeMap::new(), shells: BTreeSet::new(), dry: BTreeSet::new(), roster: BTreeMap::new(), random: Random::new(1) }
     }
 }
 
@@ -93,6 +98,7 @@ impl Effects {
         session.events.iter().for_each(|e| self.react(session, e));
         self.roster = session.world.units().iter().map(|u| (u.id, u.kind.clone())).collect();
         self.shells.retain(|s| session.world.get(*s).is_some());
+        self.dry.retain(|d| session.world.get(*d).is_some());
         for unit in session.world.units() {
             self.accompany(session, unit, now, dt);
         }
@@ -162,6 +168,13 @@ impl Effects {
     /// Smoke at the launcher, blown against the direction of the launch.
     fn launch(&mut self, shooter: &Unit, launched: &Unit) {
         let at = launched.position;
+        // Torpedoes and what makes noise in the water leave without any fire.
+        if launched.torpedo().is_some() || launched.kind.def.noise.is_some() {
+            if at.y >= 0.0 {
+                self.dry.insert(launched.id);
+            }
+            return;
+        }
         if launched.class() != Class::Missile && !has_engine(launched) {
             self.puffs.push(Puff { at, velocity: shooter.velocity * 0.6, drag: 3.0, life: 0.25, radius: [0.4, 1.2], tint: [Tint::glowing(1.0, 0.8, 0.5, 0.8), FIRE.faded(0.0)], ..default() });
             return;
@@ -209,6 +222,9 @@ impl Effects {
     /// Fireball of about the given radius, with what the surface below adds to it.
     fn explode(&mut self, at: DVec3, size: f64, surface: f64, on_water: bool) {
         let s = size as f32;
+        if at.y < -SMOTHERED {
+            return self.explode_below(at, size);
+        }
         self.puffs.push(Puff { at, life: 0.14, radius: [s * 2.2, s * 3.2], tint: [Tint::glowing(1.0, 0.86, 0.62, 1.0), FIRE.faded(0.0)], ..default() });
         for _ in 0..9 {
             let velocity = scatter(&mut self.random) * size * 2.4 + DVec3::Y * size * 0.3;
@@ -238,6 +254,21 @@ impl Effects {
         }
     }
 
+    /// Bubble of gas in the water that breaks up while it rises, and the column that it throws up, which is lower the deeper it was.
+    fn explode_below(&mut self, at: DVec3, size: f64) {
+        let s = size as f32;
+        for _ in 0..26 {
+            let out = scatter(&mut self.random);
+            let life = between(&mut self.random, 1.5, 4.5) as f32;
+            let tint = Tint::new(0.62, 0.80, 0.86, 0.55);
+            self.puffs.push(Puff { at: at + out * size * 0.4, velocity: out * size * 2.2, drag: 2.4, lift: 1.6, life, radius: [s * 0.25, s * 0.9], tint: [tint, tint.faded(0.0)], ..default() });
+        }
+        let left = (at.y / 30.0).exp();
+        if left > 0.1 {
+            self.splash(at, 1.4 * size * left);
+        }
+    }
+
     /// Column of spray with foam around its foot.
     fn splash(&mut self, at: DVec3, size: f64) {
         let s = size as f32;
@@ -262,7 +293,23 @@ impl Effects {
         let place = |at: DVec3| position + attitude * at;
         let surface = || session.world.terrain.surface(position.x, position.z);
         let damage = 1.0 - unit.health / unit.kind.def.health;
+        if position.y < 0.0 && self.dry.remove(&unit.id) {
+            self.splash(position, 0.9);
+        }
         match &unit.kind.def.motion {
+            // Bubbles rise from a torpedo that runs near the surface.
+            Motion::Torpedo(_) if unit.alive() && position.y < 0.0 => {
+                let tint = WAKE.tint.map(|t| t.faded((1.2 + position.y / 25.0).clamp(0.0, 1.0) as f32));
+                self.feed(unit.id, TrailStyle { interval: 0.4, life: 16.0, radius: 0.45, growth: 0.12, tint, ..WAKE }, position.with_y(0.25), now);
+            }
+            // Those of a noisemaker boil at the surface.
+            Motion::Cloud(_) if position.y < 0.0 && position.y > -FOAMS => {
+                for _ in 0..beats(now, dt, 6.0) {
+                    let at = position.with_y(0.25) + scatter(&mut self.random).with_y(0.0) * 4.0;
+                    let tint = FOAM.faded((1.0 + position.y / FOAMS) as f32 * 0.8);
+                    self.puffs.push(Puff { at, life: 2.5, radius: [0.4, 2.2], tint: [tint, tint.faded(0.0)], flat: true, ..default() });
+                }
+            }
             Motion::Missile(m) if unit.alive() && unit.input("power").unwrap_or(0.0) > 0.0 => {
                 // Engines that hold a speed are jets, which hardly smoke.
                 let mut left = now - unit.born;
@@ -504,6 +551,10 @@ impl Effects {
         for unit in session.world.units() {
             if let Motion::Cloud(c) = &unit.kind.def.motion {
                 let (at, age) = (session.shown(unit).0, now - unit.born);
+                if unit.kind.def.noise.is_some() {
+                    bubbles(batch, at, unit.id, age, *c.lifetime);
+                    continue;
+                }
                 chaff(batch, at, unit.id, age, *c.bloom, *c.lifetime);
                 flares(batch, at, unit.id, age, *c.burns);
             }
@@ -599,6 +650,29 @@ fn chaff(batch: &mut Batch, at: DVec3, unit: UnitId, age: f64, bloom: f64, life:
         let bright = flicker.roll() as f32;
         if bright > 0.45 {
             batch.dot(at + p * radius, 0.09, Tint::glowing(0.95, 0.97, 1.0, bright * left));
+        }
+    }
+}
+
+/// Bubbles that rise in a widening column from a noisemaker in the water.
+fn bubbles(batch: &mut Batch, at: DVec3, unit: UnitId, age: f64, life: f64) {
+    /// Speed of the bubbles in metres per second, and time in seconds for which each one is seen.
+    const RISE: f64 = 1.8;
+    const SEEN: f64 = 5.0;
+    if at.y >= 0.0 {
+        return;
+    }
+    let left = (4.0 * (1.0 - age / life)).clamp(0.0, 1.0) as f32;
+    let mut random = Random::new((unit.0 as u64) << 16);
+    for _ in 0..46 {
+        let (start, x, z, size) = (random.roll() * SEEN, random.normal(), random.normal(), random.roll());
+        if start > age {
+            continue;
+        }
+        let since = (age - start).rem_euclid(SEEN);
+        let place = at + DVec3::new(x, 0.0, z) * (0.3 + 0.35 * since) + DVec3::Y * RISE * since;
+        if place.y < 0.0 {
+            batch.dot(place, (0.10 + 0.22 * size + 0.05 * since) as f32, Tint::new(0.72, 0.86, 0.90, 0.5 * left * (1.0 - since / SEEN) as f32));
         }
     }
 }

@@ -2,6 +2,7 @@
 //!
 //! A listener learns directions. They become a contact when they tell the place well enough, or when a ping has measured it.
 
+use super::homing::{Echo, lures};
 use super::link::Report;
 use super::{Airwaves, TRUST};
 use crate::event::{Event, Refusal};
@@ -21,6 +22,9 @@ pub const PING: &str = "ping";
 /// Noise that a listener expects of an unknown source, and what is expected of its movement and of the error of that guess.
 const USUAL_NOISE: f64 = 20.0;
 const EXPECTED: Expected = Expected { speed: 5.0, noise: 0.75 };
+/// The same for a torpedo.
+const TORPEDO_NOISE: f64 = 60.0;
+const TORPEDO: Expected = Expected { speed: 18.0, noise: 0.25 };
 /// Standard deviation of the logarithm of the distance by which loudness varies from one moment to the next.
 const FLUTTER: f64 = 0.2;
 /// The same for a sound whose loudness tells nothing, and the distance that it then stands for.
@@ -111,12 +115,12 @@ pub(super) struct Water {
 }
 
 /// Unit in the water as sonars meet it.
-struct Source {
-    id: UnitId,
+pub(super) struct Source {
+    pub id: UnitId,
     side: Option<SideId>,
-    class: Class,
-    at: DVec3,
-    noise: f64,
+    pub class: Class,
+    pub at: DVec3,
+    pub noise: f64,
 }
 
 /// What a listener catches of a source at one moment.
@@ -140,13 +144,13 @@ enum Kind {
     Echo { distance: f64, depth: f64 },
 }
 
-fn flat(p: DVec3) -> DVec2 {
+pub(super) fn flat(p: DVec3) -> DVec2 {
     DVec2::new(p.x, p.z)
 }
 
 impl Airwaves {
     /// Whether no land lies in the water between two units. The answer is kept until both have moved noticeably.
-    fn is_open(&mut self, terrain: &Terrain, a: (UnitId, DVec3), b: (UnitId, DVec3), now: f64) -> bool {
+    pub(super) fn is_open(&mut self, terrain: &Terrain, a: (UnitId, DVec3), b: (UnitId, DVec3), now: f64) -> bool {
         let (first, second) = if a.0 < b.0 { (a, b) } else { (b, a) };
         let key = (first.0, second.0);
         if let Some(w) = self.waters.get_mut(&key)
@@ -163,21 +167,34 @@ impl Airwaves {
 }
 
 impl Unit {
-    /// Middle of the part of a ship that is under water.
+    /// Middle of the part of a unit that is under water.
     fn keel(&self) -> DVec3 {
         let Motion::Ship(spec) = &self.kind.def.motion else { return self.position };
         self.position.with_y(-*spec.draft / 2.0 - self.dive().map_or(0.0, |(d, _)| d.sunk))
     }
 
-    /// Share of the highest speed of a ship at any depth.
+    /// Share of the highest speed of a ship at any depth, or of a torpedo.
     fn haste(&self) -> f64 {
-        let Motion::Ship(spec) = &self.kind.def.motion else { return 0.0 };
-        self.velocity.with_y(0.0).length() / spec.dive.as_ref().map_or(*spec.max_speed, |d| d.max_speed.max(*spec.max_speed))
+        match &self.kind.def.motion {
+            Motion::Ship(spec) => self.velocity.with_y(0.0).length() / spec.dive.as_ref().map_or(*spec.max_speed, |d| d.max_speed.max(*spec.max_speed)),
+            Motion::Torpedo(spec) => self.velocity.length() / *spec.speed,
+            _ => 0.0,
+        }
+    }
+
+    /// Whether the unit is in the water, where sonars meet it.
+    fn is_afloat(&self) -> bool {
+        match &self.motion {
+            MotionState::Ship(_) => true,
+            MotionState::Torpedo(s) => s.wet,
+            MotionState::Cloud => self.position.y < 0.0,
+            _ => false,
+        }
     }
 
     /// Noise that the unit makes in the water now. A boat that rests on the ground is silent.
     pub fn noise(&self) -> f64 {
-        let Some(noise) = self.kind.def.noise.filter(|_| self.alive()) else { return 0.0 };
+        let Some(noise) = self.kind.def.noise.filter(|_| self.alive() && self.is_afloat()) else { return 0.0 };
         match self.dive() {
             Some((dive, _)) if dive.breaking_free().is_some() => BREAKING_FREE,
             Some((dive, _)) if dive.bottomed => 0.0,
@@ -218,7 +235,7 @@ impl Unit {
     }
 
     /// Whether a sonar covers a direction in the plane.
-    fn hears_toward(&self, sonar: &Sonar, offset: DVec2) -> bool {
+    pub(super) fn hears_toward(&self, sonar: &Sonar, offset: DVec2) -> bool {
         sonar.towed.is_some() || flat(self.forward()).angle_to(offset).abs() <= *sonar.azimuth
     }
 
@@ -246,7 +263,7 @@ impl Unit {
                         time: b.heard.time,
                         pinged: None,
                         depth: None,
-                        trace: Trace::new(&b.heard, &EXPECTED),
+                        trace: Trace::new(&b.heard, if b.class == Some(Class::Torpedo) { &TORPEDO } else { &EXPECTED }),
                         heard: b.heard,
                         listened: 0.0,
                         told: b.heard.time,
@@ -278,8 +295,8 @@ impl World {
     }
 
     /// Everything in the water that is not of a side.
-    fn sources(&self, side: Option<SideId>) -> Vec<Source> {
-        let afloat = self.units.iter().filter(|u| u.alive() && u.side != side && matches!(u.motion, MotionState::Ship(_)));
+    pub(super) fn sources(&self, side: Option<SideId>) -> Vec<Source> {
+        let afloat = self.units.iter().filter(|u| u.alive() && u.side != side && u.is_afloat());
         afloat.map(|u| Source { id: u.id, side: u.side, class: u.class(), at: u.keel(), noise: u.noise() }).collect()
     }
 
@@ -294,7 +311,11 @@ impl World {
             for (component, e) in kind.equipment.iter().enumerate() {
                 let Component::Sonar(sonar) = &e.spec else { continue };
                 let Some(side) = self.units[i].side.filter(|_| self.units[i].alive() && self.units[i].listens(component)) else { continue };
-                if self.begins(i, component, *sonar.period, true, now) {
+                if self.units[i].torpedo().is_some() {
+                    if self.units[i].is_running() && self.begins(i, component, *sonar.period, true, now) {
+                        self.home(i, component, now);
+                    }
+                } else if self.begins(i, component, *sonar.period, true, now) {
                     let caught = self.catch(i, sonar, side, now);
                     heard |= !caught.is_empty();
                     caught.into_iter().for_each(|c| _ = self.take_in(i, side, c, now));
@@ -338,8 +359,11 @@ impl World {
         }
         let unit = &mut self.units[i];
         self.progress.heard.insert((unit.id, c.unit));
+        // The screws of a torpedo are unmistakable, and all torpedoes are about equally loud and fast.
+        let runs = c.class == Class::Torpedo;
+        let (usual, expected) = if runs { (TORPEDO_NOISE, TORPEDO) } else { (USUAL_NOISE, EXPECTED) };
         let (distance, flutter) = match c.kind {
-            Kind::Noise { reach, .. } => (sound::distance(USUAL_NOISE, reach, c.strength) * (FLUTTER * self.random.normal()).exp(), FLUTTER),
+            Kind::Noise { reach, .. } => (sound::distance(usual, reach, c.strength) * (FLUTTER * self.random.normal()).exp(), FLUTTER),
             _ => (ANYWHERE, NO_HINT),
         };
         let heard = Heard { time: now, from: flat(c.from), velocity: flat(unit.velocity), direction: c.toward, error: c.error, distance, flutter };
@@ -349,7 +373,7 @@ impl World {
         let known = known.filter(|k| sounds[*k].id == id || { sounds.remove(*k); false });
         let direction = DVec3::new(c.toward.x, 0.0, c.toward.y);
         let k = known.unwrap_or_else(|| {
-            let sound = Sound { id, class: None, hostile: None, from: c.from, direction, strength: c.strength, since: now, time: now, pinged: None, depth: None, trace: Trace::new(&heard, &EXPECTED), heard, listened: 0.0, told: f64::NEG_INFINITY, others: BTreeMap::new(), unit: c.unit };
+            let sound = Sound { id, class: None, hostile: None, from: c.from, direction, strength: c.strength, since: now, time: now, pinged: None, depth: None, trace: Trace::new(&heard, &expected), heard, listened: 0.0, told: f64::NEG_INFINITY, others: BTreeMap::new(), unit: c.unit };
             let k = sounds.partition_point(|s| s.id < id);
             sounds.insert(k, sound);
             k
@@ -368,7 +392,7 @@ impl World {
             }
         }
         // Pings and echoes tell at once what they come from.
-        if !matches!(c.kind, Kind::Noise { .. }) || sound.listened >= RECOGNIZING {
+        if runs || !matches!(c.kind, Kind::Noise { .. }) || sound.listened >= RECOGNIZING {
             (sound.class, sound.hostile) = (Some(c.class), Some(hostile));
         }
         id
@@ -449,6 +473,9 @@ impl World {
         self.units[i].senses.pinged = Some(now);
 
         let from = self.units[i].ear(sonar, &self.terrain);
+        // The logic of a torpedo gets the echoes, and nobody else.
+        let runs = self.units[i].torpedo().is_some();
+        let mut echoes = vec![];
         for s in self.sources(Some(side)) {
             let offset = flat(s.at - from);
             let far = offset.length();
@@ -459,7 +486,10 @@ impl World {
             let target = self.get(s.id).expect("the source exists");
             let bottomed = target.dive().is_some_and(|(d, _)| d.bottomed);
             let area = target.kind.hull.shadow(target.attitude.inverse() * (s.at - from).normalize_or(DVec3::X)) * if bottomed { BOTTOMED } else { 1.0 };
-            if sonar.seeks(s.class) && far < echo_reach(range, area) * share && self.units[i].hears_toward(sonar, offset) {
+            let finds = far < echo_reach(range, area) * share && self.units[i].hears_toward(sonar, offset);
+            if finds && runs && lures(sonar, s.class) {
+                echoes.push(Echo { unit: s.id, class: s.class, at: s.at, velocity: target.velocity, strength: (echo_reach(range, area) * share / far.max(1.0)).powi(4) });
+            } else if finds && !runs && sonar.seeks(s.class) {
                 let error = *sonar.error * ECHO[1];
                 let kind = Kind::Echo { distance: far * (1.0 + ECHO[0] * self.random.normal()), depth: -s.at.y };
                 let toward = DVec2::from_angle(offset.to_angle() + error * self.random.normal());
@@ -482,7 +512,11 @@ impl World {
                 self.plot(k, now);
             }
         }
-        self.plot(i, now);
+        if runs {
+            self.follow_echo(i, sonar, echoes, now);
+        } else {
+            self.plot(i, now);
+        }
         Ok(())
     }
 }

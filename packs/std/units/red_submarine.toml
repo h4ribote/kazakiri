@@ -80,3 +80,25 @@ mount = "listening"
 net = "tactical"
 range = "150km"
 setup = "5s"
+
+[components.torpedo]
+type = "launcher"
+unit = "std:red_torpedo"
+count = 18
+refill = "10min"
+mounts = ["torpedo_1", "torpedo_2", "torpedo_3", "torpedo_4", "torpedo_5", "torpedo_6"]
+against = ["ship", "submarine"]
+at_places = true
+depth = "220m"
+interval = "8s"
+range = ["600m", "11km"]
+speed = "10m/s"
+
+[components.noisemaker]
+type = "launcher"
+unit = "std:noisemaker"
+count = 8
+refill = "5min"
+needs_target = false
+depth = "320m"
+interval = "2s"

@@ -1,6 +1,6 @@
 //! Part of the land that the large map shows, and its cursor, with which the player chooses targets and places by the mouse or by keys.
 
-use crate::combat::{Roles, Selection, at_places, can_be_target, known, target};
+use crate::combat::{Roles, Selection, at_places, can_be_target, expected, known, target, target_sounds};
 use crate::hands::{Handling, Hands, HandsSet, wheel};
 use crate::hud::{Radio, Show, reach};
 use crate::place::Stage;
@@ -12,7 +12,8 @@ use bevy::prelude::*;
 use kazakiri_data::unit::Component;
 use kazakiri_data::unit::component::UNLIMITED;
 use kazakiri_sim::glam::{DVec2, DVec3};
-use kazakiri_sim::{Contact, Order, Unit, UnitId};
+use kazakiri_sim::sensors::Sound;
+use kazakiri_sim::{Contact, ContactId, Order, Unit, UnitId};
 
 /// Distance from the middle of the map to its edge in metres at the strongest magnification, and share of the size of the land or of the sight of a radar plane at the weakest one.
 const NEAREST: f64 = 300.0;
@@ -134,6 +135,13 @@ pub fn pointed<'a>(session: &'a Session, unit: &Unit, atlas: &Atlas, side: f32) 
     known(session, unit).filter(|c| can_be_target(c) && away(c) < REACH).min_by(|a, b| away(a).total_cmp(&away(b)))
 }
 
+/// Sound for the chosen weapon whose likely place lies under the cursor.
+fn pointed_sound(session: &Session, unit: &Unit, weapon: Option<usize>, atlas: &Atlas, side: f32) -> Option<ContactId> {
+    let now = session.world.time();
+    let away = |s: &Sound| flat(expected(s, now)).distance(atlas.point()) / atlas.half * side as f64 / 2.0;
+    target_sounds(session, unit, weapon).filter(|s| away(s) < REACH).min_by(|a, b| away(a).total_cmp(&away(b))).map(|s| s.id)
+}
+
 pub struct AtlasPlugin;
 
 impl Plugin for AtlasPlugin {
@@ -187,10 +195,11 @@ fn steer(
 
     let mut orders = vec![];
     if hands.points || keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]) {
-        if let Some(contact) = pointed(&session, unit, &atlas, side) {
-            orders.push(Order::Target(Some(contact.id)));
+        let roles = Roles::of(&unit.kind, &content.kinds);
+        let sound = || pointed_sound(&session, unit, selection.component(&roles), &atlas, side);
+        if let Some(contact) = pointed(&session, unit, &atlas, side).map(|c| c.id).or_else(sound) {
+            orders.push(Order::Target(Some(contact)));
         } else {
-            let roles = Roles::of(&unit.kind, &content.kinds);
             let fits = |i: &usize| at_places(&unit.kind.equipment[*i].spec);
             match roles.weapons.iter().position(fits) {
                 Some(first) => {

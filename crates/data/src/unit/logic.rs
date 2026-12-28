@@ -3,7 +3,7 @@
 //! Every unit offers `self.time` (since its appearance), `self.altitude` (above the sea), `self.height` (above the surface), `self.speed` and, after a launch, `launch.track` (the target moved on from its last known course).
 //! Components add their own signals under their name. A block named `steer`, or after a switch of a component such as `seeker.on`, acts on the unit.
 
-use crate::quantity::{Duration, Length, Number};
+use crate::quantity::{Angle, Duration, Length, Number};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -69,6 +69,25 @@ pub enum Block {
         input: String,
         #[schemars(extend("least" = "0m"))]
         height: Length,
+    },
+    /// Swings to both sides of the course that the input asks for, or of the course held when the input became empty, so that a seeker covers a wider sector.
+    Weave {
+        input: String,
+        /// Largest angle to that course.
+        #[schemars(extend("above" = "0deg", "most" = "90deg"))]
+        angle: Angle,
+        /// Time for a swing to one side, to the other and back.
+        #[schemars(extend("above" = "0s", "most" = "10min"))]
+        period: Duration,
+    },
+    /// Replaces the vertical part of a wanted acceleration so that the unit holds a depth, or runs higher where the ground is near. An empty input leads straight on at that depth.
+    AtDepth {
+        input: String,
+        #[schemars(extend("least" = "0m", "most" = "1km"))]
+        depth: Length,
+        /// Water that is kept below the unit.
+        #[schemars(extend("least" = "0m", "most" = "1km"))]
+        clear: Length,
     },
 }
 

@@ -21,6 +21,7 @@ mod sonar;
 mod sight;
 mod supply;
 mod tactical;
+mod torpedo;
 mod vehicle;
 mod zone;
 
@@ -438,6 +439,7 @@ fn draw(
             ship::draw(canvas, &frame);
             flood::draw(canvas, &frame);
             sonar::notices(canvas, &frame);
+            torpedo::alarm(canvas, &frame);
             vehicle::progress(canvas, &frame);
         }
         Handling::Vehicle => vehicle::draw(canvas, &frame),

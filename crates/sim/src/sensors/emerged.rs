@@ -2,7 +2,7 @@
 
 use super::reflecting;
 use crate::kind::Hull;
-use crate::unit::Unit;
+use crate::unit::{MotionState, Unit};
 use glam::DVec3;
 
 /// Radar cross section in square metres by which the masts of a submarine stand out between the waves, and the box that they fill for the eye together with their foam: width, height and length in metres.
@@ -22,9 +22,12 @@ pub(super) struct Emerged {
 }
 
 impl Emerged {
-    /// The visible part of a unit at a time, or `None` for a submarine that is completely under water.
+    /// The visible part of a unit at a time, or `None` for whatever is completely under water.
     pub fn of(unit: &Unit, now: f64) -> Option<Emerged> {
         let kind = &unit.kind;
+        if unit.position.y < 0.0 && matches!(unit.motion, MotionState::Torpedo(_) | MotionState::Cloud) {
+            return None;
+        }
         let s = &kind.def.signature;
         let size = reflecting(unit, now);
         let echo = [*s.front, *s.side, *s.rear].map(|area| area * size);

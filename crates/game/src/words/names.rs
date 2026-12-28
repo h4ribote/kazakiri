@@ -50,6 +50,7 @@ impl Words {
             Component::Supply(_) => ["補給", "SUPPLY"],
             Component::Deck(_) => ["飛行甲板", "FLIGHT DECK"],
             Component::Warhead(_) => ["弾頭", "WARHEAD"],
+            Component::Wire(_) => ["誘導線", "WIRE"],
         })
     }
 
@@ -64,6 +65,7 @@ impl Words {
             Refusal::TooClose => ["近すぎる", "TOO CLOSE"],
             Refusal::TooFar => ["遠すぎる", "TOO FAR"],
             Refusal::UnderWater => ["水中では使えない", "NOT UNDER WATER"],
+            Refusal::TooDeep => ["深すぎて撃てない", "TOO DEEP TO LAUNCH"],
             Refusal::Unlit => ["射撃レーダーの捕捉なし", "NO FIRE RADAR ON IT"],
             Refusal::Steep => ["地面の傾きが急すぎる", "THE GROUND IS TOO STEEP"],
             Refusal::Wet => ["水の中では展開できない", "NOT IN WATER"],

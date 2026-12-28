@@ -3,6 +3,7 @@
 use super::combat::Row;
 use super::{AMBER, DIM, Frame, GRAY, GREEN, RED, WHITE, warning_place};
 use crate::canvas::{Align, BESIDE, Canvas, wrap};
+use crate::combat::target_sound;
 use crate::words::{Hearing, bearing, distance};
 use bevy::prelude::{Alpha, Color, Vec2};
 use kazakiri_data::unit::component::Sonar;
@@ -35,6 +36,8 @@ pub struct Mark {
     pub likely: Option<[DVec2; 2]>,
     /// Edge of the area that contains the source with a probability of 95 %. The place is known.
     pub ellipse: Vec<DVec2>,
+    /// Most likely place, for the target of the unit only.
+    pub target: Option<DVec2>,
     pub name: &'static str,
 }
 
@@ -47,7 +50,9 @@ pub fn marks(frame: &Frame, length: f64) -> Vec<Mark> {
     let world = &frame.session.world;
     let now = world.time();
     let look = |s: &Sound| world.known(frame.unit.id).iter().any(|c| c.id == s.id && !c.is_heard());
-    world.sounds(frame.unit.id).iter().filter(|s| !look(s)).map(|s| mark(s, now, length, frame.words.source(s.class))).collect()
+    let chosen = target_sound(frame.session, frame.unit).map(|s| s.id);
+    let target = |s: &Sound| (chosen == Some(s.id)).then(|| s.plot(now).at);
+    world.sounds(frame.unit.id).iter().filter(|s| !look(s)).map(|s| Mark { target: target(s), ..mark(s, now, length, frame.words.source(s.class)) }).collect()
 }
 
 fn mark(sound: &Sound, now: f64, length: f64, name: &'static str) -> Mark {
@@ -64,12 +69,12 @@ fn mark(sound: &Sound, now: f64, length: f64, name: &'static str) -> Mark {
         // The ellipse of the standard deviation is that much smaller than the one with 95 % of all places.
         const WIDER: f64 = 2.45;
         let corner = |i: usize| plot.at + (along * long * (i as f64 / CORNERS as f64 * TAU).cos() + along.perp() * short * (i as f64 / CORNERS as f64 * TAU).sin()) * WIDER;
-        return Mark { color, line: None, likely: None, ellipse: (0..=CORNERS).map(corner).collect(), name };
+        return Mark { color, line: None, likely: None, ellipse: (0..=CORNERS).map(corner).collect(), target: None, name };
     }
     let (from, way) = (flat(sound.from), flat(sound.direction).normalize_or(DVec2::NEG_Y));
     let middle = (plot.at - from).dot(way);
     let ends = [middle - long, middle + long].map(|d| d.clamp(0.0, length));
-    Mark { color, line: Some([from, from + way * length]), likely: (ends[1] > ends[0]).then(|| ends.map(|d| from + way * d)), ellipse: vec![], name }
+    Mark { color, line: Some([from, from + way * length]), likely: (ends[1] > ends[0]).then(|| ends.map(|d| from + way * d)), ellipse: vec![], target: None, name }
 }
 
 /// State of the towed sonar and of the pings with their keys, how well the unit hears, and how far it is heard.
@@ -114,6 +119,10 @@ pub fn notices(canvas: &mut Canvas, frame: &Frame) {
     let world = &frame.session.world;
     let (now, sounds) = (world.time(), world.sounds(frame.unit.id));
     let below = warning_place(canvas) - Vec2::Y * 42.0;
+    // The alarm about a torpedo stands there, and nothing is more urgent.
+    if !world.torpedoes_near(frame.unit.id).is_empty() {
+        return;
+    }
     if let Some(s) = sounds.iter().filter(|s| s.pinged.is_some_and(|t| now - t < ANNOUNCED)).max_by(|a, b| a.pinged.partial_cmp(&b.pinged).unwrap()) {
         announce(canvas, below, 24.0, frame.beat(AMBER), &format!("{} {}", frame.words.hearing(Hearing::Pinged), bearing(s.direction)));
     } else if sounds.iter().any(|s| !s.is_fixed() && (TEACHING[0]..TEACHING[1]).contains(&(now - s.since))) {

@@ -391,7 +391,7 @@ pub fn extent(kind: &Kind) -> f64 {
         Motion::Helicopter(_) => kind.hull.high.z - kind.hull.low.z,
         Motion::Ship(s) => *s.length,
         Motion::Vehicle(v) => *v.length,
-        Motion::Missile(_) => 5.0,
+        Motion::Missile(_) | Motion::Torpedo(_) => 5.0,
         Motion::Cloud(_) | Motion::Fixed(_) => 25.0,
     }
 }
