@@ -1,0 +1,355 @@
+name = { ja = "境目の下", en = "Below the layer" }
+order = 45
+map = "std:archipelago"
+player = "manta"
+
+[briefing]
+ja = """
+赤軍の空母が、2 隻のコルベットに守られて、島々の間を北東から西へ抜ける。潜水艦マンタで深い海に隠れて待ち、空母を沈めてから、南西の目標地点へ離れる。
+水の中では、音だけが頼りになる。ソナーは方向だけを教え、舵を切って別の所から聞き直すと、距離が分かる。P の探信音は一度で教えるが、こちらの居場所も敵に知られる。
+深さ 60 m に水温の境目がある。その下を 6 kt までで進む潜水艦は、近くまで来た敵にしか聞こえない。待つ間は . で時間を速められる。新しい音が聞こえるか、危険が近づくと、元の速さに戻る。
+"""
+en = """
+A red aircraft carrier passes between the islands from the northeast to the west, guarded by two corvettes. Hide in the deep water with the submarine Manta, sink the carrier, and then leave for the mark in the southwest.
+Under water you have nothing but your ears. A sonar only tells directions. Turn and listen again from another place, and you know the distance as well. A ping with P tells it at once, but it also tells the enemy where you are.
+At a depth of 60 m warm water ends and cold water begins. Below that layer, a boat that goes no faster than 6 knots is only heard by those who come close. Speed up time with the key . while you wait. It goes back to normal when there is a new sound or danger.
+"""
+
+[environment]
+layer = "60m"
+sun_heading = "300deg"
+sun_elevation = "14deg"
+sun_color = "#ffd9b0"
+clouds = 0.35
+
+[sides.blue]
+name = { ja = "青軍", en = "Blue" }
+color = "#4f9dff"
+enemies = ["red"]
+
+[sides.red]
+name = { ja = "赤軍", en = "Red" }
+color = "#ff5a4f"
+
+[sides.trade]
+name = { ja = "民間", en = "Civilian" }
+color = "#c8c8b0"
+
+# An automatic crew waits below the layer until it hears the carrier.
+[units.manta]
+unit = "std:submarine"
+side = "blue"
+name = { ja = "マンタ", en = "Manta" }
+start = { at = [-14200, -5200], heading = "10deg", speed = "5kt", depth = "40m" }
+orders = { hunt = { classes = ["ship"], zone = "lair" } }
+loads = { mine = 0 }
+
+[units.halcyon]
+unit = "std:freighter"
+side = "trade"
+name = { ja = "ハルシオン", en = "Halcyon" }
+start = { at = [-12300, -1600], heading = "272deg", speed = "9kt" }
+orders = { route = "trade_way" }
+
+[units.carrier]
+unit = "std:red_carrier"
+side = "red"
+start = { at = [-4800, 7200], heading = "215deg", speed = "14kt" }
+orders = { route = "carrier_way" }
+waits = true
+
+# One corvette clears the way, and the other one follows at the side of the carrier. Their towed sonars, which hear below the layer, stay on board until the alarm.
+[units.vanguard]
+unit = "std:red_corvette"
+side = "red"
+start = { at = [-7300, 3900], heading = "215deg", speed = "14kt" }
+orders = { route = "vanguard_way", hunt = { classes = ["submarine"], zone = "basin" }, switches = { towed_sonar = false } }
+loads = { rocket_l = 12, rocket_r = 12 }
+waits = true
+
+[units.rearguard]
+unit = "std:red_corvette"
+side = "red"
+start = { at = [-4000, 9000], heading = "215deg", speed = "14kt" }
+orders = { route = "rearguard_way", hunt = { classes = ["submarine"], zone = "basin" }, switches = { towed_sonar = false } }
+waits = true
+
+[routes.trade_way]
+points = [[-19000, -1500], [-45000, -1000]]
+speed = "9kt"
+
+[routes.carrier_way]
+points = [[-7500, 3800], [-12500, 1800], [-20000, 1500], [-45000, 6000]]
+speed = "14kt"
+
+[routes.vanguard_way]
+points = [[-8000, 2500], [-12500, 400], [-20000, 500], [-45000, 5000]]
+speed = "14kt"
+
+[routes.rearguard_way]
+points = [[-7000, 5500], [-12500, 3300], [-20000, 2800], [-45000, 7000]]
+speed = "14kt"
+
+# To the place at which the carrier usually goes down.
+[routes.survivors]
+points = [[-11500, 2800]]
+speed = "12kt"
+
+[routes.way_out]
+points = [[-15400, -6900]]
+speed = "7kt"
+
+[zones.lair]
+at = [-14200, -5000]
+radius = "1500m"
+
+[zones.basin]
+at = [-12500, 0]
+radius = "7km"
+
+# After the alarm the corvettes look for the boat around the carrier and do not follow into the trench in the southwest.
+[zones.search]
+at = [-11500, 1000]
+radius = "5km"
+
+[zones.ahead]
+at = [-12000, 600]
+radius = "1200m"
+
+[zones.hunting_ground]
+at = [-13000, 1000]
+radius = "7km"
+
+# Where the boat waits: over deep water, four kilometres beside the way of the first corvette.
+[zones.ambush]
+at = [-13700, -3700]
+radius = "600m"
+
+# Around that place: where the distance of the carrier has to be found, and where a torpedo reaches it.
+[zones.near]
+at = [-13700, -3700]
+radius = "8800m"
+
+[zones.within_reach]
+at = [-13700, -3700]
+radius = "7500m"
+
+# The altitude is that of the middle of the hull, which lies 3.5 m below the surface when the boat is afloat.
+[zones.cold_water]
+at = [-14000, -4000]
+radius = "40km"
+altitude = ["-400m", "-70m"]
+
+[zones.exit]
+at = [-15400, -6900]
+radius = "900m"
+
+[zones.open_sea]
+at = [-31000, 3500]
+radius = "6km"
+
+[objectives.listen]
+text = { ja = "聞こえた船の場所を、舵を切って突き止める", en = "Turn to find out where the ship is that you hear" }
+
+[objectives.ambush]
+text = { ja = "境目の下を、待ち伏せの場所へ進む", en = "Go to the ambush below the layer" }
+required = false
+hidden = true
+mark = { zone = "ambush" }
+
+[objectives.carrier]
+text = { ja = "赤軍の空母を沈める", en = "Sink the red aircraft carrier" }
+
+[objectives.escape]
+text = { ja = "南西の目標地点へ離れる", en = "Leave for the mark in the southwest" }
+mark = { zone = "exit" }
+hidden = true
+
+[objectives.unfound]
+text = { ja = "最後まで見つからない", en = "Leave without ever having been found" }
+required = false
+
+[objectives.corvettes]
+text = { ja = "コルベットを 2 隻とも沈める", en = "Sink both corvettes" }
+required = false
+hidden = true
+
+# A lonely freighter, on which the player learns to listen.
+[triggers.welcome]
+when = "start"
+delay = "2s"
+do = [{ message = { from = { ja = "副長", en = "First officer" }, text = { ja = "艦長、赤軍の空母は 20 分ほどで北東から盆地に入ります。それまでに耳を慣らしましょう。W を 1 回押して 6 kt で進んでください。それより速いと、よく聞こえません。", en = "Captain, the red carrier will reach the basin from the northeast in about twenty minutes. Let us use the time and train our ears. Press W once and go at 6 knots. Any faster, and we hear little." } } }]
+
+[triggers.first_sound]
+when = { all = [{ done = "welcome" }, { heard = { unit = "halcyon", by = "manta" } }] }
+delay = "14s"
+do = [{ message = { from = { ja = "ソナー", en = "Sonar" }, text = { ja = "北に、ゆっくり回るスクリューが 1 つ。円の表示の線の先にいますが、距離はまだ分かりません。A を押して西へ向くまで曲がり、線を横切ってしばらくまっすぐ進んでください。. で時間を速められます。", en = "One slow screw in the north. It is somewhere on the line in the round display, but I cannot tell how far. Hold A until we head west, and then go straight on across the line for a while. Speed up time with the key . if you like." } } }]
+
+[triggers.patience]
+when = { all = [{ time = "330s" }, { not = { detected = { unit = "halcyon", by = "blue" } } }] }
+do = [{ message = { from = { ja = "ソナー", en = "Sonar" }, text = { ja = "まだ距離が決まりません。もう一度、反対側へ大きく曲がってください。遅いほどよく聞こえます。", en = "I still have no distance. Please turn to the other side once more. The slower we are, the better I hear." } } }]
+
+[triggers.placed]
+when = { detected = { unit = "halcyon", by = "blue" } }
+delay = "3s"
+do = [
+    { complete = "listen" },
+    { message = { from = { ja = "ソナー", en = "Sonar" }, text = { ja = "場所が出ました。だ円が小さいほど確かです。民間の貨物船なので、放っておきましょう。空母も、同じやり方で見つけます。", en = "There it is. The smaller the ellipse, the better I know the place. It is a civilian freighter, so let it go. We will find the carrier in the same way." } } },
+]
+
+[triggers.long_enough]
+when = { time = "9min" }
+do = []
+
+# The group comes when the lesson is over.
+[triggers.group]
+when = { any = [{ done = "placed" }, { done = "long_enough" }] }
+delay = "100s"
+do = [{ complete = "listen" }, { spawn = ["vanguard", "carrier", "rearguard"] }]
+
+[triggers.screws]
+when = { any = [{ heard = { unit = "vanguard", by = "manta" } }, { heard = { unit = "rearguard", by = "manta" } }] }
+delay = "8s"
+do = [{ message = { from = { ja = "ソナー", en = "Sonar" }, text = { ja = "北東に速いスクリュー。コルベットです。潜水艦を探しに、先に来ます。", en = "Fast screws in the northeast. That is a corvette. It runs ahead to look for submarines." } } }]
+
+[triggers.hide]
+when = { all = [{ done = "screws" }, { not = { inside = { unit = "manta", zone = "cold_water" } } }] }
+delay = "7s"
+do = [{ message = { from = { ja = "副長", en = "First officer" }, text = { ja = "Q で境目の下へ潜りましょう。深度計の青い線より下では、敵のソナーはほとんど届きません。速さは 6 kt までにしてください。", en = "Let us dive below the layer with Q. Under the blue line on the depth scale their sonars hardly reach us. Do not go faster than 6 knots." } } }]
+
+[triggers.heavy_screws]
+when = { heard = { unit = "carrier", by = "manta" } }
+delay = "22s"
+do = [
+    { order = { unit = "manta", orders = { attack = ["carrier"], hunt = { classes = ["ship"], zone = "hunting_ground" } } } },
+    { message = { from = { ja = "ソナー", en = "Sonar" }, text = { ja = "その後ろに、重く大きな音。空母です。盆地の北の縁を通って西へ向かいます。", en = "And behind it something large and heavy. That is the carrier. It is going west along the northern edge of the basin." } } },
+]
+
+[triggers.lie_in_wait]
+when = { done = "heavy_screws" }
+delay = "9s"
+do = [
+    { reveal = "ambush" },
+    { message = { from = { ja = "副長", en = "First officer" }, text = { ja = "追っても間に合わないので、行く先で待ちましょう。印を付けた場所まで 6 kt で進んでください。境目の下で聞いているだけなら、気づかれません。", en = "We cannot run after it, so let us wait beside its way. Go to the mark at 6 knots. Below the layer, nobody notices a boat that only listens." } } },
+]
+
+[triggers.in_place]
+when = { all = [{ done = "lie_in_wait" }, { inside = { unit = "manta", zone = "ambush" } }, { inside = { unit = "manta", zone = "cold_water" } }] }
+do = [{ complete = "ambush" }]
+
+[triggers.waits]
+when = { all = [{ done = "in_place" }, { not = { done = "near" } }, { not = { done = "away" } }] }
+delay = "3s"
+do = [{ message = { from = { ja = "副長", en = "First officer" }, text = { ja = "ここです。S で機関を止めて待ちましょう。. で時間を速めてください。空母が近づいたら知らせます。", en = "This is the place. Stop the engines with S, and let the time run with the key . until we report the carrier." } } }]
+
+[triggers.passing]
+when = { all = [{ done = "lie_in_wait" }, { inside = { unit = "vanguard", zone = "ahead" } }, { not = { done = "away" } }] }
+do = [{ message = { from = { ja = "ソナー", en = "Sonar" }, text = { ja = "先頭のコルベットが北を通ります。静かに。空母は、その 10 分ほど後ろです。", en = "The first corvette passes in the north. Quiet, please. The carrier is about ten minutes behind it." } } }]
+
+# A boat that waits does not learn the distance.
+[triggers.near]
+when = { all = [{ done = "lie_in_wait" }, { inside = { unit = "carrier", zone = "near" } }] }
+do = []
+
+[triggers.measure]
+when = { all = [{ done = "near" }, { not = { detected = { unit = "carrier", by = "blue" } } }] }
+do = [{ message = { from = { ja = "ソナー", en = "Sonar" }, text = { ja = "空母が近づきますが、まだ距離が分かりません。W を 1 回押して 6 kt に戻し、A で西へ、2 分ほどたったら D で東へ曲がってください。", en = "The carrier comes nearer, but I still have no distance. Press W once for 6 knots and turn west with A. After about two minutes, turn east with D." } } }]
+
+[triggers.in_reach]
+when = { all = [{ done = "lie_in_wait" }, { detected = { unit = "carrier", by = "blue" } }, { inside = { unit = "carrier", zone = "within_reach" } }] }
+delay = "3s"
+do = [{ message = { from = { ja = "副長", en = "First officer" }, text = { ja = "空母が届く所へ来ました。先頭のコルベットの後ろです。T で選び、「大きな音の艦船」と出れば間違いありません。「発射可能」と出たら Space で 4 本放ちましょう。1 本では沈みません。", en = "The carrier comes within reach, behind the first corvette. Choose it with T: it is the LOUD SHIP. Press Space when you read READY TO LAUNCH, and fire four torpedoes, because one does not sink it." } } }]
+
+[triggers.away]
+when = { launched = { by = "manta", class = "torpedo" } }
+delay = "12s"
+do = [
+    { reveal = "corvettes" },
+    { message = { from = { ja = "副長", en = "First officer" }, text = { ja = "魚雷は誘導線の先を走っています。12 kt を超えると線が切れます。敵は魚雷の来た方を探すので、放ち終えたら 6 kt で南西へ離れましょう。", en = "The torpedoes run on their wires, which break above 12 knots. The enemy will search where they came from. When you have fired, move away to the southwest at 6 knots." } } },
+]
+
+# The corvettes leave their places to look for the boat, and listen below the layer as well.
+[triggers.alarm]
+when = { done = "away" }
+delay = "90s"
+do = [
+    { order = { unit = "vanguard", orders = { hunt = { classes = ["submarine"], zone = "search" }, switches = { towed_sonar = true } } } },
+    { order = { unit = "rearguard", orders = { hunt = { classes = ["submarine"], zone = "search" }, switches = { towed_sonar = true } } } },
+]
+
+[triggers.towed]
+when = { all = [{ done = "alarm" }, { not = { destroyed = ["vanguard"] } }] }
+delay = "20s"
+do = [{ message = { from = { ja = "ソナー", en = "Sonar" }, text = { ja = "先頭のコルベットが向きを変えました。ソナーをケーブルで、境目の下まで降ろしています。これからは、ここにいても聞かれます。静かに離れましょう。", en = "The first corvette has turned, and lowers a sonar on a cable below the layer. From now on they can hear us here too. Let us leave quietly." } } }]
+
+# By now the first torpedoes have hit or run past.
+[triggers.salvo_over]
+when = { done = "away" }
+delay = "5min"
+do = []
+
+[triggers.hit]
+when = { all = [{ done = "salvo_over" }, { damaged = "carrier" }, { not = { destroyed = ["carrier"] } }, { not = { done = "empty" } }] }
+do = [{ message = { from = { ja = "ソナー", en = "Sonar" }, text = { ja = "空母に命中しましたが、まだ浮いて走っています。聞こえるうちに、同じ目標へもう 2 本放ちましょう。", en = "We have hit the carrier, but it is still afloat and under way. Let us fire two more at it while we hear it." } } }]
+
+[triggers.missed]
+when = { all = [{ done = "salvo_over" }, { not = { damaged = "carrier" } }, { not = { destroyed = ["carrier"] } }, { not = { done = "empty" } }] }
+do = [{ message = { from = { ja = "ソナー", en = "Sonar" }, text = { ja = "空母には当たっていません。魚雷はまだあります。T で空母を選び直して、もう一度放ちましょう。", en = "Nothing has hit the carrier. There are torpedoes left: choose it with T once more, and fire again." } } }]
+
+[triggers.found]
+when = { detected = { unit = "manta", by = "red" } }
+do = [
+    { fail = "unfound" },
+    { message = { from = { ja = "副長", en = "First officer" }, text = { ja = "見つかりました! 深さと針路を変えて、境目の反対側へ。魚雷が赤く出たら艦尾を向けて全速、2 km より近くなったら C で囮を放って横へ。", en = "They have found us! Change depth and course, and get to the other side of the layer. When a torpedo shows in red, turn the stern to it at full speed. Closer than 2 km, release a noisemaker with C and turn aside." } } },
+]
+
+[triggers.sunk]
+when = { destroyed = ["carrier"] }
+delay = "4s"
+do = [
+    { complete = "carrier" },
+    { reveal = "escape" },
+    { reveal = "corvettes" },
+    { order = { unit = "manta", orders = { route = "way_out" } } },
+    { order = { unit = "rearguard", orders = { route = "survivors", hold_fire = true } } },
+    { message = { from = { ja = "ソナー", en = "Sonar" }, text = { ja = "大きな爆発、船体の折れる音。空母が沈んでいきます。コルベットの 1 隻が、乗組員を助けに向かいました。", en = "Heavy explosions, and a hull that breaks. The carrier is going down. One of the corvettes turns to pick up the crew." } } },
+]
+
+[triggers.go_home]
+when = { done = "sunk" }
+delay = "8s"
+do = [{ message = { from = { ja = "副長", en = "First officer" }, text = { ja = "帰りましょう。南西の印まで、境目の下を静かに。コルベットは爆発のあった所から探し始めます。急げば聞こえます。", en = "Time to go home, to the mark in the southwest. Stay below the layer and be quiet. The corvettes begin their search where we were. If we hurry, they hear us." } } }]
+
+[triggers.corvettes_sunk]
+when = { destroyed = ["vanguard", "rearguard"] }
+do = [{ complete = "corvettes" }]
+
+[triggers.home]
+when = { all = [{ done = "sunk" }, { inside = { unit = "manta", zone = "exit" } }] }
+do = [{ complete = "escape" }]
+
+[triggers.unnoticed]
+when = { all = [{ done = "home" }, { not = { done = "found" } }] }
+do = [{ complete = "unfound" }]
+
+[triggers.freighter_sunk]
+when = { destroyed = ["halcyon"] }
+do = [
+    { message = { from = { ja = "副長", en = "First officer" }, text = { ja = "沈んだのは民間の貨物船です。作戦は中止、引き揚げます。", en = "That was a civilian freighter. The operation is over, and we go home." } } },
+    { end = { success = false } },
+]
+
+[triggers.got_away]
+when = { inside = { unit = "carrier", zone = "open_sea" } }
+do = [
+    { fail = "carrier" },
+    { message = { from = { ja = "副長", en = "First officer" }, text = { ja = "空母は外海へ出ました。もう追いつけません。", en = "The carrier has reached the open sea. We cannot catch up with it any more." } } },
+]
+
+[triggers.empty]
+when = { all = [{ spent = { unit = "manta", launcher = "torpedo" } }, { not = { destroyed = ["carrier"] } }] }
+delay = "10s"
+do = [
+    { fail = "carrier" },
+    { message = { from = { ja = "副長", en = "First officer" }, text = { ja = "魚雷を撃ち尽くしました。空母はまだ浮いています。", en = "All torpedoes are gone, and the carrier is still afloat." } } },
+]

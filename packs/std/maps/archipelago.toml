@@ -54,6 +54,14 @@ radius = "3km"
 height = "-220m"
 blend = "2.5km"
 
+# Leads from the basin to the southwest, between two islands.
+[layers.deep_trench]
+type = "plateau"
+at = [-15500, -7200]
+radius = "2.2km"
+height = "-190m"
+blend = "2.3km"
+
 # Lets the ground descend gently to the harbor on the north coast.
 [layers.harbor_ground]
 type = "plateau"

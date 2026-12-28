@@ -7,6 +7,7 @@ use kazakiri_sim::event::Status;
 use kazakiri_sim::glam::{DQuat, DVec2, DVec3};
 use kazakiri_sim::unit::MotionState;
 use kazakiri_sim::{Command, Controls, Course, Defence, Drive, Event, Kinds, Order, STEP, UnitId, Way, World, rotor};
+use std::f64::consts::FRAC_PI_2;
 use support::*;
 
 fn messages(events: &[(f64, Event)]) -> Vec<(f64, String)> {
@@ -939,6 +940,141 @@ fn the_sonar_practice_teaches_to_turn_and_to_hide_below_the_layer() {
         assert_eq!((status, said(&events, "They have found you")), (Some(unseen), (unseen == Status::Failed) as usize), "at {depth} m after {:.0} s", w.time());
         assert_eq!(progress.outcome, (depth > 60.0).then_some(true), "the boat has to go below the layer");
     }
+}
+
+/// Plays the mission below the layer in the submarine and does what the radio says, from nothing but what the boat hears.
+fn follow_below_the_layer(seed: u64) -> (World, Vec<(f64, Event)>) {
+    const KNOT: f64 = 1852.0 / 3600.0;
+    const DEEP: f64 = 85.0;
+    let mut w = standard("std:below_the_layer", seed);
+    let own = w.player();
+    let tubes = part(&w, own, "torpedo");
+    let toward = |w: &World, zone: &str| {
+        let ((x, z), p) = (w.mission().mission.zones[zone].at.xz(), w.get(own).unwrap().position);
+        (x - p.x).atan2(p.z - z)
+    };
+    let (mut all, mut news) = (vec![], vec![]);
+    // Heading, speed in knots and depth that the player holds, and the torpedoes that are still to be fired at the carrier.
+    let (mut heading, mut knots, mut depth, mut salvo) = (10f64.to_radians(), 6.0, 40.0, 0);
+    let (mut fired, mut side, mut waits, mut turns, mut advised) = (f64::NEG_INFINITY, 1.0, false, None, f64::INFINITY);
+    while w.time() < 7200.0 && w.mission().outcome.is_none() && w.get(own).is_some_and(|u| u.alive()) {
+        news.extend(run(&mut w, 1.0, |_| {}));
+        let hears = |part: &str| said(&news, part) > 0;
+        let now = w.time();
+        let mut orders = vec![];
+        if hears("Hold A until we head west") {
+            heading = -100f64.to_radians();
+        }
+        if hears("turn to the other side once more") {
+            heading = 30f64.to_radians();
+        }
+        if hears("dive below the layer with Q") {
+            depth = DEEP;
+        }
+        if hears("wait beside its way") {
+            waits = true;
+        }
+        if waits && fired < 0.0 && turns.is_none() {
+            (heading, knots) = (toward(&w, "ambush"), if objective(&w, "ambush") == Status::Complete { 0.0 } else { 6.0 });
+        }
+        if hears("Press W once for 6 knots and turn west") {
+            turns = Some(now);
+        }
+        if let Some(since) = turns.filter(|_| fired < 0.0) {
+            (heading, knots) = (if (((now - since) / 130.0) as u64).is_multiple_of(2) { -FRAC_PI_2 } else { FRAC_PI_2 }, 6.0);
+        }
+        if hears("fire four torpedoes") {
+            (salvo, advised) = (4, now);
+        }
+        // The loud ship, or after a while the one that is heard best.
+        let placed = || w.sounds(own).iter().filter(|s| s.hostile == Some(true) && s.is_fixed());
+        let loud = placed().find(|s| w.loudness(s).is_some_and(|n| n > 38.0));
+        let known = loud.or_else(|| placed().filter(|_| now > advised + 60.0).max_by(|a, b| a.strength.total_cmp(&b.strength))).map(|s| s.id);
+        let runs = w.units().iter().any(|u| u.alive() && u.class() == Class::Torpedo && u.launch.is_some_and(|l| l.by == own));
+        let sunk = objective(&w, "carrier") == Status::Complete;
+        if salvo == 0 && fired > 0.0 && !sunk && !runs && now > fired + 60.0 {
+            salvo = 2;
+        }
+        if salvo > 0 && known.is_some() {
+            orders.push(Order::Target(known));
+            if w.get(own).unwrap().target == known && w.can_launch(own, tubes).is_ok() {
+                orders.push(Order::Launch("torpedo".into()));
+                (salvo, fired) = (salvo - 1, now);
+                heading = toward(&w, "exit");
+            }
+        }
+        if hears("time to go home") || sunk {
+            (heading, knots) = (toward(&w, "exit"), 6.0);
+        }
+        // Away from a torpedo at full speed, and aside behind a noisemaker.
+        let mut flees = None;
+        if let Some(line) = w.torpedoes_near(own).first().copied() {
+            let away = (-line.x).atan2(line.z);
+            let near = line.length() < 2000.0;
+            flees = Some(away + if near { side } else { 0.0 });
+            if near && (now as u64).is_multiple_of(20) {
+                side = -side;
+                orders.push(Order::Launch("noisemaker".into()));
+            }
+        }
+        let unit = w.get(own).unwrap();
+        let bow = unit.forward();
+        let off = kazakiri_sim::ship::wrap(flees.unwrap_or(heading) - bow.x.atan2(-bow.z));
+        let throttle = if flees.is_some() { 1.0 } else { knots * KNOT / (30.0 * KNOT) };
+        orders.extend([Order::Drive(Drive { throttle, turn: (1.5 * off).clamp(-1.0, 1.0), brake: false }), Order::Dive(if flees.is_some() { 150.0 } else { depth })]);
+        all.append(&mut news);
+        w.step(&orders.into_iter().map(|order| Command { unit: own, order }).collect::<Vec<_>>());
+        news.extend(w.events().iter().map(|e| (now, e.clone())));
+    }
+    all.append(&mut news);
+    (w, all)
+}
+
+#[test]
+fn a_player_who_follows_the_radio_comes_home_from_below_the_layer() {
+    let (mut won, mut alive) = (0, 0);
+    for seed in 1..=4 {
+        let (w, events) = follow_below_the_layer(seed);
+        let steps = ["train our ears", "One slow screw", "There it is", "Fast screws", "dive below the layer with Q", "That is the carrier", "wait beside its way", "This is the place", "The first corvette passes", "The carrier comes within reach", "The torpedoes run on their wires", "lowers a sonar on a cable"];
+        assert_eq!(steps.map(|part| said(&events, part)), [1; 12], "seed {seed}: {:?}", messages(&events));
+        // No silence is longer than a minute and a half at the highest speed of time.
+        let times: Vec<f64> = messages(&events).iter().map(|m| m.0).take_while(|t| *t < 1500.0).collect();
+        assert!(times.windows(2).all(|t| t[1] - t[0] < 720.0), "seed {seed}: {times:.0?}");
+        alive += w.find("manta").is_some_and(|u| u.alive()) as u32;
+        won += (w.mission().outcome == Some(true)) as u32;
+    }
+    assert!(alive >= 3 && won >= 2, "won {won}, alive {alive}");
+}
+
+#[test]
+fn automatic_crews_sink_the_carrier_and_come_home() {
+    let won = (1..=4).filter(|seed| {
+        let mut w = standard("std:below_the_layer", *seed);
+        play(&mut w, 100.0);
+        w.mission().outcome == Some(true)
+    });
+    assert!(won.count() >= 2);
+}
+
+#[test]
+fn whoever_only_waits_below_the_layer_loses_the_carrier_and_nothing_else() {
+    let mut w = standard("std:below_the_layer", 1);
+    let own = w.player();
+    w.step(&[Command { unit: own, order: Order::Drive(Drive::default()) }, Command { unit: own, order: Order::Dive(85.0) }]);
+    let mut events = vec![];
+    while w.mission().outcome.is_none() && w.time() < 6000.0 {
+        events.extend(run(&mut w, 1.0, |_| {}));
+    }
+    assert_eq!((w.mission().outcome, objective(&w, "carrier"), objective(&w, "listen")), (Some(false), Status::Failed, Status::Complete));
+    assert_eq!((said(&events, "reached the open sea"), said(&events, "They have found us")), (1, 0));
+    assert!(w.get(own).is_some_and(|u| u.alive()));
+}
+
+#[test]
+fn sinking_the_freighter_ends_the_hunt_for_the_carrier() {
+    let mut w = standard("std:below_the_layer", 1);
+    let events = kill(&mut w, "halcyon");
+    assert_eq!((w.mission().outcome, said(&events, "a civilian freighter")), (Some(false), 1));
 }
 
 /// Attacks a target from a ship like a player who pings again and again, with a number of shots after every ping, and gives what happens until the target is gone.
