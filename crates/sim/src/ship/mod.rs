@@ -2,12 +2,16 @@
 
 pub(crate) mod beach;
 mod captain;
+mod chase;
 mod cushion;
 mod dive;
 mod dodge;
 mod flood;
+mod hunter;
+mod stalker;
 
 pub use beach::{Flaw, GENTLY, Landfall};
+pub(crate) use chase::{Chase, room};
 pub(crate) use cushion::rides;
 pub use dive::{Dive, Stage};
 pub(crate) use dodge::Dodge;
@@ -18,6 +22,7 @@ use crate::damage::first;
 use crate::event::Drive;
 use crate::flight::STEP;
 use crate::mines::berth;
+use crate::picture::Contact;
 use crate::statics::Statics;
 use crate::unit::{MotionState, Unit, UnitId};
 use crate::vehicle::block::{Block, flat};
@@ -642,7 +647,9 @@ impl World {
         let meets = |other: [f64; 2]| layer[0] - other[1] < SEPARATION && other[0] - layer[1] < SEPARATION;
         let friends = self.units.iter().filter(|u| u.id != unit.id && u.alive() && u.side == unit.side && span(u).is_some_and(meets));
         let friends = friends.filter_map(|u| Some(Neighbor { id: u.id, at: u.position, velocity: u.velocity, length: length(u)? }));
-        let others = self.known(unit.id).iter().filter(|c| matches!(c.class, Class::Ship | Class::Submarine) && meets([-STRANGE_DRAFT, FREEBOARD]));
+        // Without an echo nobody knows the depth of a boat, which then counts as being on the surface.
+        let height = |c: &Contact| if c.under && c.position.y < -STRANGE_DRAFT { [c.position.y - STRANGE_DRAFT, c.position.y + STRANGE_DRAFT] } else { [-STRANGE_DRAFT, FREEBOARD] };
+        let others = self.known(unit.id).iter().filter(|c| matches!(c.class, Class::Ship | Class::Submarine) && meets(height(c)));
         friends.chain(others.map(|c| Neighbor { id: c.unit, at: c.at(self.time()), velocity: c.velocity_at(self.time()), length: own })).collect()
     }
 

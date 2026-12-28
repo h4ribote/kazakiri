@@ -160,7 +160,7 @@ pub struct Orders {
     pub route: Option<String>,
     /// Names of units to attack with every suitable weapon once they are detected.
     pub attack: Vec<String>,
-    /// Kinds of hostile units that an aircraft attacks inside of a zone.
+    /// Kinds of hostile units that an airplane, a ship or a submarine looks for and attacks inside of a zone.
     pub hunt: Option<Hunt>,
     /// Name of a unit of the own side that an aircraft flies beside and protects from hostile aircraft.
     pub escort: Option<String>,

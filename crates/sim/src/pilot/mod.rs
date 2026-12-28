@@ -24,7 +24,7 @@ use crate::evasion::Alarm;
 use crate::flight::Controls;
 use crate::picture::{Contact, ContactId, Threat};
 use crate::ship::beach::Stage;
-use crate::ship::{Dodge, heading};
+use crate::ship::{Chase, Dodge, heading};
 use crate::unit::{MotionState, Unit, UnitId};
 use crate::vehicle::driver::Driver;
 use crate::world::World;
@@ -70,6 +70,8 @@ pub struct Orders {
     fight: Fight,
     /// The unit that a ship hunts, with the place where it was last seen.
     pub(crate) sought: Option<(UnitId, DVec3)>,
+    /// Progress of a ship or a submarine that hunts in a zone.
+    pub(crate) chase: Chase,
     /// Where a ship has laid its last mine.
     pub(crate) laid: Option<DVec3>,
     /// Attack on a ship by missiles.

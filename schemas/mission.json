@@ -2284,7 +2284,7 @@
               "type": "null"
             }
           ],
-          "description": "Kinds of hostile units that an aircraft attacks inside of a zone."
+          "description": "Kinds of hostile units that an airplane, a ship or a submarine looks for and attacks inside of a zone."
         },
         "land": {
           "default": null,
@@ -2461,7 +2461,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Kinds of hostile units that an aircraft attacks inside of a zone."
+          "description": "Kinds of hostile units that an airplane, a ship or a submarine looks for and attacks inside of a zone."
         },
         "land": {
           "anyOf": [

@@ -1,4 +1,4 @@
-//! Automatic captains: they follow routes, lay mines, hunt ordered targets and launch at them.
+//! Automatic captains: they follow routes, lay mines, go after their targets and launch at them. How they find what hides under water is decided in `chase`.
 
 use crate::picture::{Contact, ContactId};
 use crate::pilot::{LAUNCH_SHARE, Orders, STALE, circle, launchers};
@@ -39,19 +39,27 @@ impl World {
         let cannon = |launcher: usize| self.shell(&unit.kind.equipment[launcher].spec).is_some();
         // Cannons go on firing while their shells are on the way.
         let due = |launcher: usize, c: &Contact| cannon(launcher) || self.in_flight(id, c.id) < SALVO;
-        let fresh: Vec<&Contact> = self.attackable(unit).filter(|c| c.is_fresh(now, STALE)).collect();
+        let fresh: Vec<&Contact> = self.surface_targets(unit).filter(|c| c.is_fresh(now, STALE)).collect();
         let pairs: Vec<(usize, ContactId)> = fresh.iter().flat_map(|c| free.iter().filter(|i| due(**i, c) && self.reaches(unit, **i, c)).map(|i| (*i, c.id))).collect();
         let ready = pairs.iter().copied().find(|(launcher, target)| self.open(unit, *launcher, *target) && self.can_release(unit, *launcher, Some(*target)).is_ok());
         // Launchers that have to turn follow the first target that one of them can hit.
-        let target = pairs.first().map(|p| p.1).or_else(|| self.attackable(unit).find(|c| self.weapon_against(unit, Some(c)).is_some()).map(|c| c.id));
+        let target = pairs.first().map(|p| p.1).or_else(|| self.surface_targets(unit).find(|c| self.weapon_against(unit, Some(c)).is_some()).map(|c| c.id));
+        let mut plan = self.go_hunting(unit, spec, &mut orders.chase);
+        let strike = plan.as_ref().and_then(|p| self.strikes_with(unit, p));
+        let target = plan.as_ref().and_then(|p| p.target).map(|(id, _)| id).or(target);
+        // One decision pings once.
+        let pings = orders.chase.plan.as_mut().is_some_and(|p| std::mem::take(&mut p.ping));
         // Landing comes before the route.
         let tack = self.go_ashore(unit, &mut orders, spec);
         let landing = tack.as_ref().filter(|t| t.goal.is_none()).map(|t| (t.course, t.speed));
         let ramp = (orders.landing == Stage::Back && unit.orders.landing == Stage::Ashore).then(|| unit.kind.def.holds().map(|(i, ..)| i).collect::<Vec<_>>());
-        let course = tack.as_ref().map(|t| (Some(t.course), t.speed.max(0.0))).or(course);
-        let point = if tack.is_some() { None } else { point };
+        let depth = plan.as_ref().and_then(|p| p.depth);
+        // What a hunter has found comes before the route, and its search after everything else.
+        let engaged = plan.take_if(|p| p.engaged && tack.is_none()).map(|p| (Some(p.course), p.speed));
+        let point = if tack.is_some() || engaged.is_some() { None } else { point };
+        let course = tack.as_ref().map(|t| (Some(t.course), t.speed.max(0.0))).or(engaged).or(course);
         let on_route = course.is_some();
-        let course = course.or_else(|| self.hunt(unit, &mut orders, spec).map(|(course, speed)| (Some(course), speed)));
+        let course = course.or_else(|| self.hunt(unit, &mut orders, spec).map(|(course, speed)| (Some(course), speed))).or(plan.map(|p| (Some(p.course), p.speed)));
         let MotionState::Ship(state) = &unit.motion else { return };
         // Aircraft that come down to the deck need a ship that goes straight on.
         let steady = self.expects_landing(id);
@@ -62,11 +70,17 @@ impl World {
 
         let unit = self.get_mut(id).unwrap();
         (unit.orders, unit.target) = (orders, target);
-        if let MotionState::Ship(state) = &mut unit.motion {
+        if let (MotionState::Ship(state), Motion::Ship(spec)) = (&mut unit.motion, &unit.kind.def.motion) {
             (state.course, state.order) = ordered;
             let distance = point.map(|p| p.distance(unit.position)).or(tack.and_then(|t| t.goal));
             state.goal = distance.filter(|_| answer.course.is_none() && !steady).unwrap_or(f64::INFINITY);
             (state.defensive, state.landing) = (answer.course, landing);
+            // A boat that has to stay on the surface because of its holes does so.
+            if let Some(depth) = depth.filter(|_| state.sparing(spec).is_infinite())
+                && let Some(dive) = &mut state.dive
+            {
+                dive.ordered = depth;
+            }
         }
         // The ramp comes up before the ship leaves.
         ramp.into_iter().flatten().for_each(|i| unit.equipment[i].on = false);
@@ -79,11 +93,25 @@ impl World {
         if let Some((launcher, target)) = ready {
             self.release_from(id, launcher, Some(target)).expect("the launch was found possible");
         }
+        if let Some((launcher, target)) = strike {
+            // The first try may only open the doors.
+            _ = self.release_from(id, launcher, target);
+        }
+        if pings {
+            _ = self.ping(id);
+        }
+    }
+
+    /// Ordered targets, and on ships that stay on the surface also those above the water that they hunt.
+    fn surface_targets<'a>(&'a self, unit: &'a Unit) -> impl Iterator<Item = &'a Contact> {
+        let hunts = unit.orders.given.hunt.is_some() && unit.dive().is_none();
+        let hunted = self.known(unit.id).iter().filter(move |c| hunts && c.hostile && !c.under && c.class != Class::Submarine && self.is_hunted(&unit.orders.given, c));
+        self.attackable(unit).chain(hunted)
     }
 
     /// Course and speed of a ship toward an ordered target: up to a distance at which its longest weapon hits, and then around the target. A target that has been lost is searched where it was last seen.
     fn hunt(&self, unit: &Unit, orders: &mut Orders, spec: &Ship) -> Option<(f64, f64)> {
-        let known = self.attackable(unit).find_map(|c| Some((c, self.longest_reach(unit, c.class)?)));
+        let known = self.surface_targets(unit).find_map(|c| Some((c, self.longest_reach(unit, c.class)?)));
         if let Some((c, distance)) = known {
             orders.sought = Some((c.unit, c.position));
             return Some(keep_distance(unit, spec, c.at(self.time()), c.velocity_at(self.time()), distance));
@@ -105,7 +133,7 @@ impl World {
 }
 
 /// Course and speed of a ship that lead to a moving place up to a distance, and then around it on the side to which the ship already points.
-fn keep_distance(unit: &Unit, spec: &Ship, place: DVec3, velocity: DVec3, distance: f64) -> (f64, f64) {
+pub(super) fn keep_distance(unit: &Unit, spec: &Ship, place: DVec3, velocity: DVec3, distance: f64) -> (f64, f64) {
     let line = (place - unit.position).with_y(0.0);
     if line.length() > 1.05 * distance {
         return (heading(line), *spec.max_speed);

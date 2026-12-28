@@ -817,6 +817,7 @@ fn missions_have_to_work() {
         ),
         ("zones.woods = { at = [0, 0], radius = \"1km\" }\nunits.hero.orders.bombard = \"woods\"", "units.hero.orders.bombard: \"hero\" has no fire control with a launcher that releases at places, which has \"lob\" or \"at_places = true\", so that the order has no effect"),
         ("units.tower = { unit = \"a:post\", side = \"blue\", start = { at = [900, 0] }, orders = { escort = \"hero\" } }", "units.tower.orders.escort: only airplanes carry out the order \"escort\""),
+        ("zones.woods = { at = [0, 0], radius = \"1km\" }\nunits.late.orders.hunt = { classes = [\"aircraft\"], zone = \"woods\" }", "units.late.orders.hunt: only airplanes, ships and submarines carry out the order \"hunt\""),
         ("units.hero.orders.escort = \"hero\"", "units.hero.orders.escort: a unit cannot escort itself"),
         ("units.hero.orders.escort = \"late\"", "units.hero.orders.escort: the unit \"late\" is on the side \"red\", and \"hero\" on the side \"blue\""),
         ("triggers.begin.do = [{ complete = \"win\" }]", "units.late.waits: no trigger spawns this unit, so that it never appears; a trigger does it with { spawn = [\"late\"] }"),
@@ -1356,6 +1357,26 @@ fn a_hunt_needs_eyes_and_weapons() {
     assert_eq!(check(&(eyes.to_string() + &armed("vehicle"))), none);
     assert_eq!(check(&(eyes.to_string() + "components.rack = { remove = true }\n" + &armed("ship"))), [format!("{at}\"hero\" has no weapon against the class \"vehicle\"")]);
     assert_eq!(check(&armed("vehicle")), [format!("{at}no radar or optic of \"hero\", or of a unit of its side on the same net, detects the class \"vehicle\"")]);
+}
+
+#[test]
+fn a_hunt_at_sea_needs_ears_and_weapons() {
+    let packs = Packs::full();
+    let hull = "motion = { type = \"ship\", length = \"90m\", beam = \"12m\", draft = \"4m\", center = [0, 0, 0], max_speed = \"30kt\", response = \"40s\", turning_radius = \"300m\" }";
+    let sinker = "extends = \"a:missile\"\nmotion.sinks = \"7m/s\"";
+    let check = |components: &str| {
+        packs.write("b/units/sinker.toml", sinker);
+        packs.write("b/units/hunter.toml", &format!("name = \"Hunter\"\nclass = \"ship\"\nsignature = {{ front = \"1m2\", side = \"1m2\", rear = \"1m2\" }}\n{hull}\n{components}"));
+        packs.write("b/missions/own.toml", "extends = \"a:mission\"\nunits.hunter = { unit = \"b:hunter\", side = \"blue\", start = { at = [0, 0] }, orders = { hunt = { classes = [\"submarine\"], zone = \"goal\" } } }");
+        packs.mistakes()
+    };
+    let ears = "components.sonar = { type = \"sonar\", range = \"2km\" }\n";
+    let rack = |unit: &str| format!("components.rack = {{ type = \"launcher\", unit = \"{unit}\", count = 2, needs_target = false, against = [\"submarine\"] }}\n");
+    let none: [&str; 0] = [];
+    let at = "b/missions/own.toml:2: units.hunter.orders.hunt.classes[0]: ";
+    assert_eq!(check(&(ears.to_string() + &rack("b:sinker"))), none, "charges that roll into the water are weapons");
+    assert_eq!(check(&(ears.to_string() + &rack("a:missile"))), [format!("{at}\"hunter\" has no weapon against the class \"submarine\"")]);
+    assert_eq!(check(&rack("b:sinker")), [format!("{at}no radar, optic or sonar of \"hunter\", or of a unit of its side on the same net, detects the class \"submarine\"")]);
 }
 
 #[test]

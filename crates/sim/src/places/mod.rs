@@ -86,6 +86,7 @@ pub fn check(library: &Library, kinds: &Kinds, mission: &Mission, terrain: &Terr
     places.enclosures();
     places.routes();
     places.beaches();
+    places.hunts();
     places.found.extend(mines::check(kinds, mission, terrain, known));
     places.found
 }

@@ -189,16 +189,22 @@ impl Library {
                     found.push((item.key("attack").index(i), format!("no radar or optic of \"{name}\", or of a unit of its side on the same net, detects the class \"{}\", so that the order has no effect", target.class)));
                 }
             }
-            for (i, class) in orders.hunt.iter().flat_map(|h| h.classes.iter().enumerate()) {
+            // That others cannot hunt at all is a mistake of another kind.
+            let sails = matches!(unit.motion, Motion::Ship(_));
+            let hunt = orders.hunt.as_ref().filter(|_| sails || matches!(unit.motion, Motion::Aircraft(_)));
+            for (i, class) in hunt.iter().flat_map(|h| h.classes.iter().enumerate()) {
                 let at = item.key("hunt").key("classes").index(i);
-                // Guns that are fixed to an aircraft serve only against other aircraft.
+                // Only ships roll charges into the water, and guns that are fixed to an aircraft serve only against other aircraft.
+                let sinks = |id: &Id| self.units.get(id).is_some_and(|u| matches!(&u.value.motion, Motion::Missile(m) if m.sinks.is_some()));
                 let serves = |c: &Component| match c {
-                    Component::Launcher(l) => l.needs_target && class.attacked(&l.against),
+                    Component::Launcher(l) => (l.needs_target || sails && sinks(&l.unit)) && class.attacked(&l.against),
                     Component::Gun(g) => *class == Class::Aircraft && g.turret.is_none(),
                     _ => false,
                 };
-                if !helpers.iter().any(|u| detects(u, *class, true)) {
-                    found.push((at, format!("no radar or optic of \"{name}\", or of a unit of its side on the same net, detects the class \"{class}\"")));
+                let hears = |u: &Unit| sails && u.components.values().any(|c| matches!(c, Component::Sonar(s) if s.seeks(*class)));
+                if !helpers.iter().any(|u| detects(u, *class, true) || hears(u)) {
+                    let sensors = if sails { "radar, optic or sonar" } else { "radar or optic" };
+                    found.push((at, format!("no {sensors} of \"{name}\", or of a unit of its side on the same net, detects the class \"{class}\"")));
                 } else if !unit.components.values().any(serves) {
                     found.push((at, format!("\"{name}\" has no weapon against the class \"{class}\"")));
                 }

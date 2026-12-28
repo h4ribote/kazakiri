@@ -120,4 +120,25 @@ impl Places<'_> {
         }
         self.found.extend(found);
     }
+
+    /// Finds orders to hunt in a zone without water for the ship.
+    pub(super) fn hunts(&mut self) {
+        /// Places that are looked at along the radius of a zone.
+        const LOOKS: i32 = 10;
+        let mut found = vec![];
+        for (item, unit, orders) in self.orders() {
+            let Some((name, zone)) = orders.hunt.as_ref().and_then(|h| self.mission.zones.get_key_value(&h.zone)) else { continue };
+            let item = item.key("hunt").key("zone");
+            let Some(placement) = self.mission.units.get(unit).filter(|_| !(self.known)(&item)) else { continue };
+            let Ok(kind) = self.kinds.get(&placement.unit) else { continue };
+            let Motion::Ship(spec) = &kind.def.motion else { continue };
+            let ((x, z), needed) = (zone.at.xz(), ship::room(spec));
+            let places = (-LOOKS..=LOOKS).flat_map(|i| (-LOOKS..=LOOKS).map(move |k| (i, k))).filter(|(i, k)| i * i + k * k <= LOOKS * LOOKS);
+            let step = *zone.radius / LOOKS as f64;
+            if !places.into_iter().any(|(i, k)| self.terrain.ground(x + i as f64 * step, z + k as f64 * step) < -needed) {
+                found.push((item, format!("the zone \"{name}\" has no water for \"{unit}\", which needs a depth of at least {needed:.0}m to hunt there")));
+            }
+        }
+        self.found.extend(found);
+    }
 }

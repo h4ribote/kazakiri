@@ -152,27 +152,28 @@ impl World {
         self.get(*id).filter(|u| u.alive())
     }
 
+    /// Whether a contact is of a class that orders tell to hunt, and in the zone for it, or soon there.
+    pub(crate) fn is_hunted(&self, given: &kazakiri_data::mission::Orders, c: &Contact) -> bool {
+        let now = self.time();
+        given.hunt.as_ref().and_then(|h| Some((&h.classes, self.progress.mission.zones.get(&h.zone)?))).is_some_and(|(classes, zone)| {
+            let (x, z) = zone.at.xz();
+            let line = (DVec3::new(x, 0.0, z) - c.at(now)).with_y(0.0);
+            let velocity = c.velocity_at(now).with_y(0.0);
+            let time = (line.dot(velocity) / velocity.length_squared().max(1.0)).clamp(0.0, ON_THE_WAY);
+            classes.contains(&c.class) && (line - velocity * time).length() < *zone.radius
+        })
+    }
+
     /// Hostile contacts that the orders of an aircraft tell it to attack: those that they name, those in the zone of a hunt, and those near the unit under escort.
     pub(super) fn quarries<'a>(&'a self, unit: &'a Unit, orders: &Orders) -> Vec<&'a Contact> {
         let now = self.time();
-        let mission = &self.progress.mission;
-        let hunt = orders.given.hunt.as_ref().and_then(|h| Some((&h.classes, mission.zones.get(&h.zone)?)));
         let ward = self.ward(orders).map(|u| u.position);
-        let hunted = |c: &Contact| {
-            hunt.is_some_and(|(classes, zone)| {
-                let (x, z) = zone.at.xz();
-                let line = (DVec3::new(x, 0.0, z) - c.at(now)).with_y(0.0);
-                let velocity = c.velocity_at(now).with_y(0.0);
-                let time = (line.dot(velocity) / velocity.length_squared().max(1.0)).clamp(0.0, ON_THE_WAY);
-                classes.contains(&c.class) && (line - velocity * time).length() < *zone.radius
-            })
-        };
         // A fight that has begun goes on a little farther away.
         let limit = |c: &Contact| if orders.phase == (Phase::Fight { target: c.id }) { GUARDED[1] } else { GUARDED[0] };
         let threatens = |c: &Contact| c.class == Class::Aircraft && ward.is_some_and(|w| c.at(now).distance(w) < limit(c));
         let named: Vec<_> = self.attackable(unit).map(|c| c.id).collect();
         let clouds_last = self.kinds.clouds_last();
-        self.known(unit.id).iter().filter(|c| named.contains(&c.id) || (c.hostile && !c.under && (hunted(c) || threatens(c)) && !c.seems_decoy(clouds_last))).collect()
+        self.known(unit.id).iter().filter(|c| named.contains(&c.id) || (c.hostile && !c.under && (self.is_hunted(&orders.given, c) || threatens(c)) && !c.seems_decoy(clouds_last))).collect()
     }
 
     /// Number of other units of the side that fight against a contact, or have missiles on the way to it.

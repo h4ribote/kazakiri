@@ -325,10 +325,11 @@ impl Senses<'_> {
         if !orders.positions.is_empty() && self.motion(unit).is_some_and(|m| !matches!(m, Motion::Vehicle(_))) {
             self.add(item.key("positions"), format!("\"{unit}\" is no vehicle, so that the order has no effect"));
         }
-        for (entry, given) in [("hunt", orders.hunt.is_some()), ("escort", orders.escort.is_some())] {
-            if given && self.motion(unit).is_some_and(|m| !matches!(m, Motion::Aircraft(_))) {
-                self.add(item.key(entry), format!("only airplanes carry out the order \"{entry}\""));
-            }
+        if orders.hunt.is_some() && self.motion(unit).is_some_and(|m| !matches!(m, Motion::Aircraft(_) | Motion::Ship(_))) {
+            self.add(item.key("hunt"), "only airplanes, ships and submarines carry out the order \"hunt\"".into());
+        }
+        if orders.escort.is_some() && self.motion(unit).is_some_and(|m| !matches!(m, Motion::Aircraft(_))) {
+            self.add(item.key("escort"), "only airplanes carry out the order \"escort\"".into());
         }
         if let Some(ward) = &orders.escort {
             let mistake = match side(ward) {
