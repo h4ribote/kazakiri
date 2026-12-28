@@ -344,6 +344,16 @@
           ],
           "description": "Values that replace those of `environment` in the map."
         },
+        "fields": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Minefield"
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
         "map": {
           "$ref": "#/definitions/Id"
         },
@@ -589,6 +599,34 @@
           },
           "required": [
             "held"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "At most a number of the mines of a field are left.",
+          "properties": {
+            "cleared": {
+              "additionalProperties": false,
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "left": {
+                  "default": 0,
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "field"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "cleared"
           ],
           "type": "object"
         },
@@ -1031,6 +1069,49 @@
                           "$ref": "#/definitions/Remove"
                         }
                       ]
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "At most a number of the mines of a field are left.",
+          "properties": {
+            "cleared": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "field": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/definitions/Remove"
+                        }
+                      ]
+                    },
+                    "left": {
+                      "anyOf": [
+                        {
+                          "format": "uint32",
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "$ref": "#/definitions/Remove"
+                        }
+                      ],
+                      "default": 0
                     }
                   },
                   "type": "object"
@@ -1880,6 +1961,177 @@
         }
       ]
     },
+    "Minefield": {
+      "additionalProperties": false,
+      "description": "Mines that lie in the water from the start. Their places follow from the name of the field, so that they are the same every time.",
+      "properties": {
+        "at": {
+          "$ref": "#/definitions/Place"
+        },
+        "count": {
+          "format": "uint32",
+          "maximum": 300,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "known": {
+          "default": [],
+          "description": "Names of other sides that know every mine and the swept ways, as the own side always does.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "radius": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Must be above 0m and at most 50km."
+        },
+        "side": {
+          "type": "string"
+        },
+        "swept": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Length"
+          },
+          "description": "Names of routes along which nothing lies, each with the width of that way.",
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        "unit": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Id"
+            }
+          ],
+          "description": "Unit with the motion \"buoy\"."
+        }
+      },
+      "required": [
+        "unit",
+        "side",
+        "at",
+        "radius",
+        "count"
+      ],
+      "type": "object"
+    },
+    "MinefieldChanges": {
+      "additionalProperties": false,
+      "description": "Mines that lie in the water from the start. Their places follow from the name of the field, so that they are the same every time.",
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Place"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "count": {
+          "anyOf": [
+            {
+              "format": "uint32",
+              "maximum": 300,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "known": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": [],
+          "description": "Names of other sides that know every mine and the swept ways, as the own side always does."
+        },
+        "radius": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Must be above 0m and at most 50km."
+        },
+        "side": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ]
+        },
+        "swept": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/Length"
+                  },
+                  {
+                    "$ref": "#/definitions/Remove"
+                  }
+                ]
+              },
+              "propertyNames": {
+                "description": "lowercase letters, digits, \"_\" and \"-\"",
+                "pattern": "^[a-z0-9_-]+$"
+              },
+              "type": "object"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Names of routes along which nothing lies, each with the width of that way."
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Id"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Unit with the motion \"buoy\"."
+        }
+      },
+      "type": "object"
+    },
     "Objective": {
       "additionalProperties": false,
       "properties": {
@@ -2037,6 +2289,14 @@
         "land": {
           "default": null,
           "description": "Name of an airfield, or of a ship with a deck that suits the aircraft, on which an aircraft lands when its route is over, its weapons are used up or its fuel only lasts for the way.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lay": {
+          "default": null,
+          "description": "Name of a zone in which a ship lays its mines, one after the other, while it follows its route.",
           "type": [
             "string",
             "null"
@@ -2217,6 +2477,21 @@
           ],
           "default": null,
           "description": "Name of an airfield, or of a ship with a deck that suits the aircraft, on which an aircraft lands when its route is over, its weapons are used up or its fuel only lasts for the way."
+        },
+        "lay": {
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": null,
+          "description": "Name of a zone in which a ship lays its mines, one after the other, while it follows its route."
         },
         "orbit": {
           "anyOf": [
@@ -3269,6 +3544,30 @@
       "description": "This definition changes a copy of another one, named as `pack:name`.",
       "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
       "type": "string"
+    },
+    "fields": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/MinefieldChanges"
+              },
+              {
+                "$ref": "#/definitions/Remove"
+              }
+            ]
+          },
+          "propertyNames": {
+            "description": "lowercase letters, digits, \"_\" and \"-\"",
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/definitions/Remove"
+        }
+      ]
     },
     "map": {
       "anyOf": [

@@ -37,7 +37,7 @@ side = "blue"
 name = { ja = "マンタ", en = "Manta" }
 start = { at = [-12600, -2700], heading = "80deg", speed = "10kt", depth = "40m" }
 orders = { route = "passage", switches = { towed_sonar = false } }
-loads = { torpedo = 0 }
+loads = { torpedo = 0, mine = 0 }
 
 [units.halcyon]
 unit = "std:freighter"

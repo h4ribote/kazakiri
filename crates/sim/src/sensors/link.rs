@@ -94,7 +94,9 @@ impl World {
         let now = self.time();
         let World { units, airwaves, terrain, statics, pictures, .. } = self;
         let body = &units[units.binary_search_by_key(&gone, |u| u.id).expect("the unit still exists")];
-        let (class, top) = (body.class(), body.position + DVec3::Y * body.kind.hull.high.y);
+        let class = body.class();
+        // The end of a mine throws up a column of water.
+        let top = if class == Class::Mine { body.position.with_y(1.0) } else { body.position + DVec3::Y * body.kind.hull.high.y };
         let far = SMOKE.min(self.visibility);
         for unit in units.iter_mut().filter(|u| u.alive() && u.id != gone) {
             let Some(times) = unit.senses.known.iter().find(|c| c.unit == gone).map(|c| c.times) else { continue };

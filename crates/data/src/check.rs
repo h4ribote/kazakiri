@@ -497,6 +497,13 @@ impl Library {
         for (name, route) in &mission.routes {
             names.add(&top.key("routes").key(name).key("points"), route.points.is_empty().then(|| "a route needs at least one point".into()));
         }
+        for (name, field) in &mission.fields {
+            let at = top.key("fields").key(name);
+            uses.push((at.key("unit"), Unit::KIND, &field.unit));
+            names.side(&at.key("side"), &field.side);
+            field.known.iter().enumerate().for_each(|(i, side)| names.side(&at.key("known").index(i), side));
+            field.swept.keys().for_each(|route| names.add(&at.key("swept").key(route), missing("the mission has no route", route, &mission.routes)));
+        }
         for (name, objective) in &mission.objectives {
             match &objective.mark {
                 Some(Mark::Zone(zone)) => names.zone(&top.key("objectives").key(name).key("mark").key("zone"), zone),
@@ -742,6 +749,9 @@ impl Names<'_> {
         if let Some(zone) = &orders.bombard {
             self.zone(&item.key("bombard"), zone);
         }
+        if let Some(zone) = &orders.lay {
+            self.zone(&item.key("lay"), zone);
+        }
         if let Some(carrier) = &orders.board {
             self.unit(&item.key("board"), carrier);
         }
@@ -785,6 +795,7 @@ impl Names<'_> {
                 self.zone(&item.key("held").key("zone"), zone);
                 self.side(&item.key("held").key("side"), side);
             }
+            Condition::Cleared { field, left: _ } => self.add(&item.key("cleared").key("field"), missing("the mission has no field", field, &self.mission.fields)),
             Condition::Detected { unit, by } => {
                 self.unit(&item.key("detected").key("unit"), unit);
                 self.side(&item.key("detected").key("by"), by);

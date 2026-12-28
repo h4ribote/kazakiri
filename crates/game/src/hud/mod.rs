@@ -11,6 +11,7 @@ mod glide;
 mod helicopter;
 pub mod hits;
 mod map;
+mod mines;
 mod noise;
 mod post;
 mod radio;

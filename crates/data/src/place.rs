@@ -44,7 +44,7 @@ const fn many(table: &'static str, path: &'static [&'static str]) -> Rule {
     Rule { table, path, list: true }
 }
 
-const IN_MISSIONS: [Rule; 5] = [one("units", &["start", "at"]), one("units", &["orders", "beach", "at"]), one("zones", &["at"]), one("objectives", &["mark", "at"]), many("routes", &["points"])];
+const IN_MISSIONS: [Rule; 6] = [one("units", &["start", "at"]), one("units", &["orders", "beach", "at"]), one("zones", &["at"]), one("fields", &["at"]), one("objectives", &["mark", "at"]), many("routes", &["points"])];
 /// Path from an action of a trigger to the position in its orders.
 const IN_ACTIONS: [&str; 4] = ["order", "orders", "beach", "at"];
 const IN_MAPS: [Rule; 7] = [many("roads", &["through"]), one("towns", &["at"]), one("areas", &["at"]), many("areas", &["outline"]), many("lines", &["points"]), one("groups", &["at"]), one("objects", &["at"])];

@@ -155,6 +155,7 @@ impl World {
         if cannon {
             state.recoil[mount] = 1.0;
         }
+        self.chart(id);
         self.progress.launched.insert((by, class));
         self.events.push(Event::Launched { by, component, unit: id });
         Ok(id)

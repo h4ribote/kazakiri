@@ -34,6 +34,8 @@ pub struct Mission {
     #[serde(default)]
     pub zones: IndexMap<String, Zone>,
     #[serde(default)]
+    pub fields: IndexMap<String, Minefield>,
+    #[serde(default)]
     pub objectives: IndexMap<String, Objective>,
     #[serde(default)]
     pub triggers: IndexMap<String, Trigger>,
@@ -166,6 +168,8 @@ pub struct Orders {
     pub hold_fire: bool,
     /// Name of a zone at which weapons that release at places fire without a contact, as long as they have no other target.
     pub bombard: Option<String>,
+    /// Name of a zone in which a ship lays its mines, one after the other, while it follows its route.
+    pub lay: Option<String>,
     /// Name of a unit with a hold that this one goes to and gets into. A vehicle that carries waits for all that have this order.
     pub board: Option<String>,
     /// Unloads everything at the end of the route, or at once without one. The units then follow their own orders.
@@ -237,6 +241,34 @@ pub struct Zone {
     pub altitude: Option<[Length; 2]>,
 }
 
+/// Mines that lie in the water from the start. Their places follow from the name of the field, so that they are the same every time.
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Minefield {
+    /// Unit with the motion "buoy".
+    pub unit: Id,
+    pub side: String,
+    #[schemars(with = "Place")]
+    pub at: Point,
+    #[schemars(extend("above" = "0m", "most" = "50km"))]
+    pub radius: Length,
+    #[schemars(range(min = 1, max = 300))]
+    pub count: u32,
+    /// Names of routes along which nothing lies, each with the width of that way.
+    #[serde(default)]
+    pub swept: IndexMap<String, Length>,
+    /// Names of other sides that know every mine and the swept ways, as the own side always does.
+    #[serde(default)]
+    pub known: Vec<String>,
+}
+
+impl Minefield {
+    /// Whether a side knows the field from the start.
+    pub fn is_known_to(&self, side: &str) -> bool {
+        self.side == side || self.known.iter().any(|k| k == side)
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Objective {
@@ -297,6 +329,12 @@ pub enum Condition {
     Inside { unit: String, zone: String },
     /// At least one unit of the class "vehicle" of the side is inside a zone, and none of its enemies. Carried units do not count.
     Held { zone: String, side: String },
+    /// At most a number of the mines of a field are left.
+    Cleared {
+        field: String,
+        #[serde(default)]
+        left: u32,
+    },
     /// A side has detected a unit at any time so far.
     Detected { unit: String, by: String },
     /// A unit has heard another one with its sonar at any time so far, whether or not it knows its place.

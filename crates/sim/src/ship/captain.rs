@@ -1,4 +1,4 @@
-//! Automatic captains: they follow routes, hunt ordered targets and launch at them.
+//! Automatic captains: they follow routes, lay mines, hunt ordered targets and launch at them.
 
 use crate::picture::{Contact, ContactId};
 use crate::pilot::{LAUNCH_SHARE, Orders, STALE, circle, launchers};
@@ -56,6 +56,8 @@ impl World {
         // Aircraft that come down to the deck need a ship that goes straight on.
         let steady = self.expects_landing(id);
         let ordered = course.filter(|_| !steady).map_or((state.course, state.order), |(course, speed)| (course.unwrap_or(state.heading), speed));
+        let lays = self.lays(unit, orders.laid);
+        orders.laid = if lays.is_some() { Some(unit.position) } else { orders.laid };
         let answer = self.dodge(unit, spec, &mut orders.dodge).unwrap_or_else(|| self.answer_attack(unit, spec, ordered, on_route, &mut orders.alarm));
 
         let unit = self.get_mut(id).unwrap();
@@ -69,6 +71,9 @@ impl World {
         // The ramp comes up before the ship leaves.
         ramp.into_iter().flatten().for_each(|i| unit.equipment[i].on = false);
         if let Some(launcher) = answer.decoy {
+            self.release_from(id, launcher, None).expect("the release was found possible");
+        }
+        if let Some(launcher) = lays {
             self.release_from(id, launcher, None).expect("the release was found possible");
         }
         if let Some((launcher, target)) = ready {

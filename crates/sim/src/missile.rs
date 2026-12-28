@@ -4,6 +4,7 @@ use crate::air::{self, GRAVITY, SEA_DENSITY};
 use crate::ballistics::{burning, stage_at};
 use crate::flight::STEP;
 use crate::logic::{Effect, Here, Signal};
+use crate::mines;
 use crate::torpedo;
 use crate::unit::{MotionState, Unit};
 use crate::world::World;
@@ -58,7 +59,7 @@ impl World {
         pings.into_iter().for_each(|id| _ = self.ping(id));
     }
 
-    /// Moves missiles, torpedoes and clouds by one step. Missiles and torpedoes pass through every obstacle here, and `settle` finds what they have touched on their way.
+    /// Moves missiles, torpedoes, mines and clouds by one step. Missiles and torpedoes pass through every obstacle here, and `settle` finds what they have touched on their way.
     pub(crate) fn move_missiles(&mut self) {
         let time = self.time();
         for unit in self.units.iter_mut().filter(|u| u.alive()) {
@@ -66,6 +67,7 @@ impl World {
             match &kind.def.motion {
                 Motion::Missile(spec) => fly(unit, spec, time),
                 Motion::Torpedo(spec) => torpedo::run(unit, spec, &self.terrain),
+                Motion::Buoy(spec) => mines::settle(unit, spec, &self.terrain),
                 Motion::Cloud(spec) => {
                     // What makes noise in the water falls into it first.
                     let falls = kind.def.noise.is_some() && unit.position.y >= 0.0;

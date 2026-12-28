@@ -20,5 +20,5 @@ type = "warhead"
 damage = 45
 radius = "14m"
 fuse = "6m"
-against = ["submarine"]
+against = ["submarine", "mine"]
 arming = "1s"

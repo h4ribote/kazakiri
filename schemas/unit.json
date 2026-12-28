@@ -6719,6 +6719,29 @@
         },
         {
           "additionalProperties": false,
+          "description": "Stays at a place in the water, such as a mine.",
+          "properties": {
+            "depth": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ],
+              "description": "Depth of its middle. Where the water is shallower, it lies on the ground. Must be above 0m and at most 200m."
+            },
+            "type": {
+              "const": "buoy",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "depth"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "Floats in the air or, after a release under water, in the water, spreads and fades, such as chaff.",
           "properties": {
             "bloom": {
@@ -7854,6 +7877,32 @@
             },
             "type": {
               "const": "torpedo",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Stays at a place in the water, such as a mine.",
+          "properties": {
+            "depth": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/Length"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Depth of its middle. Where the water is shallower, it lies on the ground. Must be above 0m and at most 200m."
+            },
+            "type": {
+              "const": "buoy",
               "type": "string"
             }
           },

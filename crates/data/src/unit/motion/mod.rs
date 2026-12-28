@@ -1,6 +1,7 @@
 //! Ways in which units move.
 
 mod aircraft;
+mod buoy;
 mod cloud;
 mod fixed;
 mod helicopter;
@@ -10,6 +11,7 @@ mod torpedo;
 mod vehicle;
 
 pub use aircraft::{Aircraft, Engine, Leg, MassLimits, Overrides, Performance, Wing};
+pub use buoy::Buoy;
 pub use cloud::Cloud;
 pub use fixed::Fixed;
 pub use helicopter::{Helicopter, Rotor};
@@ -35,6 +37,8 @@ pub enum Motion {
     Missile(Missile),
     /// Runs through the water, into which it falls after a release above it.
     Torpedo(Torpedo),
+    /// Stays at a place in the water, such as a mine.
+    Buoy(Buoy),
     /// Floats in the air or, after a release under water, in the water, spreads and fades, such as chaff.
     Cloud(Cloud),
     /// Stands on the ground.

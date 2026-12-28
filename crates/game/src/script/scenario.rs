@@ -141,6 +141,7 @@ fn build(library: &Library, kinds: &Kinds, base: &Mission, terrain: &Terrain, co
         units,
         routes,
         zones: IndexMap::new(),
+        fields: IndexMap::new(),
         objectives: IndexMap::new(),
         triggers: IndexMap::new(),
     })

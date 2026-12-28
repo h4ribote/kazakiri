@@ -17,6 +17,7 @@ use crate::air::GRAVITY;
 use crate::damage::first;
 use crate::event::Drive;
 use crate::flight::STEP;
+use crate::mines::berth;
 use crate::statics::Statics;
 use crate::unit::{MotionState, Unit, UnitId};
 use crate::vehicle::block::{Block, flat};
@@ -222,6 +223,8 @@ struct Waters<'a> {
     statics: &'a Statics,
     /// Buildings that are units, such as piers.
     buildings: &'a [Block],
+    /// Known mines that the ship would set off, which only its captain minds.
+    mines: &'a [DVec2],
 }
 
 impl Waters<'_> {
@@ -241,6 +244,16 @@ impl Waters<'_> {
             }
         }
         stopped
+    }
+
+    /// Whether a move of the middle of a ship leads closer to a known mine than a distance. From one that is closer already it only has to lead away.
+    fn mined(&self, from: DVec3, to: DVec3, space: f64) -> bool {
+        let (a, b) = (flat(from), flat(to));
+        let way = b - a;
+        self.mines.iter().any(|m| {
+            let share = ((*m - a).dot(way) / way.length_squared().max(1e-9)).clamp(0.0, 1.0);
+            (a + way * share).distance(*m) < space.min(a.distance(*m) - 1e-6)
+        })
     }
 
     /// Whether something stands closer to a hull than a distance. Something that is closer now may stay almost as close.
@@ -291,7 +304,7 @@ impl ShipState {
         if share < 0.0 { (share / ASTERN).max(-1.0) } else { share.min(1.0) }
     }
 
-    /// Length of the way to a course that is free of shallow water and of things that stop ships, up to a limit. The care is the share of the usual distances to the bottom and to the sides.
+    /// Length of the way to a course that is free of shallow water, of known mines and of things that stop ships, up to a limit. The care is the share of the usual distances to the bottom and to the sides.
     fn free(&self, waters: Waters, spec: &Ship, from: DVec3, course: f64, limit: f64, care: f64) -> f64 {
         const STRIDE: f64 = 40.0;
         let expected = |way: f64| self.dive.as_ref().zip(spec.dive.as_ref()).map_or(0.0, |(d, dive)| d.expected(dive, self.speed, way));
@@ -310,6 +323,9 @@ impl ShipState {
             curve += (helm * sharpest - curve).clamp(-change, change);
             turned += curve * STRIDE;
             let ahead = along(self.heading + turned);
+            if waters.mined(p, p + ahead * STRIDE, berth(spec, care)) {
+                return way - STRIDE;
+            }
             p += ahead * STRIDE;
             let side = DVec3::new(-ahead.z, 0.0, ahead.x) * (spec.beam * 2.0 * care);
             let sunk = expected(way);
@@ -415,7 +431,11 @@ impl ShipState {
             let (mut at, mut heading, mut way) = (from, self.heading, 0.0);
             while way < fastest * time {
                 heading -= helm * STRIDE / *spec.turning_radius;
-                at -= along(heading) * STRIDE;
+                let next = at - along(heading) * STRIDE;
+                if waters.mined(at, next, berth(spec, CLOSE)) {
+                    break;
+                }
+                at = next;
                 let ends = match &spec.cushion {
                     Some(cushion) => !cushion::passes(waters.terrain, spec, cushion, now, (at, heading)),
                     None => strands(waters.terrain, spec, spec.draft + sunk + CLEARANCE * CLOSE, now, (at, heading)).is_some(),
@@ -497,7 +517,8 @@ impl World {
     pub(crate) fn move_ships(&mut self) {
         let now = self.time();
         let due = |unit: &Unit| unit.alive() && !unit.manned && matches!(&unit.motion, MotionState::Ship(s) if s.landing.is_none()) && (self.steps + unit.id.0 as u64 * 7).is_multiple_of(LOOKOUT);
-        let lookouts: Vec<Option<Vec<Neighbor>>> = self.units.iter().map(|u| due(u).then(|| self.neighbors(u))).collect();
+        let watched = |u: &Unit| if let Motion::Ship(spec) = &u.kind.def.motion { 1.5 * look_ahead(spec, *spec.max_speed) } else { 0.0 };
+        let lookouts: Vec<Option<(Vec<Neighbor>, Vec<DVec2>)>> = self.units.iter().map(|u| due(u).then(|| (self.neighbors(u), self.mines_around(u, watched(u))))).collect();
         let (mut stranded, mut sinking) = (vec![], vec![]);
         let mut crushed: BTreeMap<ThingId, f64> = BTreeMap::new();
         let afloat = self.units.iter().any(|u| matches!(u.motion, MotionState::Ship(_)));
@@ -505,10 +526,11 @@ impl World {
         // On land a hovercraft also meets vehicles, parked aircraft and other hovercraft.
         let hovers = self.units.iter().any(|u| u.hovers().is_some());
         let ashore: Vec<(UnitId, Block)> = self.units.iter().filter(|_| hovers).filter_map(|u| Some((u.id, Block::of(u)?))).collect();
-        for (unit, others) in self.units.iter_mut().zip(lookouts) {
+        for (unit, watch) in self.units.iter_mut().zip(lookouts) {
             let (MotionState::Ship(state), Motion::Ship(spec)) = (&mut unit.motion, &unit.kind.def.motion) else { continue };
             let around: Vec<Block> = ashore.iter().filter(|(id, b)| spec.cushion.is_some() && *id != unit.id && b.center.distance(flat(unit.position)) < b.reach() + look_ahead(spec, state.speed.abs())).map(|(_, b)| *b).collect();
-            let waters = Waters { terrain: &self.terrain, statics: &self.statics, buildings: if spec.cushion.is_some() { &around } else { &buildings } };
+            let mines = watch.as_ref().map_or(&[][..], |(_, mines)| mines);
+            let waters = Waters { terrain: &self.terrain, statics: &self.statics, buildings: if spec.cushion.is_some() { &around } else { &buildings }, mines };
             let (mut heel, mut trim) = (0.0, 0.0);
             let weight = state.burden(spec);
             if let (Some(dive), Some(depths)) = (&mut state.dive, &spec.dive)
@@ -541,8 +563,8 @@ impl World {
                     state.obey(spec, &unit.drive);
                 }
                 None => {
-                    if let Some(others) = others {
-                        state.look_out(waters, spec, unit.id, unit.position, &others);
+                    if let Some((others, _)) = &watch {
+                        state.look_out(waters, spec, unit.id, unit.position, others);
                     }
                     state.follow(spec);
                 }

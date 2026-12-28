@@ -87,7 +87,7 @@ pub(super) fn warmth(unit: &Unit, now: f64) -> f64 {
         Motion::Aircraft(_) => IDLE_HEAT + (1.0 - IDLE_HEAT) * input("power") + (REHEAT_HEAT - 1.0) * input("reheat"),
         Motion::Missile(_) => input("power"),
         Motion::Cloud(cloud) => (now - unit.born < *cloud.burns) as u8 as f64,
-        Motion::Helicopter(_) | Motion::Ship(_) | Motion::Vehicle(_) | Motion::Torpedo(_) | Motion::Fixed(_) => 1.0,
+        Motion::Helicopter(_) | Motion::Ship(_) | Motion::Vehicle(_) | Motion::Torpedo(_) | Motion::Buoy(_) | Motion::Fixed(_) => 1.0,
     }
 }
 

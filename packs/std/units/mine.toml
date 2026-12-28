@@ -1,0 +1,20 @@
+# Mine on an anchor, which goes off at every ship that passes close by, whatever its side.
+name = { ja = "機雷", en = "Mine" }
+description = { ja = "水面の下に係留され、そばを通る船と潜水艦に、敵味方なく反応して爆発する。海面の少し上を走るホバークラフトには反応しない。探信音で見つかり、水中の爆発で壊れる。", en = "Lies on an anchor below the surface and goes off at every ship and submarine that passes, friend or foe. A hovercraft above the water does not set it off. Pings find it, and explosions in the water destroy it." }
+class = "mine"
+model = "std:mine"
+size = "1m"
+health = 10
+signature = { front = "0.1m2", side = "0.1m2", rear = "0.1m2" }
+
+[motion]
+type = "buoy"
+depth = "4m"
+
+[components.warhead]
+type = "warhead"
+damage = 260
+radius = "16m"
+fuse = "5m"
+against = ["ship", "submarine"]
+arming = "45s"

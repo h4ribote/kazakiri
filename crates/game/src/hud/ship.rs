@@ -1,4 +1,4 @@
-//! State of a ship: speed and heading, engines and rudder with their orders, the automatic defence, the depth of a submarine, and warnings about shallow water.
+//! State of a ship: speed and heading, engines and rudder with their orders, the automatic defence, the depth of a submarine, and warnings about mines and shallow water.
 
 use super::flight::KNOTS;
 use super::{AMBER, BLUE, DENSE, DIM, Frame, GRAY, GREEN, RED, condition, right_column, shore, sight, speed, status_corner, warning_place};
@@ -67,6 +67,8 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
         canvas.notice(warning_place(canvas), Align::Center, 24.0, AMBER, words.breaking_free.replace("{time}", &format!("{:.0}", left.ceil())));
     } else if state.aground {
         canvas.notice(warning_place(canvas), Align::Center, 32.0, RED, if spec.cushion.is_some() { words.stopped } else { words.aground });
+    } else if let Some(way) = frame.session.world.mine_ahead(unit.id) {
+        canvas.notice(warning_place(canvas), Align::Center, 32.0, frame.beat(RED), format!("{} {}", words.mine_ahead, distance(way)));
     } else if let Some(way) = frame.session.world.shoal(unit.id).filter(|_| !shore::tells(frame)) {
         canvas.notice(warning_place(canvas), Align::Center, 28.0, AMBER, format!("{} {}", words.shoal, distance(way)));
     }

@@ -435,7 +435,7 @@ impl World {
             let along = (at - from).dot(line);
             along > -reach && along < way + reach && at.distance_squared(from + line * along) < (reach + angle * along.max(0.0)).powi(2)
         };
-        let moves = |o: &Unit| !matches!(o.motion, MotionState::Fixed | MotionState::Missile(_) | MotionState::Torpedo(_) | MotionState::Cloud);
+        let moves = |o: &Unit| !matches!(o.motion, MotionState::Fixed | MotionState::Missile(_) | MotionState::Torpedo(_) | MotionState::Buoy | MotionState::Cloud);
         let own = |o: &Unit| {
             let frame = angle * o.position.distance(from);
             let grown = Hull { low: o.kind.hull.low - frame, high: o.kind.hull.high + frame };

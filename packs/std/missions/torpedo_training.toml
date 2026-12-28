@@ -29,6 +29,7 @@ unit = "std:submarine"
 side = "blue"
 name = { ja = "マンタ (潜水艦)", en = "Manta (submarine)" }
 start = { at = [-12600, -2700], heading = "340deg", depth = "40m" }
+loads = { mine = 0 }
 
 [units.cormorant]
 unit = "std:corvette"

@@ -4,11 +4,13 @@ use crate::mission::{Action, Condition, Mission, Orders, Start};
 use crate::problem::{Item, hint};
 use crate::unit::component::Deck;
 use crate::unit::{Component, Motion, Unit};
-use crate::{IndexMap, Library, Map};
+use crate::{Id, IndexMap, Library, Map};
 use std::collections::BTreeSet;
 
 /// Farthest start beyond the edge of the map in metres.
 const OUTSKIRTS: f64 = 200_000.0;
+/// Largest width of a swept way in metres.
+const WIDEST: f64 = 10_000.0;
 
 /// Whether a fire control of a unit has a launcher that releases at places.
 fn bombards(unit: &Unit) -> bool {
@@ -34,6 +36,7 @@ pub fn check(library: &Library, mission: &Mission) -> Vec<(Item, String)> {
     }
     senses.starts(library.maps.get(&mission.map).map(|m| &*m.value));
     senses.cargo();
+    senses.fields();
     for (name, unit) in &mission.units {
         senses.orders(&top.key("units").key(name).key("orders"), name, &unit.orders);
     }
@@ -50,6 +53,24 @@ impl Senses<'_> {
     fn motion(&self, unit: &str) -> Option<&Motion> {
         let placement = self.mission.units.get(unit)?;
         self.library.units.get(&placement.unit).map(|u| &u.value.motion)
+    }
+
+    /// Whether a definition is a mine, as far as it is known.
+    fn is_mine(&self, unit: &Id) -> bool {
+        self.library.units.get(unit).is_none_or(|u| matches!(u.value.motion, Motion::Buoy(_)))
+    }
+
+    /// Checks what lies in the fields of mines, and how wide their swept ways are.
+    fn fields(&mut self) {
+        for (name, field) in &self.mission.fields {
+            let at = Item::default().key("fields").key(name);
+            if !self.is_mine(&field.unit) {
+                self.add(at.key("unit"), format!("\"{}\" is no mine; a field consists of units with the motion \"buoy\"", field.unit));
+            }
+            for (route, width) in field.swept.iter().filter(|(_, w)| !(***w > 0.0 && ***w <= WIDEST)) {
+                self.add(at.key("swept").key(route), format!("a swept way is wider than 0m and at most {:.0}km wide, not {:.0}m", WIDEST / 1000.0, **width));
+            }
+        }
     }
 
     /// Whether a unit of the mission can set up, as far as its definition is known.
@@ -172,6 +193,9 @@ impl Senses<'_> {
                 Some(Motion::Cloud(_)) => Some("decoy"),
                 _ => None,
             };
+            if let Some(Motion::Buoy(_)) = self.motion(name) {
+                self.add(Item::default().key("units").key(name).key("unit"), format!("\"{}\" is a mine, which belongs into a table \"fields\" or into a launcher", placement.unit));
+            }
             if let Some(what) = what {
                 self.add(Item::default().key("units").key(name).key("unit"), format!("\"{}\" is a {what}, which exists only after a launcher has released it", placement.unit));
             }
@@ -261,6 +285,12 @@ impl Senses<'_> {
             && !bombards(&kind.value)
         {
             self.add(item.key("bombard"), format!("\"{unit}\" has no fire control with a launcher that releases at places, which has \"lob\" or \"at_places = true\", so that the order has no effect"));
+        }
+        if orders.lay.is_some()
+            && let Some(kind) = self.definition(unit)
+            && !(matches!(kind.motion, Motion::Ship(_)) && kind.components.values().any(|c| matches!(c, Component::Launcher(l) if self.is_mine(&l.unit))))
+        {
+            self.add(item.key("lay"), format!("\"{unit}\" is no ship with a launcher for mines, so that the order has no effect"));
         }
         if orders.ping && self.definition(unit).is_some_and(|u| !u.components.values().any(|c| matches!(c, Component::Sonar(s) if s.ping.is_some()))) {
             self.add(item.key("ping"), format!("\"{unit}\" has no sonar with an entry \"ping\", so that the order has no effect"));

@@ -1,7 +1,7 @@
 //! Round map around the player's unit with its heading at the top, and the ring that shows where radars look from and missiles come from.
 
 use super::combat::{comrades, paint};
-use super::{AMBER, BLUE, DIM, Frame, GREEN, RED, WHITE, sonar, torpedo};
+use super::{AMBER, BLUE, DIM, Frame, GREEN, RED, WHITE, mines, sonar, torpedo};
 use crate::canvas::{Align, Canvas, LINE, turned};
 use crate::combat::{expected, known, target, target_sound, warnings};
 use crate::hands::Handling;
@@ -129,12 +129,19 @@ fn clip(a: Vec2, b: Vec2) -> Option<(Vec2, Vec2)> {
 /// Room for the names of radars between the ring and the edges of the canvas.
 const BORDER: Vec2 = Vec2::new(98.0, 46.0);
 
+/// Distance in metres from a known mine within which a ship sees its closest surroundings.
+const MINED: f64 = 2_000.0;
+
 /// Range in metres that shows the target or the chosen place, and the objective.
 pub fn fitting(frame: &Frame) -> f64 {
     let far = |p: DVec3| (p - frame.position).with_y(0.0).length();
     let now = frame.session.time();
     let sound = || target_sound(frame.session, frame.unit).map(|s| expected(s, now));
     let chosen = target(frame.session, frame.unit).map(|c| c.at(now)).or_else(sound).or(frame.unit.spot).map(far);
+    // Between mines the way ahead matters more than a distant objective.
+    if chosen.is_none() && frame.session.world.is_near_mines(frame.unit.id, MINED) {
+        return Reach::of(frame.handling).least;
+    }
     Reach::of(frame.handling).range(chosen, frame.goal.as_ref().map(|g| far(g.at)))
 }
 
@@ -180,6 +187,7 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
             canvas.line(p + d * 3.0, p + d * 9.0, 1.8, AMBER);
         }
     }
+    mines(canvas, frame, middle, radius, &at);
     sounds(canvas, frame, middle, radius, &at, range);
     // Hostile contacts lie on top of the others.
     let mut contacts: Vec<_> = known(frame.session, frame.unit).collect();
@@ -225,6 +233,26 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
         symbol(canvas, middle, Vec2::NEG_Y, frame.unit.class(), GREEN);
     }
     ring(canvas, frame, middle, radius, heading);
+}
+
+/// Mines and fields on the chart of the side, and the swept ways through them.
+fn mines(canvas: &mut Canvas, frame: &Frame, middle: Vec2, radius: f32, at: &dyn Fn(DVec3) -> Vec2) {
+    let chart = mines::chart(frame);
+    let mut line = |points: &[DVec2], color: Color| {
+        for pair in points.windows(2) {
+            if let Some((a, b)) = clip(at(DVec3::new(pair[0].x, 0.0, pair[0].y)), at(DVec3::new(pair[1].x, 0.0, pair[1].y))) {
+                canvas.line(middle + a * radius, middle + b * radius, 1.2, color);
+            }
+        }
+    };
+    chart.fields.iter().for_each(|(_, edge)| line(edge, mines::FIELD.with_alpha(0.6)));
+    chart.swept.iter().flat_map(|(sides, _)| sides).for_each(|side| line(side, mines::SWEPT.with_alpha(0.8)));
+    for (place, color) in chart.mines {
+        let place = at(place);
+        if place.length() <= 1.0 {
+            canvas.disc(middle + place * radius, 1.8, color);
+        }
+    }
 }
 
 /// What the unit hears in the water: lines up to the rim, which are thick where the source probably is, and ellipses around known places. The names stand on the lines near the rim.

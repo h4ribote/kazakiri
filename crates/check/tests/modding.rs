@@ -1,6 +1,6 @@
 //! Keeps `docs/modding.md` true: its examples load, and its tables name exactly the entries that exist.
 //!
-//! Every TOML block says what it is behind the language: `file=<path in packs>` for a whole file, or `in=<kind of unit, or map>` for a part of a definition.
+//! Every TOML block says what it is behind the language: `file=<path in packs>` for a whole file, or `in=<kind of unit, map, or voyage for a mission>` for a part of a definition.
 //! A comment `<!-- fields: Type -->` or `<!-- variants: Type -->` stands before the table that describes a type; `Type.tag` is one form of a type.
 
 use kazakiri_data::instrument::{COMPONENT_CONDITIONS, CONDITIONS, DisplayUnit, INSTRUMENT_INPUTS, LETTERS};
@@ -63,7 +63,7 @@ fn examples() -> Vec<Example> {
 }
 
 /// Definitions that parts of definitions in the document complete.
-const BASES: [(&str, &str, &str); 6] = [
+const BASES: [(&str, &str, &str); 8] = [
     ("aircraft", "units", "extends = \"std:interceptor\""),
     ("vehicle", "units", "extends = \"std:truck\""),
     (
@@ -100,6 +100,37 @@ motion = { type = "torpedo", speed = "50kt", turning_radius = "90m", run = "9km"
 components.sonar = { type = "sonar", range = "300m", ping = "1km" }
 components.warhead = { type = "warhead", damage = 100, radius = "20m", fuse = "3m" }
 "#,
+    ),
+    (
+        "mine",
+        "units",
+        r#"
+name = "Mine"
+class = "mine"
+signature = { front = "0.1m2", side = "0.1m2", rear = "0.1m2" }
+motion = { type = "buoy", depth = "5m" }
+components.warhead = { type = "warhead", damage = 100, radius = "20m", fuse = "3m" }
+"#,
+    ),
+    (
+        "voyage",
+        "missions",
+        r##"
+name = "Voyage"
+map = "doc:map"
+player = "boat"
+[sides.blue]
+name = "Blue"
+color = "#4f9dff"
+enemies = ["red"]
+[sides.red]
+name = "Red"
+color = "#ff5a4f"
+[units.boat]
+unit = "std:patrol_boat"
+side = "blue"
+start = { at = [-8000, -8000] }
+"##,
     ),
     ("map", "maps", "name = \"Map\"\nsize = \"20km\""),
 ];
@@ -534,6 +565,7 @@ const HOSTS: &[(&str, &str, &str)] = &[
     ("Orders", "mission", "units.a = { unit = 'a:b', side = 'a', start = { runway = 'r' }, orders = { @ } }"),
     ("Beach", "mission", "units.a = { unit = 'a:b', side = 'a', start = { runway = 'r' }, orders = { beach = { at = [0, 0], heading = '0deg', @ } } }"),
     ("Route", "mission", "routes.a = { points = [], speed = '1m/s', @ }"),
+    ("Minefield", "mission", "fields.a = { unit = 'a:b', side = 'a', at = [0, 0], radius = '1km', count = 1, @ }"),
     ("Objective", "mission", "objectives.a = { text = 'x', @ }"),
     ("Trigger", "mission", "triggers.a = { when = 'start', do = [], @ }"),
 ];

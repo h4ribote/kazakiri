@@ -9,6 +9,7 @@ mod drone;
 mod helicopter;
 mod jamming;
 mod landing;
+mod mines;
 mod post;
 mod practice;
 mod radar_plane;

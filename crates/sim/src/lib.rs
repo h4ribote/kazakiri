@@ -17,6 +17,7 @@ pub mod gunnery;
 pub mod kind;
 mod lob;
 pub mod logic;
+pub mod mines;
 pub mod missile;
 pub mod mission;
 pub mod picture;

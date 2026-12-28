@@ -70,6 +70,7 @@ impl Fits<'_> {
             Motion::Ship(_) => ("ship", Class::Ship),
             Motion::Vehicle(_) => ("vehicle", Class::Vehicle),
             Motion::Torpedo(_) => ("torpedo", Class::Torpedo),
+            Motion::Buoy(_) => ("buoy", Class::Mine),
             Motion::Cloud(_) => ("cloud", Class::Decoy),
             // Missiles may also be decoys that fly.
             Motion::Missile(_) if class.fights() => ("missile", Class::Missile),
@@ -249,7 +250,7 @@ impl Fits<'_> {
         }
     }
 
-    /// Checks what a torpedo needs, and that only torpedoes have wires and only submarines release at a depth.
+    /// Checks what a torpedo and a mine need, and that only torpedoes have wires and only submarines release at a depth.
     fn torpedoes(&mut self) {
         let runs = matches!(self.unit.motion, Motion::Torpedo(_));
         let of = |wanted: fn(&Component) -> bool| self.unit.components.iter().filter(move |(_, c)| wanted(c)).map(|(name, _)| component(name)).collect::<Vec<_>>();
@@ -267,6 +268,9 @@ impl Fits<'_> {
             }
         } else {
             mistakes.extend(wires.into_iter().map(|wire| (vec![wire, motion("type")], "only units with the motion \"torpedo\" have a wire".into())));
+        }
+        if matches!(self.unit.motion, Motion::Buoy(_)) && of(|c| matches!(c, Component::Warhead(_))).is_empty() {
+            mistakes.push((vec![motion("type")], "a mine without a warhead does no harm; it needs a component with type = \"warhead\"".into()));
         }
         let dives = matches!(&self.unit.motion, Motion::Ship(s) if s.dive.is_some());
         for (name, c) in &self.unit.components {

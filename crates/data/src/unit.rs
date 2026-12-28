@@ -181,7 +181,7 @@ impl Unit {
         match &self.motion {
             Motion::Aircraft(_) | Motion::Helicopter(_) | Motion::Ship(_) | Motion::Vehicle(_) => true,
             Motion::Fixed(_) => self.components.values().any(|c| matches!(c, Component::Launcher(_) | Component::Gun(_) | Component::Optic(_))),
-            Motion::Missile(_) | Motion::Torpedo(_) | Motion::Cloud(_) => false,
+            Motion::Missile(_) | Motion::Torpedo(_) | Motion::Buoy(_) | Motion::Cloud(_) => false,
         }
     }
 
@@ -194,7 +194,7 @@ impl Unit {
             Motion::Vehicle(m) => m.center,
             Motion::Missile(m) => m.center,
             Motion::Torpedo(m) => m.center,
-            Motion::Cloud(_) | Motion::Fixed(_) => Vec3::ZERO,
+            Motion::Buoy(_) | Motion::Cloud(_) | Motion::Fixed(_) => Vec3::ZERO,
         }
     }
 
@@ -218,7 +218,7 @@ impl Unit {
             Motion::Ship(m) => upright(*m.beam, *m.length, -*m.draft, m.dive.as_ref().map_or(*m.beam, |d| *d.top)),
             Motion::Vehicle(m) => upright(*m.width, *m.length, 0.0, *m.height),
             Motion::Missile(_) | Motion::Torpedo(_) => cube(0.5),
-            Motion::Cloud(_) => cube(1.0),
+            Motion::Buoy(_) | Motion::Cloud(_) => cube(1.0),
             Motion::Fixed(Fixed { body: Some([width, height, length]), .. }) => upright(**width, **length, 0.0, **height),
             Motion::Fixed(_) => cube(10.0),
         }

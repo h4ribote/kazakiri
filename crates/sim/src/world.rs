@@ -6,6 +6,7 @@ use crate::event::{Command, Defence, Drive, Event, Order, Refusal};
 use crate::flight::{Controls, STEP, State};
 use crate::kind::{Kind, Kinds};
 use crate::logic::Signal;
+use crate::mines::Chart;
 use crate::missile::MissileState;
 use crate::mission::Progress;
 use crate::picture::{Contact, ContactId, Estimate, Measurement, Picture, Times, memory, merge};
@@ -46,6 +47,8 @@ pub struct World {
     pub(crate) rounds: Vec<Round>,
     pub(crate) pictures: Vec<Picture>,
     pub(crate) airwaves: Airwaves,
+    /// Mines that each side knows without having found them.
+    pub(crate) charts: Vec<Chart>,
     /// Distance at which haze hides everything.
     pub(crate) visibility: f64,
     /// Depth of the border between warm and cold water, if there is one.
@@ -87,6 +90,7 @@ impl World {
             rounds: vec![],
             pictures: mission.sides.iter().map(|_| Picture::default()).collect(),
             airwaves: Airwaves::default(),
+            charts: vec![Chart::default(); mission.sides.len()],
             visibility: *environment.visibility,
             layer: Some(*environment.layer).filter(|depth| *depth > 0.0),
             ways: Ways::default(),
@@ -111,6 +115,7 @@ impl World {
                 world.place(name, placement).with_context(|| format!("mission \"{id}\": units.{name}"))?;
             }
         }
+        world.sow();
         world.player = world.find(&mission.player).with_context(|| format!("mission \"{id}\": player: unit \"{}\" does not exist at the start", mission.player))?.id;
         let player = world.get_mut(world.player).unwrap();
         (player.manned, player.drive) = (true, player.helm());
@@ -227,6 +232,7 @@ impl World {
             Motion::Vehicle(_) => MotionState::Vehicle(VehicleState::new(attitude, velocity.length())),
             Motion::Missile(_) => MotionState::Missile(MissileState::default()),
             Motion::Torpedo(_) => MotionState::Torpedo(TorpedoState::new(position.y < 0.0)),
+            Motion::Buoy(_) => MotionState::Buoy,
             Motion::Cloud(_) => MotionState::Cloud,
             Motion::Fixed(_) => MotionState::Fixed,
         };

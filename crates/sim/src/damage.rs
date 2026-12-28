@@ -5,6 +5,7 @@ use crate::deck::{Deck, Lashing, Tied};
 use crate::event::Event;
 use crate::flight::{Crash, STEP, State};
 use crate::kind::Hull;
+use crate::mines::is_met;
 use crate::unit::{MotionState, Unit, UnitId};
 use crate::world::World;
 use glam::{DQuat, DVec3};
@@ -190,7 +191,7 @@ impl World {
         // Shells are too small to meet each other.
         let all = Row::new(&bodies);
         let large = Row { units: all.units.iter().copied().filter(|(_, u)| !shell(u)).collect(), ..all };
-        let missiles = bodies.iter().filter(|u| matches!(u.kind.def.motion, Motion::Missile(_) | Motion::Torpedo(_)));
+        let missiles = bodies.iter().filter(|u| matches!(u.kind.def.motion, Motion::Missile(_) | Motion::Torpedo(_) | Motion::Buoy(_)));
         let impacts: Vec<Impact> = missiles.filter_map(|u| self.impact(u, if shell(u) { &large } else { &all })).collect();
         for impact in &impacts {
             let missile = self.get_mut(impact.missile).unwrap();
@@ -212,6 +213,9 @@ impl World {
 
     /// Decides whether and where a missile ended its flight during the last step, on one of the given bodies or on the surface, or a torpedo its run, which the surface of the water does not end, and neither the way of what sinks.
     fn impact(&self, missile: &Unit, bodies: &Row) -> Option<Impact> {
+        if matches!(missile.motion, MotionState::Buoy) {
+            return self.trip(missile, bodies);
+        }
         let runs = missile.torpedo().is_some();
         let dives = runs || matches!(&missile.kind.def.motion, Motion::Missile(m) if m.sinks.is_some());
         if missile.run_left().is_some_and(|left| left <= 0.0) {
@@ -265,6 +269,20 @@ impl World {
         when.map(|(t, water, touched)| Impact { missile: missile.id, at: at(t), on_water: water || (dives && at(t).y < 0.0), touched, warhead: armed.map(|(_, w)| w.clone()) })
     }
 
+    /// Decides whether a mine goes off at a ship of any side that passes it, or breaks because it has fallen onto land.
+    fn trip(&self, mine: &Unit, bodies: &Row) -> Option<Impact> {
+        let at = mine.position;
+        if at.y >= 0.0 {
+            return (at.y <= self.terrain.ground(at.x, at.z)).then_some(Impact { missile: mine.id, at, on_water: false, touched: None, warhead: None });
+        }
+        let (_, w) = warhead(mine).filter(|(_, w)| self.time() - mine.born >= *w.arming)?;
+        let ships = bodies.around(at.x, *w.fuse).filter(|u| is_met(u) && u.class().sought(&w.against));
+        let near = |u: &&Unit| u.position.distance(at) <= *w.fuse + u.velocity.length() * STEP + u.kind.hull.reach();
+        let met = ships.filter(near).filter_map(|u| Some((fuse(mine, u, *w.fuse)?, u))).min_by(|a, b| a.0.0.total_cmp(&b.0.0))?;
+        let ((_, touches), ship) = met;
+        Some(Impact { missile: mine.id, at, on_water: true, touched: touches.then_some((ship.id, mine.velocity - ship.velocity)), warhead: Some(w.clone()) })
+    }
+
     /// Damages everything around a point, as far as armor and the things in between let it. A unit that the warhead touches meets its full penetration.
     pub(crate) fn explode(&mut self, warhead: &Warhead, at: DVec3, by: Option<UnitId>, on_water: bool, touched: Option<(UnitId, DVec3)>) {
         self.events.push(Event::Exploded { at, radius: *warhead.radius, on_water });
@@ -281,10 +299,10 @@ impl World {
             }
         };
         // The water keeps an explosion in the air away from what is below it.
-        let sunk = |u: &Unit| u.covered().or(u.torpedo().map(|_| -u.position.y));
+        let sunk = |u: &Unit| u.covered().or(matches!(u.motion, MotionState::Torpedo(_) | MotionState::Buoy).then_some(-u.position.y));
         let shielded = |u: &Unit| at.y > -SHIELD && sunk(u).is_some_and(|c| c > SHIELD);
         // An explosion in the water hardly reaches what is not in it.
-        let muffled = |u: &Unit| if at.y <= -IMMERSED &&!matches!(u.motion, MotionState::Ship(_) | MotionState::Torpedo(_)) { MUFFLED } else { 1.0 };
+        let muffled = |u: &Unit| if at.y <= -IMMERSED && !matches!(u.motion, MotionState::Ship(_) | MotionState::Torpedo(_) | MotionState::Buoy) { MUFFLED } else { 1.0 };
         let within = |u: &&Unit| u.position.distance(at) < *warhead.radius + u.kind.hull.reach() && !shielded(u);
         let near = self.units.iter().filter(|u| u.alive() && !matches!(u.motion, MotionState::Cloud)).filter(within).map(|u| (u, strength(u.distance(at)))).filter(|(_, d)| *d > 0.0);
         let hit: Vec<(UnitId, f64, f64)> = near.map(|(u, damage)| (u.id, damage, share(u) * muffled(u))).collect();
@@ -385,7 +403,7 @@ impl World {
         for e in &mut unit.equipment {
             (e.working, e.on, e.aim) = (false, false, None);
         }
-        if matches!(unit.motion, MotionState::Missile(_) | MotionState::Torpedo(_)) {
+        if matches!(unit.motion, MotionState::Missile(_) | MotionState::Torpedo(_) | MotionState::Buoy) {
             unit.leaves = Some(now);
         }
     }
@@ -483,6 +501,8 @@ impl World {
         let faded = |u: &Unit| matches!(&u.kind.def.motion, Motion::Cloud(c) if now - u.born >= *c.lifetime);
         let clouds: Vec<UnitId> = self.units.iter().filter(|u| faded(u)).map(|u| u.id).collect();
         clouds.into_iter().for_each(|c| self.witness(c, None));
+        let mines: Vec<(UnitId, DVec3)> = self.units.iter().filter(|u| matches!(u.motion, MotionState::Buoy) && u.destroyed.is_some()).map(|u| (u.id, u.position)).collect();
+        self.strike_mines(&mines);
         let events = &mut self.events;
         self.units.retain(|u| {
             let gone = faded(u) || u.leaves.is_some_and(|t| now >= t);

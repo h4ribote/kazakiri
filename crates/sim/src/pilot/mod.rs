@@ -70,6 +70,8 @@ pub struct Orders {
     fight: Fight,
     /// The unit that a ship hunts, with the place where it was last seen.
     pub(crate) sought: Option<(UnitId, DVec3)>,
+    /// Where a ship has laid its last mine.
+    pub(crate) laid: Option<DVec3>,
     /// Attack on a ship by missiles.
     pub(crate) alarm: Alarm,
     /// The same by torpedoes.

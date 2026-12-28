@@ -95,6 +95,19 @@ interval = "8s"
 range = ["600m", "19km"]
 speed = "10m/s"
 
+# Mines leave the same tubes slowly and rise to their depth.
+[components.mine]
+type = "launcher"
+unit = "std:mine"
+count = 8
+refill = "10min"
+mounts = ["torpedo_1", "torpedo_2", "torpedo_3", "torpedo_4"]
+against = ["ship", "submarine"]
+needs_target = false
+depth = "100m"
+interval = "8s"
+speed = "3m/s"
+
 [components.noisemaker]
 type = "launcher"
 unit = "std:noisemaker"

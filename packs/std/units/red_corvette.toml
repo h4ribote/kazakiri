@@ -119,7 +119,7 @@ unit = "std:depth_rocket"
 count = 24
 refill = "5min"
 mounts = ["rocket_l1", "rocket_l2", "rocket_l3", "rocket_l4", "rocket_l5", "rocket_l6", "rocket_l7", "rocket_l8", "rocket_l9", "rocket_l10", "rocket_l11", "rocket_l12"]
-against = ["submarine"]
+against = ["submarine", "mine"]
 at_places = true
 interval = "0.6s"
 range = ["350m", "5km"]
@@ -133,7 +133,7 @@ unit = "std:depth_rocket"
 count = 24
 refill = "5min"
 mounts = ["rocket_r1", "rocket_r2", "rocket_r3", "rocket_r4", "rocket_r5", "rocket_r6", "rocket_r7", "rocket_r8", "rocket_r9", "rocket_r10", "rocket_r11", "rocket_r12"]
-against = ["submarine"]
+against = ["submarine", "mine"]
 at_places = true
 interval = "0.6s"
 range = ["350m", "5km"]
@@ -150,6 +150,17 @@ mounts = ["rack_l", "rack_r"]
 against = ["submarine"]
 needs_target = false
 interval = "1s"
+
+# Mines roll off the same racks.
+[components.mine]
+type = "launcher"
+unit = "std:mine"
+count = 12
+refill = "8min"
+mounts = ["rack_l", "rack_r"]
+against = ["ship", "submarine"]
+needs_target = false
+interval = "3s"
 
 [components.noisemaker]
 type = "launcher"

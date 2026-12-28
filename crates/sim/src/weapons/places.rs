@@ -34,7 +34,7 @@ impl World {
 
     /// Whether another unit of the side is so near to a place that automatic fire spares it.
     pub(super) fn spares(&self, unit: &Unit, place: DVec3) -> bool {
-        let stays = |o: &Unit| !matches!(o.motion, MotionState::Missile(_) | MotionState::Torpedo(_) | MotionState::Cloud);
+        let stays = |o: &Unit| !matches!(o.motion, MotionState::Missile(_) | MotionState::Torpedo(_) | MotionState::Buoy | MotionState::Cloud);
         self.units.iter().any(|o| o.id != unit.id && o.side == unit.side && o.side.is_some() && o.alive() && stays(o) && o.position.distance(place) < SPARED)
     }
 

@@ -190,7 +190,7 @@ impl Unit {
         match &self.motion {
             MotionState::Ship(_) => true,
             MotionState::Torpedo(s) => s.wet,
-            MotionState::Cloud => self.position.y < 0.0,
+            MotionState::Buoy | MotionState::Cloud => self.position.y < 0.0,
             _ => false,
         }
     }
@@ -442,7 +442,7 @@ impl World {
                 let error = plot.ellipse().0[0];
                 let estimate = Estimate::heard(position, velocity, error, now, class);
                 let times = Times { steady: now + TRUST, fades: now + memory(class), watched: f64::NEG_INFINITY, viewed: f64::NEG_INFINITY, lit: f64::NEG_INFINITY };
-                let contact = Contact { id: sound.id, position, velocity, seen: now, error, class, hostile: sound.hostile == Some(true), under: class == Class::Submarine, unit: sound.unit, estimate, times, first: now };
+                let contact = Contact { id: sound.id, position, velocity, seen: now, error, class, hostile: sound.hostile == Some(true), under: matches!(class, Class::Submarine | Class::Mine), unit: sound.unit, estimate, times, first: now };
                 let known = &mut unit.senses.known;
                 match known.binary_search_by_key(&sound.id, |c| c.id) {
                     Ok(k) if known[k].yields_to_sound(now) => {

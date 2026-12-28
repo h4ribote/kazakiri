@@ -100,7 +100,7 @@ fn named(condition: &Condition, names: &mut BTreeSet<String>) {
         Condition::Inside { unit, .. } | Condition::Detected { unit, .. } | Condition::Spent { unit, .. } | Condition::Landed { unit, .. } | Condition::Airborne(unit) | Condition::Damaged(unit) | Condition::SetUp(unit) | Condition::Manned(unit) | Condition::Carried(unit) | Condition::Launched { by: unit, .. } => _ = names.insert(unit.clone()),
         Condition::OnDeck { unit, ship } => names.extend([unit.clone(), ship.clone()]),
         Condition::Heard { unit, by } => names.extend([unit.clone(), by.clone()]),
-        Condition::Start | Condition::Time(_) | Condition::SideDestroyed(_) | Condition::Held { .. } | Condition::Done(_) | Condition::Complete(_) => {}
+        Condition::Start | Condition::Time(_) | Condition::SideDestroyed(_) | Condition::Held { .. } | Condition::Cleared { .. } | Condition::Done(_) | Condition::Complete(_) => {}
     }
 }
 

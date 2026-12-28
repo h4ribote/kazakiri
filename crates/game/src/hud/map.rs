@@ -5,7 +5,7 @@ use super::shells::{self, next_impact, under_way};
 use super::supply::hint;
 use super::tactical::{Coast, bearings, diamond, plot, symbol};
 use super::vehicle::progress_line;
-use super::{AMBER, BLUE, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, falling, noise, scope, sonar, torpedo};
+use super::{AMBER, BLUE, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, falling, mines, noise, scope, sonar, torpedo};
 use crate::atlas::{area, pointed};
 use crate::canvas::{Align, Canvas, LINE, area as room, turned, width};
 use crate::chart::SEA;
@@ -31,6 +31,8 @@ const DANGER: f64 = 200.0;
 const NOTICED: f32 = 4.0;
 /// The same for the name of such a circle.
 const NAMED: f32 = 30.0;
+/// Units of the canvas per metre from which every mine has its symbol instead of a point.
+const SINGLE: f32 = 0.12;
 /// Width of the map in units of the canvas from which its scale fits beside the keys.
 const WIDE: f32 = 620.0;
 
@@ -229,6 +231,33 @@ impl Sheet<'_, '_> {
                 self.line(at, self.at(flat(scope::ahead(c, now))), 1.2, color);
                 self.name(at, 11.0, 12.0, color, &distance(c.at(now).y));
             }
+        }
+    }
+
+    /// Mines on the chart of the side, the edges of whole fields and the swept ways through them, with their names.
+    fn mines(&mut self) {
+        let chart = mines::chart(self.frame);
+        for (middle, edge) in &chart.fields {
+            edge.windows(2).for_each(|pair| self.line(self.at(pair[0]), self.at(pair[1]), 1.6, mines::FIELD));
+            let radius = edge.first().map_or(0.0, |p| p.distance(*middle)) as f32 * self.scale();
+            // The name stands above the field.
+            if let Some(at) = self.inside(*middle).map(|p| p - Vec2::Y * (radius + 10.0))
+                && radius > NAMED
+            {
+                self.name(at, 6.0, 13.0, mines::FIELD, self.frame.words.minefield);
+            }
+        }
+        for (sides, middle) in &chart.swept {
+            sides.iter().flat_map(|side| side.windows(2)).for_each(|pair| self.line(self.at(pair[0]), self.at(pair[1]), 1.6, mines::SWEPT));
+            let wide = sides[0][0].distance(sides[1][0]) as f32 * self.scale();
+            if let Some(at) = self.inside(*middle).filter(|_| wide > 2.0 * NOTICED) {
+                self.name(at, wide / 2.0 + 8.0, 12.0, mines::SWEPT, self.frame.words.swept);
+            }
+        }
+        for (place, color) in chart.mines {
+            let Some(at) = self.inside(flat(place)) else { continue };
+            // From afar the symbols would cover each other.
+            if self.scale() > SINGLE { self.mark(at, DVec3::ZERO, Class::Mine, color) } else { self.canvas.disc(at, 1.8, color) }
         }
     }
 
@@ -529,6 +558,7 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
 
     sheet.readout();
 
+    sheet.mines();
     sheet.impacts();
     sheet.aim();
     sheet.scope_names(&cover);

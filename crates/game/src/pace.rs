@@ -23,7 +23,7 @@ pub struct Pace {
     pub budget: f64,
     /// A missile or a torpedo comes near the player's unit.
     alarmed: bool,
-    /// Shallow water lies ahead of the player's ship.
+    /// Shallow water or a known mine lies ahead of the player's ship.
     shallow: bool,
 }
 
@@ -100,7 +100,7 @@ fn matters(session: &Session, event: &Event) -> bool {
 fn attend(session: Res<Session>, mut pace: ResMut<Pace>) {
     let own = session.world.player();
     let alarmed = session.player().is_some_and(|u| is_attacked(&session, u)) || !session.world.torpedoes_near(own).is_empty();
-    let shallow = session.world.shoal(own).is_some();
+    let shallow = session.world.shoal(own).is_some() || session.world.mine_ahead(own).is_some();
     if (alarmed && !pace.alarmed) || (shallow && !pace.shallow) || session.events.iter().any(|e| matters(&session, e)) {
         pace.rate = 1;
     }

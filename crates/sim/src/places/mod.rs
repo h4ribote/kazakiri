@@ -7,6 +7,7 @@ mod ships;
 pub use ships::beaches;
 
 use crate::kind::{Kind, Kinds};
+use crate::mines;
 use crate::ship::heading;
 use crate::vehicle::block::Block;
 use crate::vehicle::standing;
@@ -73,7 +74,7 @@ struct Places<'a> {
     found: Vec<(Item, String)>,
 }
 
-/// Finds units that start or are sent where they cannot be: aircraft in the air without enough speed, ships on land or in shallow water, vehicles and ground units in the sea, vehicles on slopes that they cannot climb, landings on unsuitable beaches, and units inside of each other or of things of the map.
+/// Finds units that start or are sent where they cannot be: aircraft in the air without enough speed, ships on land or in shallow water, vehicles and ground units in the sea, vehicles on slopes that they cannot climb, landings on unsuitable beaches, units inside of each other or of things of the map, and fields without room for their mines.
 pub fn check(library: &Library, kinds: &Kinds, mission: &Mission, terrain: &Terrain, known: &dyn Fn(&Item) -> bool) -> Vec<(Item, String)> {
     let mut places = Places { library, kinds, mission, terrain, known, found: vec![] };
     places.starts();
@@ -85,6 +86,7 @@ pub fn check(library: &Library, kinds: &Kinds, mission: &Mission, terrain: &Terr
     places.enclosures();
     places.routes();
     places.beaches();
+    places.found.extend(mines::check(kinds, mission, terrain, known));
     places.found
 }
 
@@ -115,7 +117,7 @@ impl Places<'_> {
                     ground::set_up(terrain, start, spec, setup)
                 }),
                 Motion::Helicopter(_) => air::helicopter(terrain, self.kinds.get(&placement.unit).ok(), start),
-                Motion::Aircraft(_) | Motion::Missile(_) | Motion::Torpedo(_) | Motion::Cloud(_) => None,
+                Motion::Aircraft(_) | Motion::Missile(_) | Motion::Torpedo(_) | Motion::Buoy(_) | Motion::Cloud(_) => None,
             };
             self.found.extend(mistake.map(|message| (item, message)));
         }

@@ -125,6 +125,7 @@ pub enum MotionState {
     Vehicle(VehicleState),
     Missile(MissileState),
     Torpedo(TorpedoState),
+    Buoy,
     Cloud,
     Fixed,
 }

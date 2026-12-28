@@ -170,8 +170,8 @@ impl Effects {
     /// Smoke at the launcher, blown against the direction of the launch.
     fn launch(&mut self, shooter: &Unit, launched: &Unit) {
         let at = launched.position;
-        // Torpedoes, what makes noise in the water and what is only dropped into it leave without any fire.
-        let silent = launched.torpedo().is_some() || launched.kind.def.noise.is_some() || (sinks(launched) && launched.velocity.distance(shooter.velocity) < DROPPED);
+        // Torpedoes, mines, what makes noise in the water and what is only dropped into it leave without any fire.
+        let silent = matches!(launched.motion, MotionState::Torpedo(_) | MotionState::Buoy) || launched.kind.def.noise.is_some() || (sinks(launched) && launched.velocity.distance(shooter.velocity) < DROPPED);
         if at.y >= 0.0 && (silent || sinks(launched)) {
             self.dry.insert(launched.id);
         }

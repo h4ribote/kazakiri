@@ -35,6 +35,8 @@ pub struct Progress {
     pub(crate) heard: BTreeSet<(UnitId, UnitId)>,
     grounded: BTreeSet<UnitId>,
     flown: BTreeSet<UnitId>,
+    /// Mines of the fields by the names of these.
+    pub(crate) fields: BTreeMap<String, Vec<UnitId>>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -63,6 +65,7 @@ impl Progress {
             heard: BTreeSet::new(),
             grounded: BTreeSet::new(),
             flown: BTreeSet::new(),
+            fields: BTreeMap::new(),
         }
     }
 }
@@ -157,6 +160,7 @@ impl World {
             // A carried unit is where its carrier is.
             Condition::Inside { unit, zone } => alive(unit).or_else(|| self.carrier_of(id(unit)?)).is_some_and(|u| within(&mission.zones[zone], u.position)),
             Condition::Held { zone, side } => self.held(&mission.zones[zone], self.side(side)),
+            Condition::Cleared { field, left } => progress.fields.get(field).is_some_and(|all| all.iter().filter(|m| self.get(**m).is_some_and(|u| u.alive())).count() <= *left as usize),
             Condition::Detected { unit, by } => id(unit).zip(self.side(by)).is_some_and(|(u, side)| progress.detected.contains(&(side, u))),
             Condition::Heard { unit, by } => id(by).zip(id(unit)).is_some_and(|pair| progress.heard.contains(&pair)),
             Condition::Launched { by, class } => id(by).is_some_and(|u| progress.launched.contains(&(u, *class))),
