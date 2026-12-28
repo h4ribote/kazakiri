@@ -167,6 +167,11 @@ impl<'a> Deck<'a> {
         })
     }
 
+    /// Distance of a place from the surface as seen from above, which is 0 over it.
+    fn aside(&self, p: DVec3) -> f64 {
+        self.spec.aside(self.flat(p.x, p.z))
+    }
+
     /// Velocity of a place that moves with the ship.
     pub fn velocity_at(&self, p: DVec3) -> DVec3 {
         self.velocity + DVec3::Y.cross((p - self.center).with_y(0.0)) * self.turn
@@ -222,10 +227,11 @@ impl<'a> From<&'a Terrain> for Floor<'a> {
 }
 
 impl<'a> Floor<'a> {
-    /// The ground for something whose lowest point is at a place.
-    pub(crate) fn below(terrain: &'a Terrain, decks: &[Deck<'a>], p: DVec3) -> Floor<'a> {
-        let near = decks.iter().filter(|d| (d.center - p).with_y(0.0).length() < d.reach + BESIDE);
-        let deck = near.min_by(|a, b| a.center.distance(p).total_cmp(&b.center.distance(p))).copied();
+    /// The ground for something whose lowest point is at a place, with the deck that lies below it or whose edge is nearest. What is tied to a ship gets the deck of that ship, wherever others are.
+    pub(crate) fn below(terrain: &'a Terrain, decks: &[Deck<'a>], p: DVec3, tied: Option<UnitId>) -> Floor<'a> {
+        let own = tied.and_then(|ship| decks.iter().find(|d| d.ship == ship));
+        let near = || decks.iter().filter(|d| (d.center - p).with_y(0.0).length() < d.reach + BESIDE);
+        let deck = own.or_else(|| near().min_by(|a, b| a.aside(p).total_cmp(&b.aside(p)))).copied();
         Floor { terrain, deck, above: deck.is_some_and(|d| p.y > d.height(p.x, p.z) - SUNK) }
     }
 
@@ -299,7 +305,7 @@ impl World {
 
     /// Ground below something in the air whose lowest point is at a place.
     pub fn floor(&self, p: DVec3) -> Floor<'_> {
-        Floor::below(&self.terrain, &self.decks(), p)
+        Floor::below(&self.terrain, &self.decks(), p, None)
     }
 
     /// How a unit is tied in a mission that lets it start at a place on the deck of a ship.
@@ -348,7 +354,8 @@ impl World {
 
     /// Nearest ship of a side within a distance that has a free place on its deck, with that place.
     pub(crate) fn deck_near(&self, side: Option<SideId>, id: UnitId, from: DVec3, within: f64) -> Option<(UnitId, String)> {
-        let mut own: Vec<(f64, &Unit)> = self.units.iter().filter(|u| u.side == side && Deck::of(u).is_some()).map(|u| (u.position.distance(from), u)).filter(|(way, _)| *way < within).collect();
+        let near = |u: &&Unit| u.side == side && u.position.distance(from) < within;
+        let mut own: Vec<(f64, &Unit)> = self.units.iter().filter(near).filter_map(|u| Some((Deck::of(u)?.aside(from), u))).collect();
         own.sort_by(|a, b| a.0.total_cmp(&b.0));
         own.into_iter().find_map(|(_, ship)| Some((ship.id, self.free_berth(ship, id)?)))
     }

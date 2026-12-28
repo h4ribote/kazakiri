@@ -450,7 +450,8 @@ impl World {
             let MotionState::Aircraft(state) = &unit.motion else { continue };
             let craft = unit.kind.aircraft.as_ref().unwrap();
             let mut state = (**state).clone();
-            state.step(craft, Floor::below(&self.terrain, &decks, state.position - DVec3::Y * craft.spec.center.y), &unit.controls);
+            let floor = Floor::below(&self.terrain, &decks, state.position - DVec3::Y * craft.spec.center.y, state.tied.map(|t| t.lash.ship));
+            state.step(craft, floor, &unit.controls);
             moved.push((unit.id, state));
         }
         for (id, moved) in moved {

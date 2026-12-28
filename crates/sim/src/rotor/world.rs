@@ -71,7 +71,7 @@ impl World {
             let MotionState::Helicopter(state) = &unit.motion else { continue };
             let craft = unit.kind.helicopter.as_ref().unwrap();
             let mut state = (**state).clone();
-            let floor = Floor::below(&self.terrain, &decks, state.position - DVec3::Y * craft.stature(state.gear));
+            let floor = Floor::below(&self.terrain, &decks, state.position - DVec3::Y * craft.stature(state.gear), state.lashed.map(|l| l.ship));
             state.step(craft, floor, &unit.controls.wish);
             // The place changes slowly enough for a look at the trees in every tick, which is shifted by the unit.
             let turn = self.steps + (unit.id.phase() * STEPS_PER_TICK as f64) as u64;

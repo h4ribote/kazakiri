@@ -123,6 +123,20 @@ impl Deck {
         corners.zip(next).filter(|(a, b)| (a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x)).count() % 2 == 1
     }
 
+    /// Distance of a place in the model from the surface as seen from above, which is 0 on it.
+    pub fn aside(&self, p: DVec2) -> f64 {
+        if self.covers(p) {
+            return 0.0;
+        }
+        let corners = self.outline.iter().map(|c| DVec2::from(*c));
+        let next = self.outline.iter().cycle().skip(1).map(|c| DVec2::from(*c));
+        let edges = corners.zip(next).map(|(a, b)| {
+            let way = b - a;
+            (a + way * ((p - a).dot(way) / way.length_squared().max(1e-9)).clamp(0.0, 1.0)).distance(p)
+        });
+        edges.fold(f64::INFINITY, f64::min)
+    }
+
     /// Whether a helicopter has room at a place in the model: its wheels stand on the surface, and its rotor turns clear of the structures. The rotor may reach over the edge.
     pub fn has_room(&self, rotor: DVec3, radius: f64, mut wheels: impl Iterator<Item = DVec3>) -> bool {
         let flat = |p: DVec3| DVec2::new(p.x, p.z);
@@ -139,6 +153,10 @@ mod tests {
         let deck: Deck = toml::from_str("mounts = []\nheight = '9m'\noutline = [[0, 0], [20, 0], [20, 40], [10, 20], [0, 40]]\nobstacles = [{ from = [20, 0], to = [15, 6], top = '20m' }]").unwrap();
         for (x, z, on) in [(10.0, 10.0, true), (2.0, 30.0, true), (10.0, 30.0, false), (21.0, 5.0, false), (10.0, -1.0, false)] {
             assert_eq!(deck.covers(DVec2::new(x, z)), on, "{x}, {z}");
+        }
+        // The last place lies in the notch between two arms of the surface.
+        for (x, z, aside) in [(10.0, 10.0, 0.0), (24.0, 10.0, 4.0), (-3.0, -4.0, 5.0), (10.0, 25.0, 5.0 / 5f64.sqrt())] {
+            assert!((deck.aside(DVec2::new(x, z)) - aside).abs() < 1e-9, "{x}, {z}");
         }
         let stands = |x: f64, z: f64, radius: f64| deck.has_room(DVec3::new(x, 9.0, z), radius, [-2.0, 2.0].into_iter().map(|aside| DVec3::new(x + aside, 9.0, z)));
         assert!(stands(4.0, 10.0, 5.0) && !stands(1.0, 10.0, 5.0), "the rotor reaches over the edge at the first place, and a wheel stands beside the deck at the second one");

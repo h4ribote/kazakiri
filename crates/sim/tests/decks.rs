@@ -158,6 +158,86 @@ fn the_landing_key_prefers_a_ship_near_by() {
     assert!(w.events().iter().any(|e| matches!(e, Event::Refused { reason: Refusal::NoGround, .. })));
 }
 
+/// Holds a ship beside the carrier, at a way to the right and to the stern from its middle.
+fn escort(w: &mut World, ship: UnitId, [right, aft]: [f64; 2]) {
+    let carrier = w.find("carrier").unwrap();
+    let (at, velocity, attitude) = (carrier.position + carrier.attitude * DVec3::new(right, 0.0, aft).with_y(0.0), carrier.velocity, carrier.attitude);
+    let height = w.get(ship).unwrap().position.y;
+    put(w, ship, at.with_y(height), velocity);
+    w.get_mut(ship).unwrap().attitude = attitude;
+}
+
+const ESCORT: &str = "[units.escort]\nunit = 'std:corvette'\nside = 'blue'\nstart = { at = [0, -4000], heading = '90deg', speed = '28kt' }\n";
+
+#[test]
+fn a_ship_with_a_deck_beside_the_carrier_takes_nothing_from_it() {
+    // At both ends of the carrier the middle of the other ship is nearer than that of the own one.
+    let names = ["bird", "last", "jet", "first"];
+    let parked = |name: &str, kind: &str, place: &str| helicopter(name, kind, &format!("{{ deck = {{ ship = 'carrier', place = '{place}' }} }}"), "");
+    let crew = [parked("bird", "std:helicopter", "pad_1"), parked("last", "std:helicopter", "pad_3"), parked("jet", "std:interceptor", "park_7"), parked("first", "std:interceptor", "park_1")].concat();
+    for side in [70.0, -70.0, 100.0] {
+        let mut w = fleet(STRAIGHT, &(crew.clone() + ESCORT));
+        let ship = id(&w, "escort");
+        let all = names.map(|n| (n, id(&w, n), on_ship(&w, id(&w, n))));
+        let middle = w.find("carrier").unwrap().kind.center;
+        for (beside, _, place) in &all {
+            run(&mut w, 4.0, |w| escort(w, ship, [side, place.z - middle.z]));
+            for (name, unit, before) in &all {
+                let stands = w.get(*unit).is_some_and(|u| u.alive() && u.lashed().is_some()) && on_ship(&w, *unit).distance(*before) < 0.3;
+                assert!(stands, "{name} is lost while the escort sails {side} m beside {beside}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_jet_lands_and_a_helicopter_hovers_beside_another_deck() {
+    // A corvette sails close beside the landing area.
+    for beside in [[-90.0, -60.0], [-90.0, 120.0], [-120.0, 100.0]] {
+        let mut w = fleet(STRAIGHT, &(helicopter("jet", "std:interceptor", "{ approach = { to = 'carrier', distance = '4km' } }", "land = 'carrier'") + ESCORT));
+        let (jet, ship) = (id(&w, "jet"), id(&w, "escort"));
+        run(&mut w, 120.0, |w| {
+            escort(w, ship, beside);
+            assert!(alive(w, jet), "lost beside {beside:?} after {:.0} s", w.time());
+        });
+        assert!(w.get(jet).unwrap().lashed().is_some_and(|l| l.ship == id(&w, "carrier")), "beside {beside:?}");
+    }
+    // A helicopter over the end of the carrier counts its height from there, and lands there by itself as well as by hand.
+    for lands in [false, true] {
+        let mut w = fleet(STRAIGHT, &(helicopter("player", "std:helicopter", "{ deck = { ship = 'carrier', place = 'pad_3' } }", "") + ESCORT));
+        let (me, ship) = (id(&w, "player"), id(&w, "escort"));
+        let start = on_ship(&w, me);
+        let beside = [80.0, start.z - w.find("carrier").unwrap().kind.center.z];
+        let fly = |w: &mut World, seconds: f64, wish: Wish| {
+            w.step(&[Command { unit: me, order: Order::Fly(Controls { wish, ..Controls::default() }) }]);
+            run(w, seconds, |w| escort(w, ship, beside));
+        };
+        fly(&mut w, 9.0, Wish { climb: 0.6, ..Wish::HOVER });
+        assert!(w.get(me).is_some_and(|u| u.alive() && u.flies()), "it is lost over its own deck");
+        fly(&mut w, 20.0, Wish::HOVER);
+        if lands {
+            w.step(&[Command { unit: me, order: Order::Land(None) }]);
+        } else {
+            w.step(&[Command { unit: me, order: Order::Fly(Controls { wish: Wish { climb: -0.6, ..Wish::HOVER }, ..Controls::default() }) }]);
+        }
+        run(&mut w, 120.0, |w| escort(w, ship, beside));
+        let u = w.get(me).unwrap();
+        assert!(alive(&w, me) && u.lashed().is_some_and(|l| l.ship == id(&w, "carrier")), "by itself {lands}: at {:.1}", on_ship(&w, me));
+    }
+}
+
+#[test]
+fn a_ship_that_sinks_lets_go_of_what_stands_on_it() {
+    let mut w = fleet(STRAIGHT, &(helicopter("bird", "std:helicopter", "{ deck = { ship = 'carrier', place = 'pad_1' } }", "") + &helicopter("jet", "std:interceptor", "{ deck = { ship = 'carrier', place = 'park_7' } }", "") + ESCORT));
+    let (carrier, ship) = (id(&w, "carrier"), id(&w, "escort"));
+    run(&mut w, 2.0, |w| escort(w, ship, [80.0, 0.0]));
+    w.get_mut(carrier).unwrap().destroyed = Some(w.time());
+    run(&mut w, 1.0, |_| {});
+    for name in ["bird", "jet"] {
+        assert!(w.find(name).is_none_or(|u| u.lashed().is_none()), "{name}");
+    }
+}
+
 #[test]
 fn a_ship_without_a_working_deck_takes_nobody() {
     let mut w = fleet(STRAIGHT, &helicopter("bird", "std:helicopter", "{ at = [-3000, 500], altitude = '80m' }", "land = 'carrier'"));

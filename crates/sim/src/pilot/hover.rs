@@ -109,7 +109,7 @@ impl<'a> Flight<'a> {
     pub fn new(world: &'a World, state: &'a State, craft: &'a Helicopter) -> Flight<'a> {
         let decks = world.decks();
         let low = state.position - DVec3::Y * craft.stature(state.gear);
-        let floor = Floor::below(&world.terrain, &decks, low);
+        let floor = Floor::below(&world.terrain, &decks, low, state.lashed.map(|l| l.ship));
         let (height, frame) = (low.y - floor.surface(low.x, low.z), floor.frame(state.position));
         Flight { world, state, craft, decks, nose: state.attitude * DVec3::NEG_Z, height, frame }
     }
