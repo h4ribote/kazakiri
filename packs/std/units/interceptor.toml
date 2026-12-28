@@ -1,6 +1,7 @@
 # Twin-engine heavy interceptor for carriers.
 # The coefficients of the flight model are solved from the performance section.
 name = { ja = "艦上戦闘機", en = "Interceptor" }
+description = { ja = "空母からも飛べる、双発の速い戦闘機。対艦ミサイル 4 発と機関砲を積む。空の敵には機関砲しか使えない。", en = "Fast fighter with two engines that also flies from carriers. It carries four anti-ship missiles and a cannon, which is its only weapon against aircraft." }
 class = "aircraft"
 model = "std:fighter"
 health = 100

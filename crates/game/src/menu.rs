@@ -10,6 +10,7 @@ use crate::words::Words;
 use bevy::input::mouse::AccumulatedMouseScroll;
 use bevy::prelude::*;
 use bevy::ui::{RelativeCursorPosition, UiSystems};
+use kazakiri_data::pack::PackInfo;
 use kazakiri_data::{Id, Library};
 use std::collections::BTreeSet;
 
@@ -62,10 +63,40 @@ fn missing((top, bottom): (f32, f32), (row_top, row_bottom): (f32, f32)) -> f32 
     if row_top < top { row_top - top } else { (row_bottom - bottom).max(0.0) }
 }
 
-/// Name of the pack of a mission, unless it is the standard one.
-fn pack_of<'a>(library: &'a Library, id: &Id, language: &str) -> Option<&'a str> {
+/// Pack of a mission, unless it is the standard one.
+fn pack_of<'a>(library: &'a Library, id: &Id) -> Option<&'a PackInfo> {
     let name = id.0.split(':').next().unwrap_or_default();
-    (name != STANDARD_PACK).then(|| library.packs.get(name).map(|p| p.name.get(language))).flatten()
+    library.packs.get(name).filter(|_| name != STANDARD_PACK)
+}
+
+/// Name, version and author of a pack.
+fn title_of(pack: &PackInfo, language: &str) -> String {
+    let author = if pack.author.is_empty() { String::new() } else { format!(" ({})", pack.author) };
+    format!("{} {}{author}", pack.name.get(language), pack.version)
+}
+
+/// Names and descriptions below a briefing, under the heading that they share.
+#[derive(Debug, PartialEq)]
+struct Notes {
+    heading: &'static str,
+    entries: Vec<[String; 2]>,
+}
+
+/// What a mission brings along: every kind of unit that the player can lead from the start, the map, and the pack unless it is the standard one.
+fn notes(library: &Library, id: &Id, words: &Words, language: &str) -> Vec<Notes> {
+    let mission = &library.missions[id].value;
+    let first = mission.units.get_key_value(&mission.player);
+    let mut kinds: Vec<&Id> = vec![];
+    for (_, placement) in first.into_iter().chain(mission.units.iter().filter(|(_, p)| p.playable && !p.waits)) {
+        if !kinds.contains(&&placement.unit) {
+            kinds.push(&placement.unit);
+        }
+    }
+    let units = kinds.into_iter().filter_map(|kind| library.units.get(kind)).map(|u| [u.value.name.get(language).to_string(), u.value.description.get(language).to_string()]);
+    let map = library.maps.get(&mission.map).map(|m| [m.value.name.get(language).to_string(), m.value.description.get(language).to_string()]);
+    let pack = pack_of(library, id).map(|p| [p.name.get(language).to_string(), p.description.get(language).to_string()]);
+    let all = [(words.units, units.collect()), (words.map, Vec::from_iter(map)), (words.pack, Vec::from_iter(pack))];
+    all.into_iter().filter(|(_, entries)| !entries.is_empty()).map(|(heading, entries)| Notes { heading, entries }).collect()
 }
 
 #[derive(Component)]
@@ -79,9 +110,11 @@ struct Scroll;
 #[derive(Component)]
 struct List;
 
-/// Mark beside the list that shows which part of it is visible.
+/// Mark that shows which part is visible of the list, or of the text about the chosen mission.
 #[derive(Component)]
-struct Bar;
+struct Bar {
+    of_list: bool,
+}
 
 pub struct MenuPlugin;
 
@@ -118,14 +151,15 @@ fn browse(keys: Res<ButtonInput<KeyCode>>, wheel: Res<AccumulatedMouseScroll>, m
     }
 }
 
-/// Moves the list to the chosen row after another one has been chosen, and the mark beside it.
-fn follow(menu: Res<Menu>, mut offset: ResMut<Offset>, list: Query<(&ComputedNode, &UiGlobalTransform, &mut ScrollPosition), With<List>>, rows: Query<(&Button, &ComputedNode, &UiGlobalTransform), Without<List>>, mut bars: Query<&mut Node, With<Bar>>) {
+/// Moves the list to the chosen row after another one has been chosen, and the marks beside the list and the text.
+fn follow(menu: Res<Menu>, mut offset: ResMut<Offset>, panes: Query<(&ComputedNode, &UiGlobalTransform, &mut ScrollPosition, Has<List>), With<Scroll>>, rows: Query<(&Button, &ComputedNode, &UiGlobalTransform), Without<Scroll>>, mut bars: Query<(&mut Node, &Bar)>) {
     let ends = |node: &ComputedNode, place: &UiGlobalTransform| (place.translation.y - node.size.y / 2.0, place.translation.y + node.size.y / 2.0);
-    for (node, place, mut position) in list {
+    for (node, place, mut position, is_list) in panes {
         if node.size.y <= 0.0 {
             continue;
         }
         if offset.follows
+            && is_list
             && let Some((_, row, at)) = rows.iter().find(|r| r.0.0 == Act::Choose(menu.chosen))
         {
             position.0.y = (position.0.y + missing(ends(node, place), ends(row, at)) * node.inverse_scale_factor).max(0.0);
@@ -133,11 +167,16 @@ fn follow(menu: Res<Menu>, mut offset: ResMut<Offset>, list: Query<(&ComputedNod
         }
         let whole = node.content_size.y.max(node.size.y) * node.inverse_scale_factor;
         let share = node.size.y * node.inverse_scale_factor / whole;
-        for mut bar in &mut bars {
+        for (mut bar, _) in bars.iter_mut().filter(|(_, bar)| bar.of_list == is_list) {
             let display = if share < 0.999 { Display::Flex } else { Display::None };
             bar.set_if_neq(Node { display, top: percent(position.0.y / whole * 100.0), height: percent(share * 100.0), ..bar_place() });
         }
     }
+}
+
+/// Way of a mark along the right edge of a box, with its distances from that edge and from the ends.
+fn track(right: f32, end: f32) -> Node {
+    Node { position_type: PositionType::Absolute, right: px(right), top: px(end), bottom: px(end), width: px(4), ..default() }
 }
 
 fn bar_place() -> Node {
@@ -196,8 +235,8 @@ fn row(c: &mut ChildSpawnerCommands, menu: &Menu, i: usize, library: &Library, w
     ))
     .with_children(|c| {
         c.spawn(text(library.missions[id].value.name.get(language), 19.0, if chosen { WHITE } else { FAINT }));
-        if let Some(pack) = pack_of(library, id, language) {
-            c.spawn(text(pack, 12.0, FAINT));
+        if let Some(pack) = pack_of(library, id) {
+            c.spawn(text(pack.name.get(language), 12.0, FAINT));
         }
         if menu.awaited.contains(id) {
             c.spawn(text(words.awaited, 12.0, FAINT));
@@ -211,17 +250,31 @@ fn missions(c: &mut ChildSpawnerCommands, menu: &Menu, offset: f32, library: &Li
     c.spawn(Node { flex_grow: 1.0, flex_basis: px(0), min_height: px(0), column_gap: px(26), ..default() }).with_children(|c| {
         c.spawn((Node { width: px(400), flex_shrink: 0.0, flex_direction: FlexDirection::Column, padding: UiRect::new(px(10), px(16), px(10), px(10)), ..default() }, BackgroundColor(PANEL))).with_children(|c| {
             c.spawn((List, scroll(4.0), ScrollPosition(Vec2::new(0.0, offset)))).with_children(|c| (0..menu.missions.len()).for_each(|i| row(c, menu, i, library, words, language)));
-            let track = Node { position_type: PositionType::Absolute, right: px(6), top: px(10), bottom: px(10), width: px(4), ..default() };
-            c.spawn(track).with_child((Bar, bar_place(), BackgroundColor(FAINT.with_alpha(0.5))));
+            c.spawn(track(6.0, 10.0)).with_child((Bar { of_list: true }, bar_place(), BackgroundColor(FAINT.with_alpha(0.5))));
         });
         c.spawn((Node { flex_grow: 1.0, flex_basis: px(0), flex_direction: FlexDirection::Column, row_gap: px(14), padding: UiRect::all(px(28)), ..default() }, BackgroundColor(PANEL))).with_children(|c| {
             if let Some(id) = menu.missions.get(menu.chosen) {
                 let mission = &library.missions[id].value;
                 c.spawn(text(mission.name.get(language), 32.0, WHITE));
                 let map = library.maps.get(&mission.map).map_or(mission.map.0.as_str(), |m| m.value.name.get(language));
-                let pack = pack_of(library, id, language).map(|p| format!("     {}  {p}", words.pack)).unwrap_or_default();
+                let pack = pack_of(library, id).map(|p| format!("     {}  {}", words.pack, title_of(p, language))).unwrap_or_default();
                 c.spawn(text(format!("{}  {map}{pack}", words.map), 15.0, FAINT));
-                c.spawn(scroll(0.0)).with_child((text(mission.briefing.get(language).trim(), 18.0, WHITE), Node { max_width: px(820), flex_shrink: 0.0, ..default() }));
+                let line = |content: String, size: f32, color: Color| (text(content, size, color), Node { max_width: px(820), flex_shrink: 0.0, ..default() });
+                c.spawn(Node { flex_grow: 1.0, flex_basis: px(0), min_height: px(0), flex_direction: FlexDirection::Column, ..default() }).with_children(|c| {
+                    c.spawn(scroll(6.0)).with_children(|c| {
+                        c.spawn(line(mission.briefing.get(language).trim().into(), 18.0, WHITE));
+                        for notes in notes(library, id, words, language) {
+                            c.spawn((text(notes.heading, 14.0, AMBER), Node { margin: UiRect::top(px(16)), flex_shrink: 0.0, ..default() }));
+                            for [name, description] in notes.entries {
+                                c.spawn(line(name, 16.0, WHITE));
+                                if !description.is_empty() {
+                                    c.spawn(line(description, 15.0, FAINT));
+                                }
+                            }
+                        }
+                    });
+                    c.spawn(track(-18.0, 0.0)).with_child((Bar { of_list: false }, bar_place(), BackgroundColor(FAINT.with_alpha(0.5))));
+                });
             }
             if !notice.is_empty() {
                 c.spawn(text(notice, 15.0, RED));
@@ -266,8 +319,32 @@ mod tests {
         let (library, menu) = menu(&[("missions/early.toml", "extends = 'std:training'\nname = 'Early'\norder = -5")]);
         assert_eq!(menu.missions[0].0, "extra:early");
         assert!(menu.missions.len() > 1 && menu.missions.iter().all(|m| menu.playable.contains(m)));
-        assert_eq!((pack_of(&library, &menu.missions[0], "ja"), pack_of(&library, &menu.missions[1], "ja")), (Some("追加"), None));
+        assert_eq!([0, 1].map(|i| pack_of(&library, &menu.missions[i]).map(|p| title_of(p, "ja"))), [Some("追加 1".into()), None]);
+        assert_eq!(title_of(&PackInfo { author: "Somebody".into(), ..library.packs["extra"].clone() }, "en"), "Extra 1 (Somebody)");
         assert!(menu.problems.is_empty() && menu.startable() == Some(&menu.missions[0]));
+    }
+
+    #[test]
+    fn briefings_describe_units_map_and_pack() {
+        let folder = crate::tests::packs(&[("missions/early.toml", "extends = 'std:practice'\nname = 'Early'")]);
+        let (library, _) = Library::read(folder.path());
+        let words = Words::of("en");
+        let all = notes(&library, &"extra:early".into(), &words, "en");
+        assert_eq!(all.iter().map(|n| n.heading).collect::<Vec<_>>(), [words.units, words.map, words.pack]);
+        let mission = &library.missions[&"extra:early".into()].value;
+        let units = &all[0].entries;
+        assert_eq!(units[0][0], library.units[&mission.units[&mission.player].unit].value.name.get("en"));
+        assert!(units.len() > 5 && units.iter().enumerate().all(|(i, u)| !u[1].is_empty() && !units[..i].contains(u)), "every kind is described once: {units:#?}");
+        assert_eq!(notes(&library, &"std:practice".into(), &words, "en").len(), 2, "the standard pack needs no introduction");
+    }
+
+    #[test]
+    fn everything_that_a_mission_offers_is_described() {
+        let library = kazakiri_testing::library();
+        for language in ["ja", "en"] {
+            let bare = library.missions.keys().flat_map(|id| notes(&library, id, &Words::of(language), language)).flat_map(|n| n.entries).filter(|[_, description]| description.is_empty()).map(|[name, _]| name);
+            assert_eq!(bare.collect::<BTreeSet<_>>(), BTreeSet::new());
+        }
     }
 
     #[test]

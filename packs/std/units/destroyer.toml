@@ -1,5 +1,6 @@
 # Air defence destroyer with one missile launcher forward, two fire radars and three close-in guns, and with a main gun and missiles against ships.
 name = { ja = "防空駆逐艦", en = "Air defence destroyer" }
+description = { ja = "遠くの航空機とミサイルを見つけ、同時に 2 つまで対空ミサイルで撃つ艦。対艦ミサイルと 127 mm 砲も積む。", en = "Ship that finds aircraft and missiles far away and guides its own missiles at two of them at a time. It also has anti-ship missiles and a 127 mm gun." }
 class = "ship"
 model = "std:destroyer"
 health = 350
