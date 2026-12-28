@@ -40,6 +40,8 @@ pub enum Handling {
     Helicopter,
     Ship,
     Vehicle,
+    /// A crew that stays where it is, and only looks and fires.
+    Post,
 }
 
 impl Handling {
@@ -50,6 +52,7 @@ impl Handling {
             Motion::Ship(_) => Handling::Ship,
             Motion::Vehicle(_) => Handling::Vehicle,
             Motion::Helicopter(_) => Handling::Helicopter,
+            Motion::Fixed(_) => Handling::Post,
             _ => Handling::Aircraft,
         }
     }
@@ -117,7 +120,7 @@ impl Plugin for HandsPlugin {
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct HandsSet;
 
-/// Takes the controls of the player's unit as they stand. The fire control of a vehicle leaves the guns to the player.
+/// Takes the controls of the player's unit as they stand. The fire control of a vehicle or a post leaves the weapons to the player.
 fn take_seat(mut hands: ResMut<Hands>, mut session: Option<ResMut<Session>>) {
     let captured = hands.captured;
     let Some(unit) = session.as_ref().and_then(|s| s.player()) else {
@@ -137,7 +140,7 @@ fn take_seat(mut hands: ResMut<Hands>, mut session: Option<ResMut<Session>>) {
     let course = orbit.or_else(|| drone::present(unit)).filter(|_| matches!(handling, Handling::Drone | Handling::Crew));
     let grip = session.as_ref().map_or_else(Grip::default, |s| Grip::of(unit, &s.world));
     *hands = Hands { handling, controls, grip, course, drive: unit.drive, rolls_on: true, held, captured, ..default() };
-    if hands.handling == Handling::Vehicle
+    if matches!(hands.handling, Handling::Vehicle | Handling::Post)
         && let Some(session) = &mut session
     {
         session.order(id, Order::Defend(Defence::Hold));
@@ -230,6 +233,7 @@ fn drive(keys: Res<ButtonInput<KeyCode>>, time: Res<Time>, (settings, view, gaze
             vehicle::unfold(&keys, &mut session);
             vehicle::steer(&keys, &mut hands, turn);
         }
+        Handling::Post => cargo::pass(&keys, &mut session),
     }
     session.order(id, Order::Drive(hands.drive));
 }

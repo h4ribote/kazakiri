@@ -6,13 +6,13 @@ player_must_survive = false
 
 [briefing]
 ja = """
-敵のいない島で、ヘリコプター、無人機、車両、艦船を好きなだけ試す。失敗はない。
+敵のいない島で、ヘリコプター、無人機、車両、対空班、艦船を好きなだけ試す。失敗はない。
 ヘリコプターから始まる。N で次の乗り物に、Shift + N で前の乗り物に移ると、教官がその乗り物の使い方を 1 つずつ教える。目標はどれも練習で、飛ばしてもよい。
 ヘリコプターと無人機の操縦は、settings.toml の helicopter で選べる。"keys" ではキーで飛び、マウスで狙う。"stick" ではマウスが操縦桿になる。
 終わるときは、ヘリコプターか車両で、飛行場の西の端にある円「練習を終える」に入る。長い道のりは . で時間を速められる。
 """
 en = """
-Try the helicopter, the drone, vehicles and ships for as long as you like, on an island without any enemy. You cannot fail.
+Try the helicopter, the drone, vehicles, an anti-aircraft team and ships for as long as you like, on an island without any enemy. You cannot fail.
 You begin in the helicopter. N changes to the next seat and Shift + N to the one before, and the instructor explains each of them one step at a time. All tasks are exercises that you may skip.
 The entry helicopter in settings.toml chooses how the helicopter and the drone are flown. With "keys" you fly by the keys and aim with the mouse. With "stick" the mouse is the stick.
 To finish, bring the helicopter or a vehicle into the circle "End the practice" at the western end of the airfield. The key . speeds up time on long ways.
@@ -21,6 +21,12 @@ To finish, bring the helicopter or a vehicle into the circle "End the practice" 
 [sides.blue]
 name = { ja = "青軍", en = "Blue" }
 color = "#4f9dff"
+enemies = ["red"]
+
+# Only the target drone belongs to it.
+[sides.red]
+name = { ja = "標的", en = "Targets" }
+color = "#ff5a4f"
 
 # N leads through the seats in this order.
 [units.heron]
@@ -84,11 +90,27 @@ name = { ja = "ヘイルストーン (ロケット砲)", en = "Hailstone (rocket
 start = { at = [760, -5600], heading = "310deg" }
 playable = true
 
+[units.merlin]
+unit = "std:team_kite"
+side = "blue"
+name = { ja = "マーリン (対空班)", en = "Merlin (anti-aircraft team)" }
+start = { at = [1000, 6000], heading = "10deg" }
+playable = true
+
+[units.target]
+unit = "std:target_drone"
+side = "red"
+name = { ja = "標的機", en = "Target drone" }
+start = { at = [1900, 7600], altitude = "550m", heading = "180deg", speed = "45m/s" }
+orders = { orbit = "targets" }
+waits = true
+
 [units.gull]
 unit = "std:patrol_boat"
 side = "blue"
 name = { ja = "ガル (哨戒艇)", en = "Gull (patrol boat)" }
 start = { at = [6900, 850], heading = "85deg" }
+orders = { hold_fire = true }
 playable = true
 
 [units.pelican]
@@ -118,7 +140,7 @@ unit = "std:carrier"
 side = "blue"
 name = { ja = "空母", en = "Carrier" }
 start = { at = [-1000, -10000], heading = "90deg", speed = "8kt" }
-orders = { route = "patrol" }
+orders = { route = "patrol", hold_fire = true }
 playable = true
 
 # Watches where the shells come down.
@@ -186,6 +208,10 @@ radius = "60m"
 [zones.range]
 at = [-8100, 1700]
 radius = "250m"
+
+[zones.targets]
+at = [1200, 7600]
+radius = "700m"
 
 [zones.harbor_mouth]
 at = [7900, 1000]
@@ -257,6 +283,12 @@ text = { ja = "西の岬の空き地を撃つ", en = "Fire at the empty ground o
 required = false
 hidden = true
 mark = { zone = "range" }
+
+[objectives.target]
+text = { ja = "標的機を撃ち落とす", en = "Shoot down the target drone" }
+required = false
+hidden = true
+mark = { zone = "targets" }
 
 [objectives.boat]
 text = { ja = "哨戒艇で港の外へ出る", en = "Leave the harbor with the patrol boat" }
@@ -426,9 +458,13 @@ do = [
     { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "ボルダーは遠くを撃つ砲だ。「展開が必要」と出ていたら G。Tab で地図を開き、西の岬の印を左ボタンで選べ。", en = "Boulder fires far away. If you read SET UP FIRST, press G. Open the map with Tab, and click the mark on the western cape." } } },
 ]
 
-[triggers.boulder_ready]
-when = { all = [{ done = "in_boulder" }, { manned = "boulder" }, { set_up = "boulder" }, { not = { done = "fired" } }] }
+[triggers.boulder_time]
+when = { all = [{ done = "in_boulder" }, { manned = "boulder" }, { set_up = "boulder" }] }
 delay = "12s"
+do = []
+
+[triggers.boulder_ready]
+when = { all = [{ done = "boulder_time" }, { manned = "boulder" }, { set_up = "boulder" }, { not = { done = "fired" } }] }
 do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "「射撃可能」と出たら Space だ。弾は 1 分近く飛ぶ。観測所が弾着を見ているので、撃つほど正確になる。", en = "Hold Space when you are ready to fire. The shells fly for almost a minute. Observers watch them fall, so that every shot becomes more precise." } } }]
 
 [triggers.in_hailstone]
@@ -445,6 +481,33 @@ delay = "3s"
 do = [
     { complete = "shells" },
     { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "撃った。地図で弾の道筋と、落ちるまでの秒数が見える。落ちた場所には、白いばつ印が残る。", en = "Rounds out. The map shows their way and the seconds until they fall, and white crosses mark where they came down." } } },
+]
+
+# The anti-aircraft team.
+[triggers.in_merlin]
+when = { manned = "merlin" }
+delay = "1s"
+do = [
+    { spawn = ["target"] },
+    { reveal = "target" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "マーリンは動かず、熱を追うミサイルで空を守る。北の海の上を標的機が回る。T で選ぶと、発射筒が自分で追いかける。", en = "Merlin stays where it is and guards the sky with missiles that follow heat. A target drone circles over the sea in the north. Choose it with T, and the tubes follow it by themselves." } } },
+]
+
+[triggers.target_seen]
+when = { all = [{ done = "in_merlin" }, { detected = { unit = "target", by = "blue" } }] }
+delay = "8s"
+do = []
+
+[triggers.target_chosen]
+when = { all = [{ done = "target_seen" }, { manned = "merlin" }, { not = { launched = { by = "merlin", class = "missile" } } }] }
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "「発射可能」と出たら Space だ。ミサイルは後から自分で標的を追う。右ボタンで拡大して見ていろ。", en = "Press Space when you read READY TO LAUNCH. From then on the missile follows the target alone. Watch it through the sight with the right button." } } }]
+
+[triggers.target_down]
+when = { destroyed = ["target"] }
+delay = "2s"
+do = [
+    { complete = "target" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "命中だ。本物の敵は熱い囮を撒くので、近くまで引き付けてから撃て。班はほかの班と同じく、輸送車でどこへでも運べる。", en = "A hit. Real enemies drop hot decoys, so let them come close before you fire. Carriers bring this team anywhere, as they do with the others." } } },
 ]
 
 # The ships.

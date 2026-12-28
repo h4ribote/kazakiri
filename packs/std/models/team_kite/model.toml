@@ -1,0 +1,13 @@
+# The origin is the middle of the ring on the ground and the lower part is in front.
+file = "team_kite.glb"
+levels = ["team_kite_1.glb", "team_kite_2.glb"]
+
+[mounts]
+kite_l = { at = [-0.14, 1.38, -1.44], part = "tube" }
+kite_r = { at = [0.14, 1.38, -1.44], part = "tube" }
+sight = { at = [0.0, 1.45, -0.82], part = "tube" }
+
+[animations]
+# A component with the name "kite" aims the tubes.
+mounting = { parts = ["mounting"], input = "kite.azimuth", to = ["0rad", "-1rad"] }
+tube = { parts = ["tube"], input = "kite.elevation", to = ["0rad", "1rad"] }

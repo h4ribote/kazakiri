@@ -1,0 +1,43 @@
+// Position of a small crew with short range missiles against aircraft: the post of sandbags with two slim launch tubes on a stand, which turn and rise steeply above the bags.
+(
+    name: "team_kite",
+    extends: "sandbag_post",
+    palette: {"tube": (96, 98, 74), "ring": (58, 62, 48), "metal": (70, 72, 70), "sight": (52, 56, 50), "glass": (32, 40, 48), "band": (150, 128, 52)},
+    parts: [
+        Tube(name: "column", color: "metal", sides: 8, from: (0.0, 0.0, -0.6), to: (0.0, 1.14, -0.6), r: (0.06, 0.045)),
+        Tube(name: "leg", color: "metal", sides: 5, from: (0.0, 0.5, -0.6), to: (0.0, 0.0, -1.12), r: (0.028, 0.022)),
+        Tube(name: "leg", color: "metal", mirror: true, sides: 5, from: (0.0, 0.5, -0.6), to: (0.46, 0.0, -0.3), r: (0.028, 0.022)),
+        Group(name: "mounting", hinge: (at: (0.0, 1.12, -0.6), axis: (0.0, 1.0, 0.0), range: (-180.0, 180.0)), parts: [
+            Tube(name: "head", color: "metal", sides: 8, from: (0.0, 1.1, -0.6), to: (0.0, 1.24, -0.6), r: (0.075, 0.06)),
+            Block(name: "fork", color: "ring", at: (0.0, 1.27, -0.6), size: (0.1, 0.12, 0.14)),
+            Group(name: "tube", hinge: (at: (0.0, 1.34, -0.6), axis: (1.0, 0.0, 0.0), range: (-10.0, 80.0)), parts: [
+                Block(name: "cradle", color: "ring", at: (0.0, 1.34, -0.6), size: (0.36, 0.07, 0.3)),
+                Tube(name: "launch_tube", color: "tube", mirror: true, sides: 10, from: (0.14, 1.38, -1.4), to: (0.14, 1.38, 0.1), r: (0.055, 0.055)),
+                Tube(name: "front_ring", color: "ring", mirror: true, sides: 10, from: (0.14, 1.38, -1.44), to: (0.14, 1.38, -1.35), r: (0.068, 0.068)),
+                Tube(name: "band", color: "band", mirror: true, sides: 10, from: (0.14, 1.38, -1.22), to: (0.14, 1.38, -1.17), r: (0.058, 0.058)),
+                Tube(name: "rear_ring", color: "ring", mirror: true, sides: 10, from: (0.14, 1.38, 0.06), to: (0.14, 1.38, 0.14), r: (0.068, 0.068)),
+                Block(name: "sight", color: "sight", at: (0.0, 1.43, -0.66), size: (0.13, 0.15, 0.26)),
+                Block(name: "sight_glass", color: "glass", at: (0.0, 1.45, -0.795), size: (0.09, 0.08, 0.02)),
+            ]),
+        ]),
+        // Two spare missiles in their tubes beside the ammunition boxes.
+        Group(name: "spare", repeat: (2, (0.0, 0.11, 0.0)), offset: (-1.2, 0.43, 0.42), parts: [Tube(name: "spare_tube", color: "tube", sides: 8, from: (0.0, 0.0, -0.66), to: (0.0, 0.0, 0.66), r: (0.058, 0.058))]),
+    ],
+    far: [
+        [
+            Hull(name: "front", color: "bag", sym: true, points: [(1.05, -0.5, -2.5), (1.05, -0.5, -1.7), (1.05, 0.66, -2.36), (1.05, 0.66, -1.8)]),
+            Hull(name: "side", color: "bag", mirror: true, points: [(0.9, -0.5, -2.45), (0.9, -0.5, -1.8), (2.5, -0.5, -0.6), (1.85, -0.5, -0.4), (1.1, 0.94, -2.1), (1.1, 0.94, -1.7), (2.3, 0.94, -0.5), (1.95, 0.94, -0.4)]),
+            Hull(name: "wing", color: "bag2", mirror: true, points: [(2.5, -0.5, -0.7), (1.9, -0.5, -0.6), (1.6, -0.5, 1.8), (1.2, -0.5, 1.4), (2.3, 0.94, -0.6), (1.95, 0.94, -0.5), (2.35, 0.94, 0.4), (1.95, 0.94, 0.4), (2.4, 0.1, 0.9)]),
+            Tube(name: "launch_tube", color: "tube", mirror: true, sides: 4, from: (0.13, 1.38, -1.44), to: (0.13, 1.38, 0.14), r: (0.075, 0.075)),
+            Tube(name: "stand", color: "metal", sides: 3, from: (0.0, 1.38, -0.6), to: (0.0, -0.3, -0.6), r: (0.14, 0.2)),
+        ],
+        [
+            Hull(name: "wall", color: "bag", mirror: true, points: [(0.0, -0.5, -2.5), (2.5, -0.5, 0.0), (1.4, -0.5, 1.7), (1.6, 0.94, -1.2), (2.2, 0.94, 0.0), (0.0, 0.6, -2.1)]),
+            Tube(name: "launch_tube", color: "tube", sides: 3, from: (0.0, 1.38, -1.44), to: (0.0, 1.38, 0.14), r: (0.17, 0.17)),
+        ],
+    ],
+    views: [
+        (name: "aimed", eye: (-4.2, 2.6, -4.6), at: (0.0, 0.9, -0.4), fov: 38.0, pose: {"mounting": 30.0, "tube": 45.0}),
+        (name: "inside", eye: (1.6, 2.4, 4.4), at: (0.0, 0.8, -0.6), fov: 34.0),
+    ],
+)

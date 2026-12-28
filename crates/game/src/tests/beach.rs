@@ -2,18 +2,6 @@
 
 use super::*;
 
-/// The seat of the landing craft in the practice.
-fn landing_craft(game: &mut Game) {
-    for _ in 0..20 {
-        if game.unit().name == "pelican" {
-            return;
-        }
-        game.press(KeyCode::KeyN);
-        game.run(5);
-    }
-    panic!("the practice has no landing craft");
-}
-
 fn beached(game: &Game) -> bool {
     ship(game.unit()).beached
 }
@@ -22,7 +10,7 @@ fn beached(game: &Game) -> bool {
 fn keys_take_a_tank_ashore_and_the_boat_back_to_sea() {
     let mut game = Game::standard();
     game.fly("std:practice");
-    landing_craft(&mut game);
+    game.sit("pelican");
     game.run(80);
     assert!(game.shows("Take the tank ashore") && game.shows("BOW DEPTH") && game.shows("RAMP") && game.shows("UP"));
     game.press(KeyCode::KeyW);
@@ -54,7 +42,7 @@ fn keys_take_a_tank_ashore_and_the_boat_back_to_sea() {
 fn a_boat_that_is_too_fast_for_the_beach_is_warned() {
     let mut game = Game::standard();
     game.fly("std:practice");
-    landing_craft(&mut game);
+    game.sit("pelican");
     (0..5).for_each(|_| game.press(KeyCode::KeyW));
     game.wait("the warning", 200.0, |g| g.shows("TOO FAST FOR THE BEACH"));
     assert!(!beached(&game));

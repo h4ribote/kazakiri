@@ -11,6 +11,7 @@ mod glide;
 mod helicopter;
 pub mod hits;
 mod map;
+mod post;
 mod radio;
 mod scope;
 mod shells;
@@ -88,7 +89,7 @@ pub struct Show {
 impl Show {
     /// What a player sees at first.
     pub fn at_first() -> Show {
-        Show { strange: vec![Handling::Aircraft, Handling::Drone, Handling::Crew, Handling::Helicopter, Handling::Ship, Handling::Vehicle], ..default() }
+        Show { strange: vec![Handling::Aircraft, Handling::Drone, Handling::Crew, Handling::Helicopter, Handling::Ship, Handling::Vehicle, Handling::Post], ..default() }
     }
 
     /// Opens the help of controls that the player has not had before.
@@ -241,6 +242,8 @@ fn nearest(goals: &mut Vec<Goal>, (handling, anywhere): (Handling, bool), from: 
         Handling::Aircraft | Handling::Drone | Handling::Crew | Handling::Helicopter => true,
         Handling::Ship => terrain.ground(g.at.x, g.at.z) < 0.0,
         Handling::Vehicle => terrain.ground(g.at.x, g.at.z) >= 0.0,
+        // A post goes nowhere, and only looks out for the nearest place.
+        Handling::Post => true,
     };
     let far = |i: &usize| (goals[*i].at - from).with_y(0.0).length();
     let first = (0..goals.len()).filter(|i| suits(&goals[*i])).min_by(|a, b| far(a).total_cmp(&far(b)))?;
@@ -340,6 +343,7 @@ fn draw(
             Handling::Ship if unit.is_some_and(|u| u.dive().is_some()) => Lesson::Submarine,
             Handling::Ship => Lesson::Ship,
             Handling::Vehicle => Lesson::Vehicle,
+            Handling::Post => Lesson::Post,
         };
         let end = help(canvas, &words.help(lesson, roles.keys(), equipped), instruments);
         if instruments {
@@ -437,6 +441,7 @@ fn draw(
             vehicle::progress(canvas, &frame);
         }
         Handling::Vehicle => vehicle::draw(canvas, &frame),
+        Handling::Post => post::draw(canvas, &frame),
     }
     missile_alarm(canvas, &frame);
     // The large map says this itself.
@@ -479,7 +484,7 @@ fn numbers_top(canvas: &Canvas, handling: Handling, show: &Show) -> f32 {
         Handling::Aircraft => flight::columns(canvas, show)[0].y,
         Handling::Drone | Handling::Crew => drone::numbers_end(canvas).y - drone::NUMBERS.y,
         Handling::Helicopter => helicopter::numbers_end(canvas).y - helicopter::NUMBERS.y,
-        Handling::Ship | Handling::Vehicle => left_column(canvas).y - HEADING,
+        Handling::Ship | Handling::Vehicle | Handling::Post => left_column(canvas).y - HEADING,
     }
 }
 
@@ -632,7 +637,7 @@ mod tests {
     fn help_leaves_the_state_of_the_unit_visible() {
         for size in [Vec2::new(1477.0, 831.0), Vec2::new(1506.0, 847.0), Vec2::new(1130.0, 850.0)] {
             let helicopter = |piloting| Lesson::Helicopter { piloting, retracts: true };
-            let lessons = [Lesson::Aircraft { flies: false, speed: Some(140.0) }, Lesson::Aircraft { flies: true, speed: Some(140.0) }, helicopter(Piloting::Keys), helicopter(Piloting::Stick), Lesson::Drone { piloting: Piloting::Keys }, Lesson::Drone { piloting: Piloting::Stick }, Lesson::Crew, Lesson::Ship, Lesson::Submarine, Lesson::Vehicle];
+            let lessons = [Lesson::Aircraft { flies: false, speed: Some(140.0) }, Lesson::Aircraft { flies: true, speed: Some(140.0) }, helicopter(Piloting::Keys), helicopter(Piloting::Stick), Lesson::Drone { piloting: Piloting::Keys }, Lesson::Drone { piloting: Piloting::Stick }, Lesson::Crew, Lesson::Ship, Lesson::Submarine, Lesson::Vehicle, Lesson::Post];
             for (language, lesson) in ["ja", "en"].into_iter().flat_map(|l| lessons.map(|lesson| (l, lesson))) {
                 let mut canvas = Canvas::default();
                 canvas.size = size;

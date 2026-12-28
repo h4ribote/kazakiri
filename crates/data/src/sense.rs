@@ -147,15 +147,15 @@ impl Senses<'_> {
     /// Units that the player controls or may take over.
     fn seats(&mut self) {
         let mission = self.mission;
-        let has_seat = |m: &Motion| matches!(m, Motion::Aircraft(_) | Motion::Helicopter(_) | Motion::Ship(_) | Motion::Vehicle(_));
-        if self.motion(&mission.player).is_some_and(|m| !has_seat(m)) {
-            self.add(Item::default().key("player"), format!("the player needs an aircraft, a ship or a vehicle, but \"{}\" is none", mission.player));
+        const SEATS: &str = "aircraft, ships, vehicles, and fixed units with an optic, a launcher or a gun";
+        if self.definition(&mission.player).is_some_and(|u| !u.has_seat()) {
+            self.add(Item::default().key("player"), format!("the player can only lead {SEATS}, but \"{}\" is none of them", mission.player));
         }
         let side = mission.units.get(&mission.player).map(|p| &p.side);
         for (name, placement) in mission.units.iter().filter(|(_, p)| p.playable) {
             let at = Item::default().key("units").key(name).key("playable");
-            if self.motion(name).is_some_and(|m| !has_seat(m)) {
-                self.add(at, format!("the player can only take over aircraft, ships and vehicles, but \"{name}\" is none"));
+            if self.definition(name).is_some_and(|u| !u.has_seat()) {
+                self.add(at, format!("the player can only take over {SEATS}, but \"{name}\" is none of them"));
             } else if side.is_some_and(|s| *s != placement.side) {
                 self.add(at, format!("the player can only take over units of the side \"{}\"", side.unwrap()));
             }

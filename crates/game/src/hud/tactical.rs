@@ -36,6 +36,7 @@ impl Reach {
             Handling::Drone | Handling::Helicopter => Reach { least: 5_000.0, usual: 10_000.0, farthest: 40_000.0 },
             Handling::Ship => Reach { least: 5_000.0, usual: 20_000.0, farthest: 40_000.0 },
             Handling::Vehicle => Reach { least: 2_000.0, usual: 5_000.0, farthest: 5_000.0 },
+            Handling::Post => Reach { least: 2_000.0, usual: 10_000.0, farthest: 10_000.0 },
         }
     }
 

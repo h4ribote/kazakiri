@@ -375,6 +375,33 @@ fn the_carriers_of_the_pack_bring_teams_into_a_fight() {
 }
 
 #[test]
+fn anti_aircraft_teams_fire_from_where_a_carrier_leaves_them() {
+    for (carrier, team) in [("std:apc", "std:team_kite"), ("std:red_apc", "std:red_team_kite")] {
+        let text = |height: f64| {
+            [
+                placed("carrier", carrier, [0.0, 0.0], "orders = { route = 'way', unload = true, hold_fire = true }"),
+                format!("[units.team]\nunit = '{team}'\nside = 'blue'\nstart = {{ aboard = 'carrier' }}\n"),
+                format!("[units.foe]\nunit = 'std:target_drone'\nside = 'red'\nstart = {{ at = [0, 3000], altitude = '{height}m', heading = '90deg', speed = '45m/s' }}\norders = {{ route = 'sky' }}\n[routes.sky]\npoints = [[900, 3000], [900, 1700], [-900, 1700], [-900, 3000]]\nrepeat = true\nspeed = '45m/s'\naltitude = '{height}m'\n[routes.way]\npoints = [[0, 300]]\nspeed = '12m/s'\n"),
+            ]
+            .concat()
+        };
+        let fight = |height: f64| {
+            let (mut world, _) = world_with("test:meadow", "test:tank", [900.0, -900.0], &text(height));
+            let foe = id(&world, "foe");
+            let events = run(&mut world, 200.0, |_| {});
+            let at = |what: &dyn Fn(&Event) -> bool| events.iter().position(|(_, e)| what(e));
+            let steps = (at(&|e| matches!(e, Event::Unloaded { .. })), at(&|e| matches!(e, Event::Launched { .. })), at(&|e| matches!(e, Event::Destroyed { unit, .. } if *unit == foe)));
+            (steps, world.find("team").unwrap().equipment.iter().map(|e| e.count).max().unwrap())
+        };
+        let ((out, fired, hit), left) = fight(700.0);
+        assert!(out.is_some() && out < fired && fired < hit, "{team}: out at {out:?}, fires at {fired:?}, hits at {hit:?}");
+        assert!(left > 0, "{team} does not waste its missiles");
+        let ((out, fired, _), _) = fight(7000.0);
+        assert!(out.is_some() && fired.is_none(), "{team} lets go what flies too high");
+    }
+}
+
+#[test]
 fn units_wait_for_their_carrier_to_appear() {
     let text = "[units.van]\nunit = 'test:van'\nside = 'blue'\nwaits = true\nstart = { at = [0, 300] }\n[units.first]\nunit = 'test:post'\nside = 'blue'\nwaits = true\nstart = { aboard = 'van' }\n[units.late]\nunit = 'test:post'\nside = 'blue'\nwaits = true\nstart = { aboard = 'van' }\n[triggers.go]\nwhen = { time = '1s' }\ndo = [{ spawn = ['first', 'van'] }]\n[triggers.more]\nwhen = { time = '3s' }\ndo = [{ spawn = ['late'] }]";
     let (mut world, _) = world_with("test:meadow", "test:tank", [0.0, 0.0], text);

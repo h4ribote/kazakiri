@@ -1,0 +1,9 @@
+# Unmanned target for practice, with a torch that missiles which follow heat can find.
+extends = "std:drone"
+name = { ja = "標的機", en = "Target drone" }
+description = { ja = "射撃訓練のために飛ばす古い無人機。熱を追うミサイルにも見えるように、発熱筒を燃やしている。", en = "Old drone that flies for gunnery practice. It burns a torch, so that missiles which follow heat see it as well." }
+heat = { front = 2.0, side = 2.0, rear = 2.0 }
+
+[components]
+sight = { remove = true }
+link = { remove = true }

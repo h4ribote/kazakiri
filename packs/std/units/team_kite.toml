@@ -1,0 +1,42 @@
+# Small crew with short range missiles against aircraft behind sandbags. Carriers bring it to its place.
+name = { ja = "対空班", en = "Anti-aircraft team" }
+description = { ja = "土のうの陣地から、熱を追う短距離ミサイルを撃つ班。低く飛ぶ機体に強いが、囮には騙されやすい。自分では動けないので、輸送車が運ぶ。", en = "Crew that fires short range missiles, which follow heat, from behind sandbags. It threatens whatever flies low, but decoys fool its missiles easily. It cannot move by itself, but carriers bring it anywhere." }
+class = "vehicle"
+model = "std:team_kite"
+health = 35
+armor = { front = 40, side = 40, rear = 40, top = 5 }
+signature = { front = "0.5m2", side = "0.5m2", rear = "0.5m2" }
+carried = ["1.6m", "1.6m", "2m"]
+
+[motion]
+type = "fixed"
+body = ["4.4m", "1.2m", "4.4m"]
+
+[components.lookout]
+type = "optic"
+mount = "sight"
+range = "2.5km"
+detects = ["aircraft"]
+
+[components.link]
+type = "datalink"
+net = "tactical"
+range = "15km"
+
+[components.kite]
+type = "launcher"
+unit = "std:kite"
+count = 4
+refill = "60s"
+mounts = ["kite_l", "kite_r"]
+against = ["aircraft"]
+interval = "8s"
+range = ["400m", "5km"]
+speed = "40m/s"
+turret = { rate = "50deg/s", pivot = [0.0, 1.34, -0.6], elevation = ["-10deg", "80deg"] }
+
+[components.crew]
+type = "fire_control"
+weapons = ["kite"]
+engages = ["aircraft"]
+reaction = "6s"

@@ -1,0 +1,12 @@
+# Small crew of the red side with short range missiles against aircraft. It has fewer missiles, but fires the second one sooner.
+extends = "std:team_kite"
+name = { ja = "赤軍対空班", en = "Red anti-aircraft team" }
+description = { ja = "土のうの陣地から、熱を追う短距離ミサイルを撃つ班。弾は少ないが、続けて撃てる。", en = "Crew that fires short range missiles, which follow heat, from behind sandbags. It has few of them, but fires them quickly one after the other." }
+
+[components.kite]
+unit = "std:red_kite"
+count = 3
+interval = "6s"
+
+[components.crew]
+reaction = "7s"

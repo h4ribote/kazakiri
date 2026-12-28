@@ -114,7 +114,7 @@ fn first_look(session: &Session, unit: &Unit, weapon: Option<usize>) -> f64 {
     let usual: f64 = match Handling::of(&unit.kind) {
         Handling::Aircraft => 40_000.0,
         Handling::Crew => 60_000.0,
-        Handling::Drone | Handling::Helicopter => 10_000.0,
+        Handling::Drone | Handling::Helicopter | Handling::Post => 10_000.0,
         Handling::Ship => 20_000.0,
         Handling::Vehicle => 5_000.0,
     };

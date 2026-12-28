@@ -8,7 +8,7 @@ use crate::words::Words;
 use bevy::window::WindowResized;
 use kazakiri_sim::Event;
 
-/// One unit of every kind that a player can lead, and a ship before a beach, in the order of its key.
+/// One unit of every kind that a player can lead, and a ship before a beach, in the order of its key. The last one has no speed.
 const FLEET: &str = "
 name = 'Fleet'
 order = 904
@@ -47,6 +47,11 @@ playable = true
 unit = 'std:landing_craft'
 side = 'blue'
 start = { at = [200, -6850], heading = '0deg', speed = '4kt' }
+playable = true
+[units.merlin]
+unit = 'std:team_kite'
+side = 'blue'
+start = { at = [1000, 6000], heading = '10deg' }
 playable = true
 ";
 
@@ -166,7 +171,7 @@ fn nothing_from_outside_lies_on_the_large_map() {
     game.0.world_mut().resource_mut::<Pace>().budget = f64::INFINITY;
     game.fly("extra:fleet");
     let mut led = vec![];
-    for _ in 0..6 {
+    for _ in 0..7 {
         game.press(KeyCode::Tab);
         let (name, handling) = (game.unit().name.clone(), game.get::<Hands>().handling);
         led.push(handling);
@@ -204,6 +209,6 @@ fn nothing_from_outside_lies_on_the_large_map() {
     }
     led.sort_by_key(|h| *h as usize);
     led.dedup();
-    assert_eq!(led.len(), 5, "every kind of control takes part: {led:?}");
+    assert_eq!(led.len(), 6, "every kind of control takes part: {led:?}");
     assert!(!game.get::<hud::Show>().large_map);
 }

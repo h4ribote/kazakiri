@@ -196,6 +196,7 @@ impl Words {
             Handling::Aircraft | Handling::Drone | Handling::Crew | Handling::Helicopter => ["機体", "HULL"],
             Handling::Ship => ["船体", "HULL"],
             Handling::Vehicle => ["車体", "HULL"],
+            Handling::Post => ["陣地", "POST"],
         })
     }
 
@@ -206,6 +207,7 @@ impl Words {
             Handling::Helicopter => ["機体を失った", "HELICOPTER LOST"],
             Handling::Ship => ["艦を失った", "SHIP LOST"],
             Handling::Vehicle => ["車両を失った", "VEHICLE LOST"],
+            Handling::Post => ["陣地を失った", "POST LOST"],
         })
     }
 

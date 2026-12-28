@@ -800,9 +800,9 @@ fn missions_have_to_work() {
     let plane = "units.wing = { unit = \"a:plane\", side = \"blue\"";
     let cases = [
         ("units.late.unit = \"a:missile\"", "units.late.unit: \"a:missile\" is a missile, which exists only after a launcher has released it"),
-        ("units.hero.unit = \"a:post\"", "player: the player needs an aircraft, a ship or a vehicle, but \"hero\" is none"),
+        ("units.hero.unit = \"a:post\"", "player: the player can only lead aircraft, ships, vehicles, and fixed units with an optic, a launcher or a gun, but \"hero\" is none of them"),
         ("units.foe = { unit = \"a:plane\", side = \"red\", start = { at = [0, 0], speed = \"90m/s\" }, playable = true }", "units.foe.playable: the player can only take over units of the side \"blue\""),
-        ("units.late.playable = true", "units.late.playable: the player can only take over aircraft, ships and vehicles, but \"late\" is none"),
+        ("units.late.playable = true", "units.late.playable: the player can only take over aircraft, ships, vehicles, and fixed units with an optic, a launcher or a gun, but \"late\" is none of them"),
         ("sides.red.enemies = [\"blue\", \"red\"]", "sides.red.enemies[1]: the side \"red\" cannot be its own enemy"),
         ("units.late.start.at = [\"-206km\", 0]", "units.late.start.at: the start is too far away; it must lie within 200km of the edge of the map, which is 5km from its center"),
         ("units.late.waits = false\ntriggers.begin.do = [{ complete = \"win\" }]\ntriggers.x = { when = { airborne = \"late\" }, do = [] }", "triggers.x.when.airborne: the unit \"late\" cannot fly, so that this never becomes true"),

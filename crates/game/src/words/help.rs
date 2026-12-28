@@ -15,6 +15,7 @@ pub enum Lesson {
     Ship,
     Submarine,
     Vehicle,
+    Post,
 }
 
 /// The keys of an aircraft in both languages. In every such text, the line `{systems}` stands for the keys of decoys, jammer, radar, masts and sonars, and `{panel}` for those of the instruments.
@@ -343,6 +344,36 @@ Tab F3 F12    map, frame rate, screenshot
 H Esc         this help, pause",
 ];
 
+/// The keys for a crew that stays where it is.
+const POST: [&str; 2] = [
+    "\
+マウス        見回す。兵器は画面の中央を狙う
+T             次の探知目標を選ぶ
+Y 中ボタン    中央の目標を選ぶ、もう一度で解除
+Space 左      発射
+右ボタン      照準器で拡大 (ホイールで倍率)
+1 2 ... X     兵装を選ぶ
+F             近くの輸送車に乗る
+{systems}
+V ホイール    陣地の中の視点、陣地との距離
+N , .         次のユニットに移る、時間の加速
+Tab F3 F12    地図で目標や場所を選ぶ、性能、画像
+H Esc         この説明、一時停止",
+    "\
+Mouse         look; weapons aim at the middle
+T             next contact
+Y, middle     contact in the middle, again: none
+Space, left   fire
+Right button  magnify (wheel: strength)
+1 2 ... X     select weapon
+F             get aboard a carrier nearby
+{systems}
+V, wheel      view from the post, distance
+N , .         next unit, speed of time
+Tab F3 F12    map, frame rate, screenshot
+H Esc         this help, pause",
+];
+
 /// Keys of the large map, and the same where the mouse is the stick.
 const MAP: [&str; 2] = [
     "左 Enter: 目標か場所を選ぶ   右 BackSpace: 解除\n矢印: カーソル   ホイール PgUp PgDn: 拡大   Home: 自分   Tab: 閉じる",
@@ -400,6 +431,7 @@ impl Words {
             Lesson::Ship => SHIP,
             Lesson::Submarine => SUBMARINE,
             Lesson::Vehicle => VEHICLE,
+            Lesson::Post => POST,
         };
         let present: Vec<_> = SYSTEMS.into_iter().zip(systems).filter(|(_, present)| *present).map(|(system, _)| system).collect();
         let keys: Vec<&str> = present.iter().map(|(key, _)| *key).collect();
@@ -433,7 +465,7 @@ mod tests {
     #[test]
     fn both_languages_explain_the_same_keys() {
         let helicopter = |piloting| Lesson::Helicopter { piloting, retracts: true };
-        for lesson in [Lesson::Aircraft { flies: true, speed: None }, helicopter(Piloting::Keys), helicopter(Piloting::Stick), Lesson::Drone { piloting: Piloting::Keys }, Lesson::Drone { piloting: Piloting::Stick }, Lesson::Crew, Lesson::Ship, Lesson::Submarine, Lesson::Vehicle] {
+        for lesson in [Lesson::Aircraft { flies: true, speed: None }, helicopter(Piloting::Keys), helicopter(Piloting::Stick), Lesson::Drone { piloting: Piloting::Keys }, Lesson::Drone { piloting: Piloting::Stick }, Lesson::Crew, Lesson::Ship, Lesson::Submarine, Lesson::Vehicle, Lesson::Post] {
             let keys = |language: &str| Words::of(language).help(lesson, [true; SPECIAL_KEYS], true).lines().map(|l| l.split_whitespace().next().unwrap().trim_end_matches(',').to_string()).collect::<Vec<_>>();
             let same = |(ja, en): (&String, &String)| ja == en || !ja.is_ascii();
             let (ja, en) = (keys("ja"), keys("en"));
@@ -450,7 +482,7 @@ mod tests {
         assert_eq!(line([true, false, true, false, true, false, false, false, true]).unwrap(), "F C R G       load, unload, decoys, radar, ramp");
         assert_eq!(line([false; SPECIAL_KEYS]), None);
         let bare = |language: &str, lesson| Words::of(language).help(lesson, [false; SPECIAL_KEYS], false);
-        assert!([Lesson::Vehicle, Lesson::Ship, Lesson::Submarine].into_iter().all(|lesson| !bare("ja", lesson).contains('{')));
+        assert!([Lesson::Vehicle, Lesson::Post, Lesson::Ship, Lesson::Submarine].into_iter().all(|lesson| !bare("ja", lesson).contains('{')));
         let [ship, boat] = [Lesson::Ship, Lesson::Submarine].map(|lesson| bare("en", lesson));
         assert!(["guns", "defence", "fire", "weapon"].iter().all(|word| ship.contains(word) && !boat.contains(word)));
         assert!(boat.contains("Q E ") && !ship.contains("Q E "));

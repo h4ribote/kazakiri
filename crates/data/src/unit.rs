@@ -176,6 +176,15 @@ impl Unit {
         self.components.iter().enumerate().filter_map(|(i, (name, c))| if let Component::Hold(h) = c { Some((i, name.as_str(), h)) } else { None })
     }
 
+    /// Whether a human can take the place of the crew. What stands still needs something to look or to fire with.
+    pub fn has_seat(&self) -> bool {
+        match &self.motion {
+            Motion::Aircraft(_) | Motion::Helicopter(_) | Motion::Ship(_) | Motion::Vehicle(_) => true,
+            Motion::Fixed(_) => self.components.values().any(|c| matches!(c, Component::Launcher(_) | Component::Gun(_) | Component::Optic(_))),
+            Motion::Missile(_) | Motion::Cloud(_) => false,
+        }
+    }
+
     /// Point of the model that the position of the unit refers to.
     pub fn center(&self) -> Vec3 {
         match &self.motion {

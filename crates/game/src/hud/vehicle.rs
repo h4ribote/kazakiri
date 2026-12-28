@@ -7,8 +7,8 @@ use bevy::prelude::{Alpha, Vec2};
 use kazakiri_data::unit::Motion;
 use kazakiri_sim::unit::MotionState;
 
-/// Width of the bar that shows the progress of setting up and of loading.
-const SCALE: f32 = 176.0;
+/// Width of the bar that shows the progress of setting up and of loading, and of the state of the unit.
+pub const SCALE: f32 = 176.0;
 
 pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     let unit = frame.unit;
@@ -73,8 +73,8 @@ fn unfolding(frame: &Frame) -> Option<(String, f64)> {
     Some((if held { frame.words.pack_first.to_string() } else { frame.words.unfolded(share, wanted) }, share))
 }
 
-/// The vehicle from above with the direction of the view at the top.
-fn figure(canvas: &mut Canvas, frame: &Frame, slenderness: f32) {
+/// The unit from above with the direction of the view at the top.
+pub fn figure(canvas: &mut Canvas, frame: &Frame, slenderness: f32) {
     let (radius, length) = (46.0, 27.0);
     let middle = right_column(canvas, frame.handling, frame.show) + Vec2::new(radius + 2.0, radius - 26.0);
     canvas.disc(middle, radius, bevy::prelude::Color::srgba(0.0, 0.05, 0.08, 0.55));

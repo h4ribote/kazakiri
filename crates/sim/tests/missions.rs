@@ -523,7 +523,7 @@ fn nobody_disturbs_the_carrier_training_and_every_aircraft_is_replaced() {
 fn every_seat_of_the_practice_has_its_own_lesson() {
     let mut w = standard("std:practice", 1);
     run(&mut w, 30.0, |_| {});
-    let lessons = [("kestrel", "guide from afar"), ("badger", "carries two teams"), ("otter", "Otter floats"), ("picket", "tall mast"), ("boulder", "Boulder fires"), ("hailstone", "32 rockets"), ("gull", "nimble patrol boat"), ("ferry", "ferry is heavy"), ("carrier", "285 metres")];
+    let lessons = [("kestrel", "guide from afar"), ("badger", "carries two teams"), ("otter", "Otter floats"), ("picket", "tall mast"), ("boulder", "Boulder fires"), ("hailstone", "32 rockets"), ("merlin", "guards the sky"), ("gull", "nimble patrol boat"), ("pelican", "carries a tank"), ("ferry", "ferry is heavy"), ("carrier", "285 metres")];
     let board = |w: &mut World, name: &str| {
         let unit = id(w, name);
         w.step(&[Command { unit, order: Order::Board }]);
@@ -632,7 +632,7 @@ fn the_practice_teaches_to_fly_the_helicopter_and_the_drone() {
 #[test]
 fn the_practice_cannot_fail() {
     let mut w = standard("std:practice", 1);
-    for name in ["heron", "kestrel", "badger", "otter", "picket", "boulder", "hailstone", "gull", "ferry", "carrier"] {
+    for name in ["heron", "kestrel", "badger", "otter", "picket", "boulder", "hailstone", "merlin", "gull", "pelican", "ferry", "carrier"] {
         kill(&mut w, name);
     }
     run(&mut w, 30.0, |_| {});

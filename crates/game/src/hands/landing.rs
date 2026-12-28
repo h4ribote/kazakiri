@@ -45,7 +45,7 @@ pub(super) fn hand_over(keys: &ButtonInput<KeyCode>, hands: &mut Hands, session:
         Handling::Aircraft => hands.held = (!by_hand && !unit.grounded()).then(|| unit.forward().with_y(0.0).normalize_or(DVec3::NEG_Z)),
         Handling::Drone | Handling::Crew => hands.course = drone::present(unit),
         Handling::Helicopter => hands.grip = Grip::of(unit, &session.world),
-        Handling::Ship | Handling::Vehicle => {}
+        Handling::Ship | Handling::Vehicle | Handling::Post => {}
     }
     false
 }
