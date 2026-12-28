@@ -6,7 +6,7 @@ use super::{AMBER, DENSE, DIM, Frame, GREEN, OUTSIDE, by_itself, left_column, si
 use crate::canvas::{Align, Canvas};
 use crate::hands::Handling;
 use crate::settings::Piloting;
-use crate::words::degrees;
+use crate::words::{aside, degrees};
 use bevy::prelude::Vec2;
 use kazakiri_sim::{State, Way};
 
@@ -63,7 +63,7 @@ fn numbers(canvas: &mut Canvas, frame: &Frame, state: &State) {
     let faster = course.filter(|c| !state.on_wheels && differs(speed, c.speed, 0)).map(|c| format!("{:.0}", c.speed * KNOTS));
     let higher = course.filter(|c| differs(state.position.y, c.altitude, 1)).map(|c| format!("{:.0}", c.altitude));
     let turned = course.and_then(|c| if let Way::Heading(h) = c.way { Some(h.to_degrees()) } else { None });
-    let turned = turned.filter(|h| ((h - track + 180.0).rem_euclid(360.0) - 180.0).abs() > CLOSE[2]).map(|h| format!("{:03.0}", h.round() % 360.0));
+    let turned = turned.filter(|h| aside(*h, track).abs() > CLOSE[2]).map(|h| format!("{:03.0}", h.round() % 360.0));
     let rows = [
         (words.speed, beside(format!("{:.0}", speed * KNOTS), faster), " kt"),
         (words.altitude, beside(format!("{:.0}", state.position.y), higher), " m"),

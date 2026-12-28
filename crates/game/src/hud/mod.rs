@@ -40,7 +40,7 @@ use crate::place::{Phase, Screen, Stage, Viewpoint};
 use crate::session::{Content, Scripted, Session, Tick, begin, boarded};
 use crate::settings::{Piloting, Settings};
 use crate::view::{Gaze, Subject, View};
-use crate::words::{Lesson, Words, bearing};
+use crate::words::{Lesson, Whereabouts, Words, bearing};
 use bevy::diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin};
 use bevy::input::common_conditions::input_just_pressed;
 use bevy::prelude::*;
@@ -347,7 +347,7 @@ fn draw(
         let roles = unit.map(|u| Roles::of(&u.kind, &content.kinds)).unwrap_or_default();
         let equipped = unit.and_then(|u| u.kind.model.as_ref()).is_some_and(|m| !m.instruments.is_empty());
         let lesson = match hands.handling {
-            Handling::Aircraft => Lesson::Aircraft { flies: unit.is_some_and(|u| u.flies()), speed },
+            Handling::Aircraft => Lesson::Aircraft { place: unit.map_or(Whereabouts::Ground, whereabouts), speed },
             Handling::Drone => Lesson::Drone { piloting: settings.helicopter },
             Handling::Crew => Lesson::Crew,
             Handling::Helicopter => Lesson::Helicopter { piloting: settings.helicopter, retracts: unit.and_then(|u| u.kind.helicopter.as_ref()).is_some_and(|h| h.spec.gear.is_some()) },
@@ -578,6 +578,14 @@ fn objectives(canvas: &mut Canvas, session: &Session, language: &str, words: &Wo
     }
 }
 
+fn whereabouts(unit: &Unit) -> Whereabouts {
+    match unit {
+        u if u.flies() => Whereabouts::Air,
+        u if u.lashed().is_some() => Whereabouts::Deck,
+        _ => Whereabouts::Ground,
+    }
+}
+
 /// Meaning of the keys, between the speed and the state of the unit, or in a cockpit beside the glass and above the instruments. Gives its lower edge.
 fn help(canvas: &mut Canvas, text: &str, in_cockpit: bool) -> f32 {
     let size = 13.0;
@@ -629,7 +637,8 @@ mod tests {
     fn help_leaves_the_state_of_the_unit_visible() {
         for size in [Vec2::new(1477.0, 831.0), Vec2::new(1506.0, 847.0), Vec2::new(1130.0, 850.0)] {
             let helicopter = |piloting| Lesson::Helicopter { piloting, retracts: true };
-            let lessons = [Lesson::Aircraft { flies: false, speed: Some(140.0) }, Lesson::Aircraft { flies: true, speed: Some(140.0) }, helicopter(Piloting::Keys), helicopter(Piloting::Stick), Lesson::Drone { piloting: Piloting::Keys }, Lesson::Drone { piloting: Piloting::Stick }, Lesson::Crew, Lesson::Ship, Lesson::Submarine, Lesson::Vehicle, Lesson::Post];
+            let aircraft = |place| Lesson::Aircraft { place, speed: Some(140.0) };
+            let lessons = [aircraft(Whereabouts::Ground), aircraft(Whereabouts::Deck), aircraft(Whereabouts::Air), helicopter(Piloting::Keys), helicopter(Piloting::Stick), Lesson::Drone { piloting: Piloting::Keys }, Lesson::Drone { piloting: Piloting::Stick }, Lesson::Crew, Lesson::Ship, Lesson::Submarine, Lesson::Vehicle, Lesson::Post];
             for (language, lesson) in ["ja", "en"].into_iter().flat_map(|l| lessons.map(|lesson| (l, lesson))) {
                 let mut canvas = Canvas::default();
                 canvas.size = size;
@@ -656,7 +665,8 @@ mod tests {
     fn help_in_a_cockpit_leaves_the_glass_and_the_panel_visible() {
         for size in [Vec2::new(1477.0, 831.0), Vec2::new(1130.0, 850.0)] {
             let helicopter = |piloting| Lesson::Helicopter { piloting, retracts: true };
-            let lessons = [Lesson::Aircraft { flies: false, speed: Some(140.0) }, Lesson::Aircraft { flies: true, speed: Some(140.0) }, helicopter(Piloting::Keys), helicopter(Piloting::Stick), Lesson::Crew];
+            let aircraft = |place| Lesson::Aircraft { place, speed: Some(140.0) };
+            let lessons = [aircraft(Whereabouts::Ground), aircraft(Whereabouts::Deck), aircraft(Whereabouts::Air), helicopter(Piloting::Keys), helicopter(Piloting::Stick), Lesson::Crew];
             for (language, lesson) in ["ja", "en"].into_iter().flat_map(|l| lessons.map(|lesson| (l, lesson))) {
                 let mut canvas = Canvas::default();
                 canvas.size = size;

@@ -7,7 +7,7 @@ mod sonar;
 mod torpedo;
 
 pub use flood::Leaking;
-pub use help::{Lesson, SPECIAL_KEYS};
+pub use help::{Lesson, SPECIAL_KEYS, Whereabouts};
 pub use sonar::Hearing;
 pub use torpedo::Running;
 
@@ -660,6 +660,11 @@ pub fn degrees(direction: kazakiri_sim::glam::DVec3) -> f64 {
     direction.x.atan2(-direction.z).to_degrees().rem_euclid(360.0)
 }
 
+/// Angle of a bearing to the right of another one in degrees, from -180 to 180.
+pub fn aside(bearing: f64, other: f64) -> f64 {
+    (bearing - other + 180.0).rem_euclid(360.0) - 180.0
+}
+
 /// Minutes and seconds.
 pub fn duration(seconds: f64) -> String {
     let whole = seconds.max(0.0) as u64;
@@ -684,6 +689,11 @@ mod tests {
         assert_eq!(bearing(DVec3::new(-0.001, 0.0, -1.0)), "000");
         assert_eq!(bearing(DVec3::X), "090");
         assert_eq!(bearing(DVec3::new(-0.1, 0.5, -1.0)), "354");
+    }
+
+    #[test]
+    fn bearings_lie_on_the_shorter_side() {
+        assert_eq!([(10.0, 350.0), (350.0, 10.0), (200.0, 190.0), (0.0, 180.0), (725.0, 0.0)].map(|(a, b)| aside(a, b)), [20.0, -20.0, 10.0, -180.0, 5.0]);
     }
 
     #[test]

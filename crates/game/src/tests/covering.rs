@@ -48,6 +48,11 @@ unit = 'std:landing_craft'
 side = 'blue'
 start = { at = [200, -6850], heading = '0deg', speed = '4kt' }
 playable = true
+[units.argus]
+unit = 'std:radar_plane'
+side = 'blue'
+start = { at = [-7000, -9000], heading = '90deg', altitude = '6000m', speed = '180m/s' }
+playable = true
 [units.merlin]
 unit = 'std:team_kite'
 side = 'blue'
@@ -97,7 +102,7 @@ fn messages_end_above_the_speed() {
     game.fly("extra:fleet");
     let long = "ケストレルは遠くから操る無人機だ。V でカメラからの景色になる。A と D で曲がり、城跡の円へ向かえ。";
     let texts = [("ja", long), ("en", "Kestrel is a drone that you steer from afar. V shows what its camera sees. Turn with A and D, and head for the circle around the castle.")];
-    for _ in 0..6 {
+    for _ in 0..7 {
         for ((language, text), size, map) in texts.into_iter().flat_map(|t| [Vec2::new(960.0, 540.0), Vec2::new(1130.0, 850.0)].into_iter().flat_map(move |s| [false, true].map(|m| (t, s, m)))) {
             game.speak(language);
             game.resize(size);
@@ -171,7 +176,7 @@ fn nothing_from_outside_lies_on_the_large_map() {
     game.0.world_mut().resource_mut::<Pace>().budget = f64::INFINITY;
     game.fly("extra:fleet");
     let mut led = vec![];
-    for _ in 0..7 {
+    for _ in 0..8 {
         game.press(KeyCode::Tab);
         let (name, handling) = (game.unit().name.clone(), game.get::<Hands>().handling);
         led.push(handling);
@@ -209,6 +214,6 @@ fn nothing_from_outside_lies_on_the_large_map() {
     }
     led.sort_by_key(|h| *h as usize);
     led.dedup();
-    assert_eq!(led.len(), 6, "every kind of control takes part: {led:?}");
+    assert_eq!(led.len(), 7, "every kind of control takes part: {led:?}");
     assert!(!game.get::<hud::Show>().large_map);
 }

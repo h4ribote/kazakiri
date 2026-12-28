@@ -8,7 +8,7 @@ use crate::settings::Piloting;
 #[derive(Clone, Copy)]
 pub enum Lesson {
     /// With the speed in knots at which it lifts off and comes in, it learns how to take off, or in the air how to land.
-    Aircraft { flies: bool, speed: Option<f64> },
+    Aircraft { place: Whereabouts, speed: Option<f64> },
     Drone { piloting: Piloting },
     Crew,
     Helicopter { piloting: Piloting, retracts: bool },
@@ -16,6 +16,15 @@ pub enum Lesson {
     Submarine,
     Vehicle,
     Post,
+}
+
+/// Where an aircraft is, which decides what its pilot has to do next.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Whereabouts {
+    Ground,
+    /// The crew of a ship holds it on the deck.
+    Deck,
+    Air,
 }
 
 /// The keys of an aircraft in both languages. In every such text, the line `{systems}` stands for the keys of decoys, jammer, radar, masts and sonars, and `{panel}` for those of the instruments.
@@ -410,6 +419,8 @@ const SYSTEMS: [(&str, [&str; 2]); 9] = [
 const BETWEEN: [&str; 2] = ["、", ", "];
 /// How to take off, with `{speed}` in place of the speed in knots.
 const TAKEOFF: [&str; 2] = ["離陸: F、Shift を押し続ける、{speed} kt で軽く引く", "Takeoff: F, hold Shift, pull gently at {speed} kt"];
+/// The same from the deck of a ship, where the crew and the catapult do most of it.
+const LAUNCH: [&str; 2] = ["発艦: F、Shift を押し続けて 100 %、甲板を離れたら軽く引く", "Launch: F, hold Shift to 100 %, pull gently after the deck"];
 /// The same for a landing. The ball of the lamp stands beside the place to touch down as soon as the gear is down.
 const LANDING: [&str; 2] = ["着陸: G、F、{speed} kt、灯の球を横の線に合わせる", "Landing: G, F, {speed} kt, keep the ball at its line"];
 
@@ -445,7 +456,14 @@ impl Words {
         let keys = self.pick(all).replace("{systems}\n", &line).replace("{panel}\n", &panel);
         match lesson {
             // The pilot only needs the speed to the nearest 5 knots.
-            Lesson::Aircraft { flies, speed: Some(knots) } => format!("{keys}\n\n{}", self.pick(if flies { LANDING } else { TAKEOFF }).replace("{speed}", &format!("{:.0}", (knots / 5.0).round() * 5.0))),
+            Lesson::Aircraft { place, speed: Some(knots) } => {
+                let last = match place {
+                    Whereabouts::Ground => TAKEOFF,
+                    Whereabouts::Deck => LAUNCH,
+                    Whereabouts::Air => LANDING,
+                };
+                format!("{keys}\n\n{}", self.pick(last).replace("{speed}", &format!("{:.0}", (knots / 5.0).round() * 5.0)))
+            }
             Lesson::Helicopter { retracts, .. } => keys.replace("{gear}\n", &if retracts { format!("{}\n", self.pick(GEAR)) } else { String::new() }),
             _ => keys,
         }
@@ -460,16 +478,19 @@ mod tests {
     fn help_names_the_speed_of_the_aircraft() {
         for language in ["ja", "en"] {
             let words = Words::of(language);
-            let help = |flies, speed| words.help(Lesson::Aircraft { flies, speed }, [true; SPECIAL_KEYS], true);
-            assert!([false, true].iter().all(|f| help(*f, Some(97.8)).lines().last().unwrap().contains("100 kt") && !help(*f, Some(138.0)).contains('{')));
-            assert!(!help(false, None).contains("kt") && help(false, Some(138.0)) != help(true, Some(138.0)));
+            let help = |place, speed| words.help(Lesson::Aircraft { place, speed }, [true; SPECIAL_KEYS], true);
+            let last = |place| help(place, Some(97.8)).lines().last().unwrap().to_string();
+            assert!([Whereabouts::Ground, Whereabouts::Air].iter().all(|p| last(*p).contains("100 kt") && !help(*p, Some(138.0)).contains('{')));
+            assert!(!help(Whereabouts::Ground, None).contains("kt") && last(Whereabouts::Ground) != last(Whereabouts::Air));
+            // A catapult gives the speed, so that the pilot has none to wait for.
+            assert!(!last(Whereabouts::Deck).contains("kt") && last(Whereabouts::Deck).contains("Shift"));
         }
     }
 
     #[test]
     fn both_languages_explain_the_same_keys() {
         let helicopter = |piloting| Lesson::Helicopter { piloting, retracts: true };
-        for lesson in [Lesson::Aircraft { flies: true, speed: None }, helicopter(Piloting::Keys), helicopter(Piloting::Stick), Lesson::Drone { piloting: Piloting::Keys }, Lesson::Drone { piloting: Piloting::Stick }, Lesson::Crew, Lesson::Ship, Lesson::Submarine, Lesson::Vehicle, Lesson::Post] {
+        for lesson in [Lesson::Aircraft { place: Whereabouts::Air, speed: None }, helicopter(Piloting::Keys), helicopter(Piloting::Stick), Lesson::Drone { piloting: Piloting::Keys }, Lesson::Drone { piloting: Piloting::Stick }, Lesson::Crew, Lesson::Ship, Lesson::Submarine, Lesson::Vehicle, Lesson::Post] {
             let keys = |language: &str| Words::of(language).help(lesson, [true; SPECIAL_KEYS], true).lines().map(|l| l.split_whitespace().next().unwrap().trim_end_matches(',').to_string()).collect::<Vec<_>>();
             let same = |(ja, en): (&String, &String)| ja == en || !ja.is_ascii();
             let (ja, en) = (keys("ja"), keys("en"));
@@ -491,7 +512,7 @@ mod tests {
         assert!(["guns", "defence", "fire"].iter().all(|word| ship.contains(word) && !boat.contains(word)) && boat.contains("torpedo"));
         assert!([&ship, &boat].iter().all(|help| help.contains("1 2 ... X     select weapon")));
         assert!(boat.contains("Q E ") && !ship.contains("Q E "));
-        let panel = |instruments| Words::of("en").help(Lesson::Aircraft { flies: true, speed: None }, [true; SPECIAL_KEYS], instruments);
+        let panel = |instruments| Words::of("en").help(Lesson::Aircraft { place: Whereabouts::Air, speed: None }, [true; SPECIAL_KEYS], instruments);
         assert!(panel(true).contains("Z M  ") && !panel(false).contains("Z M  ") && !panel(false).contains('{'));
         for piloting in [Piloting::Keys, Piloting::Stick] {
             let gear = |retracts| Words::of("en").help(Lesson::Helicopter { piloting, retracts }, [true; SPECIAL_KEYS], true);

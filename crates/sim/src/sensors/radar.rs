@@ -7,6 +7,7 @@ use crate::kind::Kind;
 use crate::logic::Signal;
 use crate::picture::{Contact, ContactId, Estimate, Measurement, find, flies};
 use crate::random::Random;
+use crate::ship::wrap;
 use crate::statics::Statics;
 use crate::unit::{Unit, UnitId};
 use crate::world::{TICK, World};
@@ -372,7 +373,6 @@ impl World {
                 let (azimuth, elevation) = toward.map_or((0.0, 0.0), |d| angles((unit.attitude * facing(mount.direction)).inverse() * d.normalize_or(DVec3::NEG_Z)));
                 let state = &mut unit.equipment[i];
                 let most = *spec.turn_rate * TICK;
-                let wrap = |a: f64| (a + PI).rem_euclid(2.0 * PI) - PI;
                 state.azimuth = wrap(state.azimuth + wrap(azimuth - state.azimuth).clamp(-most, most));
                 state.elevation += (elevation - state.elevation).clamp(-most, most);
             }

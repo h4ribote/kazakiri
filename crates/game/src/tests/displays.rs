@@ -91,6 +91,7 @@ fn the_words_about_the_catapult_leave_the_help_readable() {
     let mut game = Game::standard();
     game.fly("std:carrier_training");
     game.run(60);
+    assert!(game.shows("Launch: F, hold Shift to 100 %") && !game.shows("Takeoff:"), "the last line belongs to a deck");
     for (size, language, words) in [(Vec2::new(1130.0, 850.0), "ja", "発艦位置"), (Vec2::new(1130.0, 850.0), "en", "READY TO LAUNCH"), (Vec2::new(960.0, 540.0), "ja", "発艦位置")] {
         game.speak(language);
         game.resize(size);

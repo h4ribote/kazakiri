@@ -10,7 +10,7 @@ use super::super::{AMBER, GREEN, RED};
 use super::Cabin;
 use crate::combat::{known, target};
 use crate::ink::{Ink, Pen, Surface, circle, width};
-use crate::words::degrees;
+use crate::words::{aside, degrees};
 use bevy::prelude::{Alpha, Color, Vec2, Vec3};
 use kazakiri_data::unit::component::RadarRole;
 use kazakiri_data::unit::Class;
@@ -283,17 +283,12 @@ fn drift(ink: &mut Ink, glass: &Glass, cabin: &Cabin) {
     }
 }
 
-/// Angle to the right of the heading in degrees, from -180 to 180.
-fn aside(bearing: f64, heading: f64) -> f32 {
-    ((bearing - heading + 540.0).rem_euclid(360.0) - 180.0) as f32
-}
-
 /// Headings that slide past a fixed mark at the upper edge, with a mark for the objective.
 fn strip(ink: &mut Ink, glass: &Glass, cabin: &Cabin) {
     let (on, k) = (glass.on, glass.k);
     let (y, degree, end) = (on.half.y - 0.026 * k, 0.0042 * k, 16.0);
     for mark in (0..360).step_by(5) {
-        let off = aside(mark as f64, cabin.heading);
+        let off = aside(mark as f64, cabin.heading) as f32;
         if off.abs() > end {
             continue;
         }
@@ -306,7 +301,7 @@ fn strip(ink: &mut Ink, glass: &Glass, cabin: &Cabin) {
     let tip = Vec2::new(0.0, y - 0.008 * k);
     ink.path(on, &[tip + Vec2::new(-0.004, -0.006) * k, tip, tip + Vec2::new(0.004, -0.006) * k], glass.fine);
     if let Some(goal) = &cabin.frame.goal {
-        let off = aside(degrees(goal.at - cabin.frame.position), cabin.heading).clamp(-end, end);
+        let off = (aside(degrees(goal.at - cabin.frame.position), cabin.heading) as f32).clamp(-end, end);
         ink.ring(on, &diamond(Vec2::new(off * degree, y - 0.011 * k), 0.0035 * k), glass.fine);
     }
 }
@@ -572,10 +567,5 @@ mod tests {
         assert!(near(&places, Vec2::new(0.04, 0.04)) && near(&places, Vec2::new(-0.04, -0.04)));
         assert!(places.iter().all(|p| (p.x - p.y).abs() < 0.014), "the ring and the line from the contact to it");
         assert_eq!([Hit::Little, Hit::Kill].map(|h| drawn(Vec3::NEG_Z, None, Some(h)).1.unwrap()), ["WEAK", "KILL"]);
-    }
-
-    #[test]
-    fn headings_are_compared_across_north() {
-        assert_eq!([aside(10.0, 350.0), aside(350.0, 10.0), aside(90.0, 80.0)], [20.0, -20.0, 10.0]);
     }
 }

@@ -6,7 +6,7 @@ use crate::canvas::{Align, Canvas, LINE, Layer, turned};
 use crate::combat::{expected, known, target, target_sound, warnings};
 use crate::hands::Handling;
 use crate::session::Session;
-use crate::words::degrees;
+use crate::words::{aside, degrees};
 use bevy::prelude::{Alpha, Color, Rect, Res, ResMut, Resource, Vec2};
 use kazakiri_data::unit::component::RadarRole;
 use kazakiri_data::unit::{Class, Motion};
@@ -382,17 +382,12 @@ pub fn symbol(canvas: &mut Canvas, at: Vec2, course: Vec2, class: Class, color: 
     }
 }
 
-/// Angle between two directions in degrees, up to 180.
-fn apart(a: f64, b: f64) -> f64 {
-    ((a - b + 180.0).rem_euclid(360.0) - 180.0).abs()
-}
-
 /// Directions relative to the nose in degrees for each kind of radar, with those merged that differ by less than an angle.
 pub fn bearings(threats: &[Threat], heading: f64, merged: f64) -> Vec<(RadarRole, f64)> {
     let mut found: Vec<(RadarRole, f64)> = vec![];
     for t in threats {
         let angle = (degrees(t.direction) - heading).rem_euclid(360.0);
-        if !found.iter().any(|(role, a)| *role == t.role && apart(*a, angle) < merged) {
+        if !found.iter().any(|(role, a)| *role == t.role && aside(*a, angle).abs() < merged) {
             found.push((t.role, angle));
         }
     }
@@ -429,7 +424,7 @@ fn ring(canvas: &mut Canvas, frame: &Frame, middle: Vec2, radius: f32, heading: 
         let angle = degrees.to_radians() as f32;
         let (out, side) = (turned(angle), turned(angle).perp());
         // Of several marks side by side only the most dangerous one has a name.
-        let named = !marks[i + 1..].iter().any(|(_, other)| apart(*other, degrees) < 28.0);
+        let named = !marks[i + 1..].iter().any(|(_, other)| aside(*other, degrees).abs() < 28.0);
         let label = |canvas: &mut Canvas, distance: f32, color: Color| {
             if named {
                 let (at, align) = outward(middle, distance, out);
@@ -527,11 +522,6 @@ mod tests {
                 }
             }
         }
-    }
-
-    #[test]
-    fn angles_wrap_at_the_nose() {
-        assert_eq!([(350.0, 10.0), (10.0, 350.0), (90.0, 300.0), (0.0, 180.0)].map(|(a, b)| apart(a, b)), [20.0, 20.0, 150.0, 180.0]);
     }
 
     #[test]

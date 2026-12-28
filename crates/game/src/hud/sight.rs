@@ -3,7 +3,7 @@
 use super::{AMBER, DIM, Frame, GREEN, RED, WHITE, hits};
 use crate::canvas::{Align, BESIDE, Canvas};
 use crate::combat::{can_be_target, is_cannon, is_dropper, known, target};
-use crate::words::{bearing, degrees, distance};
+use crate::words::{aside, bearing, degrees, distance};
 use bevy::prelude::{Alpha, Color, Vec2};
 use kazakiri_data::unit::{Class, Component};
 use kazakiri_sim::glam::DVec3;
@@ -31,11 +31,6 @@ pub fn from_seat(canvas: &mut Canvas, frame: &Frame) {
 const DEGREE: f32 = 1.7;
 const NUMBER: f32 = 16.5;
 
-/// Angle of a bearing to the right of another one, from -180 to 180 degrees.
-fn right_of(bearing: f64, other: f64) -> f64 {
-    (bearing - other + 180.0).rem_euclid(360.0) - 180.0
-}
-
 /// Half of the width of the compass, which leaves room for messages on the left and objectives on the right.
 fn half_compass(canvas: &Canvas) -> f32 {
     ((canvas.size.x - 930.0) / 2.0).clamp(95.0, 230.0)
@@ -60,7 +55,7 @@ fn compass(canvas: &mut Canvas, frame: &Frame) {
     canvas.text(middle - Vec2::Y * 33.0, Align::Center, 22.0, WHITE, bearing(frame.forward()));
     canvas.line(middle - Vec2::X * half, middle + Vec2::X * right, 1.2, DIM);
     for tick in (0..360).step_by(10) {
-        let x = right_of(tick as f64, view) as f32 * DEGREE;
+        let x = aside(tick as f64, view) as f32 * DEGREE;
         if x < -half || x > right {
             continue;
         }
@@ -72,7 +67,7 @@ fn compass(canvas: &mut Canvas, frame: &Frame) {
     }
     // Marks beyond the ends of the band stay there and are fainter.
     let mut mark = |direction: DVec3, color: Color, size: f32| {
-        let x = right_of(degrees(direction), view) as f32 * DEGREE;
+        let x = aside(degrees(direction), view) as f32 * DEGREE;
         let color = if x < -half || x > right { color.with_alpha(0.55) } else { color };
         let at = middle + Vec2::X * x.clamp(-half, right);
         canvas.fill(&[at - Vec2::Y, at + Vec2::new(-size, -size * 1.6), at + Vec2::new(size, -size * 1.6)], color);
@@ -228,14 +223,4 @@ const RAPID: f64 = 2.0;
 /// Whether a cannon fires, or bombs leave, so quickly that the loading would only flicker.
 pub fn is_rapid(weapon: &Component, kinds: &Kinds) -> bool {
     matches!(weapon, Component::Launcher(l) if *l.interval < RAPID && (is_cannon(l, kinds) || is_dropper(l, kinds)))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn bearings_lie_on_the_shorter_side() {
-        assert_eq!([(10.0, 350.0), (350.0, 10.0), (200.0, 190.0), (0.0, 180.0)].map(|(a, b)| right_of(a, b)), [20.0, -20.0, 10.0, -180.0]);
-    }
 }

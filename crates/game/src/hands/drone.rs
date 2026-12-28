@@ -7,6 +7,7 @@ use crate::settings::Piloting;
 use bevy::prelude::*;
 use kazakiri_sim::glam::{DVec2, DVec3};
 use kazakiri_sim::pilot::orbit_radius;
+use kazakiri_sim::ship::wrap;
 use kazakiri_sim::{Aircraft, Controls, Course, Order, State, Unit, Way, World};
 use std::f64::consts::TAU;
 
@@ -76,7 +77,7 @@ fn change(course: Course, asked: Asked, seconds: f64, state: &State, craft: &Air
     if asked.turn != 0.0 {
         let now = track(state);
         let wanted = if let Way::Heading(h) = way { h } else { now };
-        let lead = (wanted - now + TAU * 1.5).rem_euclid(TAU) - TAU / 2.0;
+        let lead = wrap(wanted - now);
         way = Way::Heading((now + (lead + asked.turn * TURNING * seconds).clamp(-lead_most, lead_most)).rem_euclid(TAU));
     }
     if asked.climb != 0.0 {

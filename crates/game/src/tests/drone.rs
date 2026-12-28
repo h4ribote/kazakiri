@@ -48,7 +48,7 @@ impl Game {
             let pose = self.get::<View>().pose(self.get::<Session>(), self.get::<Posts>());
             let (wanted, now) = (self.named("tank").position - pose.eye, pose.forward());
             let right = |d: DVec3| d.x.atan2(-d.z);
-            let error = [(right(wanted) - right(now) + 9.0 * std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI, now.y.asin() - wanted.normalize().y.asin()];
+            let error = [kazakiri_sim::ship::wrap(right(wanted) - right(now)),now.y.asin() - wanted.normalize().y.asin()];
             let slower = if self.get::<View>().magnified { self.get::<View>().power } else { 1.0 };
             let speed = self.get::<Settings>().aim_speed / slower;
             self.shove(Vec2::new(error[0] as f32, error[1] as f32) / speed * 0.5);

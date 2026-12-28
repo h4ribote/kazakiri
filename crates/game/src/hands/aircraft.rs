@@ -8,7 +8,7 @@ use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::{Controls, Order};
 use kazakiri_terrain::Terrain;
 
-/// Part of the travel of the stick that ends an automatic flight.
+/// Part of the travel of the stick that ends an automatic flight, or the hover of a helicopter.
 pub(super) const NUDGE: f32 = 0.06;
 /// Height in metres above the ground that the automatic flight keeps, and time in seconds that it looks ahead.
 const CLEARANCE: f64 = 250.0;

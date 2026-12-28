@@ -1,5 +1,6 @@
 //! Controls of a helicopter in two ways: by keys, with the mouse for the view and the weapons, or with the mouse as a stick.
 
+use super::aircraft::NUDGE;
 use super::{Hands, axis};
 use crate::session::Session;
 use crate::settings::{Piloting, Settings};
@@ -11,8 +12,6 @@ use kazakiri_sim::{Controls, Order, Unit, World};
 /// Longest time in seconds between two presses that keep the helicopter going, and speed in m/s from which a taken helicopter flies on.
 const TWICE: f64 = 0.35;
 const UNDER_WAY: f64 = 8.0;
-/// Deflection of the stick that ends a hover which the player has asked for.
-const NUDGE: f32 = 0.06;
 
 /// What the hands of a helicopter pilot remember between two frames.
 #[derive(Default)]

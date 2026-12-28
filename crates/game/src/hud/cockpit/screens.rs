@@ -8,7 +8,7 @@ use super::{Cabin, FACE, SOFT, WHITE, names};
 use crate::combat::{known, target};
 use crate::ink::{Ink, Pen, Surface, turned};
 use crate::models::is_loaded;
-use crate::words::degrees;
+use crate::words::{aside, degrees};
 use bevy::prelude::{Alpha, Color, Vec2};
 use kazakiri_data::instrument::Page;
 use kazakiri_data::unit::{Class, Component};
@@ -90,7 +90,7 @@ fn radar(sheet: &mut Sheet, cabin: &Cabin) {
     let chosen = target(frame.session, frame.unit);
     for c in known(frame.session, frame.unit).filter(|c| c.class != Class::Structure || c.hostile) {
         let way = c.at(frame.session.time()) - frame.position;
-        let bearing = ((degrees(way) - cabin.heading + 540.0).rem_euclid(360.0) - 180.0) as f32;
+        let bearing = aside(degrees(way), cabin.heading) as f32;
         let share = (way.length() / cabin.range) as f32;
         if bearing.abs() > sector || share > 1.0 {
             continue;

@@ -14,9 +14,9 @@ use kazakiri_data::unit::{Class, Motion};
 use kazakiri_data::{Instrument, Model};
 use kazakiri_sim::flight::facing;
 use kazakiri_sim::glam::{DQuat, DVec2, DVec3};
+use kazakiri_sim::ship::wrap;
 use kazakiri_sim::{Kind, Unit, UnitId};
 use kazakiri_terrain::Terrain;
-use std::f32::consts::{PI, TAU};
 
 /// What the camera shows.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
@@ -197,7 +197,7 @@ impl View {
     /// Brings the free view back behind the nose of the unit during a time in seconds.
     pub fn look_ahead(&mut self, seconds: f32) {
         let Some(heading) = self.heading else { return };
-        let off = (self.look.x - heading + PI).rem_euclid(TAU) - PI;
+        let off = wrap((self.look.x - heading) as f64) as f32;
         let left = (-6.0 * seconds).exp();
         self.look = Vec2::new(heading + off * left, AHEAD + (self.look.y - AHEAD) * left);
     }
@@ -210,7 +210,7 @@ impl View {
     pub fn turn(&mut self, delta: Vec2) {
         let look = self.look - delta;
         // A free view goes around without an end, and numbers of the usual size keep their precision.
-        let yaw = if self.free { (look.x + PI).rem_euclid(TAU) - PI } else { look.x };
+        let yaw = if self.free { wrap(look.x as f64) as f32 } else { look.x };
         self.look = Vec2::new(yaw, look.y.clamp(-1.4, 1.4));
     }
 

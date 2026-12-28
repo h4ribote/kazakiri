@@ -10,6 +10,7 @@ use kazakiri_data::unit::component::{Radar, RadarRole};
 use kazakiri_data::unit::{Class, Component};
 use kazakiri_sim::Contact;
 use kazakiri_sim::glam::{DVec2, DVec3};
+use kazakiri_sim::ship::wrap;
 use kazakiri_sim::{Kind, Unit};
 use std::f64::consts::{PI, TAU};
 
@@ -55,7 +56,7 @@ pub struct Cover {
 
 /// Sectors in which no radar looks, as clockwise angles from north of their beginning and end, given the middle and the half width of every sector that is seen.
 fn gaps(sectors: &[(f64, f64)]) -> Vec<[f64; 2]> {
-    let covered = |angle: f64| sectors.iter().any(|(middle, half)| ((angle - middle + PI).rem_euclid(TAU) - PI).abs() < half - 1e-6);
+    let covered = |angle: f64| sectors.iter().any(|(middle, half)| wrap(angle - middle).abs() < half - 1e-6);
     let mut edges: Vec<f64> = sectors.iter().filter(|(_, half)| *half < PI - 1e-6).flat_map(|(middle, half)| [middle - half, middle + half]).map(|a| a.rem_euclid(TAU)).filter(|a| !covered(*a)).collect();
     edges.sort_by(f64::total_cmp);
     let next = |i: usize| if i + 1 < edges.len() { edges[i + 1] } else { edges[0] + TAU };

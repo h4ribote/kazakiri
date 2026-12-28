@@ -2,15 +2,13 @@
 
 use super::*;
 use crate::combat::target;
+use crate::words::{aside, degrees};
 use kazakiri_sim::event::Status;
-use std::f64::consts::PI;
 
 impl Game {
     /// Whether the bow points to a heading in degrees.
     fn heads(&self, heading: f64) -> bool {
-        let bow = self.unit().forward();
-        let off = heading.to_radians() - bow.x.atan2(-bow.z);
-        ((off + PI).rem_euclid(2.0 * PI) - PI).abs() < 0.1
+        aside(heading, degrees(self.unit().forward())).abs() < 6.0
     }
 
     /// Holds the rudder until the bow points to a heading, by the side that the key stands for.
