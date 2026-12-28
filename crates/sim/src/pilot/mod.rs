@@ -7,6 +7,7 @@ mod ground;
 mod guide;
 mod hover;
 mod land;
+mod rescue;
 mod route;
 mod sneak;
 mod stalk;
@@ -34,6 +35,7 @@ use ground::taxi;
 use hover::Swerve;
 use kazakiri_data::unit::component::{Launcher, RadarRole};
 use kazakiri_data::unit::{Class, Component};
+use rescue::rescue;
 use route::{navigate, pace};
 use stalk::Stalk;
 
@@ -317,8 +319,9 @@ impl World {
                 match self.fight(unit, state, contact, &mut d) {
                     Way::Along(leg) => leg,
                     Way::After { aim, speed } => {
-                        d.controls.aim = Some(self.chase(state, aim));
+                        d.controls.aim = Some(self.chase(craft, state, aim));
                         pace(craft, state, speed, &mut d.controls);
+                        rescue(craft, state, &self.terrain, &self.statics, &mut d.controls);
                         return d;
                     }
                 }
@@ -326,9 +329,10 @@ impl World {
             Phase::Follow | Phase::LineUp { .. } | Phase::Takeoff { .. } => self.follow_orders(unit, state, orders),
         };
         navigate(craft, state, &self.terrain, &self.statics, &leg, &mut d.controls);
-        if matches!(&d.orders.phase, Phase::Evade { danger, .. } if hides_heat(state, danger)) {
+        if matches!(&d.orders.phase, Phase::Evade { danger, .. } if hides_heat(state, danger, &self.terrain)) {
             d.controls.lever = 0.0;
         }
+        rescue(craft, state, &self.terrain, &self.statics, &mut d.controls);
         d
     }
 }
@@ -455,6 +459,76 @@ mod tests {
             run(&mut world, id, 40.0, &[threat(RadarRole::Seeker, direction)], |w| lowest = lowest.min(w.get(id).unwrap().position.y));
             assert!(lowest > 25.0, "threat {direction}: down to {lowest:.1} m");
         }
+    }
+
+    #[test]
+    fn heavy_aircraft_end_their_descent_above_the_sea() {
+        for kind in ["std:radar_plane", "std:red_radar_plane"] {
+            let (mut world, _) = strike();
+            let id = world.insert(&kind.into(), Some(SideId(0)), DVec3::new(80_000.0, 1000.0, 0.0), DVec3::NEG_Z * 140.0).unwrap();
+            let mut lowest = f64::MAX;
+            run(&mut world, id, 90.0, &[threat(RadarRole::Seeker, DVec3::new(0.6, 0.0, 0.8))], |w| lowest = lowest.min(w.get(id).unwrap().position.y));
+            let height = world.get(id).unwrap().position.y;
+            assert!(lowest > 25.0 && height < 120.0, "{kind}: at {height:.0} m, down to {lowest:.1} m");
+        }
+    }
+
+    /// Lowest height above the ground while an aircraft only wants to go on along its first path, with the safeguard or without it, or `None` if it crashes.
+    fn lowest(world: &mut World, kind: &str, (at, velocity): (DVec3, DVec3), guarded: bool) -> Option<f64> {
+        let id = world.insert(&kind.into(), None, at, velocity).unwrap();
+        let mut lowest = f64::MAX;
+        for i in 0..(45.0 / crate::STEP) as u64 {
+            if i.is_multiple_of(crate::world::STEPS_PER_TICK) {
+                let unit = world.get(id).unwrap();
+                let (craft, state) = (unit.kind.aircraft.clone().unwrap(), unit.flight().unwrap().clone());
+                let mut controls = Controls { aim: Some(velocity.normalize()), lever: 0.8, gear: false, ..Controls::default() };
+                if guarded {
+                    rescue(&craft, &state, &world.terrain, &world.statics, &mut controls);
+                }
+                world.get_mut(id).unwrap().controls = controls;
+            }
+            world.move_aircraft();
+            let p = world.get(id).unwrap().position;
+            lowest = lowest.min(p.y - world.terrain.surface(p.x, p.z));
+        }
+        let crashed = world.get(id).unwrap().crash().is_some();
+        world.units.retain(|u| u.id != id);
+        (!crashed).then_some(lowest)
+    }
+
+    #[test]
+    fn a_pilot_pulls_up_when_it_is_high_time() {
+        let library = kazakiri_testing::library();
+        let terrain = std::sync::Arc::new(kazakiri_terrain::Terrain::new(&library.maps[&"test:archipelago".into()], &library).unwrap());
+        let places = (-70..=70).flat_map(|x| (-70..=70).map(move |z| (x as f64 * 500.0, z as f64 * 500.0)));
+        let (x, z) = places.max_by(|a, b| terrain.surface(a.0, a.1).total_cmp(&terrain.surface(b.0, b.1))).unwrap();
+        let (mut world, _) = strike();
+        (world.terrain, world.statics) = (terrain.clone(), crate::Statics::new(terrain.clone(), &library));
+        // One flies level toward the highest mountain, and one dives at the open sea.
+        let before = DVec3::new(x, terrain.surface(x, z) - 150.0, z + 6000.0);
+        let above = DVec3::new(200_000.0, 1000.0, 0.0);
+        for (kind, speed) in [("std:interceptor", 250.0), ("std:red_fighter", 300.0), ("std:radar_plane", 150.0)] {
+            for (at, direction) in [(above, DVec3::new(0.0, -0.5, -0.87)), (before, DVec3::NEG_Z)] {
+                let [guarded, free] = [true, false].map(|guarded| lowest(&mut world, kind, (at, direction * speed), guarded));
+                assert!(guarded.is_some_and(|height| height > 8.0) && free.is_none(), "{kind} from {at:.0}: {guarded:.0?} m above the ground, and {free:.0?} m without the safeguard");
+            }
+        }
+    }
+
+    #[test]
+    fn an_engine_idles_only_far_above_the_ground() {
+        let library = kazakiri_testing::library();
+        let terrain = kazakiri_terrain::Terrain::new(&library.maps[&"test:archipelago".into()], &library).unwrap();
+        let (world, id) = strike();
+        let craft = world.get(id).unwrap().kind.aircraft.clone().unwrap();
+        let danger = Danger { direction: DVec3::Z, near: true, silent: true };
+        let idles = |at: DVec3| hides_heat(&State::airborne(&craft, at, DVec3::NEG_Z * 220.0), &danger, &terrain);
+        // The highest place on a grid over the map is a mountain toward which the aircraft flies.
+        let places = (-70..=70).flat_map(|x| (-70..=70).map(move |z| (x as f64 * 500.0, z as f64 * 500.0)));
+        let (x, z) = places.max_by(|a, b| terrain.surface(a.0, a.1).total_cmp(&terrain.surface(b.0, b.1))).unwrap();
+        let top = terrain.surface(x, z);
+        assert!(!idles(DVec3::new(x, top + 200.0, z + 1300.0)) && idles(DVec3::new(x, top + 900.0, z + 1300.0)));
+        assert!(idles(DVec3::new(200_000.0, 600.0, 0.0)), "over the open sea");
     }
 
     #[test]

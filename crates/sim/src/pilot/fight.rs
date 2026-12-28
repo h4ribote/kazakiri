@@ -1,8 +1,9 @@
 //! Fights with other aircraft: approach, missiles, turns, guns, and the decision to break off. Everything follows from what the unit knows.
 
-use super::route::{most_turn, slope_around, slope_over};
+use super::route::{agility, most_turn, slope_around, slope_over};
 use super::{Decision, GENTLE, LOW, LOW_CLEARANCE, Leg, Orders, Phase, launchers};
 use crate::air;
+use crate::aircraft::Aircraft;
 use crate::envelope::Envelope;
 use crate::flight::State;
 use crate::picture::{Contact, ContactId};
@@ -319,13 +320,13 @@ impl World {
     }
 
     /// Direction for the autopilot that turns toward a place in space, but stays clear of the ground.
-    pub(super) fn chase(&self, state: &State, aim: DVec3) -> DVec3 {
+    pub(super) fn chase(&self, craft: &Aircraft, state: &State, aim: DVec3) -> DVec3 {
         let (aim, speed) = (aim.normalize_or(state.forward()), state.velocity.length().max(50.0));
         let path = state.velocity.with_y(0.0).normalize_or(aim);
         let flat = aim.with_y(0.0);
         let ahead = flat.normalize_or(path);
         let straight = [path, ahead].iter().map(|d| slope_over(&self.terrain, &self.statics, state.position, *d, speed, CLEARANCE)).fold(-1.0, f64::max);
-        let over = straight.max(slope_around(&self.terrain, &self.statics, state.position, path, ahead, speed, CLEARANCE));
+        let over = straight.max(slope_around(&self.terrain, &self.statics, state.position, path, ahead, (speed, agility(craft)), CLEARANCE));
         let slope = aim.y / flat.length().max(0.1);
         if slope >= over {
             return aim;

@@ -56,14 +56,22 @@ const LAND_MARGIN: f64 = 80.0;
 const CLIMB: f64 = 0.3;
 const COMMITTED: f64 = 4.0;
 
+/// Load in g beyond that of level flight from which on an aircraft turns as hard as these values expect.
+const NIMBLE: f64 = 5.0;
+
+/// How hard an aircraft can turn and end a descent, as a share of what fighters do.
+pub(super) fn agility(craft: &Aircraft) -> f64 {
+    ((craft.spec.performance.max_load - 1.0) / NIMBLE).min(1.0)
+}
+
 /// Slope that leads over everything on the curve of a hard turn from one direction to another. A descent only goes on as long as a climb after it still leads over the ridges ahead, and as long as there is room to end it.
-pub(super) fn slope_around(terrain: &Terrain, statics: &Statics, from: DVec3, path: DVec3, wanted: DVec3, speed: f64, clearance: f64) -> f64 {
+pub(super) fn slope_around(terrain: &Terrain, statics: &Statics, from: DVec3, path: DVec3, wanted: DVec3, (speed, agility): (f64, f64), clearance: f64) -> f64 {
     const STRIDE: f64 = 0.25;
     let whole = wrap(heading(wanted) - heading(path));
     let (mut p, mut slope, mut nearest) = (from, -1.0f64, f64::NEG_INFINITY);
     for i in 1..=56 {
         let time = i as f64 * STRIDE;
-        let turned = (HARD_TURN / speed * time).min(whole.abs()) * whole.signum();
+        let turned = (HARD_TURN * agility / speed * time).min(whole.abs()) * whole.signum();
         p += DQuat::from_rotation_y(-turned) * path * speed * STRIDE;
         let ground = terrain.surface(p.x, p.z);
         let margin = if ground > 1.0 { LAND_MARGIN } else { 0.0 };
@@ -77,7 +85,7 @@ pub(super) fn slope_around(terrain: &Terrain, statics: &Statics, from: DVec3, pa
         }
     }
     // A descent ends on a curve whose radius follows from the speed.
-    let radius = speed * speed / PULL_OUT;
+    let radius = speed * speed / (PULL_OUT * agility);
     slope.max(-(2.0 * (-nearest).max(0.0) / radius).sqrt())
 }
 
@@ -155,13 +163,15 @@ pub(super) fn navigate(craft: &Aircraft, state: &State, terrain: &Terrain, stati
     let middle = (path + direction).normalize_or(path);
     let mut over = [path, middle, direction].into_iter().map(over).fold(-1.0, f64::max);
     let mut most = leg.turn;
+    let agility = agility(craft);
+    let dive = (leg.dive * agility).max(leg.dive.min(DIVE));
     if leg.turn > 2.0 * GENTLE || leg.dive > DIVE {
-        over = over.max(slope_around(terrain, statics, state.position, path, direction, v, leg.clearance));
+        over = over.max(slope_around(terrain, statics, state.position, path, direction, (v, agility), leg.clearance));
         most = most.min(most_turn(state, over));
     }
     // Lost altitude is regained more quickly than excess is given up.
     let rise = leg.altitude - state.position.y;
-    let slope = (rise / (v * if rise > 0.0 { 1.2 } else { 3.5 })).clamp(-leg.dive, 0.25).max(over).min(climb);
+    let slope = (rise / (v * if rise > 0.0 { 1.2 } else { 3.5 })).clamp(-dive, 0.25).max(over).min(climb);
     let turn = wrap(heading(direction) - heading(path)).clamp(-most, most);
     controls.aim = Some((DQuat::from_rotation_y(-turn) * path + DVec3::Y * slope).normalize());
     pace(craft, state, leg.speed, controls);

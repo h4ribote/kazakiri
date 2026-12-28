@@ -163,7 +163,7 @@ flowchart TD
 | `crates/data/src/unit/motion/` | 動き方の種類ごとの型 |
 | `crates/sim/src/sensors/` | `radar`、`optic`、`link` (データリンクの報告と中継、ユニットの終わりに気づくこと)、`hush` (自動の乗員がレーダーを黙らせること)、`warning`、`observe` (ある場所を味方の誰かが見ているか)、`trace` (砲弾から、撃った砲の場所をたどること)、`emerged` (潜水艦のうち水面の上に見えている部分)、`sonar` (水中で聞こえるものと探信音)、`homing` (魚雷のソナーが追うもの) |
 | `crates/sim/src/weapons/` | `release` (放つ条件と、飛んでいるミサイル)、`control` (射撃管制の目標とチャンネル)、`barrels` (機関砲と大砲の自動射撃)、`places` (目標の無い場所への射撃)、`turrets` (旋回) |
-| `crates/sim/src/pilot/` | 機体の自動操縦。固定翼機の `route` (経路と護衛)、`attack` (艦船などへの攻撃と、次にすることの選択)、`fight` (航空機との戦い)、`evade`、人の指示する針路を飛ぶ `guide`、着陸の `land`、地上の動きの `ground` と、ヘリコプターの `hover`、陰から攻撃する `stalk`、敵から見えにくい道を探す `sneak`。どの動き方にも共通の指示 (`Orders`) は `mod.rs` |
+| `crates/sim/src/pilot/` | 機体の自動操縦。固定翼機の `route` (経路と護衛)、`attack` (艦船などへの攻撃と、次にすることの選択)、`fight` (航空機との戦い)、`evade`、地面に当たる寸前にほかのすべてを止めて上昇する `rescue`、人の指示する針路を飛ぶ `guide`、着陸の `land`、地上の動きの `ground` と、ヘリコプターの `hover`、陰から攻撃する `stalk`、敵から見えにくい道を探す `sneak`。どの動き方にも共通の指示 (`Orders`) は `mod.rs` |
 | `crates/sim/src/rotor/` | ヘリコプターの運動。運動の計算は `mod.rs` に、ユニットとしての動きと損傷は `world` にある |
 | `crates/sim/src/ship/` | 艦船の運動、潜水艦の深さ (`dive`)、船体の穴と水 (`flood`)、浜への乗り上げと揚陸 (`beach`)、ホバークラフトの空気の層 (`cushion`)、自動の艦長 (`captain`) と、魚雷から逃げる動き (`dodge`) |
 | `crates/sim/src/places/` | 開始位置と経路の点の検査。`air`、`ships`、`ground` |

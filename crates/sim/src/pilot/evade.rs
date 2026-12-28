@@ -7,6 +7,7 @@ use crate::picture::{Contact, Threat};
 use crate::ship::{heading, wrap};
 use glam::{DQuat, DVec3};
 use kazakiri_data::unit::component::RadarRole;
+use kazakiri_terrain::Terrain;
 
 /// Slope of descents in a hurry.
 const STEEP_DIVE: f64 = 0.6;
@@ -16,10 +17,14 @@ const HARD: f64 = 3.2;
 const BEAM: f64 = 1.75;
 /// Distance from the target at which an escape turns into waiting.
 const SAFE_DISTANCE: f64 = 70_000.0;
-/// Lowest altitude of hard turns with an idle engine.
+/// Lowest altitude of hard turns with an idle engine, and the distance to the ground that they keep over land.
 const SAFE_HEIGHT: f64 = 500.0;
+const SAFE_CLEARANCE: f64 = 200.0;
 /// Speed in metres per second below which a pilot no longer flies with an idle engine to look cold.
 const SLOWEST: f64 = 180.0;
+/// Height in metres above the ground that an idle engine needs, and the times in seconds after which the ground on the path is looked at.
+const ROOM: f64 = 400.0;
+const AHEAD: [f64; 4] = [0.0, 3.0, 6.0, 10.0];
 
 /// Fire radar or missile from which a pilot flies away.
 #[derive(Clone, Debug, PartialEq)]
@@ -55,13 +60,17 @@ pub(super) fn across(course: DVec3, danger: &Danger) -> [DVec3; 2] {
 pub(super) fn evade(state: &State, danger: &Danger, sound: f64) -> Leg {
     let direction = if danger.near { across(state.velocity, danger)[0] } else { -danger.direction.with_y(0.0).normalize_or(DVec3::NEG_Z) };
     // Heat does not fade before the sea like an echo does, so that a silent missile is no reason to dive.
-    let altitude = if danger.silent { state.position.y.max(SAFE_HEIGHT) } else { LOW };
-    Leg { direction, altitude, speed: 1.2 * sound, clearance: LOW_CLEARANCE, dive: STEEP_DIVE, turn: HARD }
+    let (altitude, clearance) = if danger.silent { (state.position.y.max(SAFE_HEIGHT), SAFE_CLEARANCE) } else { (LOW, LOW_CLEARANCE) };
+    Leg { direction, altitude, speed: 1.2 * sound, clearance, dive: STEEP_DIVE, turn: HARD }
 }
 
-/// Whether the engine should idle, because a silent missile looks at it from behind.
-pub(super) fn hides_heat(state: &State, danger: &Danger) -> bool {
-    danger.silent && state.velocity.length() > SLOWEST && state.velocity.dot(danger.direction) < 0.0
+/// Whether the engine should idle, because a silent missile looks at it from behind. Over rising ground the pilot needs its power.
+pub(super) fn hides_heat(state: &State, danger: &Danger, terrain: &Terrain) -> bool {
+    let clear = AHEAD.iter().all(|time| {
+        let p = state.position + state.velocity * *time;
+        state.position.y - terrain.surface(p.x, p.z) > ROOM
+    });
+    danger.silent && clear && state.velocity.length() > SLOWEST && state.velocity.dot(danger.direction) < 0.0
 }
 
 /// Leg away from the place of a target, or on a circle once the distance is safe.

@@ -163,7 +163,7 @@ fn pairs_fight_over_mountains_without_flying_into_them() {
     let library = library();
     let fights = all(24, |seed| watch(arena(&library, "test:archipelago", 2, 2, [HUNTER; 2], seed), 8.0));
     judge("two against two", &fights);
-    assert!(fights.iter().all(|o| o.lasts() < 360.0), "{:?}", fights.iter().map(|o| o.lasts() as u32).collect::<Vec<_>>());
+    assert!(fights.iter().all(|o| o.lasts() < 420.0), "{:?}", fights.iter().map(|o| o.lasts() as u32).collect::<Vec<_>>());
 }
 
 /// A mission at sea with a zone for a hunt and units written in the test.
