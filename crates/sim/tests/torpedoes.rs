@@ -258,7 +258,25 @@ fn an_automatic_ship_runs_from_a_torpedo_that_it_hears() {
     let (runs, released) = away("std:red_corvette");
     assert!(runs && (1..=4).contains(&released), "{runs} with {released} noisemakers");
     let (runs, released) = away("std:destroyer");
-    assert!(!runs && released == 0, "a ship without a sonar does not know of it");
+    assert!(!runs && released == 0, "a ship without a sonar does not know of it yet");
+}
+
+#[test]
+fn a_crew_without_a_sonar_notices_a_torpedo_at_the_last_moment() {
+    let mut w = duel(4.0, "std:destroyer", "at = [0, 4000], heading = '90deg', speed = '15kt'", 1);
+    let ship = id(&w, "target");
+    let torpedo = shoot(&mut w);
+    let away = |w: &World| (w.get(torpedo).unwrap().position - w.get(ship).unwrap().position).length();
+    while w.torpedoes_near(ship).is_empty() {
+        run(&mut w, 0.5, |_| {});
+    }
+    let first = away(&w);
+    assert!((750.0..1000.0).contains(&first), "at {first:.0} m");
+    let before = w.get(ship).unwrap().velocity.length();
+    run(&mut w, 12.0, |_| {});
+    let unit = w.get(ship).unwrap();
+    let line = unit.position - w.get(torpedo).unwrap().position;
+    assert!(unit.velocity.length() > before && unit.forward().angle_between(line.with_y(0.0)) < 1.4, "it turns away at full speed");
 }
 
 #[test]

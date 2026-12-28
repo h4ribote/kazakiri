@@ -10,7 +10,7 @@ use crate::picture::{Contact, ContactId, Estimate, SILENCE, Times, memory, merge
 use crate::sound::trace::{Expected, Heard, Plot, Trace};
 use crate::sound::{self, echo_reach, passage, reach, strength};
 use crate::unit::{MotionState, SideId, Unit, UnitId};
-use crate::world::World;
+use crate::world::{TICK, World};
 use glam::{DVec2, DVec3};
 use kazakiri_data::unit::component::{Datalink, Sonar};
 use kazakiri_data::unit::{Class, Component, Motion};
@@ -47,6 +47,9 @@ const BREAKING_FREE: f64 = 200.0;
 const TELLING: f64 = 5.0;
 /// Movement after which the land between two units is looked for again, as a share of their distance and in metres.
 const SHIFT: [f64; 2] = [0.015, 5.0];
+/// Distance in metres at which a crew without a sonar notices the noise 1, and the error of the direction in radians.
+const HULL: f64 = 120.0;
+const ROUGHLY: f64 = 0.15;
 /// Water in metres between a towed sonar and the ground.
 const OFF_GROUND: f64 = 5.0;
 
@@ -321,11 +324,37 @@ impl World {
                     caught.into_iter().for_each(|c| _ = self.take_in(i, side, c, now));
                 }
             }
+            let deaf = (0..kind.equipment.len()).all(|component| !self.units[i].listens(component));
+            if let Some(side) = self.units[i].side.filter(|_| deaf && self.units[i].alive()) {
+                let caught = self.catch_without_sonar(i, side, now);
+                heard |= !caught.is_empty();
+                caught.into_iter().for_each(|c| _ = self.take_in(i, side, c, now));
+            }
             self.units[i].senses.sounds.retain(|s| now - s.time <= SILENCE);
             if heard {
                 self.plot(i, now);
             }
         }
+    }
+
+    /// Torpedoes so near that the crew of a ship hears their screws through the hull or sees their track, once in every second.
+    fn catch_without_sonar(&mut self, i: usize, side: SideId, now: f64) -> Vec<Catch> {
+        let me = &self.units[i];
+        let turn = |time: f64| (time + me.id.phase()).floor();
+        if !matches!(me.motion, MotionState::Ship(_)) || turn(now) == turn(now - TICK) {
+            return vec![];
+        }
+        let (id, from) = (me.id, me.keel());
+        let mut all = vec![];
+        for s in self.sources(Some(side)).into_iter().filter(|s| s.class == Class::Torpedo) {
+            let offset = flat(s.at - from);
+            let loud = strength(s.noise, HULL, offset.length());
+            if loud >= 1.0 && self.airwaves.is_open(&self.terrain, (id, from), (s.id, s.at), now) {
+                let error = sound::error(ROUGHLY, loud);
+                all.push(Catch { unit: s.id, class: s.class, from, toward: DVec2::from_angle(offset.to_angle() + error * self.random.normal()), error, strength: loud, kind: Kind::Noise { seconds: 1.0, reach: HULL } });
+            }
+        }
+        all
     }
 
     /// Everything that a sonar of a unit hears now.
