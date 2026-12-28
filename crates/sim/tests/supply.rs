@@ -274,6 +274,21 @@ fn an_airfield_serves_the_aircraft_of_its_side() {
 }
 
 #[test]
+fn an_engine_that_idles_beside_a_supplier_is_no_news() {
+    let mut world = at_base("blue", "");
+    let jet = id(&world, "player");
+    let full = *fuel(&mut world, jet);
+    let events = run(&mut world, 30.0, |_| {});
+    assert_eq!(served(&events, jet), []);
+    assert!(*fuel(&mut world, jet) > 0.999 * full, "the airfield replaces what the engine burns");
+    // A tank that is filled for some time is told once at the beginning and once at the end.
+    *fuel(&mut world, jet) = full - 200.0;
+    let events = run(&mut world, 40.0, |_| {});
+    assert_eq!(served(&events, jet), [(Goods::Fuel, false), (Goods::Fuel, true)]);
+    assert!(*fuel(&mut world, jet) > 0.999 * full);
+}
+
+#[test]
 fn a_tanker_refuels_until_it_is_empty() {
     let at = at_base("red", "").find("player").unwrap().position;
     let mut world = at_base("red", &placed("tanker", "test:tanker", [at.x + 25.0, -at.z], ""));

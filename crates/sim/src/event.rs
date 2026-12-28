@@ -84,7 +84,7 @@ pub enum Event {
     /// A unit is now inside of another one and no longer in the world, or came out of it.
     Loaded { unit: UnitId, by: UnitId },
     Unloaded { unit: UnitId, by: UnitId },
-    /// A supplier or an airfield begins to give something to a unit, or the unit has everything of this kind.
+    /// A supplier or an airfield begins to give something to a unit, or has given it everything of this kind. What takes no longer than a second is not told.
     Served { unit: UnitId, goods: Goods, done: bool },
     /// A launch was ordered but is not possible, or loading and unloading, or the setup of the whole vehicle, which goes by the name "setup", or a ping, which goes by the name "ping".
     Refused { unit: UnitId, component: String, reason: Refusal },

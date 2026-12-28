@@ -37,6 +37,8 @@ pub struct Service {
     until: [f64; 3],
     /// Unit that gives it. Airfields give without one.
     by: [Option<UnitId>; 3],
+    /// The unit has been told that it gets something, and not yet that it has everything.
+    told: [bool; 3],
     /// Time spent on the broken component that is next.
     mending: f64,
 }
@@ -267,11 +269,13 @@ impl World {
             return;
         }
         let k = index(goods);
-        let begins = now >= unit.service.until[k];
         let used = unit.receive(goods, loads, now);
         let done = !unit.lacks(goods, endless);
+        // What a single delivery makes up for, like the fuel of an idling engine, is no news.
+        let news = if done { unit.service.told[k] } else { now >= unit.service.until[k] };
+        unit.service.told[k] = !done;
         (unit.service.by[k], unit.service.until[k]) = (by, if done { now } else { now + LASTING * PERIOD });
-        if begins || done {
+        if news {
             self.events.push(Event::Served { unit: id, goods, done });
         }
         if let Some((by, i)) = from.filter(|_| loads.is_finite()) {
