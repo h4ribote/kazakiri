@@ -2,7 +2,7 @@
 
 use super::hover::{CLOSE, Flight, ROOM, Trip, USUAL};
 use super::sneak::{Sneak, sees};
-use super::{Orders, STALE, launchers};
+use super::{Orders, Phase, STALE, launchers};
 use crate::picture::{Contact, ContactId};
 use crate::rotor::Wish;
 use crate::ship::{along, heading};
@@ -40,10 +40,11 @@ const SPARE: f64 = 25.0;
 const ELSEWHERE: f64 = 400.0;
 const MEMORY: usize = 4;
 const ALONE: f64 = 120.0;
-/// Way in metres that a place may be farther for every metre less to rise, for every other enemy that sees it, and for every one that sees it after the rise from a distance up to the last value.
+/// Way in metres that a place may be farther for every metre less to rise, for every other enemy that sees it, for every one that sees it after the rise from a distance up to the last value, and for every metre by which the nearest enemy is nearer than that.
 const RISES: f64 = 15.0;
 const SEEN: f64 = 1500.0;
 const WATCHED: f64 = 1000.0;
+const CAREFUL: f64 = 2.0;
 const THREATENING: f64 = 3500.0;
 /// Enemies that count beside the target, and the distance from it, or from the helicopter on its way out, up to which they do.
 const OTHERS: usize = 4;
@@ -122,6 +123,15 @@ impl Stalk {
         }
     }
 
+    /// Whether a helicopter at a place is at its cover, above it, or where it has just gone down.
+    pub(super) fn is_covered(&self, at: DVec3) -> bool {
+        let here = |place: DVec3| (place - at).with_y(0.0).length() < CLOSE;
+        match &self.step {
+            Step::Search { .. } | Step::Plan { .. } => self.used.last().is_some_and(|p| here(*p)),
+            _ => self.den().is_some_and(|den| here(den.place)),
+        }
+    }
+
     /// Known enemies other than the target around a place, the nearest first.
     fn others(&self, around: DVec3, within: f64) -> Vec<DVec3> {
         let mut near: Vec<DVec3> = self.dangers.iter().filter(|(id, at)| self.prey.is_none_or(|p| p.0 != **id) && at.distance(around) < within).map(|(_, at)| *at).collect();
@@ -191,7 +201,8 @@ impl World {
                 s.step = Step::Withdraw(Box::new(Sneak::new(self, flight.state.position, vec![(end, 0.0)], &enemies)));
             }
         }
-        let wish = self.stalk_on(unit, flight, &mut s, shot);
+        let alarmed = matches!(orders.phase, Phase::Evade { .. });
+        let wish = self.stalk_on(unit, flight, &mut s, shot, alarmed);
         orders.stalk = s;
         wish
     }
@@ -203,8 +214,8 @@ impl World {
         home.or_else(|| route().map(|(x, z)| DVec3::new(x, 0.0, z))).or(s.home)
     }
 
-    /// Goes on with the present step of a fight.
-    fn stalk_on(&self, unit: &Unit, flight: &Flight, s: &mut Stalk, shot: &mut Shot) -> Option<Wish> {
+    /// Goes on with the present step of a fight. While a missile is about, it stays behind the cover.
+    fn stalk_on(&self, unit: &Unit, flight: &Flight, s: &mut Stalk, shot: &mut Shot, alarmed: bool) -> Option<Wish> {
         let (now, state) = (self.time(), flight.state);
         // In cover it stays as low as it is, but it does not run into a slope while it slows down.
         let climb = if state.velocity.with_y(0.0).length() > THERE[2] { flight.rise(state.velocity, None).0 } else { 0.0 };
@@ -275,7 +286,7 @@ impl World {
                 };
                 (step, waits)
             }
-            Step::Plan { dens, mut sneak } => match sneak.go_on(self, flight) {
+            Step::Plan { dens, mut sneak } => match sneak.go_on(self, flight).filter(|_| !alarmed) {
                 Some((i, way)) => (Step::Go { den: dens[i], way }, waits),
                 None => (Step::Plan { dens, sneak }, waits),
             },
@@ -308,7 +319,7 @@ impl World {
                 let since = if busy { now } else { since };
                 let launched = missile && loaded.saturating_sub(unit.equipment[weapon].count) >= VOLLEY;
                 // A fire radar alone does not call it away from a missile that it guides.
-                let warned = self.threats(unit.id).iter().any(|t| t.role == RadarRole::Seeker || t.role == RadarRole::Fire && !busy);
+                let warned = alarmed || !busy && self.threats(unit.id).iter().any(|t| t.role == RadarRole::Fire);
                 let tired = !busy && (launched || now - since > PATIENCE);
                 let step = if warned || tired || unit.health < health {
                     if contact.is_none() {
@@ -368,7 +379,9 @@ impl World {
         let rise = (1..=(HIGHEST / RUNG) as usize).map(|i| i as f64 * RUNG).find(|h| sees(self, at, place + DVec3::Y * *h))?;
         // Those who see it only after the rise matter while they are near.
         let risk = |o: &DVec3| if sees(self, *o, mast) { SEEN } else if level(*o) < THREATENING && sees(self, *o, place + DVec3::Y * rise) { WATCHED } else { 0.0 };
-        Some((Den { place, top: place.y + rise }, RISES * rise + others.iter().map(risk).sum::<f64>()))
+        let nearest = others.iter().chain([&at]).map(|o| level(*o)).fold(f64::INFINITY, f64::min);
+        let cost = RISES * rise + others.iter().map(risk).sum::<f64>() + CAREFUL * (THREATENING - nearest).max(0.0);
+        Some((Den { place, top: place.y + rise }, cost))
     }
 }
 

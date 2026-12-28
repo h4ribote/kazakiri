@@ -17,7 +17,7 @@ const AT_ONCE: usize = 12;
 const SEEN: f64 = 3.0;
 const FAR: f64 = 8000.0;
 const NEAR: f64 = 12.0;
-const DANGER: f64 = 1500.0;
+const DANGER: f64 = 2500.0;
 /// Height above the ground of the eyes of a crew that might see the helicopter.
 const EYES: f64 = 2.5;
 

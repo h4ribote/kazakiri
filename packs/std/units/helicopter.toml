@@ -3,7 +3,7 @@ name = { ja = "攻撃ヘリコプター", en = "Attack helicopter" }
 description = { ja = "稜線の陰に隠れ、対戦車ミサイルと 30 mm 機関砲で地上の車両を狙う。どこにでも降りられるが、装甲は薄い。", en = "Hides behind ridges and attacks vehicles with anti-tank missiles and a 30 mm gun. It lands anywhere, but has thin armor." }
 class = "aircraft"
 model = "std:helicopter"
-health = 90
+health = 100
 armor = { front = 15, side = 12, rear = 5, top = 5 }
 signature = { front = "6m2", side = "15m2", rear = "8m2" }
 heat = { front = 0.1, side = 0.3, rear = 0.4 }
@@ -41,6 +41,14 @@ detects = ["vehicle", "aircraft", "ship", "submarine", "structure"]
 [components.warning]
 type = "warning"
 bands = ["S", "X"]
+
+# Sees missiles whose engine burns, also those without a radar that the warning receiver would hear.
+[components.missile_watch]
+type = "optic"
+senses = "heat"
+range = "6km"
+period = "0.2s"
+detects = ["missile"]
 
 # Keeps missiles informed about their target after the launch.
 [components.link]

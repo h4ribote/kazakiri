@@ -44,12 +44,16 @@ impl Danger {
     }
 }
 
+/// Horizontal directions across the line of sight of a missile, the first one on the side to which a course already leads.
+pub(super) fn across(course: DVec3, danger: &Danger) -> [DVec3; 2] {
+    let toward = danger.direction.with_y(0.0).normalize_or(DVec3::NEG_Z);
+    let side = if wrap(heading(course) - heading(toward)) < 0.0 { 1.0 } else { -1.0 };
+    [side, -side].map(|side| DQuat::from_rotation_y(side * BEAM) * toward)
+}
+
 /// Leg across the line of sight of a missile that is near, or straight away from a fire radar.
 pub(super) fn evade(state: &State, danger: &Danger, sound: f64) -> Leg {
-    // The turn goes to the side to which the nose already points.
-    let toward = danger.direction.with_y(0.0).normalize_or(DVec3::NEG_Z);
-    let side = if wrap(heading(state.velocity) - heading(toward)) < 0.0 { 1.0 } else { -1.0 };
-    let direction = if danger.near { DQuat::from_rotation_y(side * BEAM) * toward } else { -toward };
+    let direction = if danger.near { across(state.velocity, danger)[0] } else { -danger.direction.with_y(0.0).normalize_or(DVec3::NEG_Z) };
     // Heat does not fade before the sea like an echo does, so that a silent missile is no reason to dive.
     let altitude = if danger.silent { state.position.y.max(SAFE_HEIGHT) } else { LOW };
     Leg { direction, altitude, speed: 1.2 * sound, clearance: LOW_CLEARANCE, dive: STEEP_DIVE, turn: HARD }

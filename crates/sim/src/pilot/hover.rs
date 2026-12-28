@@ -1,7 +1,9 @@
 //! Automatic flight of helicopters: along a route low over the land, and down to a place near its end where they can stand.
 
+use super::attack::CALM_AFTER;
+use super::evade::{Danger, across};
 use super::stalk::Shot;
-use super::{Landing, Orders};
+use super::{Landing, Orders, Phase};
 use crate::deck::{Deck, Floor};
 use crate::rotor::{Helicopter, SLOPE, State, Steer, Wish};
 use crate::ship::{heading, wrap};
@@ -33,6 +35,31 @@ pub(super) const ROOM: f64 = 4.0;
 pub(super) const USUAL: f64 = 0.8;
 /// Distance to the left of a ship at which a helicopter waits for a free place on its deck.
 const BESIDE: f64 = 150.0;
+/// Way to a place at which the ground may hide a helicopter from a missile, and the distance from which the missile looks there.
+const SHELTER: f64 = 200.0;
+const FARAWAY: f64 = 3000.0;
+/// Cosine of the angle between two directions below which a missile comes from elsewhere.
+const ELSEWHERE: f64 = 0.7;
+/// Speed in m/s below which a helicopter that stops no longer has to look out for the land ahead.
+const SLOW: f64 = 2.0;
+
+/// How a helicopter evades a missile, with the direction and the kind of the missile for which that was chosen.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Swerve {
+    from: DVec3,
+    silent: bool,
+    way: Out,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Out {
+    /// To a place that the ground hides.
+    Behind(DVec3),
+    /// Fast along a direction across the way of a missile that follows heat, so that the decoys stay behind.
+    Across(DVec3),
+    /// It stops in the air, because a seeker with a radar hardly sees what does not move, and takes the drifting decoys for it.
+    Still,
+}
 
 /// Where a helicopter goes.
 struct Goal {
@@ -149,6 +176,7 @@ impl World {
         let unit = self.get(id).unwrap();
         let mut orders = unit.orders.clone();
         let mut shot = None;
+        let decoy = if unit.manned || unit.grounded() { None } else { self.take_alarm(unit, &mut orders) };
         let wish = self.decide_hover(unit, &mut orders, &mut shot);
         let kept = self.missiles_kept(unit, &orders);
         let until = self.time() + TICK;
@@ -157,6 +185,63 @@ impl World {
         kept.into_iter().for_each(|i| unit.equipment[i].claimed = until);
         if let Some((launcher, target)) = shot {
             self.release_from(id, launcher, Some(target)).expect("the launch was found possible");
+        }
+        if let Some(dispenser) = decoy {
+            // Between two releases of a dispenser the decoy is left out.
+            _ = self.release_from(id, dispenser, None);
+        }
+    }
+
+    /// Lets the pilot of a flying helicopter evade a missile that he notices, until some time after the last sign of it. Gives the dispenser that releases a decoy now.
+    fn take_alarm(&self, unit: &Unit, orders: &mut Orders) -> Option<usize> {
+        let now = self.time();
+        let (danger, decoy) = self.alarm(unit, &self.threats(unit.id), orders);
+        if let Some(danger) = danger.filter(|d| d.near) {
+            orders.phase = Phase::Evade { danger, until: now + CALM_AFTER };
+        } else if matches!(orders.phase, Phase::Evade { until, .. } if now >= until) {
+            (orders.phase, orders.swerve) = (Phase::Follow, None);
+        }
+        decoy
+    }
+
+    /// Evades a missile: behind the ground if that hides the helicopter near by, and otherwise by what the seeker of the missile is bad at.
+    fn swerve(&self, flight: &Flight, danger: &Danger, swerve: &mut Option<Swerve>) -> Wish {
+        let place = flight.state.position;
+        // The choice stays until a missile of another kind or from elsewhere counts.
+        swerve.take_if(|s| s.silent != danger.silent || s.from.dot(danger.direction) < ELSEWHERE);
+        let way = swerve.get_or_insert_with(|| {
+            let sides = across(flight.nose, danger);
+            let missile = place + danger.direction * FARAWAY;
+            let hidden = |p: &DVec3| self.terrain.blocks(missile, p.with_y(flight.floor(*p)));
+            let shelter = [place, place + sides[0] * SHELTER, place + sides[1] * SHELTER].into_iter().find(hidden);
+            let way = match shelter {
+                Some(p) => Out::Behind(p),
+                None if danger.silent => Out::Across(sides[0]),
+                None => Out::Still,
+            };
+            Swerve { from: danger.direction, silent: danger.silent, way }
+        });
+        let speed = *flight.craft.spec.max_speed;
+        match way.way {
+            Out::Behind(p) => {
+                let offset = (p - place).with_y(0.0);
+                if offset.length() < CLOSE {
+                    return Wish { steer: flight.creep(offset, DVec3::ZERO), climb: flight.rise(DVec3::ZERO, None).0, gear: false, ..Wish::HOVER };
+                }
+                flight.travel(&Trip { offset, velocity: DVec3::ZERO, direction: offset.normalize(), speed, stops: true, altitude: None })
+            }
+            Out::Across(direction) => {
+                let off = wrap(heading(direction) - heading(flight.nose));
+                let (climb, fastest) = flight.rise(direction * speed, None);
+                // Until the nose has come around, the helicopter also slips toward the new direction.
+                let steer = Steer::Speed { ahead: (off.cos().max(0.0) * speed).min(fastest) / speed, aside: off.sin() };
+                Wish { steer, climb, turn: flight.turn(direction), gear: false, engines: true }
+            }
+            Out::Still => {
+                let velocity = flight.state.velocity.with_y(0.0);
+                let climb = if velocity.length() > SLOW { flight.rise(velocity, None).0.max(0.0) } else { 0.0 };
+                Wish { climb, gear: false, ..Wish::HOVER }
+            }
         }
     }
 
@@ -170,6 +255,14 @@ impl World {
         let asked = unit.controls.landing.as_ref().filter(|_| unit.manned);
         let homeward = asked.is_none() && self.turns_home(unit, orders);
         let flight = Flight::new(self, state, craft);
+        // Who is at a place in cover goes down there instead.
+        if let Phase::Evade { danger, .. } = &orders.phase
+            && asked.is_none()
+            && !state.on_ground
+            && !orders.stalk.is_covered(state.position)
+        {
+            return self.swerve(&flight, danger, &mut orders.swerve);
+        }
         if asked.is_none()
             && let Some(wish) = self.stalk(unit, &flight, orders, shot)
         {

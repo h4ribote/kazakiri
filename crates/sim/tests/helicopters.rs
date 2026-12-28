@@ -154,6 +154,36 @@ fn missiles_against_aircraft_get_through_the_armor_of_helicopters() {
     }
 }
 
+/// Whether a helicopter over the field survives a missile that follows heat unharmed, with its automatic pilot or with somebody who only hovers. Returns the decoys that it has released as well.
+fn chased(seed: u64, piloted: bool) -> (bool, u32) {
+    let mut w = field(&unit("bird", "{ at = [0, 0], altitude = '150m' }", ""));
+    let bird = id(&w, "bird");
+    if !piloted {
+        hold(&mut w, bird, STEP, Wish::HOVER);
+    }
+    run(&mut w, 2.0, |_| {});
+    let angle = seed as f64 / 12.0 * std::f64::consts::TAU;
+    let line = DVec3::new(angle.sin(), -0.15, -angle.cos()).normalize();
+    let place = w.get(bird).unwrap().position - line * (2500.0 + 100.0 * seed as f64);
+    let red = w.side("red").unwrap();
+    let shooter = w.insert(&"std:red_fighter".into(), Some(red), place, line * 230.0).unwrap();
+    let contact = w.observe(red, bird).unwrap();
+    w.release(&"std:red_kite".into(), shooter, place + line * 20.0, line * 230.0, Some(contact)).unwrap();
+    // Only the missile counts, and not what its carrier does later.
+    w.get_mut(shooter).unwrap().manned = true;
+    run(&mut w, 14.0, |_| {});
+    let chaff = part(&w, bird, "chaff");
+    w.get(bird).map_or((false, 0), |u| (u.alive() && u.health == u.kind.def.health, 30 - u.equipment[chaff].count))
+}
+
+#[test]
+fn an_automatic_pilot_evades_missiles_that_he_notices() {
+    let saved = |piloted: bool| (0..12).filter(|seed| chased(*seed, piloted).0).count();
+    let (with, without) = (saved(true), saved(false));
+    assert!(with >= 7 && without <= 2, "{with} of 12 saved by the pilot, {without} without him");
+    assert!(chased(0, true).1 >= 2, "he releases decoys");
+}
+
 /// Fight of a helicopter in the south across a ridge that runs from west to east.
 struct Ridge<'a> {
     foes: &'a [(&'a str, [f64; 2])],
@@ -225,13 +255,27 @@ fn assert_landed(w: &World, east: f64, north: f64) {
 fn it_fights_tanks_from_cover_and_returns() {
     for seed in 1..=8 {
         let mut w = ridge(TANKS, seed);
-        let f = fight(&mut w, 450.0);
+        let f = fight(&mut w, 600.0);
         assert!(f.lost == 2 && f.launches.len() <= 8, "seed {seed}: {f:?}");
         assert!(f.seen < 0.5 * f.flown && f.lowest > 15.0, "seed {seed}: {f:?}");
         // The missiles need a target that stays in view, so that none leaves on the way between two places.
         assert!(f.launches.iter().all(|v| *v < 3.0), "seed {seed}: {f:?}");
         assert_landed(&w, 0.0, -500.0);
     }
+}
+
+#[test]
+fn a_hill_protects_from_anti_aircraft_vehicles() {
+    // Damage on the same way beside the ridge at two altitudes, without an automatic pilot.
+    let hurt = |altitude: f64| -> f64 {
+        let mut w = ridge(Ridge { foes: &[("std:red_aa_vehicle", [0.0, 5000.0])], ..TANKS }, 1);
+        let blue = w.side("blue").unwrap();
+        let bird = w.insert(&"std:helicopter".into(), Some(blue), DVec3::new(-2700.0, altitude, -2200.0), DVec3::X * 60.0).unwrap();
+        let wish = Wish { steer: Steer::Speed { ahead: 0.7, aside: 0.0 }, ..Wish::HOVER };
+        hold(&mut w, bird, 40.0, wish).iter().map(|(_, e)| if let Event::Damaged { unit, damage, .. } = e && *unit == bird { *damage } else { 0.0 }).sum()
+    };
+    let (low, high) = (hurt(45.0), hurt(200.0));
+    assert!(low == 0.0 && high > 50.0, "damage {low:.0} behind the ridge and {high:.0} above it");
 }
 
 #[test]

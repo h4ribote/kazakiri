@@ -17,7 +17,7 @@ const PEEK: f64 = 300.0;
 /// Speed during launches, which is lower than that of the missiles so that they fly apart from each other.
 const LAUNCH_MACH: f64 = 0.62;
 /// Time that a pilot keeps evading after the last warning.
-const CALM_AFTER: f64 = 6.0;
+pub(super) const CALM_AFTER: f64 = 6.0;
 /// Shortest time of flight away from a target after the last launch.
 const ESCAPE: f64 = 40.0;
 /// Age of a measurement that is too old for a launch.

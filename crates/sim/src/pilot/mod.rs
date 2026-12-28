@@ -31,6 +31,7 @@ use evade::{Danger, escape, evade, hides_heat};
 use fight::{Fight, Way};
 use glam::DVec3;
 use ground::taxi;
+use hover::Swerve;
 use kazakiri_data::unit::component::{Launcher, RadarRole};
 use kazakiri_data::unit::{Class, Component};
 use route::{navigate, pace};
@@ -81,6 +82,8 @@ pub struct Orders {
     berth: Option<(UnitId, String)>,
     /// Fight of a helicopter from cover.
     stalk: Stalk,
+    /// How a helicopter evades a missile.
+    swerve: Option<Swerve>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -227,8 +230,20 @@ impl World {
         }
     }
 
-    fn decide_flight(&self, unit: &Unit, threats: &[Threat]) -> Decision {
+    /// The greatest danger that a pilot notices, and the dispenser that releases a decoy against it now.
+    fn alarm(&self, unit: &Unit, threats: &[Threat], orders: &mut Orders) -> (Option<Danger>, Option<usize>) {
         let now = self.time();
+        let danger = Danger::greatest(threats, &self.incoming(unit.id), unit.position, now);
+        let dispenser = || launchers(unit).find(|(_, l)| !l.needs_target && self.kinds.get(&l.unit).is_ok_and(|k| k.def.class == Class::Decoy)).map(|(i, _)| i);
+        let decoy = danger.as_ref().filter(|_| now >= orders.chaff).and_then(|danger| {
+            let dispenser = dispenser()?;
+            orders.chaff = now + if danger.near { CHAFF_INTERVAL } else { CHAFF_RESERVE };
+            Some(dispenser)
+        });
+        (danger, decoy)
+    }
+
+    fn decide_flight(&self, unit: &Unit, threats: &[Threat]) -> Decision {
         let (state, craft) = (unit.flight().unwrap(), unit.kind.aircraft.as_ref().unwrap());
         let position = state.position;
         let mut d = Decision { controls: Controls { pitch: None, roll: None, yaw: 0.0, ..unit.controls.clone() }, orders: unit.orders.clone(), target: unit.target, launches: vec![], fire: None, jam: false, silent: false };
@@ -271,18 +286,12 @@ impl World {
             orders.phase = Phase::Follow;
         }
 
-        let danger = Danger::greatest(threats, &self.incoming(unit.id), position, now);
+        let (danger, decoy) = self.alarm(unit, threats, orders);
+        d.launches.extend(decoy);
         let sound = air::at(position.y).sound;
         let homeward = self.turns_home(unit, orders);
         self.choose_phase(unit, state, orders, danger.as_ref());
         d.jam = danger.is_some() || matches!(orders.phase, Phase::Evade { .. });
-        if let Some(danger) = &danger
-            && now >= orders.chaff
-            && let Some((i, _)) = launchers(unit).find(|(_, l)| !l.needs_target && self.kinds.get(&l.unit).is_ok_and(|k| k.def.class == Class::Decoy))
-        {
-            d.launches.push(i);
-            orders.chaff = now + if danger.near { CHAFF_INTERVAL } else { CHAFF_RESERVE };
-        }
 
         if homeward && orders.phase == Phase::Follow {
             if d.controls.landing.is_none() {
