@@ -139,8 +139,6 @@ pub(super) fn has_enough(unit: &Unit, state: &State, fight: &Fight) -> bool {
     fight.over || unit.health < HURT * unit.kind.def.health || fuel < THIRSTY || (is_armed(unit) && !can_fight(unit))
 }
 
-/// Speed in metres per second below which nothing flies that is worth a fight.
-const SLOWEST: f64 = 40.0;
 /// Time in seconds within which a contact that flies toward a zone counts as inside of it.
 const ON_THE_WAY: f64 = 60.0;
 /// Distances from the unit under escort at which a hostile aircraft is attacked, and at which the pilot lets it go.
@@ -172,9 +170,8 @@ impl World {
         let limit = |c: &Contact| if orders.phase == (Phase::Fight { target: c.id }) { GUARDED[1] } else { GUARDED[0] };
         let threatens = |c: &Contact| c.class == Class::Aircraft && ward.is_some_and(|w| c.at(now).distance(w) < limit(c));
         let named: Vec<_> = self.attackable(unit).map(|c| c.id).collect();
-        // What hangs in the air is a decoy, even if a radar takes it for an aircraft.
-        let hangs = |c: &Contact| c.class == Class::Aircraft && c.velocity.length() < SLOWEST;
-        self.known(unit.id).iter().filter(|c| named.contains(&c.id) || (c.hostile && !c.under && !hangs(c) && (hunted(c) || threatens(c)))).collect()
+        let clouds_last = self.kinds.clouds_last();
+        self.known(unit.id).iter().filter(|c| named.contains(&c.id) || (c.hostile && !c.under && (hunted(c) || threatens(c)) && !c.seems_decoy(clouds_last))).collect()
     }
 
     /// Number of other units of the side that fight against a contact, or have missiles on the way to it.

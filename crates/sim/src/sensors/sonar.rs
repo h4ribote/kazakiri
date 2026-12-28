@@ -413,7 +413,7 @@ impl World {
                 let error = plot.ellipse().0[0];
                 let estimate = Estimate::heard(position, velocity, error, now, class);
                 let times = Times { steady: now + TRUST, fades: now + memory(class), watched: f64::NEG_INFINITY, viewed: f64::NEG_INFINITY, lit: f64::NEG_INFINITY };
-                let contact = Contact { id: sound.id, position, velocity, seen: now, error, class, hostile: sound.hostile == Some(true), under: class == Class::Submarine, unit: sound.unit, estimate, times };
+                let contact = Contact { id: sound.id, position, velocity, seen: now, error, class, hostile: sound.hostile == Some(true), under: class == Class::Submarine, unit: sound.unit, estimate, times, first: now };
                 let known = &mut unit.senses.known;
                 match known.binary_search_by_key(&sound.id, |c| c.id) {
                     Ok(k) if known[k].yields_to_sound(now) => {

@@ -6,7 +6,7 @@ use kazakiri_data::Library;
 use kazakiri_data::unit::Class;
 use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::random::Random;
-use kazakiri_sim::{Event, STEP, UnitId, World};
+use kazakiri_sim::{Command, Event, Order, STEP, UnitId, World};
 use std::collections::BTreeMap;
 use support::*;
 
@@ -197,6 +197,50 @@ fn a_red_fighter_is_led_to_an_enemy_behind_it_by_its_radar_plane() {
     assert!(knows && south > 150.0, "{south:.0} m/s to the south");
     let (knows, south) = flight("");
     assert!(!knows && south < -150.0, "{south:.0} m/s to the south");
+}
+
+#[test]
+fn a_hunter_attacks_helicopters() {
+    // One hovers over the open sea, and the other flies along.
+    let shots = [(0, "", 6), (60, "orders = { route = 'aside' }", 9)].map(|(speed, route, enough)| {
+        let results = all(12, |seed| {
+            let (east, height) = (seed as i32 * 700 - 3500, 60 + 40 * seed);
+            let mut w = at_sea(&format!("aside = {{ points = [[{0}, 20000], [{1}, 20000]], repeat = true, speed = '60m/s', altitude = '{height}m' }}\n[units.hunter]\nunit = 'std:interceptor_air'\nside = 'blue'\nstart = {{ at = [0, 0], altitude = '3km', speed = '230m/s' }}\norders = {{ route = 'north', {HUNTER} }}\n[units.enemy]\nunit = 'std:red_helicopter'\nside = 'red'\nstart = {{ at = [{east}, 20000], altitude = '{height}m', speed = '{speed}m/s' }}\n{route}", east + 4000, east - 4000));
+            let (hunter, enemy) = (id(&w, "hunter"), id(&w, "enemy"));
+            let events = run(&mut w, 240.0, |_| {});
+            let shots = events.iter().filter(|(_, e)| matches!(e, Event::Launched { by, .. } if *by == hunter)).count();
+            let lost = |unit: UnitId| events.iter().any(|(_, e)| matches!(e, Event::Destroyed { unit: u, .. } if *u == unit));
+            (shots, lost(enemy), lost(hunter))
+        });
+        let destroyed = results.iter().filter(|r| r.1).count();
+        assert!(results.iter().all(|r| r.0 > 0 && !r.2) && destroyed >= enough, "{destroyed} of 12 destroyed at {speed} m/s");
+        results.iter().map(|r| r.0).sum::<usize>()
+    });
+    // The seekers of the missiles hardly see the one that stands still between its decoys.
+    assert!(shots[0] > 2 * shots[1], "{} missiles at those that hover, {} at those that fly", shots[0], shots[1]);
+}
+
+#[test]
+fn what_hovers_is_told_from_decoys_by_the_time_that_it_stays() {
+    let units = "[units.hunter]\nunit = 'std:interceptor_air'\nside = 'blue'\nstart = { at = [0, 0], altitude = '3km', speed = '230m/s' }\norders = { route = 'north' }\n[units.jet]\nunit = 'std:red_fighter'\nside = 'red'\nstart = { at = [4000, 18000], heading = '90deg', altitude = '4km', speed = '230m/s' }\norders = { route = 'north' }\n[units.first]\nunit = 'std:red_helicopter'\nside = 'red'\nstart = { at = [0, 16000], altitude = '300m' }\n[units.second]\nunit = 'std:red_helicopter'\nside = 'red'\nstart = { at = [300, 16000], altitude = '300m' }";
+    let mut w = at_sea(units);
+    let (hunter, jet) = (id(&w, "hunter"), id(&w, "jet"));
+    run(&mut w, 17.0, |_| {});
+    let real: Vec<_> = w.known(hunter).iter().map(|c| c.id).collect();
+    assert_eq!(real.len(), 3);
+    // The clouds of the standard pack last for 14 s.
+    let (mut clouds, mut mistakes) = (0, 0);
+    for i in 0..10 {
+        if i < 4 {
+            w.step(&[Command { unit: jet, order: Order::Launch("chaff".into()) }]);
+        }
+        run(&mut w, 3.0, |_| {});
+        for c in w.known(hunter).iter().filter(|c| c.class == Class::Aircraft) {
+            clouds += !real.contains(&c.id) as usize;
+            mistakes += (c.seems_decoy(14.0) == real.contains(&c.id)) as usize;
+        }
+    }
+    assert!(clouds >= 12 && mistakes == 0, "{mistakes} mistakes with {clouds} looks at clouds");
 }
 
 #[test]

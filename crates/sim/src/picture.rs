@@ -27,7 +27,12 @@ pub struct Contact {
     pub(crate) unit: UnitId,
     pub(crate) estimate: Estimate,
     pub(crate) times: Times,
+    /// Time since which the side has known it without a gap.
+    pub(crate) first: f64,
 }
+
+/// Speed in metres per second below which something in the air hangs there.
+const HANGS: f64 = 40.0;
 
 /// How long the last measurements of a contact count. Later ones never shorten these times.
 #[derive(Clone, Copy, Debug)]
@@ -105,6 +110,11 @@ impl Contact {
         self.times.extend(times);
     }
 
+    /// Whether what a radar takes for an aircraft may still be a decoy: it hangs in the air, and it has not been there for longer than the clouds of decoys last. A helicopter that hovers stays.
+    pub fn seems_decoy(&self, clouds_last: f64) -> bool {
+        self.class == Class::Aircraft && self.velocity.length() < HANGS && self.seen - self.first <= clouds_last
+    }
+
     /// Whether only the shots of the unit have betrayed its place, so that it is roughly known.
     pub fn is_traced(&self) -> bool {
         self.estimate.basis == Basis::Shots
@@ -141,6 +151,7 @@ impl Contact {
         if better || (report.seen >= self.seen && report.estimate.is_look()) {
             self.under = report.under;
         }
+        self.first = self.first.min(report.first);
         if better {
             self.update(report.estimate, &report.times);
         } else {

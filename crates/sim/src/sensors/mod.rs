@@ -427,7 +427,8 @@ impl World {
                     Estimate::new(&m, class)
                 }
             };
-            let mut contact = Contact { id, position: DVec3::ZERO, velocity: DVec3::ZERO, seen: now, error: 0.0, class, hostile, under, unit: target, estimate, times };
+            let first = find(&picture.contacts, id).map_or(now, |c| c.first);
+            let mut contact = Contact { id, position: DVec3::ZERO, velocity: DVec3::ZERO, seen: now, error: 0.0, class, hostile, under, unit: target, estimate, times, first };
             contact.update(estimate, &times);
             match unit.senses.known.binary_search_by_key(&id, |c| c.id) {
                 Ok(k) => {

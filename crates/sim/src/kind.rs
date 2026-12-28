@@ -11,7 +11,7 @@ use glam::{DQuat, DVec2, DVec3};
 use kazakiri_data::problem::{Item, Step, guarded, hint, list};
 use kazakiri_data::unit::component::Turret;
 use kazakiri_data::unit::motion::Ship;
-use kazakiri_data::unit::{Component, Motion};
+use kazakiri_data::unit::{Class, Component, Motion};
 use kazakiri_data::{Id, Library, Model};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -345,5 +345,12 @@ impl Kinds {
 
     pub fn iter(&self) -> impl Iterator<Item = &Arc<Kind>> {
         self.0.values()
+    }
+
+    /// Longest time in seconds for which the cloud of a decoy lasts that an aircraft of any side releases.
+    pub(crate) fn clouds_last(&self) -> f64 {
+        let launchers = self.iter().filter(|k| k.def.class == Class::Aircraft).flat_map(|k| &k.equipment);
+        let released = launchers.filter_map(|e| if let Component::Launcher(l) = &e.spec { self.0.get(&l.unit) } else { None });
+        released.filter_map(|k| if let Motion::Cloud(c) = &k.def.motion { Some(*c.lifetime) } else { None }).fold(0.0, f64::max)
     }
 }
