@@ -26,6 +26,8 @@ const SLOWS: f64 = 0.45;
 const SETTLES: f64 = 0.35;
 /// Lowest speed of an automatic pilot who spares a leaking hull, as a share of the highest one.
 const SPARING: f64 = 0.2;
+/// Highest speed of a submarine that waits on the surface until its hull is tight, as a share of the highest one.
+const MENDING: f64 = 0.4;
 /// Water from which it decides in which direction a ship goes down.
 const DECIDES: f64 = 0.3;
 
@@ -178,17 +180,29 @@ impl ShipState {
         (self.speed.abs() / self.fastest(spec)).min(1.0)
     }
 
-    /// Speed that an automatic pilot does not exceed, so that the pumps win against the holes. A submarine in danger comes up.
-    pub(super) fn sparing(&mut self, spec: &Ship) -> f64 {
-        let Some((flood, f)) = self.flooding(spec) else { return f64::INFINITY };
-        let share = flood.spares(f);
-        if share >= 1.0 {
-            return f64::INFINITY;
+    /// Speed that an automatic pilot does not exceed, so that the pumps win against the holes. A submarine that has come up lets its crew work on them until it can dive again.
+    pub(super) fn sparing(&self, spec: &Ship) -> f64 {
+        let bearable = self.flooding(spec).map_or(1.0, |(flood, f)| flood.spares(f));
+        let share = if self.dive.as_ref().is_some_and(|d| d.surfaces) { bearable.min(MENDING) } else { bearable };
+        if share < 1.0 { share * self.fastest(spec) } else { f64::INFINITY }
+    }
+
+    /// Lets the automatic crew of a submarine come up when its holes endanger it, and stay there until the hull is tight and dry.
+    pub(super) fn save(&mut self, spec: &Ship) {
+        let Some((flood, f)) = self.flooding(spec) else { return };
+        let (endangers, dry) = (flood.endangers(f), flood.is_dry());
+        if let Some(dive) = &mut self.dive {
+            dive.surfaces = endangers || dive.surfaces && !dry;
         }
-        if let Some(Dive { ordered, .. }) = &mut self.dive {
+    }
+
+    /// Hands a submarine that has come up because of its holes to a human, who decides alone when it dives again.
+    pub(super) fn hand_over(&mut self) {
+        if let Some(Dive { ordered, surfaces, .. }) = &mut self.dive
+            && std::mem::take(surfaces)
+        {
             *ordered = 0.0;
         }
-        share * self.fastest(spec)
     }
 
     /// Lets water in and out for one step, and tells what it does to the ship. Nobody fights the water in a wreck, which keeps what it has.
@@ -452,6 +466,34 @@ mod tests {
         let (mut w, own) = boat();
         sail(&mut w, 0.3, Some(0.0), 300.0, |w| depth(w, own) < 0.5);
         assert!(w.get(own).unwrap().alive() && depth(&w, own) < 0.5, "it comes up from {:.0} m", depth(&w, own));
+    }
+
+    #[test]
+    fn an_automatic_submarine_dives_again_when_it_is_dry_and_a_human_decides_alone() {
+        let depth = |w: &World, id: UnitId| state(w, id).dive.as_ref().unwrap().sunk;
+        let mut w = sea(&[("destroyer", "speed = '10kt'"), ("submarine", "speed = '8kt', depth = '60m'")]);
+        let boat = w.find("submarine").unwrap().id;
+        w.breach(boat, below(&w, boat, 0.5, 0.0), 0.5, None);
+        let up = sail(&mut w, 0.0, None, 300.0, |w| depth(w, boat) < 0.5);
+        assert!(up < 299.0, "it comes up from {:.0} m", depth(&w, boat));
+        sail(&mut w, 0.0, None, 2400.0, |w| depth(w, boat) > 1.0);
+        assert!(w.get(boat).unwrap().alive() && !w.get(boat).unwrap().takes_water() && depth(&w, boat) > 1.0, "it stays up until it is dry: {:.1} of water, {:.1} m deep after {:.0} s", water(&w, boat), depth(&w, boat), w.time());
+        sail(&mut w, 0.0, None, 300.0, |_| false);
+        assert!((depth(&w, boat) - 60.0).abs() < 2.0, "it goes back to its depth, but lies at {:.0} m", depth(&w, boat));
+
+        // Whoever takes over a boat on the surface finds it there until he orders something else.
+        let mut w = sea(&[("submarine", "speed = '8kt', depth = '60m'")]);
+        let own = w.player();
+        w.breach(own, below(&w, own, 0.5, 0.0), 0.5, None);
+        w.step(&[Command { unit: own, order: Order::Release }]);
+        assert!((0..(300.0 / STEP) as usize).any(|_| {
+            w.step(&[]);
+            depth(&w, own) < 0.5
+        }));
+        sail(&mut w, 0.2, None, 120.0, |_| false);
+        assert!(depth(&w, own) < 0.5, "it dives by itself to {:.0} m", depth(&w, own));
+        sail(&mut w, 0.3, Some(30.0), 120.0, |_| false);
+        assert!(depth(&w, own) > 20.0, "it lies at {:.0} m against the order", depth(&w, own));
     }
 
     #[test]

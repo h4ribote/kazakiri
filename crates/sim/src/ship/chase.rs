@@ -48,6 +48,7 @@ pub(super) struct Weapon<'a> {
 #[derive(Clone, Debug)]
 pub(super) struct Prey {
     pub id: ContactId,
+    unit: UnitId,
     pub class: Class,
     /// The orders name it.
     pub ordered: bool,
@@ -73,6 +74,8 @@ pub(super) struct Prey {
 /// Last sign of something that is lost.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Sign {
+    /// Unit that has left it, by which its known end ends the search. The shooter of a torpedo is unknown.
+    unit: Option<UnitId>,
     pub at: DVec3,
     pub velocity: DVec3,
     /// Standard deviation of the place.
@@ -82,7 +85,12 @@ pub(super) struct Sign {
 
 impl Sign {
     pub fn of(prey: &Prey) -> Sign {
-        Sign { at: prey.at, velocity: prey.velocity, error: prey.error, time: prey.time }
+        Sign { unit: Some(prey.unit), at: prey.at, velocity: prey.velocity, error: prey.error, time: prey.time }
+    }
+
+    /// Place from which somebody shoots now.
+    pub fn of_shot(at: DVec3, now: f64) -> Sign {
+        Sign { unit: None, at, velocity: DVec3::ZERO, error: 0.0, time: now }
     }
 }
 
@@ -123,6 +131,11 @@ impl Scene<'_> {
             let [near, far] = [*w.launcher.range[0], *w.launcher.range[1]];
             prey.open && line.length() > near && meeting(line, prey.velocity, w.speed).is_some_and(|time| time * w.speed < WAY * far)
         })
+    }
+
+    /// Whether the crew has noticed or been told that whoever has left a sign has come to its end.
+    pub fn is_settled(&self, sign: &Sign) -> bool {
+        sign.unit.is_some_and(|unit| self.unit.senses.lost.contains(&unit))
     }
 
     pub fn is_deep(&self, at: DVec3) -> bool {
@@ -224,13 +237,13 @@ impl World {
         let (sounds, known) = (self.sounds(unit.id), self.known(unit.id));
         let running = |id: ContactId| self.units.iter().filter(|u| u.alive() && u.torpedo().is_some() && u.launch.is_some_and(|l| l.by == unit.id && l.target.and_then(|t| t.contact) == Some(id))).count();
         let seen = known.iter().filter(|c| c.hostile && (named.contains(&c.unit) || classes.contains(&c.class)) && !(c.yields_to_sound(now) && sounds.iter().any(|s| s.id == c.id)));
-        let seen = seen.map(|c| Prey { id: c.id, class: c.class, ordered: named.contains(&c.unit), at: c.at(now).with_y(0.0), velocity: c.velocity_at(now).with_y(0.0), error: c.estimate.error(now), fixed: true, depth: None, strength: 1.0, loud: false, time: c.seen, running: running(c.id), open: true });
+        let seen = seen.map(|c| Prey { id: c.id, unit: c.unit, class: c.class, ordered: named.contains(&c.unit), at: c.at(now).with_y(0.0), velocity: c.velocity_at(now).with_y(0.0), error: c.estimate.error(now), fixed: true, depth: None, strength: 1.0, loud: false, time: c.seen, running: running(c.id), open: true });
         let heard = sounds.iter().filter(|s| s.hostile == Some(true) && !known.iter().any(|c| c.id == s.id && !c.yields_to_sound(now)));
         let heard = heard.filter_map(|s| {
             let ordered = named.contains(&s.unit);
             let (class, plot) = (s.class.filter(|c| ordered || classes.contains(c))?, s.plot(now));
             let wide = |v: DVec2| DVec3::new(v.x, 0.0, v.y);
-            Some(Prey { id: s.id, class, ordered, at: wide(plot.at), velocity: wide(plot.velocity), error: plot.ellipse().0[0], fixed: s.is_fixed(), depth: s.depth, strength: s.strength, loud: self.loudness(s).is_some_and(|noise| noise > LOUD), time: s.time, running: running(s.id), open: true })
+            Some(Prey { id: s.id, unit: s.unit, class, ordered, at: wide(plot.at), velocity: wide(plot.velocity), error: plot.ellipse().0[0], fixed: s.is_fixed(), depth: s.depth, strength: s.strength, loud: self.loudness(s).is_some_and(|noise| noise > LOUD), time: s.time, running: running(s.id), open: true })
         });
         let here = flat(unit.position);
         let mut all: Vec<Prey> = seen.chain(heard).filter(|p| p.ordered || p.at.distance(middle) < radius + p.error).map(|p| Prey { open: self.has_water(unit, p.at), ..p }).collect();

@@ -143,7 +143,7 @@ fn search(scene: &Scene, s: &mut Stalk, hidden: f64, still: Plan) -> Plan {
     let (now, here) = (scene.now, scene.here());
     s.leg = None;
     let expected = |sign: &Sign| sign.at + sign.velocity * (now - sign.time);
-    s.sign = s.sign.filter(|sign| now - sign.time < REMEMBERED && here.distance(expected(sign)) > ARRIVED);
+    s.sign = s.sign.filter(|sign| !scene.is_settled(sign) && now - sign.time < REMEMBERED && here.distance(expected(sign)) > ARRIVED);
     if let Some(sign) = &s.sign {
         return Plan { course: heading(expected(sign) - here), speed: CLOSING[0], ..still };
     }
@@ -163,7 +163,8 @@ fn search(scene: &Scene, s: &mut Stalk, hidden: f64, still: Plan) -> Plan {
 
 /// Course and speed on the present way through the zone, which leads to and fro so that the boat also hears what is behind it.
 fn patrol(scene: &Scene, s: &mut Stalk, plan: Plan) -> Plan {
-    let (here, (middle, radius)) = (scene.here(), scene.zone);    if s.end.is_none_or(|end| here.distance(end) < 2.0 * *scene.spec.turning_radius) {
+    let (here, (middle, radius)) = (scene.here(), scene.zone);
+    if s.end.is_none_or(|end| here.distance(end) < 2.0 * *scene.spec.turning_radius) {
         // Neighbouring boats begin in different directions.
         let place = |way: u32| middle + along((way + scene.unit.id.0) as f64 * AROUND) * (ENDS * radius);
         let next = (1..=12).map(|i| s.way + i).find(|way| scene.is_deep(place(*way)));

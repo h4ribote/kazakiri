@@ -321,7 +321,7 @@ impl World {
             Order::Drive(drive) => (unit.manned, unit.drive) = (true, *drive),
             Order::Dive(depth) => {
                 if let MotionState::Ship(ShipState { dive: Some(dive), .. }) = &mut unit.motion {
-                    dive.ordered = depth.max(0.0);
+                    dive.order(*depth);
                 }
             }
             Order::Ping => {

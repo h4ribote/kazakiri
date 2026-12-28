@@ -2,12 +2,13 @@
 
 use crate::flight::STEP;
 use crate::missile::turned;
+use crate::picture::ContactId;
 use crate::sensors::Homing;
 use crate::unit::{MotionState, Unit, UnitId};
 use crate::world::{TICK, World};
 use glam::{DQuat, DVec3};
 use kazakiri_data::unit::motion::Torpedo;
-use kazakiri_data::unit::{Component, Motion};
+use kazakiri_data::unit::{Class, Component, Motion};
 use kazakiri_terrain::Terrain;
 
 /// Time constant in seconds with which the engine reaches its speed.
@@ -126,7 +127,15 @@ impl Unit {
 }
 
 impl World {
-    /// Tells torpedoes over their wires where the target of the unit at the other end is, and breaks wires that are too long, or whose unit is gone or too fast. Without a chosen target the one of the release counts.
+    /// Whether the launchers of a unit for a kind of torpedo are made for something that it knows. What it has not recognized yet may be anything.
+    fn is_run_at(&self, shooter: &Unit, torpedo: &Unit, target: ContactId) -> bool {
+        let heard = || self.sounds(shooter.id).iter().find(|s| s.id == target)?.class;
+        let class = self.contact(shooter, target).map(|c| c.class).or_else(heard);
+        let made = |class: Class| shooter.kind.equipment.iter().any(|e| matches!(&e.spec, Component::Launcher(l) if l.unit == torpedo.kind.id && class.attacked(&l.against)));
+        class.is_none_or(made)
+    }
+
+    /// Tells torpedoes over their wires where the target of the unit at the other end is, and breaks wires that are too long, or whose unit is gone or too fast. Without a chosen target that torpedoes are made for, the one of the release counts.
     pub(crate) fn guide_by_wire(&mut self) {
         let wired: Vec<(UnitId, usize)> = self.units.iter().filter(|u| u.is_wired()).filter_map(|u| Some((u.id, u.wire()?))).collect();
         for (id, component) in wired {
@@ -139,7 +148,8 @@ impl World {
             };
             let paid = (unit.velocity.length() + shooter.velocity.length()) * TICK;
             let first = unit.launch.and_then(|l| l.target?.contact);
-            let told = shooter.target.or(first).and_then(|t| self.expected(shooter, t)).map(|e| (e.at, e.velocity));
+            let chosen = shooter.target.filter(|t| self.is_run_at(shooter, unit, *t));
+            let told = chosen.or(first).and_then(|t| self.expected(shooter, t)).map(|e| (e.at, e.velocity));
             let length = *wire.length;
             let MotionState::Torpedo(state) = &mut self.get_mut(id).unwrap().motion else { continue };
             state.paid += paid;

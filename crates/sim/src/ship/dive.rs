@@ -69,6 +69,8 @@ pub struct Dive {
     /// Present and ordered depth. The order is infinite for `Stage::Bottom`.
     pub sunk: f64,
     pub ordered: f64,
+    /// An automatic crew keeps the boat on the surface because of its holes, whatever is ordered.
+    pub(super) surfaces: bool,
     /// The boat rests on the ground.
     pub bottomed: bool,
     /// Horizontal rudders from -1 to 1, positive for the bow up.
@@ -88,7 +90,17 @@ pub struct Dive {
 
 impl Dive {
     pub(crate) fn new(sunk: f64, layer: Option<f64>) -> Dive {
-        Dive { sunk, ordered: sunk, bottomed: false, planes: 0.0, sinking: 0.0, under_way: false, freeing: 0.0, ground: f64::INFINITY, allowed: f64::INFINITY, layer }
+        Dive { sunk, ordered: sunk, surfaces: false, bottomed: false, planes: 0.0, sinking: 0.0, under_way: false, freeing: 0.0, ground: f64::INFINITY, allowed: f64::INFINITY, layer }
+    }
+
+    /// Takes the order of a human for the depth.
+    pub(crate) fn order(&mut self, depth: f64) {
+        (self.ordered, self.surfaces) = (depth.max(0.0), false);
+    }
+
+    /// Depth to which the boat goes, as far as the ground allows it.
+    fn wanted(&self) -> f64 {
+        if self.surfaces { 0.0 } else { self.ordered }
     }
 
     /// Stages that the water here is deep enough for, from the surface down, each with the depth to order.
@@ -153,7 +165,7 @@ impl Dive {
 
     /// Depth in which an automatic pilot expects the boat after a way, if the ground rises there. It climbs as far as periscope depth, or to the surface if that is ordered.
     pub(super) fn expected(&self, spec: &Spec, speed: f64, way: f64) -> f64 {
-        self.climbed(spec, speed, way).max(self.ordered.min(*spec.periscope))
+        self.climbed(spec, speed, way).max(self.wanted().min(*spec.periscope))
     }
 
     /// Finds how deep the boat can go here, and how deep it may be to get over the ground on its present way.
@@ -189,7 +201,7 @@ impl Dive {
     pub(super) fn held(&mut self, order: f64) -> bool {
         self.under_way = order.abs() > 0.1;
         if self.bottomed {
-            self.freeing = if self.under_way || self.ordered < self.sunk { self.freeing + STEP } else { 0.0 };
+            self.freeing = if self.under_way || self.wanted() < self.sunk { self.freeing + STEP } else { 0.0 };
             self.bottomed = self.freeing < BREAKING;
         } else {
             self.freeing = 0.0;
@@ -207,9 +219,9 @@ impl Dive {
         let fastest = Dive::rate(spec, speed);
         let carried = LIFT * (speed.abs() / STEERAGE).min(1.0);
         let pull = if self.sunk <= REACHED || self.bottomed { 0.0 } else { HEAVY * water * *spec.rate * (1.0 - carried) };
-        let rests = self.ordered.is_infinite() && !self.under_way && speed.abs() < SETTLING && self.ground <= *spec.limit;
+        let rests = self.wanted().is_infinite() && !self.under_way && speed.abs() < SETTLING && self.ground <= *spec.limit;
         // The boat arrives at the surface and on the ground with some speed.
-        let (goal, time) = match self.ordered.min(*spec.limit).min(self.allowed) {
+        let (goal, time) = match self.wanted().min(*spec.limit).min(self.allowed) {
             _ if self.bottomed => (self.sunk, EASING),
             _ if rests => (self.ground + 2.0, EASING),
             depth if depth <= REACHED => (-1.0, EASING),

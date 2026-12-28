@@ -5,7 +5,7 @@ mod support;
 use kazakiri_data::Library;
 use kazakiri_data::unit::Class;
 use kazakiri_sim::event::Refusal;
-use kazakiri_sim::glam::DVec3;
+use kazakiri_sim::glam::{DVec2, DVec3};
 use kazakiri_sim::{Command, Drive, Event, Order, Unit, UnitId, World};
 use support::*;
 
@@ -117,13 +117,19 @@ fn a_torpedo_stops_at_the_end_of_its_run_without_an_explosion() {
 
 #[test]
 fn a_wire_follows_the_target_that_the_shooter_chooses_and_breaks() {
-    let text = unit("player", "std:submarine", "blue", "at = [0, 0], speed = '4kt', depth = '60m'") + &unit("target", "std:freighter", "red", "at = [6000, 9000], heading = '0deg'") + &unit("other", "std:freighter", "red", "at = [-6000, 9000], heading = '0deg'");
+    let text = unit("player", "std:submarine", "blue", "at = [0, 0], speed = '4kt', depth = '60m'") + &unit("target", "std:freighter", "red", "at = [6000, 9000], heading = '0deg'") + &unit("other", "std:freighter", "red", "at = [-6000, 9000], heading = '0deg'") + &unit("bird", "std:red_helicopter", "red", "at = [-9000, 3000], altitude = '300m'");
     let mut w = sea(&text, 1);
-    let own = id(&w, "player");
+    let (own, bird) = (id(&w, "player"), id(&w, "bird"));
+    let blue = w.get(own).unwrap().side.unwrap();
     let torpedo = shoot(&mut w);
     run(&mut w, 40.0, |_| {});
     assert!(w.get(torpedo).unwrap().is_wired() && w.get(torpedo).unwrap().velocity.x > 5.0);
-    let other = w.observe(w.get(own).unwrap().side.unwrap(), id(&w, "other")).unwrap();
+    // Nobody releases a torpedo at an aircraft, whatever the crew looks at.
+    let air = w.observe(blue, bird).unwrap();
+    order(&mut w, own, &[Order::Target(Some(air))]);
+    run(&mut w, 60.0, |w| _ = w.observe(blue, bird));
+    assert!(w.get(own).unwrap().target == Some(air) && w.get(torpedo).unwrap().is_wired() && w.get(torpedo).unwrap().velocity.x > 5.0, "it goes on to the ship");
+    let other = w.observe(blue, id(&w, "other")).unwrap();
     order(&mut w, own, &[Order::Target(Some(other))]);
     run(&mut w, 60.0, |_| {});
     assert!(w.get(torpedo).unwrap().velocity.x < -5.0, "it turns to the other one");
@@ -131,6 +137,22 @@ fn a_wire_follows_the_target_that_the_shooter_chooses_and_breaks() {
     order(&mut w, own, &[Order::Drive(Drive { throttle: 1.0, turn: 0.0, brake: false })]);
     run(&mut w, 60.0, |_| {});
     assert!(!w.get(torpedo).unwrap().is_wired());
+}
+
+#[test]
+fn a_torpedo_tells_nobody_of_a_ping_that_it_meets() {
+    // The boat itself is too far away to hear it.
+    let mut w = duel(4.0, "std:red_corvette", "at = [0, 60000]", 1);
+    let (own, red, blue) = (id(&w, "player"), id(&w, "target"), w.side("blue").unwrap());
+    order(&mut w, own, &[Order::Spot(Some(DVec2::new(0.0, -7000.0)))]);
+    order(&mut w, own, &[Order::Launch("torpedo".into())]);
+    let torpedo = torpedoes(&w)[0].id;
+    let near = w.get(red).unwrap().position + DVec3::new(0.0, -20.0, 3000.0);
+    put(&mut w, torpedo, near, DVec3::NEG_Z * 28.0);
+    order(&mut w, red, &[Order::Ping]);
+    assert!(w.get(red).unwrap().pinged().is_some() && w.get(torpedo).is_some());
+    assert!(!w.events().iter().any(|e| matches!(e, Event::PingHeard { .. }) || matches!(e, Event::Heard { side, .. } if *side == blue)), "{:?}", w.events());
+    assert!(w.sounds(torpedo).is_empty());
 }
 
 #[test]

@@ -61,6 +61,8 @@ const CALLS: f64 = 60.0;
 #[derive(Clone, Debug, Default)]
 pub(super) struct Sweep {
     sign: Option<Sign>,
+    /// The crew has put the torpedoes that run now down to a boat that it knew of.
+    explained: bool,
     /// Number of the present way through the lanes, with its end and the time at which it is given up.
     way: usize,
     end: Option<(DVec3, f64)>,
@@ -75,10 +77,12 @@ pub(super) fn decide(scene: &Scene, s: &mut Sweep) -> Plan {
     let now = scene.now;
     let prey = scene.prey.iter().find(|p| p.class == Class::Submarine);
     // A torpedo tells from where somebody has shot, whom the crew looks for as soon as it has got away.
-    let shot = scene.torpedo.filter(|_| scene.classes.contains(&Class::Submarine)).map(|way| Sign { at: scene.here() + way, velocity: DVec3::ZERO, error: 0.0, time: now });
+    let shot = scene.torpedo.filter(|_| scene.classes.contains(&Class::Submarine)).map(|way| Sign::of_shot(scene.here() + way, now));
     // Where nobody was found after a rough direction, nothing is left to look for.
-    let is_over = |sign: &Sign| now - sign.time > SEARCH || sign.error > ROUGH && sign.at.distance(scene.here()) < THERE;
-    s.sign = prey.map(Sign::of).or(s.sign.filter(|sign| !is_over(sign))).or(shot);
+    let is_over = |sign: &Sign| scene.is_settled(sign) || now - sign.time > SEARCH || sign.error > ROUGH && sign.at.distance(scene.here()) < THERE;
+    let last = prey.map(Sign::of).or(s.sign);
+    s.explained = shot.is_some() && (s.explained || last.is_some());
+    s.sign = last.filter(|sign| !is_over(sign)).or(shot.filter(|_| !s.explained));
     let place = prey.map(|p| p.at).or(s.sign.map(|sign| sign.at));
     // The ships know where the others of their side are.
     let rank = place.map_or(PAIR, |at| scene.partners.iter().filter(|(id, p)| *id != scene.unit.id && (p.distance(at), *id) < (scene.here().distance(at), scene.unit.id)).count());
@@ -88,7 +92,7 @@ pub(super) fn decide(scene: &Scene, s: &mut Sweep) -> Plan {
         _ => sweep(scene, s),
     };
     // Whoever has fired a torpedo is near, and knows of the ship anyway.
-    plan.ping |= shot.is_some();
+    plan.ping |= shot.is_some() && s.sign.is_some();
     plan.ping &= scene.ping.is_some();
     plan
 }

@@ -565,6 +565,7 @@ impl World {
             let mut sunk = state.sunk();
             match unit.destroyed {
                 None if unit.manned => {
+                    state.hand_over();
                     state.retreat = 0.0;
                     state.obey(spec, &unit.drive);
                 }
@@ -572,6 +573,7 @@ impl World {
                     if let Some((others, _)) = &watch {
                         state.look_out(waters, spec, unit.id, unit.position, others);
                     }
+                    state.save(spec);
                     state.follow(spec);
                 }
                 Some(since) => {

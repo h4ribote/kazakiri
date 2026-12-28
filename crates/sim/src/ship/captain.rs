@@ -71,15 +71,12 @@ impl World {
 
         let unit = self.get_mut(id).unwrap();
         (unit.orders, unit.target) = (orders, target);
-        if let (MotionState::Ship(state), Motion::Ship(spec)) = (&mut unit.motion, &unit.kind.def.motion) {
+        if let MotionState::Ship(state) = &mut unit.motion {
             (state.course, state.order) = ordered;
             let distance = point.map(|p| p.distance(unit.position)).or(tack.and_then(|t| t.goal));
             state.goal = distance.filter(|_| answer.course.is_none() && !steady).unwrap_or(f64::INFINITY);
             (state.defensive, state.landing) = (answer.course, landing);
-            // A boat that has to stay on the surface because of its holes does so.
-            if let Some(depth) = depth.filter(|_| state.sparing(spec).is_infinite())
-                && let Some(dive) = &mut state.dive
-            {
+            if let Some((depth, dive)) = depth.zip(state.dive.as_mut()) {
                 dive.ordered = depth;
             }
         }

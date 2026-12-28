@@ -59,6 +59,24 @@ fn run_until(w: &mut World, longest: f64, mut over: impl FnMut(&World) -> bool) 
     all
 }
 
+/// Sinks a unit with a torpedo of its enemies beside its hull.
+fn sink(w: &mut World, name: &str) {
+    let (unit, red) = (id(w, name), w.side("red"));
+    let u = w.get_mut(unit).unwrap();
+    u.health = 1.0;
+    let (at, side) = (u.position + DVec3::X * (u.kind.hull.high.x + 6.0), if u.side == red { "blue" } else { "red" });
+    let torpedo = w.insert(&"std:torpedo".into(), w.side(side), at, DVec3::NEG_X * 25.0).unwrap();
+    w.get_mut(torpedo).unwrap().born = -100.0;
+    run(w, 2.0, |_| {});
+    assert!(!lives(w, name));
+}
+
+/// Speed in knots of the hunter, and the angle in degrees between its way and a place.
+fn way(w: &World, to: DVec3) -> (f64, f64) {
+    let v = w.find("hunter").unwrap().velocity.with_y(0.0);
+    (v.length() / KNOT, (to - at(w, "hunter")).angle_between(v).to_degrees())
+}
+
 /// Number of releases by a named unit for every kind that it has released.
 fn releases(w: &World, name: &str, events: &[(f64, Event)]) -> BTreeMap<String, usize> {
     let by = id(w, name);
@@ -251,6 +269,9 @@ fn a_lost_boat_is_searched_around_its_last_place() {
     let place = at(&w, "boat");
     let far = place + DVec3::new(60_000.0, w.get(boat).unwrap().position.y, 0.0);
     put(&mut w, boat, far, DVec3::ZERO);
+    // Its end changes nothing after its track is lost, because nobody can know whose it is.
+    run_until(&mut w, 130.0, |_| false);
+    sink(&mut w, "boat");
     let (mut pings, mut last) = (0, w.get(hunter).unwrap().pinged());
     run_until(&mut w, 900.0, |w| {
         let pinged = w.get(hunter).unwrap().pinged();
@@ -279,10 +300,38 @@ fn a_ship_leaves_its_route_for_a_boat_and_takes_it_up_again() {
         !lives(w, "boat")
     });
     assert!(farthest > 1000.0 && !lives(&w, "boat"), "{farthest:.0} m off");
-    run_until(&mut w, 2400.0, |_| false);
-    let ship = w.find("hunter").unwrap();
-    let toward = (DVec3::new(0.0, 0.0, -20_000.0) - at(&w, "hunter")).angle_between(ship.velocity.with_y(0.0)).to_degrees();
-    assert!(toward < 5.0 && (ship.velocity.length() / KNOT - 8.0).abs() < 1.0, "{toward:.0} degrees off its route");
+    let pinged = |w: &World| w.find("hunter").unwrap().pinged();
+    let last = pinged(&w);
+    run_until(&mut w, 150.0, |_| false);
+    let (speed, off) = way(&w, DVec3::new(0.0, 0.0, -20_000.0));
+    assert!(off < 5.0 && (speed - 8.0).abs() < 1.0 && pinged(&w) == last, "{off:.0} degrees off its route at {speed:.0} kt");
+}
+
+#[test]
+fn a_search_ends_when_the_crew_hears_that_the_target_breaks_up() {
+    // Somebody else sinks what both hunters have found.
+    let ship = corvette(&format!("route = 'west', {BOATS}")) + "loads = { rocket = 0, torpedo_l = 0, torpedo_r = 0 }\n[routes.west]\npoints = [[0, 20000]]\nspeed = '8kt'\n" + &quiet_boat("[4500, -2000]");
+    let mut w = sea(0.0, &ship, 1);
+    let hunter = id(&w, "hunter");
+    run_until(&mut w, 2400.0, |w| w.sounds(hunter).iter().any(|s| s.depth.is_some()));
+    run_until(&mut w, 60.0, |_| false);
+    let to = DVec3::new(0.0, 0.0, -20_000.0);
+    assert!(way(&w, to).1 > 20.0, "it is after the boat");
+    sink(&mut w, "boat");
+    // The slow turn takes most of this time.
+    run_until(&mut w, 300.0, |_| false);
+    assert!(way(&w, to).1 < 5.0, "{:.0} degrees off its route", way(&w, to).1);
+
+    let boat = unit("hunter", "submarine", "red", "at = [0, 0], speed = '5kt', depth = '80m'", &format!("route = 'west', {SHIPS}")) + "[routes.west]\npoints = [[-30000, 0]]\nspeed = '5kt'\n" + &unit("prize", "landing_ship", "blue", "at = [9000, 5000], heading = '180deg', speed = '12kt'", "route = 'south'") + "[routes.south]\npoints = [[9000, -30000]]\nspeed = '12kt'\n";
+    let mut w = sea(0.0, &boat, 1);
+    let hunter = id(&w, "hunter");
+    run_until(&mut w, 1200.0, |w| w.sounds(hunter).iter().any(|s| s.is_fixed()));
+    let to = DVec3::new(-30_000.0, 0.0, 0.0);
+    run_until(&mut w, 30.0, |_| false);
+    assert!(way(&w, to).1 > 20.0, "it is after the ship");
+    sink(&mut w, "prize");
+    run_until(&mut w, 480.0, |_| false);
+    assert!(way(&w, to).1 < 5.0, "{:.0} degrees off its route", way(&w, to).1);
 }
 
 #[test]

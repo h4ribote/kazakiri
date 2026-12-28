@@ -43,6 +43,8 @@ const QUIET: f64 = 60.0;
 const BOTTOMED: f64 = 0.5;
 /// Noise of a boat that breaks free from the ground.
 const BREAKING_FREE: f64 = 200.0;
+/// Noise of a hull that breaks.
+const BREAKING_UP: f64 = 400.0;
 /// Time in seconds between two reports of a sound over a datalink.
 const TELLING: f64 = 5.0;
 /// Movement after which the land between two units is looked for again, as a share of their distance and in metres.
@@ -174,7 +176,7 @@ impl Airwaves {
 
 impl Unit {
     /// Middle of the part of a unit that is under water.
-    fn keel(&self) -> DVec3 {
+    pub(super) fn keel(&self) -> DVec3 {
         let Motion::Ship(spec) = &self.kind.def.motion else { return self.position };
         self.position.with_y(-*spec.draft / 2.0 - self.dive().map_or(0.0, |(d, _)| d.sunk))
     }
@@ -251,6 +253,17 @@ impl Unit {
     /// Whether a sonar covers a direction in the plane.
     pub(super) fn hears_toward(&self, sonar: &Sonar, offset: DVec2) -> bool {
         sonar.towed.is_some() || sonar.dipped.is_some() || flat(self.forward()).angle_to(offset).abs() <= *sonar.azimuth
+    }
+
+    /// Whether the crew hears with one of its sonars how a hull breaks at a place, if no land lies between them.
+    pub(super) fn hears_break(&self, terrain: &Terrain, layer: Option<f64>, at: DVec3) -> bool {
+        self.torpedo().is_none()
+            && self.sonars().any(|(component, sonar)| {
+                let from = self.ear(component, sonar, terrain);
+                let offset = flat(at - from);
+                let reach = *sonar.range * self.hearing(sonar) * passage(terrain, layer, from, at);
+                self.listens(component) && self.hears_toward(sonar, offset) && strength(BREAKING_UP, reach, offset.length()) >= 1.0
+            })
     }
 
     /// Takes in the bearings that other units have reported. Only units with a sonar make something of them.
@@ -520,7 +533,7 @@ impl World {
         if unit.senses.pinged.is_some_and(|last| now - last < *sonar.interval) { Err(Refusal::NotReady) } else { Ok(i) }
     }
 
-    /// Sends a sound into the water, whose echoes tell places at once, and which every sonar around hears.
+    /// Sends a sound into the water, whose echoes tell places at once, and which every crew with a sonar around hears.
     pub(crate) fn ping(&mut self, id: UnitId) -> Result<(), Refusal> {
         let now = self.time();
         let i = self.units.binary_search_by_key(&id, |u| u.id).map_err(|_| Refusal::Unknown)?;
@@ -558,7 +571,8 @@ impl World {
             let heard = PING_HEARD * range * share.sqrt();
             let k = self.units.binary_search_by_key(&s.id, |u| u.id).expect("the source exists");
             let listener = &self.units[k];
-            let ear = listener.sonars().find(|(c, sonar)| listener.listens(*c) && listener.hears_toward(sonar, -offset));
+            // The sonar of a torpedo has no crew behind it.
+            let ear = listener.sonars().find(|(c, sonar)| listener.torpedo().is_none() && listener.listens(*c) && listener.hears_toward(sonar, -offset));
             if let (Some((_, own)), Some(other)) = (ear.filter(|_| far < heard), s.side) {
                 let loud = (heard / far.max(1.0)).powi(2);
                 let error = sound::error(*own.error, loud);

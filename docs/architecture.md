@@ -187,7 +187,7 @@ flowchart TD
 - 進行中の着陸は `Controls::landing` (`Landing`) にあり、自動操縦の指示 `land` も、人の `Order::Land` も、同じ `World::land` が進める。人の `Order::Fly` は操縦の値を丸ごと置き換えるので、着陸もそこで終わる。滑走路を誰が使っているかは、他の機体の `Unit::approach` から読む。
 - モデルの動きに使う値は `Unit::input` が名前で返す。
 - `Picture` は陣営が探知した情報、`Contact` はその 1 件。今の場所と速さは `Contact::at` と `Contact::velocity_at` で読む。`Times::steady` までに次の測定が無ければ、艦船と車両の動きは止まっていく。
-- ユニットの終わりは `World::witness` が、気づいたユニット (倒した本人、`optic`、近くの乗員、飛ぶものを見ていたレーダー) の `Senses::lost` に加え、その `Contact` をユニットと陣営の情報から消し、データリンクで伝える。気づかなかったユニットには、測られない `Contact` が消えるまで残る。
+- ユニットの終わりは `World::witness` が、気づいたユニット (倒した本人、`optic`、近くの乗員、飛ぶものを見ていたレーダー、船体の音を聞いていたソナー) の `Senses::lost` に加え、その `Contact` をユニットと陣営の情報から消し、データリンクで伝える。気づかなかったユニットには、測られない `Contact` が消えるまで残る。
 - おとりは、放ったユニットの分類 (`Launch::carrier`) を装う (`Body::imitates`)。
 - 高い弾道 (`lob`) は `lob.rs` にまとまる。`lob` が砲身の角度を保って装薬の強さ (`Bearing::charge`) を求め、`World::bearing` は、それで届かない近い目標だけを `solve` に渡す。`World::throw` は撃つ直前に、狙う場所を散らばりと共通のずれ (`Correction`) の分だけ動かす。弾着は `settle` が `World::learn` に渡し、誰かが見ていれば (`World::observes`) ずれを半分にする。
 - 目標の無い場所は `Unit::spot` にあり、`Unit::spot_for` がそこへ放てる発射装置にだけ渡す。人は `Order::Spot` で選び、自動の射撃は `bombard` の区域から選ぶ。`World::lay` の `arc` は、弾の飛ぶ時間と、落ちる場所の広がりを画面に渡す。

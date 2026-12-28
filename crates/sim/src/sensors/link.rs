@@ -89,20 +89,28 @@ impl Arrival {
 impl World {
     /// Tells the units that notice it that a unit has come to its end, which ends its contact. They report it over their datalinks.
     ///
-    /// The one whose hit has ended it notices it, an optic that watches it, and a crew that is near and has a free view. A radar only sees that flying targets fall or break up. The echo of others is lost to it, and it learns no more.
+    /// The one whose hit has ended it notices it, an optic that watches it, and a crew that is near and has a free view. A radar only sees that flying targets fall or break up. The echo of others is lost to it, and it learns no more. Whoever has tracked a ship or a submarine by its sound hears from far away how its hull breaks.
     pub(crate) fn witness(&mut self, gone: UnitId, by: Option<UnitId>) {
         let now = self.time();
-        let World { units, airwaves, terrain, statics, pictures, .. } = self;
+        let World { units, airwaves, terrain, statics, pictures, layer, .. } = self;
         let body = &units[units.binary_search_by_key(&gone, |u| u.id).expect("the unit still exists")];
         let class = body.class();
+        // Place of a hull that breaks in the water.
+        let hull = matches!(class, Class::Ship | Class::Submarine).then(|| body.keel());
         // The end of a mine throws up a column of water.
         let top = if class == Class::Mine { body.position.with_y(1.0) } else { body.position + DVec3::Y * body.kind.hull.high.y };
         let far = SMOKE.min(self.visibility);
         for unit in units.iter_mut().filter(|u| u.alive() && u.id != gone) {
-            let Some(times) = unit.senses.known.iter().find(|c| c.unit == gone).map(|c| c.times) else { continue };
+            let contact = unit.senses.known.iter().find(|c| c.unit == gone);
+            let (times, under) = (contact.map(|c| c.times), contact.is_some_and(|c| c.under));
+            let tracks = hull.is_some() && (under || unit.senses.sounds.iter().any(|s| s.unit == gone));
+            if times.is_none() && !tracks {
+                continue;
+            }
             let eye = unit.position + DVec3::Y * unit.kind.hull.high.y;
-            let watches = now <= times.viewed || (flies(class) && now <= times.watched);
-            let mut sees = || class != Class::Decoy && unit.kind.def.fights() && eye.distance(top) < far && airwaves.line(terrain, statics, (unit.id, eye), (gone, top), now).1;
+            let hears = tracks && hull.is_some_and(|at| unit.hears_break(terrain, *layer, at) && airwaves.is_open(terrain, (unit.id, unit.keel()), (gone, at), now));
+            let watches = hears || times.is_some_and(|t| now <= t.viewed || (flies(class) && now <= t.watched));
+            let mut sees = || times.is_some() && class != Class::Decoy && unit.kind.def.fights() && eye.distance(top) < far && airwaves.line(terrain, statics, (unit.id, eye), (gone, top), now).1;
             if by != Some(unit.id) && !watches && !sees() {
                 continue;
             }
