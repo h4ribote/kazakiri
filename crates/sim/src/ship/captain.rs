@@ -4,7 +4,7 @@ use crate::picture::{Contact, ContactId};
 use crate::pilot::{LAUNCH_SHARE, Orders, STALE, circle, launchers};
 use crate::ship::heading;
 use crate::unit::{MotionState, Unit, UnitId};
-use crate::weapons::suits;
+use crate::weapons::{controls, suits};
 use crate::world::World;
 use glam::DVec3;
 use kazakiri_data::unit::motion::Ship;
@@ -34,9 +34,7 @@ impl World {
         let point = self.next_point(&mut orders, reached);
         let course = route.map(|r| point.map_or((None, 0.0), |p| (Some(heading(p - unit.position)), *r.speed)));
 
-        let controlled = |name: &str| unit.kind.equipment.iter().any(|e| matches!(&e.spec, Component::FireControl(f) if f.weapons.iter().any(|w| w == name)));
-        // Fire control handles its own launchers, also for ordered targets.
-        let free: Vec<usize> = launchers(unit).filter(|(i, _)| !controlled(&unit.kind.equipment[*i].name)).map(|(i, _)| i).collect();
+        let free: Vec<usize> = launchers(unit).map(|(i, _)| i).filter(|i| !controls(unit, *i)).collect();
         let cannon = |launcher: usize| self.shell(&unit.kind.equipment[launcher].spec).is_some();
         // Cannons go on firing while their shells are on the way.
         let due = |launcher: usize, c: &Contact| cannon(launcher) || self.in_flight(id, c.id) < SALVO;

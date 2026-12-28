@@ -40,6 +40,12 @@ pub(crate) fn suits(launcher: &Launcher, class: Class) -> bool {
     launcher.needs_target && class.attacked(&launcher.against)
 }
 
+/// Whether a fire control of the unit handles a weapon, also for ordered targets, so that automatic pilots and captains leave it alone.
+pub(crate) fn controls(unit: &Unit, component: usize) -> bool {
+    let name = &unit.kind.equipment[component].name;
+    unit.kind.equipment.iter().any(|e| matches!(&e.spec, Component::FireControl(f) if f.weapons.contains(name)))
+}
+
 /// Whether a component points along a bearing within an error. Launchers point as far down or up as they can.
 pub(crate) fn points_at(unit: &Unit, component: usize, bearing: &Bearing, error: f64) -> bool {
     let mut elevation = bearing.elevation;

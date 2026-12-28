@@ -193,7 +193,7 @@ pub struct EquipmentState {
     pub aim: Option<ContactId>,
     /// A human holds the trigger of the gun.
     pub trigger: bool,
-    /// Time up to which the component belongs to a human who has used it, so that the fire control leaves it alone.
+    /// Time up to which the component belongs to a human who has used it, or to an automatic pilot who keeps it back, so that the fire control leaves it alone.
     pub(crate) claimed: f64,
     /// For every barrel of a gun or launcher, how far it has not yet come back from the last shot: 1 at the shot and 0 at rest.
     pub recoil: Vec<f64>,

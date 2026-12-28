@@ -2,10 +2,11 @@
 
 mod support;
 
-use kazakiri_data::unit::Class;
+use kazakiri_data::Unit;
+use kazakiri_data::unit::{Class, Component};
 use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::rotor::{Steer, Wish};
-use kazakiri_sim::{Command, Controls, Event, Order, UnitId, World};
+use kazakiri_sim::{Command, Controls, Event, Order, STEP, UnitId, World};
 use support::*;
 
 /// A level field with a wood in the west, a house in the east and a steep hill in the north.
@@ -123,6 +124,179 @@ fn damage_stops_the_engines_before_the_end() {
     };
     assert!(hurt(0.7).abs() < 0.2);
     assert!(hurt(0.36) < -5.0, "it sinks without engines");
+}
+
+/// Fight of a helicopter in the south across a ridge that runs from west to east.
+struct Ridge<'a> {
+    foes: &'a [(&'a str, [f64; 2])],
+    /// Further orders and entries of the helicopter, and a change of its definition.
+    orders: &'a str,
+    more: &'a str,
+    change: fn(&mut Unit),
+    /// A drone in the north sees the enemies and shares what it knows.
+    scouted: bool,
+}
+
+const TANKS: Ridge = Ridge { foes: &[("std:red_tank", [0.0, 5500.0]), ("std:red_tank", [300.0, 5700.0])], orders: "", more: "", change: |_| {}, scouted: true };
+
+fn ridge(Ridge { foes, orders, more, change, scouted }: Ridge, seed: u64) -> World {
+    let mut library = library();
+    let entry = library.units.get_mut(&"std:helicopter".into()).unwrap();
+    let mut changed = (*entry.value).clone();
+    change(&mut changed);
+    entry.value = changed.into();
+    let hills: String = (0..9).map(|i| format!("layers.hill_{i} = {{ type = 'plateau', at = [{}, 3000], radius = '300m', height = '70m', blend = '400m' }}\n", (i - 4) * 600)).collect();
+    add_map(&mut library, "test:ridge", &format!("name = 'Ridge'\nsize = '30km'\nlayers.field = {{ type = 'plateau', at = [0, 0], radius = '10km', height = '20m', blend = '500m' }}\n{hills}"));
+    let names: Vec<String> = (0..foes.len()).map(|i| format!("'foe_{i}'")).collect();
+    let placed: String = foes.iter().enumerate().map(|(i, (unit, at))| format!("[units.foe_{i}]\nunit = '{unit}'\nside = 'red'\nstart = {{ at = {at:?} }}\n")).collect();
+    let bird = unit("bird", "{ at = [0, -500] }", &format!("{more}\norders = {{ attack = [{}]{orders} }}", names.join(", ")));
+    let scout = "[units.scout]\nunit = 'std:drone'\nside = 'blue'\nstart = { at = [0, 7500], altitude = '1500m', speed = '45m/s' }\norders = { orbit = 'watch' }\n[zones.watch]\nat = [0, 6000]\nradius = '1500m'\n";
+    let routes = "[routes.home]\npoints = [[-900, -900], [-1500, -1500]]\nspeed = '60m/s'\n[routes.across]\npoints = [[0, 4000], [0, 9000]]\nspeed = '80m/s'\n";
+    try_world(library, "test:ridge", &[bird.as_str(), &placed, if scouted { scout } else { "" }, routes].concat(), seed).unwrap()
+}
+
+/// What happened in a fight of the helicopter.
+#[derive(Debug)]
+struct Fight {
+    /// Seconds in the air while enemies were left, and those of them in view of one.
+    flown: f64,
+    seen: f64,
+    /// Speeds of the helicopter over the ground at its launches of missiles.
+    launches: Vec<f64>,
+    lost: usize,
+    /// Least height above the ground in fast flight.
+    lowest: f64,
+}
+
+fn fight(w: &mut World, seconds: f64) -> Fight {
+    let bird = id(w, "bird");
+    let foes: Vec<UnitId> = w.units().iter().filter(|u| u.name.starts_with("foe")).map(|u| u.id).collect();
+    let mut f = Fight { flown: 0.0, seen: 0.0, launches: vec![], lost: 0, lowest: f64::MAX };
+    let events = run(w, seconds, |w| {
+        let Some(u) = w.get(bird).filter(|u| u.alive() && u.flies()) else { return };
+        f.launches.extend(w.events().iter().filter(|e| matches!(e, Event::Launched { by, .. } if *by == bird)).map(|_| u.velocity.with_y(0.0).length()));
+        let eyes: Vec<DVec3> = foes.iter().filter_map(|t| w.get(*t)).filter(|t| t.alive()).map(|t| t.position + DVec3::Y * 2.0).collect();
+        if !eyes.is_empty() {
+            f.flown += STEP;
+            f.seen += if eyes.iter().any(|e| !w.terrain.blocks(*e, u.position)) { STEP } else { 0.0 };
+            f.lowest = f.lowest.min(if u.velocity.length() > 15.0 { height(w, bird) } else { f64::MAX });
+        }
+    });
+    f.lost = events.iter().filter(|(_, e)| matches!(e, Event::Destroyed { unit, .. } if foes.contains(unit))).count();
+    f
+}
+
+/// Demands that the helicopter stands with silent engines near a place on the map.
+fn assert_landed(w: &World, east: f64, north: f64) {
+    let u = w.get(id(w, "bird")).filter(|u| u.alive()).expect("the helicopter is lost");
+    let off = u.position.distance(DVec3::new(east, u.position.y, -north));
+    assert!(u.grounded() && off < 60.0 && u.input("rotor_speed") == Some(0.0), "{off:.0} m away, on the ground: {}", u.grounded());
+}
+
+#[test]
+fn it_fights_tanks_from_cover_and_returns() {
+    for seed in 1..=8 {
+        let mut w = ridge(TANKS, seed);
+        let f = fight(&mut w, 450.0);
+        assert!(f.lost == 2 && f.launches.len() <= 8, "seed {seed}: {f:?}");
+        assert!(f.seen < 0.5 * f.flown && f.lowest > 15.0, "seed {seed}: {f:?}");
+        // The missiles need a target that stays in view, so that none leaves on the way between two places.
+        assert!(f.launches.iter().all(|v| *v < 3.0), "seed {seed}: {f:?}");
+        assert_landed(&w, 0.0, -500.0);
+    }
+}
+
+#[test]
+fn it_goes_to_the_place_of_its_orders_after_the_fight() {
+    let mut w = ridge(Ridge { orders: ", route = 'home'", ..TANKS }, 2);
+    let f = fight(&mut w, 450.0);
+    assert_eq!(f.lost, 2, "{f:?}");
+    assert_landed(&w, -1500.0, -1500.0);
+}
+
+#[test]
+fn it_breaks_off_when_it_is_damaged_or_has_no_weapons_left() {
+    // One missile without a gun is not enough for two tanks.
+    let unarmed = |u: &mut Unit| {
+        u.components.shift_remove("gun");
+        if let Component::FireControl(c) = &mut u.components["crew"] {
+            c.weapons.retain(|w| w != "gun");
+        }
+    };
+    let mut w = ridge(Ridge { more: "loads = { lance = 1 }", change: unarmed, ..TANKS }, 1);
+    let f = fight(&mut w, 300.0);
+    assert!(f.launches.len() == 1 && f.lost <= 1, "{f:?}");
+    assert_landed(&w, 0.0, -500.0);
+
+    let mut w = ridge(TANKS, 1);
+    let bird = id(&w, "bird");
+    run(&mut w, 40.0, |_| {});
+    let u = w.get_mut(bird).unwrap();
+    assert!(u.flies());
+    u.health = 0.5 * u.kind.def.health;
+    let f = fight(&mut w, 200.0);
+    assert!(f.launches.is_empty(), "{f:?}");
+    assert_landed(&w, 0.0, -500.0);
+}
+
+#[test]
+fn it_fights_with_its_gun_when_it_has_no_missiles() {
+    let trucks = &[("std:truck", [0.0, 5500.0]), ("std:truck", [300.0, 5700.0])];
+    let mut w = ridge(Ridge { foes: trucks, more: "loads = { lance = 0 }", ..TANKS }, 1);
+    let f = fight(&mut w, 450.0);
+    assert!(f.lost == 2 && f.launches.is_empty(), "{f:?}");
+    assert_landed(&w, 0.0, -500.0);
+}
+
+#[test]
+fn the_pilot_launches_what_no_fire_control_handles() {
+    let loose = |u: &mut Unit| if let Component::FireControl(c) = &mut u.components["crew"] { c.weapons.retain(|w| w != "lance") };
+    let mut w = ridge(Ridge { change: loose, ..TANKS }, 1);
+    let f = fight(&mut w, 450.0);
+    assert!(f.lost == 2 && f.launches.iter().all(|v| *v < 3.0), "{f:?}");
+}
+
+#[test]
+fn a_target_that_appears_during_fast_flight_does_not_lead_into_a_slope() {
+    // Wherever it hears of the tanks on its way, it slows down over the ridge without touching it.
+    for seconds in (25..=32).map(|i| 2.0 * i as f64) {
+        let mut w = ridge(Ridge { scouted: false, orders: ", route = 'across'", ..TANKS }, 1);
+        let bird = id(&w, "bird");
+        run(&mut w, seconds, |_| {});
+        show_all(&mut w, "blue");
+        let mut lowest = f64::MAX;
+        run(&mut w, 15.0, |w| lowest = lowest.min(height(w, bird)));
+        assert!(w.get(bird).is_some_and(|u| u.alive()) && lowest > 10.0, "after {seconds} s: {lowest:.1} m");
+    }
+}
+
+#[test]
+fn it_only_acts_on_what_its_side_knows() {
+    // Nobody tells it about the tanks, so that it stays.
+    let mut w = ridge(Ridge { scouted: false, ..TANKS }, 1);
+    let bird = id(&w, "bird");
+    run(&mut w, 20.0, |_| {});
+    assert!(w.get(bird).unwrap().grounded());
+
+    // It is told once, and flies the same way whether the tanks are still there or not.
+    let way = |moves: bool| {
+        let mut w = ridge(Ridge { scouted: false, ..TANKS }, 1);
+        let (bird, tanks) = (id(&w, "bird"), [id(&w, "foe_0"), id(&w, "foe_1")]);
+        run(&mut w, 1.0, |_| {});
+        show_all(&mut w, "blue");
+        if moves {
+            for tank in tanks {
+                let place = w.get(tank).unwrap().position + DVec3::new(2500.0, 0.0, -1500.0);
+                put(&mut w, tank, place, DVec3::ZERO);
+            }
+        }
+        let mut places = vec![];
+        run(&mut w, 45.0, |w| places.push(w.get(bird).unwrap().position));
+        places
+    };
+    let (still, moved) = (way(false), way(true));
+    assert!(still.last().unwrap().distance(still[0]) > 800.0, "it flies to {}", still.last().unwrap());
+    assert_eq!(still, moved);
 }
 
 #[test]

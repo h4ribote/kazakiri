@@ -7,6 +7,8 @@ mod guide;
 mod hover;
 mod land;
 mod route;
+mod sneak;
+mod stalk;
 
 pub use guide::orbit_radius;
 pub use land::{Approach, Field, Landing, SLOPE, TOUCHDOWN};
@@ -29,6 +31,7 @@ use ground::taxi;
 use kazakiri_data::unit::component::{Launcher, RadarRole};
 use kazakiri_data::unit::{Class, Component};
 use route::navigate;
+use stalk::Stalk;
 
 /// Height above the ground at which a takeoff is over.
 const TAKEOFF_HEIGHT: f64 = 120.0;
@@ -63,10 +66,12 @@ pub struct Orders {
     pub(crate) alarm: Alarm,
     /// Progress of the driver of a vehicle.
     pub(crate) driver: Driver,
-    /// The aircraft goes to its airfield, because its fuel or its weapons are used up.
+    /// The aircraft goes to its airfield, because its fuel or its weapons are used up. A helicopter that has had enough of a fight does so as well.
     homeward: bool,
     /// Place on the deck of a ship that a helicopter has chosen.
     berth: Option<(UnitId, String)>,
+    /// Fight of a helicopter from cover.
+    stalk: Stalk,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

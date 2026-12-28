@@ -163,7 +163,7 @@ flowchart TD
 | `crates/data/src/unit/motion/` | 動き方の種類ごとの型 |
 | `crates/sim/src/sensors/` | `radar`、`optic`、`link` (データリンクの報告と中継、ユニットの終わりに気づくこと)、`hush` (自動の乗員がレーダーを黙らせること)、`warning`、`observe` (ある場所を味方の誰かが見ているか)、`trace` (砲弾から、撃った砲の場所をたどること)、`emerged` (潜水艦のうち水面の上に見えている部分)、`sonar` (水中で聞こえるものと探信音) |
 | `crates/sim/src/weapons/` | `release` (放つ条件と、飛んでいるミサイル)、`control` (射撃管制の目標とチャンネル)、`barrels` (機関砲と大砲の自動射撃)、`places` (目標の無い場所への射撃)、`turrets` (旋回) |
-| `crates/sim/src/pilot/` | 機体の自動操縦。固定翼機の `route`、`attack`、`evade`、人の指示する針路を飛ぶ `guide`、着陸の `land`、地上の動きの `ground` と、ヘリコプターの `hover`。どの動き方にも共通の指示 (`Orders`) は `mod.rs` |
+| `crates/sim/src/pilot/` | 機体の自動操縦。固定翼機の `route`、`attack`、`evade`、人の指示する針路を飛ぶ `guide`、着陸の `land`、地上の動きの `ground` と、ヘリコプターの `hover`、陰から攻撃する `stalk`、敵から見えにくい道を探す `sneak`。どの動き方にも共通の指示 (`Orders`) は `mod.rs` |
 | `crates/sim/src/rotor/` | ヘリコプターの運動。運動の計算は `mod.rs` に、ユニットとしての動きと損傷は `world` にある |
 | `crates/sim/src/ship/` | 艦船の運動、潜水艦の深さ (`dive`)、船体の穴と水 (`flood`)、自動の艦長 (`captain`) |
 | `crates/sim/src/places/` | 開始位置と経路の点の検査。`air`、`ships`、`ground` |
@@ -181,6 +181,7 @@ flowchart TD
 - 艦の甲板は `deck/` にある。`Deck` はその瞬間の艦の姿勢と動きを、`Floor` は、陸と海に、近くの甲板を重ねた地面を表す。ヘリコプターと固定翼機の運動は `Terrain` ではなく `Floor` を見る。甲板で止まると、`Lashing` に艦の中の場所と姿勢を持ち (`Unit::lashed`)、毎ステップそこから世界の位置を求めるので、艦が曲がってもずれない。艦は機体の後に動くため、位置は 1 ステップ前の艦に従う。
 - 甲板の固定翼機は `State::tied` を持つ間、自分の運動を計算しない。`deck/crew.rs` の甲板員が、出力のレバーだけを見て、駐機、移動、射出 (`Act`) を選ぶ。人と自動操縦の発艦は、これで同じになる。ワイヤーは `State::arrest` が、フックの先の動きと交わるかで調べる。
 - ヘリコプターの操縦者は、人も自動操縦も、望み (`Wish`) だけを渡す。前後左右は、速さか機体の傾き (`Steer`) で望む。傾き、推力、止まること、高さを保つこと、着地の前の減速は、`rotor` の中の操縦補助が決めるので、2 つの操縦方式と自動操縦が同じ運動を共有する。
+- 攻撃するヘリコプターの段階 (`Step`) は `Orders::stalk` にある。陰になる場所 (`Den`) は、相手の `Contact` の場所と地形だけから選び、候補を 1 回の判断に少しずつ調べる。候補への道は `Sneak` が粗い格子の上でまとめて比べ、敵から見える区画を長い道とみなす。撃つのは射撃管制で、`stalk` は見える高さまで上がって留まるだけなので、射撃の規則は 1 か所に残る。移動の間は、`EquipmentState::claimed` でミサイルを射撃管制から取っておく。
 - 無人機を操縦する人は、`Controls::course` に針路か円、高度、速さ (`Course`) を渡す。`World::guide` が、経路を飛ぶ自動操縦と同じ `navigate` でこれを飛ぶので、地面を避ける動きも同じになる。`course` がある間、他の操縦の値は自動操縦だけが決める。
 - 進行中の着陸は `Controls::landing` (`Landing`) にあり、自動操縦の指示 `land` も、人の `Order::Land` も、同じ `World::land` が進める。人の `Order::Fly` は操縦の値を丸ごと置き換えるので、着陸もそこで終わる。滑走路を誰が使っているかは、他の機体の `Unit::approach` から読む。
 - モデルの動きに使う値は `Unit::input` が名前で返す。

@@ -294,7 +294,8 @@ impl World {
             _ => return false,
         };
         let way = (home - unit.position).with_y(0.0).length();
-        let armed = given.attack.is_empty() || launchers(unit).any(|(_, l)| l.needs_target);
+        // Helicopters judge their weapons themselves, because they also fight with guns.
+        let armed = given.attack.is_empty() || unit.hover().is_some() || launchers(unit).any(|(_, l)| l.needs_target);
         orders.homeward |= !armed || fuel < flow * (DETOURS * way / speed + RESERVE);
         let gone = |name: &String| self.progress.appeared.get(name).is_some_and(|id| unit.senses.lost.contains(id));
         let ended = match given.route.as_ref().and_then(|r| self.progress.mission.routes.get(r)) {
