@@ -1,4 +1,4 @@
-//! Drawing surface of the displays. Every frame starts empty; lines and areas end up in one mesh, and texts in reused nodes of the interface.
+//! Drawing surface of the displays. Every frame starts empty; lines and areas end up in three meshes around the picture of the large map, and texts in reused nodes of the interface.
 //!
 //! Positions count from the upper left corner in units of the interface, whose size follows that of the window.
 
@@ -14,6 +14,7 @@ use bevy::render::render_resource::{AsBindGroup, CompareFunction, RenderPipeline
 use bevy::shader::ShaderRef;
 use bevy::text::{Font, FontHinting};
 use kazakiri_sim::glam::{DQuat, DVec3};
+use std::sync::Arc;
 
 const SHADER: Handle<Shader> = uuid_handle!("6d0b3c52-0a51-4c8e-9c37-2f1d5a0c7e11");
 const FONT: &[u8] = include_bytes!("../assets/BIZUDGothic-Regular.ttf");
@@ -158,6 +159,22 @@ impl Shapes {
     }
 }
 
+/// Shapes that stay the same over many frames, so that the renderer keeps them until others take their place.
+pub struct Layer {
+    /// The dark rims below, and the lines and areas above.
+    shapes: [Shapes; 2],
+    /// Size of the window and of a pixel for which they were drawn.
+    size: Vec2,
+    pixel: f32,
+}
+
+impl Layer {
+    /// Whether the window still has the size for which the shapes were drawn.
+    pub fn fits(&self, canvas: &Canvas) -> bool {
+        (self.size, self.pixel) == (canvas.size, canvas.pixel)
+    }
+}
+
 /// Part of the picture of the map, in shares of its sides, with the area that it covers.
 struct Chart {
     area: Rect,
@@ -175,6 +192,8 @@ pub struct Canvas {
     above: Shapes,
     /// Everything that was drawn before the picture of the map, and the picture itself.
     beneath: Option<([Shapes; 2], Chart)>,
+    /// What lies on that picture and below everything that was drawn after it.
+    still: Option<Arc<Layer>>,
     labels: Vec<Label>,
     /// Number of the first of them that was written after the map.
     inner: usize,
@@ -349,6 +368,23 @@ impl Canvas {
         self.beneath = Some(([std::mem::take(&mut self.below), std::mem::take(&mut self.above)], Chart { area, part }));
     }
 
+    /// Draws shapes for a window like this one that are laid on the map again in later frames. Texts have no place among them.
+    pub fn keep(&self, draw: impl FnOnce(&mut Canvas)) -> Arc<Layer> {
+        let mut own = Canvas { size: self.size, pixel: self.pixel, ..default() };
+        draw(&mut own);
+        Arc::new(Layer { shapes: [own.below, own.above], size: self.size, pixel: self.pixel })
+    }
+
+    /// Lays such shapes on the picture of the map.
+    pub fn lay(&mut self, layer: Arc<Layer>) {
+        self.still = Some(layer);
+    }
+
+    #[cfg(test)]
+    pub fn still(&self) -> Option<&Arc<Layer>> {
+        self.still.as_ref()
+    }
+
     /// Texts beside the large map, and the backgrounds of texts, with the areas that they take.
     #[cfg(test)]
     pub fn around_map(&self) -> Vec<(String, Rect)> {
@@ -369,28 +405,41 @@ impl Canvas {
         texts.filter_map(|middle| self.plates.iter().copied().find(|p| p.contains(middle))).next()
     }
 
-    /// Mesh of all lines and areas. It always contains something, which keeps the renderer prepared.
-    fn mesh(&self) -> Mesh {
-        /// Place in the picture of the map for shapes that show nothing of it.
-        const PLAIN: Vec2 = Vec2::NEG_ONE;
-        let (mut positions, mut colors, mut parts, mut indices) = (vec![[0.0; 3]; 3], vec![[0.0; 4]; 3], vec![PLAIN.to_array(); 3], vec![0, 1, 2]);
-        let mut add = |shapes: &Shapes, picture: Option<&[Vec2]>| {
-            let first = positions.len() as u32;
-            positions.extend(shapes.points.iter().map(|p| [p.x / self.size.x * 2.0 - 1.0, 1.0 - p.y / self.size.y * 2.0, 0.0]));
-            colors.extend_from_slice(&shapes.colors);
-            parts.extend((0..shapes.points.len()).map(|i| picture.map_or(PLAIN, |p| p[i]).to_array()));
-            indices.extend(shapes.indices.iter().map(|i| first + i));
-        };
-        if let Some((shapes, Chart { area, part })) = &self.beneath {
-            shapes.iter().for_each(|s| add(s, None));
-            let mut picture = Shapes::default();
-            picture.area(&corners(*area), [1.0; 4]);
-            add(&picture, Some(&corners(*part)));
+    /// Mesh of everything that lies in one of the sheets.
+    fn mesh(&self, sheet: Sheet) -> Mesh {
+        match sheet {
+            Sheet::Beneath => {
+                let Some((shapes, Chart { area, part })) = &self.beneath else { return mesh(self.size, &[], None) };
+                mesh(self.size, &shapes.each_ref(), Some((corners(*area), corners(*part))))
+            }
+            Sheet::Still => self.still.as_ref().map_or_else(|| mesh(self.size, &[], None), |layer| mesh(layer.size, &layer.shapes.each_ref(), None)),
+            Sheet::Above => mesh(self.size, &[&self.below, &self.above], None),
         }
-        [&self.below, &self.above].into_iter().for_each(|s| add(s, None));
-        let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD);
-        mesh.with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions).with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors).with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, parts).with_inserted_indices(Indices::U32(indices))
     }
+}
+
+/// Mesh of lines and areas on a canvas with a size, and above them an area that shows a part of the picture of the map. It always contains something, which keeps the renderer prepared.
+fn mesh(size: Vec2, all: &[&Shapes], picture: Option<([Vec2; 4], [Vec2; 4])>) -> Mesh {
+    /// Place in the picture of the map for shapes that show nothing of it.
+    const PLAIN: [f32; 2] = [-1.0; 2];
+    let (mut positions, mut colors, mut parts, mut indices) = (vec![[0.0; 3]; 3], vec![[0.0; 4]; 3], vec![PLAIN; 3], vec![0, 1, 2]);
+    let mut add = |shapes: &Shapes| {
+        let first = positions.len() as u32;
+        positions.extend(shapes.points.iter().map(|p| [p.x / size.x * 2.0 - 1.0, 1.0 - p.y / size.y * 2.0, 0.0]));
+        colors.extend_from_slice(&shapes.colors);
+        indices.extend(shapes.indices.iter().map(|i| first + i));
+    };
+    all.iter().for_each(|shapes| add(shapes));
+    if let Some((area, _)) = &picture {
+        let mut shown = Shapes::default();
+        shown.area(area, [1.0; 4]);
+        add(&shown);
+    }
+    let shown = picture.map_or(vec![], |(_, part)| part.map(|p| p.to_array()).to_vec());
+    parts.resize(positions.len() - shown.len(), PLAIN);
+    parts.extend(shown);
+    let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD);
+    mesh.with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions).with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors).with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, parts).with_inserted_indices(Indices::U32(indices))
 }
 
 /// Direction on the canvas for an angle that counts clockwise from the top.
@@ -459,6 +508,7 @@ struct Overlay {
     #[texture(0)]
     #[sampler(1)]
     chart: Handle<Image>,
+    sheet: Sheet,
 }
 
 impl Material for Overlay {
@@ -474,9 +524,9 @@ impl Material for Overlay {
         AlphaMode::Blend
     }
 
-    /// Large enough to be drawn after every other transparent mesh.
+    /// Large enough to be drawn after every other transparent mesh, and one sheet after the other.
     fn depth_bias(&self) -> f32 {
-        1e9
+        1e9 + 1e8 * self.sheet as u8 as f32
     }
 
     fn enable_prepass() -> bool {
@@ -497,9 +547,16 @@ impl Material for Overlay {
     }
 }
 
-/// Mesh of the lines and areas.
-#[derive(Component)]
-struct Sheet;
+/// Meshes of the lines and areas, from the lowest to the topmost.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+enum Sheet {
+    /// What the large map covers, and the picture of the land.
+    Beneath,
+    /// What stays the same on the map.
+    Still,
+    /// Everything on the map and, while it is closed, all displays.
+    Above,
+}
 
 /// Reused text node with its place in the list of labels.
 #[derive(Component)]
@@ -543,8 +600,10 @@ fn fit(camera: Query<&Camera, With<Camera3d>>, mut scale: ResMut<UiScale>) {
 }
 
 fn spread_sheet(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<Overlay>>, chart: Res<crate::chart::Chart>) {
-    let mesh = meshes.add(Canvas { size: Vec2::ONE, ..default() }.mesh());
-    commands.spawn((Sheet, Mesh3d(mesh), MeshMaterial3d(materials.add(Overlay { chart: chart.image.clone() })), NoFrustumCulling, NotShadowCaster, NotShadowReceiver, DespawnOnExit(Screen::Mission)));
+    for sheet in [Sheet::Beneath, Sheet::Still, Sheet::Above] {
+        let mesh = meshes.add(mesh(Vec2::ONE, &[], None));
+        commands.spawn((sheet, Mesh3d(mesh), MeshMaterial3d(materials.add(Overlay { chart: chart.image.clone(), sheet })), NoFrustumCulling, NotShadowCaster, NotShadowReceiver, DespawnOnExit(Screen::Mission)));
+    }
 }
 
 /// Hands a new picture of the map to the renderer, which keeps the one that a material had when it was made.
@@ -559,8 +618,36 @@ fn wipe(mut canvas: ResMut<Canvas>, scale: Res<UiScale>, camera: Single<&Camera,
     canvas.clear(size / scale.0, 1.0 / (scale.0 * camera.target_scaling_factor().unwrap_or(1.0)));
 }
 
-fn print(mut commands: Commands, canvas: Res<Canvas>, mut meshes: ResMut<Assets<Mesh>>, sheet: Single<&Mesh3d, With<Sheet>>, mut slots: Query<(&Slot, &mut Text, &mut TextFont, &mut TextColor, &mut TextShadow, &mut TextLayout, &mut Node, &mut UiTransform, &mut Visibility)>) {
-    let _ = meshes.insert(sheet.0.id(), canvas.mesh());
+/// What the lower sheets hold: whether the map was open, and the shapes that stay the same.
+#[derive(Default)]
+struct Held {
+    open: bool,
+    still: Option<Arc<Layer>>,
+}
+
+impl Held {
+    /// Takes note of a new picture, and tells whether a sheet differs from what it holds already.
+    fn changes(&mut self, canvas: &Canvas, sheet: Sheet) -> bool {
+        match sheet {
+            Sheet::Beneath => {
+                let open = canvas.beneath.is_some();
+                std::mem::replace(&mut self.open, open) || open
+            }
+            Sheet::Still => {
+                let before = std::mem::replace(&mut self.still, canvas.still.clone());
+                before.as_ref().map(Arc::as_ptr) != canvas.still.as_ref().map(Arc::as_ptr)
+            }
+            Sheet::Above => true,
+        }
+    }
+}
+
+fn print(mut commands: Commands, canvas: Res<Canvas>, mut meshes: ResMut<Assets<Mesh>>, sheets: Query<(&Sheet, &Mesh3d)>, mut held: Local<Held>, mut slots: Query<(&Slot, &mut Text, &mut TextFont, &mut TextColor, &mut TextShadow, &mut TextLayout, &mut Node, &mut UiTransform, &mut Visibility)>) {
+    for (sheet, mesh) in &sheets {
+        if held.changes(&canvas, *sheet) {
+            let _ = meshes.insert(mesh.id(), canvas.mesh(*sheet));
+        }
+    }
 
     let mut used = 0;
     for (slot, mut text, mut font, mut color, mut shadow, mut layout, mut node, mut transform, mut visibility) in &mut slots {
@@ -703,11 +790,37 @@ mod tests {
         let whole = Rect::new(10.0, 10.0, 90.0, 90.0);
         canvas.chart(whole, Rect::new(20.0, 10.0, 90.0, 90.0), Rect::new(0.0, 0.25, 0.5, 0.75), Color::BLACK);
         canvas.fill(&[Vec2::ZERO, Vec2::X, Vec2::Y], Color::WHITE);
-        let mesh = canvas.mesh();
-        let Some(bevy::mesh::VertexAttributeValues::Float32x2(parts)) = mesh.attribute(Mesh::ATTRIBUTE_UV_0) else { panic!("no places in the picture") };
-        let shown: Vec<usize> = (0..parts.len()).filter(|i| parts[*i][0] >= 0.0).collect();
-        assert_eq!(shown.iter().map(|i| parts[*i]).collect::<Vec<_>>(), [[0.0, 0.25], [0.5, 0.25], [0.5, 0.75], [0.0, 0.75]]);
-        assert!(shown[0] > 3 + 16 && shown[3] + 3 < parts.len(), "lines lie on both sides of it: {shown:?} of {}", parts.len());
+        let parts = |sheet: Sheet| {
+            let mesh = canvas.mesh(sheet);
+            let Some(bevy::mesh::VertexAttributeValues::Float32x2(parts)) = mesh.attribute(Mesh::ATTRIBUTE_UV_0) else { panic!("no places in the picture") };
+            parts.clone()
+        };
+        let below = parts(Sheet::Beneath);
+        let shown: Vec<usize> = (0..below.len()).filter(|i| below[*i][0] >= 0.0).collect();
+        assert_eq!(shown.iter().map(|i| below[*i]).collect::<Vec<_>>(), [[0.0, 0.25], [0.5, 0.25], [0.5, 0.75], [0.0, 0.75]]);
+        assert!(shown[0] > 3 + 16 && shown[3] + 1 == below.len(), "it covers the line that was drawn before: {shown:?} of {}", below.len());
+        let above = parts(Sheet::Above);
+        assert!(above.len() > 3 && above.iter().all(|p| p[0] < 0.0), "what follows lies in the sheet above");
+        assert_eq!(parts(Sheet::Still).len(), 3);
+    }
+
+    #[test]
+    fn sheets_are_renewed_only_when_they_change() {
+        let whole = Rect::new(0.0, 0.0, 50.0, 50.0);
+        let mut held = Held::default();
+        let mut frame = |layer: Option<&Arc<Layer>>| {
+            let mut canvas = Canvas { size: Vec2::splat(100.0), ..default() };
+            if let Some(layer) = layer {
+                canvas.chart(whole, whole, whole, Color::BLACK);
+                canvas.lay(layer.clone());
+            }
+            [Sheet::Beneath, Sheet::Still, Sheet::Above].map(|sheet| held.changes(&canvas, sheet))
+        };
+        let canvas = Canvas { size: Vec2::splat(100.0), ..default() };
+        let [land, other] = [10.0, 20.0].map(|x| canvas.keep(|c| c.line(Vec2::ZERO, Vec2::X * x, 1.0, Color::WHITE)));
+        assert_eq!([frame(None), frame(Some(&land)), frame(Some(&land)), frame(Some(&other))], [[false, false, true], [true; 3], [true, false, true], [true; 3]]);
+        assert_eq!([frame(None), frame(None)], [[true; 3], [false, false, true]], "the closed map leaves nothing behind");
+        assert!(land.fits(&canvas) && !land.fits(&Canvas { size: Vec2::splat(120.0), ..default() }));
     }
 
     #[test]

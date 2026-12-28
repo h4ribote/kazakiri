@@ -4,6 +4,7 @@ use super::*;
 use crate::canvas::Canvas;
 use crate::settings::Piloting;
 use crate::view::Gaze;
+use std::sync::Arc;
 
 /// A unit at sea that belongs to the player.
 const ALONE: &str = "
@@ -57,6 +58,32 @@ fn backgrounds_and_the_round_display_never_cover_each_other() {
         game.press(KeyCode::Enter);
         game.wait_for(None);
     }
+}
+
+#[test]
+fn the_lines_of_the_large_map_are_drawn_once_for_every_piece_of_the_land() {
+    let mut game = Game::standard();
+    game.fly("std:tank_training");
+    assert!(game.get::<Canvas>().still().is_none());
+    game.press(KeyCode::Tab);
+    game.run(2);
+    let lines = |game: &Game| game.get::<Canvas>().still().expect("the map shows the land").clone();
+    let first = lines(&game);
+    // Neither the units that move nor the cursor change the land.
+    game.shove(Vec2::new(30.0, 10.0));
+    game.run(60);
+    assert!(Arc::ptr_eq(&lines(&game), &first));
+    game.lean(KeyCode::PageUp, 10);
+    let nearer = lines(&game);
+    assert!(!Arc::ptr_eq(&nearer, &first), "another scale needs other lines");
+    game.resize(Vec2::new(960.0, 540.0));
+    let smaller = lines(&game);
+    assert!(!Arc::ptr_eq(&smaller, &nearer), "and so does another window");
+    game.run(5);
+    assert!(Arc::ptr_eq(&lines(&game), &smaller));
+    game.press(KeyCode::Tab);
+    game.run(2);
+    assert!(game.get::<Canvas>().still().is_none());
 }
 
 #[test]

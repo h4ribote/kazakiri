@@ -2,18 +2,19 @@
 
 use super::combat::{comrades, paint};
 use super::{AMBER, BLUE, DIM, Frame, GREEN, RED, WHITE, mines, sonar, torpedo};
-use crate::canvas::{Align, Canvas, LINE, turned};
+use crate::canvas::{Align, Canvas, LINE, Layer, turned};
 use crate::combat::{expected, known, target, target_sound, warnings};
 use crate::hands::Handling;
 use crate::session::Session;
 use crate::words::degrees;
-use bevy::prelude::{Alpha, Color, Res, ResMut, Resource, Vec2};
+use bevy::prelude::{Alpha, Color, Rect, Res, ResMut, Resource, Vec2};
 use kazakiri_data::unit::component::RadarRole;
 use kazakiri_data::unit::{Class, Motion};
 use kazakiri_sim::Unit;
 use kazakiri_sim::glam::{DVec2, DVec3};
 use kazakiri_sim::picture::Threat;
 use kazakiri_terrain::Terrain;
+use std::sync::Arc;
 
 /// Possible ranges in metres.
 const RANGES: [f64; 7] = [2_000.0, 5_000.0, 10_000.0, 20_000.0, 40_000.0, 80_000.0, 160_000.0];
@@ -57,6 +58,15 @@ pub struct Coast {
     /// Those near the place of the last search, which is kept with its radius.
     near: Vec<[DVec2; 2]>,
     around: (DVec2, f64),
+    /// Lines of the land on the large map, with the piece that they show.
+    pub drawn: Option<(Piece, Arc<Layer>)>,
+}
+
+/// Piece of the land that the large map shows: its area on the canvas, and its lowest and highest place in the world.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Piece {
+    pub area: Rect,
+    pub bounds: [DVec2; 2],
 }
 
 impl Coast {

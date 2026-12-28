@@ -3,7 +3,7 @@
 use super::combat::{comrades, paint, state_lines, summary};
 use super::shells::{self, next_impact, under_way};
 use super::supply::hint;
-use super::tactical::{Coast, bearings, diamond, listener, plot, symbol};
+use super::tactical::{Coast, Piece, bearings, diamond, listener, plot, symbol};
 use super::vehicle::progress_line;
 use super::{AMBER, BLUE, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, falling, mines, noise, scope, sonar, torpedo};
 use crate::atlas::{area, pointed};
@@ -123,14 +123,24 @@ impl Sheet<'_, '_> {
         }
     }
 
-    /// The picture of the land, and lines that stay sharp when it is magnified.
+    /// The picture of the land, and lines that stay sharp when it is magnified. They are drawn anew only when another piece of the land is shown.
     fn land(&mut self, coast: &mut Coast) {
-        let terrain = &self.frame.session.world.terrain;
-        let [low, high] = self.frame.atlas.bounds();
-        let edge = terrain.half_size;
-        let (from, to) = (low.max(DVec2::splat(-edge)), high.min(DVec2::splat(edge)));
+        let bounds = self.frame.atlas.bounds();
+        let edge = self.frame.session.world.terrain.half_size;
+        let (from, to) = (bounds[0].max(DVec2::splat(-edge)), bounds[1].min(DVec2::splat(edge)));
         self.canvas.chart(self.area, Rect::from_corners(self.at(from), self.at(to)), self.frame.chart.part(edge, from, to), Color::srgb_from_array(SEA[1]));
 
+        let (frame, area, piece) = (self.frame, self.area, Piece { area: self.area, bounds });
+        let kept = coast.drawn.take().filter(|(shown, layer)| *shown == piece && layer.fits(self.canvas));
+        let (_, layer) = kept.unwrap_or_else(|| (piece, self.canvas.keep(|canvas| Sheet { canvas, frame, area, names: vec![] }.outlines(coast))));
+        self.canvas.lay(layer.clone());
+        coast.drawn = Some((piece, layer));
+    }
+
+    /// Coasts, roads, houses and runways.
+    fn outlines(&mut self, coast: &mut Coast) {
+        let terrain = &self.frame.session.world.terrain;
+        let [low, high] = self.frame.atlas.bounds();
         let half = self.frame.atlas.half;
         for line in coast.within((low + high) / 2.0, half * std::f64::consts::SQRT_2).to_vec() {
             let [a, b] = line.map(|p| self.at(p));
