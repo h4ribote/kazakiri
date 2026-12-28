@@ -8,7 +8,7 @@ use crate::words::degrees;
 use bevy::prelude::{Alpha, Color, Vec2};
 use kazakiri_sim::deck::Floor;
 use kazakiri_sim::glam::DVec3;
-use kazakiri_sim::rotor::{Helicopter, SLOPE, State};
+use kazakiri_sim::rotor::{Helicopter, OVER_WATER, SLOPE, State};
 
 /// Share of the fuel capacity that counts as little, and share of the thrust that counts as much.
 const LITTLE_FUEL: f64 = 0.15;
@@ -44,7 +44,8 @@ pub fn dangers(state: &State, craft: &Helicopter, terrain: &Floor, gear: bool) -
     let (v, height) = (state.velocity, height(terrain, state.position, craft));
     let ahead = (1..=8).map(|i| state.position + v * (FORESIGHT * i as f64 / 8.0));
     let hits = v.with_y(0.0).length() > SLOW && ahead.into_iter().any(|p| p.y - craft.spec.center.y < terrain.surface(p.x, p.z));
-    let lands = height < APPROACH && -v.y > SINKS;
+    // Under power nobody comes down on water.
+    let lands = height < APPROACH && -v.y > SINKS && (!state.driven() || terrain.ground(state.position.x, state.position.z) >= 0.0);
     let slope = || terrain.normal(state.position.x, state.position.z).angle_between(DVec3::Y);
     let all = [
         (Danger::PullUp, hits),
@@ -163,13 +164,24 @@ fn block(canvas: &mut Canvas, frame: &Frame, state: &State, craft: &Helicopter) 
     }
 }
 
-/// What the helicopter goes on doing while no key is held.
+/// Height in metres above the end of a descent over water from which the display tells why it ends.
+const NEAR_THE_END: f64 = 3.0;
+
+/// Whether the pilot asks for a descent that the assistance ends above the water.
+fn stops_over_water(frame: &Frame) -> bool {
+    let (Some(state), Some(craft)) = (frame.unit.hover(), &frame.unit.kind.helicopter) else { return false };
+    let (floor, at) = (floor(frame, craft), state.position);
+    frame.unit.controls.wish.climb < 0.0 && state.driven() && floor.ground(at.x, at.z) < 0.0 && at.y - craft.stature(state.gear) < OVER_WATER + NEAR_THE_END
+}
+
+/// What the helicopter goes on doing while no key is held, or why it does not follow one.
 pub fn doing(frame: &Frame) -> Option<String> {
     let grip = &frame.hands.grip;
     if frame.unit.grounded() {
         return Some(frame.words.climb_to_start.into());
     }
     let kept = match frame.piloting {
+        _ if stops_over_water(frame) => Some(frame.words.over_water),
         Piloting::Keys => grip.cruise.map(|_| frame.words.cruises),
         Piloting::Stick => grip.hovers.then_some(frame.words.hovers),
     };
@@ -204,6 +216,12 @@ mod tests {
         // Somewhere on the mountains the ground is too steep to stand on.
         let steep = (0..200).map(|i| DVec3::new(-4000.0 + 40.0 * i as f64, 0.0, 0.0)).find(|p| terrain.ground(p.x, p.z) > 50.0 && terrain.normal(p.x, p.z).angle_between(DVec3::Y) > 1.3 * SLOPE).unwrap();
         assert_eq!(found(&blue, &above(&blue, steep, 10.0, DVec3::NEG_Y * 2.0), true), [Danger::Steep]);
+        // Over water a descent under power needs no gear, and one without engines ends there.
+        let sea = (0..200).map(|i| DVec3::new(-20_000.0 + 200.0 * i as f64, 0.0, 0.0)).find(|p| terrain.ground(p.x, p.z) < -20.0).unwrap();
+        let mut low = above(&red, sea, 20.0, DVec3::NEG_Y * 4.0);
+        assert_eq!(found(&red, &low, false), []);
+        (low.power, low.broken) = (0.0, true);
+        assert_eq!(found(&red, &low, false)[..2], [Danger::Engine, Danger::GearUp]);
         hurt.on_ground = true;
         assert_eq!(found(&blue, &hurt, true), []);
     }

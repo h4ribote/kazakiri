@@ -149,7 +149,7 @@ do = [
     { complete = "shallow" },
     { reveal = "dip" },
     { spawn = ["deep_boat"] },
-    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "命中だ。2 隻目は水温の境目の下にいて、ブイには聞こえない。次の目標地点で W を離して止まり、Ctrl で 25 m より低く降りろ。ソナーがひとりでに下りる。", en = "A hit. The second boat is below the layer, where no buoy hears it. At the next mark, let go of W to stop, and go down with Ctrl to less than 25 m. The sonar goes down by itself." } } },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "命中だ。2 隻目は水温の境目の下にいて、ブイには聞こえない。次の目標地点で W を離して止まり、Ctrl を押し続けて降りろ。海面の 15 m 上でひとりでに止まり、ソナーが下りていく。", en = "A hit. The second boat is below the layer, where no buoy hears it. At the next mark, let go of W to stop, and hold Ctrl to go down. The helicopter stops by itself 15 m above the water, and the sonar goes on down." } } },
 ]
 
 [triggers.over_the_place]

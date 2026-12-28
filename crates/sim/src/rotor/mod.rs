@@ -1,6 +1,6 @@
 //! Flight of helicopters: a rotor that carries and pulls, an assistance that turns the wishes of a pilot into its tilt and its thrust, and landings.
 //!
-//! The axes are those of `flight`. The assistance holds the height while the pilot asks for neither climb nor descent, and it never lets a descent under power end in a hard landing.
+//! The axes are those of `flight`. The assistance holds the height while the pilot asks for neither climb nor descent, and it never lets a descent under power end in a hard landing or in the water.
 
 mod world;
 
@@ -54,6 +54,8 @@ pub const SLOPE: f64 = 12.0 * PI / 180.0;
 const ASKEW: f64 = 18.0 * PI / 180.0;
 /// Height above ground that is too steep to land on at which a descent ends.
 const REFUSAL: f64 = 1.5;
+/// Height of the wheels above water at which a descent under power ends. It leaves room for waves and for the hangar of a small ship, and is low enough for a sonar on a cable.
+pub const OVER_WATER: f64 = 15.0;
 /// Climb that lifts a standing helicopter off, as a share of the highest rate.
 const LIFT_OFF: f64 = 0.2;
 /// Points on the edge of the rotor that are held against the ground.
@@ -388,14 +390,20 @@ impl State {
             return (1.2 * (rate - self.velocity.y)).clamp(-0.6 * GRAVITY, 0.5 * GRAVITY);
         }
         let fastest = *craft.spec.climb_rate;
+        // Height that is left for a descent over water. Whoever is lower already, as beside a deck, does not have to rise.
+        let left = (floor.ground(self.position.x, self.position.z) < 0.0).then(|| (now.height - OVER_WATER).max(0.0));
         let mut rate = if wish.climb.abs() > 0.02 {
             self.held = None;
             wish.climb * fastest
         } else {
             // The present climb or descent runs out without swinging back.
-            let held = *self.held.get_or_insert(self.position.y + 1.3 * self.velocity.y);
+            let least = left.map_or(f64::NEG_INFINITY, |l| self.position.y - l);
+            let held = *self.held.get_or_insert((self.position.y + 1.3 * self.velocity.y).max(least));
             ((held - self.position.y) * 0.6).clamp(-fastest, fastest)
         };
+        if let Some(left) = left {
+            rate = rate.max(-EASE * left);
+        }
         // The rotor reaches farther up beside a steep slope than the wheels reach down.
         if rate < 0.0 && height < fastest / EASE + 3.0 * *craft.spec.rotor.radius {
             rate = rate.max(-TOUCH - EASE * height);

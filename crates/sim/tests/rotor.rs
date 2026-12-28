@@ -296,9 +296,13 @@ fn height_and_speed_decide_a_landing_without_engines() {
 #[test]
 fn flying_into_something_ends_the_flight() {
     let (craft, land, sea) = (craft(), land(), Terrain::sea());
-    let mut s = flying(&craft, 4.0, 0.0);
-    fly(&craft, &sea, &mut s, 10.0, |_| climb(-1.0), |_, _| {});
-    assert_eq!(s.crash, Some(Crash::Water));
+    // Under power nobody gets into the water, and without engines everybody does.
+    for (broken, end) in [(false, None), (true, Some(Crash::Water))] {
+        let mut s = flying(&craft, 4.0, 0.0);
+        s.broken = broken;
+        fly(&craft, &sea, &mut s, 10.0, |_| climb(-1.0), |_, _| {});
+        assert_eq!(s.crash, end, "broken {broken}");
+    }
     let mut s = above(&craft, 30.0, 40.0);
     fly(&craft, &land, &mut s, 60.0, |_| speed(0.5, 0.0), |_, _| {});
     assert_eq!(s.crash, Some(Crash::Ground), "the hill stands in the way");

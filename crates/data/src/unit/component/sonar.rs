@@ -61,8 +61,8 @@ pub struct Dipped {
     /// Depth of the sonar in the water. Where the water is shallower, it hangs above the ground.
     #[schemars(extend("above" = "0m", "most" = "1km"))]
     pub depth: Length,
-    /// Greatest height of the wheels above the water at which it goes down.
-    #[schemars(extend("above" = "0m", "most" = "200m"))]
+    /// Greatest height of the wheels above the water at which it goes down. Helicopters descend to 15 m over water and no lower.
+    #[schemars(extend("above" = "15m", "most" = "200m"))]
     pub below: Length,
     /// Highest speed over the water at which it goes down.
     #[schemars(extend("above" = "0m/s", "most" = "50m/s"))]

@@ -73,9 +73,14 @@ fn the_keys_that_the_instructor_names_lead_through_the_practice() {
 
     game.until("the lesson about the sonar", 6, |g| g.tells("let go of W to stop"));
     game.visit([-12900.0, -500.0]);
-    game.keep(KeyCode::ControlLeft, "the descent to the water", 40, |g| g.unit().height_over_water() < 18.0);
+    // The key stays down all the time, and the helicopter stops above the water.
+    game.hold(KeyCode::ControlLeft, ButtonState::Pressed);
+    game.until("the end of the descent", 40, |g| g.shows("STAYS ABOVE THE WATER"));
     game.until("the sonar to go down", 10, |g| g.shows("GOES DOWN"));
     game.until("the sonar", 40, |g| g.shows("100 m  BELOW LAYER"));
+    game.hold(KeyCode::ControlLeft, ButtonState::Released);
+    game.run(60);
+    assert!((14.0..17.0).contains(&game.unit().height_over_water()) && !game.shows("STAYS ABOVE THE WATER"));
     game.press(KeyCode::KeyP);
     game.until("the echo", 5, |g| g.has_done("dip"));
     game.sink_the_boat();

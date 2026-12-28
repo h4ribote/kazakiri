@@ -234,6 +234,54 @@ fn the_sonar_goes_down_in_a_low_hover_and_hears_below_the_layer() {
     }
 }
 
+/// Least height of the wheels above the water while a wish is held for a time.
+fn lowest(w: &mut World, me: UnitId, seconds: f64, wish: Wish) -> f64 {
+    order(w, me, Order::Fly(Controls { wish, ..Controls::default() }));
+    let mut least = f64::MAX;
+    run(w, seconds, |w| least = least.min(w.get(me).map_or(f64::MIN, Unit::height_over_water)));
+    least
+}
+
+#[test]
+fn a_descent_over_water_ends_in_a_low_hover() {
+    let still = Steer::Speed { ahead: 0.0, aside: 0.0 };
+    let ways = [still, Steer::Speed { ahead: 1.0, aside: 0.0 }, Steer::Speed { ahead: 0.0, aside: 1.0 }, Steer::Tilt { ahead: 0.0, aside: 0.0 }, Steer::Tilt { ahead: 1.0, aside: 0.0 }, Steer::Tilt { ahead: 0.4, aside: 1.0 }];
+    for kind in ["std:helicopter", "std:red_helicopter", KINDS[0], KINDS[1]] {
+        for (steer, height) in ways.into_iter().flat_map(|s| [60.0, 300.0].map(|h| (s, h))) {
+            let mut w = sea(0.0, &helicopter(kind, height));
+            let me = id(&w, "player");
+            let least = lowest(&mut w, me, 60.0, Wish { steer, climb: -1.0, ..Wish::HOVER });
+            let end = w.get(me).unwrap().height_over_water();
+            assert!(least > 13.0 && (14.0..16.5).contains(&end), "{kind} from {height} m with {steer:?}: least {least:.1} m, at last {end:.1} m");
+            if steer == still && w.get(me).unwrap().dipped().is_some() {
+                assert_eq!(w.can_dip(w.get(me).unwrap()), Ok(()), "{kind}: the sonar works there");
+            }
+        }
+        // Letting go of the key at any height ends the descent as well.
+        for seconds in [2.0, 3.0, 4.0, 5.0, 6.0] {
+            let mut w = sea(0.0, &helicopter(kind, 60.0));
+            let me = id(&w, "player");
+            lowest(&mut w, me, seconds, Wish { climb: -1.0, ..Wish::HOVER });
+            let least = lowest(&mut w, me, 30.0, Wish::HOVER);
+            assert!(least > 13.0, "{kind} let go after {seconds} s: {least:.1} m");
+        }
+    }
+}
+
+#[test]
+fn a_helicopter_without_engines_still_falls_into_the_sea() {
+    for kind in KINDS {
+        for broken in [true, false] {
+            let mut w = sea(0.0, &helicopter(kind, 60.0));
+            let me = id(&w, "player");
+            let MotionState::Helicopter(state) = &mut w.get_mut(me).unwrap().motion else { panic!() };
+            if broken { state.broken = true } else { state.fuel = 0.0 }
+            let events = run(&mut w, 60.0, |_| {});
+            assert!(events.iter().any(|(_, e)| matches!(e, Event::Destroyed { unit, .. } if *unit == me)), "{kind}, broken {broken}");
+        }
+    }
+}
+
 /// A corvette that sails east, with a helicopter somewhere.
 fn escort(kind: &str, start: &str, orders: &str) -> World {
     let ship = "[units.ship]\nunit = 'std:corvette'\nside = 'blue'\nstart = { at = [0, 0], heading = '90deg', speed = '14kt' }\norders = { route = 'way' }\n[routes.way]\npoints = [[30000, 0]]\nspeed = '14kt'\n";
@@ -269,6 +317,45 @@ fn a_helicopter_starts_from_the_corvette_and_comes_back() {
         });
         assert!(down && (on_ship(&w, me) - DVec3::new(0.0, on_ship(&w, me).y, 77.6)).length() < 3.5, "{kind} stands at {:.1}", on_ship(&w, me));
     }
+}
+
+#[test]
+fn a_human_comes_down_onto_the_deck_from_the_hover_over_the_water() {
+    for kind in ["std:helicopter_sea", "std:helicopter", "std:red_helicopter_sea"] {
+        let mut w = escort(kind, "{ deck = { ship = 'ship', place = 'helipad' } }", "");
+        let me = id(&w, "player");
+        let deck = on_ship(&w, me).y;
+        hold(&mut w, me, 9.0, Wish { climb: 0.7, ..Wish::HOVER });
+        // Beside the ship the descent ends above the height of its deck.
+        hold(&mut w, me, 6.0, Wish { steer: Steer::Speed { ahead: 0.0, aside: 0.4 }, ..Wish::HOVER });
+        let least = lowest(&mut w, me, 25.0, Wish { climb: -1.0, ..Wish::HOVER });
+        let beside = on_ship(&w, me);
+        assert!(least > 13.0 && beside.x > 12.0 && beside.y > deck + 5.0, "{kind} hovers at {beside:.1}");
+        // Then it goes back over the deck by small corrections and sinks onto it.
+        let mut down = false;
+        run(&mut w, 60.0, |w| {
+            assert!(w.get(me).is_some_and(Unit::alive), "{kind} is lost at {:.1} s", w.time());
+            if w.get(me).unwrap().grounded() {
+                down = true;
+                return;
+            }
+            let at = on_ship(w, me);
+            let steer = Steer::Speed { ahead: ((at.z - 77.6) * 0.004).clamp(-0.1, 0.1), aside: (at.x * -0.03).clamp(-0.4, 0.4) };
+            let climb = if (at - DVec3::new(0.0, at.y, 77.6)).length() < 1.5 { -0.6 } else { 0.0 };
+            w.step(&[Command { unit: me, order: Order::Fly(Controls { wish: Wish { steer, climb, ..Wish::HOVER }, ..Controls::default() }) }]);
+        });
+        assert!(down && (on_ship(&w, me).y - deck).abs() < 0.4, "{kind} is at {:.1}", on_ship(&w, me));
+    }
+}
+
+#[test]
+fn whoever_slides_off_a_deck_with_the_key_down_stays_above_the_water() {
+    let mut w = escort(KINDS[0], "{ deck = { ship = 'ship', place = 'helipad' } }", "");
+    let me = id(&w, "player");
+    hold(&mut w, me, 8.0, Wish { climb: 0.5, ..Wish::HOVER });
+    hold(&mut w, me, 5.0, Wish { steer: Steer::Speed { ahead: 0.0, aside: 0.5 }, climb: -0.3, ..Wish::HOVER });
+    let least = lowest(&mut w, me, 30.0, Wish { climb: -1.0, ..Wish::HOVER });
+    assert!(least > 5.0 && w.get(me).unwrap().flies(), "{least:.1} m");
 }
 
 #[test]

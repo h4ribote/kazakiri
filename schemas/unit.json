@@ -5370,7 +5370,7 @@
               "$ref": "#/definitions/Length"
             }
           ],
-          "description": "Greatest height of the wheels above the water at which it goes down. Must be above 0m and at most 200m."
+          "description": "Greatest height of the wheels above the water at which it goes down. Helicopters descend to 15 m over water and no lower. Must be above 15m and at most 200m."
         },
         "depth": {
           "allOf": [
@@ -5413,7 +5413,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Greatest height of the wheels above the water at which it goes down. Must be above 0m and at most 200m."
+          "description": "Greatest height of the wheels above the water at which it goes down. Helicopters descend to 15 m over water and no lower. Must be above 15m and at most 200m."
         },
         "depth": {
           "anyOf": [

@@ -126,6 +126,8 @@ pub struct Words {
     pub climb_to_start: &'static str,
     pub cruises: &'static str,
     pub hovers: &'static str,
+    /// The descent of a helicopter has ended by itself.
+    pub over_water: &'static str,
     /// State of a drone: altitude above the sea, and what its automatic pilot does.
     pub altitude: &'static str,
     pub circles: &'static str,
@@ -396,6 +398,7 @@ const JAPANESE: Words = Words {
     climb_to_start: "Shift を押し続けると離陸",
     cruises: "前進を維持中   W、S、B で解除",
     hovers: "空中停止中   マウスを動かすと飛ぶ",
+    over_water: "海面の手前で降下を止めた",
     altitude: "高度",
     circles: "旋回中   B で直進に戻る",
     crew_circles: "旋回中   A D で針路に戻る",
@@ -552,6 +555,7 @@ const ENGLISH: Words = Words {
     climb_to_start: "hold Shift to lift off",
     cruises: "KEEPS GOING   W, S or B to end",
     hovers: "HOVERS   move the mouse to fly",
+    over_water: "STAYS ABOVE THE WATER",
     altitude: "ALT",
     circles: "CIRCLES   B to go straight on",
     crew_circles: "CIRCLES   A D for a new course",
