@@ -42,6 +42,8 @@ range = "60km"
 [components.warhead]
 type = "warhead"
 damage = 140
+# Beside a target the fragments get through the thin armor of helicopters.
+penetration = 150
 radius = "28m"
 fuse = "12m"
 arming = "1.5s"

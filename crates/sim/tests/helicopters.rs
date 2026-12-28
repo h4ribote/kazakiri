@@ -126,6 +126,34 @@ fn damage_stops_the_engines_before_the_end() {
     assert!(hurt(0.36) < -5.0, "it sinks without engines");
 }
 
+#[test]
+fn missiles_against_aircraft_get_through_the_armor_of_helicopters() {
+    // Shares of the health that each missile takes at least by a touch, and when it goes off 4 m beside the helicopter.
+    for (missile, touch, near) in [("std:falcon", 1.0, 0.5), ("std:red_falcon", 1.0, 0.5), ("std:kite", 1.0, 0.5), ("std:red_kite", 1.0, 0.5), ("std:shrike", 1.0, 0.5), ("std:shrike_short", 0.5, 0.1)] {
+        let hurt = |gap: f64| {
+            let mut w = field(&unit("bird", "{ at = [0, 0], altitude = '400m' }", ""));
+            let bird = id(&w, "bird");
+            hold(&mut w, bird, 1.0, Wish::HOVER);
+            let red = w.side("red").unwrap();
+            let shooter = w.insert(&"std:red_fighter".into(), Some(red), DVec3::new(9000.0, 3000.0, 0.0), DVec3::X * 230.0).unwrap();
+            let u = w.get(bird).unwrap();
+            // It comes from behind, and either hits the tail or passes the right side, which is 2.6 m away from the middle.
+            let from = u.position + DVec3::X * if gap > 0.0 { 2.6 + gap } else { 0.0 } + DVec3::Z * 900.0;
+            let missile = w.release(&missile.into(), shooter, from, DVec3::NEG_Z * 450.0, None).unwrap();
+            let events = run(&mut w, 4.0, |w| {
+                // Without a target it goes straight on.
+                if let Some(m) = w.get_mut(missile) {
+                    (m.position.x, m.position.y, m.velocity) = (from.x, from.y, DVec3::NEG_Z * 450.0);
+                }
+            });
+            let damage: f64 = events.iter().map(|(_, e)| if let Event::Damaged { unit, damage, .. } = e && *unit == bird { *damage } else { 0.0 }).sum();
+            damage / w.kinds.get(&"std:helicopter".into()).unwrap().def.health
+        };
+        let (touched, beside) = (hurt(0.0), hurt(4.0));
+        assert!(touched >= touch && (near..touched).contains(&beside), "{missile}: {touched:.2} by a touch, {beside:.2} beside it");
+    }
+}
+
 /// Fight of a helicopter in the south across a ridge that runs from west to east.
 struct Ridge<'a> {
     foes: &'a [(&'a str, [f64; 2])],

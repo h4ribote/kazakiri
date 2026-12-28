@@ -2017,6 +2017,7 @@ steer = { block = "when", condition = "found", then = "course", otherwise = "lev
 - `armor` のあるユニットでは、弾や弾頭が当たった面の装甲と `penetration` を比べる。`penetration` が装甲以上なら損傷はそのままで、足りなければ急に小さくなる。8 割なら約 4 分の 1、半分ではほとんど通らず、最も少なくて 3 % が残る。
 - 当たった面は、体の大きさの箱に弾が入る向きから、正面、側面、後面、上面のどれかに決まる。斜めに当たると、装甲は 5 割まで厚く数えられる。
 - 触れずに近くで爆発した弾頭は、`penetration` を 10 分の 1 に数え、爆発の側を向いた面の装甲と比べる。
+- `penetration` の無い弾頭は、薄い装甲にも 3 % しか通らない。装甲のあるヘリコプターも撃つミサイルには、装甲の 10 倍ほどの値を書く。
 - 装甲で減った損傷は、部品の壊れやすさにも同じように効く。`armor` を書かないユニットは、`penetration` に関わらず、損傷をすべて受ける。
 - 損傷の合計が `health` に達すると、ユニットは破壊される。機体は墜落し (ヘリコプターは回りながら落ちる)、艦船は `sinks_in` の時間をかけて沈み (浅い所では海底で止まる)、車両は止まって `wreck_stays` の間残り、他は消える。
 - `mount` か `mounts` のある部品は、爆発のたびに、取り付け位置で受けた損傷に応じた確率で壊れる。損傷が 60 以上なら必ず壊れ、30 なら半分の確率になる。`mounts` が複数ある部品は、その平均で決まる。
@@ -2050,7 +2051,7 @@ steer = { block = "when", condition = "found", then = "course", otherwise = "lev
 | `std:shell_155` | `warhead` | 70 | 200 |
 | `std:shell_120` | `warhead` | 70 | 480 |
 | `std:lance` | `warhead` | 95 | 750 |
-| `std:shrike` | `warhead` | 140 | 0 |
+| `std:shrike` | `warhead` | 140 | 150 |
 | `std:gannet` | `warhead` | 400 | 150 |
 
 ## モデル `models/`

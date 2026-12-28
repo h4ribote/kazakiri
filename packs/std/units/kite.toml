@@ -33,6 +33,7 @@ detects = ["aircraft"]
 [components.warhead]
 type = "warhead"
 damage = 130
+penetration = 120
 radius = "16m"
 fuse = "8m"
 arming = "0.6s"

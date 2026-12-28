@@ -27,6 +27,7 @@ range = "25km"
 
 [components.warhead]
 damage = 80
+penetration = 100
 radius = "15m"
 fuse = "8m"
 arming = "0.8s"
