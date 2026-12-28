@@ -105,7 +105,7 @@ do = [{ message = { from = { ja = "管制", en = "Control" }, text = { ja = "バ
 
 [triggers.wingman]
 when = { time = "9s" }
-do = [{ message = { from = { ja = "コブラ", en = "Cobra" }, text = { ja = "コブラ、横に付いた。近づく敵は引き受ける。", en = "Cobra, at your side. I take whoever comes near." } } }]
+do = [{ message = { speaker = ["cobra"], from = { ja = "コブラ", en = "Cobra" }, text = { ja = "コブラ、横に付いた。近づく敵は引き受ける。", en = "Cobra, at your side. I take whoever comes near." } } }]
 
 [triggers.found]
 when = { any = [{ detected = { unit = "rook", by = "blue" } }, { detected = { unit = "knight", by = "blue" } }] }

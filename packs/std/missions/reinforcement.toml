@@ -92,7 +92,7 @@ when = { any = [{ airborne = "viper" }, { time = "2min" }] }
 delay = "20s"
 do = [
     { order = { unit = "cobra", orders = { route = "westward", attack = ["first"] } } },
-    { message = { from = { ja = "コブラ", en = "Cobra" }, text = { ja = "コブラ、攻撃に向かう。低く行くぞ。", en = "Cobra, going in. Staying low." } } },
+    { message = { speaker = ["cobra"], from = { ja = "コブラ", en = "Cobra" }, text = { ja = "コブラ、攻撃に向かう。低く行くぞ。", en = "Cobra, going in. Staying low." } } },
 ]
 
 [routes.westward]

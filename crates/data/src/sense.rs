@@ -4,7 +4,7 @@ use crate::mission::{Action, Condition, Mission, Orders, Start};
 use crate::problem::{Item, hint};
 use crate::unit::component::Deck;
 use crate::unit::{Component, Motion, Unit};
-use crate::{Id, IndexMap, Library, Map};
+use crate::{Id, IndexMap, Library, Map, Text};
 use std::collections::BTreeSet;
 
 /// Farthest start beyond the edge of the map in metres.
@@ -354,6 +354,7 @@ impl Senses<'_> {
                     Action::Complete(objective) => _ = completed.insert(objective),
                     Action::End { success } => succeeds |= success,
                     Action::Order { unit, orders } => self.orders(&at.key("do").index(i).key("order").key("orders"), unit, orders),
+                    Action::Message { from, speaker, instead, .. } if speaker.is_empty() => self.sender(&at.key("do").index(i).key("message"), from.as_ref(), instead.is_some()),
                     Action::Message { .. } | Action::Reveal(_) | Action::Fail(_) => {}
                 }
             }
@@ -368,6 +369,19 @@ impl Senses<'_> {
         for (name, _) in mission.objectives.iter().filter(|(name, o)| o.required && !completed.contains(name)) {
             let message = format!("no trigger completes this objective, so that the mission cannot succeed; a trigger does it with {{ complete = \"{name}\" }}, or \"required = false\" makes it optional");
             self.add(Item::default().key("objectives").key(name), message);
+        }
+    }
+
+    /// Checks a message without a speaker, whose sender may be a unit that can be lost.
+    fn sender(&mut self, item: &Item, from: Option<&Text>, instead: bool) {
+        if instead {
+            self.add(item.key("instead"), "somebody only speaks instead of units; name them in \"speaker\"".into());
+        }
+        let Some(from) = from else { return };
+        let units: Vec<String> = self.mission.units.iter().filter(|(_, p)| p.name.as_ref().is_some_and(|name| from.names(name))).map(|(name, _)| format!("\"{name}\"")).collect();
+        if !units.is_empty() {
+            let units = units.join(", ");
+            self.add(item.key("from"), format!("this is the name of {units}, who would go on talking after the loss; tell who speaks with speaker = [{units}]"));
         }
     }
 

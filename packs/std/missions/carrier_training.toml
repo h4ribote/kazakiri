@@ -216,6 +216,16 @@ do = [
     { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "気にするな。新しいヘロンが甲板にある。", en = "Never mind. A new Heron is ready on the deck." } } },
 ]
 
+# Without the ship none of them has a deck to come back to.
+[triggers.carrier_lost]
+when = { destroyed = ["carrier"] }
+delay = "3s"
+repeat = true
+do = [
+    { restart = ["carrier", "viper", "kite", "heron", "parked_1", "parked_2"] },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "空母まで沈めたか。新しい空母で、もう一度始めよう。", en = "You have sunk the carrier. We begin again with a new one." } } },
+]
+
 # The player ends the training.
 [triggers.finish]
 when = { any = [

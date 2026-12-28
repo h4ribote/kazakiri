@@ -264,7 +264,7 @@ mark = { zone = "coast" }
 [triggers.welcome]
 when = "start"
 delay = "2s"
-do = [{ message = { from = { ja = "バスティオン 1", en = "Bastion 1" }, text = { ja = "こちらトレヴァント。四方を囲まれている。弾も燃料も残り少ない。急いでくれ。", en = "Trevanto here. They are all around the town, and we run low on ammunition and fuel. Please hurry." } } }]
+do = [{ message = { speaker = ["bastion_1"], from = { ja = "バスティオン 1", en = "Bastion 1" }, text = { ja = "こちらトレヴァント。四方を囲まれている。弾も燃料も残り少ない。急いでくれ。", en = "Trevanto here. They are all around the town, and we run low on ammunition and fuel. Please hurry." } } }]
 
 [triggers.sortie]
 when = { time = "60s" }
@@ -272,7 +272,7 @@ do = [{ order = { unit = "viper", orders = { route = "sortie", attack = ["frigat
 
 [triggers.viper_up]
 when = { all = [{ done = "sortie" }, { airborne = "viper" }, { not = { destroyed = ["frigate"] } }] }
-do = [{ message = { from = { ja = "バイパー", en = "Viper" }, text = { ja = "バイパー、離陸した。フリゲートは海側から狙う。", en = "Viper is in the air. I come in on the frigate from the sea." } } }]
+do = [{ message = { speaker = ["viper"], from = { ja = "バイパー", en = "Viper" }, text = { ja = "バイパー、離陸した。フリゲートは海側から狙う。", en = "Viper is in the air. I come in on the frigate from the sea." } } }]
 
 [triggers.boat]
 when = { any = [{ launched = { by = "viper", class = "missile" } }, { time = "5min" }] }
@@ -284,7 +284,7 @@ do = []
 when = { all = [{ done = "boat" }, { not = { any = [{ destroyed = ["frigate"] }, { destroyed = ["kestrel"] }] } }] }
 do = [
     { order = { unit = "kestrel", orders = { route = "around_islet", attack = ["frigate"], switches = { surface_radar = true } } } },
-    { message = { from = { ja = "ケストレル", en = "Kestrel" }, text = { ja = "ケストレル、島陰を出る。レーダーを入れる。", en = "Kestrel is leaving the cover of the islet. Radar is on." } } },
+    { message = { speaker = ["kestrel"], from = { ja = "ケストレル", en = "Kestrel" }, text = { ja = "ケストレル、島陰を出る。レーダーを入れる。", en = "Kestrel is leaving the cover of the islet. Radar is on." } } },
 ]
 
 [triggers.ridge_clear]
@@ -306,7 +306,7 @@ do = [
     { order = { unit = "mule_1", orders = { route = "first_leg" } } },
     { order = { unit = "mule_2", orders = { route = "first_leg" } } },
     { order = { unit = "mule_3", orders = { route = "first_leg" } } },
-    { message = { from = { ja = "ミュール", en = "Mule" }, text = { ja = "ミュール、出発する。尾根の陰まで進んで、そこで待つ。", en = "Mule is on the move. We go as far as the ridge covers us, and wait there." } } },
+    { message = { speaker = ["mule_1", "mule_2", "mule_3"], from = { ja = "ミュール", en = "Mule" }, text = { ja = "ミュール、出発する。尾根の陰まで進んで、そこで待つ。", en = "Mule is on the move. We go as far as the ridge covers us, and wait there." } } },
 ]
 
 [triggers.reserve]
@@ -337,7 +337,7 @@ do = [
     { order = { unit = "mule_1", orders = { route = "second_leg" } } },
     { order = { unit = "mule_2", orders = { route = "second_leg" } } },
     { order = { unit = "mule_3", orders = { route = "second_leg" } } },
-    { message = { from = { ja = "ミュール", en = "Mule" }, text = { ja = "ミュール、これより町へ向かう。", en = "This is Mule. We are driving on to the town now." } } },
+    { message = { speaker = ["mule_1", "mule_2", "mule_3"], from = { ja = "ミュール", en = "Mule" }, text = { ja = "ミュール、これより町へ向かう。", en = "This is Mule. We are driving on to the town now." } } },
 ]
 
 [triggers.assault]

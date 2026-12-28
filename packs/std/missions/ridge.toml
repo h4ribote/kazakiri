@@ -252,11 +252,11 @@ do = []
 [triggers.first_shot]
 when = { all = [{ done = "in_shadow_1" }, { done = "scouts_seen" }, { manned = "heron_1" }, { not = { destroyed = ["scout_1", "scout_2", "scout_3"] } }, { not = { launched = { by = "heron_1", class = "missile" } } }] }
 delay = "2s"
-do = [{ message = { from = { ja = "ケストレル", en = "Kestrel" }, text = { ja = "こちらから農場の車両が見える。北を向き、2 で対戦車ミサイルを、T で車両を 1 両選べ。「手前で遮られる」と出る間は、尾根が邪魔で撃てない。Shift でゆっくり上がり、「発射可能」に変わったら手を離して Space だ。1 発だけだぞ。", en = "I can see the vehicles at the farm. Face north, choose the anti-tank missile with 2 and a vehicle with T. While the ridge is in the way, you read \"NO CLEAR SHOT\". Rise slowly with Shift, let go when it changes to \"READY TO LAUNCH\", and press Space. A single missile." } } }]
+do = [{ message = { speaker = ["kestrel"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "ケストレル", en = "Kestrel" }, text = { ja = "こちらから農場の車両が見える。北を向き、2 で対戦車ミサイルを、T で車両を 1 両選べ。「手前で遮られる」と出る間は、尾根が邪魔で撃てない。Shift でゆっくり上がり、「発射可能」に変わったら手を離して Space だ。1 発だけだぞ。", en = "I can see the vehicles at the farm. Face north, choose the anti-tank missile with 2 and a vehicle with T. While the ridge is in the way, you read \"NO CLEAR SHOT\". Rise slowly with Shift, let go when it changes to \"READY TO LAUNCH\", and press Space. A single missile." } } }]
 
 [triggers.shot]
 when = { all = [{ manned = "heron_1" }, { launched = { by = "heron_1", class = "missile" } }] }
-do = [{ message = { from = { ja = "ケストレル", en = "Kestrel" }, text = { ja = "ミサイルが飛んでいる。当たるまで動くな。導いているのはおまえの照準器だ。陰に沈むと、走っている目標には外れる。", en = "Missile on its way. Hold still until it hits. Your sight guides it. If you sink too early, it misses a target that drives." } } }]
+do = [{ message = { speaker = ["kestrel"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "ケストレル", en = "Kestrel" }, text = { ja = "ミサイルが飛んでいる。当たるまで動くな。導いているのはおまえの照準器だ。陰に沈むと、走っている目標には外れる。", en = "Missile on its way. Hold still until it hits. Your sight guides it. If you sink too early, it misses a target that drives." } } }]
 
 [triggers.first_hit]
 when = { any = [{ destroyed = ["scout_1"] }, { destroyed = ["scout_2"] }, { destroyed = ["scout_3"] }] }
@@ -265,7 +265,7 @@ do = [{ reveal = "shadow_2" }]
 [triggers.duck]
 when = { all = [{ done = "first_hit" }, { manned = "heron_1" }, { not = { destroyed = ["scout_1", "scout_2", "scout_3"] } }] }
 delay = "1s"
-do = [{ message = { from = { ja = "ケストレル", en = "Kestrel" }, text = { ja = "命中。Ctrl で沈め。40 m で手を離せ。離しても少し沈むから、遅いと回転翼が斜面に当たる。煙を見た敵は、次も同じ所を見張る。東の円「陰 2」へ移ってから、次の 1 両を撃て。", en = "A hit. Sink with Ctrl, and let go at 40 metres. You sink a little further, and too low the slope would catch your rotor. They have seen the smoke and will watch that place. Move east to the circle of shadow 2 before you shoot at the next one." } } }]
+do = [{ message = { speaker = ["kestrel"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "ケストレル", en = "Kestrel" }, text = { ja = "命中。Ctrl で沈め。40 m で手を離せ。離しても少し沈むから、遅いと回転翼が斜面に当たる。煙を見た敵は、次も同じ所を見張る。東の円「陰 2」へ移ってから、次の 1 両を撃て。", en = "A hit. Sink with Ctrl, and let go at 40 metres. You sink a little further, and too low the slope would catch your rotor. They have seen the smoke and will watch that place. Move east to the circle of shadow 2 before you shoot at the next one." } } }]
 
 [triggers.in_shadow_2]
 when = { all = [{ done = "first_hit" }, { manned = "heron_1" }, { inside = { unit = "heron_1", zone = "shadow_2" } }] }
@@ -279,7 +279,7 @@ do = [{ complete = "scouts" }]
 [triggers.back]
 when = { all = [{ done = "scouts_gone" }, { manned = "heron_1" }] }
 delay = "2s"
-do = [{ message = { from = { ja = "ケストレル", en = "Kestrel" }, text = { ja = "農場は片付いた。すぐに陰へ沈んで、そこにいろ。列の前には、いつも自走対空車両が来る。今は空に出るな。", en = "The farm is clear. Sink into the shadow at once, and stay there. An anti-aircraft vehicle always comes ahead of a column. This is no time to be in the open." } } }]
+do = [{ message = { speaker = ["kestrel"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "ケストレル", en = "Kestrel" }, text = { ja = "農場は片付いた。すぐに陰へ沈んで、そこにいろ。列の前には、いつも自走対空車両が来る。今は空に出るな。", en = "The farm is clear. Sink into the shadow at once, and stay there. An anti-aircraft vehicle always comes ahead of a column. This is no time to be in the open." } } }]
 
 # The hidden vehicle behind the high hill.
 [triggers.search]
@@ -291,13 +291,13 @@ do = []
 when = { all = [{ done = "search" }, { not = { detected = { unit = "flak", by = "blue" } } }, { not = { destroyed = ["kestrel"] } }] }
 do = [
     { reveal = "found" },
-    { message = { from = { ja = "ケストレル", en = "Kestrel" }, text = { ja = "東の高い丘の向こうで、誰かがレーダーを回している。ここからは丘に遮られて見えない。N でこちらの席に来い。1300 m まで昇れば、丘の向こうが見える。", en = "Somebody turns a radar behind the high hill in the east, and the hill blocks my view. Come to my seat with N. From 1300 metres we can look behind the hill." } } },
+    { message = { speaker = ["kestrel"], from = { ja = "ケストレル", en = "Kestrel" }, text = { ja = "東の高い丘の向こうで、誰かがレーダーを回している。ここからは丘に遮られて見えない。N でこちらの席に来い。1300 m まで昇れば、丘の向こうが見える。", en = "Somebody turns a radar behind the high hill in the east, and the hill blocks my view. Come to my seat with N. From 1300 metres we can look behind the hill." } } },
 ]
 
 [triggers.in_kestrel]
 when = { all = [{ done = "look" }, { manned = "kestrel" }, { not = { detected = { unit = "flak", by = "blue" } } }] }
 delay = "1s"
-do = [{ message = { from = { ja = "ケストレル", en = "Kestrel" }, text = { ja = "操縦を渡す。左の黄色い高度が 1300 になるまで Shift を押せ。後は自分で昇っていく。A を押し続ければ、ここで回れる。丘にはこれ以上近づくな。対空ミサイルは 7 km 届く。", en = "You have control. Hold Shift until the yellow altitude at the left says 1300, and the drone climbs there by itself. Hold A to circle here. Do not go any closer to the hill, for its missiles reach 7 kilometres." } } }]
+do = [{ message = { speaker = ["kestrel"], from = { ja = "ケストレル", en = "Kestrel" }, text = { ja = "操縦を渡す。左の黄色い高度が 1300 になるまで Shift を押せ。後は自分で昇っていく。A を押し続ければ、ここで回れる。丘にはこれ以上近づくな。対空ミサイルは 7 km 届く。", en = "You have control. Hold Shift until the yellow altitude at the left says 1300, and the drone climbs there by itself. Hold A to circle here. Do not go any closer to the hill, for its missiles reach 7 kilometres." } } }]
 
 # Without the player, the drone climbs by itself.
 [triggers.climb]
@@ -331,7 +331,7 @@ when = { destroyed = ["flak"] }
 do = [
     { complete = "found" },
     { complete = "flak" },
-    { message = { from = { ja = "ケストレル", en = "Kestrel" }, text = { ja = "対空車両が燃えている。もう空を見張る者はいない。それでも、戦車の列には歩兵戦闘車の機関砲がある。", en = "The anti-aircraft vehicle is burning, and nobody watches the sky any more. But the column still has the guns of its fighting vehicles." } } },
+    { message = { speaker = ["kestrel"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "ケストレル", en = "Kestrel" }, text = { ja = "対空車両が燃えている。もう空を見張る者はいない。それでも、戦車の列には歩兵戦闘車の機関砲がある。", en = "The anti-aircraft vehicle is burning, and nobody watches the sky any more. But the column still has the guns of its fighting vehicles." } } },
 ]
 
 # The column.

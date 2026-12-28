@@ -36,7 +36,7 @@ fn kill(w: &mut World, name: &str) -> Vec<(f64, Event)> {
             put(w, bomb, at, DVec3::ZERO);
         }
     });
-    assert!(w.find(name).is_none_or(|u| !u.alive()));
+    assert!(w.get(unit).is_none_or(|u| !u.alive()));
     events
 }
 
@@ -1042,15 +1042,67 @@ fn the_first_wave_is_lost_with_the_ships_that_carry_its_tanks() {
 }
 
 #[test]
-fn the_practice_cannot_fail() {
-    for (mission, seats) in [("std:practice", vec!["heron", "badger", "otter", "picket", "boulder", "hailstone", "merlin", "gull", "pelican", "ferry", "carrier"]), ("std:air_practice", vec!["argus", "kestrel"])] {
-        let mut w = standard(mission, 1);
-        for name in seats {
-            kill(&mut w, name);
+fn every_seat_comes_back_in_missions_that_nobody_can_fail() {
+    // Two of them also need the ship on whose deck the seats begin.
+    for (mission, ship) in [("practice", None), ("air_practice", None), ("carrier_training", Some("carrier")), ("bomb_training", None), ("torpedo_training", None), ("hunter_training", Some("cormorant"))] {
+        let mut w = standard(&format!("std:{mission}"), 1);
+        run(&mut w, 1.0, |_| {});
+        let all = w.mission().mission.clone();
+        let seats: Vec<&str> = all.units.iter().filter(|(name, p)| p.playable || **name == all.player).map(|(name, _)| name.as_str()).collect();
+        for name in seats.iter().copied().chain(ship) {
+            let (old, load) = (id(&w, name), w.find(name).unwrap().cargo.len());
+            if w.get(old).unwrap().submerged() {
+                // No bomb reaches it.
+                let now = w.time();
+                let boat = w.get_mut(old).unwrap();
+                (boat.health, boat.destroyed) = (0.0, Some(now));
+            } else {
+                kill(&mut w, name);
+            }
+            run(&mut w, 8.0, |_| {});
+            let new = w.find(name).filter(|u| u.alive() && u.id != old);
+            assert!(new.is_some_and(|u| u.cargo.len() == load), "{name} of {mission} does not come back with everything");
+            assert_eq!((w.mission().outcome, w.seats().len()), (None, seats.len()), "after the loss of {name} in {mission}");
         }
-        run(&mut w, 30.0, |_| {});
-        assert_eq!(w.mission().outcome, None, "{mission}");
     }
+}
+
+#[test]
+fn a_drone_that_lands_on_any_airfield_ends_the_practice_in_the_air() {
+    for (airfield, [x, z]) in [("main", [2600.0, 4700.0]), ("castrana", [600.0, 1500.0])] {
+        let mut w = standard("std:air_practice", 1);
+        run(&mut w, 1.0, |_| {});
+        let kestrel = id(&w, "kestrel");
+        w.step(&[Command { unit: kestrel, order: Order::Board }]);
+        w.put(kestrel, DVec3::new(x, 500.0, z), DVec3::NEG_X * 45.0);
+        w.step(&[Command { unit: kestrel, order: Order::Land(None) }]);
+        let mut waited = 0.0;
+        while w.mission().outcome.is_none() {
+            run(&mut w, 5.0, |_| {});
+            waited += 5.0;
+            assert!(waited < 900.0, "no end after the landing near {airfield}, but at {}", w.get(kestrel).unwrap().position);
+        }
+        let at = w.get(kestrel).unwrap().position;
+        assert!(w.mission().outcome == Some(true) && w.terrain.strip(airfield).unwrap().on_runway(at.x, at.z), "it stands at {at} instead of {airfield}");
+    }
+}
+
+#[test]
+fn units_fall_silent_when_they_are_lost() {
+    let message = |more: &str, text: &str| format!("{{ message = {{ from = 'Eye', {more}text = '{text}' }} }}");
+    let actions = [message("", "free"), message("speaker = ['a'], ", "one"), message("speaker = ['a', 'b'], ", "both"), message("speaker = ['a'], instead = 'Base', ", "news"), message("speaker = ['late'], ", "late")].join(", ");
+    let trigger = |name: &str, time: u32| format!("[triggers.{name}]\nwhen = {{ time = '{time}s' }}\ndo = [{actions}]\n");
+    let late = "[units.late]\nunit = 'test:target'\nside = 'red'\nstart = { at = [0, 9000] }\nwaits = true\n[triggers.never]\nwhen = { time = '60min' }\ndo = [{ spawn = ['late'] }]\n";
+    let mut w = world(&(UNITS.to_owned() + late + &trigger("before", 1) + &trigger("after", 5) + &trigger("last", 10)));
+    let heard = |w: &mut World, seconds: f64| -> Vec<String> {
+        let events = run(w, seconds, |_| {});
+        events.iter().filter_map(|(_, e)| if let Event::Message { from, text } = e { Some(format!("{}: {}", from.as_ref().unwrap().get("en"), text.get("en"))) } else { None }).collect()
+    };
+    assert_eq!(heard(&mut w, 2.0), ["Eye: free", "Eye: one", "Eye: both", "Eye: news"]);
+    kill(&mut w, "a");
+    assert_eq!(heard(&mut w, 3.0), ["Eye: free", "Eye: both", "Base: news"]);
+    kill(&mut w, "b");
+    assert_eq!(heard(&mut w, 5.0), ["Eye: free", "Base: news"]);
 }
 
 #[test]

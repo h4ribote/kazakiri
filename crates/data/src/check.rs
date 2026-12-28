@@ -839,7 +839,8 @@ impl Names<'_> {
 
     fn action(&mut self, item: &Item, action: &Action) {
         match action {
-            Action::Message { .. } | Action::End { .. } => {}
+            Action::Message { speaker, .. } => speaker.iter().enumerate().for_each(|(i, name)| self.unit(&item.key("message").key("speaker").index(i), name)),
+            Action::End { .. } => {}
             Action::Spawn(units) => {
                 for (i, name) in units.iter().enumerate() {
                     let at = item.key("spawn").index(i);

@@ -476,7 +476,7 @@ do = [{ message = { from = { ja = "司令部", en = "Headquarters" }, text = { j
 
 [triggers.buoys]
 when = { all = [{ time = "45s" }, { manned = "cormorant" }, { not = { detected = { unit = "shark", by = "blue" } } }, { not = { destroyed = ["kingfisher"] } }] }
-do = [{ message = { from = { ja = "カワセミ", en = "Kingfisher" }, text = { ja = "カワセミは甲板で待機中。N で乗り換えて西へ飛び、ソノブイ (3) を落とせば、もっと早く見つかる。その間、コーモラントは乗員が動かす。", en = "Kingfisher is ready on your deck. Change to me with N, fly west and drop sonobuoys (3) to find it sooner. The crew runs Cormorant meanwhile." } } }]
+do = [{ message = { speaker = ["kingfisher"], from = { ja = "カワセミ", en = "Kingfisher" }, text = { ja = "カワセミは甲板で待機中。N で乗り換えて西へ飛び、ソノブイ (3) を落とせば、もっと早く見つかる。その間、コーモラントは乗員が動かす。", en = "Kingfisher is ready on your deck. Change to me with N, fly west and drop sonobuoys (3) to find it sooner. The crew runs Cormorant meanwhile." } } }]
 
 [triggers.submarine_found]
 when = { detected = { unit = "shark", by = "blue" } }
@@ -535,7 +535,7 @@ do = []
 
 [triggers.lookout_told]
 when = { all = [{ done = "lookout" }, { not = { destroyed = ["kingfisher"] } }] }
-do = [{ message = { from = { ja = "カワセミ", en = "Kingfisher" }, text = { ja = "カワセミは浜の沖 2 km へ出て、空から敵を探す。見つけたものは、全員の地図に載る。自分の目で見たければ N で乗り換えてくれ。", en = "Kingfisher goes to a place 2 km off the beach and looks for the enemy from the air. Whatever I find appears on every map. Change to me with N if you want to look for yourself." } } }]
+do = [{ message = { speaker = ["kingfisher"], from = { ja = "カワセミ", en = "Kingfisher" }, text = { ja = "カワセミは浜の沖 2 km へ出て、空から敵を探す。見つけたものは、全員の地図に載る。自分の目で見たければ N で乗り換えてくれ。", en = "Kingfisher goes to a place 2 km off the beach and looks for the enemy from the air. Whatever I find appears on every map. Change to me with N if you want to look for yourself." } } }]
 
 [triggers.ship_goes]
 when = { done = "go" }

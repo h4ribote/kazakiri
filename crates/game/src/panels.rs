@@ -356,13 +356,22 @@ fn finish(session: Res<Session>, mut ending: ResMut<Ending>, mut phase: ResMut<N
     }
 }
 
+/// Heading of the result. A mission that is not decided ends here only because no unit is left.
+fn verdict(outcome: Option<bool>, words: &Words) -> (&'static str, Color) {
+    match outcome {
+        Some(true) => (words.success, GREEN),
+        Some(false) => (words.failure, RED),
+        None => (words.no_unit_left, AMBER),
+    }
+}
+
 fn result(mut commands: Commands, session: Res<Session>, words: Res<Words>, settings: Res<Settings>, mut focus: ResMut<Focus>) {
     let progress = session.world.mission();
-    let success = progress.outcome.unwrap_or(false);
-    focus.interrupt(if success { 1 } else { 0 });
+    let (heading, color) = verdict(progress.outcome, &words);
+    focus.interrupt(if progress.outcome == Some(true) { 1 } else { 0 });
     commands.spawn((cover(Color::srgba(0.0, 0.02, 0.04, 0.55)), DespawnOnExit(Phase::Result))).with_children(|c| {
         c.spawn(boxed()).with_children(|c| {
-            c.spawn((text(if success { words.success } else { words.failure }, 34.0, if success { GREEN } else { RED }), TextShadow { offset: Vec2::splat(1.5), color: SHADOW }));
+            c.spawn((text(heading, 34.0, color), TextShadow { offset: Vec2::splat(1.5), color: SHADOW }));
             c.spawn(text(format!("{}  {}", words.duration, duration(session.time())), 16.0, FAINT));
             c.spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(7), margin: UiRect::vertical(px(12)), ..default() }).with_children(|c| {
                 for (o, status) in progress.mission.objectives.values().zip(&progress.objectives).filter(|(_, s)| **s != Status::Hidden) {
@@ -429,6 +438,12 @@ mod tests {
         assert!(!focus.admits(Act::Restart));
         focus.watch(None, 0.5);
         assert!(focus.admits(Act::Restart), "returning to the window needs no movement");
+    }
+
+    #[test]
+    fn only_a_decided_mission_has_failed() {
+        let words = Words::of("en");
+        assert_eq!([Some(true), Some(false), None].map(|outcome| verdict(outcome, &words).0), [words.success, words.failure, words.no_unit_left]);
     }
 
     #[test]

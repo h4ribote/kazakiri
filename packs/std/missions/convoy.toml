@@ -134,11 +134,11 @@ required = false
 [triggers.welcome]
 when = "start"
 delay = "2s"
-do = [{ message = { from = { ja = "ハルシオン", en = "Halcyon" }, text = { ja = "ウォーデン、護衛に感謝する。港まであと 7 海里だ。", en = "Warden, we are glad to have you. Seven miles to the harbor." } } }]
+do = [{ message = { speaker = ["halcyon"], from = { ja = "ハルシオン", en = "Halcyon" }, text = { ja = "ウォーデン、護衛に感謝する。港まであと 7 海里だ。", en = "Warden, we are glad to have you. Seven miles to the harbor." } } }]
 
 [triggers.first_wave]
 when = { any = [{ detected = { unit = "raider_1", by = "blue" } }, { detected = { unit = "raider_2", by = "blue" } }] }
-do = [{ message = { from = { ja = "戦闘指揮所", en = "Combat center" }, text = { ja = "北西に高速の小型艦 2。ミサイル艇だ。", en = "Two small fast ships in the northwest. Missile boats." } } }]
+do = [{ message = { speaker = ["warden"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "戦闘指揮所", en = "Combat center" }, text = { ja = "北西に高速の小型艦 2。ミサイル艇だ。", en = "Two small fast ships in the northwest. Missile boats." } } }]
 
 [triggers.second_wave]
 when = { time = "5min" }

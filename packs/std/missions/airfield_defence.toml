@@ -125,11 +125,11 @@ mark = { zone = "hills" }
 [triggers.welcome]
 when = "start"
 delay = "2s"
-do = [{ message = { from = { ja = "ハンマー", en = "Hammer" }, text = { ja = "東の丘の向こうにエンジン音。数両いる。", en = "Engines behind the hills in the east. Several of them." } } }]
+do = [{ message = { speaker = ["hammer"], from = { ja = "ハンマー", en = "Hammer" }, text = { ja = "東の丘の向こうにエンジン音。数両いる。", en = "Engines behind the hills in the east. Several of them." } } }]
 
 [triggers.contact]
 when = { any = [{ detected = { unit = "lead_1", by = "blue" } }, { detected = { unit = "lead_2", by = "blue" } }, { detected = { unit = "lead_3", by = "blue" } }] }
-do = [{ message = { from = { ja = "アンビル 2", en = "Anvil 2" }, text = { ja = "敵車両を発見、東。", en = "Hostile vehicles in the east." } } }]
+do = [{ message = { speaker = ["anvil_2"], instead = { ja = "管制", en = "Control" }, from = { ja = "アンビル 2", en = "Anvil 2" }, text = { ja = "敵車両を発見、東。", en = "Hostile vehicles in the east." } } }]
 
 [triggers.flank]
 when = { any = [{ destroyed = ["lead_1", "lead_2"] }, { time = "6min" }] }

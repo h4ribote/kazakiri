@@ -196,7 +196,7 @@ do = [{ order = { unit = "viper", orders = { route = "sortie", attack = ["frigat
 
 [triggers.viper_up]
 when = { all = [{ done = "sortie" }, { airborne = "viper" }] }
-do = [{ message = { from = { ja = "バイパー", en = "Viper" }, text = { ja = "バイパー、離陸した。北から回り込む。", en = "Viper is in the air and comes around from the north." } } }]
+do = [{ message = { speaker = ["viper"], from = { ja = "バイパー", en = "Viper" }, text = { ja = "バイパー、離陸した。北から回り込む。", en = "Viper is in the air and comes around from the north." } } }]
 
 [triggers.frigate_sunk]
 when = { destroyed = ["frigate"] }

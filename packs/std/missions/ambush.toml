@@ -96,7 +96,7 @@ required = false
 [triggers.welcome]
 when = "start"
 delay = "2s"
-do = [{ message = { from = { ja = "マーリン", en = "Merlin" }, text = { ja = "こちらマーリン。レーダーを切って待機中。敵は海峡の西口にいるはずだ。", en = "Merlin here, waiting with silent radars. They should be at the western end of the channel by now." } } }]
+do = [{ message = { speaker = ["merlin"], from = { ja = "マーリン", en = "Merlin" }, text = { ja = "こちらマーリン。レーダーを切って待機中。敵は海峡の西口にいるはずだ。", en = "Merlin here, waiting with silent radars. They should be at the western end of the channel by now." } } }]
 
 [triggers.in_channel]
 when = { any = [
@@ -109,7 +109,7 @@ when = { any = [
     { time = "9min" },
 ] }
 do = [
-    { message = { from = { ja = "マーリン", en = "Merlin" }, text = { ja = "始めよう。レーダー、入れる。", en = "Here we go. Radar is on." } } },
+    { message = { speaker = ["merlin"], from = { ja = "マーリン", en = "Merlin" }, text = { ja = "始めよう。レーダー、入れる。", en = "Here we go. Radar is on." } } },
     { order = { unit = "merlin", orders = { attack = ["frigate"], switches = { surface_radar = true } } } },
     { order = { unit = "kestrel", orders = { attack = ["frigate"], switches = { surface_radar = true } } } },
 ]

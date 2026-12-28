@@ -193,3 +193,9 @@ do = [
 when = { destroyed = ["kingfisher"] }
 repeat = true
 do = [{ restart = ["kingfisher"] }]
+
+# The helicopter comes back to the deck of the new ship.
+[triggers.ship_lost]
+when = { destroyed = ["cormorant"] }
+repeat = true
+do = [{ restart = ["cormorant", "kingfisher"] }]

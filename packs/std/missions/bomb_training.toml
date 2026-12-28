@@ -131,6 +131,25 @@ do = [
 when = { destroyed = ["truck_1", "truck_2", "truck_3"] }
 do = [{ complete = "trucks" }]
 
+# Lost aircraft come back.
+[triggers.mallet_lost]
+when = { destroyed = ["mallet"] }
+delay = "4s"
+repeat = true
+do = [
+    { restart = ["mallet"] },
+    { message = { from = { ja = "射爆場", en = "Range control" }, text = { ja = "気にするな。新しいマレットが、始めの空域から来る。", en = "Never mind. A new Mallet comes in from where you began." } } },
+]
+
+[triggers.chisel_lost]
+when = { destroyed = ["chisel"] }
+delay = "4s"
+repeat = true
+do = [
+    { restart = ["chisel"] },
+    { message = { from = { ja = "射爆場", en = "Range control" }, text = { ja = "気にするな。新しいチゼルが沖で待っている。", en = "Never mind. A new Chisel is waiting offshore." } } },
+]
+
 [triggers.finished]
 when = { all = [{ destroyed = ["hulk", "depot"] }, { destroyed = ["truck_1", "truck_2", "truck_3"] }] }
 delay = "3s"

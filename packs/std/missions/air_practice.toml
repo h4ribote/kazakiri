@@ -148,11 +148,30 @@ do = [
     { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "よく見えるだろう。右ボタンとホイールで拡大できる。帰るときは L だ。飛行場に自動で着陸する。", en = "A good view, is it not? The right button and the wheel magnify it. L brings the drone back and lands it on the airfield." } } },
 ]
 
-# The player ends the practice.
+# Broken aircraft are replaced.
+[triggers.argus_lost]
+when = { destroyed = ["argus"] }
+delay = "4s"
+repeat = true
+do = [
+    { restart = ["argus"] },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "気にするな。新しいアーガスが、始めの空域にいる。", en = "Never mind. A new Argus flies where you began." } } },
+]
+
+[triggers.kestrel_lost]
+when = { destroyed = ["kestrel"] }
+delay = "4s"
+repeat = true
+do = [
+    { restart = ["kestrel"] },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "気にするな。新しいケストレルが飛んでいる。", en = "Never mind. A new Kestrel is in the air." } } },
+]
+
+# The player ends the practice on any of the airfields.
 [triggers.home]
 when = { any = [
-    { all = [{ manned = "argus" }, { landed = { unit = "argus", airfield = "main" } }] },
-    { all = [{ manned = "kestrel" }, { landed = { unit = "kestrel", airfield = "main" } }] },
+    { all = [{ manned = "argus" }, { landed = { unit = "argus" } }] },
+    { all = [{ manned = "kestrel" }, { landed = { unit = "kestrel" } }] },
 ] }
 delay = "2s"
 do = [

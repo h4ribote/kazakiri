@@ -1028,6 +1028,27 @@ fn carriers_carry_what_fits() {
 }
 
 #[test]
+fn messages_tell_who_speaks() {
+    let say = |message: &str| {
+        let packs = Packs::full();
+        packs.write("b/missions/own.toml", &format!("extends = \"a:mission\"\nunits.hero.name = {{ en = \"Argus (radar plane)\", ja = \"Arugasu\" }}\ntriggers.t = {{ when = \"start\", do = [{{ message = {{ text = \"Look out\", {message} }} }}] }}"));
+        packs.mistakes()
+    };
+    let named = "b/missions/own.toml:3: triggers.t.do[0].message.from: this is the name of \"hero\", who would go on talking after the loss; tell who speaks with speaker = [\"hero\"]";
+    for (message, mistake) in [
+        ("from = \"Control\"", None),
+        ("from = \"Argus\"", Some(named)),
+        ("from = { en = \"The plane\", ja = \"Arugasu\" }", Some(named)),
+        ("from = \"Argus\", speaker = [\"hero\"]", None),
+        ("from = \"Argus\", speaker = [\"hero\"], instead = \"Control\"", None),
+        ("from = \"Argus\", speaker = [\"heron\"]", Some("b/missions/own.toml:3: triggers.t.do[0].message.speaker[0]: the mission has no unit \"heron\"; did you mean \"hero\"?")),
+        ("from = \"Control\", instead = \"Base\"", Some("b/missions/own.toml:3: triggers.t.do[0].message.instead: somebody only speaks instead of units; name them in \"speaker\"")),
+    ] {
+        assert_eq!(say(message), Vec::from_iter(mistake), "{message}");
+    }
+}
+
+#[test]
 fn landing_ships_fit_together_and_get_their_beach() {
     let lander = "extends = \"b:boat\"\nmotion.beaching = { foot = \"5m\", draft = \"1m\", ride = \"0.3m\" }";
     let own = |change: &str| mistakes_with_boat(&[("b/units/lander.toml", lander), ("b/units/own.toml", &format!("extends = \"b:lander\"\n{change}"))]);

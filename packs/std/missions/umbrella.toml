@@ -304,17 +304,17 @@ do = [{ message = { from = { ja = "司令部", en = "Headquarters" }, text = { j
 [triggers.stands]
 when = { all = [{ set_up = "lantern" }, { manned = "lantern" }, { not = { done = "scout" } }] }
 delay = "2s"
-do = [{ message = { from = { ja = "スチュワード", en = "Steward" }, text = { ja = "アンテナが立った。90 度の幅の中の敵を、まとめて捉えられる。近い敵の方へ自分で回るが、T で選んだ敵がいれば、そちらを向く。Tab の地図に、見える範囲が出る。次は N で発射車へ移ってみろ。", en = "Your antenna is up and holds every target in a sector of 90 degrees. It turns toward the nearest enemy by itself, or toward the one that you choose with T. The map on Tab shows where it looks. Now try the launcher, with N." } } }]
+do = [{ message = { speaker = ["steward"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "スチュワード", en = "Steward" }, text = { ja = "アンテナが立った。90 度の幅の中の敵を、まとめて捉えられる。近い敵の方へ自分で回るが、T で選んだ敵がいれば、そちらを向く。Tab の地図に、見える範囲が出る。次は N で発射車へ移ってみろ。", en = "Your antenna is up and holds every target in a sector of 90 degrees. It turns toward the nearest enemy by itself, or toward the one that you choose with T. The map on Tab shows where it looks. Now try the launcher, with N." } } }]
 
 [triggers.in_quiver]
 when = { all = [{ any = [{ manned = "quiver_1" }, { manned = "quiver_2" }] }, { not = { done = "scout_seen" } }] }
 delay = "1s"
-do = [{ message = { from = { ja = "クイーバー", en = "Quiver" }, text = { ja = "発射車だ。自分では何も見えず、ランタンが捉えている敵だけを撃てる。ミサイルは 4 発ある。撃ち尽くすと、ミュールが積むのに 5 分かかる。", en = "This is the launcher. It sees nothing itself, and only fires at what Lantern holds. It has four missiles. When they are gone, Mule needs five minutes to load new ones." } } }]
+do = [{ message = { speaker = ["quiver_1", "quiver_2"], from = { ja = "クイーバー", en = "Quiver" }, text = { ja = "発射車だ。自分では何も見えず、ランタンが捉えている敵だけを撃てる。ミサイルは 4 発ある。撃ち尽くすと、ミュールが積むのに 5 分かかる。", en = "This is the launcher. It sees nothing itself, and only fires at what Lantern holds. It has four missiles. When they are gone, Mule needs five minutes to load new ones." } } }]
 
 [triggers.in_steward]
 when = { all = [{ manned = "steward" }, { not = { done = "scout_seen" } }] }
 delay = "1s"
-do = [{ message = { from = { ja = "スチュワード", en = "Steward" }, text = { ja = "指令車だ。武器は無いが、アーガスの見ている空がここへ届く。このマストが立っている間、ランタンは黙って待てる。敵が来たら、Tab の地図をホイールで縮小して見ろ。", en = "This is the command vehicle. It has no weapon, but what Argus sees arrives here. As long as this mast stands, Lantern can wait in silence. When enemies come, open the map with Tab and zoom out with the wheel." } } }]
+do = [{ message = { speaker = ["steward"], from = { ja = "スチュワード", en = "Steward" }, text = { ja = "指令車だ。武器は無いが、アーガスの見ている空がここへ届く。このマストが立っている間、ランタンは黙って待てる。敵が来たら、Tab の地図をホイールで縮小して見ろ。", en = "This is the command vehicle. It has no weapon, but what Argus sees arrives here. As long as this mast stands, Lantern can wait in silence. When enemies come, open the map with Tab and zoom out with the wheel." } } }]
 
 [triggers.lesson_time]
 when = { all = [{ set_up = "lantern" }, { set_up = "quiver_1" }, { any = [{ manned = "quiver_1" }, { manned = "quiver_2" }] }] }
@@ -329,19 +329,19 @@ do = [{ spawn = ["snoop"] }]
 [triggers.scout_seen]
 when = { detected = { unit = "snoop", by = "blue" } }
 delay = "4s"
-do = [{ message = { from = { ja = "アーガス", en = "Argus" }, text = { ja = "東から 1 機、まっすぐ港へ来る。偵察の無人機だ。武器は無い。クイーバー、T で選んで、近づくのを待て。Tab の地図をホイールで縮小すれば、来るのが見える。", en = "One aircraft from the east, straight toward the port. It is a reconnaissance drone without weapons. Quiver, choose it with T, and let it come nearer. The map on Tab shows it when you zoom out with the wheel." } } }]
+do = [{ message = { speaker = ["argus"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "アーガス", en = "Argus" }, text = { ja = "東から 1 機、まっすぐ港へ来る。偵察の無人機だ。武器は無い。クイーバー、T で選んで、近づくのを待て。Tab の地図をホイールで縮小すれば、来るのが見える。", en = "One aircraft from the east, straight toward the port. It is a reconnaissance drone without weapons. Quiver, choose it with T, and let it come nearer. The map on Tab shows it when you zoom out with the wheel." } } }]
 
 [triggers.scout_near]
 when = { inside = { unit = "snoop", zone = "near" } }
 do = [
     { order = { unit = "quiver_1", orders = {} } },
-    { message = { from = { ja = "スチュワード", en = "Steward" }, text = { ja = "30 km を切った。クイーバー、「射撃可能」と出たら Space だ。続けて 2 発撃て。", en = "It is within 30 kilometres. Quiver, press Space when you are ready to fire, and then once more. Two missiles hardly ever miss." } } },
+    { message = { speaker = ["steward"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "スチュワード", en = "Steward" }, text = { ja = "30 km を切った。クイーバー、「射撃可能」と出たら Space だ。続けて 2 発撃て。", en = "It is within 30 kilometres. Quiver, press Space when you are ready to fire, and then once more. Two missiles hardly ever miss." } } },
 ]
 
 [triggers.first_shot]
 when = { any = [{ launched = { by = "quiver_1", class = "missile" } }, { launched = { by = "quiver_2", class = "missile" } }] }
 delay = "3s"
-do = [{ message = { from = { ja = "ランタン", en = "Lantern" }, text = { ja = "ミサイルが飛んでいる。当たるまで、こちらのアンテナが導く。その間はレーダーを切れない。", en = "Missile on its way. My antenna guides it until it hits, so the radar has to stay on." } } }]
+do = [{ message = { speaker = ["lantern"], from = { ja = "ランタン", en = "Lantern" }, text = { ja = "ミサイルが飛んでいる。当たるまで、こちらのアンテナが導く。その間はレーダーを切れない。", en = "Missile on its way. My antenna guides it until it hits, so the radar has to stay on." } } }]
 
 [triggers.scout_late]
 when = { done = "scout_near" }
@@ -367,12 +367,12 @@ do = [
 [triggers.first_wave_led]
 when = { all = [{ done = "first_wave" }, { not = { manned = "lantern" } }, { not = { done = "first_wave_seen" } }] }
 delay = "4s"
-do = [{ message = { from = { ja = "アーガス", en = "Argus" }, text = { ja = "無人機は片付いた。だが、戦闘機が 2 機、東から高く来る。狙いは私だ。ランタンは電波を止めた。遠くから聞こえれば、逃げられるからだ。私の見ている敵は、部隊が黙っていても地図に出る。", en = "That was the drone. Now two fighters come from the east, and high. They are after me. Lantern has fallen silent, because they turn away if they hear it from afar. You see my marks on the map even while the battery is silent." } } }]
+do = [{ message = { speaker = ["argus"], from = { ja = "アーガス", en = "Argus" }, text = { ja = "無人機は片付いた。だが、戦闘機が 2 機、東から高く来る。狙いは私だ。ランタンは電波を止めた。遠くから聞こえれば、逃げられるからだ。私の見ている敵は、部隊が黙っていても地図に出る。", en = "That was the drone. Now two fighters come from the east, and high. They are after me. Lantern has fallen silent, because they turn away if they hear it from afar. You see my marks on the map even while the battery is silent." } } }]
 
 [triggers.first_wave_seen]
 when = { all = [{ done = "first_wave" }, { manned = "lantern" }, { not = { done = "first_wave_led" } }] }
 delay = "4s"
-do = [{ message = { from = { ja = "アーガス", en = "Argus" }, text = { ja = "無人機は片付いた。だが、戦闘機が 2 機、東から高く来る。狙いは私だ。ランタン、R で電波を止めろ。遠くから聞こえれば、逃げられる。私の見ている敵は、黙っていても地図に出る。", en = "That was the drone. Now two fighters come from the east, and high. They are after me. Lantern, switch the radar off with R. If they hear it from afar, they turn away. You see my marks on the map even while you are silent." } } }]
+do = [{ message = { speaker = ["argus"], from = { ja = "アーガス", en = "Argus" }, text = { ja = "無人機は片付いた。だが、戦闘機が 2 機、東から高く来る。狙いは私だ。ランタン、R で電波を止めろ。遠くから聞こえれば、逃げられる。私の見ている敵は、黙っていても地図に出る。", en = "That was the drone. Now two fighters come from the east, and high. They are after me. Lantern, switch the radar off with R. If they hear it from afar, they turn away. You see my marks on the map even while you are silent." } } }]
 
 # For the crews this begins again with every approach.
 [triggers.look]
@@ -399,11 +399,11 @@ do = []
 
 [triggers.first_fire]
 when = { all = [{ done = "first_wave_near" }, { manned = "lantern" }, { not = { done = "first_fire_led" } }] }
-do = [{ message = { from = { ja = "スチュワード", en = "Steward" }, text = { ja = "30 km を切った。今だ、R でレーダーを入れろ。クイーバーが撃つ。当たるまで切るな。", en = "They are within 30 kilometres. Now, radar on with R. Quiver will fire. Keep it on until the missiles hit." } } }]
+do = [{ message = { speaker = ["steward"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "スチュワード", en = "Steward" }, text = { ja = "30 km を切った。今だ、R でレーダーを入れろ。クイーバーが撃つ。当たるまで切るな。", en = "They are within 30 kilometres. Now, radar on with R. Quiver will fire. Keep it on until the missiles hit." } } }]
 
 [triggers.first_fire_led]
 when = { all = [{ done = "first_wave_near" }, { not = { manned = "lantern" } }, { not = { done = "first_fire" } }] }
-do = [{ message = { from = { ja = "スチュワード", en = "Steward" }, text = { ja = "30 km を切った。ランタンがレーダーを入れる。クイーバー、1 機に 2 発ずつ撃て。", en = "They are within 30 kilometres, and Lantern switches its radar on. Quiver, fire two missiles at each of them." } } }]
+do = [{ message = { speaker = ["steward"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "スチュワード", en = "Steward" }, text = { ja = "30 km を切った。ランタンがレーダーを入れる。クイーバー、1 機に 2 発ずつ撃て。", en = "They are within 30 kilometres, and Lantern switches its radar on. Quiver, fire two missiles at each of them." } } }]
 
 # Those who have turned away come back once.
 [triggers.first_wave_again]
@@ -434,22 +434,22 @@ when = { all = [{ done = "first_wave" }, { done = "first_wave_gone" }] }
 delay = "20s"
 do = [
     { spawn = ["bishop", "growl", "kraken"] },
-    { message = { from = { ja = "アーガス", en = "Argus" }, text = { ja = "空は片付いた。沖の 60 km に、呼びかけに答えない貨物船が止まっている。目を離さないでおく。", en = "The sky is clear. A freighter has stopped 60 kilometres off the coast, and does not answer. I will keep an eye on it." } } },
+    { message = { speaker = ["argus"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "アーガス", en = "Argus" }, text = { ja = "空は片付いた。沖の 60 km に、呼びかけに答えない貨物船が止まっている。目を離さないでおく。", en = "The sky is clear. A freighter has stopped 60 kilometres off the coast, and does not answer. I will keep an eye on it." } } },
 ]
 
 [triggers.noise]
 when = { done = "second_wave" }
 delay = "35s"
-do = [{ message = { from = { ja = "スチュワード", en = "Steward" }, text = { ja = "また来る。戦闘機と、その後ろに電子戦機だ。近づくまで、ランタンのレーダーは切っておけ。入れても、その方向は妨害電波で遠くが見えない。電子戦機は、ランタンの電波を追うミサイルも積んでいる。", en = "They are coming again: a fighter, and a jammer behind it. The radar of Lantern stays off until they are near. Even when it is on, noise hides what is far away in that direction. The jammer also carries missiles that follow the radio waves of Lantern." } } }]
+do = [{ message = { speaker = ["steward"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "スチュワード", en = "Steward" }, text = { ja = "また来る。戦闘機と、その後ろに電子戦機だ。近づくまで、ランタンのレーダーは切っておけ。入れても、その方向は妨害電波で遠くが見えない。電子戦機は、ランタンの電波を追うミサイルも積んでいる。", en = "They are coming again: a fighter, and a jammer behind it. The radar of Lantern stays off until they are near. Even when it is on, noise hides what is far away in that direction. The jammer also carries missiles that follow the radio waves of Lantern." } } }]
 
 [triggers.second_wave_near]
 when = { any = [{ inside = { unit = "bishop", zone = "near" } }, { inside = { unit = "growl", zone = "near" } }] }
-do = [{ message = { from = { ja = "スチュワード", en = "Steward" }, text = { ja = "戦闘機が 30 km を切った。電波を出せば撃てるが、電子戦機にも見つかる。見張るか、隠れるか。ランタンに乗っているなら、決めるのはおまえだ。", en = "The fighter is within 30 kilometres. With the radar on you can fire, but the jammer will find you. To look or to hide: in the seat of Lantern, that is your decision." } } }]
+do = [{ message = { speaker = ["steward"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "スチュワード", en = "Steward" }, text = { ja = "戦闘機が 30 km を切った。電波を出せば撃てるが、電子戦機にも見つかる。見張るか、隠れるか。ランタンに乗っているなら、決めるのはおまえだ。", en = "The fighter is within 30 kilometres. With the radar on you can fire, but the jammer will find you. To look or to hide: in the seat of Lantern, that is your decision." } } }]
 
 [triggers.homing]
 when = { all = [{ launched = { by = "growl", class = "missile" } }, { manned = "lantern" }, { not = { done = "found_out" } }] }
 delay = "5s"
-do = [{ message = { from = { ja = "アーガス", en = "Argus" }, text = { ja = "ランタンの電波を追うミサイルが来る。撃ち落とせないと思ったら、R でレーダーを止めろ。通り過ぎたら、もう一度 R だ。止めている間、部隊は撃てない。", en = "A missile is following the radio waves of Lantern. If you cannot shoot it down, switch the radar off with R, and on again when it has passed. While it is off, the battery cannot fire." } } }]
+do = [{ message = { speaker = ["argus"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "アーガス", en = "Argus" }, text = { ja = "ランタンの電波を追うミサイルが来る。撃ち落とせないと思ったら、R でレーダーを止めろ。通り過ぎたら、もう一度 R だ。止めている間、部隊は撃てない。", en = "A missile is following the radio waves of Lantern. If you cannot shoot it down, switch the radar off with R, and on again when it has passed. While it is off, the battery cannot fire." } } }]
 
 [triggers.second_wave_time]
 when = { done = "second_wave" }
@@ -472,7 +472,7 @@ when = { all = [{ done = "found_out" }, { not = { destroyed = ["kraken"] } }] }
 do = [
     { reveal = "move" },
     { reveal = "launch_ship" },
-    { message = { from = { ja = "アーガス", en = "Argus" }, text = { ja = "貨物船が船倉を開けた。中は弾道ミサイルだ。あれは動かないものにしか当たらないが、敵はランタンの場所を知っている。G で撤収し、西の街道に出て、北の円まで走れ。4 分ある。", en = "The freighter has opened its hold, and there are ballistic missiles inside. They only hit what does not move, but the enemy knows where Lantern stands. Pack up with G, and take the main road west of you north to the circle. You have four minutes." } } },
+    { message = { speaker = ["argus"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "アーガス", en = "Argus" }, text = { ja = "貨物船が船倉を開けた。中は弾道ミサイルだ。あれは動かないものにしか当たらないが、敵はランタンの場所を知っている。G で撤収し、西の街道に出て、北の円まで走れ。4 分ある。", en = "The freighter has opened its hold, and there are ballistic missiles inside. They only hit what does not move, but the enemy knows where Lantern stands. Pack up with G, and take the main road west of you north to the circle. You have four minutes." } } },
 ]
 
 [triggers.first_launch]
@@ -485,12 +485,12 @@ when = { launched = { by = "kraken", class = "missile" } }
 delay = "5s"
 do = [
     { order = { unit = "kraken", orders = { switches = { launcher = false } } } },
-    { message = { from = { ja = "アーガス", en = "Argus" }, text = { ja = "発射船から弾道ミサイルが上がった。落ち始めると、地図に赤い印で場所が出る。円の中にいるなら離れろ。", en = "The ship has launched a ballistic missile. When it begins to fall, a red mark on the map shows where. If you are inside that circle, get out." } } },
+    { message = { speaker = ["argus"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "アーガス", en = "Argus" }, text = { ja = "発射船から弾道ミサイルが上がった。落ち始めると、地図に赤い印で場所が出る。円の中にいるなら離れろ。", en = "The ship has launched a ballistic missile. When it begins to fall, a red mark on the map shows where. If you are inside that circle, get out." } } },
 ]
 
 [triggers.arriving]
 when = { all = [{ done = "found_out" }, { manned = "lantern" }, { inside = { unit = "lantern", zone = "post_2" } }, { not = { set_up = "lantern" } }] }
-do = [{ message = { from = { ja = "ミュール 2", en = "Mule 2" }, text = { ja = "ここだ。平らな所で止まり、G で展開しろ。レーダーは入れておけ。", en = "This is the place. Stop where the ground is level, and set up with G. Leave the radar on." } } }]
+do = [{ message = { speaker = ["mule_2"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "ミュール 2", en = "Mule 2" }, text = { ja = "ここだ。平らな所で止まり、G で展開しろ。レーダーは入れておけ。", en = "This is the place. Stop where the ground is level, and set up with G. Leave the radar on." } } }]
 
 [triggers.in_place]
 when = { all = [{ done = "found_out" }, { set_up = "lantern" }, { inside = { unit = "lantern", zone = "post_2" } }] }
@@ -499,7 +499,7 @@ do = [{ complete = "move" }]
 [triggers.ready_again]
 when = { all = [{ done = "in_place" }, { not = { done = "over" } }] }
 delay = "3s"
-do = [{ message = { from = { ja = "ミュール 2", en = "Mule 2" }, text = { ja = "展開を確認した。弾薬はここにもある。クイーバーは、私のそばに止まれば積み直せる。", en = "You are set up again. I have more ammunition here. Quiver loads again while it stands beside me." } } }]
+do = [{ message = { speaker = ["mule_2"], from = { ja = "ミュール 2", en = "Mule 2" }, text = { ja = "展開を確認した。弾薬はここにもある。クイーバーは、私のそばに止まれば積み直せる。", en = "You are set up again. I have more ammunition here. Quiver loads again while it stands beside me." } } }]
 
 # The rest waits for the battery, but not for ever.
 [triggers.pause]
@@ -555,7 +555,7 @@ do = [{ complete = "launch_ship" }]
 [triggers.ship_sunk_told]
 when = { all = [{ done = "ship_sunk" }, { not = { done = "over" } }] }
 delay = "2s"
-do = [{ message = { from = { ja = "アーガス", en = "Argus" }, text = { ja = "発射船が沈んでいく。もう弾道ミサイルは上がらない。", en = "The launch ship is going down. There will be no more ballistic missiles." } } }]
+do = [{ message = { speaker = ["argus"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "アーガス", en = "Argus" }, text = { ja = "発射船が沈んでいく。もう弾道ミサイルは上がらない。", en = "The launch ship is going down. There will be no more ballistic missiles." } } }]
 
 # The end: the ship is sunk or empty, its last missiles have come down, and the fighters are gone or have had their time.
 [triggers.ship_silent]
@@ -598,7 +598,7 @@ do = [
 [triggers.radar_lost]
 when = { all = [{ destroyed = ["lantern"] }, { not = { done = "over" } }] }
 delay = "3s"
-do = [{ message = { from = { ja = "スチュワード", en = "Steward" }, text = { ja = "ランタンを失った。発射車はもう撃てない。N で戦闘機に移り、コブラで発射船を沈めろ。", en = "Lantern is lost, and the launchers cannot fire any more. Change to the fighters with N, and sink the launch ship with Cobra." } } }]
+do = [{ message = { speaker = ["steward"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "スチュワード", en = "Steward" }, text = { ja = "ランタンを失った。発射車はもう撃てない。N で戦闘機に移り、コブラで発射船を沈めろ。", en = "Lantern is lost, and the launchers cannot fire any more. Change to the fighters with N, and sink the launch ship with Cobra." } } }]
 
 [triggers.vehicle_lost]
 when = { any = [{ destroyed = ["lantern"] }, { destroyed = ["quiver_1"] }, { destroyed = ["quiver_2"] }, { destroyed = ["steward"] }] }
@@ -615,7 +615,7 @@ do = [{ fail = "argus" }]
 [triggers.argus_lost_told]
 when = { all = [{ done = "argus_lost" }, { not = { done = "over" } }] }
 delay = "3s"
-do = [{ message = { from = { ja = "スチュワード", en = "Steward" }, text = { ja = "アーガスが落ちた。遠くを見る者はもういない。ランタンは自分の目で見張るしかない。", en = "Argus is down, and nobody watches the far sky any more. Lantern has to look for itself." } } }]
+do = [{ message = { speaker = ["steward"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "スチュワード", en = "Steward" }, text = { ja = "アーガスが落ちた。遠くを見る者はもういない。ランタンは自分の目で見張るしかない。", en = "Argus is down, and nobody watches the far sky any more. Lantern has to look for itself." } } }]
 
 [triggers.argus_safe]
 when = { all = [{ done = "over" }, { not = { done = "argus_lost" } }] }

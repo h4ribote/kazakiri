@@ -190,7 +190,13 @@ impl World {
 
     fn act(&mut self, action: &Action) {
         match action {
-            Action::Message { text, from } => self.events.push(Event::Message { from: from.clone(), text: text.clone() }),
+            Action::Message { text, from, speaker, instead } => {
+                let speaks = |name: &String| self.progress.appeared.contains_key(name) && !self.lost(name);
+                let lives = speaker.is_empty() || speaker.iter().any(speaks);
+                if lives || instead.is_some() {
+                    self.events.push(Event::Message { from: if lives { from } else { instead }.clone(), text: text.clone() });
+                }
+            }
             Action::Spawn(units) => {
                 let mission = self.progress.mission.clone();
                 // Carriers appear before what they carry, and nothing appears inside of one that is gone.

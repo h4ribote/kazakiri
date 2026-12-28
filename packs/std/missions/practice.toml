@@ -336,8 +336,9 @@ do = [
 when = { all = [{ done = "on_pad" }, { manned = "heron" }, { airborne = "heron" }, { inside = { unit = "heron", zone = "above_pad" } }] }
 do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "今度は L を押して、手を離せ。近くの平らな場所を選んで、自動で降りる。", en = "Now press L and let go. It chooses a level place nearby and lands by itself." } } }]
 
+# The level place that it chooses may lie outside of the airfield.
 [triggers.landed_by_itself]
-when = { all = [{ done = "up_again" }, { manned = "heron" }, { landed = { unit = "heron", airfield = "main" } }] }
+when = { all = [{ done = "up_again" }, { manned = "heron" }, { landed = { unit = "heron" } }] }
 do = [
     { complete = "by_itself" },
     { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "ヘリコプターは卒業だ。N でほかの乗り物も試せ。終えるときは、西の端の円に入ればいい。", en = "You have mastered the helicopter. Try the other seats with N. To finish, enter the circle at the western end." } } },
@@ -529,6 +530,106 @@ when = { all = [{ done = "in_carrier" }, { manned = "carrier" }, { inside = { un
 do = [
     { complete = "carrier" },
     { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "大きな艦も操れたな。V で艦橋からの眺めも見ておけ。", en = "You can handle large ships as well. Have a look from the bridge with V." } } },
+]
+
+# Lost seats come back, together with what they carry.
+[triggers.heron_lost]
+when = { destroyed = ["heron"] }
+delay = "4s"
+repeat = true
+do = [
+    { restart = ["heron"] },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "気にするな。新しいヘロンが飛行場にある。", en = "Never mind. A new Heron stands on the airfield." } } },
+]
+
+[triggers.badger_lost]
+when = { destroyed = ["badger"] }
+delay = "4s"
+repeat = true
+do = [
+    { restart = ["badger", "team_1", "team_2"] },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "気にするな。新しいバジャーが、班を乗せて待っている。", en = "Never mind. A new Badger is waiting with its teams." } } },
+]
+
+[triggers.otter_lost]
+when = { destroyed = ["otter"] }
+delay = "4s"
+repeat = true
+do = [
+    { restart = ["otter"] },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "気にするな。新しいオッターが海岸にある。", en = "Never mind. A new Otter stands at the shore." } } },
+]
+
+[triggers.picket_lost]
+when = { destroyed = ["picket"] }
+delay = "4s"
+repeat = true
+do = [
+    { restart = ["picket"] },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "気にするな。新しいピケットを用意した。", en = "Never mind. A new Picket is ready." } } },
+]
+
+[triggers.boulder_lost]
+when = { destroyed = ["boulder"] }
+delay = "4s"
+repeat = true
+do = [
+    { restart = ["boulder"] },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "気にするな。新しいボルダーを用意した。", en = "Never mind. A new Boulder is ready." } } },
+]
+
+[triggers.hailstone_lost]
+when = { destroyed = ["hailstone"] }
+delay = "4s"
+repeat = true
+do = [
+    { restart = ["hailstone"] },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "気にするな。新しいヘイルストーンを用意した。", en = "Never mind. A new Hailstone is ready." } } },
+]
+
+[triggers.merlin_lost]
+when = { destroyed = ["merlin"] }
+delay = "4s"
+repeat = true
+do = [
+    { restart = ["merlin"] },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "気にするな。新しいマーリンが配置についた。", en = "Never mind. A new Merlin is in its place." } } },
+]
+
+[triggers.gull_lost]
+when = { destroyed = ["gull"] }
+delay = "4s"
+repeat = true
+do = [
+    { restart = ["gull"] },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "気にするな。新しいガルが港にいる。", en = "Never mind. A new Gull lies in the harbor." } } },
+]
+
+[triggers.pelican_lost]
+when = { destroyed = ["pelican"] }
+delay = "4s"
+repeat = true
+do = [
+    { restart = ["pelican", "anvil"] },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "気にするな。新しいペリカンが、戦車を積んで浜の沖にいる。", en = "Never mind. A new Pelican lies off the beach with its tank." } } },
+]
+
+[triggers.ferry_lost]
+when = { destroyed = ["ferry"] }
+delay = "4s"
+repeat = true
+do = [
+    { restart = ["ferry"] },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "気にするな。新しいフェリーが沖を走っている。", en = "Never mind. A new Ferry sails offshore." } } },
+]
+
+[triggers.carrier_lost]
+when = { destroyed = ["carrier"] }
+delay = "4s"
+repeat = true
+do = [
+    { restart = ["carrier"] },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "気にするな。新しい空母が南の海にいる。", en = "Never mind. A new carrier sails in the south." } } },
 ]
 
 # The player ends the practice.

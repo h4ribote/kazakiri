@@ -211,12 +211,12 @@ delay = "2s"
 do = [{ message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "ボルダー、まず G で展開しろ。脚を下ろすまでは撃てない。ピケットが丘へ向かっている。", en = "Boulder, press G to set up first. You cannot fire before your spades are down. Picket is on its way to the hill." } } }]
 
 [triggers.ready]
-when = { all = [{ set_up = "boulder_1" }, { not = { done = "column_seen" } }] }
+when = { all = [{ set_up = "boulder_1" }, { not = { done = "column_seen" } }, { not = { destroyed = ["picket"] } }] }
 do = [{ message = { from = { ja = "司令部", en = "Headquarters" }, text = { ja = "展開を確認した。そのまま待て。撃つ相手はピケットが見つける。", en = "Your gun is set up. Stay there. Picket will find you something to fire at." } } }]
 
 [triggers.on_crest]
 when = { all = [{ inside = { unit = "picket", zone = "crest" } }, { not = { detected = { unit = "column_1", by = "blue" } } }] }
-do = [{ message = { from = { ja = "ピケット", en = "Picket" }, text = { ja = "ピケット、丘の上に着いた。マストを上げる。", en = "Picket is on the hill. The mast is going up." } } }]
+do = [{ message = { speaker = ["picket"], from = { ja = "ピケット", en = "Picket" }, text = { ja = "ピケット、丘の上に着いた。マストを上げる。", en = "Picket is on the hill. The mast is going up." } } }]
 
 [triggers.column_seen]
 when = { any = [{ detected = { unit = "column_1", by = "blue" } }, { detected = { unit = "column_2", by = "blue" } }, { detected = { unit = "column_3", by = "blue" } }] }
@@ -225,7 +225,7 @@ do = []
 
 [triggers.first_target]
 when = { all = [{ done = "column_seen" }, { not = { complete = "column" } }] }
-do = [{ message = { from = { ja = "ピケット", en = "Picket" }, text = { ja = "敵の補給部隊が畑に止まっている。Tab で地図を開き、赤い印を左ボタンで選べ。「射撃可能」と出たら Space だ。", en = "An enemy supply column stands in the fields. Open the map with Tab, click a red mark, and hold Space when you are ready to fire." } } }]
+do = [{ message = { speaker = ["picket"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "ピケット", en = "Picket" }, text = { ja = "敵の補給部隊が畑に止まっている。Tab で地図を開き、赤い印を左ボタンで選べ。「射撃可能」と出たら Space だ。", en = "An enemy supply column stands in the fields. Open the map with Tab, click a red mark, and hold Space when you are ready to fire." } } }]
 
 [triggers.picket_lost]
 when = { all = [{ destroyed = ["picket"] }, { not = { all = [{ complete = "column" }, { complete = "guns" }] } }] }
@@ -235,7 +235,7 @@ do = [{ message = { from = { ja = "司令部", en = "Headquarters" }, text = { j
 [triggers.shells_out]
 when = { all = [{ done = "first_target" }, { any = [{ launched = { by = "boulder_1", class = "shell" } }, { launched = { by = "boulder_2", class = "shell" } }] }] }
 delay = "3s"
-do = [{ message = { from = { ja = "ピケット", en = "Picket" }, text = { ja = "弾着を見ている。最初は外れるが、1 発落ちるたびにずれが半分になる。同じ所を撃ち続けろ。", en = "I am watching for your shells. The first ones will miss, but every impact halves the error. Keep firing at the same place." } } }]
+do = [{ message = { speaker = ["picket"], from = { ja = "ピケット", en = "Picket" }, text = { ja = "弾着を見ている。最初は外れるが、1 発落ちるたびにずれが半分になる。同じ所を撃ち続けろ。", en = "I am watching for your shells. The first ones will miss, but every impact halves the error. Keep firing at the same place." } } }]
 
 [triggers.column_gone]
 when = { destroyed = ["column_1", "column_2", "column_3"] }
@@ -248,13 +248,13 @@ delay = "10s"
 do = [
     { spawn = ["gun_1", "gun_2"] },
     { reveal = "guns" },
-    { message = { from = { ja = "ピケット", en = "Picket" }, text = { ja = "榴弾砲が 2 両、ケルムーアの方へ走っていく。1 両は丘の陰に消えた。", en = "Two howitzers are driving toward Kelmoor. One of them has vanished behind a rise." } } },
+    { message = { speaker = ["picket"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "ピケット", en = "Picket" }, text = { ja = "榴弾砲が 2 両、ケルムーアの方へ走っていく。1 両は丘の陰に消えた。", en = "Two howitzers are driving toward Kelmoor. One of them has vanished behind a rise." } } },
 ]
 
 [triggers.incoming]
 when = { any = [{ launched = { by = "gun_1", class = "shell" } }, { launched = { by = "gun_2", class = "shell" } }] }
 delay = "3s"
-do = [{ message = { from = { ja = "エコー", en = "Echo" }, text = { ja = "敵の砲撃だ。30 秒ほどで落ちる。G で撤収して動け。300 m も離れればよい。南の陣地が空いている。", en = "Enemy shells in the air, about 30 seconds to impact. Pack up with G and move. Three hundred metres are enough, and the southern position is free." } } }]
+do = [{ message = { speaker = ["echo"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "エコー", en = "Echo" }, text = { ja = "敵の砲撃だ。30 秒ほどで落ちる。G で撤収して動け。300 m も離れればよい。南の陣地が空いている。", en = "Enemy shells in the air, about 30 seconds to impact. Pack up with G and move. Three hundred metres are enough, and the southern position is free." } } }]
 
 [triggers.moved]
 when = { all = [{ done = "incoming" }, { not = { inside = { unit = "boulder_1", zone = "camp_north" } } }, { not = { any = [{ destroyed = ["boulder_1"] }, { complete = "guns" }] } }] }
@@ -264,13 +264,13 @@ do = [{ message = { from = { ja = "司令部", en = "Headquarters" }, text = { j
 [triggers.traced]
 when = { all = [{ done = "incoming" }, { any = [{ detected = { unit = "gun_1", by = "blue" } }, { detected = { unit = "gun_2", by = "blue" } }] }] }
 delay = "14s"
-do = [{ message = { from = { ja = "エコー", en = "Echo" }, text = { ja = "敵の砲の発射地点を捉えた。地図の薄い円の中だ。敵が撃つほど正確になる。こちらの弾着も私が追う。", en = "I have the place that they fire from. It lies in the faint circle on your map, and every shell of theirs makes it more precise. I follow your shells as well." } } }]
+do = [{ message = { speaker = ["echo"], from = { ja = "エコー", en = "Echo" }, text = { ja = "敵の砲の発射地点を捉えた。地図の薄い円の中だ。敵が撃つほど正確になる。こちらの弾着も私が追う。", en = "I have the place that they fire from. It lies in the faint circle on your map, and every shell of theirs makes it more precise. I follow your shells as well." } } }]
 
 [triggers.guns_gone]
 when = { destroyed = ["gun_1", "gun_2"] }
 do = [
     { complete = "guns" },
-    { message = { from = { ja = "エコー", en = "Echo" }, text = { ja = "敵の砲が沈黙した。空は静かだ。", en = "Their guns are silent. The sky is quiet." } } },
+    { message = { speaker = ["echo"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "エコー", en = "Echo" }, text = { ja = "敵の砲が沈黙した。空は静かだ。", en = "Their guns are silent. The sky is quiet." } } },
 ]
 
 [triggers.ear_seen]
@@ -296,13 +296,13 @@ do = [
 [triggers.attack_seen]
 when = { all = [{ done = "attack" }, { not = { destroyed = ["fang_1", "fang_2", "fang_3"] } }] }
 delay = "10s"
-do = [{ message = { from = { ja = "ピケット", en = "Picket" }, text = { ja = "戦車が北へ動き出した。アルドビーを狙っている。アンビル、迎え撃て。", en = "Tanks are moving north, toward Aldby. Anvil, meet them." } } }]
+do = [{ message = { speaker = ["picket"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "ピケット", en = "Picket" }, text = { ja = "戦車が北へ動き出した。アルドビーを狙っている。アンビル、迎え撃て。", en = "Tanks are moving north, toward Aldby. Anvil, meet them." } } }]
 
 [triggers.town_held]
 when = { destroyed = ["fang_1", "fang_2", "fang_3"] }
 do = [
     { complete = "town" },
-    { message = { from = { ja = "アンビル", en = "Anvil" }, text = { ja = "攻撃を止めた。町は無事だ。", en = "The attack is beaten. The town is safe." } } },
+    { message = { speaker = ["anvil_1", "anvil_2"], instead = { ja = "司令部", en = "Headquarters" }, from = { ja = "アンビル", en = "Anvil" }, text = { ja = "攻撃を止めた。町は無事だ。", en = "The attack is beaten. The town is safe." } } },
 ]
 
 # The tanks finish what the shells have left.
@@ -313,7 +313,7 @@ do = [
     { order = { unit = "anvil_1", orders = { route = "sweep", attack = ["gun_2", "gun_1", "ear"] } } },
     { order = { unit = "anvil_2", orders = { route = "sweep", attack = ["gun_1", "gun_2", "ear"] } } },
     { order = { unit = "hammer", orders = { route = "sweep", attack = ["gun_2", "gun_1", "ear"] } } },
-    { message = { from = { ja = "アンビル", en = "Anvil" }, text = { ja = "こちらから敵の砲へ向かう。ボルダー、畑の敵を抑えておいてくれ。", en = "We are going for their guns now. Boulder, keep them busy in the fields." } } },
+    { message = { speaker = ["anvil_1", "anvil_2"], from = { ja = "アンビル", en = "Anvil" }, text = { ja = "こちらから敵の砲へ向かう。ボルダー、畑の敵を抑えておいてくれ。", en = "We are going for their guns now. Boulder, keep them busy in the fields." } } },
 ]
 
 [triggers.town_lost]

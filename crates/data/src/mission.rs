@@ -373,6 +373,12 @@ pub enum Action {
         text: Text,
         #[serde(default)]
         from: Option<Text>,
+        /// Units that say it. As soon as all of them are lost, nobody does.
+        #[serde(default)]
+        speaker: Vec<String>,
+        /// Name of somebody else who says it after their loss.
+        #[serde(default)]
+        instead: Option<Text>,
     },
     /// Makes waiting units appear.
     Spawn(Vec<String>),

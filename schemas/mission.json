@@ -21,6 +21,25 @@
                     }
                   ]
                 },
+                "instead": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Text"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Name of somebody else who says it after their loss."
+                },
+                "speaker": {
+                  "default": [],
+                  "description": "Units that say it. As soon as all of them are lost, nobody does.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
                 "text": {
                   "$ref": "#/definitions/Text"
                 }
