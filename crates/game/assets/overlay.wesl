@@ -24,5 +24,6 @@ fn vertex(in: Vertex) -> Point {
 @fragment
 fn fragment(in: Point) -> @location(0) vec4<f32> {
     let picture = textureSampleLevel(chart, chart_sampler, max(in.part, vec2(0.0)), 0.0);
-    return select(in.color, picture, in.part.x >= 0.0);
+    // At the edges of the picture the place may lie slightly below zero.
+    return select(in.color, picture, in.part.x > -0.5);
 }
