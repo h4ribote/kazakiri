@@ -365,6 +365,93 @@ fn the_player_goes_along() {
     assert_eq!(world.can_load(id(&world, "hauler"), car), Err(Refusal::Unknown));
 }
 
+/// Names of the units in the world, each with those inside of it, in the order of the names.
+fn roster(world: &World) -> Vec<(String, Vec<String>)> {
+    let mut all: Vec<_> = world.units().iter().map(|u| (u.name.clone(), u.cargo.iter().map(|c| c.unit.name.clone()).collect())).collect();
+    all.sort();
+    all
+}
+
+fn listed(all: &[(&str, &[&str])]) -> Vec<(String, Vec<String>)> {
+    all.iter().map(|(name, inside)| (name.to_string(), inside.iter().map(|n| n.to_string()).collect())).collect()
+}
+
+#[test]
+fn units_go_back_to_their_start_from_wherever_they_are() {
+    let again = |list: &str| format!("[triggers.again]\nwhen = {{ time = '20s' }}\ndo = [{{ restart = [{list}] }}]\n");
+    // The load starts inside of the van, and the guest gets in.
+    let units = [
+        "[units.load]\nunit = 'test:post'\nside = 'blue'\nstart = { aboard = 'van' }\n".to_string(),
+        placed("van", "test:van", [0.0, 0.0], ""),
+        placed("guest", "test:post", [0.0, -14.0], "orders = { board = 'van' }"),
+    ];
+    let full: &[(&str, &[&str])] = &[("player", &[]), ("van", &["load", "guest"])];
+    let outside: &[(&str, &[&str])] = &[("guest", &[]), ("player", &[]), ("van", &["load"])];
+    for (list, after) in [("'load'", full), ("'load', 'van'", full), ("'van', 'load'", full), ("'guest', 'load', 'van'", outside), ("'guest'", outside)] {
+        let (mut world, _) = world_with("test:meadow", "test:tank", [800.0, 0.0], &(units.concat() + &again(list)));
+        run(&mut world, 19.0, |_| {});
+        assert_eq!(roster(&world), listed(full));
+        let van = world.find("van").unwrap().id;
+        world.get_mut(van).unwrap().cargo.iter_mut().for_each(|c| c.unit.health = 5.0);
+        let old: Vec<UnitId> = world.get(van).unwrap().cargo.iter().map(|c| c.unit.id).chain([van]).collect();
+        let events = run(&mut world, 1.1, |_| {});
+        let mut found = roster(&world);
+        found.iter_mut().for_each(|(_, inside)| inside.sort_by_key(|name| name != "load"));
+        assert_eq!(found, listed(after), "{list}");
+        // All of them are new, and nothing else is.
+        let units: Vec<_> = world.units().iter().flat_map(|u| u.cargo.iter().map(|c| &c.unit).chain([u])).filter(|u| u.name != "player").collect();
+        for unit in units {
+            let is_new = list.contains(&format!("'{}'", unit.name));
+            assert_eq!((is_new, unit.health > 5.0), (!old.contains(&unit.id), is_new || unit.id == van), "{} after {list}", unit.name);
+        }
+        assert_eq!(events.iter().filter(|(_, e)| matches!(e, Event::Gone { .. })).count(), list.split(',').count());
+    }
+}
+
+#[test]
+fn a_carrier_that_goes_back_into_another_one_hands_over_what_it_has() {
+    let text = [
+        placed("hauler", "test:hauler", [0.0, 0.0], ""),
+        "[units.van]\nunit = 'test:van'\nside = 'blue'\nstart = { aboard = 'hauler' }\n".into(),
+        placed("guest", "test:post", [12.0, -12.0], "orders = { board = 'van' }"),
+        "[triggers.out]\nwhen = 'start'\ndo = [{ order = { unit = 'hauler', orders = { unload = true } } }]\n[triggers.back]\nwhen = { carried = 'guest' }\ndelay = '1s'\ndo = [{ restart = ['van'] }]\n".into(),
+    ];
+    let (mut world, _) = world_with("test:meadow", "test:tank", [800.0, 0.0], &text.concat());
+    let mut gone = false;
+    run(&mut world, 90.0, |w| {
+        gone |= w.events().iter().any(|e| matches!(e, Event::Gone { .. }));
+        if gone {
+            let inside = w.units().iter().map(|u| u.cargo.iter().map(|c| 1 + c.unit.cargo.len()).sum::<usize>()).sum::<usize>();
+            assert!(w.units().len() + inside == 4 && w.units().iter().all(|u| u.cargo.iter().all(|c| c.unit.cargo.is_empty())));
+        }
+    });
+    assert!(gone, "{:?}", roster(&world));
+}
+
+#[test]
+fn a_restart_gives_the_player_the_carrier_of_a_unit_that_starts_inside() {
+    let text = [placed("hauler", "test:hauler", [0.0, 0.0], "playable = true"), "[units.spare]\nunit = 'test:car'\nside = 'blue'\nplayable = true\nstart = { aboard = 'hauler' }\n[triggers.again]\nwhen = { manned = 'spare' }\ndelay = '1s'\ndo = [{ restart = ['spare', 'hauler'] }]\n".into()];
+    let (mut world, own) = world_with("test:meadow", "test:car", [40.0, 0.0], &text.concat());
+    let hauler = id(&world, "hauler");
+    act(&mut world, own, None, REST, 0.1);
+    act(&mut world, hauler, Some(Order::Board), REST, 0.1);
+    act(&mut world, hauler, Some(Order::Unload(None)), REST, 5.0);
+    let spare = id(&world, "spare");
+    act(&mut world, spare, Some(Order::Board), REST, 0.5);
+    assert_eq!(world.player(), spare);
+    act(&mut world, spare, None, REST, 1.0);
+    let new = world.find("hauler").unwrap();
+    assert!(new.id != hauler && world.player() == new.id && new.manned && new.cargo.len() == 1 && world.find("spare").is_none());
+}
+
+#[test]
+fn a_team_starts_inside_of_a_helicopter_on_a_deck() {
+    // The mission names the team first.
+    let text = "[units.team]\nunit = 'std:red_team_lance'\nside = 'blue'\nstart = { aboard = 'lifter' }\n[units.lifter]\nunit = 'std:red_helicopter'\nside = 'blue'\nstart = { deck = { ship = 'player', place = 'pad_1' } }\n";
+    let (world, _) = world_with("test:coast", "std:carrier", [0.0, -3000.0], text);
+    assert_eq!(world.find("lifter").unwrap().cargo.len(), 1);
+}
+
 #[test]
 fn a_mission_goes_on_while_the_last_seat_is_carried() {
     let text = [placed("hauler", "test:hauler", [0.0, 12.0], ""), "[units.spare]\nunit = 'test:car'\nside = 'blue'\nplayable = true\nstart = { aboard = 'hauler' }\n".into()];

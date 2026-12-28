@@ -41,6 +41,16 @@ pub struct Mission {
     pub triggers: IndexMap<String, Trigger>,
 }
 
+impl Mission {
+    /// Chosen units in the order in which they appear: as in the mission, but each after the one that it starts in, on or before.
+    pub fn appearing(&self, chosen: impl Fn(&str, &Placement) -> bool) -> Vec<(&str, &Placement)> {
+        let mut units: Vec<(&str, &Placement)> = self.units.iter().map(|(name, p)| (name.as_str(), p)).filter(|(name, p)| chosen(name, p)).collect();
+        let bases = |p| std::iter::successors(Some(p), |p: &&Placement| self.units.get(p.start.base()?)).take(self.units.len()).count();
+        units.sort_by_key(|(_, p)| bases(p));
+        units
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Side {
@@ -104,9 +114,9 @@ impl Start {
         }
     }
 
-    /// Whether the start may depend on where another unit is, so that this one appears after it.
-    pub fn follows(&self) -> bool {
-        self.carrier().is_some() || matches!(self, Start::Approach(_))
+    /// Name of what the place of the start depends on: a unit, or an airfield.
+    fn base(&self) -> Option<&str> {
+        if let Start::Approach(a) = self { Some(&a.to) } else { self.carrier() }
     }
 }
 

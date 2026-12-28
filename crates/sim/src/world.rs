@@ -1,6 +1,6 @@
 //! The world and the order of events within a step.
 
-use crate::cargo;
+use crate::cargo::{self, Cargo};
 use crate::deck::{Deck, Floor};
 use crate::event::{Command, Defence, Drive, Event, Order, Refusal};
 use crate::flight::{Controls, STEP, State};
@@ -109,11 +109,8 @@ impl World {
             let (position, heading) = places::object(&world.terrain, &map.value, object).with_context(context)?;
             world.add(kind, "", None, position, DVec3::ZERO, DQuat::from_rotation_y(-heading));
         }
-        // Carriers appear before what they carry.
-        for inside in [false, true] {
-            for (name, placement) in mission.units.iter().filter(|(_, p)| !p.waits && p.start.follows() == inside) {
-                world.place(name, placement).with_context(|| format!("mission \"{id}\": units.{name}"))?;
-            }
+        for (name, placement) in mission.appearing(|_, p| !p.waits) {
+            world.place(name, placement).with_context(|| format!("mission \"{id}\": units.{name}"))?;
         }
         world.sow();
         world.player = world.find(&mission.player).with_context(|| format!("mission \"{id}\": player: unit \"{}\" does not exist at the start", mission.player))?.id;
@@ -413,32 +410,59 @@ impl World {
         self.events.push(Event::Boarded(id));
     }
 
-    /// Whether the unit in, on or before which another one starts is still there.
-    pub(crate) fn has_start(&self, start: &Start) -> bool {
-        let is_there = |other: &str| self.find(other).is_some_and(|u| u.alive());
+    /// Whether the unit in, on or before which another one starts is still there, or among those that come back.
+    pub(crate) fn has_start(&self, start: &Start, back: &[(&str, &Placement)]) -> bool {
+        let is_there = |other: &str| back.iter().any(|(name, _)| *name == other) || self.find(other).is_some_and(|u| u.alive());
         match start {
             Start::Approach(a) => self.terrain.strip(&a.to).is_some() || is_there(&a.to),
             start => start.carrier().is_none_or(is_there),
         }
     }
 
-    /// Replaces a unit of the mission by a new one at its start. The player who had the old one, or has lost it, gets the new one.
-    pub(crate) fn restart(&mut self, name: &str) {
-        let placement = self.progress.mission.units[name].clone();
-        if !self.has_start(&placement.start) {
-            return;
-        }
-        let had_seat = self.progress.appeared.get(name) == Some(&self.player);
-        let events = &mut self.events;
-        self.units.retain(|u| {
-            if u.name == name {
-                events.push(Event::Gone { unit: u.id, at: u.position });
+    /// Replaces units of the mission, in the world or inside of others, by new ones at their starts. A unit stays as it is if the one in, on or before which it starts is gone and does not come back with it.
+    ///
+    /// Whatever else is inside of a carrier goes back with it. The player who had one of the old units, or has lost it, gets the new one, or its carrier if it starts inside.
+    pub(crate) fn restart(&mut self, names: &[String]) {
+        let mission = self.progress.mission.clone();
+        let mut back: Vec<(&str, &Placement)> = vec![];
+        for (name, placement) in mission.appearing(|name, _| names.iter().any(|n| n == name)) {
+            if self.has_start(&placement.start, &back) {
+                back.push((name, placement));
             }
-            u.name != name
-        });
-        let id = self.place(name, &placement).expect("placements are checked when the mission is loaded");
-        if had_seat {
-            self.sit(id);
+        }
+        let is_old = |unit: &Unit| back.iter().any(|(name, _)| *name == unit.name);
+        let mut inside: Vec<(String, Vec<Cargo>)> = vec![];
+        for mut unit in std::mem::take(&mut self.units) {
+            let (old, others) = std::mem::take(&mut unit.cargo).into_iter().partition::<Vec<Cargo>, _>(|c| is_old(&c.unit));
+            self.events.extend(old.iter().map(|c| Event::Gone { unit: c.unit.id, at: unit.position }));
+            if is_old(&unit) {
+                self.events.push(Event::Gone { unit: unit.id, at: unit.position });
+                inside.push((unit.name, others));
+            } else {
+                unit.cargo = others;
+                self.units.push(unit);
+            }
+        }
+        let mut seat = None;
+        for (name, placement) in back {
+            let had_seat = self.progress.appeared.get(name) == Some(&self.player);
+            let id = self.place(name, placement).expect("placements are checked when the mission is loaded");
+            seat = seat.or(had_seat.then_some(id));
+        }
+        for (carrier, others) in inside {
+            // A carrier that starts inside of another one hands over what it has to that one.
+            let id = self.progress.appeared[&carrier];
+            let by = self.carrier_of(id).map_or(id, |c| c.id);
+            for Cargo { unit, .. } in others {
+                let carrier = self.get(by).unwrap();
+                let hold = self.stowage(carrier, &unit).or(carrier.kind.def.holds().next().map(|h| h.0)).expect("a carrier has a hold");
+                self.get_mut(by).unwrap().cargo.push(Cargo { hold, unit });
+            }
+        }
+        match seat.map(|id| (id, self.carrier_of(id).map(|c| c.id))) {
+            Some((_, Some(carrier))) => self.board(carrier),
+            Some((id, None)) => self.sit(id),
+            None => {}
         }
     }
 
