@@ -6,15 +6,15 @@ player_must_survive = false
 
 [briefing]
 ja = """
-敵のいない島で、ヘリコプター、無人機、車両、対空班、艦船を好きなだけ試す。失敗はない。
+敵のいない島で、ヘリコプター、車両、対空班、艦船を好きなだけ試す。失敗はない。
 ヘリコプターから始まる。N で次の乗り物に、Shift + N で前の乗り物に移ると、教官がその乗り物の使い方を 1 つずつ教える。目標はどれも練習で、飛ばしてもよい。
-ヘリコプターと無人機の操縦は、settings.toml の helicopter で選べる。"keys" ではキーで飛び、マウスで狙う。"stick" ではマウスが操縦桿になる。
+ヘリコプターの操縦は、settings.toml の helicopter で選べる。"keys" ではキーで飛び、マウスで狙う。"stick" ではマウスが操縦桿になる。
 終わるときは、ヘリコプターか車両で、飛行場の西の端にある円「練習を終える」に入る。長い道のりは . で時間を速められる。
 """
 en = """
-Try the helicopter, the drone, vehicles, an anti-aircraft team and ships for as long as you like, on an island without any enemy. You cannot fail.
+Try the helicopter, vehicles, an anti-aircraft team and ships for as long as you like, on an island without any enemy. You cannot fail.
 You begin in the helicopter. N changes to the next seat and Shift + N to the one before, and the instructor explains each of them one step at a time. All tasks are exercises that you may skip.
-The entry helicopter in settings.toml chooses how the helicopter and the drone are flown. With "keys" you fly by the keys and aim with the mouse. With "stick" the mouse is the stick.
+The entry helicopter in settings.toml chooses how the helicopter is flown. With "keys" you fly by the keys and aim with the mouse. With "stick" the mouse is the stick.
 To finish, bring the helicopter or a vehicle into the circle "End the practice" at the western end of the airfield. The key . speeds up time on long ways.
 """
 
@@ -34,14 +34,6 @@ unit = "std:helicopter"
 side = "blue"
 name = { ja = "ヘロン (ヘリコプター)", en = "Heron (helicopter)" }
 start = { at = [-150, -4590], heading = "0deg" }
-
-[units.kestrel]
-unit = "std:drone"
-side = "blue"
-name = { ja = "ケストレル (無人機)", en = "Kestrel (drone)" }
-start = { at = [1100, -3000], altitude = "900m", heading = "0deg", speed = "45m/s" }
-orders = { orbit = "castle" }
-playable = true
 
 [units.badger]
 unit = "std:apc"
@@ -188,10 +180,6 @@ at = [-1200, -4590]
 radius = "45m"
 altitude = ["0m", "40m"]
 
-[zones.castle]
-at = "castle"
-radius = "1500m"
-
 [zones.camp]
 at = [800, -4860]
 radius = "50m"
@@ -253,12 +241,6 @@ mark = { zone = "pad" }
 text = { ja = "L で自動で着陸する", en = "Land by itself with L" }
 required = false
 hidden = true
-
-[objectives.castle]
-text = { ja = "無人機で城跡の周りを回る", en = "Circle the castle with the drone" }
-required = false
-hidden = true
-mark = { zone = "castle" }
 
 [objectives.teams]
 text = { ja = "円の中で班を 2 つとも降ろす", en = "Set down both teams in the circle" }
@@ -359,33 +341,6 @@ when = { all = [{ done = "up_again" }, { manned = "heron" }, { landed = { unit =
 do = [
     { complete = "by_itself" },
     { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "ヘリコプターは卒業だ。N でほかの乗り物も試せ。終えるときは、西の端の円に入ればいい。", en = "You have mastered the helicopter. Try the other seats with N. To finish, enter the circle at the western end." } } },
-]
-
-# The drone.
-[triggers.in_kestrel]
-when = { manned = "kestrel" }
-delay = "1s"
-do = [
-    { reveal = "castle" },
-    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "ケストレルは遠くから操る無人機だ。V でカメラからの景色になる。A と D で曲がり、城跡の円へ向かえ。", en = "Kestrel is a drone that you guide from afar. V shows what its camera sees. Turn with A and D, and head for the circle around the castle." } } },
-]
-
-[triggers.at_castle]
-when = { all = [{ done = "in_kestrel" }, { manned = "kestrel" }, { inside = { unit = "kestrel", zone = "castle" } }] }
-delay = "6s"
-do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "カメラを城跡に向けて B を押せ。見ている場所の周りを、自分で回り続ける。", en = "Point the camera at the castle and press B. The drone keeps circling the place that you look at." } } }]
-
-# In this time a straight flight leads out of the circle again.
-[triggers.castle_time]
-when = { done = "at_castle" }
-delay = "80s"
-do = []
-
-[triggers.circles]
-when = { all = [{ done = "castle_time" }, { manned = "kestrel" }, { inside = { unit = "kestrel", zone = "castle" } }] }
-do = [
-    { complete = "castle" },
-    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "よく見えるだろう。右ボタンとホイールで拡大できる。帰るときは L だ。飛行場に自動で着陸する。", en = "A good view, is it not? The right button and the wheel magnify it. L brings the drone back and lands it on the airfield." } } },
 ]
 
 # The carrier of teams.

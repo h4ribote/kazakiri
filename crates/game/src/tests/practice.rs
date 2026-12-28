@@ -33,9 +33,7 @@ fn keys_lead_through_the_first_lessons_of_the_practice() {
     game.press(KeyCode::KeyL);
     game.until("the landing", 120, |g| g.unit().grounded());
 
-    // The next seat but one is the carrier of the teams, which drives straight ahead into its circle.
-    game.press(KeyCode::KeyN);
-    game.until("the lesson about the drone", 5, |g| g.tells("a drone that you guide from afar"));
+    // The next seat is the carrier of the teams, which drives straight ahead into its circle.
     game.press(KeyCode::KeyN);
     game.until("the lesson about the carrier", 5, |g| g.tells("Badger carries two teams"));
     game.keep(KeyCode::KeyW, "the drive", 90, |g| g.tells("Stop and press F"));
@@ -47,4 +45,25 @@ fn keys_lead_through_the_first_lessons_of_the_practice() {
     }
     game.until("the end of the lesson", 10, |g| g.has_done("teams"));
     assert_eq!(game.phase(), Some(Phase::Running), "the practice goes on");
+}
+
+#[test]
+fn keys_lead_through_the_practice_in_the_air() {
+    let mut game = Game::standard();
+    game.fly("std:air_practice");
+    game.until("the welcome", 5, |g| g.tells("Open the map with Tab"));
+    game.press(KeyCode::Tab);
+    game.wait("the way to the station", 30.0, |g| g.tells("press B"));
+    // The cursor goes to the middle of the circle, and the crew flies there.
+    let (x, z) = game.get::<Session>().world.mission().mission.zones["station"].at.xz();
+    let own = game.unit().position;
+    game.press(KeyCode::Home);
+    game.0.world_mut().resource_mut::<Atlas>().look(kazakiri_sim::glam::DVec2::new(x - own.x, z - own.z), 1.0);
+    game.run(1);
+    game.press(KeyCode::KeyB);
+    game.wait("the station", 400.0, |g| g.has_done("station"));
+    game.wait("the target plane", 120.0, |g| g.has_done("guest"));
+    game.press(KeyCode::Tab);
+    game.press(KeyCode::KeyN);
+    game.until("the lesson about the drone", 5, |g| g.tells("a drone that you guide from afar"));
 }

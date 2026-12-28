@@ -25,9 +25,12 @@ fn kill(w: &mut World, name: &str) -> Vec<(f64, Event)> {
     let unit = id(w, name);
     let u = w.get_mut(unit).unwrap();
     u.health = 1.0;
-    let at = u.position + DVec3::Y * (u.kind.hull.high.y + 8.0);
+    let above = DVec3::Y * (u.kind.hull.high.y + 8.0);
+    let mut at = u.position + above;
     let bomb = w.insert(&"test:bomb".into(), w.side("blue"), at, DVec3::ZERO).unwrap();
+    // It stays above what moves.
     let events = run(w, 1.2, |w| {
+        at = w.get(unit).map_or(at, |u| u.position + above);
         if w.get(bomb).is_some() {
             put(w, bomb, at, DVec3::ZERO);
         }
@@ -523,7 +526,7 @@ fn nobody_disturbs_the_carrier_training_and_every_aircraft_is_replaced() {
 fn every_seat_of_the_practice_has_its_own_lesson() {
     let mut w = standard("std:practice", 1);
     run(&mut w, 30.0, |_| {});
-    let lessons = [("kestrel", "guide from afar"), ("badger", "carries two teams"), ("otter", "Otter floats"), ("picket", "tall mast"), ("boulder", "Boulder fires"), ("hailstone", "32 rockets"), ("merlin", "guards the sky"), ("gull", "nimble patrol boat"), ("pelican", "carries a tank"), ("ferry", "ferry is heavy"), ("carrier", "285 metres")];
+    let lessons = [("badger", "carries two teams"), ("otter", "Otter floats"), ("picket", "tall mast"), ("boulder", "Boulder fires"), ("hailstone", "32 rockets"), ("merlin", "guards the sky"), ("gull", "nimble patrol boat"), ("pelican", "carries a tank"), ("ferry", "ferry is heavy"), ("carrier", "285 metres")];
     let board = |w: &mut World, name: &str| {
         let unit = id(w, name);
         w.step(&[Command { unit, order: Order::Board }]);
@@ -593,7 +596,7 @@ fn every_seat_of_the_practice_has_its_own_lesson() {
 }
 
 #[test]
-fn the_practice_teaches_to_fly_the_helicopter_and_the_drone() {
+fn the_practice_teaches_to_fly_the_helicopter() {
     let mut w = standard("std:practice", 1);
     let heron = w.player();
     let place = |w: &mut World, x: f64, z: f64, height: f64| {
@@ -613,7 +616,43 @@ fn the_practice_teaches_to_fly_the_helicopter_and_the_drone() {
         let events = run(&mut w, 8.0, |_| {});
         assert!(said(&events, lesson) == 1 && (exercise.is_empty() || objective(&w, exercise) == Status::Complete), "{lesson}: {:?}", messages(&events));
     }
+}
 
+#[test]
+fn the_practice_in_the_air_teaches_to_lead_the_radar_plane_and_the_drone() {
+    let lead = |w: &mut World, unit: UnitId, way: Way, altitude: f64, speed: f64| w.step(&[Command { unit, order: Order::Fly(Controls { course: Some(Course { way, altitude, speed }), ..Controls::default() }) }]);
+    // Whoever only circles is left alone.
+    let mut w = standard("std:air_practice", 1);
+    let argus = w.player();
+    lead(&mut w, argus, Way::Around { center: DVec2::new(-4000.0, 14000.0), radius: 5000.0 }, 6000.0, 170.0);
+    let events = run(&mut w, 1200.0, |_| {});
+    let losses = events.iter().filter(|(_, e)| matches!(e, Event::Damaged { .. } | Event::Destroyed { .. } | Event::Launched { .. })).count();
+    assert_eq!((losses, messages(&events).len(), w.mission().outcome), (0, 2, None), "{:?}", messages(&events));
+
+    // The radar plane goes to its station, where it finds what flies low, but not before.
+    let mut w = standard("std:air_practice", 1);
+    let (x, z) = w.mission().mission.zones["station"].at.xz();
+    lead(&mut w, argus, Way::Around { center: DVec2::new(x, z), radius: 5000.0 }, 6000.0, 170.0);
+    let mut waited = 0.0;
+    while objective(&w, "station") != Status::Complete {
+        assert_ne!(objective(&w, "guest"), Status::Complete);
+        run(&mut w, 5.0, |_| {});
+        waited += 5.0;
+        assert!(waited < 400.0, "it never comes to its station, but to {}", w.get(argus).unwrap().position);
+    }
+    let events = run(&mut w, 120.0, |_| {});
+    assert_eq!((objective(&w, "guest"), said(&events, "There it is")), (Status::Complete, 1), "the target plane is at {}", w.find("guest").unwrap().position);
+    // It lands by itself, which ends the practice.
+    w.step(&[Command { unit: argus, order: Order::Land(None) }]);
+    let mut waited = 0.0;
+    while w.mission().outcome.is_none() {
+        run(&mut w, 10.0, |_| {});
+        waited += 10.0;
+        assert!(waited < 1500.0 && w.get(argus).unwrap().alive(), "no landing, but at {}", w.get(argus).unwrap().position);
+    }
+    assert_eq!(w.mission().outcome, Some(true));
+
+    let mut w = standard("std:air_practice", 1);
     // The drone starts toward the castle. Straight on it leaves the circle too early, and around the castle it stays inside.
     let kestrel = id(&w, "kestrel");
     w.step(&[Command { unit: kestrel, order: Order::Board }]);
@@ -631,12 +670,14 @@ fn the_practice_teaches_to_fly_the_helicopter_and_the_drone() {
 
 #[test]
 fn the_practice_cannot_fail() {
-    let mut w = standard("std:practice", 1);
-    for name in ["heron", "kestrel", "badger", "otter", "picket", "boulder", "hailstone", "merlin", "gull", "pelican", "ferry", "carrier"] {
-        kill(&mut w, name);
+    for (mission, seats) in [("std:practice", vec!["heron", "badger", "otter", "picket", "boulder", "hailstone", "merlin", "gull", "pelican", "ferry", "carrier"]), ("std:air_practice", vec!["argus", "kestrel"])] {
+        let mut w = standard(mission, 1);
+        for name in seats {
+            kill(&mut w, name);
+        }
+        run(&mut w, 30.0, |_| {});
+        assert_eq!(w.mission().outcome, None, "{mission}");
     }
-    run(&mut w, 30.0, |_| {});
-    assert_eq!(w.mission().outcome, None);
 }
 
 #[test]

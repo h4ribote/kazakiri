@@ -1,0 +1,161 @@
+name = { ja = "空からの監視の練習", en = "Practice in the air" }
+order = 13
+map = "std:kalvessa"
+player = "argus"
+player_must_survive = false
+
+[briefing]
+ja = """
+敵のいない島の上で、早期警戒機と無人機の使い方を試す。どちらも自分で飛び、プレイヤーは行き先と見る場所を決める。失敗はない。
+早期警戒機アーガスから始まる。N で無人機ケストレルに、もう一度 N でアーガスに戻る。教官が、それぞれの使い方を 1 つずつ教える。
+無人機の操縦は、settings.toml の helicopter で選べる。"keys" ではキーで行き先を決め、マウスでカメラを動かす。"stick" ではマウスが操縦桿になる。
+終わるときは、どちらかを L で飛行場に着陸させる。長い道のりは . で時間を速められる。
+"""
+en = """
+Learn to use a radar plane and a drone over an island without any enemy. Both fly by themselves, and you decide where they go and what they watch. You cannot fail.
+You begin with the radar plane Argus. N changes to the drone Kestrel and back, and the instructor explains each of them one step at a time.
+The entry helicopter in settings.toml chooses how the drone is flown. With "keys" you choose its way by the keys and move the camera with the mouse. With "stick" the mouse is the stick.
+To finish, land one of them on the airfield with L. The key . speeds up time on long ways.
+"""
+
+[sides.blue]
+name = { ja = "青軍", en = "Blue" }
+color = "#4f9dff"
+enemies = ["red"]
+
+# Only the target plane belongs to it.
+[sides.red]
+name = { ja = "標的", en = "Targets" }
+color = "#ff5a4f"
+
+[units.argus]
+unit = "std:radar_plane"
+side = "blue"
+name = { ja = "アーガス (早期警戒機)", en = "Argus (radar plane)" }
+start = { at = [-4000, -16000], altitude = "6000m", heading = "0deg", speed = "170m/s" }
+orders = { orbit = "south" }
+
+[units.kestrel]
+unit = "std:drone"
+side = "blue"
+name = { ja = "ケストレル (無人機)", en = "Kestrel (drone)" }
+start = { at = [1100, -3000], altitude = "900m", heading = "0deg", speed = "45m/s" }
+orders = { orbit = "castle" }
+playable = true
+
+# Flies low along the northern coast.
+[units.guest]
+unit = "std:red_drone"
+side = "red"
+name = { ja = "標的機", en = "Target plane" }
+start = { at = [30000, 16000], altitude = "120m", heading = "270deg", speed = "200m/s" }
+orders = { route = "coast" }
+waits = true
+
+[routes.coast]
+points = [[-14000, 16000], [-14000, 20000], [30000, 20000], [30000, 16000]]
+repeat = true
+speed = "200m/s"
+altitude = "120m"
+
+[zones.south]
+at = [-4000, -14000]
+radius = "8km"
+
+[zones.station]
+at = [0, 13000]
+radius = "9km"
+
+[zones.castle]
+at = "castle"
+radius = "1500m"
+
+[objectives.home]
+text = { ja = "アーガスかケストレルを着陸させる (いつでもよい)", en = "Land Argus or Kestrel (whenever you like)" }
+
+[objectives.station]
+text = { ja = "アーガスで北の円の上を回る", en = "Circle over the area in the north with Argus" }
+required = false
+hidden = true
+mark = { zone = "station" }
+
+[objectives.guest]
+text = { ja = "低く飛ぶ標的機をレーダーで見つける", en = "Find the target plane that flies low" }
+required = false
+hidden = true
+
+[objectives.castle]
+text = { ja = "無人機で城跡の周りを回る", en = "Circle the castle with the drone" }
+required = false
+hidden = true
+mark = { zone = "castle" }
+
+# The radar plane.
+[triggers.welcome]
+when = "start"
+delay = "2s"
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "アーガスは背中の皿形アンテナで、遠くの空を見張る。操縦は乗員がする。Tab で地図を開け。それがレーダーの画面だ。", en = "Argus watches the sky far away with the dish on its back, and its crew does the flying. Open the map with Tab. It is the screen of the radar." } } }]
+
+[triggers.to_station]
+when = { all = [{ done = "welcome" }, { manned = "argus" }] }
+delay = "15s"
+do = [
+    { reveal = "station" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "地図のカーソルを北の円の中央に置いて、B を押せ。乗員はそこへ飛び、周りを回る。. で時間を速めるといい。", en = "Move the cursor on the map to the middle of the circle in the north, and press B. The crew flies there and circles. Speed up time with the key ." } } },
+]
+
+[triggers.on_station]
+when = { all = [{ done = "to_station" }, { manned = "argus" }, { inside = { unit = "argus", zone = "station" } }] }
+do = [
+    { complete = "station" },
+    { spawn = ["guest"] },
+    { reveal = "guest" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "着いたな。北の海の上を、標的機が低く飛んでいる。アンテナは 10 秒で 1 周する。画面に印が出るまで待て。", en = "You are on station. A target plane flies low over the sea in the north. The dish turns once in ten seconds, so wait until a mark appears on the screen." } } },
+]
+
+[triggers.guest_found]
+when = { all = [{ done = "on_station" }, { detected = { unit = "guest", by = "blue" } }] }
+delay = "4s"
+do = [
+    { complete = "guest" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "見つけた。印にカーソルを合わせると、高さと速さが分かる。見つけたものは、味方全員の地図に出る。N で無人機も試せ。", en = "There it is. Point the cursor at the mark to read its height and speed. Everything that you find appears on the maps of your whole side. Try the drone as well, with N." } } },
+]
+
+# The drone.
+[triggers.in_kestrel]
+when = { manned = "kestrel" }
+delay = "1s"
+do = [
+    { reveal = "castle" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "ケストレルは遠くから操る無人機だ。V でカメラからの景色になる。A と D で曲がり、城跡の円へ向かえ。", en = "Kestrel is a drone that you guide from afar. V shows what its camera sees. Turn with A and D, and head for the circle around the castle." } } },
+]
+
+[triggers.at_castle]
+when = { all = [{ done = "in_kestrel" }, { manned = "kestrel" }, { inside = { unit = "kestrel", zone = "castle" } }] }
+delay = "6s"
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "カメラを城跡に向けて B を押せ。見ている場所の周りを、自分で回り続ける。", en = "Point the camera at the castle and press B. The drone keeps circling the place that you look at." } } }]
+
+# In this time a straight flight leads out of the circle again.
+[triggers.castle_time]
+when = { done = "at_castle" }
+delay = "80s"
+do = []
+
+[triggers.circles]
+when = { all = [{ done = "castle_time" }, { manned = "kestrel" }, { inside = { unit = "kestrel", zone = "castle" } }] }
+do = [
+    { complete = "castle" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "よく見えるだろう。右ボタンとホイールで拡大できる。帰るときは L だ。飛行場に自動で着陸する。", en = "A good view, is it not? The right button and the wheel magnify it. L brings the drone back and lands it on the airfield." } } },
+]
+
+# The player ends the practice.
+[triggers.home]
+when = { any = [
+    { all = [{ manned = "argus" }, { landed = { unit = "argus", airfield = "main" } }] },
+    { all = [{ manned = "kestrel" }, { landed = { unit = "kestrel", airfield = "main" } }] },
+] }
+delay = "2s"
+do = [
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "無事に帰ったな。今日はここまでだ。", en = "Safely home. That is all for today." } } },
+    { complete = "home" },
+]
