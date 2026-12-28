@@ -1,6 +1,6 @@
 # The red side's short range missile: it flies a little farther and turns less tightly.
 extends = "std:kite"
-name = { ja = "短距離空対空ミサイル (赤軍)", en = "Red short range missile" }
+name = { ja = "短距離対空ミサイル (赤軍)", en = "Red short range missile" }
 short = "R KITE"
 model = "std:red_kite"
 

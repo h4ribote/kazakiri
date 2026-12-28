@@ -1,5 +1,5 @@
 # Short range air-to-air missile that follows the heat of its target and needs no help after the launch.
-name = { ja = "短距離空対空ミサイル", en = "Short range missile" }
+name = { ja = "短距離対空ミサイル", en = "Short range missile" }
 short = "KITE"
 description = { ja = "目標の熱を追う。後ろから撃つほどよく当たり、出力を絞って囮を撒く相手には騙されやすい。", en = "Follows the heat of its target. It hits best from behind, and is easily fooled by a target that idles its engine and drops decoys." }
 class = "missile"
