@@ -1,0 +1,229 @@
+name = { ja = "空母の訓練", en = "Carrier training" }
+order = 14
+map = "std:archipelago"
+player = "viper"
+player_must_survive = false
+
+[briefing]
+ja = """
+敵のいない海で、空母からの発艦と着艦を好きなだけ練習する。失敗はない。壊れた機体は、すぐに新しいものに替わる。
+バイパーは空母のカタパルトにいる。発艦して大きく左へ回り、艦の後ろから降りる。
+N で移れるカイトは、もう着艦の進入に入っている。降りるたびに、また進入から始まる。ヘロンは、同じ甲板にいるヘリコプターだ。
+灯の球は、横の線より上なら高すぎ、下なら低すぎ。どの機体も、L を押すと自動で降りる。
+終わるときは、艦の南東の円「訓練を終える」の上を飛ぶ。
+"""
+en = """
+Practice starts from a carrier and landings on it for as long as you like, on a sea without any enemy. You cannot fail, and a broken aircraft is soon replaced by a new one.
+Viper stands on a catapult of the carrier. Launch, fly a wide circle to the left, and come down from behind the ship.
+N changes to Kite, which is already on its approach and starts there again after every landing. Heron is a helicopter on the same deck.
+The ball of the lamp stands above its line when you are too high, and below it when you are too low. L lands any of them by itself.
+To finish, fly over the circle "End the training" to the southeast of the ship.
+"""
+
+[sides.blue]
+name = { ja = "青軍", en = "Blue" }
+color = "#4f9dff"
+
+# N leads through the seats in this order.
+[units.viper]
+unit = "std:interceptor"
+side = "blue"
+name = { ja = "バイパー (カタパルト)", en = "Viper (on the catapult)" }
+start = { deck = { ship = "carrier", place = "catapult_1" } }
+
+# Without the player it circles beside the ship and comes down when it runs out of fuel.
+[units.kite]
+unit = "std:interceptor"
+side = "blue"
+name = { ja = "カイト (進入中)", en = "Kite (on its approach)" }
+start = { approach = { to = "carrier", distance = "4km" } }
+orders = { orbit = "holding", land = "carrier" }
+playable = true
+
+[units.heron]
+unit = "std:helicopter"
+side = "blue"
+name = { ja = "ヘロン (ヘリコプター)", en = "Heron (helicopter)" }
+start = { deck = { ship = "carrier", place = "pad_1" } }
+playable = true
+
+[units.carrier]
+unit = "std:carrier"
+side = "blue"
+name = { ja = "空母", en = "Carrier" }
+start = { at = [4000, -24000], heading = "90deg", speed = "20kt" }
+orders = { route = "patrol" }
+
+[units.parked_1]
+unit = "std:interceptor"
+side = "blue"
+start = { deck = { ship = "carrier", place = "park_12" } }
+
+[units.parked_2]
+unit = "std:interceptor"
+side = "blue"
+start = { deck = { ship = "carrier", place = "park_14" } }
+
+[routes.patrol]
+points = [[33000, -24000], [33000, -29000], [2000, -29000], [2000, -24000]]
+repeat = true
+speed = "20kt"
+
+[zones.holding]
+at = [12000, -17000]
+radius = "3km"
+
+[zones.finish]
+at = [14000, -33000]
+radius = "1200m"
+
+[objectives.finish]
+text = { ja = "訓練を終える (いつでもよい)", en = "End the training (whenever you like)" }
+mark = { zone = "finish" }
+
+[objectives.launch]
+text = { ja = "カタパルトで発艦する", en = "Launch from the catapult" }
+required = false
+
+[objectives.wire]
+text = { ja = "ワイヤーを捕まえて着艦する", en = "Land and catch a wire" }
+required = false
+
+[objectives.helicopter]
+text = { ja = "ヘリコプターで飛び、甲板に戻る", en = "Fly the helicopter and return to the deck" }
+required = false
+hidden = true
+
+# The start and the wide circuit.
+[triggers.welcome]
+when = "start"
+delay = "2s"
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "バイパー、敵はいない。F でフラップを下ろし、Shift を押し続けて出力を 100 % にしろ。カタパルトが射出する。", en = "Viper, there is no enemy here. Lower the flaps with F, then hold Shift up to full power. The catapult does the rest." } } }]
+
+[triggers.launched]
+when = { all = [{ manned = "viper" }, { airborne = "viper" }] }
+delay = "1s"
+do = [
+    { complete = "launch" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "飛んだ。機首を軽く上げ、G で脚をしまえ。速くなったら F でフラップも上げる。", en = "You are flying. Raise the nose gently and the gear with G. Raise the flaps with F when you are faster." } } },
+]
+
+[triggers.after_launch]
+when = { done = "launched" }
+delay = "22s"
+do = []
+
+[triggers.turn_left]
+when = { all = [{ done = "after_launch" }, { manned = "viper" }, { not = { on_deck = { unit = "viper", ship = "carrier" } } }] }
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "高度 300 m で大きく左へ回れ。方位 270 で、艦を左に見て 8 km ほど通り過ぎる。艦は東へ進んでいる。", en = "Make a wide turn to the left at 300 metres. Fly heading 270 with the ship on your left, until it lies 8 km behind you. It sails to the east." } } }]
+
+[triggers.downwind]
+when = { done = "turn_left" }
+delay = "45s"
+do = []
+
+[triggers.line_up]
+when = { all = [{ done = "downwind" }, { manned = "viper" }, { not = { on_deck = { unit = "viper", ship = "carrier" } } }] }
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "十分離れたら左へ回り、方位 082 で艦の後ろにつけ。甲板は艦首より少し左を向く。G で脚を出すと、フックも下りる。", en = "Far enough away, turn left and come up behind the ship on heading 082, because the landing deck points a little to the left. G lowers the gear, and the hook with it." } } }]
+
+[triggers.lamp_later]
+when = { done = "line_up" }
+delay = "20s"
+do = []
+
+[triggers.lamp]
+when = { all = [{ done = "lamp_later" }, { manned = "viper" }, { not = { on_deck = { unit = "viper", ship = "carrier" } } }] }
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "F でフラップ。灯の球を横の線に合わせて降りろ。艦を見失ったら L だ。自動で降りる。", en = "Flaps with F, and keep the ball of the lamp at its line. If you lose the ship, press L, and the aircraft lands by itself." } } }]
+
+[triggers.viper_down]
+when = { all = [{ done = "launched" }, { manned = "viper" }, { on_deck = { unit = "viper", ship = "carrier" } }] }
+do = [
+    { complete = "wire" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "ワイヤーを捕まえた。Ctrl で出力を下げれば駐機場所へ、Shift で 100 % にすれば、またカタパルトへ運ばれる。", en = "You have a wire. With little power (Ctrl) the crew parks you, and with full power (Shift) it brings you to a catapult again." } } },
+]
+
+# Every time that the player takes this seat or has landed, it begins anew before the ship.
+[triggers.in_kite]
+when = { manned = "kite" }
+repeat = true
+do = [{ restart = ["kite"] }]
+
+[triggers.slope]
+when = { done = "in_kite" }
+delay = "1s"
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "カイトは艦の 4 km 後ろにいる。脚もフックも下りている。小さな丸を甲板の枠に重ね、灯の球を横の線に保て。", en = "Kite is 4 km behind the ship, with gear and hook down. Keep the small circle on the outline of the deck, and the ball of the lamp at its line." } } }]
+
+[triggers.touch]
+when = { done = "slope" }
+delay = "14s"
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "機首は起こさず、そのまま甲板に当てろ。触れたら Shift で出力を最大に。ワイヤーを逃しても、また飛び立てる。L なら自動で降りる。", en = "Do not flare, just fly onto the deck. At the touch give full power with Shift, so that you fly again if you miss the wires. L lands by itself." } } }]
+
+[triggers.kite_down]
+when = { all = [{ manned = "kite" }, { on_deck = { unit = "kite", ship = "carrier" } }] }
+repeat = true
+do = [
+    { complete = "wire" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "ワイヤーを捕まえた。すぐに、また進入から始まる。", en = "You have a wire. The next approach begins in a moment." } } },
+]
+
+[triggers.kite_again]
+when = { all = [{ manned = "kite" }, { on_deck = { unit = "kite", ship = "carrier" } }] }
+delay = "3s"
+repeat = true
+do = [{ restart = ["kite"] }]
+
+# The helicopter.
+[triggers.in_heron]
+when = { manned = "heron" }
+delay = "1s"
+do = [
+    { reveal = "helicopter" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "ヘロンは Shift で浮く。手を離せば、艦と一緒に進みながら止まっている。甲板へは、Ctrl で沈むか、L で自動で戻る。", en = "Heron rises with Shift. Let go, and it hovers and moves along with the ship. Sink onto the deck with Ctrl, or let L bring it back." } } },
+]
+
+[triggers.heron_down]
+when = { all = [{ done = "in_heron" }, { manned = "heron" }, { on_deck = { unit = "heron", ship = "carrier" } }] }
+do = [
+    { complete = "helicopter" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "いい着艦だ。N でほかの機体に移れる。", en = "A fine landing. Change to the other aircraft with N." } } },
+]
+
+# Broken aircraft are replaced.
+[triggers.viper_lost]
+when = { destroyed = ["viper"] }
+delay = "4s"
+repeat = true
+do = [
+    { restart = ["viper"] },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "気にするな。新しいバイパーが甲板にある。", en = "Never mind. A new Viper is ready on the deck." } } },
+]
+
+[triggers.kite_lost]
+when = { destroyed = ["kite"] }
+delay = "4s"
+repeat = true
+do = [
+    { restart = ["kite"] },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "気にするな。新しいカイトが進入に入った。", en = "Never mind. A new Kite is on its approach." } } },
+]
+
+[triggers.heron_lost]
+when = { destroyed = ["heron"] }
+delay = "4s"
+repeat = true
+do = [
+    { restart = ["heron"] },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "気にするな。新しいヘロンが甲板にある。", en = "Never mind. A new Heron is ready on the deck." } } },
+]
+
+# The player ends the training.
+[triggers.finish]
+when = { any = [
+    { all = [{ manned = "viper" }, { inside = { unit = "viper", zone = "finish" } }] },
+    { all = [{ manned = "kite" }, { inside = { unit = "kite", zone = "finish" } }] },
+    { all = [{ manned = "heron" }, { inside = { unit = "heron", zone = "finish" } }] },
+] }
+do = [
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "今日はここまでだ。ご苦労だった。", en = "That is all for today. Well done." } } },
+    { complete = "finish" },
+]

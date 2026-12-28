@@ -4,13 +4,13 @@ use super::*;
 use kazakiri_sim::event::Status;
 
 impl Game {
-    fn has_done(&self, objective: &str) -> bool {
+    pub(super) fn has_done(&self, objective: &str) -> bool {
         let progress = self.get::<Session>().world.mission();
         progress.objectives[progress.mission.objectives.get_index_of(objective).unwrap()] == Status::Complete
     }
 
     /// Whether the radio shows some words, wherever its lines break.
-    fn tells(&mut self, words: &str) -> bool {
+    pub(super) fn tells(&mut self, words: &str) -> bool {
         let world = self.0.world_mut();
         world.query::<(&Text, &Visibility)>().iter(world).any(|(t, v)| *v != Visibility::Hidden && t.0.replace('\n', " ").contains(words))
     }

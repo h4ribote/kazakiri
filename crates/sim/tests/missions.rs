@@ -487,6 +487,39 @@ fn nobody_disturbs_the_practice_of_a_player_who_waits() {
 }
 
 #[test]
+fn nobody_disturbs_the_carrier_training_and_every_aircraft_is_replaced() {
+    let mut w = standard("std:carrier_training", 1);
+    // Without the player, the aircraft on the approach circles until its fuel is low, and lands.
+    let events = run(&mut w, 1500.0, |_| {});
+    assert_eq!(messages(&events).len(), 1, "only the welcome is said: {:?}", messages(&events));
+    let losses = events.iter().filter(|(_, e)| matches!(e, Event::Damaged { .. } | Event::Destroyed { .. })).count();
+    assert_eq!((losses, w.mission().outcome), (0, None));
+    assert!(["viper", "kite", "heron"].iter().all(|u| w.find(u).unwrap().lashed().is_some()), "all stand on the deck");
+    assert!(w.find("carrier").unwrap().velocity.length() > 9.0);
+
+    for (name, words) in [("kite", "A new Kite"), ("heron", "A new Heron"), ("viper", "A new Viper")] {
+        let old = id(&w, name);
+        w.step(&[Command { unit: old, order: Order::Board }]);
+        run(&mut w, 1.0, |_| {});
+        let (seat, now) = (w.player(), w.time());
+        let unit = w.get_mut(seat).unwrap();
+        (unit.health, unit.destroyed) = (0.0, Some(now));
+        let events = run(&mut w, 8.0, |_| {});
+        assert_eq!(said(&events, words), 1, "{name}");
+        let new = w.find(name).unwrap();
+        assert!(new.alive() && new.id != seat && new.id == w.player() && w.mission().outcome.is_none(), "{name} is back with the player in it");
+    }
+
+    let kite = id(&w, "kite");
+    w.step(&[Command { unit: kite, order: Order::Board }]);
+    run(&mut w, 2.0, |_| {});
+    let kite = w.player();
+    w.put(kite, DVec3::new(14000.0, 600.0, 33000.0), DVec3::X * 150.0);
+    run(&mut w, 2.0, |_| {});
+    assert_eq!(w.mission().outcome, Some(true));
+}
+
+#[test]
 fn every_seat_of_the_practice_has_its_own_lesson() {
     let mut w = standard("std:practice", 1);
     run(&mut w, 30.0, |_| {});
