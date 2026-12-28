@@ -3,7 +3,7 @@
 mod support;
 
 use kazakiri_data::Library;
-use kazakiri_data::unit::Motion;
+use kazakiri_data::unit::{Class, Component, Motion};
 use kazakiri_sim::event::Refusal;
 use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::ship::{Dive, ShipState, Stage};
@@ -567,6 +567,24 @@ fn contradictions_in_a_submarine_are_mistakes() {
     }
     let found = mistakes(["", ""], ["lens = { at = [0, 13, 30] }", "lens = { at = [0, 9.5, 30] }"]);
     assert!(found.contains("components.periscope.mount: the mount lies 9.5m above the waterline and stays under water at the periscope depth of 10.0m"), "{found}");
+}
+
+#[test]
+fn whoever_looks_for_ships_finds_submarines_on_the_surface() {
+    let library = library();
+    let lists = |c: &Component| match c {
+        Component::Radar(r) => r.detects.clone(),
+        Component::Optic(o) => o.detects.clone(),
+        Component::Launcher(l) => l.against.clone(),
+        Component::FireControl(f) => f.engages.clone(),
+        _ => vec![],
+    };
+    let mut blind = vec![];
+    for (id, unit) in library.units.iter().filter(|(_, u)| u.value.class != Class::Missile) {
+        let passes_over = |c: &Component| lists(c).contains(&Class::Ship) && !lists(c).contains(&Class::Submarine);
+        blind.extend(unit.value.components.iter().filter(|(_, c)| passes_over(c)).map(|(name, _)| format!("{}.{name}", id.0)));
+    }
+    assert_eq!(blind, Vec::<String>::new());
 }
 
 #[test]

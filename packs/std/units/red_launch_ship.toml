@@ -3,6 +3,13 @@ extends = "std:freighter"
 name = { ja = "赤軍弾道ミサイル発射船", en = "Red launch ship" }
 description = { ja = "船倉に弾道ミサイルを 6 発積む、改造した貨物船。陸から遠く離れて、施設や決まった場所を撃つ。身を守る武器は無い。", en = "Converted freighter with six ballistic missiles in its hold. It fires at structures and fixed places from far off the coast, and has nothing to defend itself with." }
 
+# Hears the control radar and the radar plane.
+[components.control]
+type = "datalink"
+net = "control"
+mode = "listen"
+range = "200km"
+
 [components.launcher]
 type = "launcher"
 unit = "std:red_ballista"

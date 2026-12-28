@@ -14,7 +14,7 @@ mounts = ["rack_2_l_1", "rack_2_r_1", "rack_3_l_1", "rack_3_r_1", "rack_2_l_2", 
 shown = true
 needs_target = false
 at_places = true
-against = ["vehicle", "structure", "ship"]
+against = ["vehicle", "structure", "ship", "submarine"]
 interval = "0.2s"
 
 [components.heavy_bombs]
@@ -26,7 +26,7 @@ mounts = ["pylon_1", "pylon_2"]
 shown = true
 needs_target = false
 at_places = true
-against = ["structure", "ship"]
+against = ["structure", "ship", "submarine"]
 interval = "0.4s"
 
 [components.rockets]

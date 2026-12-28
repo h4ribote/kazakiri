@@ -13,7 +13,7 @@ mounts = ["rack_2_l_1", "rack_2_r_1", "rack_3_l_1", "rack_3_r_1", "rack_2_l_2", 
 shown = true
 needs_target = false
 at_places = true
-against = ["vehicle", "structure", "ship"]
+against = ["vehicle", "structure", "ship", "submarine"]
 interval = "0.15s"
 
 [components.rockets]

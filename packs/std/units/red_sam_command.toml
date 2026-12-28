@@ -39,6 +39,7 @@ mounts = ["roof_gun"]
 range = "1200m"
 rate = 10
 rounds = 300
+refill = "60s"
 caliber = "12.7mm"
 speed = "850m/s"
 drag = 0.0009

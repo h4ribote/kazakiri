@@ -43,7 +43,7 @@ min_load = -2.5
 type = "optic"
 range = "6km"
 azimuth = "150deg"
-detects = ["vehicle", "ship", "structure", "aircraft"]
+detects = ["vehicle", "ship", "submarine", "structure", "aircraft"]
 
 [components.warning]
 type = "warning"
@@ -86,7 +86,7 @@ count = 76
 refill = "90s"
 mounts = ["pylon_5", "pylon_6", "pylon_7", "pylon_8"]
 needs_target = false
-against = ["vehicle", "structure", "ship"]
+against = ["vehicle", "structure", "ship", "submarine"]
 interval = "0.08s"
 speed = "30m/s"
 spread = "0.35deg"

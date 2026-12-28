@@ -15,6 +15,13 @@ max_speed = "40kt"
 response = "30s"
 turning_radius = "210m"
 
+# Hears the control radar and the radar plane.
+[components.control]
+type = "datalink"
+net = "control"
+mode = "listen"
+range = "200km"
+
 [components.gannet]
 count = 4
 mounts = ["gannet_1", "gannet_2", "gannet_3", "gannet_4"]

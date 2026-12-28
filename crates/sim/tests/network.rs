@@ -3,6 +3,8 @@
 mod land;
 mod support;
 
+use kazakiri_data::unit::component::LinkMode;
+use kazakiri_data::unit::{Class, Component, Unit};
 use kazakiri_sim::event::Refusal;
 use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::{Command, Contact, Drive, Event, Order, STEP, UnitId, World};
@@ -263,4 +265,14 @@ fn a_control_radar_leads_those_who_listen() {
     sky.w.get_mut(control).unwrap().equipment[radar].working = false;
     sky.fly(35.0, keep);
     assert!(sky.knows("gun").is_none() && sky.works("radar", "radar"));
+}
+
+#[test]
+fn every_red_ship_hears_the_control_radar() {
+    let library = library();
+    let hears = |unit: &Unit| unit.components.values().any(|c| matches!(c, Component::Datalink(d) if d.net == "control" && d.mode == LinkMode::Listen));
+    let ships: Vec<_> = library.units.iter().filter(|(id, u)| id.0.starts_with("std:red_") && u.value.class == Class::Ship).collect();
+    assert!(ships.len() > 5);
+    let deaf: Vec<&str> = ships.iter().filter(|(_, u)| !hears(&u.value)).map(|(id, _)| id.0.as_str()).collect();
+    assert_eq!(deaf, Vec::<&str>::new());
 }

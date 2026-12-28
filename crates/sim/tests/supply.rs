@@ -3,6 +3,7 @@
 mod land;
 mod support;
 
+use kazakiri_data::unit::Component;
 use kazakiri_data::unit::component::Goods;
 use kazakiri_data::{Library, Mission};
 use kazakiri_sim::glam::DVec3;
@@ -406,6 +407,14 @@ fn who_is_told_to_be_within_range_is_served() {
         }
     }
     assert!(found.iter().all(|n| *n > 10), "{found:?}");
+}
+
+#[test]
+fn every_weapon_of_the_pack_can_be_filled_again() {
+    let weapon = |c: &Component| matches!(c, Component::Launcher(_) | Component::Gun(_));
+    let library = kazakiri_testing::library();
+    let empty = library.units.iter().flat_map(|(id, u)| u.value.components.iter().filter(|(_, c)| weapon(c) && c.refill().is_none()).map(move |(name, _)| format!("{}.{name}", id.0)));
+    assert_eq!(empty.collect::<Vec<_>>(), Vec::<String>::new());
 }
 
 #[test]

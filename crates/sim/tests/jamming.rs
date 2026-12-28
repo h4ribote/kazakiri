@@ -125,7 +125,7 @@ fn a_jammer_finds_the_places_of_radars_that_transmit() {
     assert!(soon < 4000.0 && later < 500.0 && later < soon, "{soon:.0} m and {later:.0} m");
 }
 
-/// A jammer launches a missile at a radar from a distance. Returns whether the radar is destroyed, and for how many seconds it was silent.
+/// A jammer launches a missile at a radar from a distance. Returns whether the radar is lost, and for how many seconds it was silent.
 fn duel(units: &str, component: &str, human: bool, seed: u64) -> (bool, f64) {
     let mut sky = Sky::new(units, &[("std:red_jammer", DVec3::new(0.0, 7000.0, -40_000.0), DVec3::Z * 200.0)], seed);
     let (jammer, radar) = (sky.flyers[0].0, id(&sky.w, "radar"));
@@ -140,10 +140,10 @@ fn duel(units: &str, component: &str, human: bool, seed: u64) -> (bool, f64) {
     // The jammer turns away, so that only the missile comes near.
     let position = sky.w.get(jammer).unwrap().position;
     sky.w.put(jammer, position, DVec3::NEG_Z * 200.0);
-    let mut silent = 0.0;
+    let (mut silent, dish) = (0.0, part(&sky.w, radar, component));
     for _ in 0..240 {
         sky.fly(0.5);
-        if sky.w.get(radar).is_none_or(|u| !u.alive()) {
+        if sky.w.get(radar).is_none_or(|u| !u.alive() || !u.equipment[dish].working) {
             return (true, silent);
         }
         silent += if sky.works(radar, component) { 0.0 } else { 0.5 };
@@ -160,6 +160,15 @@ fn missiles_hit_radars_that_go_on_and_miss_those_that_fall_silent() {
     assert!(truck >= 5 && human >= 5 && crew <= 2, "{truck}, {human} and {crew} of 6 radars are lost");
     let (_, silent) = duel(BATTERY, "radar", false, 1);
     assert!((20.0..100.0).contains(&silent), "it is silent for {silent} s");
+}
+
+#[test]
+fn missiles_against_radars_get_through_the_armor_of_their_vehicles() {
+    for (kind, component, more) in [("std:aa_vehicle", "air_radar", ""), ("std:red_sam_radar", "radar", "set_up = true\n"), ("std:red_counter_radar", "radar", "set_up = true\n")] {
+        let units = format!("[units.radar]\nunit = '{kind}'\nside = 'blue'\nstart = {{ at = [0, 0] }}\norders = {{ hold_fire = true }}\n{more}");
+        let lost = (1..=6).filter(|seed| duel(&units, component, true, *seed).0).count();
+        assert!(lost >= 5, "{lost} of 6 radars of {kind} are lost");
+    }
 }
 
 #[test]

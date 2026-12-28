@@ -16,7 +16,7 @@ decoy_5 = { at = [-4.25, 5.17, 17.83], direction = [-0.643, 0.766, 0.0] }
 decoy_6 = { at = [4.25, 5.17, 17.83], direction = [0.643, 0.766, 0.0] }
 decoy_7 = { at = [-4.04, 5.34, 18.09], direction = [-0.643, 0.766, 0.0] }
 decoy_8 = { at = [4.04, 5.34, 18.09], direction = [0.643, 0.766, 0.0] }
-# Middle of the deck, on which one tank stands with its nose to the bow, and the hinge of the ramp.
+# Middle of the deck, on which tanks stand one behind the other with their noses to the bow, and the hinge of the ramp.
 vehicle = { at = [0.0, 2.1, 11.6] }
 vehicles_bow = { at = [0.0, 2.1, 1.4], direction = [0.0, 0.0, -1.0] }
 # Edge of the ramp, which touches the beach when it has fallen.

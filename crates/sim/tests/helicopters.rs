@@ -131,7 +131,7 @@ fn damage_stops_the_engines_before_the_end() {
 #[test]
 fn missiles_against_aircraft_get_through_the_armor_of_helicopters() {
     // Shares of the health that each missile takes at least by a touch, and when it goes off 4 m beside the helicopter.
-    for (missile, touch, near) in [("std:falcon", 1.0, 0.5), ("std:red_falcon", 1.0, 0.5), ("std:kite", 1.0, 0.5), ("std:red_kite", 1.0, 0.5), ("std:shrike", 1.0, 0.5), ("std:shrike_short", 0.5, 0.1)] {
+    for (missile, touch, near) in [("std:falcon", 1.0, 0.5), ("std:red_falcon", 1.0, 0.5), ("std:kite", 1.0, 0.5), ("std:red_kite", 1.0, 0.5), ("std:shrike", 1.0, 0.5), ("std:shrike_short", 0.5, 0.1), ("std:condor", 1.0, 0.5), ("std:red_condor", 1.0, 0.5)] {
         let hurt = |gap: f64| {
             let mut w = field(&unit("bird", "{ at = [0, 0], altitude = '400m' }", ""));
             let bird = id(&w, "bird");
@@ -140,7 +140,7 @@ fn missiles_against_aircraft_get_through_the_armor_of_helicopters() {
             let shooter = w.insert(&"std:red_fighter".into(), Some(red), DVec3::new(9000.0, 3000.0, 0.0), DVec3::X * 230.0).unwrap();
             let u = w.get(bird).unwrap();
             // It comes from behind, and either hits the tail or passes the right side, which is 2.6 m away from the middle.
-            let from = u.position + DVec3::X * if gap > 0.0 { 2.6 + gap } else { 0.0 } + DVec3::Z * 900.0;
+            let from = u.position + DVec3::X * if gap > 0.0 { 2.6 + gap } else { 0.0 } + DVec3::Z * 1200.0;
             let missile = w.release(&missile.into(), shooter, from, DVec3::NEG_Z * 450.0, None).unwrap();
             let events = run(&mut w, 4.0, |w| {
                 // Without a target it goes straight on.

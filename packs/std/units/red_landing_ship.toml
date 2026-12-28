@@ -1,6 +1,6 @@
 # Medium landing ship of the red side, whose bow falls onto the beach as a ramp.
 name = { ja = "赤軍揚陸艦", en = "Red landing ship" }
-description = { ja = "6 両ほどの戦車を運び、平らな艦首を浜に倒して降ろす艦。砲で岸の車両を抑える。", en = "Carries about six tanks and lets its flat bow fall onto the beach to set them ashore. Its guns keep vehicles on the shore away." }
+description = { ja = "戦車なら 5 両を運び、平らな艦首を浜に倒して降ろす艦。砲で岸の車両を抑える。", en = "Carries five tanks and lets its flat bow fall onto the beach to set them ashore. Its guns keep vehicles on the shore away." }
 class = "ship"
 model = "std:red_landing_ship"
 health = 160
@@ -44,6 +44,13 @@ bands = ["S", "X"]
 type = "datalink"
 net = "tactical"
 range = "100km"
+
+# Hears the control radar and the radar plane.
+[components.control]
+type = "datalink"
+net = "control"
+mode = "listen"
+range = "200km"
 
 [components.vehicles]
 type = "hold"
