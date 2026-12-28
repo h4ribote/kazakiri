@@ -65,4 +65,9 @@ impl Words {
     pub fn source(&self, class: Option<Class>) -> &'static str {
         class.map_or_else(|| self.pick(["不明", "UNKNOWN"]), |c| self.class(c))
     }
+
+    /// Name of a ship that makes a lot of noise.
+    pub fn loud_ship(&self) -> &'static str {
+        self.pick(["大きな音の艦船", "LOUD SHIP"])
+    }
 }

@@ -29,9 +29,11 @@ type = "wire"
 length = "20km"
 breaks_above = "12kt"
 
+# It goes off beside or below the hull, where only a tenth of the penetration counts, and still opens the sides of a carrier.
 [components.warhead]
 type = "warhead"
 damage = 300
+penetration = 450
 radius = "18m"
 fuse = "3m"
 against = ["ship", "submarine"]

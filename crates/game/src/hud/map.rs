@@ -480,7 +480,7 @@ impl Sheet<'_, '_> {
         let mut text = format!("{}  {}\n{height:.0} m", distance(way.length()), bearing(way));
         if let Some(contact) = pointed(frame.session, frame.unit, frame.atlas, self.area.width()) {
             self.canvas.circle(at, 17.0, 1.4, WHITE);
-            text = format!("{}\n{text}", frame.words.class(contact.class));
+            text = format!("{}\n{text}", sonar::contact(frame, contact));
             if contact.class == Class::Aircraft {
                 text = format!("{text}\n{}", scope::flight(contact, frame.session.world.time()));
             }

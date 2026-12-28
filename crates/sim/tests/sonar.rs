@@ -236,6 +236,33 @@ fn directions_become_a_place_after_a_turn() {
 }
 
 #[test]
+fn a_crew_tells_a_carrier_from_a_corvette_by_its_noise() {
+    // The boat listens through the layer, which makes both fainter.
+    let loud = |ship: &str| {
+        let text = unit("player", "submarine", "blue", "at = [0, 0], heading = '60deg', speed = '5kt', depth = '85m'", "") + &unit("ship", ship, "red", "at = [-2000, 4000], heading = '100deg', speed = '12kt'", "");
+        let mut w = sea(60.0, &text.replace("test:", "std:"));
+        let own = id(&w, "player");
+        order(&mut w, own, &[steer(0.17, 0.0)]);
+        run(&mut w, 60.0, |_| {});
+        assert!(w.sounds(own).len() == 1 && w.loudness(sound(&w, "player")).is_none(), "without a place nobody knows how loud a ship is");
+        let mut turn = -1.0;
+        while w.loudness(sound(&w, "player")).is_none() {
+            assert!(w.time() < 900.0, "the place of the {ship} stays unknown");
+            order(&mut w, own, &[steer(0.17, turn)]);
+            run(&mut w, 100.0, |_| {});
+            order(&mut w, own, &[steer(0.17, 0.0)]);
+            run(&mut w, 100.0, |_| {});
+            turn = -turn;
+        }
+        let (heard, noise) = (w.loudness(sound(&w, "player")).unwrap(), w.find("ship").unwrap().noise());
+        assert!((0.3..1.5).contains(&(heard / noise)), "{ship}: {heard:.0} instead of {noise:.0}");
+        heard
+    };
+    let [corvette, carrier] = ["red_corvette", "red_carrier"].map(loud);
+    assert!(carrier > 2.0 * corvette, "{carrier:.0} and {corvette:.0}");
+}
+
+#[test]
 fn a_ping_finds_a_silent_unit_at_once_and_betrays_the_own() {
     let text = unit("player", "ear", "blue", "at = [0, 0]", "") + &unit("mute", "ear", "red", "at = [500, 3000], heading = '270deg'", "") + &unit("far", "ear", "red", "at = [-9000, 9000], heading = '135deg'", "") + &unit("deaf", "ear", "red", "at = [2000, 20000]", "");
     let mut w = sea(0.0, &text);

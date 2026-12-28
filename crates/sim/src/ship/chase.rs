@@ -6,6 +6,7 @@ use super::{depth, hunter, stalker};
 use crate::event::Refusal;
 use crate::picture::ContactId;
 use crate::pilot::launchers;
+use crate::sound::LOUD;
 use crate::unit::{MotionState, Unit, UnitId};
 use crate::vehicle::block::flat;
 use crate::weapons::suits;
@@ -48,6 +49,8 @@ pub(super) struct Weapon<'a> {
 pub(super) struct Prey {
     pub id: ContactId,
     pub class: Class,
+    /// The orders name it.
+    pub ordered: bool,
     /// Expected place and velocity, and the standard deviation of the place.
     pub at: DVec3,
     pub velocity: DVec3,
@@ -57,6 +60,8 @@ pub(super) struct Prey {
     /// Depth that an echo has told.
     pub depth: Option<f64>,
     pub strength: f64,
+    /// It is a ship that makes much noise, and therefore a large or a fast one.
+    pub loud: bool,
     /// Time of the last sign of it.
     pub time: f64,
     /// Own torpedoes that run toward it.
@@ -89,7 +94,7 @@ pub(super) struct Scene<'a> {
     pub heading: f64,
     pub zone: (DVec3, f64),
     pub classes: &'a [Class],
-    /// The nearest one first.
+    /// Those that the orders name come first, and then the nearest one.
     pub prey: Vec<Prey>,
     /// Way to where a hostile torpedo near the ship is expected.
     pub torpedo: Option<DVec3>,
@@ -212,22 +217,24 @@ impl World {
         }
     }
 
-    /// Hostile units of some classes that a unit hears or knows a place of, and that may be in a zone. A look at one tells more than its sound for a while.
+    /// Hostile units that a unit hears or knows a place of: those that it has orders to attack, and those of some classes that may be in a zone. A look at one tells more than its sound for a while.
     fn prey(&self, unit: &Unit, classes: &[Class], (middle, radius): (DVec3, f64)) -> Vec<Prey> {
         let now = self.time();
+        let named: Vec<UnitId> = self.assigned(unit).collect();
         let (sounds, known) = (self.sounds(unit.id), self.known(unit.id));
         let running = |id: ContactId| self.units.iter().filter(|u| u.alive() && u.torpedo().is_some() && u.launch.is_some_and(|l| l.by == unit.id && l.target.and_then(|t| t.contact) == Some(id))).count();
-        let seen = known.iter().filter(|c| c.hostile && classes.contains(&c.class) && !(c.yields_to_sound(now) && sounds.iter().any(|s| s.id == c.id)));
-        let seen = seen.map(|c| Prey { id: c.id, class: c.class, at: c.at(now).with_y(0.0), velocity: c.velocity_at(now).with_y(0.0), error: c.estimate.error(now), fixed: true, depth: None, strength: 1.0, time: c.seen, running: running(c.id), open: true });
+        let seen = known.iter().filter(|c| c.hostile && (named.contains(&c.unit) || classes.contains(&c.class)) && !(c.yields_to_sound(now) && sounds.iter().any(|s| s.id == c.id)));
+        let seen = seen.map(|c| Prey { id: c.id, class: c.class, ordered: named.contains(&c.unit), at: c.at(now).with_y(0.0), velocity: c.velocity_at(now).with_y(0.0), error: c.estimate.error(now), fixed: true, depth: None, strength: 1.0, loud: false, time: c.seen, running: running(c.id), open: true });
         let heard = sounds.iter().filter(|s| s.hostile == Some(true) && !known.iter().any(|c| c.id == s.id && !c.yields_to_sound(now)));
         let heard = heard.filter_map(|s| {
-            let (class, plot) = (s.class.filter(|c| classes.contains(c))?, s.plot(now));
+            let ordered = named.contains(&s.unit);
+            let (class, plot) = (s.class.filter(|c| ordered || classes.contains(c))?, s.plot(now));
             let wide = |v: DVec2| DVec3::new(v.x, 0.0, v.y);
-            Some(Prey { id: s.id, class, at: wide(plot.at), velocity: wide(plot.velocity), error: plot.ellipse().0[0], fixed: s.is_fixed(), depth: s.depth, strength: s.strength, time: s.time, running: running(s.id), open: true })
+            Some(Prey { id: s.id, class, ordered, at: wide(plot.at), velocity: wide(plot.velocity), error: plot.ellipse().0[0], fixed: s.is_fixed(), depth: s.depth, strength: s.strength, loud: self.loudness(s).is_some_and(|noise| noise > LOUD), time: s.time, running: running(s.id), open: true })
         });
         let here = flat(unit.position);
-        let mut all: Vec<Prey> = seen.chain(heard).filter(|p| p.at.distance(middle) < radius + p.error).map(|p| Prey { open: self.has_water(unit, p.at), ..p }).collect();
-        all.sort_by(|a, b| flat(a.at).distance(here).total_cmp(&flat(b.at).distance(here)).then(a.id.cmp(&b.id)));
+        let mut all: Vec<Prey> = seen.chain(heard).filter(|p| p.ordered || p.at.distance(middle) < radius + p.error).map(|p| Prey { open: self.has_water(unit, p.at), ..p }).collect();
+        all.sort_by(|a, b| b.ordered.cmp(&a.ordered).then(flat(a.at).distance(here).total_cmp(&flat(b.at).distance(here))).then(a.id.cmp(&b.id)));
         all
     }
 

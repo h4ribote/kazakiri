@@ -305,6 +305,17 @@ impl World {
         self.get(unit).map_or(&[], |u| &u.senses.sounds)
     }
 
+    /// Least noise that a ship probably makes, as far as the crew can tell from its loudness once its place is known. It takes into account that a ship lies on the surface, above the layer.
+    pub fn loudness(&self, sound: &Sound) -> Option<f64> {
+        if !sound.is_fixed() || sound.class != Some(Class::Ship) {
+            return None;
+        }
+        let [quieter, deviation] = sound.trace.misleads();
+        let at = sound.plot(self.time()).at;
+        let share = passage(&self.terrain, self.layer, sound.from, DVec3::new(at.x, 0.0, at.y));
+        Some(USUAL_NOISE * (-2.0 * (quieter + deviation)).exp() / (share * share))
+    }
+
     /// Depth of the border between warm and cold water, if there is one.
     pub fn layer(&self) -> Option<f64> {
         self.layer

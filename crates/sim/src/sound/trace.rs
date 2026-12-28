@@ -309,6 +309,14 @@ impl Trace {
         Plot { at, velocity, spread }
     }
 
+    /// Logarithm of the distance by which the loudness misleads, which tells how much quieter than expected the source is, and its standard deviation.
+    pub fn misleads(&self) -> [f64; 2] {
+        let sum: f64 = self.steady.iter().map(|e| e.weight).sum();
+        let mean: f64 = self.steady.iter().map(|e| e.state[4] * e.weight / sum).sum();
+        let variance: f64 = self.steady.iter().map(|e| (e.spread[4][4] + (e.state[4] - mean).powi(2)) * e.weight / sum).sum();
+        [mean, variance.sqrt()]
+    }
+
     /// The plot if it is good enough for somebody at a place to act on it.
     pub fn fix(&mut self, from: DVec2, time: f64) -> Option<Plot> {
         let plot = self.plot(time);

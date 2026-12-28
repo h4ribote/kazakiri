@@ -103,9 +103,9 @@ fn a_boat_shoots_from_the_depth_and_slips_away() {
         let text = unit("boat", "red_submarine", "red", "at = [0, 0], speed = '5kt', depth = '80m'", SHIPS) + &unit("freighter", "landing_ship", "blue", "at = [-10000, 4000], heading = '90deg', speed = '12kt'", "route = 'east'") + "[routes.east]\npoints = [[30000, 4000]]\nspeed = '12kt'\n";
         let mut w = sea(layer, &text, seed);
         let boat = id(&w, "boat");
-        let shoots = |w: &World| w.units().iter().filter(|u| u.torpedo().is_some()).count() == 2;
-        run_until(&mut w, 1800.0, shoots);
-        assert!(shoots(&w), "layer {layer}: no salvo");
+        let running = |w: &World| w.units().iter().filter(|u| u.torpedo().is_some()).count();
+        run_until(&mut w, 1800.0, |w| running(w) == 2);
+        assert_eq!(running(&w), 2, "layer {layer}: no salvo");
         let (from, depth) = (at(&w, "boat"), sunk(&w, "boat"));
         let line = at(&w, "freighter") - from;
         assert!(depth > 70.0 && line.length() < 7000.0, "layer {layer}: from {depth:.0} m at {:.0} m", line.length());
@@ -122,6 +122,34 @@ fn a_boat_shoots_from_the_depth_and_slips_away() {
         }
         assert!(w.get(boat).unwrap().pinged().is_none(), "it never pings");
     }
+}
+
+#[test]
+fn a_ship_that_sounds_large_gets_up_to_four_torpedoes() {
+    let salvo = |kind: &str, seed: u64| {
+        let text = unit("boat", "submarine", "red", "at = [0, 0], speed = '5kt', depth = '80m'", SHIPS) + &unit("prize", kind, "blue", "at = [-10000, 4000], heading = '90deg', speed = '14kt'", "route = 'east'") + "[routes.east]\npoints = [[30000, 4000]]\nspeed = '14kt'\n";
+        let mut w = sea(0.0, &text, seed);
+        let running = |w: &World| w.units().iter().filter(|u| u.launch.is_some_and(|l| l.by == id(w, "boat")) && u.torpedo().is_some()).count();
+        run_until(&mut w, 1800.0, |w| running(w) > 0);
+        run_until(&mut w, 40.0, |_| false);
+        running(&w)
+    };
+    let [carriers, corvettes] = ["carrier", "corvette"].map(|kind| (1..=4).map(|seed| salvo(kind, seed)).collect::<Vec<_>>());
+    // A crew that is not sure of the size yet leaves after two.
+    assert!(carriers.contains(&4) && carriers.iter().all(|n| *n <= 4) && carriers.iter().filter(|n| **n > 2).count() >= 3 && corvettes.iter().all(|n| *n == 2), "{carriers:?} at carriers, {corvettes:?} at corvettes");
+}
+
+#[test]
+fn a_boat_prefers_the_ship_that_its_orders_name() {
+    // Both ships are heard from the start, and the escort is nearer.
+    let ships = unit("escort", "landing_ship", "blue", "at = [-4000, 3000], heading = '90deg', speed = '10kt'", "route = 'east'") + &unit("prize", "landing_ship", "blue", "at = [-4000, 7000], heading = '90deg', speed = '10kt'", "route = 'far_east'") + "[routes.east]\npoints = [[30000, 3000]]\nspeed = '10kt'\n[routes.far_east]\npoints = [[30000, 7000]]\nspeed = '10kt'\n";
+    let first_lost = |orders: &str| {
+        let mut w = sea(0.0, &(unit("boat", "submarine", "red", "at = [0, 0], speed = '5kt', depth = '80m'", orders) + &ships), 1);
+        run_until(&mut w, 2400.0, |w| !lives(w, "escort") || !lives(w, "prize"));
+        ["escort", "prize"].into_iter().filter(|n| !lives(&w, n)).collect::<Vec<_>>()
+    };
+    assert_eq!(first_lost(SHIPS), ["escort"]);
+    assert_eq!(first_lost(&format!("attack = ['prize'], {SHIPS}")), ["prize"]);
 }
 
 /// Places of a unit in every second until somebody is heard or seen, for a mission in which the other one starts at a given place.

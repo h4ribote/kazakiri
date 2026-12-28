@@ -23,8 +23,8 @@ const AROUND: f64 = 0.38 * TAU;
 /// Time in seconds of a leg that tells the distance, and its angle to the bearing.
 const LEG: f64 = 180.0;
 const ACROSS: f64 = 1.2;
-/// Torpedoes at one target before the boat leaves.
-const SALVO: usize = 2;
+/// Torpedoes at one target before the boat leaves, and at one whose noise tells that it is large.
+const SALVO: [usize; 2] = [2, 4];
 /// Time in seconds for which it slips away after an attack, and after one on itself.
 const SLIP: f64 = 360.0;
 const HIDE: f64 = 180.0;
@@ -75,7 +75,7 @@ pub(super) fn decide(scene: &Scene, s: &mut Stalk) -> Plan {
     let [hidden, other] = depths(scene);
     let sunk = scene.unit.dive().map_or(0.0, |(d, _)| d.sunk);
     let prey = || scene.prey.iter().filter(|p| scene.weapon(Arm::Torpedo, p.class).is_some());
-    let quarry = prey().find(|p| Some(p.id) == s.quarry).or_else(|| prey().next());
+    let quarry = prey().find(|p| p.ordered).or_else(|| prey().find(|p| Some(p.id) == s.quarry)).or_else(|| prey().next());
     s.quarry = quarry.map(|p| p.id);
     s.sign = quarry.map(Sign::of).or(s.sign);
     let still = Plan { engaged: true, course: scene.heading, speed: QUIET, depth: Some(hidden), target: quarry.map(|p| (p.id, p.class)), ..Plan::default() };
@@ -115,7 +115,7 @@ fn attack(scene: &Scene, s: &mut Stalk, p: &Prey, still: Plan) -> Plan {
     let now = scene.now;
     let line = p.at - scene.here();
     let bearing = heading(line);
-    if p.running >= SALVO {
+    if p.running >= SALVO[p.loud as usize] {
         let course = bearing + side(scene, bearing) * FRAC_PI_2;
         s.slip = Some((course, now + SLIP));
         return Plan { course, ..still };

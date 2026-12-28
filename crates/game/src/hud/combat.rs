@@ -3,6 +3,7 @@
 use super::flight::grade;
 use super::map::report;
 use super::sight::{is_rapid, loading};
+use super::sonar;
 use super::supply;
 use super::torpedo;
 use super::tactical::diamond;
@@ -34,7 +35,7 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
         let (words, now) = (frame.words, frame.session.time());
         if let Some(contact) = chosen {
             let (metres, closing) = approach(frame, contact);
-            describe(canvas, frame, (words.class(contact.class), paint(contact, now)), (distance(metres), contact.at(now), Some(closing)));
+            describe(canvas, frame, (sonar::contact(frame, contact), paint(contact, now)), (distance(metres), contact.at(now), Some(closing)));
         } else if let Some(sound) = target_sound(frame.session, frame.unit) {
             let at = expected(sound, now);
             let color = if sound.hostile == Some(true) { RED } else { WHITE };
@@ -148,7 +149,7 @@ fn designate(canvas: &mut Canvas, frame: &Frame, contact: &Contact, chosen: bool
         c if c.is_heard() => frame.words.heard,
         _ => "",
     };
-    let kind = format!("{} {}{source}", frame.words.class(contact.class), distance(metres));
+    let kind = format!("{} {}{source}", sonar::contact(frame, contact), distance(metres));
     let Some(at) = frame.lens.inside(place - frame.lens.eye, 6.0) else {
         return chosen.then(|| cue(canvas, frame, place - frame.lens.eye, color, kind, 0.36));
     };

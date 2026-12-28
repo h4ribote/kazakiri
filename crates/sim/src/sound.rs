@@ -17,6 +17,8 @@ const IN_SHALLOWS: f64 = 0.7;
 const SHALLOW: [f64; 2] = [60.0, 100.0];
 /// Side in square metres that the range of a ping refers to.
 const USUAL_SIDE: f64 = 500.0;
+/// Noise above which a crew calls a ship loud.
+pub const LOUD: f64 = 38.0;
 /// Smallest share of its usual error that the direction of a loud sound has.
 const LEAST_ERROR: f64 = 0.2;
 

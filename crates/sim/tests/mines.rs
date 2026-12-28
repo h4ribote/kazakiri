@@ -293,7 +293,7 @@ fn mistakes_in_fields_and_mines_are_reported() {
     let mut library = library();
     let text = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/std/units/mine.toml")).unwrap();
     add_unit(&mut library, "test:odd", &text.replace("class = \"mine\"", "class = \"ship\""));
-    add_unit(&mut library, "test:dud", &text.replace("type = \"warhead\"\ndamage = 260\nradius = \"16m\"\nfuse = \"5m\"\nagainst = [\"ship\", \"submarine\"]\narming = \"45s\"", "type = \"warning\"\nbands = []"));
+    add_unit(&mut library, "test:dud", &text.replace("type = \"warhead\"\ndamage = 260\npenetration = 450\nradius = \"16m\"\nfuse = \"5m\"\nagainst = [\"ship\", \"submarine\"]\narming = \"45s\"", "type = \"warning\"\nbands = []"));
     let found = library.check().into_iter().map(|p| p.to_string()).collect::<Vec<_>>().join("\n");
     assert!(found.contains("contradicts the motion \"buoy\"") && found.contains("a mine without a warhead does no harm"), "{found}");
 }

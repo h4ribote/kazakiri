@@ -44,10 +44,10 @@ pub fn width(text: &str, size: f32) -> f32 {
     text.chars().map(|c| if c.is_ascii() { 0.5 } else { 1.0 }).sum::<f32>() * size
 }
 
-/// Whether a line may end between two characters: after a space, and around Japanese characters except next to punctuation that belongs to the other one.
+/// Whether a line may end between two characters: after a space, unless the name of a key like "." follows, and around Japanese characters except next to punctuation that belongs to the other one.
 fn breaks(before: char, after: char) -> bool {
     let japanese = !before.is_ascii() || !after.is_ascii();
-    before == ' ' || (japanese && after != ' ' && !"、。，．・ー？！）」』】)".contains(after) && !"（「『【(".contains(before))
+    (before == ' ' && !matches!(after, '.' | ',')) || (japanese && after != ' ' && !"、。，．・ー？！）」』】)".contains(after) && !"（「『【(".contains(before))
 }
 
 /// Divides a text into lines that are not wider than a limit.
@@ -630,6 +630,7 @@ mod tests {
     fn lines_break_where_they_may() {
         assert_eq!(wrap("Find every hostile ship", 10.0, 80.0), "Find every\nhostile ship");
         assert_eq!(wrap("one\nand two", 10.0, 80.0), "one\nand two");
+        assert_eq!(wrap("Press the key . to wait", 10.0, 70.0), "Press the\nkey . to wait");
         // The full stop stays with its sentence.
         assert_eq!(wrap("敵艦を探せ。", 10.0, 50.0), "敵艦を探\nせ。");
         assert_eq!(wrap("距離は 40 km だ", 10.0, 60.0), "距離は 40 km\nだ");

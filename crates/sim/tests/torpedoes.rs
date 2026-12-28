@@ -82,6 +82,21 @@ fn a_torpedo_hits_a_ship_that_goes_straight_and_makes_holes_below_the_water() {
 }
 
 #[test]
+fn the_thin_armor_of_a_carrier_does_not_stop_a_torpedo() {
+    let mut w = duel(4.0, "std:red_carrier", "at = [0, 4000], heading = '90deg', speed = '14kt'", 1);
+    let target = id(&w, "target");
+    let own = w.player();
+    shoot(&mut w);
+    // The boat goes on to the north and gets the target out of its sight, which the wire follows.
+    order(&mut w, own, &[Order::Drive(Drive { throttle: 0.1, turn: 0.0, brake: false })]);
+    wait(&mut w, 600.0);
+    let ship = w.get(target).unwrap();
+    let lost = ship.kind.def.health - ship.health;
+    assert!(ship.alive() && lost > 150.0, "it loses {lost:.0}");
+    assert!(ship.flooding().is_some_and(|(f, _)| f.compartments.iter().any(|c| c.leak > 0.0)), "it takes water");
+}
+
+#[test]
 fn a_torpedo_finds_a_submarine_at_its_depth() {
     let mut w = duel(4.0, "std:red_submarine", "at = [500, 4000], heading = '90deg', speed = '6kt', depth = '140m'", 1);
     // A human who hears nothing goes straight on.
@@ -318,7 +333,7 @@ fn contradictions_in_torpedoes_are_mistakes() {
         let found = mistakes(text);
         assert!(found.contains(message), "{found}");
     };
-    expect(&torpedo.replace("type = \"warhead\"", "type = \"warning\"\nbands = []").replace("damage = 300\nradius = \"18m\"\nfuse = \"3m\"\nagainst = [\"ship\", \"submarine\"]\narming = \"18s\"\n", ""), "a torpedo without a warhead does no harm");
+    expect(&torpedo.replace("type = \"warhead\"", "type = \"warning\"\nbands = []").replace("damage = 300\npenetration = 450\nradius = \"18m\"\nfuse = \"3m\"\nagainst = [\"ship\", \"submarine\"]\narming = \"18s\"\n", ""), "a torpedo without a warhead does no harm");
     expect(&torpedo.replace("class = \"torpedo\"", "class = \"missile\""), "the class \"missile\" contradicts the motion \"torpedo\"");
     let destroyer = std("destroyer");
     expect(&(destroyer.clone() + "\n[components.wire]\ntype = 'wire'\nlength = '1km'\nbreaks_above = '9kt'\n"), "only units with the motion \"torpedo\" have a wire");

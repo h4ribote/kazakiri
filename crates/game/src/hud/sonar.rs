@@ -10,6 +10,7 @@ use bevy::prelude::{Alpha, Color, Vec2};
 use kazakiri_data::unit::component::Sonar;
 use kazakiri_sim::event::Refusal;
 use kazakiri_sim::glam::{DVec2, DVec3};
+use kazakiri_sim::Contact;
 use kazakiri_sim::sensors::Sound;
 use kazakiri_sim::ship::Stage;
 use kazakiri_sim::sound;
@@ -54,7 +55,12 @@ pub fn marks(frame: &Frame, length: f64) -> Vec<Mark> {
     let look = |s: &Sound| world.known(frame.unit.id).iter().any(|c| c.id == s.id && !c.is_heard());
     let chosen = target_sound(frame.session, frame.unit).map(|s| s.id);
     let target = |s: &Sound| (chosen == Some(s.id)).then(|| s.plot(now).at);
-    world.sounds(frame.unit.id).iter().filter(|s| !look(s)).map(|s| Mark { target: target(s), ..mark(s, now, length, frame.words.source(s.class)) }).collect()
+    world.sounds(frame.unit.id).iter().filter(|s| !look(s)).map(|s| Mark { target: target(s), ..mark(s, now, length, name(frame, s)) }).collect()
+}
+
+/// What the crew takes a source for. Large and fast ships are told by their noise, as soon as their place is known.
+pub fn name(frame: &Frame, source: &Sound) -> &'static str {
+    if frame.session.world.loudness(source).is_some_and(|noise| noise > sound::LOUD) { frame.words.loud_ship() } else { frame.words.source(source.class) }
 }
 
 fn mark(sound: &Sound, now: f64, length: f64, name: &'static str) -> Mark {
@@ -77,6 +83,12 @@ fn mark(sound: &Sound, now: f64, length: f64, name: &'static str) -> Mark {
     let middle = (plot.at - from).dot(way);
     let ends = [middle - long, middle + long].map(|d| d.clamp(0.0, length));
     Mark { color, line: Some([from, from + way * length]), likely: (ends[1] > ends[0]).then(|| ends.map(|d| from + way * d)), ellipse: vec![], target: None, name }
+}
+
+/// The same for a contact, whose class counts alone unless it is only heard.
+pub fn contact(frame: &Frame, contact: &Contact) -> &'static str {
+    let sound = frame.session.world.sounds(frame.unit.id).iter().find(|s| contact.is_heard() && s.id == contact.id);
+    sound.map_or(frame.words.class(contact.class), |s| name(frame, s))
 }
 
 /// State of the towed sonar and of the pings with their keys, how well the unit hears, and how far it is heard.

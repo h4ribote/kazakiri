@@ -11,9 +11,11 @@ signature = { front = "0.1m2", side = "0.1m2", rear = "0.1m2" }
 type = "buoy"
 depth = "4m"
 
+# Like that of a torpedo, it opens the sides of a carrier without touching them.
 [components.warhead]
 type = "warhead"
 damage = 260
+penetration = 450
 radius = "16m"
 fuse = "5m"
 against = ["ship", "submarine"]
