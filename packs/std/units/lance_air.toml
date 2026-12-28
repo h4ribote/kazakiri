@@ -11,10 +11,11 @@ stages = [
 ]
 lifetime = "27s"
 
+# Passes over the folds of the ground, and comes down to the target on the last metres.
 [logic.low]
 block = "clear"
 input = "course"
-height = "1m"
+height = "15m"
 
 [logic.distance]
 block = "range"
@@ -25,9 +26,15 @@ block = "compare"
 input = "distance"
 below = "400m"
 
+# Leads a target that drives across.
+[logic.lead]
+block = "guide"
+input = "target"
+law = { pro_nav = 4 }
+
 # Ground that rises behind the target must not lift the missile over it.
 [logic.steer]
 block = "when"
 condition = "near"
-then = "course"
+then = "lead"
 otherwise = "low"

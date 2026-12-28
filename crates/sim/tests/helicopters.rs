@@ -127,17 +127,24 @@ fn damage_stops_the_engines_before_the_end() {
 
 #[test]
 fn missiles_need_the_target_in_view_and_empty_the_tubes_one_by_one() {
-    shoot("{ at = [0, 0], altitude = '50m' }", "[0, 1500]");
+    shoot("{ at = [0, 0], altitude = '50m' }", "{ at = [0, 1500] }");
 }
 
 #[test]
 fn missiles_hit_targets_on_a_slope_that_rises_behind_them() {
-    shoot("{ at = [0, 2200], altitude = '110m' }", "[0, 3440]");
+    shoot("{ at = [0, 2200], altitude = '110m' }", "{ at = [0, 3440] }");
 }
 
-/// Launches a missile at a tank at a place, and demands that it hits.
+#[test]
+fn missiles_lead_targets_that_drive_across() {
+    for east in [-500, -400, -300, -200] {
+        shoot("{ at = [0, 0], altitude = '70m' }", &format!("{{ at = [{east}, 2000], heading = '90deg', speed = '50km/h' }}\norders = {{ route = 'across' }}\n[routes.across]\npoints = [[3000, 2000]]\nspeed = '50km/h'"));
+    }
+}
+
+/// Launches a missile at a tank with a start, and demands that it hits.
 fn shoot(start: &str, tank: &str) {
-    let mut w = field(&[unit("bird", start, ""), format!("[units.tank]\nunit = 'std:red_tank'\nside = 'red'\nstart = {{ at = {tank} }}\n")].concat());
+    let mut w = field(&[unit("bird", start, ""), format!("[units.tank]\nunit = 'std:red_tank'\nside = 'red'\nstart = {tank}\n")].concat());
     let (bird, tank) = (id(&w, "bird"), id(&w, "tank"));
     hold(&mut w, bird, 8.0, Wish::HOVER);
     let contact = w.known(bird).iter().find(|c| c.class == Class::Vehicle).map(|c| c.id);
