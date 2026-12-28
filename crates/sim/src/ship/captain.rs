@@ -5,11 +5,11 @@ use crate::pilot::{LAUNCH_SHARE, Orders, STALE, circle, launchers};
 use crate::ship::beach::Stage;
 use crate::ship::heading;
 use crate::unit::{MotionState, Unit, UnitId};
-use crate::weapons::{controls, suits};
+use crate::weapons::{control_of, usable};
 use crate::world::World;
 use glam::DVec3;
 use kazakiri_data::unit::motion::Ship;
-use kazakiri_data::unit::{Class, Component, Motion};
+use kazakiri_data::unit::{Class, Motion};
 
 /// Missiles that a ship sends at a target before the result is known.
 const SALVO: usize = 2;
@@ -35,7 +35,7 @@ impl World {
         let point = self.next_point(&mut orders, reached);
         let course = route.map(|r| point.map_or((None, 0.0), |p| (Some(heading(p - unit.position)), *r.speed)));
 
-        let free: Vec<usize> = launchers(unit).map(|(i, _)| i).filter(|i| !controls(unit, *i)).collect();
+        let free: Vec<usize> = launchers(unit).map(|(i, _)| i).filter(|i| control_of(unit, *i).is_none()).collect();
         let cannon = |launcher: usize| self.shell(&unit.kind.equipment[launcher].spec).is_some();
         // Cannons go on firing while their shells are on the way.
         let due = |launcher: usize, c: &Contact| cannon(launcher) || self.in_flight(id, c.id) < SALVO;
@@ -127,9 +127,7 @@ impl World {
 
     /// Distance from which the weapon with the longest range that suits a class is used.
     fn longest_reach(&self, unit: &Unit, class: Class) -> Option<f64> {
-        let guns = unit.kind.equipment.iter().zip(&unit.equipment).filter(|(_, s)| s.active() && s.count > 0).filter_map(|(e, _)| if let Component::Gun(g) = &e.spec { Some([0.0, *g.range]) } else { None });
-        let ranges = launchers(unit).filter(|(_, l)| suits(l, class)).map(|(_, l)| [*l.range[0], *l.range[1]]).chain(guns);
-        ranges.max_by(|a, b| a[1].total_cmp(&b[1])).map(|[short, long]| short + LAUNCH_SHARE * (long - short))
+        usable(unit, class).map(|(_, range)| range).max_by(|a, b| a[1].total_cmp(&b[1])).map(|[short, long]| short + LAUNCH_SHARE * (long - short))
     }
 }
 

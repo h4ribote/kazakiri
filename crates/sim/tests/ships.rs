@@ -334,6 +334,24 @@ fn hunt(orders: &str, seen: f64, seconds: f64) -> (Vec<f64>, World, UnitId, Unit
 }
 
 #[test]
+fn a_ship_only_hunts_with_weapons_that_fire_without_a_human() {
+    let gun = "[components.gun]\ntype = 'gun'\nrange = '3km'\nrate = 4\nrounds = 400\nspeed = '900m/s'\ndamage = 1\nspread = '0.3deg'\nburst = '1s'\nturret = {}\n";
+    let control = "[components.gunner]\ntype = 'fire_control'\nweapons = ['gun']\nengages = ['ship']\nreaction = '2s'\n";
+    let way = |weapons: String| {
+        let mut library = library();
+        add_unit(&mut library, "test:frigate", FRIGATE);
+        add_unit(&mut library, "test:raider", &format!("{FRIGATE}{weapons}"));
+        let text = ship("raider", "blue", "at = [0, 0]", "attack = ['prey']").replace("test:frigate", "test:raider") + &ship("prey", "red", "at = [0, 9000]", "");
+        let mut w = try_world(library, "test:sea", &text, 1).unwrap();
+        let (raider, prey, blue) = (id(&w, "raider"), id(&w, "prey"), w.side("blue").unwrap());
+        run(&mut w, 300.0, |w| _ = w.observe(blue, prey));
+        w.get(raider).unwrap().position.with_y(0.0).length()
+    };
+    assert!(way(format!("{gun}{control}")) > 1500.0);
+    assert!(way(gun.into()) < 10.0, "nobody fires a gun without a fire control");
+}
+
+#[test]
 fn a_ship_without_a_route_hunts_its_target() {
     let (ways, w, raider, _) = hunt("attack =['prey']", 1e9, 3600.0);
     let arrived = ways.iter().position(|d| *d < 17_000.0).expect("closes in");

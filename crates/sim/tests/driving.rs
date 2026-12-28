@@ -3,7 +3,7 @@
 mod land;
 mod support;
 
-use kazakiri_data::unit::Class;
+use kazakiri_data::unit::{Class, Component};
 use kazakiri_sim::glam::{DVec2, DVec3};
 use kazakiri_sim::{Command, Event, Order, STEP, UnitId, World};
 use land::*;
@@ -300,6 +300,36 @@ fn an_attack_with_missiles_needs_no_fire_control() {
         |w| !w.get(target).is_some_and(|t| t.alive()),
     );
     assert!(first.unwrap() < 2000.0, "{first:?}");
+}
+
+#[test]
+fn a_weapon_without_its_fire_control_does_not_hold_up_an_attack() {
+    // The missiles reach farther than the gun, and have a fire control of their own.
+    let mut library = land_library();
+    let taken = |unit: &str, name: &str| library.units[&unit.into()].value.components[name].clone();
+    let (rail, mut guide) = (taken("test:lancer", "rail"), taken("test:hunter", "gunner"));
+    if let Component::FireControl(f) = &mut guide {
+        f.weapons = vec!["rail".into()];
+    }
+    let entry = library.units.get_mut(&"test:hunter".into()).unwrap();
+    let mut both = (*entry.value).clone();
+    both.components.extend([("rail".to_string(), rail), ("guide".to_string(), guide)]);
+    entry.value = both.into();
+    let text = unit("hunter", "test:hunter", "blue", [0.0, -1500.0], 0.0, "attack = ['target']") + &unit("target", "test:strong_tank", "red", [0.0, 300.0], 90.0, "");
+    let mut world = try_world(library, "test:meadow", &text, 1).unwrap();
+    let (hunter, target) = (id(&world, "hunter"), id(&world, "target"));
+    let guide = part(&world, hunter, "guide");
+    world.get_mut(hunter).unwrap().equipment[guide].working = false;
+    let mut halted = None;
+    let halts = |w: &World| {
+        assert!(!w.events().iter().any(|e| matches!(e, Event::Launched { .. })));
+        let unit = w.get(hunter).unwrap();
+        if w.time() > 10.0 && unit.velocity.length() < 0.1 {
+            halted.get_or_insert(unit.position.distance(w.get(target).unwrap().position));
+        }
+    };
+    until(&mut world, 300.0, halts, |w| !w.get(target).is_some_and(|t| t.alive()));
+    assert!(halted.unwrap() < 800.0, "it halts at {halted:?}, where only the missiles would reach");
 }
 
 #[test]

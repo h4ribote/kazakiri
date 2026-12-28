@@ -7,7 +7,7 @@ use crate::picture::{Contact, ContactId};
 use crate::rotor::Wish;
 use crate::ship::{along, heading};
 use crate::unit::{Unit, UnitId};
-use crate::weapons::{controls, suits};
+use crate::weapons::{control_of, served, suits, usable};
 use crate::world::World;
 use glam::DVec3;
 use kazakiri_data::unit::component::RadarRole;
@@ -171,7 +171,7 @@ impl World {
         let now = self.time();
         let mut s = std::mem::take(&mut orders.stalk);
         let spent = unit.health < WEARY * unit.kind.def.health || flight.state.fuel < THIRSTY * *flight.craft.spec.mass.fuel;
-        let unarmed = launchers(unit).all(|(_, l)| !l.needs_target) && guns(unit).next().is_none();
+        let unarmed = served(unit).all(|i| matches!(&unit.kind.equipment[i].spec, Component::Launcher(l) if !l.needs_target));
         if (spent || unarmed) && !orders.homeward {
             (orders.homeward, orders.waiting) = (true, None);
         }
@@ -315,7 +315,7 @@ impl World {
                 let missile = matches!(unit.kind.equipment[weapon].spec, Component::Launcher(_));
                 let open = contact.filter(|c| self.open(unit, weapon, c.id));
                 let busy = self.waits_for_missiles(unit);
-                *shot = open.filter(|c| missile && !busy && !controls(unit, weapon) && c.is_fresh(now, STALE) && self.can_release(unit, weapon, Some(c.id)).is_ok()).map(|c| (weapon, c.id));
+                *shot = open.filter(|c| missile && !busy && control_of(unit, weapon).is_none() && c.is_fresh(now, STALE) && self.can_release(unit, weapon, Some(c.id)).is_ok()).map(|c| (weapon, c.id));
                 let since = if busy { now } else { since };
                 let launched = missile && loaded.saturating_sub(unit.equipment[weapon].count) >= VOLLEY;
                 // A fire radar alone does not call it away from a missile that it guides.
@@ -342,8 +342,8 @@ impl World {
 
     /// Weapon for a class with the distance from which it can be used, which its own sensors limit if they look for the class at all. A gun serves when no missile is left.
     fn weapon_for(&self, unit: &Unit, class: Class) -> Option<(usize, f64)> {
-        let missiles = launchers(unit).filter(|(_, l)| suits(l, class)).map(|(i, l)| (i, *l.range[1]));
-        let (weapon, range) = missiles.max_by(|a, b| a.1.total_cmp(&b.1)).or_else(|| guns(unit).max_by(|a, b| a.1.total_cmp(&b.1)))?;
+        let launches = |i: usize| matches!(unit.kind.equipment[i].spec, Component::Launcher(_));
+        let (weapon, [_, range]) = usable(unit, class).max_by(|a, b| launches(a.0).cmp(&launches(b.0)).then(a.1[1].total_cmp(&b.1[1])))?;
         let sensors = unit.kind.equipment.iter().zip(&unit.equipment).filter(|(_, state)| state.active()).filter_map(|(e, _)| match &e.spec {
             Component::Optic(o) if class.sought(&o.detects) => Some(o.range.min(self.visibility)),
             Component::Radar(r) if class.sought(&r.detects) => Some(*r.range),
@@ -413,10 +413,4 @@ fn hover_at(flight: &Flight, place: DVec3, altitude: f64, nose: DVec3) -> Wish {
 
 fn on_the_surface(class: Class) -> bool {
     SURFACE.contains(&class)
-}
-
-/// Guns that still shoot, with their range.
-fn guns(unit: &Unit) -> impl Iterator<Item = (usize, f64)> {
-    let ready = |i: usize| unit.equipment[i].active() && unit.equipment[i].count > 0;
-    unit.kind.equipment.iter().enumerate().filter(move |(i, _)| ready(*i)).filter_map(|(i, e)| if let Component::Gun(g) = &e.spec { Some((i, *g.range)) } else { None })
 }

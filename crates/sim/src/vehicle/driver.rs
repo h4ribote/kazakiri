@@ -12,7 +12,7 @@ use crate::picture::{Contact, ContactId};
 use crate::pilot::{Orders, launchers};
 use crate::ship::{heading, wrap};
 use crate::unit::{MotionState, Unit, UnitId};
-use crate::weapons::suits;
+use crate::weapons::{control_of, served, usable};
 use crate::world::World;
 use glam::{DVec2, DVec3};
 use kazakiri_data::unit::motion::{Steering, Vehicle};
@@ -654,12 +654,13 @@ impl World {
         let on_ground = |c: &&Contact| matches!(c.class, Class::Vehicle | Class::Ship | Class::Submarine | Class::Structure);
         // A target in sight goes before one that is only remembered. Where a remembered one is not found, it is no longer there.
         let old = |c: &Contact| !c.is_fresh(now, STALE);
-        let prey = self.attackable(unit).filter(on_ground).filter(|c| !old(c) || distance(c) >= SEARCHED).filter_map(|c| Some((c, self.longest_weapon(unit, c.class)?)));
+        let longest = |class: Class| usable(unit, class).max_by(|a, b| a.1[1].total_cmp(&b.1[1]).then(b.0.cmp(&a.0)));
+        let prey = self.attackable(unit).filter(on_ground).filter(|c| !old(c) || distance(c) >= SEARCHED).filter_map(|c| Some((c, longest(c.class)?)));
         let prey = prey.min_by(|a, b| old(a.0).cmp(&old(b.0)).then(distance(a.0).total_cmp(&distance(b.0))));
         let Some((contact, (weapon, range))) = prey else {
             driver.fight.take_if(|f| {
                 f.halted = false;
-                f.beyond.is_some_and(|t| now - t >= AWAY) || now > f.until || unit.senses.lost.contains(&f.target) || f.place.distance(unit.position) < SEARCHED || !launchers_left(unit)
+                f.beyond.is_some_and(|t| now - t >= AWAY) || now > f.until || unit.senses.lost.contains(&f.target) || f.place.distance(unit.position) < SEARCHED || served(unit).next().is_none()
             });
             return;
         };
@@ -678,23 +679,10 @@ impl World {
         driver.fight = Some(Fight { contact: contact.id, target: contact.unit, place, until: now + SEARCH, since: since.or(halted.then_some(now)), halted, nearest, folds, beyond: beyond.filter(|_| !halted) });
     }
 
-    /// Loaded weapon against a class that shoots the farthest, with its range. Guns need a fire control.
-    fn longest_weapon(&self, unit: &Unit, class: Class) -> Option<(usize, [f64; 2])> {
-        let controlled = |name: &str| unit.kind.equipment.iter().zip(&unit.equipment).any(|(e, s)| s.active() && matches!(&e.spec, Component::FireControl(f) if f.weapons.iter().any(|w| w == name)));
-        let loaded = unit.kind.equipment.iter().enumerate().filter(|(i, _)| unit.equipment[*i].active() && unit.equipment[*i].count > 0);
-        let ranges = loaded.filter_map(|(i, e)| match &e.spec {
-            Component::Launcher(l) if suits(l, class) => Some((i, [*l.range[0], *l.range[1]])),
-            Component::Gun(g) if controlled(&e.name) => Some((i, [0.0, *g.range])),
-            _ => None,
-        });
-        ranges.max_by(|a, b| a.1[1].total_cmp(&b.1[1]).then(b.0.cmp(&a.0)))
-    }
-
     /// Launcher without fire control that can release at a contact now.
     fn launch_at(&self, unit: &Unit, contact: ContactId) -> Option<usize> {
         let contact = self.contact(unit, contact).filter(|c| c.is_fresh(self.time(), STALE))?;
-        let controlled = |i: usize| unit.kind.equipment.iter().any(|e| matches!(&e.spec, Component::FireControl(f) if f.weapons.contains(&unit.kind.equipment[i].name)));
-        let mut free = launchers(unit).map(|(i, _)| i).filter(|i| !controlled(*i) && self.open(unit, *i, contact.id) && self.reaches(unit, *i, contact) && self.can_release(unit, *i, Some(contact.id)).is_ok());
+        let mut free = launchers(unit).map(|(i, _)| i).filter(|i| control_of(unit, *i).is_none() && self.open(unit, *i, contact.id) && self.reaches(unit, *i, contact) && self.can_release(unit, *i, Some(contact.id)).is_ok());
         free.next().filter(|_| self.in_flight(unit.id, contact.id) < SALVO)
     }
 
@@ -1063,9 +1051,4 @@ impl World {
             (driver.maneuver, driver.progress, driver.waiting) = (Maneuver::Wanted, (at, now), None);
         }
     }
-}
-
-/// Whether a unit has anything left to shoot with.
-fn launchers_left(unit: &Unit) -> bool {
-    unit.kind.equipment.iter().zip(&unit.equipment).any(|(e, s)| s.active() && s.count > 0 && matches!(e.spec, Component::Launcher(_) | Component::Gun(_)))
 }

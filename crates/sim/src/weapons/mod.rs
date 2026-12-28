@@ -50,10 +50,29 @@ pub(crate) fn suits(launcher: &Launcher, class: Class) -> bool {
     launcher.needs_target && class.attacked(&launcher.against)
 }
 
-/// Whether a fire control of the unit handles a weapon, also for ordered targets, so that automatic pilots and captains leave it alone.
-pub(crate) fn controls(unit: &Unit, component: usize) -> bool {
+/// Fire control that handles a weapon, by its index among the components. It does so also for ordered targets, and even while it is broken nobody else fires the weapon without a human.
+pub(crate) fn control_of(unit: &Unit, component: usize) -> Option<usize> {
     let name = &unit.kind.equipment[component].name;
-    unit.kind.equipment.iter().any(|e| matches!(&e.spec, Component::FireControl(f) if f.weapons.contains(name)))
+    unit.kind.equipment.iter().position(|e| matches!(&e.spec, Component::FireControl(f) if f.weapons.contains(name)))
+}
+
+/// Loaded weapons that ships, vehicles and helicopters fire without a human: those of a fire control that works, and launchers that none handles.
+pub(crate) fn served(unit: &Unit) -> impl Iterator<Item = usize> {
+    let loaded = |i: &usize| unit.equipment[*i].active() && unit.equipment[*i].count > 0;
+    (0..unit.equipment.len()).filter(loaded).filter(|i| match &unit.kind.equipment[*i].spec {
+        Component::Launcher(_) => control_of(unit, *i).is_none_or(|c| unit.equipment[c].active()),
+        Component::Gun(_) => control_of(unit, *i).is_some_and(|c| unit.equipment[c].active()),
+        _ => false,
+    })
+}
+
+/// Those of them that are used against a class, each with its range.
+pub(crate) fn usable(unit: &Unit, class: Class) -> impl Iterator<Item = (usize, [f64; 2])> {
+    served(unit).filter_map(move |i| match &unit.kind.equipment[i].spec {
+        Component::Launcher(l) if suits(l, class) => Some((i, [*l.range[0], *l.range[1]])),
+        Component::Gun(g) => Some((i, [0.0, *g.range])),
+        _ => None,
+    })
 }
 
 /// Whether a component points along a bearing within an error. Launchers point as far down or up as they can.
