@@ -31,6 +31,8 @@ pub struct Roles {
     pub tails: Vec<usize>,
     /// The unit has a sonar that pings.
     pub pings: bool,
+    /// Holds of a ship with a ramp or doors, which open and close together.
+    pub ramps: Vec<usize>,
     /// The unit is a vehicle that sets up.
     pub sets_up: bool,
     /// The unit has a hold for others.
@@ -44,12 +46,15 @@ impl Roles {
         if matches!(&kind.def.motion, Motion::Ship(s) if s.dive.is_some()) {
             roles.masts = (0..kind.equipment.len()).filter(|i| kind.equipment[*i].spec.setup().is_some() && !roles.radars.contains(i) && !roles.tails.contains(i)).collect();
         }
+        if matches!(kind.def.motion, Motion::Ship(_)) {
+            roles.ramps = kind.def.holds().filter(|(.., hold)| hold.setup.is_some()).map(|(i, ..)| i).collect();
+        }
         Roles { sets_up: kind.def.setup.is_some(), carries: kind.def.holds().next().is_some(), ..roles }
     }
 
     /// Whether there is something for each of the keys that only some units need, in the order of the help.
     pub fn keys(&self) -> [bool; SPECIAL_KEYS] {
-        [self.carries, self.sets_up, !self.countermeasures.is_empty(), self.jammer.is_some(), !self.radars.is_empty(), !self.masts.is_empty(), !self.tails.is_empty(), self.pings]
+        [self.carries, self.sets_up, !self.countermeasures.is_empty(), self.jammer.is_some(), !self.radars.is_empty(), !self.masts.is_empty(), !self.tails.is_empty(), self.pings, !self.ramps.is_empty()]
     }
 
     /// Sorts components, each given with whether a fire control points it as a director.
@@ -347,7 +352,7 @@ fn keys(keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>,
     {
         orders.push(Order::Launch(name(*i)));
     }
-    for (key, components) in [(KeyCode::KeyJ, roles.jammer.as_slice()), (KeyCode::KeyR, &roles.radars), (KeyCode::KeyZ, &roles.masts), (KeyCode::KeyG, &roles.tails)] {
+    for (key, components) in [(KeyCode::KeyJ, roles.jammer.as_slice()), (KeyCode::KeyR, &roles.radars), (KeyCode::KeyZ, &roles.masts), (KeyCode::KeyG, &roles.tails), (KeyCode::KeyG, &roles.ramps)] {
         if keys.just_pressed(key) {
             let on = components.iter().any(|i| unit.equipment[*i].on);
             orders.extend(components.iter().map(|i| Order::Switch(name(*i), !on)));

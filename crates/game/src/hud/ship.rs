@@ -1,7 +1,7 @@
 //! State of a ship: speed and heading, engines and rudder with their orders, the automatic defence, the depth of a submarine, and warnings about shallow water.
 
 use super::flight::KNOTS;
-use super::{AMBER, BLUE, DENSE, DIM, Frame, GRAY, GREEN, RED, condition, right_column, sight, speed, status_corner, warning_place};
+use super::{AMBER, BLUE, DENSE, DIM, Frame, GRAY, GREEN, RED, condition, right_column, shore, sight, speed, status_corner, warning_place};
 use crate::canvas::{Align, Canvas};
 use crate::combat::known;
 use crate::hands::{TELEGRAPH, notch};
@@ -61,12 +61,13 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     if !frame.show.large_map {
         depth(canvas, frame);
     }
+    shore::draw(canvas, frame);
 
     if let Some(left) = breaking_free {
         canvas.notice(warning_place(canvas), Align::Center, 24.0, AMBER, words.breaking_free.replace("{time}", &format!("{:.0}", left.ceil())));
     } else if state.aground {
-        canvas.notice(warning_place(canvas), Align::Center, 32.0, RED, words.aground);
-    } else if let Some(way) = frame.session.world.shoal(unit.id) {
+        canvas.notice(warning_place(canvas), Align::Center, 32.0, RED, if spec.cushion.is_some() { words.stopped } else { words.aground });
+    } else if let Some(way) = frame.session.world.shoal(unit.id).filter(|_| !shore::tells(frame)) {
         canvas.notice(warning_place(canvas), Align::Center, 28.0, AMBER, format!("{} {}", words.shoal, distance(way)));
     }
     if let Some(turn) = frame.advice.turn {
@@ -131,13 +132,15 @@ fn depth(canvas: &mut Canvas, frame: &Frame) {
     canvas.fill(&[present, present + Vec2::new(-11.0, -6.0), present + Vec2::new(-11.0, 6.0)], AMBER);
 }
 
-/// Turn that the display advises while a missile comes out of the sector that no launcher against missiles reaches.
+/// What the display knows ahead of time: the turn that it advises while a missile comes out of the sector that no launcher against missiles reaches, and the shore.
 #[derive(Resource, Default)]
 pub struct Advice {
     /// Angle in radians, positive to the right.
     turn: Option<f64>,
     /// Side of the last advice, 1 for the right and -1 for the left, and the time up to which it stays the same.
     side: Option<(f64, f64)>,
+    /// Shore ahead of a ship that can land.
+    pub(super) shore: shore::Survey,
 }
 
 /// Time in seconds for which the sector has to stay clear before the advice chooses its side again.
@@ -152,6 +155,7 @@ impl Advice {
         let ship = session.player().filter(|u| u.alive());
         let blind = ship.and_then(|u| if let MotionState::Ship(s) = &u.motion { Some((blind_side(u, known(session, u), session.time())?, s.helm)) } else { None });
         self.turn = blind.map(|(turns, helm)| self.choose(turns, helm, session.time()));
+        self.shore.watch(session);
     }
 
     /// Turn to one of both sides, given to the left and to the right. The side stays until the sector is clear, and at first it is the one to which the ship turns already.

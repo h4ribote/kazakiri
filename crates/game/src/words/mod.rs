@@ -76,6 +76,15 @@ pub struct Words {
     /// Stands before the distance.
     pub shoal: &'static str,
     pub aground: &'static str,
+    /// The same for a hovercraft.
+    pub stopped: &'static str,
+    /// Water below the bow of a landing ship, and land there.
+    pub under_the_bow: &'static str,
+    pub land: &'static str,
+    /// The cargo gets ashore ahead; stands before the distance.
+    pub beach_fits: &'static str,
+    pub on_the_beach: &'static str,
+    pub too_fast_ashore: &'static str,
     /// A submarine works to break free from the ground; `{time}` stands for the seconds that are left.
     pub breaking_free: &'static str,
     /// A missile comes from where no launcher against it reaches; `{angle}` stands for the turn in degrees.
@@ -118,6 +127,7 @@ pub struct Words {
     pub jammer: &'static str,
     /// Periscope and antennas of a submarine.
     pub masts: &'static str,
+    pub ramp_name: &'static str,
     pub too_deep: &'static str,
     pub on: &'static str,
     pub off: &'static str,
@@ -304,6 +314,12 @@ const JAPANESE: Words = Words {
     missile_warning: "ミサイル接近",
     shoal: "浅瀬まで",
     aground: "座礁",
+    stopped: "進めない",
+    under_the_bow: "艦首の水深",
+    land: "陸",
+    beach_fits: "上陸できる",
+    on_the_beach: "浜に乗り上げた",
+    too_fast_ashore: "浜に着くには速すぎる",
     breaking_free: "離底中 あと {time} 秒",
     turn_left: "対空ミサイルの死角: 左へ {angle} 度回頭",
     turn_right: "対空ミサイルの死角: 右へ {angle} 度回頭",
@@ -335,6 +351,7 @@ const JAPANESE: Words = Words {
     radar: "レーダー",
     jammer: "電波妨害",
     masts: "マスト",
+    ramp_name: "ランプ",
     too_deep: "深すぎる",
     on: "入",
     off: "切",
@@ -440,6 +457,12 @@ const ENGLISH: Words = Words {
     missile_warning: "MISSILE",
     shoal: "SHALLOWS IN",
     aground: "AGROUND",
+    stopped: "NO WAY AHEAD",
+    under_the_bow: "BOW DEPTH",
+    land: "LAND",
+    beach_fits: "BEACH FITS",
+    on_the_beach: "ON THE BEACH",
+    too_fast_ashore: "TOO FAST FOR THE BEACH",
     breaking_free: "BREAKING FREE FROM THE BOTTOM  {time} s",
     turn_left: "SAM BLIND SECTOR: TURN LEFT {angle} DEG",
     turn_right: "SAM BLIND SECTOR: TURN RIGHT {angle} DEG",
@@ -471,6 +494,7 @@ const ENGLISH: Words = Words {
     radar: "RADAR",
     jammer: "JAMMER",
     masts: "MASTS",
+    ramp_name: "RAMP",
     too_deep: "TOO DEEP",
     on: "ON",
     off: "OFF",

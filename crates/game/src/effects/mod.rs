@@ -304,8 +304,11 @@ impl Effects {
                         let tint = WAKE.tint.map(|t| t.faded((speed / 5.0).min(1.0) as f32));
                         self.feed(unit.id, TrailStyle { interval: 0.4, life: 14.0, radius: 0.5, growth: 0.25, tint, ..WAKE }, mast.with_y(0.25), now);
                     }
-                } else if speed > 1.5 && position.y > -*s.draft {
+                } else if speed > 1.5 && position.y > -*s.draft && unit.hovers().is_none_or(|height| height <= 0.0) {
                     self.wake(session, unit, [*s.beam, *s.length], 12.0, now, dt);
+                }
+                if unit.alive() {
+                    self.blow_out(session, unit, [*s.beam, *s.length], now, dt);
                 }
                 let funnels = unit.kind.model.iter().filter(|_| unit.alive()).flat_map(|m| &m.mounts).filter(|(name, _)| name.starts_with("funnel"));
                 let size = (*s.length / 130.0).clamp(0.25, 1.3);
@@ -395,6 +398,35 @@ impl Effects {
             let share = dustiness(terrain, at.x, at.z).sqrt();
             if self.random.roll() < share {
                 self.puffs.push(Puff { tint: DUST.map(|t| t.faded(0.8 * share as f32 * faint)), ..puff });
+            }
+        }
+    }
+
+    /// Spray or dust that the air under a hovercraft blows out on all sides, more of it at speed.
+    fn blow_out(&mut self, session: &Session, unit: &Unit, [beam, length]: [f64; 2], now: f64, dt: f64) {
+        let lift = unit.input("lift").unwrap_or(0.0);
+        if lift < 0.3 {
+            return;
+        }
+        let ((position, attitude), terrain) = (session.shown(unit), &session.world.terrain);
+        let clear = if unit.id == session.world.player() { 0.6 } else { 1.0 };
+        let pace = (unit.velocity.length() / 20.0).min(1.0);
+        for _ in 0..beats(now, dt, (24.0 + 60.0 * pace) * lift) {
+            // Most of it leaves behind.
+            let angle = between(&mut self.random, 0.0, std::f64::consts::TAU);
+            let out = DVec3::new(angle.sin(), 0.0, angle.cos() + 0.4 * pace);
+            let at = position + attitude * DVec3::new(out.x * beam / 2.0, 0.0, out.z.clamp(-1.0, 1.0) * length / 2.0);
+            let ground = terrain.ground(at.x, at.z);
+            let velocity = attitude * out * between(&mut self.random, 3.0, 7.0) + unit.velocity * 0.35 + DVec3::Y * between(&mut self.random, 0.3, 1.6) + WIND * 0.5;
+            let life = between(&mut self.random, 0.9, 2.0) as f32;
+            let puff = Puff { at: at.with_y(ground.max(0.0) + 0.3), velocity, drag: 1.2, life, radius: [0.6, 2.8], ..default() };
+            if ground < 0.0 {
+                self.puffs.push(Puff { tint: [FOAM.faded(0.55 * clear), FOAM.faded(0.0)], life: life * 0.7, ..puff });
+                continue;
+            }
+            let share = dustiness(terrain, at.x, at.z).sqrt();
+            if self.random.roll() < share {
+                self.puffs.push(Puff { tint: DUST.map(|t| t.faded(0.7 * share as f32 * clear)), ..puff });
             }
         }
     }

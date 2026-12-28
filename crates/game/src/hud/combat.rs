@@ -452,6 +452,14 @@ pub fn equipment(frame: &Frame) -> Vec<Row> {
         };
         rows.push(Row { key: "G".into(), name: words.setup.into(), value: words.unfolded(share, wanted), color });
     }
+    if let Some(ramp) = roles.ramps.first().map(|i| state(*i)).filter(|ramp| ramp.working) {
+        let color = match ramp.out {
+            1.0 if ramp.on => GREEN,
+            0.0 if !ramp.on => DIM,
+            _ => AMBER,
+        };
+        rows.push(Row { key: "G".into(), name: words.ramp_name.into(), value: words.ramp(ramp.out, ramp.on), color });
+    }
     rows.extend(cargo(frame));
     rows.extend(supply::rows(frame));
     for i in &roles.countermeasures {

@@ -8,7 +8,7 @@ use crate::words::Words;
 use bevy::window::WindowResized;
 use kazakiri_sim::Event;
 
-/// One unit of every kind that a player can lead, in the order of its key.
+/// One unit of every kind that a player can lead, and a ship before a beach, in the order of its key.
 const FLEET: &str = "
 name = 'Fleet'
 order = 904
@@ -42,6 +42,11 @@ playable = true
 unit = 'std:drone'
 side = 'blue'
 start = { at = [-6500, -2000], heading = '90deg', altitude = '900m', speed = '45m/s' }
+playable = true
+[units.pelican]
+unit = 'std:landing_craft'
+side = 'blue'
+start = { at = [200, -6850], heading = '0deg', speed = '4kt' }
 playable = true
 ";
 
@@ -87,7 +92,7 @@ fn messages_end_above_the_speed() {
     game.fly("extra:fleet");
     let long = "ケストレルは遠くから操る無人機だ。V でカメラからの景色になる。A と D で曲がり、城跡の円へ向かえ。";
     let texts = [("ja", long), ("en", "Kestrel is a drone that you steer from afar. V shows what its camera sees. Turn with A and D, and head for the circle around the castle.")];
-    for _ in 0..5 {
+    for _ in 0..6 {
         for ((language, text), size, map) in texts.into_iter().flat_map(|t| [Vec2::new(960.0, 540.0), Vec2::new(1130.0, 850.0)].into_iter().flat_map(move |s| [false, true].map(|m| (t, s, m)))) {
             game.speak(language);
             game.resize(size);
@@ -161,7 +166,7 @@ fn nothing_from_outside_lies_on_the_large_map() {
     game.0.world_mut().resource_mut::<Pace>().budget = f64::INFINITY;
     game.fly("extra:fleet");
     let mut led = vec![];
-    for _ in 0..5 {
+    for _ in 0..6 {
         game.press(KeyCode::Tab);
         let (name, handling) = (game.unit().name.clone(), game.get::<Hands>().handling);
         led.push(handling);

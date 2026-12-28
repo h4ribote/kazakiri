@@ -91,6 +91,20 @@ name = { ja = "ガル (哨戒艇)", en = "Gull (patrol boat)" }
 start = { at = [6900, 850], heading = "85deg" }
 playable = true
 
+[units.pelican]
+unit = "std:landing_craft"
+side = "blue"
+name = { ja = "ペリカン (上陸用舟艇)", en = "Pelican (landing craft)" }
+start = { at = [200, -7000], heading = "0deg" }
+playable = true
+
+[units.anvil]
+unit = "std:tank"
+side = "blue"
+name = { ja = "戦車", en = "Tank" }
+start = { aboard = "pelican" }
+orders = { route = "inland" }
+
 [units.ferry]
 unit = "std:ferry"
 side = "blue"
@@ -118,6 +132,10 @@ start = { at = [-7150, 1250], heading = "300deg" }
 points = [[9000, -1200], [9400, -1200], [9400, 2200], [9000, 2200]]
 repeat = true
 speed = "6kt"
+
+[routes.inland]
+points = [[200, -6560]]
+speed = "15km/h"
 
 [routes.patrol]
 points = [[5000, -10000], [5000, -11500], [-3000, -11500], [-3000, -10000]]
@@ -172,6 +190,10 @@ radius = "250m"
 [zones.harbor_mouth]
 at = [7900, 1000]
 radius = "200m"
+
+[zones.sands]
+at = [200, -6720]
+radius = "60m"
 
 [zones.buoy]
 at = [9800, 1000]
@@ -241,6 +263,12 @@ text = { ja = "哨戒艇で港の外へ出る", en = "Leave the harbor with the 
 required = false
 hidden = true
 mark = { zone = "harbor_mouth" }
+
+[objectives.tank]
+text = { ja = "戦車を浜に降ろす", en = "Take the tank ashore" }
+required = false
+hidden = true
+mark = { zone = "sands" }
 
 [objectives.ferry]
 text = { ja = "フェリーを沖の円へ進める", en = "Steer the ferry into the circle offshore" }
@@ -433,6 +461,26 @@ when = { all = [{ done = "in_gull" }, { manned = "gull" }, { inside = { unit = "
 do = [
     { complete = "boat" },
     { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "港を出た。広い海で、最大の速力と急な旋回を試してみろ。止まるには S を何度か押す。", en = "You are out. Try full speed and sharp turns on the open sea. Press S several times to stop." } } },
+]
+
+[triggers.in_pelican]
+when = { manned = "pelican" }
+delay = "1s"
+do = [
+    { reveal = "tank" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "ペリカンは戦車を積んだ舟艇だ。W を 2 回押し、まっすぐ北の浜に乗り上げろ。右の図に、艦首の水深と、浜に着けるかどうかが出る。", en = "Pelican carries a tank. Press W twice and run straight onto the beach in the north. The picture on the right shows the water under the bow, and whether the beach fits." } } },
+]
+
+[triggers.at_sands]
+when = { all = [{ done = "in_pelican" }, { manned = "pelican" }, { inside = { unit = "pelican", zone = "sands" } }, { carried = "anvil" }] }
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "ゆっくり乗り上げれば、船は傷まない。止まったら G でランプを下ろし、F で戦車を降ろせ。", en = "The boat takes no harm as long as it is slow. When it lies on the beach, lower the ramp with G and set the tank down with F." } } }]
+
+[triggers.tank_ashore]
+when = { all = [{ inside = { unit = "anvil", zone = "sands" } }, { not = { carried = "anvil" } }] }
+delay = "2s"
+do = [
+    { complete = "tank" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "戦車は自分で陸へ走っていく。S を何度か押せば、舟艇は後ろへ下がって浜を離れる。", en = "The tank drives inland by itself. Press S several times, and the boat backs off the beach." } } },
 ]
 
 [triggers.in_ferry]

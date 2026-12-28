@@ -8,7 +8,7 @@ use kazakiri_data::unit::{Class, Component};
 use kazakiri_sim::Defence;
 use kazakiri_sim::deck::Held;
 use kazakiri_sim::event::{Refusal, Status};
-use kazakiri_sim::ship::Stage;
+use kazakiri_sim::ship::{Flaw, Stage};
 
 impl Words {
     pub fn class(&self, class: Class) -> &'static str {
@@ -160,6 +160,25 @@ impl Words {
             (true, _) => self.pick(["展開中", "SETTING UP"]).to_string() + &percent(share),
             (false, 0.0) => self.folded.into(),
             (false, _) => self.pick(["撤収中", "PACKING"]).to_string() + &percent(1.0 - share),
+        }
+    }
+
+    /// Why the cargo of a ship does not get ashore ahead.
+    pub fn flaw(&self, flaw: Flaw) -> &'static str {
+        self.pick(match flaw {
+            Flaw::Stern => ["船尾が先に着く", "STERN TOUCHES FIRST"],
+            Flaw::Deep => ["ランプの先が深い", "TOO DEEP AT THE RAMP"],
+            Flaw::Steep => ["急すぎる", "TOO STEEP"],
+            Flaw::Blocked => ["行く手に障害物", "SOMETHING IN THE WAY"],
+        })
+    }
+
+    /// State of a ramp, given how far it is down and whether it shall be.
+    pub fn ramp(&self, out: f64, wanted: bool) -> String {
+        match (wanted, out) {
+            (true, 1.0) => self.pick(["下りた", "DOWN"]).into(),
+            (false, 0.0) => self.pick(["上がった", "UP"]).into(),
+            (_, out) => format!("{:.0} %", (out * 100.0).floor()),
         }
     }
 

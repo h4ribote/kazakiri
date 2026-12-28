@@ -14,6 +14,7 @@ mod radio;
 mod scope;
 mod shells;
 mod ship;
+mod shore;
 mod sonar;
 mod sight;
 mod supply;
@@ -223,10 +224,10 @@ fn goals(world: &Sim, language: &str) -> Vec<Goal> {
     .collect()
 }
 
-/// Whether a unit crosses the border between land and water: an aircraft or a vehicle that swims.
+/// Whether a unit gets to the border between land and water: an aircraft, a vehicle that swims, a landing ship or a hovercraft.
 fn goes_anywhere(kind: &Kind) -> bool {
     match &kind.def.motion {
-        Motion::Ship(_) => false,
+        Motion::Ship(s) => s.beaching.is_some() || s.cushion.is_some(),
         Motion::Vehicle(v) => v.swims.is_some(),
         _ => true,
     }
