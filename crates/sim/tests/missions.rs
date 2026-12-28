@@ -683,6 +683,104 @@ fn the_practice_in_the_air_teaches_to_lead_the_radar_plane_and_the_drone() {
     assert_eq!((objective(&w, "castle"), said(&events, "A good view")), (Status::Complete, 1));
 }
 
+const COLUMN: [&str; 5] = ["fang_1", "fang_2", "fang_3", "fang_4", "fang_5"];
+
+#[test]
+fn a_player_is_led_through_the_shadows_of_the_ridge() {
+    let mut w = standard("std:ridge", 1);
+    let (heron, kestrel) = (w.player(), id(&w, "kestrel"));
+    let lance = part(&w, heron, "lance");
+    let events = run(&mut w, 3.0, |_| {});
+    assert_eq!(said(&events, "Hold Shift to start the engine"), 1);
+    hover(&mut w, heron, [-3000.0, 1600.0], 30.0);
+    assert_eq!(said(&run(&mut w, 4.0, |_| {}), "Fly east with W"), 1);
+
+    // In both circles the ridge hides the helicopter until it rises, and then its missiles reach the scouts.
+    let circle = |w: &World, name: &str| w.mission().mission.zones[name].at.xz();
+    let sees = |w: &World, name: &str| !w.terrain.blocks(w.get(heron).unwrap().position, w.find(name).unwrap().position + DVec3::Y);
+    for (shadow, scout, lessons) in [("shadow_1", "scout_3", ["Rise slowly with Shift", "Hold still until it hits", "Move east to the circle of shadow 2"]), ("shadow_2", "scout_2", ["", "", ""])] {
+        let (x, z) = circle(&w, shadow);
+        hover(&mut w, heron, [x, z], 12.0);
+        let mut events = run(&mut w, 5.0, |_| {});
+        assert!(objective(&w, shadow) == Status::Complete && !sees(&w, scout), "{shadow}");
+        let height = (2..=20).map(|i| 6.0 * i as f64).find(|h| {
+            hover(&mut w, heron, [x, z], *h);
+            sees(&w, scout)
+        });
+        assert!(height.is_some_and(|h| h <= 100.0), "{shadow}: {height:?}");
+        hover(&mut w, heron, [x, z], height.unwrap() + 6.0);
+        events.extend(run(&mut w, 1.0, |_| {}));
+        let target = w.find(scout).unwrap();
+        let (target, at) = (target.id, target.position);
+        let contact = w.known(heron).iter().find(|c| c.position.distance(at) < 20.0).map(|c| c.id);
+        assert!(contact.is_some(), "{shadow}: {scout} is known");
+        w.step(&[Command { unit: heron, order: Order::Target(contact) }]);
+        let start = w.time();
+        while w.get(target).is_some_and(|u| u.alive()) && w.time() < start + 60.0 {
+            let ready = w.can_launch(heron, lance).is_ok() && !w.units().iter().any(|u| u.launch.is_some_and(|l| l.by == heron) && u.class() == Class::Missile);
+            let orders: Vec<Command> = ready.then(|| Command { unit: heron, order: Order::Launch("lance".into()) }).into_iter().collect();
+            w.step(&orders);
+            events.extend(w.events().iter().map(|e| (w.time(), e.clone())));
+        }
+        assert!(w.get(target).is_none_or(|u| !u.alive()), "{shadow}: {scout} is hit");
+        events.extend(run(&mut w, 2.0, |_| {}));
+        assert!(lessons.iter().all(|l| l.is_empty() || said(&events, l) == 1), "{shadow}: {:?}", messages(&events));
+    }
+
+    // The drone does not see the gap from its first circle, but after a climb, and both times it is safe there.
+    hover(&mut w, heron, [-4300.0, 1450.0], 0.0);
+    assert!(w.find("flak").is_none());
+    kill(&mut w, "scout_1");
+    let events = run(&mut w, 75.0, |_| {});
+    assert_eq!([said(&events, "The column has left the town"), said(&events, "Come to my seat with N"), said(&events, "There it is")], [1, 1, 0]);
+    let events = run(&mut w, 330.0, |_| {});
+    assert_eq!([said(&events, "There it is"), said(&events, "You may leave it alone")], [1, 1]);
+    assert_eq!((objective(&w, "found"), objective(&w, "flak")), (Status::Complete, Status::Open));
+    let (post, from) = (w.find("flak").unwrap().position, w.get(kestrel).unwrap().position);
+    assert!(post.distance(DVec3::new(900.0, post.y, -100.0)) < 30.0 && post.distance(from) > 7000.0, "it stands at {post}, and the drone is {:.0} m away", post.distance(from));
+    // The high hill hides the circles in the south from the gap at every height that a shot needs, and the northern shoulder does not.
+    let free = |name: &str, height: f64| {
+        let (x, z) = circle(&w, name);
+        !w.terrain.blocks(post + DVec3::Y * 2.0, DVec3::new(x, w.terrain.ground(x, z) + height, z))
+    };
+    assert_eq!([free("shadow_1", 110.0), free("shadow_2", 110.0), free("shoulder", 15.0), free("shoulder", 80.0)], [false, false, false, true]);
+
+    let mut events: Vec<_> = COLUMN.into_iter().flat_map(|name| kill(&mut w, name)).collect();
+    events.extend(run(&mut w, 4.0, |_| {}));
+    assert_eq!([said(&events, "Your patience has paid off"), said(&events, "Welcome back")], [0, 1], "it already stands in the field");
+    assert_eq!((w.mission().outcome, objective(&w, "unhurt"), w.get(kestrel).unwrap().health), (Some(true), Status::Complete, 20.0));
+}
+
+#[test]
+fn the_column_reaches_the_airfield_when_nobody_stops_it() {
+    let mut w = standard("std:ridge", 1);
+    kill(&mut w, "heron_2");
+    let events = run(&mut w, 2400.0, |_| {});
+    assert_eq!((w.mission().outcome, objective(&w, "column"), objective(&w, "unhurt")), (Some(false), Status::Failed, Status::Failed));
+    assert_eq!([said(&events, "They are in the valley"), said(&events, "They are crossing the western pass")], [1, 1]);
+}
+
+#[test]
+fn the_ridge_is_lost_with_the_helicopters_although_the_drone_flies_on() {
+    let mut w = standard("std:ridge", 1);
+    let mut events = kill(&mut w, "heron_1");
+    events.extend(run(&mut w, 4.0, |_| {}));
+    assert_eq!((said(&events, "Change to Heron 2"), w.mission().outcome), (1, None));
+    kill(&mut w, "heron_2");
+    let events = run(&mut w, 4.0, |_| {});
+    assert_eq!((said(&events, "Both helicopters are lost"), w.mission().outcome), (1, Some(false)));
+}
+
+#[test]
+fn automatic_pilots_stop_the_column_at_the_ridge() {
+    let won = (1..=4).filter(|seed| {
+        let mut w = standard("std:ridge", *seed);
+        play(&mut w, 32.0);
+        w.mission().outcome == Some(true)
+    });
+    assert!(won.count() >= 2);
+}
+
 #[test]
 fn the_practice_cannot_fail() {
     for (mission, seats) in [("std:practice", vec!["heron", "badger", "otter", "picket", "boulder", "hailstone", "merlin", "gull", "pelican", "ferry", "carrier"]), ("std:air_practice", vec!["argus", "kestrel"])] {
