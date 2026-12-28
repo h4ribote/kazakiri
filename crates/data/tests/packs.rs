@@ -872,6 +872,8 @@ fn entries_of_units_fit_together() {
             "components.net.relays: \"relays\" passes nothing on, because no pair of the datalinks of the unit has one that hears and one that tells; change a \"mode\"",
         ),
         ("components.cannon.error = 0.01", "components.cannon.error: \"error\" moves the target of a missile that steers, but this launcher is a cannon; use \"spread\", or the \"error\" of its \"lob\""),
+        ("components.cannon.at_radars = true", "components.cannon.at_radars: nothing hears the radars of targets for this launcher; the unit needs a component with type = \"warning\""),
+        ("components.ears = { type = \"radar\", band = \"X\", range = \"9km\", role = \"seeker\", ducks_after = \"3s\" }", "components.ears.ducks_after: \"ducks_after\" has no effect with the role \"seeker\"; a missile switches its radar by its logic"),
         ("components.cannon.guided = true", "components.cannon.guided: nothing measures targets for this launcher; the unit needs a radar with role = \"fire\" or a component with type = \"datalink\""),
         ("components.cannon = { guided = true, needs_target = false }", "components.cannon.guided: \"guided\" asks for a target that a fire radar measures, but \"needs_target\" is false"),
         ("components.cannon = { guided = true, at_places = true }", "components.cannon.guided: \"guided\" asks for a target that a fire radar measures, but the launcher also releases at mere places"),
@@ -1327,6 +1329,16 @@ fn targets_can_be_detected_by_somebody() {
     assert_eq!(check(&ships, &helper("one"), "blue"), none);
     assert_eq!(check(&ships, &helper("two"), "blue"), blind, "another net");
     assert_eq!(check(&ships, &helper("one"), "red"), blind, "another side");
+    let ears = |locates: &str| format!("components.ears = {{ type = \"warning\", bands = [\"x\"]{locates} }}\n");
+    assert_eq!(check(&ears(", locates = \"1deg\""), "", "blue"), blind, "the target has no radar");
+    // The target is the helper itself, which transmits.
+    let hunts = |ears: String| {
+        packs.write("b/units/hunter.toml", &format!("extends = \"a:house\"\n{ears}"));
+        packs.write("b/units/helper.toml", &format!("extends = \"a:house\"\n{ships}"));
+        packs.write("b/missions/own.toml", "extends = \"a:mission\"\nunits.hunter = { unit = \"b:hunter\", side = \"blue\", start = { at = [0, 0] }, orders = { attack = [\"helper\"] } }\nunits.helper = { unit = \"b:helper\", side = \"red\", start = { at = [0, 0] } }");
+        packs.mistakes().iter().filter(|m| m.contains("no radar or optic")).count()
+    };
+    assert_eq!([hunts(ears(", locates = \"1deg\"")), hunts(ears(""))], [0, 1], "only some receivers find places");
 }
 
 #[test]

@@ -496,7 +496,7 @@ pub fn equipment(frame: &Frame) -> Vec<Row> {
     for i in &roles.countermeasures {
         rows.push(Row { key: "C".into(), name: name(frame, *i), value: count(*i), color: grade(usable(*i)) });
     }
-    for (key, name, components) in [("J", words.jammer, roles.jammer.as_slice()), ("R", words.radar, &roles.radars), ("Z", words.masts, &roles.masts)] {
+    for (key, name, components) in [("J", words.jammer, &roles.jammers), ("R", words.radar, &roles.radars), ("Z", words.masts, &roles.masts)] {
         if components.is_empty() {
             continue;
         }
@@ -520,7 +520,7 @@ pub fn equipment(frame: &Frame) -> Vec<Row> {
     }
     rows.extend(super::sonar::rows(frame));
     // Weapons, countermeasures and towed sonars tell their loss in their own row, and so does the last jammer or radar.
-    let told = |i: &usize| roles.weapons.contains(i) || roles.tails.contains(i) || roles.countermeasures.contains(i) || (roles.jammer == Some(*i)) || (roles.radars.contains(i) && roles.radars.iter().all(|r| !state(*r).working)) || (roles.masts.contains(i) && roles.masts.iter().all(|m| !state(*m).working));
+    let told = |i: &usize| roles.weapons.contains(i) || roles.tails.contains(i) || roles.countermeasures.contains(i) || (roles.jammers.contains(i) && roles.jammers.iter().all(|j| !state(*j).working)) || (roles.radars.contains(i) && roles.radars.iter().all(|r| !state(*r).working)) || (roles.masts.contains(i) && roles.masts.iter().all(|m| !state(*m).working));
     for i in (0..frame.unit.equipment.len()).filter(|i| !state(*i).working && !told(i)) {
         rows.push(Row { key: String::new(), name: words.component(&frame.unit.kind.equipment[i].spec).into(), value: words.broken.into(), color: AMBER });
     }

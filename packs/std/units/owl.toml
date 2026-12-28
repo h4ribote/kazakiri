@@ -1,0 +1,72 @@
+# Missile that homes on radars. It hears them itself, and flies to the last known place of one that falls silent.
+name = { ja = "対レーダーミサイル", en = "Anti-radar missile" }
+short = "OWL"
+description = { ja = "敵のレーダーの電波をたどって飛ぶ。途中でレーダーが止まると、最後に分かった場所へ飛ぶので、外れやすい。", en = "Follows the radio waves of an enemy radar. If the radar falls silent on the way, it flies to the last known place and often misses." }
+class = "missile"
+model = "std:owl"
+health = 5
+signature = { front = "0.05m2", side = "0.4m2", rear = "0.1m2" }
+
+[motion]
+type = "missile"
+center = [0.0, -0.17, 0.0]
+stages = [
+    { acceleration = "0g", time = "0.3s" },
+    { acceleration = "14g", time = "4s" },
+    { acceleration = "3g", time = "55s", speed = "540m/s" },
+]
+drag = 0.00012
+max_load = 18
+corner_speed = "400m/s"
+stall_speed = "80m/s"
+response = "0.25s"
+lifetime = "150s"
+
+[components.ears]
+type = "warning"
+bands = ["S", "X"]
+reach = 2.0
+
+# Keeps the place of the target up to date while the radar is silent.
+[components.uplink]
+type = "datalink"
+net = "tactical"
+range = "100km"
+
+[components.warhead]
+type = "warhead"
+damage = 150
+penetration = 20
+radius = "22m"
+fuse = "8m"
+arming = "2s"
+
+[logic.goal]
+block = "select"
+first = ["ears.threat", "launch.track"]
+
+[logic.course]
+block = "guide"
+input = "goal"
+law = { pro_nav = 4.0 }
+
+# On the way it stays clear of the ground, on which the radar stands at the end.
+[logic.safe]
+block = "clear"
+input = "course"
+height = "30m"
+
+[logic.far]
+block = "range"
+input = "launch.track"
+
+[logic.near]
+block = "compare"
+input = "far"
+below = "3km"
+
+[logic.steer]
+block = "when"
+condition = "near"
+then = "course"
+otherwise = "safe"

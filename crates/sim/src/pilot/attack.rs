@@ -14,6 +14,8 @@ use kazakiri_data::unit::component::Launcher;
 
 /// Altitude for a look at a target that has dropped out of sight.
 const PEEK: f64 = 300.0;
+/// Altitude of an attack with missiles that home on radars.
+const AFAR: f64 = 6000.0;
 /// Speed during launches, which is lower than that of the missiles so that they fly apart from each other.
 const LAUNCH_MACH: f64 = 0.62;
 /// Time that a pilot keeps evading after the last warning.
@@ -108,6 +110,16 @@ impl World {
         let line = contact.at(now) - unit.position;
         let direction = line.with_y(0.0).normalize_or(DVec3::NEG_Z);
         let (mut altitude, mut speed) = (LOW, ATTACK_MACH * sound);
+        if let Some((i, l)) = self.weapon_against(unit, Some(contact)).filter(|(_, l)| l.at_radars) {
+            // A radar is only heard from above the horizon. One that has fallen silent is waited for at a distance.
+            let (distance, limit) = (line.length(), launch_distance(l));
+            let heard = self.transmits(unit, contact);
+            if heard && distance < limit && unit.forward().angle_between(direction) < LAUNCH_ANGLE && now >= unit.equipment[i].ready {
+                launches.push(i);
+            }
+            let direction = if heard || distance > limit { direction } else { direction.cross(DVec3::Y) };
+            return Leg { direction, altitude: AFAR, speed: LAUNCH_MACH * sound, clearance: LOW_CLEARANCE, dive: DIVE, turn: GENTLE };
+        }
         if let Some((i, l)) = self.weapon_against(unit, Some(contact)) {
             // The aircraft slows down on the last kilometres before the launch.
             if line.length() < launch_distance(l) + 3000.0 {

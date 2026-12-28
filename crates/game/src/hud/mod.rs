@@ -11,6 +11,7 @@ mod glide;
 mod helicopter;
 pub mod hits;
 mod map;
+mod noise;
 mod post;
 mod radio;
 mod scope;
@@ -449,6 +450,7 @@ fn draw(
     // The large map says this itself.
     if !show.large_map {
         falling::draw(canvas, &frame);
+        noise::draw(canvas, &frame);
     }
     if !show.large_map {
         tactical::draw(canvas, &frame, &mut coast);

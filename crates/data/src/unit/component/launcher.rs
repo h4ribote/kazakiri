@@ -37,6 +37,9 @@ pub struct Launcher {
     /// The target must be measured right now by a radar with the role "fire", which belongs to the unit itself or to another one on a net of its datalinks.
     #[serde(default)]
     pub guided: bool,
+    /// The missile homes on radars, so that a warning receiver of the unit has to hear a radar of the target now.
+    #[serde(default)]
+    pub at_radars: bool,
     /// The missile flies straight at its target, so that automatic pilots and fire control only release it while no land lies between the mount and the target. Shells of cannons are always tested along their path.
     #[serde(default)]
     pub direct: bool,

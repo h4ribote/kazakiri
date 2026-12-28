@@ -21,7 +21,7 @@ use crate::event::Event;
 use crate::flight::facing;
 use crate::kind::{Hull, Kind};
 use crate::logic::{Signal, Source};
-use crate::picture::{Contact, Estimate, Measurement, Threat, Times, find, memory, merge};
+use crate::picture::{Contact, ContactId, Estimate, Measurement, Threat, Times, find, flies, memory, merge};
 use crate::sight::Relief;
 use crate::statics::Statics;
 use crate::unit::{SideId, Unit, UnitId};
@@ -70,6 +70,9 @@ pub struct Senses {
     watches: Vec<Watch>,
     /// Time at which a target was last so near that the quiet radars of the unit are needed.
     needed: Option<f64>,
+    /// Time since when a missile comes toward the unit, and the time until which its radars hide from one.
+    menaced: Option<f64>,
+    ducks: Option<(ContactId, f64)>,
     /// What the sonars hear, sorted by id.
     pub(crate) sounds: Vec<Sound>,
     /// Time of the last ping of the unit.
@@ -395,7 +398,8 @@ impl World {
         let (period, optical, guides) = match &unit.kind.equipment[component].spec {
             Component::Optic(o) => (*o.period, true, false),
             Component::Radar(r) => (*r.period, false, r.role == RadarRole::Fire),
-            _ => unreachable!("only radars and optics report"),
+            Component::Warning(_) => (warning::LOCATED, false, false),
+            _ => unreachable!("only radars, optics and warning receivers report"),
         };
         let watched = now + period + TICK;
         let only = |applies: bool, time: f64| if applies { time } else { f64::NEG_INFINITY };
@@ -424,7 +428,9 @@ impl World {
                 }
                 _ => {
                     tells = true;
-                    Estimate::new(&m, class)
+                    // What stands or creeps while it transmits is found the better the longer a receiver listens.
+                    let calm = matches!(unit.kind.equipment[component].spec, Component::Warning(_)) && !flies(class);
+                    Estimate::new(&m, if calm { Class::Ship } else { class })
                 }
             };
             let first = find(&picture.contacts, id).map_or(now, |c| c.first);

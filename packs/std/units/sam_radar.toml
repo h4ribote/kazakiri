@@ -37,3 +37,4 @@ turn_rate = "15deg/s"
 detects = ["aircraft", "missile"]
 minimum_speed = "40m/s"
 quiet_beyond = "100km"
+ducks_after = "4s"

@@ -57,6 +57,10 @@ pub struct Radar {
     #[serde(default)]
     #[schemars(extend("above" = "0m"))]
     pub quiet_beyond: Option<Length>,
+    /// An automatic crew switches the radar off when it has seen a missile come toward the unit for this time, until the missile must have passed. Ballistic missiles do not count.
+    #[serde(default)]
+    #[schemars(extend("above" = "0s", "most" = "60s"))]
+    pub ducks_after: Option<Duration>,
     #[serde(default = "yes")]
     pub on: bool,
     /// Time in which the antenna comes out after it has been switched on, and goes back after it has been switched off. It works only while it is all the way out.

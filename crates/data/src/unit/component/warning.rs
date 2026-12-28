@@ -14,6 +14,10 @@ pub struct Warning {
     #[serde(default = "far_hearing")]
     #[schemars(extend("exclusiveMinimum" = 0))]
     pub reach: f64,
+    /// Standard deviation of the direction from which the places of heard radars are found. The distance is found three times less precisely, and both improve while the unit listens. Without it the receiver only tells directions.
+    #[serde(default)]
+    #[schemars(extend("above" = "0deg", "most" = "20deg"))]
+    pub locates: Option<Angle>,
     /// Time in which the antenna comes out after it has been switched on, and goes back after it has been switched off. It works only while it is all the way out.
     #[serde(default)]
     #[schemars(extend("above" = "0s", "most" = "60min"))]

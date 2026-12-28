@@ -322,6 +322,7 @@ impl Fits<'_> {
         let all = &self.unit.components;
         let links = all.values().filter(|c| matches!(c, Component::Datalink(_))).count();
         let lights = all.values().any(|c| matches!(c, Component::Radar(r) if r.role == RadarRole::Fire));
+        let hears = all.values().any(|c| matches!(c, Component::Warning(_)));
         let passes = |name: &String, l: &Datalink| {
             all.iter().any(|(other, c)| matches!(c, Component::Datalink(o) if other != name && ((l.mode.hears() && o.mode.tells()) || (o.mode.hears() && l.mode.tells()))))
         };
@@ -332,6 +333,9 @@ impl Fits<'_> {
                 Component::Datalink(l) if l.relays && links < 2 => mistakes.push((vec![entry("relays")], "\"relays\" passes news on to the other datalinks of the unit, which has none; add one with the net of its partners".into())),
                 Component::Datalink(l) if l.relays && !passes(name, l) => mistakes.push((vec![entry("relays"), entry("mode")], "\"relays\" passes nothing on, because no pair of the datalinks of the unit has one that hears and one that tells; change a \"mode\"".into())),
                 Component::Radar(r) if r.quiet_beyond.is_some() && r.role == RadarRole::Seeker => mistakes.push((vec![entry("quiet_beyond"), entry("role")], "\"quiet_beyond\" has no effect with the role \"seeker\"; a missile switches its radar by its logic".into())),
+                Component::Radar(r) if r.ducks_after.is_some() && r.role == RadarRole::Seeker => mistakes.push((vec![entry("ducks_after"), entry("role")], "\"ducks_after\" has no effect with the role \"seeker\"; a missile switches its radar by its logic".into())),
+                Component::Launcher(l) if l.at_radars && !hears => mistakes.push((vec![entry("at_radars")], "nothing hears the radars of targets for this launcher; the unit needs a component with type = \"warning\"".into())),
+                Component::Launcher(l) if l.at_radars && l.releases_at_places() => mistakes.push((vec![entry("at_radars"), entry(if l.at_places { "at_places" } else { "lob" })], "\"at_radars\" asks for a target whose radar is heard, but the launcher also releases at mere places".into())),
                 Component::Radar(r) if r.quiet_beyond.is_some() && links == 0 => mistakes.push((vec![entry("quiet_beyond")], "\"quiet_beyond\" needs a component with type = \"datalink\", over which others tell the unit what they see".into())),
                 Component::Launcher(l) if l.guided && !l.needs_target => mistakes.push((vec![entry("guided"), entry("needs_target")], "\"guided\" asks for a target that a fire radar measures, but \"needs_target\" is false".into())),
                 Component::Launcher(l) if l.guided && l.releases_at_places() => mistakes.push((vec![entry("guided"), entry(if l.at_places { "at_places" } else { "lob" })], "\"guided\" asks for a target that a fire radar measures, but the launcher also releases at mere places".into())),

@@ -23,7 +23,8 @@ pub struct Roles {
     pub weapons: Vec<usize>,
     /// Launchers of decoys.
     pub countermeasures: Vec<usize>,
-    pub jammer: Option<usize>,
+    /// Jammers, which are switched together.
+    pub jammers: Vec<usize>,
     /// Radars that are switched together: the first one of an aircraft, and all of other units except those that a fire control points, because a ship hides only when all of them are silent.
     pub radars: Vec<usize>,
     /// Masts of a submarine except those of its radars, which are raised and lowered together.
@@ -55,7 +56,7 @@ impl Roles {
 
     /// Whether there is something for each of the keys that only some units need, in the order of the help.
     pub fn keys(&self) -> [bool; SPECIAL_KEYS] {
-        [self.carries, self.sets_up, !self.countermeasures.is_empty(), self.jammer.is_some(), !self.radars.is_empty(), !self.masts.is_empty(), !self.tails.is_empty(), self.pings, !self.ramps.is_empty()]
+        [self.carries, self.sets_up, !self.countermeasures.is_empty(), !self.jammers.is_empty(), !self.radars.is_empty(), !self.masts.is_empty(), !self.tails.is_empty(), self.pings, !self.ramps.is_empty()]
     }
 
     /// Sorts components, each given with whether a fire control points it as a director.
@@ -66,7 +67,7 @@ impl Roles {
                 Component::Launcher(l) if is_decoy(&l.unit) => roles.countermeasures.push(i),
                 Component::Launcher(_) => roles.weapons.push(i),
                 Component::Gun(g) if !flies || g.turret.is_none() => roles.weapons.push(i),
-                Component::Jammer(_) => _ = roles.jammer.get_or_insert(i),
+                Component::Jammer(_) => roles.jammers.push(i),
                 Component::Sonar(s) => {
                     roles.tails.extend(s.towed.map(|_| i));
                     roles.pings |= s.ping.is_some();
@@ -97,6 +98,11 @@ pub fn at_places(weapon: &Component) -> bool {
 /// Whether a weapon needs a target that a fire radar measures.
 fn is_guided(weapon: &Component) -> bool {
     matches!(weapon, Component::Launcher(l) if l.guided)
+}
+
+/// Whether a weapon needs a target whose radar the unit hears.
+fn is_at_radars(weapon: &Component) -> bool {
+    matches!(weapon, Component::Launcher(l) if l.at_radars)
 }
 
 /// Whether a weapon that is fired at places has neither a target nor a place while the large map is open, on which the line of sight of the player does not count. Bombs need none.
@@ -178,6 +184,7 @@ fn is_made_for(weapon: &Component, class: Class) -> bool {
 fn choices(session: &Session, unit: &Unit, weapon: Option<usize>) -> Vec<Choice> {
     let now = session.world.time();
     let worth = |c: &Contact| match weapon.filter(|w| is_made_for(&unit.kind.equipment[*w].spec, c.class)) {
+        Some(w) if is_at_radars(&unit.kind.equipment[w].spec) && !session.world.transmits(unit, c) => Use::Later,
         // Only what is fired at places also serves against a target that is no longer seen, and a guided launcher needs one that a fire radar measures.
         Some(w) if session.world.within_reach(unit.id, w, c) && (now - c.seen < REMEMBERED || at_places(&unit.kind.equipment[w].spec)) && (c.is_lit(now) || !is_guided(&unit.kind.equipment[w].spec)) => Use::Now,
         Some(_) => Use::Later,
@@ -266,7 +273,7 @@ pub fn warnings(session: &Session, unit: &Unit) -> Vec<Threat> {
     for missile in session.world.incoming(unit.id) {
         let direction = (missile.at(session.world.time()) - unit.position).normalize_or(DVec3::Y);
         if !all.iter().any(|t| t.role == RadarRole::Seeker && t.direction.angle_between(direction) < SAME) {
-            all.push(Threat { direction, role: RadarRole::Seeker, band: String::new(), strength: 1.0 });
+            all.push(Threat::unknown(direction, RadarRole::Seeker, "", 1.0));
         }
     }
     all
@@ -393,7 +400,7 @@ fn keys(keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>,
     {
         orders.push(Order::Launch(name(i)));
     }
-    for (key, components) in [(KeyCode::KeyJ, roles.jammer.as_slice()), (KeyCode::KeyR, &roles.radars), (KeyCode::KeyZ, &roles.masts), (KeyCode::KeyG, &roles.tails), (KeyCode::KeyG, &roles.ramps)] {
+    for (key, components) in [(KeyCode::KeyJ, &roles.jammers), (KeyCode::KeyR, &roles.radars), (KeyCode::KeyZ, &roles.masts), (KeyCode::KeyG, &roles.tails), (KeyCode::KeyG, &roles.ramps)] {
         if keys.just_pressed(key) {
             let on = components.iter().any(|i| unit.equipment[*i].on);
             orders.extend(components.iter().map(|i| Order::Switch(name(*i), !on)));
@@ -430,7 +437,7 @@ mod tests {
             component("type = 'gun'\nrange = '1km'\nrate = 9\nrounds = 90\nspeed = '900m/s'\ndamage = 1\nspread = '1deg'"),
         ];
         let roles = |flies| Roles::sort(all.iter().enumerate().map(|(i, c)| (i == 8, c)), flies, |id| id.0 == "a:smoke");
-        assert_eq!(roles(true), Roles { weapons: vec![2, 4, 6, 9], countermeasures: vec![1], jammer: Some(0), radars: vec![3], ..Roles::default() }, "bombs need no target, but are no decoys, and pilots only aim guns that are fixed");
+        assert_eq!(roles(true), Roles { weapons: vec![2, 4, 6, 9], countermeasures: vec![1], jammers: vec![0], radars: vec![3], ..Roles::default() }, "bombs need no target, but are no decoys, and pilots only aim guns that are fixed");
         assert_eq!((roles(false).weapons, roles(false).radars), (vec![2, 4, 6, 7, 9], vec![3, 5]), "ships aim their guns and silence every radar that no fire control points");
         assert_eq!([true, false].map(|flies| Roles::sort([(false, &all[8])].into_iter(), flies, |_| false).radars), [[0], [0]], "the radar of an aircraft and of a battery may guide weapons");
     }

@@ -75,6 +75,13 @@ pub struct Words {
     pub no_fuel: &'static str,
     pub gear_up: &'static str,
     pub missile_warning: &'static str,
+    /// Name of the direction of a jammer, and that of the sector of the own one.
+    pub noise: &'static str,
+    pub covered: &'static str,
+    /// Warnings of noise, where `{bearing}` stands for its direction, and of a missile that may home on the radar while that works and while it is silent, where `{time}` stands for the seconds until it arrives.
+    disturbed: &'static str,
+    hunted: &'static str,
+    hidden: &'static str,
     /// Name of a ballistic missile, the warning of one that flies on, and that of one that falls: `{time}` stands for the seconds that are left, and `{where}` for the distance and the bearing of the place.
     pub ballistic: &'static str,
     pub ballistic_seen: &'static str,
@@ -253,6 +260,20 @@ impl Words {
         self.flight.replace("{time}", &format!("{seconds:.0}")).replace("{radius}", &distance(radius))
     }
 
+    pub fn jammed(&self, bearing: &str) -> String {
+        self.disturbed.replace("{bearing}", bearing)
+    }
+
+    /// A missile that may home on the own radar, which works.
+    pub fn hunted(&self, seconds: f64) -> String {
+        self.hunted.replace("{time}", &format!("{:.0}", seconds.ceil()))
+    }
+
+    /// The same while it is silent.
+    pub fn hidden(&self, seconds: f64) -> String {
+        self.hidden.replace("{time}", &format!("{:.0}", seconds.ceil()))
+    }
+
     /// Fall of a ballistic missile, with the time that is left and the distance and the bearing of the place.
     pub fn comes_down(&self, seconds: f64, distance: &str, bearing: &str) -> String {
         self.falls.replace("{time}", &format!("{:.0}", seconds.ceil())).replace("{where}", &format!("{distance}  {bearing}"))
@@ -334,6 +355,11 @@ const JAPANESE: Words = Words {
     no_fuel: "燃料切れ",
     gear_up: "脚を下ろせ",
     missile_warning: "ミサイル接近",
+    noise: "妨害電波",
+    covered: "妨害の範囲",
+    disturbed: "妨害電波  方位 {bearing}  レーダーの届く距離が縮む",
+    hunted: "ミサイルが来る  {time} 秒  R でレーダーを止める",
+    hidden: "レーダー停止中  ミサイル {time} 秒",
     ballistic: "弾道ミサイル",
     ballistic_seen: "弾道ミサイルを探知",
     falls: "弾道ミサイル落下  {time} 秒後  {where}",
@@ -482,6 +508,11 @@ const ENGLISH: Words = Words {
     no_fuel: "NO FUEL",
     gear_up: "GEAR",
     missile_warning: "MISSILE",
+    noise: "JAMMER",
+    covered: "JAMMED SECTOR",
+    disturbed: "JAMMED FROM {bearing}  RADAR SEES LESS FAR",
+    hunted: "MISSILE COMES  {time} s  R: RADAR OFF",
+    hidden: "RADAR SILENT  MISSILE {time} s",
     ballistic: "BALLISTIC MISSILE",
     ballistic_seen: "BALLISTIC MISSILE DETECTED",
     falls: "BALLISTIC MISSILE FALLS  IN {time} s  {where}",

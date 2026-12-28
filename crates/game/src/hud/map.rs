@@ -5,13 +5,13 @@ use super::shells::{self, next_impact, under_way};
 use super::supply::hint;
 use super::tactical::{Coast, bearings, diamond, plot, symbol};
 use super::vehicle::progress_line;
-use super::{AMBER, BLUE, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, falling, scope, sonar, torpedo};
+use super::{AMBER, BLUE, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, falling, noise, scope, sonar, torpedo};
 use crate::atlas::{area, pointed};
 use crate::canvas::{Align, Canvas, LINE, area as room, turned, width};
 use crate::chart::SEA;
 use crate::combat::{known, target, warnings};
 use crate::hands::Handling;
-use crate::words::{bearing, distance};
+use crate::words::{bearing, degrees, distance};
 use bevy::prelude::{Alpha, Color, Rect, Vec2};
 use kazakiri_data::unit::Component;
 use kazakiri_data::unit::component::{RadarRole, UNLIMITED};
@@ -339,6 +339,29 @@ impl Sheet<'_, '_> {
         }
     }
 
+    /// Lines toward the jammers that disturb the radars of the unit, and the edges of the sector that its own jammer covers.
+    fn noise(&mut self) {
+        let frame = self.frame;
+        let from = self.at(flat(frame.position));
+        let toward = |degrees: f64| turned(degrees.to_radians() as f32);
+        for direction in frame.session.world.jammed(frame.unit.id) {
+            let out = toward(degrees(direction));
+            if let Some((a, b)) = cut(self.area, from + out * 16.0, from + out * self.area.width() * 2.0) {
+                // Dashes tell it from the line of a radar.
+                let count = ((b - a).length() / 14.0) as i32;
+                (0..count).for_each(|i| self.canvas.line(a + out * (i as f32 * 14.0), a + out * (i as f32 * 14.0 + 8.0), 2.0, WHITE));
+                self.name(b - out * 26.0, 5.0, 12.0, WHITE, frame.words.noise);
+            }
+        }
+        if let Some(edges) = noise::sector(frame) {
+            edges.iter().for_each(|edge| self.line(from, from + toward(*edge) * self.area.width() * 2.0, 1.2, BLUE.with_alpha(0.6)));
+            let middle = toward((edges[0] + edges[1]) / 2.0);
+            if let Some((a, b)) = cut(self.area, from, from + middle * self.area.width() * 2.0) {
+                self.name(a.lerp(b, 0.7), 5.0, 12.0, BLUE.with_alpha(0.8), frame.words.covered);
+            }
+        }
+    }
+
     /// What the unit hears in the water: lines to the edge, which are thick where the source probably is, and ellipses around known places.
     fn sounds(&mut self) {
         for mark in sonar::marks(self.frame, self.frame.atlas.half * 8.0) {
@@ -490,7 +513,7 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
     sheet.scope(&cover);
 
     // What the corners hold keeps its room free of names.
-    let mut lines: Vec<(Color, String)> = falling::warning(frame).into_iter().collect();
+    let mut lines: Vec<(Color, String)> = falling::warning(frame).into_iter().chain(noise::warning(frame)).collect();
     let weapon: Vec<(Color, String)> = frame.selection.component(&frame.roles).map(|w| state_lines(frame, w)).into_iter().flatten().collect();
     lines.extend(weapon);
     lines.extend(progress_line(frame).map(|text| (AMBER, text)));
@@ -511,6 +534,7 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
     sheet.scope_names(&cover);
     sheet.objectives();
     sheet.threats();
+    sheet.noise();
     sheet.sounds();
     sheet.contacts();
     sheet.own();

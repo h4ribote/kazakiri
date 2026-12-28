@@ -1,0 +1,94 @@
+# Jammer of the blue side on the airframe of the attack aircraft. The pods on the tips of its wings send noise ahead, and the receiver on its fin finds radars.
+name = { ja = "電子戦機", en = "Jammer" }
+description = { ja = "強い妨害電波で敵のレーダーの届く距離を縮め、後ろから味方を隠す。敵のレーダーの場所を突き止め、対レーダーミサイル 2 発で狙える。空中戦はできない。", en = "Shortens the reach of enemy radars with strong noise and hides friends that fly ahead of it. It finds the places of radars and carries two missiles against them, but cannot fight in the air." }
+class = "aircraft"
+model = "std:jammer"
+health = 90
+signature = { front = "8m2", side = "20m2", rear = "10m2" }
+heat = { front = 0.12, side = 0.35, rear = 0.6 }
+
+[motion]
+type = "aircraft"
+center = [0.0, 2.4, 6.8]
+length = "17.9m"
+mass = { empty = "15.5t", fuel = "5.4t" }
+wing = { area = "44m2", span = "15.9m", stall = "18deg" }
+engine = { dry = "95kN", dry_flow = "1.6kg/s", spool = "2.5s" }
+legs = [
+    { at = [0.27, 0.0, 2.05], steers = true },
+    { at = [-2.075, 0.0, 7.5], brakes = true },
+    { at = [2.075, 0.0, 7.5], brakes = true },
+]
+hull = [
+    [0.0, 2.4, -0.9],
+    [0.0, 1.5, 3.0],
+    [0.0, 1.5, 9.0],
+    [0.0, 2.6, 16.8],
+    [-8.0, 2.3, 6.4],
+    [8.0, 2.3, 6.4],
+    [0.0, 5.5, 14.2],
+]
+
+[motion.performance]
+dry_speed = "740km/h"
+landing_speed = "118kt"
+roll_rate = "110deg/s"
+max_load = 5.0
+min_load = -2.0
+
+# One transmitter for search radars and one for fire radars and those of aircraft. Both only reach what lies ahead.
+[components.jammer_s]
+type = "jammer"
+mount = "tip_pod_l"
+band = "S"
+range = "900km"
+azimuth = "60deg"
+
+[components.jammer_x]
+type = "jammer"
+mount = "tip_pod_r"
+band = "X"
+range = "900km"
+azimuth = "60deg"
+
+[components.receiver]
+type = "warning"
+mount = "fin_pod"
+bands = ["S", "X"]
+reach = 4.0
+locates = "1deg"
+
+[components.missile_watch]
+type = "optic"
+senses = "heat"
+range = "6km"
+period = "0.2s"
+detects = ["missile"]
+
+[components.link]
+type = "datalink"
+net = "tactical"
+range = "150km"
+
+[components.owl]
+type = "launcher"
+unit = "std:owl"
+count = 2
+refill = "150s"
+mounts = ["pylon_7", "pylon_8"]
+shown = true
+against = ["vehicle", "ship", "structure"]
+at_radars = true
+interval = "2s"
+range = ["8km", "60km"]
+speed = "8m/s"
+
+[components.chaff]
+type = "launcher"
+unit = "std:chaff"
+count = 60
+refill = "30s"
+mounts = ["dispenser_l", "dispenser_r"]
+needs_target = false
+interval = "0.4s"
+speed = "25m/s"

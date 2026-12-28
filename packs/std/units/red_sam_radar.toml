@@ -33,6 +33,7 @@ period = "3s"
 detects = ["aircraft", "missile"]
 minimum_speed = "40m/s"
 quiet_beyond = "80km"
+ducks_after = "7s"
 
 [components.director]
 type = "radar"
@@ -48,3 +49,4 @@ turn_rate = "20deg/s"
 detects = ["aircraft", "missile"]
 minimum_speed = "40m/s"
 quiet_beyond = "80km"
+ducks_after = "7s"

@@ -70,6 +70,9 @@ impl World {
         if launcher.guided && !target.and_then(|t| self.contact(unit, t)).is_some_and(|c| c.is_lit(self.time())) {
             return Err(Refusal::Unlit);
         }
+        if launcher.at_radars && !target.and_then(|t| self.contact(unit, t)).is_some_and(|c| self.transmits(unit, c)) {
+            return Err(Refusal::Silent);
+        }
         if launcher.turret.is_some() {
             let bearing = self.bearing(unit, component, &mark).ok_or(Refusal::TooFar)?;
             if !self.settled(unit, component, &bearing) {

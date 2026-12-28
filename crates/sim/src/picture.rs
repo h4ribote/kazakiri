@@ -290,6 +290,15 @@ pub struct Threat {
     pub band: String,
     /// Signal strength relative to the threshold of the receiver.
     pub strength: f64,
+    /// The unit that carries the radar, which only the bookkeeping of the simulation uses.
+    pub(crate) from: UnitId,
+}
+
+impl Threat {
+    /// A radar whose carrier nobody knows.
+    pub fn unknown(direction: DVec3, role: kazakiri_data::unit::component::RadarRole, band: &str, strength: f64) -> Threat {
+        Threat { direction, role, band: band.into(), strength, from: UnitId(u32::MAX) }
+    }
 }
 
 /// Knowledge of one side: everything that any of its units has reported. A single unit may know less.

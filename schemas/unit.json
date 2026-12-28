@@ -1362,6 +1362,17 @@
               },
               "type": "array"
             },
+            "ducks_after": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "An automatic crew switches the radar off when it has seen a missile come toward the unit for this time, until the missile must have passed. Ballistic missiles do not count. Must be above 0s and at most 60s."
+            },
             "elevation": {
               "description": "Lowest and highest covered elevation relative to the direction of the mount. Must be between -90deg and 90deg. The second value must be above the first.",
               "items": {
@@ -1751,6 +1762,17 @@
               },
               "type": "array"
             },
+            "locates": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Standard deviation of the direction from which the places of heard radars are found. The distance is found three times less precisely, and both improve while the unit listens. Without it the receiver only tells directions. Must be above 0deg and at most 20deg."
+            },
             "mount": {
               "default": null,
               "type": [
@@ -1868,6 +1890,11 @@
             "at_places": {
               "default": false,
               "description": "The launcher also releases at a place without a contact. Cannons with `lob` always do.",
+              "type": "boolean"
+            },
+            "at_radars": {
+              "default": false,
+              "description": "The missile homes on radars, so that a warning receiver of the unit has to hear a radar of the target now.",
               "type": "boolean"
             },
             "count": {
@@ -2678,6 +2705,24 @@
               ],
               "description": "Classes of targets that the radar looks for; empty means all except shells, torpedoes and mines. Decoys are always seen, because their echo looks like a target."
             },
+            "ducks_after": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "An automatic crew switches the radar off when it has seen a missile come toward the unit for this time, until the missile must have passed. Ballistic missiles do not count. Must be above 0s and at most 60s."
+            },
             "elevation": {
               "anyOf": [
                 {
@@ -3343,6 +3388,24 @@
               ],
               "description": "Frequency bands of the radars that are heard."
             },
+            "locates": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Angle"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Standard deviation of the direction from which the places of heard radars are found. The distance is found three times less precisely, and both improve while the unit listens. Without it the receiver only tells directions. Must be above 0deg and at most 20deg."
+            },
             "mount": {
               "anyOf": [
                 {
@@ -3536,6 +3599,18 @@
               ],
               "default": false,
               "description": "The launcher also releases at a place without a contact. Cannons with `lob` always do."
+            },
+            "at_radars": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "default": false,
+              "description": "The missile homes on radars, so that a warning receiver of the unit has to hear a radar of the target now."
             },
             "count": {
               "anyOf": [

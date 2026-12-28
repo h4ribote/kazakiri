@@ -8,7 +8,7 @@ use crate::logic::Signal;
 use crate::picture::{Contact, ContactId, Estimate, Measurement, find, flies};
 use crate::random::Random;
 use crate::statics::Statics;
-use crate::unit::Unit;
+use crate::unit::{Unit, UnitId};
 use crate::world::{TICK, World};
 use glam::DVec3;
 use kazakiri_data::unit::Class;
@@ -24,6 +24,8 @@ const JAM_HEARD: f64 = 3.0;
 const CLUTTER_REST: f64 = 1e-6;
 /// Error of a direction at the detection threshold as a share of the beam width, and the smallest error of strong echoes.
 const DIRECTION_ERROR: [f64; 2] = [0.1, 0.005];
+/// Angle in radians within which two radars of a unit hear the same jammer.
+const SAME_JAMMER: f64 = 0.1;
 /// Error of the direction of a jammer as a share of the beam width.
 const JAM_ERROR: f64 = 0.05;
 /// Error of a distance in metres at the detection threshold.
@@ -282,6 +284,19 @@ impl Watch {
 }
 
 impl World {
+    /// Directions from which jammers disturb the radars of a unit, each one once.
+    pub fn jammed(&self, unit: UnitId) -> Vec<DVec3> {
+        let Some(unit) = self.get(unit) else { return vec![] };
+        let mut all: Vec<DVec3> = vec![];
+        for (i, jam) in unit.senses.watches.iter().enumerate().filter_map(|(i, w)| Some((i, w.jam?))) {
+            let Component::Radar(spec) = &unit.kind.equipment[i].spec else { continue };
+            if unit.works(i) && spec.role != RadarRole::Seeker && all.iter().all(|d| d.angle_between(jam) > SAME_JAMMER) {
+                all.push(jam);
+            }
+        }
+        all
+    }
+
     pub(super) fn look(&mut self, scene: &Scene, radar: &Antenna<Radar>, now: f64) {
         let me = &scene.bodies[radar.body];
         let i = self.units.binary_search_by_key(&me.id, |u| u.id).unwrap();

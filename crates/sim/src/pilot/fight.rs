@@ -126,7 +126,7 @@ pub(super) fn can_fight(unit: &Unit) -> bool {
 }
 
 /// Whether a kind of unit has weapons against aircraft, loaded or not.
-fn is_armed(unit: &Unit) -> bool {
+pub(super) fn is_armed(unit: &Unit) -> bool {
     unit.kind.equipment.iter().any(|e| match &e.spec {
         Component::Launcher(l) => suits(l, Class::Aircraft),
         Component::Gun(g) => g.turret.is_none(),

@@ -195,7 +195,7 @@ impl World {
     /// Lets the pilot of a flying helicopter evade a missile that he notices, until some time after the last sign of it. Gives the dispenser that releases a decoy now.
     fn take_alarm(&self, unit: &Unit, orders: &mut Orders) -> Option<usize> {
         let now = self.time();
-        let (danger, decoy) = self.alarm(unit, &self.threats(unit.id), orders);
+        let (danger, decoy) = self.alarm(unit, &self.threats(unit.id), false, orders);
         if let Some(danger) = danger.filter(|d| d.near) {
             orders.phase = Phase::Evade { danger, until: now + CALM_AFTER };
         } else if matches!(orders.phase, Phase::Evade { until, .. } if now >= until) {

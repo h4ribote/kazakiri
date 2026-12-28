@@ -143,6 +143,8 @@ pub enum Refusal {
     Unlit,
     /// Land or a building stands before the target of a missile that flies straight at it.
     Blocked,
+    /// The missile homes on radars, and the unit hears none of the target.
+    Silent,
     /// The ground slopes too much for setting up.
     Steep,
     /// The vehicle stands in water, where it cannot set up.

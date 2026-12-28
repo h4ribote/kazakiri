@@ -29,7 +29,7 @@ use crate::unit::{MotionState, Unit, UnitId};
 use crate::vehicle::driver::Driver;
 use crate::world::World;
 use evade::{Danger, escape, evade, hides_heat};
-use fight::{Fight, Way};
+use fight::{Fight, Way, is_armed};
 use glam::DVec3;
 use ground::taxi;
 use hover::Swerve;
@@ -232,10 +232,10 @@ impl World {
         }
     }
 
-    /// The greatest danger that a pilot notices, and the dispenser that releases a decoy against it now.
-    fn alarm(&self, unit: &Unit, threats: &[Threat], orders: &mut Orders) -> (Option<Danger>, Option<usize>) {
+    /// The greatest danger that a pilot notices, and the dispenser that releases a decoy against it now. A pilot who stands does not mind a mere fire radar.
+    fn alarm(&self, unit: &Unit, threats: &[Threat], stands: bool, orders: &mut Orders) -> (Option<Danger>, Option<usize>) {
         let now = self.time();
-        let danger = Danger::greatest(threats, &self.incoming(unit.id), unit.position, now);
+        let danger = Danger::greatest(threats, &self.incoming(unit.id), unit.position, now).filter(|d| d.near || !stands);
         let dispenser = || launchers(unit).find(|(_, l)| !l.needs_target && self.kinds.get(&l.unit).is_ok_and(|k| k.def.class == Class::Decoy)).map(|(i, _)| i);
         let decoy = danger.as_ref().filter(|_| now >= orders.chaff).and_then(|danger| {
             let dispenser = dispenser()?;
@@ -288,12 +288,15 @@ impl World {
             orders.phase = Phase::Follow;
         }
 
-        let (danger, decoy) = self.alarm(unit, threats, orders);
+        // Whoever hides others by noise or attacks radars makes noise while any radar shines on it, and does not run from a mere radar.
+        let covers = !is_armed(unit) && orders.given.escort.is_some() && unit.equipment.iter().zip(&unit.kind.equipment).any(|(state, e)| state.working && matches!(e.spec, Component::Jammer(_)));
+        let stands = covers || (launchers(unit).any(|(_, l)| l.at_radars) && self.assigned(unit).next().is_some());
+        let (danger, decoy) = self.alarm(unit, threats, stands, orders);
         d.launches.extend(decoy);
         let sound = air::at(position.y).sound;
         let homeward = self.turns_home(unit, orders);
         self.choose_phase(unit, state, orders, danger.as_ref());
-        d.jam = danger.is_some() || matches!(orders.phase, Phase::Evade { .. });
+        d.jam = danger.is_some() || (stands && !threats.is_empty()) || matches!(orders.phase, Phase::Evade { .. });
 
         if homeward && orders.phase == Phase::Follow {
             if d.controls.landing.is_none() {
@@ -364,7 +367,7 @@ mod tests {
     }
 
     fn threat(role: RadarRole, direction: DVec3) -> Threat {
-        Threat { direction, role, band: "X".into(), strength: 4.0 }
+        Threat::unknown(direction, role, "X", 4.0)
     }
 
     /// Runs the pilot with warnings that only the test knows.

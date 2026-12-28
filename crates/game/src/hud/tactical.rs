@@ -355,6 +355,12 @@ fn outward(middle: Vec2, distance: f32, out: Vec2) -> (Vec2, Align) {
 
 fn ring(canvas: &mut Canvas, frame: &Frame, middle: Vec2, radius: f32, heading: f64) {
     let r = radius + 7.0;
+    for direction in frame.session.world.jammed(frame.unit.id) {
+        let angle = (degrees(direction) - heading).to_radians() as f32;
+        canvas.arc(middle, r, angle - 0.12, angle + 0.12, 2.4, WHITE);
+        let (at, align) = outward(middle, r + 16.0, turned(angle));
+        canvas.text(at, align, NAME, WHITE, frame.words.noise);
+    }
     let marks = bearings(&warnings(frame.session, frame.unit), heading, 7.0);
     for (i, &(role, degrees)) in marks.iter().enumerate() {
         let angle = degrees.to_radians() as f32;
@@ -467,7 +473,7 @@ mod tests {
 
     #[test]
     fn threats_from_one_direction_share_a_mark() {
-        let threat = |role, x: f64, z: f64| Threat { direction: DVec3::new(x, 0.1, z), role, band: "x".into(), strength: 2.0 };
+        let threat = |role, x: f64, z: f64| Threat::unknown(DVec3::new(x, 0.1, z), role, "x", 2.0);
         let all = [threat(RadarRole::Seeker, 1.0, 0.0), threat(RadarRole::Search, 0.01, -1.0), threat(RadarRole::Search, -0.01, -1.0), threat(RadarRole::Fire, 0.0, -1.0)];
         let marks = bearings(&all, 350.0, 7.0);
         assert_eq!(marks.iter().map(|m| (m.0, m.1.round())).collect::<Vec<_>>(), [(RadarRole::Search, 11.0), (RadarRole::Fire, 10.0), (RadarRole::Seeker, 100.0)]);

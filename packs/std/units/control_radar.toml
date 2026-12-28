@@ -31,6 +31,7 @@ beam = "1.5deg"
 period = "6s"
 detects = ["aircraft", "missile"]
 minimum_speed = "40m/s"
+ducks_after = "8s"
 
 [components.link]
 remove = true

@@ -165,6 +165,11 @@ impl Library {
                 _ => false,
             })
         };
+        // Some receivers find whatever transmits in their bands.
+        let hears = |unit: &Unit, target: &Unit| {
+            let bands: Vec<&String> = target.components.values().filter_map(|c| if let Component::Radar(r) = c { (r.role != RadarRole::Seeker).then_some(&r.band) } else { None }).collect();
+            unit.components.values().any(|c| matches!(c, Component::Warning(w) if w.locates.is_some() && bands.iter().any(|b| w.bands.contains(b))))
+        };
         let top = Item::default();
         let given = mission.units.iter().map(|(name, p)| (top.key("units").key(name).key("orders"), name, &p.orders));
         let later = mission.triggers.iter().flat_map(|(name, t)| {
@@ -180,7 +185,7 @@ impl Library {
             for (i, target) in orders.attack.iter().enumerate() {
                 // Radars never show the own side, which is a mistake of another kind.
                 let Some((_, target)) = kind(target).filter(|(s, _)| *s != side) else { continue };
-                if !helpers.iter().any(|u| detects(u, target.class, target.heat.is_some())) {
+                if !helpers.iter().any(|u| detects(u, target.class, target.heat.is_some()) || hears(u, target)) {
                     found.push((item.key("attack").index(i), format!("no radar or optic of \"{name}\", or of a unit of its side on the same net, detects the class \"{}\", so that the order has no effect", target.class)));
                 }
             }
