@@ -6,25 +6,50 @@ use crate::canvas::Canvas;
 use bevy::prelude::{Color, Vec2};
 use kazakiri_sim::deck::{Area, Deck};
 use kazakiri_sim::glam::DVec3;
+use kazakiri_sim::pilot::{SLOPE, TOUCHDOWN};
 use kazakiri_sim::{Aircraft, State};
 use kazakiri_terrain::Strip;
 
 /// Distance in metres up to which a place to land is outlined, and up to which the lamp is seen.
 const APPROACH: f64 = 12_000.0;
 const SEEN: f64 = 7_000.0;
-/// Way behind the beginning of a runway at which the wheels should touch, and slope that leads there.
-const TOUCH: f64 = 300.0;
-const SLOPE: f64 = 0.052;
 /// Angle in radians above or below the slope at which the ball reaches the end of its way, and largest angle beside the middle line at which the lamp is seen.
 const FULL: f64 = 0.012;
 const BESIDE: f64 = 0.35;
+/// Length of the middle line before the place, along which the way leads there.
+const LEAD: f64 = 1500.0;
+/// Distance in metres at which the marks begin to grow, and their largest size, which they have near the place.
+const GROWS: f64 = 3000.0;
+const LARGEST: f64 = 2.2;
+/// Half of the size of the lamp in views from outside.
+pub const LAMP: Vec2 = Vec2::new(28.0, 54.0);
+/// Speeds in m/s below and above the wanted one that are still fine.
+const SPEEDS: [f64; 2] = [-2.0, 4.0];
 
 /// Nearest place ahead on which an aircraft can land.
 pub struct Glide {
     /// Both ends, both sides, and the line on which the wheels should touch, from the left to the right.
     pub edges: [[DVec3; 2]; 5],
+    /// The middle line from far before the place up to its beginning. Someone on the right way sees it upright.
+    pub lead: [DVec3; 2],
     /// Place of the ball of the lamp, from -1 for too low to 1 for too high.
     pub ball: Option<f64>,
+    /// Size of the marks relative to that far away.
+    pub size: f32,
+}
+
+/// Speed in m/s with which an aircraft should come in, as long as its gear is down and it flies.
+pub fn wanted(state: &State, craft: &Aircraft) -> Option<f64> {
+    (!state.on_wheels && state.gear > 0.5).then(|| craft.approach_speed(state.mass(craft)))
+}
+
+/// Color of the speed, which only counts while one is wanted.
+pub fn speed_shade(speed: f64, wanted: Option<f64>) -> Color {
+    grade(wanted.is_none_or(|w| (SPEEDS[0]..SPEEDS[1]).contains(&(speed - w))))
+}
+
+fn size(way: f64) -> f32 {
+    (GROWS / way.max(1.0)).clamp(1.0, LARGEST) as f32
 }
 
 /// Runway for someone who comes from a place.
@@ -32,7 +57,7 @@ fn runway(strip: &Strip, from: DVec3) -> Area {
     let ahead = strip.attitude() * DVec3::NEG_Z;
     // Someone who comes from the far side lands in the other direction.
     let ahead = if (strip.center - from).dot(ahead) < 0.0 { -ahead } else { ahead };
-    Area { begin: strip.center - ahead * strip.half_length, ahead, length: 2.0 * strip.half_length, half_width: strip.half_width, aim: TOUCH.min(strip.half_length), slope: SLOPE }
+    Area { begin: strip.center - ahead * strip.half_length, ahead, length: 2.0 * strip.half_length, half_width: strip.half_width, aim: TOUCHDOWN.min(strip.half_length), slope: SLOPE }
 }
 
 fn edges(area: &Area) -> [[DVec3; 2]; 5] {
@@ -63,21 +88,29 @@ pub fn shade(ball: f64) -> Color {
 pub fn draw(canvas: &mut Canvas, frame: &Frame, state: &State, craft: &Aircraft, lamp: Vec2) {
     let Some(guide) = guide(frame, state, craft) else { return };
     let seen = |p: DVec3| frame.lens.direction(p - frame.lens.eye);
-    for [a, b] in guide.edges {
+    for ([a, b], width, color) in guide.lines() {
         // Behind the eye a line has no place in the picture, so that it is drawn in pieces.
         let points: Vec<Option<Vec2>> = (0..=16).map(|i| seen(a.lerp(b, i as f64 / 16.0))).collect();
         for pair in points.windows(2) {
             if let [Some(a), Some(b)] = pair {
-                canvas.line(*a, *b, 1.4, DIM);
+                canvas.line(*a, *b, 1.4 * width, color);
             }
         }
     }
     if let Some(ball) = guide.ball {
-        canvas.plate(lamp - Vec2::new(20.0, 36.0), lamp + Vec2::new(20.0, 36.0), 1.0);
+        canvas.plate(lamp - LAMP, lamp + LAMP, 1.0);
         for side in [-1.0, 1.0] {
-            canvas.line(lamp + Vec2::X * side * 9.0, lamp + Vec2::X * side * 18.0, 1.8, GREEN);
+            canvas.line(lamp + Vec2::X * side * 12.0, lamp + Vec2::X * side * 25.0, 2.4, GREEN);
         }
-        canvas.disc(lamp - Vec2::Y * ball as f32 * 28.0, 5.5, shade(ball));
+        canvas.disc(lamp - Vec2::Y * ball as f32 * (LAMP.y - 10.0), 8.5, shade(ball));
+    }
+}
+
+impl Glide {
+    /// All lines with their width relative to the usual one and their color. The place stands out more than the way to it.
+    pub fn lines(&self) -> impl Iterator<Item = ([DVec3; 2], f32, Color)> + '_ {
+        let color = if self.size > 1.5 { GREEN } else { DIM };
+        self.edges.iter().map(move |e| (*e, self.size, color)).chain([(self.lead, 1.0, DIM)])
     }
 }
 
@@ -93,7 +126,8 @@ pub fn guide(frame: &Frame, state: &State, craft: &Aircraft) -> Option<Glide> {
     let middle = |a: &Area| a.begin + a.ahead * a.length / 2.0;
     let near = |a: &Area| middle(a).distance(eye);
     let area = runways.chain(decks).filter(|a| near(a) < APPROACH && (middle(a) - eye).dot(ahead) > 0.0).min_by(|a, b| near(a).total_cmp(&near(b)))?;
-    Some(Glide { edges: edges(&area), ball: ball(&area, eye - DVec3::Y * craft.spec.center.y) })
+    let way = (area.begin + area.ahead * area.aim - eye).dot(area.ahead);
+    Some(Glide { edges: edges(&area), lead: [area.begin - area.ahead * LEAD, area.begin], ball: ball(&area, eye - DVec3::Y * craft.spec.center.y), size: size(way) })
 }
 
 #[cfg(test)]
@@ -112,6 +146,14 @@ mod tests {
             assert!(way(near) < way(touch) && way(touch) < way(far));
             assert!((way(far) - way(near) - 2.0 * strip.half_length).abs() < 5.0 && (near[0].distance(near[1]) - 2.0 * strip.half_width).abs() < 1e-6);
         }
+    }
+
+    #[test]
+    fn marks_grow_near_the_place_and_the_speed_is_judged_only_on_an_approach() {
+        assert_eq!([9000.0, 3000.0, 100.0, -50.0].map(size), [1.0, 1.0, LARGEST as f32, LARGEST as f32]);
+        assert!(size(2000.0) > 1.3 && size(2000.0) < 1.7);
+        let shades = [66.0, 70.0, 73.0, 80.0].map(|v| speed_shade(v, Some(70.0)) == GREEN);
+        assert_eq!((shades, speed_shade(200.0, None) == GREEN), ([false, true, true, false], true));
     }
 
     #[test]

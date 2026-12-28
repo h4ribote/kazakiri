@@ -9,7 +9,7 @@ mod land;
 mod route;
 
 pub use guide::orbit_radius;
-pub use land::{Approach, Field, Landing};
+pub use land::{Approach, Field, Landing, SLOPE, TOUCHDOWN};
 pub(crate) use land::runway_needed;
 pub(crate) use attack::{LAUNCH_SHARE, STALE};
 pub(crate) use route::circle;

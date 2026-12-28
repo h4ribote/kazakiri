@@ -7,7 +7,7 @@ mod screens;
 
 use super::flight::{self, Danger};
 use super::tactical::{Coast, fitting};
-use super::{Frame, GREEN, INSIDE, RED, by_itself, combat, cue, helicopter, missile_alarm, sight, vehicle, warning_place};
+use super::{Frame, GREEN, INSIDE, RED, by_itself, combat, cue, glide, helicopter, missile_alarm, sight, vehicle, warning_place};
 use crate::canvas::{Align, Canvas, width};
 use crate::combat::target;
 use crate::ink::{Ink, Pen, Surface};
@@ -64,6 +64,8 @@ struct Wings {
     alpha: f64,
     /// The angle of attack is of interest.
     steep: bool,
+    /// Speed in m/s for a landing, once the gear is down.
+    wanted: Option<f64>,
     flaps: f64,
     airbrake: f64,
     reheat: f64,
@@ -229,7 +231,7 @@ pub fn draw(canvas: &mut Canvas, ink: &mut Ink, frame: &Frame, coast: &mut Coast
             full: *craft.spec.mass.fuel,
             thirsty: flight::is_thirsty(state, craft),
             burns: state.consumption(craft),
-            wings: Some(Wings { mach: flow.mach, alpha: flow.alpha, steep: flight::is_steep(state, craft), flaps: state.flaps, airbrake: state.airbrake, reheat: state.reheat }),
+            wings: Some(Wings { mach: flow.mach, alpha: flow.alpha, steep: flight::is_steep(state, craft), wanted: glide::wanted(state, craft), flaps: state.flaps, airbrake: state.airbrake, reheat: state.reheat }),
             height,
             dangers: flight::dangers(state, craft, height, unit.controls.gear),
             ..common

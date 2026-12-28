@@ -53,6 +53,8 @@ pub struct Words {
     pub gear: &'static str,
     pub flaps: &'static str,
     pub hook: &'static str,
+    /// Stands before the speed for a landing.
+    pub approach: &'static str,
     pub brake: &'static str,
     /// The vehicle swims.
     pub afloat: &'static str,
@@ -278,6 +280,7 @@ const JAPANESE: Words = Words {
     gear: "脚",
     flaps: "フラップ",
     hook: "フック",
+    approach: "進入",
     brake: "ブレーキ",
     afloat: "浮航中",
     heading: "針路",
@@ -411,6 +414,7 @@ const ENGLISH: Words = Words {
     gear: "GEAR",
     flaps: "FLAPS",
     hook: "HOOK",
+    approach: "APPROACH",
     brake: "BRAKE",
     afloat: "SWIMMING",
     heading: "HDG",

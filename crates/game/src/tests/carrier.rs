@@ -127,6 +127,7 @@ fn a_mouse_and_keys_land_on_the_wires_again_and_again() {
     let mut player = Player { pace: 18, late: 24, clumsy: 0.4, luck: Random::new(7) };
     for _ in 0..2 {
         assert!(game.look().way > 3000.0 && !game.shows("AUTOPILOT HOLDS LEVEL"), "the way down is in the hands of the player");
+        assert!(game.shows("APPROACH 138") && game.shows("HOOK"));
         assert!(game.land_by_hand(&mut player), "it has missed the wires");
         let id = game.unit().id;
         game.until("the next approach", 10, |g| g.unit().id != id);

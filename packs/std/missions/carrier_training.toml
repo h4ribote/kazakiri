@@ -151,7 +151,7 @@ do = [{ restart = ["kite"] }]
 [triggers.slope]
 when = { done = "in_kite" }
 delay = "1s"
-do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "カイトは艦の 4 km 後ろにいる。脚もフックも下りている。小さな丸を甲板の枠に重ね、灯の球を横の線に保て。", en = "Kite is 4 km behind the ship, with gear and hook down. Keep the small circle on the outline of the deck, and the ball of the lamp at its line." } } }]
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "カイトは艦の 4 km 後ろにいる。小さな丸を甲板の枠に、灯の球を横の線に保て。枠の下の長い線が傾いたら、少しだけ機体を傾けて直す。", en = "Kite is 4 km behind the ship. Keep the small circle on the outline of the deck, and the ball of the lamp at its line. If the long line below the outline leans, correct it with only a little bank." } } }]
 
 [triggers.touch]
 when = { done = "slope" }

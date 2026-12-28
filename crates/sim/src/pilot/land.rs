@@ -16,8 +16,10 @@ use anyhow::{Context, Result};
 use glam::{DQuat, DVec3};
 use kazakiri_data::mission::Glidepath;
 
+/// Way behind the beginning of a runway at which the wheels of a human should touch, who lands by eye.
+pub const TOUCHDOWN: f64 = 300.0;
 /// Slope of the approach, and time in seconds that it takes.
-const SLOPE: f64 = 0.052;
+pub const SLOPE: f64 = 0.052;
 const APPROACH: f64 = 70.0;
 /// Speeds before and during the approach, relative to the lowest one with flaps.
 const JOINING: f64 = 1.6;
@@ -246,10 +248,13 @@ impl World {
         let strip = self.terrain.strips.iter().position(|s| s.name == path.to).map(Field::Strip);
         let field = strip.or_else(|| self.home_ship(&path.to).map(|u| Field::Ship(u.id))).with_context(|| format!("\"{}\" is neither an airfield nor a ship in the world", path.to))?;
         let track = self.track(field, false).with_context(|| format!("\"{}\" has no landing area", path.to))?;
-        let aim = if let Field::Ship(id) = field { self.get(id).and_then(Deck::of).and_then(|d| d.area()).map_or(MARGIN, |a| a.aim) } else { MARGIN };
+        let aim = match field {
+            Field::Ship(id) => self.get(id).and_then(Deck::of).and_then(|d| d.area()).map_or(0.0, |a| a.aim),
+            Field::Strip(_) => TOUCHDOWN.min(track.line.length / 2.0),
+        };
         let fuel = *craft.spec.mass.fuel / 4.0;
         let mass = craft.spec.mass.empty + fuel;
-        let speed = if track.on_ship { SLOW } else { FINAL } * craft.approach_speed(mass);
+        let speed = SLOW * craft.approach_speed(mass);
         let over = speed - track.velocity.dot(track.line.ahead);
         let velocity = track.velocity + (track.line.ahead - DVec3::Y * track.slope) * over;
         let place = track.line.place(aim - *path.distance, 0.0) + DVec3::Y * (track.slope * *path.distance + craft.spec.center.y);

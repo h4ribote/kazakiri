@@ -14,7 +14,7 @@ use kazakiri_terrain::layout::NameKind;
 
 pub const KNOTS: f64 = 3600.0 / 1852.0;
 /// Place of the landing lamp beside the altitude.
-const LAMP: Vec2 = Vec2::new(-40.0, 36.0);
+const LAMP: Vec2 = Vec2::new(-44.0, 40.0);
 /// Share of the fuel capacity that counts as little.
 const LITTLE_FUEL: f64 = 0.15;
 
@@ -51,12 +51,16 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     if is_steep(state, craft) {
         beside.push(format!("A {:4}", flow.alpha.to_degrees().round() as i32));
     }
-    column(canvas, left, Align::Right, format!("{:.0} kt", state.indicated_speed() * KNOTS), &beside);
+    let wanted = glide::wanted(state, craft);
+    if let Some(wanted) = wanted {
+        beside.insert(0, format!("{} {:.0}", frame.words.approach, wanted * KNOTS));
+    }
+    column(canvas, left, Align::Right, format!("{:.0} kt", state.indicated_speed() * KNOTS), glide::speed_shade(state.indicated_speed(), wanted), &beside);
     let mut beside = vec![format!("{:+} m/s", state.velocity.y.round() as i32)];
     if height < LOW {
         beside.push(format!("AGL {height:.0}"));
     }
-    column(canvas, right, Align::Left, format!("{:.0} m", state.position.y), &beside);
+    column(canvas, right, Align::Left, format!("{:.0} m", state.position.y), GREEN, &beside);
 
     block(canvas, frame, state, craft);
     stick(canvas, frame.hands.stick);
@@ -77,11 +81,11 @@ pub fn is_steep(state: &State, craft: &Aircraft) -> bool {
 }
 
 /// Large number with small ones below it.
-fn column(canvas: &mut Canvas, at: Vec2, align: Align, large: String, small: &[String]) {
+fn column(canvas: &mut Canvas, at: Vec2, align: Align, large: String, color: Color, small: &[String]) {
     let across = small.iter().map(|t| width(t, 17.0)).fold(width(&large, 26.0), f32::max) * if align == Align::Right { -1.0 } else { 1.0 };
     let (a, b) = (at + Vec2::Y * 3.0, at + Vec2::new(across, 32.0 + small.len() as f32 * 20.4));
     canvas.plate(a.min(b), a.max(b), 1.0);
-    canvas.text(at, align, 26.0, GREEN, large);
+    canvas.text(at, align, 26.0, color, large);
     canvas.text(at + Vec2::Y * 32.0, align, 17.0, GREEN, small.join("\n"));
 }
 

@@ -2,7 +2,7 @@
 
 use super::super::combat::{Hindrance, approach, paint, readiness};
 use super::super::flight::{Danger, KNOTS, LOW};
-use super::super::glide::{guide, shade};
+use super::super::glide::{guide, shade, speed_shade};
 use super::super::hits::Hit;
 use super::super::sight::barrel;
 use super::super::{AMBER, GREEN, RED};
@@ -95,15 +95,15 @@ impl Glass<'_> {
     }
 
     /// Large number in a box at one side.
-    fn number(&self, ink: &mut Ink, side: f32, y: f32, value: f64) {
+    fn number(&self, ink: &mut Ink, side: f32, y: f32, value: f64, color: Color) {
         let (k, text) = (self.k, format!("{value:.0}"));
         let across = width(&text).max(width("000")) * LARGE * k + 0.008 * k;
         let outer = side * (self.on.half.x - 0.002 * k);
         let inner = outer - side * across;
         let (a, b) = (Vec2::new(outer, y - 0.004 * k), Vec2::new(inner, y + (LARGE + 0.004) * k));
         self.block(ink, a, b);
-        ink.ring(self.on, &[a, Vec2::new(b.x, a.y), b, Vec2::new(a.x, b.y)], self.fine);
-        ink.text(self.on, Vec2::new(outer.max(inner) - 0.004 * k, y), 1.0, LARGE * k, self.letter, &text);
+        ink.ring(self.on, &[a, Vec2::new(b.x, a.y), b, Vec2::new(a.x, b.y)], Pen { color, ..self.fine });
+        ink.text(self.on, Vec2::new(outer.max(inner) - 0.004 * k, y), 1.0, LARGE * k, Pen { color, ..self.letter }, &text);
     }
 
     /// Cross over a mark that stands at the edge for something beyond it.
@@ -144,19 +144,21 @@ fn landing(ink: &mut Ink, glass: &Glass, cabin: &Cabin) {
     if let Some(ball) = guide.ball
         && let Some(at) = glass.on.seen(glass.eye, cabin.body(guide.edges[4][0] - eye))
     {
-        let (k, middle) = (glass.k, at - Vec2::X * 0.016 * glass.k);
+        // The lamp stays on the glass, and grows with the outline.
+        let k = 1.25 * glass.k * guide.size;
+        let middle = Vec2::new((at.x - 0.016 * k).max(0.012 * k - glass.on.half.x), at.y);
         for side in [-1.0, 1.0] {
-            ink.line(glass.on, middle + Vec2::X * side * 0.004 * k, middle + Vec2::X * side * 0.010 * k, glass.fine);
+            ink.line(glass.on, middle + Vec2::X * side * 0.005 * k, middle + Vec2::X * side * 0.011 * k, glass.letter);
         }
         let color = shade(ball);
-        ink.ring(glass.on, &circle(0.0024 * k).iter().map(|p| middle + Vec2::Y * ball as f32 * 0.012 * k + *p).collect::<Vec<_>>(), Pen { color, ..glass.letter });
+        ink.ring(glass.on, &circle(0.0026 * k).iter().map(|p| middle + Vec2::Y * ball as f32 * 0.013 * k + *p).collect::<Vec<_>>(), Pen { color, width: glass.letter.width * guide.size, ..glass.letter });
     }
-    for [a, b] in guide.edges {
+    for ([a, b], width, _) in guide.lines() {
         // Behind the eye a line has no place on the glass, so that it is drawn in pieces.
         let seen: Vec<Option<Vec2>> = (0..=16).map(|i| glass.on.seen(glass.eye, cabin.body(a.lerp(b, i as f64 / 16.0) - eye))).collect();
         for pair in seen.windows(2) {
             if let [Some(a), Some(b)] = pair {
-                ink.line(glass.on, *a, *b, glass.fine);
+                ink.line(glass.on, *a, *b, Pen { width: glass.fine.width * width.sqrt(), ..glass.fine });
             }
         }
     }
@@ -234,8 +236,9 @@ fn path(ink: &mut Ink, glass: &Glass, cabin: &Cabin, aimed: Option<Vec2>) {
 /// Speed and altitude, and what else matters at the moment.
 fn flight(ink: &mut Ink, glass: &Glass, cabin: &Cabin) {
     let k = glass.k;
-    glass.number(ink, -1.0, 0.030 * k, cabin.indicated * KNOTS);
-    glass.number(ink, 1.0, 0.030 * k, cabin.altitude);
+    let wanted = cabin.wings.as_ref().and_then(|w| w.wanted);
+    glass.number(ink, -1.0, 0.030 * k, cabin.indicated * KNOTS, speed_shade(cabin.indicated, wanted));
+    glass.number(ink, 1.0, 0.030 * k, cabin.altitude, GREEN);
     let mut left = vec![format!("G {:.1}", cabin.load)];
     let mut right = vec![];
     if let Some(wings) = &cabin.wings {
@@ -245,6 +248,9 @@ fn flight(ink: &mut Ink, glass: &Glass, cabin: &Cabin) {
         }
     } else {
         left.insert(0, format!("P {:.0}", cabin.power * 100.0));
+    }
+    if let Some(wanted) = wanted {
+        left.insert(0, format!("APP {:.0}", wanted * KNOTS));
     }
     if cabin.height < LOW {
         right.push(format!("R {:.0}", cabin.height));
@@ -471,8 +477,8 @@ mod tests {
         let on = surface(false);
         let glass = glass(&on, Vec3::ZERO);
         let mut ink = Ink::default();
-        glass.number(&mut ink, -1.0, 0.02, 520.0);
-        glass.number(&mut ink, 1.0, 0.02, 12_496.0);
+        glass.number(&mut ink, -1.0, 0.02, 520.0, GREEN);
+        glass.number(&mut ink, 1.0, 0.02, 12_496.0, GREEN);
         let numbers = glass.taken.borrow().clone();
         for (side, numbers) in [(-1.0, numbers[0]), (1.0, numbers[1])] {
             for y in [0.012, 0.025, 0.04] {
