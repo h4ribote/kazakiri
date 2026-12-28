@@ -255,7 +255,7 @@ pub struct Zone {
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Minefield {
-    /// Unit with the motion "buoy".
+    /// Unit with the class "mine".
     pub unit: Id,
     pub side: String,
     #[schemars(with = "Place")]

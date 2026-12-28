@@ -11,6 +11,7 @@ use crate::surface::Border;
 use crate::unit::component::{Goods, Launcher, LinkMode, OpticRole, RadarRole, Sense, Supply};
 use crate::unit::{Class, Component, Motion, Unit};
 use crate::{Composition, Id, IndexMap, Library, Map, Model, Plant, Prop, Style, Surface, fit, glb, instrument, model, sense, tint};
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -118,8 +119,8 @@ impl Library {
                         found.push((at.key("detects"), "no unit of these classes has a \"heat\", so that the optic never finds anything".into()));
                     }
                 }
-                Component::Jammer(_) => {}
-                Component::Warning(_) => {}
+                Component::Jammer(c) => found.extend(self.silence(&c.band).map(|message| (at.key("band"), message))),
+                Component::Warning(c) => found.extend(c.bands.iter().enumerate().filter_map(|(i, band)| Some((at.key("bands").index(i), self.silence(band)?)))),
                 Component::Datalink(_) => {}
                 Component::Gun(_) => {}
                 Component::Hold(c) => found.extend(c.mounts.is_empty().then(|| (at.key("mounts"), "at least one exit is needed, as in [\"ramp\"]".into()))),
@@ -152,6 +153,12 @@ impl Library {
         }
         found.extend(self::setup(unit, model.flatten()));
         found
+    }
+
+    /// Mistake in the name of a band in which no radar of any unit works.
+    fn silence(&self, band: &str) -> Option<String> {
+        let bands: BTreeSet<&str> = self.units.values().flat_map(|u| u.value.components.values()).filter_map(|c| if let Component::Radar(r) = c { Some(r.band.as_str()) } else { None }).collect();
+        (!bands.contains(band)).then(|| format!("no radar has the band \"{band}\", so that this has no effect; {}", hint(band, bands)))
     }
 
     /// Finds orders to attack a class that neither the unit itself nor anybody on its nets can detect.

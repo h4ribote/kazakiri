@@ -38,6 +38,7 @@ rate = 10
 rounds = 600
 speed = "900m/s"
 damage = 1
+penetration = 8
 spread = "0.3deg"
 turret = { rate = "60deg/s", elevation = ["-10deg", "50deg"] }
 

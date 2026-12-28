@@ -76,7 +76,7 @@ class = "missile"
 signature = { front = "0.1m2", side = "0.2m2", rear = "0.1m2" }
 motion = { type = "missile", stages = [], drag = 0.001, max_load = 10, lifetime = "60s" }
 components.seeker = { type = "radar", band = "x", range = "9km" }
-components.warhead = { type = "warhead", damage = 100, radius = "20m", fuse = "8m" }
+components.warhead = { type = "warhead", damage = 100, penetration = 150, radius = "20m", fuse = "8m" }
 logic."seeker.on" = { block = "compare", input = "self.time", above = "2s" }
 "#,
     ),
@@ -99,7 +99,7 @@ class = "torpedo"
 signature = { front = "0.1m2", side = "0.2m2", rear = "0.1m2" }
 motion = { type = "torpedo", speed = "50kt", turning_radius = "90m", run = "9km" }
 components.sonar = { type = "sonar", range = "300m", ping = "1km" }
-components.warhead = { type = "warhead", damage = 100, radius = "20m", fuse = "3m" }
+components.warhead = { type = "warhead", damage = 100, penetration = 450, radius = "20m", fuse = "3m" }
 "#,
     ),
     (
@@ -110,7 +110,7 @@ name = "Mine"
 class = "mine"
 signature = { front = "0.1m2", side = "0.1m2", rear = "0.1m2" }
 motion = { type = "buoy", depth = "5m" }
-components.warhead = { type = "warhead", damage = 100, radius = "20m", fuse = "3m" }
+components.warhead = { type = "warhead", damage = 100, penetration = 450, radius = "20m", fuse = "3m" }
 "#,
     ),
     (
@@ -182,7 +182,7 @@ fn examples_have_no_mistakes() {
 fn problems_of_boat(change: impl Fn(&str) -> String) -> Vec<String> {
     let packs = tempfile::tempdir().unwrap();
     unpack(packs.path(), &examples());
-    let gun = "{ type = \"gun\", mounts = [\"gun\"], range = \"1km\", rate = 9, rounds = 90, speed = \"900m/s\", damage = 1, spread = \"1deg\", turret = { azimuth = [\"-150deg\", \"150deg\"] } }";
+    let gun = "{ type = \"gun\", mounts = [\"gun\"], range = \"1km\", rate = 9, rounds = 90, speed = \"900m/s\", damage = 1, penetration = 25, spread = \"1deg\", turret = { azimuth = [\"-150deg\", \"150deg\"] } }";
     write(&packs.path().join("doc/units/boat.toml"), format!("extends = \"doc:ship\"\nmodel = \"my_mod:boat\"\ncomponents.gun = {gun}"));
     let path = packs.path().join("my_mod/models/boat/model.toml");
     let text = std::fs::read_to_string(&path).unwrap();

@@ -2029,7 +2029,7 @@
               "$ref": "#/definitions/Id"
             }
           ],
-          "description": "Unit with the motion \"buoy\"."
+          "description": "Unit with the class \"mine\"."
         }
       },
       "required": [
@@ -2146,7 +2146,7 @@
               "$ref": "#/definitions/Remove"
             }
           ],
-          "description": "Unit with the motion \"buoy\"."
+          "description": "Unit with the class \"mine\"."
         }
       },
       "type": "object"

@@ -1356,7 +1356,7 @@
               "description": "Width of the beam. Noise from inside the beam hides targets, and a narrow beam measures directions more precisely. Must be above 0deg and at most 180deg."
             },
             "detects": {
-              "description": "Classes of targets that the radar looks for; empty means all except shells, torpedoes and mines. Decoys are always seen, because their echo looks like a target.",
+              "description": "Classes of targets that the radar looks for; empty means all except shells, torpedoes and mines. A decoy looks like the unit that has released it. A radar that does not look for the class of that unit takes the decoy for an aircraft or a missile if it lists one of these, and does not see it otherwise.",
               "items": {
                 "$ref": "#/definitions/Class"
               },
@@ -2736,7 +2736,7 @@
                   "$ref": "#/definitions/Remove"
                 }
               ],
-              "description": "Classes of targets that the radar looks for; empty means all except shells, torpedoes and mines. Decoys are always seen, because their echo looks like a target."
+              "description": "Classes of targets that the radar looks for; empty means all except shells, torpedoes and mines. A decoy looks like the unit that has released it. A radar that does not look for the class of that unit takes the decoy for an aircraft or a missile if it lists one of these, and does not see it otherwise."
             },
             "ducks_after": {
               "anyOf": [

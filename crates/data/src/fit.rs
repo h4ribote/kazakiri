@@ -1,9 +1,9 @@
 //! Units whose entries contradict each other, or do not go together with the units that they release.
 
 use crate::problem::{Item, list};
-use crate::unit::component::{Datalink, Launcher, RadarRole, Turret};
+use crate::unit::component::{Datalink, FireControl, Launcher, RadarRole, Turret};
 use crate::unit::motion::{Dive, Ship};
-use crate::unit::{Class, Component, Motion, Unit};
+use crate::unit::{Armor, Class, Component, Motion, Unit};
 use crate::{Id, Library, Vec3};
 
 /// Heights of contacts in metres that still count as on the ground of the model.
@@ -34,6 +34,7 @@ pub(crate) fn check(library: &Library, id: &Id, unit: &Unit) -> Vec<(Item, Strin
         fits.pivots();
     }
     fits.cannons();
+    fits.penetrations();
     fits.traces();
     fits.nets();
     fits.fire_controls();
@@ -217,6 +218,10 @@ impl Fits<'_> {
             if self.library.units.get(&l.unit).is_some_and(|u| matches!(u.value.class, Class::Shell | Class::Missile) && l.drops(&u.value).is_some() && harmless(&u.value)) {
                 self.add(&[component(name).key("unit")], format!("the bomb or rocket \"{}\" has no warhead and does no harm; it needs a component with type = \"warhead\"", l.unit));
             }
+            let flies = |u: &Unit| u.class == Class::Missile && matches!(u.motion, Motion::Missile(_)) && l.fires(u).is_none() && l.drops(u).is_none();
+            if self.library.units.get(&l.unit).is_some_and(|u| flies(&u.value) && harmless(&u.value)) {
+                self.add(&[component(name).key("unit")], format!("the missile \"{}\" has no warhead and does no harm; it needs a component with type = \"warhead\", or the class \"decoy\"", l.unit));
+            }
             if shell(self.library, l).is_some_and(|s| matches!(&s.motion, Motion::Missile(m) if m.brake.is_some())) {
                 self.add(&[component(name).key("unit"), component(name).key("turret")], format!("\"{}\" has a \"brake\", which no turret takes into account; only bombs of launchers without a \"turret\" can have one", l.unit));
             }
@@ -226,6 +231,33 @@ impl Fits<'_> {
         {
             self.add(&[motion("brake").key("after"), motion("lifetime")], format!("the brake would open after {:.1}s, but the flight ends after {:.1}s", *brake.after, *m.lifetime));
         }
+    }
+
+    /// Finds weapons that go through no armor at all although units that they are meant for have some.
+    fn penetrations(&mut self) {
+        let controls: Vec<(&String, &FireControl)> = self.unit.components.iter().filter_map(|(name, c)| if let Component::FireControl(f) = c { Some((name, f)) } else { None }).collect();
+        let released = |c: &Component| if let Component::Launcher(l) = c { (l.unit == *self.id).then(|| l.against.clone()) } else { None };
+        let releases: Vec<Vec<Class>> = self.library.units.values().flat_map(|u| u.value.components.values()).filter_map(released).collect();
+        let armored = |meant: &dyn Fn(Class) -> bool| self.library.units.iter().find(|(_, u)| u.value.armor != Armor::default() && meant(u.value.class)).map(|(id, u)| (id.clone(), u.value.class));
+        // Torpedoes and mines only meet what is in the water.
+        let swims = matches!(self.unit.motion, Motion::Torpedo(_) | Motion::Buoy(_));
+        let meets = |class: Class| !swims || matches!(class, Class::Ship | Class::Submarine);
+        let mut found = vec![];
+        for (name, c) in &self.unit.components {
+            let mut items = vec![component(name)];
+            let target = match c {
+                Component::Gun(g) if g.penetration <= 0.0 && g.damage > 0.0 => {
+                    let users: Vec<_> = controls.iter().filter(|(_, f)| f.weapons.contains(name)).collect();
+                    items.extend(users.iter().map(|(control, _)| component(control).key("engages")));
+                    // Without a fire control a human chooses what to fire at.
+                    armored(&|class| if users.is_empty() { class.attacked(&[]) } else { users.iter().any(|(_, f)| class.attacked(&f.engages)) })
+                }
+                Component::Warhead(w) if w.penetration <= 0.0 && w.damage > 0.0 => armored(&|class| meets(class) && class.sought(&w.against) && (releases.is_empty() || releases.iter().any(|against| class.attacked(against)))),
+                _ => None,
+            };
+            found.extend(target.map(|(id, class)| (items, format!("without \"penetration\" hardly any damage gets through armor, but the weapon is also meant for the class \"{class}\", to which \"{id}\" with its armor belongs; add the armor in millimetres that it goes through"))));
+        }
+        found.into_iter().for_each(|(items, message)| self.add(&items, message));
     }
 
     /// Checks that a unit with a size in holds can be set down on the ground again.

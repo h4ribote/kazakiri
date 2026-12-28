@@ -35,7 +35,7 @@ pub struct Radar {
     /// Time between two looks at the same target.
     #[serde(default = "quick")]
     pub period: Duration,
-    /// Classes of targets that the radar looks for; empty means all except shells, torpedoes and mines. Decoys are always seen, because their echo looks like a target.
+    /// Classes of targets that the radar looks for; empty means all except shells, torpedoes and mines. A decoy looks like the unit that has released it. A radar that does not look for the class of that unit takes the decoy for an aircraft or a missile if it lists one of these, and does not see it otherwise.
     #[serde(default)]
     pub detects: Vec<Class>,
     /// Echoes with a smaller radial speed over the ground are suppressed like clutter, the more the slower they are. This removes most of the echo of a cloud, but also hides a target that flies across the line of sight.

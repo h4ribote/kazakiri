@@ -40,7 +40,7 @@ flowchart LR
 - 型から作った JSON Schema が、項目の名前と値の検査、差分の合成、エディター用の `schemas/` の元になる。型に項目を足せば、これらは自動で従う。
 - 値の範囲は、型の項目に `schemars` の属性で書く。数には `range` か `exclusiveMinimum`、単位付きの量には `extend("above" = "0m", "least" = ..., "most" = ..., "rising" = ...)` を使う。単位付きの量の範囲は JSON Schema では表せないので、エディター用の `schemas/` では説明の文になる。
 - 合成した内容は、すべての値の書かれたファイルと行を覚えている。誤りはまとめて `Problem` として報告される。
-- `Library::check` が定義どうしの参照を検査する。新しい種類の部品、条件、動作が名前や ID を持つなら、`crates/data/src/check.rs` に足す。項目どうしが矛盾するユニットは `crates/data/src/fit.rs` が、始められても成り立たないミッションは `crates/data/src/sense.rs` が見つける。
+- `Library::check` が定義どうしの参照を検査する。新しい種類の部品、条件、動作が名前や ID を持つなら、`crates/data/src/check.rs` に足す。項目どうしが矛盾するユニットは `crates/data/src/fit.rs` が、始められても成り立たないミッションは `crates/data/src/sense.rs` が見つける。決して動作を行わないきっかけと、運ぶユニットより先に現れるユニットは、きっかけの順をたどる `course.rs` が見つける。
 - 地形が要る検査は `crates/sim/src/places/` (開始位置、重なり、経路の点、置かれた物との重なり)、大砲と機関砲の弾の飛び方が要る検査は `crates/sim/src/reach.rs` にあり、`kazakiri-check` が呼ぶ。どちらもシミュレーションと同じ位置と大きさを使う。
 - モデルの中身が要る検査は、`crates/data/src/glb.rs` が GLB から読む部分、蝶番、三角形、色を使う。計器が操縦席から見えるかと、計器盤の空いている場所は `panel.rs`、置く物の `tints` の色は `tint.rs` が調べる。
 - 部分がシミュレーションの狙う方向を向くかは、ユニットとモデルの両方が要るので、`crates/check/src/aim.rs` が調べる。モデルの中身の一覧 (`--model`) は `anatomy.rs` が作る。

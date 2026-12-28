@@ -6,6 +6,7 @@ mod check;
 pub mod color;
 mod compare;
 pub mod composition;
+mod course;
 pub mod fit;
 pub mod glb;
 pub mod instrument;

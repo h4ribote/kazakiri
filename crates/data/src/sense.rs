@@ -3,8 +3,8 @@
 use crate::mission::{Action, Condition, Mission, Orders, Start};
 use crate::problem::{Item, hint};
 use crate::unit::component::Deck;
-use crate::unit::{Component, Motion, Unit};
-use crate::{Id, IndexMap, Library, Map, Text};
+use crate::unit::{Class, Component, Motion, Unit};
+use crate::{Id, IndexMap, Library, Map, Text, course};
 use std::collections::BTreeSet;
 
 /// Farthest start beyond the edge of the map in metres.
@@ -41,6 +41,7 @@ pub fn check(library: &Library, mission: &Mission) -> Vec<(Item, String)> {
         senses.orders(&top.key("units").key(name).key("orders"), name, &unit.orders);
     }
     senses.triggers();
+    senses.found.extend(course::check(mission));
     senses.found
 }
 
@@ -405,6 +406,25 @@ impl Senses<'_> {
             Condition::Manned(unit) => {
                 if *unit != self.mission.player && self.mission.units.get(unit).is_some_and(|p| !p.playable) {
                     self.add(item.key("manned"), format!("the player cannot take over \"{unit}\", so that this never becomes true; the unit needs \"playable = true\""));
+                }
+                return;
+            }
+            Condition::Launched { by, class } => {
+                let released: Vec<&Id> = self.definition(by).into_iter().flat_map(|u| u.components.values()).filter_map(|c| if let Component::Launcher(l) = c { Some(&l.unit) } else { None }).collect();
+                // What a launcher with an unknown unit releases is unknown as well.
+                if self.definition(by).is_some() && !released.iter().any(|id| self.library.units.get(*id).is_none_or(|u| u.value.class == *class)) {
+                    self.add(item.key("launched").key("class"), format!("no launcher of \"{by}\" releases something of the class \"{class}\", so that this never becomes true"));
+                }
+                return;
+            }
+            Condition::Heard { unit, by } => {
+                let seeks = |listener: &Unit, class: Class| listener.components.values().any(|c| matches!(c, Component::Sonar(s) if s.seeks(class)));
+                // The buoys and torpedoes that a unit has released hear for it.
+                let hears = |listener: &Unit, class: Class| seeks(listener, class) || listener.components.values().any(|c| matches!(c, Component::Launcher(l) if self.library.units.get(&l.unit).is_none_or(|u| seeks(&u.value, class))));
+                if let Some((class, listener)) = self.definition(unit).map(|u| u.class).zip(self.definition(by))
+                    && !hears(listener, class)
+                {
+                    self.add(item.key("heard").key("by"), format!("neither \"{by}\" nor what it releases has a sonar that detects the class \"{class}\", so that this never becomes true"));
                 }
                 return;
             }

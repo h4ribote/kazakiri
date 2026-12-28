@@ -841,6 +841,95 @@ fn missions_have_to_work() {
     }
 }
 
+/// Mistakes of a mission with other triggers than that of pack "a", which spawns "late" and completes the objective "win".
+fn mistakes_in_course(text: &str) -> Vec<String> {
+    let packs = Packs::full();
+    let bird = |name: &str, waits: bool| format!("units.{name} = {{ unit = \"a:plane\", side = \"blue\", start = {{ at = [0, 900], altitude = \"1km\", speed = \"200m/s\" }}, waits = {waits} }}\n");
+    packs.write("b/missions/own.toml", &format!("extends = \"a:mission\"\nobjectives.win.required = false\n{}{}{text}", bird("early", false), bird("wing", true)));
+    let found = packs.mistakes();
+    found.iter().map(|m| m.split_once(": ").unwrap().1.to_string()).collect()
+}
+
+#[test]
+fn triggers_that_can_never_run_are_mistakes() {
+    // Every mission also spawns the wing, so that it appears as soon as its trigger runs.
+    let wing = |when: &str| format!("triggers.wing = {{ when = {when}, do = [{{ spawn = [\"wing\"] }}] }}\n");
+    let cases = [
+        (wing("{ done = \"wing\" }"), "triggers.wing.when.done: the trigger \"wing\" never runs: it waits for \"wing\", which cannot run first"),
+        // Of a circle and of what waits for it, only one trigger is to blame.
+        (
+            wing("\"start\"") + "triggers.last = { when = { done = \"one\" }, do = [] }\ntriggers.one = { when = { all = [\"start\", { done = \"two\" }] }, do = [] }\ntriggers.two = { when = { done = \"one\" }, do = [{ complete = \"more\" }] }\nobjectives.more = { text = \"More\" }",
+            "triggers.one.when.all[1].done: the trigger \"one\" never runs and nothing completes the objective \"more\": it waits for \"two\", which cannot run first",
+        ),
+        (wing("{ complete = \"more\" }") + "triggers.x = { when = { inside = { unit = \"wing\", zone = \"goal\" } }, do = [{ complete = \"more\" }] }\nobjectives.more = { text = \"More\" }", "triggers.wing.when.complete: the trigger \"wing\" never runs and nothing completes the objective \"more\": the objective \"more\" cannot be completed first"),
+        (wing("{ destroyed = [\"hero\", \"wing\"] }"), "triggers.wing.when: the trigger \"wing\" never runs: the unit \"wing\" cannot appear first"),
+        (wing("\"start\"") + "triggers.x = { when = { complete = \"more\" }, do = [] }\nobjectives.more = { text = \"More\", required = false }", "triggers.x.when.complete: the trigger \"x\" never runs: no trigger completes the objective \"more\""),
+        (wing("\"start\"") + "triggers.x = { when = { any = [{ not = \"start\" }, { side_destroyed = \"green\" }] }, do = [] }\nsides.green = { name = \"Green\", color = \"#00ff00\" }", "triggers.x.when.any[0].not: the trigger \"x\" never runs: this is true from the start"),
+        (wing("\"start\"") + "triggers.x = { when = { side_destroyed = \"green\" }, do = [] }\nsides.green = { name = \"Green\", color = \"#00ff00\" }", "triggers.x.when: the trigger \"x\" never runs: no unit of the side \"green\" can appear first"),
+    ];
+    for (text, expected) in cases {
+        assert_eq!(mistakes_in_course(&text), [expected], "{text}");
+    }
+    for fine in [
+        "{ any = [{ done = \"wing\" }, { time = \"30s\" }] }",
+        "{ not = { done = \"wing\" } }",
+        "{ all = [{ done = \"begin\" }, { destroyed = [\"late\"] }, { complete = \"win\" }] }",
+        "{ side_destroyed = \"red\" }",
+    ] {
+        assert_eq!(mistakes_in_course(&wing(fine)), Vec::<String>::new(), "{fine}");
+    }
+}
+
+#[test]
+fn units_are_not_spawned_before_their_carrier() {
+    let truck = VAN.replace("name = \"Van\"", "name = \"Truck\"") + "[components.bay]\ntype = \"hold\"\nmounts = [\"low\"]\nlength = \"11m\"\nopening = [\"2.5m\", \"2.5m\"]\n";
+    // Triggers that bring in the truck and what it carries, with both units waiting.
+    let check = |triggers: &str| {
+        let units = "units.truck = { unit = \"b:truck\", side = \"blue\", start = { at = [0, 0] }, waits = true }\nunits.van = { unit = \"b:van\", side = \"blue\", start = { aboard = \"truck\" }, waits = true }";
+        mistakes_with_van(&[("b/units/truck.toml", truck.as_str()), ("b/missions/own.toml", &format!("extends = \"a:mission\"\n{units}\n{triggers}"))])
+    };
+    let brings = |name: &str, unit: &str, when: &str, more: &str| format!("triggers.{name} = {{ when = {when}, do = [{{ spawn = [\"{unit}\"] }}]{more} }}\n");
+    let early = |name: &str| vec![format!("triggers.{name}.do[0].spawn[0]: \"van\" starts in or on \"truck\", which is only spawned later, so that this has no effect; spawn both together")];
+    let cases = [
+        ("triggers.t = { when = \"start\", do = [{ spawn = [\"van\", \"truck\"] }] }".to_string(), vec![]),
+        ("triggers.t = { when = \"start\", do = [{ spawn = [\"truck\"] }, { spawn = [\"van\"] }] }".into(), vec![]),
+        ("triggers.t = { when = \"start\", do = [{ spawn = [\"van\"] }, { spawn = [\"truck\"] }] }".into(), early("t")),
+        (brings("van", "van", "{ time = \"20s\" }", "") + &brings("truck", "truck", "{ time = \"30s\" }", ""), early("van")),
+        (brings("van", "van", "{ time = \"20s\" }", ", delay = \"20s\"") + &brings("truck", "truck", "{ time = \"30s\" }", ""), vec![]),
+        // Triggers of the same moment run in the order in which they are written.
+        (brings("van", "van", "{ time = \"20s\" }", "") + &brings("truck", "truck", "{ time = \"20s\" }", ""), early("van")),
+        (brings("truck", "truck", "{ time = \"20s\" }", "") + &brings("van", "van", "{ time = \"20s\" }", ""), vec![]),
+        (brings("van", "van", "{ destroyed = [\"hero\"] }", "") + "triggers.next = { when = { done = \"van\" }, do = [] }\n" + &brings("truck", "truck", "{ all = [\"start\", { done = \"next\" }] }", ""), early("van")),
+        // Which of two events comes first is not known.
+        (brings("van", "van", "{ destroyed = [\"hero\"] }", "") + &brings("truck", "truck", "{ destroyed = [\"late\"] }", ""), vec![]),
+        (brings("van", "van", "{ destroyed = [\"hero\"] }", ", repeat = true") + &brings("truck", "truck", "{ done = \"van\" }", ""), vec![]),
+    ];
+    for (triggers, expected) in cases {
+        let found: Vec<String> = check(&triggers).iter().map(|m| m.split_once(": ").unwrap().1.to_string()).collect();
+        assert_eq!(found, expected, "{triggers}");
+    }
+}
+
+#[test]
+fn units_release_and_hear_what_a_condition_asks_for() {
+    let sonar = "components.sonar = { type = \"sonar\", range = \"2km\", detects = [\"submarine\", \"ship\"] }";
+    let ears = format!("extends = \"b:boat\"\n{sonar}");
+    let buoy = format!("name = \"Buoy\"\nclass = \"structure\"\nsignature = {{ front = \"1m2\", side = \"1m2\", rear = \"1m2\" }}\nmotion = {{ type = \"buoy\", depth = \"0m\", lifetime = \"9min\" }}\n{sonar}");
+    let dropper = "extends = \"b:boat\"\ncomponents.rack = { type = \"launcher\", unit = \"b:buoy\", count = 2, needs_target = false }";
+    let check = |condition: &str| {
+        let unit = |name: &str, x: i32| format!("units.{name} = {{ unit = \"b:{name}\", side = \"blue\", start = {{ at = [{x}, 0] }} }}\n");
+        let mission = format!("extends = \"a:mission\"\n{}{}{}triggers.x = {{ when = {{ {condition} }}, do = [] }}", unit("boat", 0), unit("ears", 900), unit("dropper", 1800));
+        let found = mistakes_with_boat(&[("b/units/ears.toml", &ears), ("b/units/buoy.toml", &buoy), ("b/units/dropper.toml", dropper), ("b/missions/own.toml", &mission)]);
+        found.iter().map(|m| m.split_once(": ").unwrap().1.to_string()).collect::<Vec<_>>()
+    };
+    let none: [&str; 0] = [];
+    assert_eq!(check("launched = { by = \"hero\", class = \"missile\" }"), none);
+    assert_eq!(check("launched = { by = \"hero\", class = \"torpedo\" }"), ["triggers.x.when.launched.class: no launcher of \"hero\" releases something of the class \"torpedo\", so that this never becomes true"]);
+    assert_eq!((check("heard = { unit = \"boat\", by = \"ears\" }"), check("heard = { unit = \"boat\", by = \"dropper\" }")), (vec![], vec![]));
+    assert_eq!(check("heard = { unit = \"ears\", by = \"boat\" }"), ["triggers.x.when.heard.by: neither \"boat\" nor what it releases has a sonar that detects the class \"ship\", so that this never becomes true"]);
+    assert_eq!(check("heard = { unit = \"late\", by = \"ears\" }"), ["triggers.x.when.heard.by: neither \"ears\" nor what it releases has a sonar that detects the class \"structure\", so that this never becomes true"]);
+}
+
 /// Mistakes of the pack "b" with a boat, its shell and further files.
 fn mistakes_with_boat(files: &[(&str, &str)]) -> Vec<String> {
     let packs = Packs::full();
@@ -894,6 +983,8 @@ fn entries_of_units_fit_together() {
     let rack = "extends = \"b:boat\"\ncomponents.rack = { type = \"launcher\", unit = \"b:dud\", count = 1, needs_target = false }";
     let bomb = mistakes_with_boat(&[("b/units/dud.toml", "extends = \"b:shell\"\ncomponents.warhead.remove = true\nlogic = { steer = { remove = true } }"), ("b/units/own.toml", rack)]);
     assert_eq!(bomb, ["b/units/own.toml:2: components.rack.unit: the bomb or rocket \"b:dud\" has no warhead and does no harm; it needs a component with type = \"warhead\""]);
+    let missile = mistakes_with_boat(&[("b/units/dud.toml", "extends = \"a:missile\"\ncomponents.warhead.remove = true"), ("b/units/own.toml", rack)]);
+    assert_eq!(missile, ["b/units/own.toml:2: components.rack.unit: the missile \"b:dud\" has no warhead and does no harm; it needs a component with type = \"warhead\", or the class \"decoy\""]);
     let braked = |after: &str, own: &str| mistakes_with_boat(&[("b/units/dud.toml", &format!("extends = \"b:shell\"\nmotion.brake = {{ after = \"{after}\", drag = 0.001 }}")), ("b/units/own.toml", own)]);
     assert_eq!(braked("0.5s", rack), [""; 0]);
     assert_eq!(braked("0.5s", "extends = \"b:boat\"\ncomponents.cannon.unit = \"b:dud\""), ["b/units/own.toml:2: components.cannon.unit: \"b:dud\" has a \"brake\", which no turret takes into account; only bombs of launchers without a \"turret\" can have one"]);
@@ -915,6 +1006,44 @@ fn entries_of_units_fit_together() {
     for change in fine {
         assert_eq!(mistakes_with_boat(&[("b/units/own.toml", &format!("extends = \"b:boat\"\n{change}"))]), Vec::<String>::new(), "{change}");
     }
+}
+
+#[test]
+fn weapons_against_armor_penetrate_some() {
+    // Everything penetrates something, except for the gun of the boat, whose fire control only engages missiles. One ship has armor.
+    let (missile, plane) = (MISSILE.replace("damage = 100", "damage = 100\npenetration = 40"), PLANE.replace("damage = 9", "damage = 9\npenetration = 20"));
+    let files = [("a/units/missile.toml", missile.as_str()), ("a/units/plane.toml", &plane), ("b/units/ship.toml", "extends = \"b:boat\"\narmor = { side = 6 }")];
+    let with = |more: &[(&str, &str)]| mistakes_with_boat(&[&files, more].concat());
+    let own = |text: &str| with(&[("b/units/own.toml", text)]);
+    let mistake = |at: &str| [format!("{at}: without \"penetration\" hardly any damage gets through armor, but the weapon is also meant for the class \"ship\", to which \"b:ship\" with its armor belongs; add the armor in millimetres that it goes through")];
+    assert_eq!(with(&[]), Vec::<String>::new());
+    assert_eq!(own("extends = \"b:boat\"\ncomponents.two.engages = [\"missile\", \"ship\"]"), mistake("b/units/own.toml:2: components.two.engages"));
+    assert_eq!(own("extends = \"b:boat\"\ncomponents = { two.engages = [\"missile\", \"ship\"], gun.penetration = 5 }"), Vec::<String>::new());
+    assert_eq!(own("extends = \"b:boat\"\ncomponents = { two = { remove = true }, gun.damage = 8 }"), mistake("b/units/own.toml:2: components.gun"), "a human fires at everything");
+    // A warhead counts by the launchers that release it, and by the classes that its fuse looks for.
+    let blunt = "extends = \"b:shell\"\ncomponents.warhead.penetration = 0";
+    assert_eq!(own(blunt), mistake("b/units/own.toml:2: components.warhead"));
+    assert_eq!(own(&format!("{blunt}\ncomponents.warhead.against = [\"submarine\"]")), Vec::<String>::new());
+    let released = |against: &str| with(&[("b/units/own.toml", blunt), ("b/units/tug.toml", &format!("extends = \"b:boat\"\ncomponents = {{ one.engages = [], cannon = {{ unit = \"b:own\", against = [\"{against}\"] }} }}"))]);
+    assert_eq!((released("submarine"), released("ship").len()), (vec![], 1));
+    // A torpedo never meets an aircraft, whose armor therefore does not count.
+    let armored = plane.replace("[motion]", "armor = { side = 6 }\n[motion]");
+    let torpedo = "name = \"Fish\"\nclass = \"torpedo\"\nsignature = { front = \"1m2\", side = \"1m2\", rear = \"1m2\" }\nmotion = { type = \"torpedo\", speed = \"50kt\", turning_radius = \"90m\", run = \"9km\" }\ncomponents = { sonar = { type = \"sonar\", range = \"300m\" }, warhead = { type = \"warhead\", damage = 100, radius = \"20m\", fuse = \"3m\" } }";
+    let under = |text: &str| mistakes_with_boat(&[files[0], ("a/units/plane.toml", &armored), ("b/units/own.toml", text)]);
+    assert_eq!((under(torpedo), under(blunt).len()), (vec![], 1));
+}
+
+#[test]
+fn receivers_and_jammers_work_against_bands_of_radars() {
+    let own = |component: &str| {
+        let packs = Packs::full();
+        packs.write("b/units/own.toml", &format!("extends = \"a:house\"\ncomponents.own = {{ {component} }}"));
+        packs.mistakes()
+    };
+    let mistake = |entry: &str| [format!("b/units/own.toml:2: components.own.{entry}: no radar has the band \"X\", so that this has no effect; did you mean \"x\"?")];
+    assert_eq!((own("type = \"jammer\", band = \"x\", range = \"9km\""), own("type = \"warning\", bands = [\"x\"]")), (vec![], vec![]));
+    assert_eq!(own("type = \"jammer\", band = \"X\", range = \"9km\""), mistake("band"));
+    assert_eq!(own("type = \"warning\", bands = [\"x\", \"X\"]"), mistake("bands[1]"));
 }
 
 #[test]
