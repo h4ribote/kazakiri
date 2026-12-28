@@ -5,6 +5,7 @@ mod cockpit;
 mod combat;
 mod drone;
 mod flight;
+mod flood;
 mod glide;
 mod helicopter;
 pub mod hits;
@@ -424,6 +425,7 @@ fn draw(
         }
         Handling::Ship => {
             ship::draw(canvas, &frame);
+            flood::draw(canvas, &frame);
             sonar::notices(canvas, &frame);
             vehicle::progress(canvas, &frame);
         }

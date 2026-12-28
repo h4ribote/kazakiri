@@ -17,6 +17,7 @@ max_speed = "26kt"
 response = "14s"
 turning_radius = "110m"
 sinks_in = "40s"
+flooding = { compartments = 4, sinks_with = 1.2, pumps = "180s" }
 
 [components.surface_radar]
 type = "radar"

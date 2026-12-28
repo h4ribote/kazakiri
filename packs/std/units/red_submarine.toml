@@ -17,6 +17,7 @@ max_speed = "13kt"
 response = "90s"
 turning_radius = "380m"
 sinks_in = "110s"
+flooding = { compartments = 7, sinks_with = 2.2, pumps = "100s" }
 
 [motion.dive]
 periscope = "9.2m"

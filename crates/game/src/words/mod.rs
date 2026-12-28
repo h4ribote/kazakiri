@@ -1,9 +1,11 @@
 //! Every text of the interface in both languages. Texts of missions and units come from the packs.
 
+mod flood;
 mod help;
 mod names;
 mod sonar;
 
+pub use flood::Leaking;
 pub use help::{Lesson, SPECIAL_KEYS};
 pub use sonar::Hearing;
 

@@ -281,6 +281,8 @@ impl World {
                 None => self.get(id).map_or(DVec3::ZERO, |u| at - u.position),
             };
             self.hurt(id, damage * share, by, from.try_normalize());
+            let unit = self.get(id).unwrap();
+            self.breach(id, unit.local(at), damage * share / unit.kind.def.health, by);
             self.break_components(id, at, |distance| strength(distance) * share);
         }
         self.blast_things(warhead, at);
@@ -325,7 +327,7 @@ impl World {
         }
     }
 
-    fn destroy(&mut self, id: UnitId, by: Option<UnitId>) {
+    pub(crate) fn destroy(&mut self, id: UnitId, by: Option<UnitId>) {
         let now = self.time();
         let mut roll = || self.random.roll() * 2.0 - 1.0;
         let (a, b, c) = (roll(), roll(), roll());
@@ -336,6 +338,7 @@ impl World {
         let leaves = match (&mut unit.motion, &unit.kind.def.motion) {
             (MotionState::Ship(s), Motion::Ship(spec)) => {
                 s.list = [strong(a), strong(b)];
+                s.go_down(spec);
                 Some(now + *spec.sinks_in)
             }
             (_, Motion::Vehicle(spec)) => Some(now + *spec.wreck_stays),

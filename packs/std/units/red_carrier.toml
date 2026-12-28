@@ -18,6 +18,7 @@ max_speed = "29kt"
 response = "200s"
 turning_radius = "700m"
 sinks_in = "160s"
+flooding = { compartments = 12, sinks_with = 4, pumps = "60s" }
 
 # The radars against flying targets suppress slow echoes, so that no missiles are spent on drifting chaff.
 [components.air_radar]

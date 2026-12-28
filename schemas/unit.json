@@ -4813,6 +4813,90 @@
       "pattern": "^\\s*\\+?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(m/s|km/h|kt|mach)\\s*$",
       "type": "string"
     },
+    "Flooding": {
+      "additionalProperties": false,
+      "description": "How a hull stands holes.",
+      "properties": {
+        "compartments": {
+          "description": "Watertight compartments from the bow to the stern.",
+          "format": "uint32",
+          "maximum": 30,
+          "minimum": 2,
+          "type": "integer"
+        },
+        "pumps": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Duration"
+            }
+          ],
+          "description": "Time in which the pumps empty a full compartment. Must be above 0s and at most 60min."
+        },
+        "sinks_with": {
+          "description": "Number of full compartments whose water sinks the ship.",
+          "exclusiveMinimum": 0,
+          "format": "double",
+          "maximum": 30,
+          "type": "number"
+        }
+      },
+      "required": [
+        "compartments",
+        "sinks_with",
+        "pumps"
+      ],
+      "type": "object"
+    },
+    "FloodingChanges": {
+      "additionalProperties": false,
+      "description": "How a hull stands holes.",
+      "properties": {
+        "compartments": {
+          "anyOf": [
+            {
+              "format": "uint32",
+              "maximum": 30,
+              "minimum": 2,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Watertight compartments from the bow to the stern."
+        },
+        "pumps": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Time in which the pumps empty a full compartment. Must be above 0s and at most 60min."
+        },
+        "sinks_with": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "format": "double",
+              "maximum": 30,
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Number of full compartments whose water sinks the ship."
+        }
+      },
+      "type": "object"
+    },
     "Force": {
       "description": "A number of 0 or more with one of the units N, kN, lbf, in quotes",
       "pattern": "^\\s*\\+?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(N|kN|lbf)\\s*$",
@@ -5427,6 +5511,17 @@
                 }
               ],
               "description": "Must be above 0m and at most 100m."
+            },
+            "flooding": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Flooding"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Lets water come in through holes at and below the waterline. Without it the hull stays tight."
             },
             "length": {
               "allOf": [
@@ -6239,6 +6334,24 @@
                 }
               ],
               "description": "Must be above 0m and at most 100m."
+            },
+            "flooding": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/FloodingChanges"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Lets water come in through holes at and below the waterline. Without it the hull stays tight."
             },
             "length": {
               "anyOf": [

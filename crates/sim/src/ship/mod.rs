@@ -2,8 +2,10 @@
 
 mod captain;
 mod dive;
+mod flood;
 
 pub use dive::{Dive, Stage};
+pub use flood::{Compartment, Flood};
 
 use crate::air::GRAVITY;
 use crate::damage::first;
@@ -114,6 +116,8 @@ pub struct ShipState {
     pub(crate) list: [f64; 2],
     /// Depth of a submarine.
     pub dive: Option<Dive>,
+    /// Water in the hull, if the ship can flood.
+    pub(crate) flood: Option<Flood>,
 }
 
 /// Place in front of land without a free course, the course that was wanted there, and the angle between it and the bow.
@@ -249,7 +253,7 @@ impl ShipState {
     /// Ship under way with a heading and a speed. A submarine lies at a depth and stays there, and knows the depth of the layer in the water.
     pub fn new(heading: f64, speed: f64, sunk: f64, layer: Option<f64>, spec: &Ship) -> ShipState {
         let dive = spec.dive.as_ref().map(|_| Dive::new(sunk, layer));
-        let state = ShipState { course: heading, order: speed, goal: f64::INFINITY, heading, speed, clear: (heading, speed), dive, ..ShipState::default() };
+        let state = ShipState { course: heading, order: speed, goal: f64::INFINITY, heading, speed, clear: (heading, speed), dive, flood: spec.flooding.as_ref().map(Flood::new), ..ShipState::default() };
         ShipState { throttle: speed / state.fastest(spec), ..state }
     }
 
@@ -416,6 +420,8 @@ impl ShipState {
             return self.steer(spec, self.backing.0, -self.backing.1);
         }
         let (course, order) = self.clear;
+        // Under attack, getting away matters more than the holes.
+        let order = if self.defensive.is_none() { order.min(self.sparing(spec)) } else { order };
         let circle = spec.turning_radius / self.speed.max(0.5);
         let wish = (EASING[0] * wrap(course - self.heading) - EASING[1] * self.turn * circle).clamp(-1.0, 1.0);
         self.steer(spec, wish, order);
@@ -435,7 +441,7 @@ impl ShipState {
             return;
         }
         let lost = 1.0 - TURN_LOSS * self.helm * self.helm;
-        self.accelerate(order.min(self.fastest(spec)) * lost, spec);
+        self.accelerate(order.min(self.fastest(spec) * self.dragged(spec)) * lost, spec);
         let lag = (spec.length / (2.0 * self.speed.abs().max(1.0))).clamp(2.0, 15.0);
         self.turn += (self.helm * self.speed / spec.turning_radius - self.turn) * STEP / lag;
     }
@@ -456,7 +462,7 @@ impl World {
         let now = self.time();
         let due = |unit: &Unit| unit.alive() && !unit.manned && matches!(unit.motion, MotionState::Ship(_)) && (self.steps + unit.id.0 as u64 * 7).is_multiple_of(LOOKOUT);
         let lookouts: Vec<Option<Vec<Neighbor>>> = self.units.iter().map(|u| due(u).then(|| self.neighbors(u))).collect();
-        let mut stranded = vec![];
+        let (mut stranded, mut sinking) = (vec![], vec![]);
         let mut crushed: BTreeMap<ThingId, f64> = BTreeMap::new();
         let afloat = self.units.iter().any(|u| matches!(u.motion, MotionState::Ship(_)));
         let buildings: Vec<Block> = self.units.iter().filter(|u| afloat && matches!(u.motion, MotionState::Fixed)).filter_map(Block::of).collect();
@@ -464,14 +470,22 @@ impl World {
         for (unit, others) in self.units.iter_mut().zip(lookouts) {
             let (MotionState::Ship(state), Motion::Ship(spec)) = (&mut unit.motion, &unit.kind.def.motion) else { continue };
             let (mut heel, mut trim) = (0.0, 0.0);
+            let weight = state.burden(spec);
             if let (Some(dive), Some(depths)) = (&mut state.dive, &spec.dive)
                 && unit.destroyed.is_none()
             {
                 if self.steps.is_multiple_of(dive::SOUNDING) {
                     dive.sound(&self.terrain, spec, depths, (unit.position, state.heading), (state.speed, state.turn));
                 }
-                dive.step(depths, state.speed);
+                dive.step(depths, state.speed, weight);
                 trim = dive.trim(state.speed);
+                if dive.is_crushed(depths) {
+                    sinking.push(unit.id);
+                }
+            }
+            let burden = state.leak(spec, unit.destroyed.is_some());
+            if burden.sinks {
+                sinking.push(unit.id);
             }
             let mut sunk = state.sunk();
             match unit.destroyed {
@@ -507,7 +521,9 @@ impl World {
             if struck || strands(&self.terrain, spec, *spec.draft + sunk, old, new) {
                 let impact = (after - before).length() / STEP;
                 if impact > GENTLE && unit.destroyed.is_none() {
-                    stranded.push((unit.id, unit.kind.def.health * (impact / GROUND_LIMIT).powi(2)));
+                    // The end that goes ahead meets the ground.
+                    let end = if state.speed < 0.0 { unit.kind.hull.high.z } else { unit.kind.hull.low.z };
+                    stranded.push((unit.id, DVec3::new(0.0, unit.kind.hull.low.y, end), (impact / GROUND_LIMIT).powi(2)));
                 }
                 // An automatic pilot that finds no way out astern tries it ahead again.
                 state.aground = state.retreat <= 0.0 || state.speed >= 0.0;
@@ -516,15 +532,21 @@ impl World {
                 (unit.position, state.heading) = (after, heading);
                 state.aground &= state.speed.abs() < AFLOAT;
             }
-            unit.position.y = unit.kind.center.y - sunk;
+            unit.position.y = unit.kind.center.y - sunk - burden.deeper;
             unit.velocity = (unit.position - before) / STEP;
-            unit.attitude = DQuat::from_rotation_y(-state.heading) * DQuat::from_rotation_x(state.trim + trim) * DQuat::from_rotation_z(state.heel + heel);
+            unit.attitude = DQuat::from_rotation_y(-state.heading) * DQuat::from_rotation_x(state.trim + trim + burden.trim) * DQuat::from_rotation_z(state.heel + heel + burden.heel);
         }
         for (thing, push) in crushed {
             self.statics.raze(thing, Some(push));
         }
-        for (id, damage) in stranded {
-            self.hurt(id, damage, None, None);
+        for (id, at, share) in stranded {
+            self.hurt(id, share * self.get(id).unwrap().kind.def.health, None, None);
+            self.breach(id, at, share, None);
+        }
+        for id in sinking {
+            if self.get(id).is_some_and(|u| u.alive()) {
+                self.destroy(id, self.holed(id));
+            }
         }
         self.part_ships();
     }
@@ -564,14 +586,18 @@ impl World {
                 shove(a, -change * yields_a);
                 shove(b, change * yields_b);
                 if closing > GENTLE {
-                    let damage = |u: &Unit, yields: f64| u.kind.def.health * (closing * yields / HULL_LIMIT).powi(2);
-                    impacts.push((a.id, b.id, damage(a, yields_a)));
-                    impacts.push((b.id, a.id, damage(b, yields_b)));
+                    let share = |yields: f64| (closing * yields / HULL_LIMIT).powi(2);
+                    impacts.push((a.id, b.id, share(yields_a)));
+                    impacts.push((b.id, a.id, share(yields_b)));
                 }
             }
         }
-        for (id, by, damage) in impacts {
-            self.hurt(id, damage, Some(by), None);
+        for (id, by, share) in impacts {
+            let (unit, other) = (self.get(id).unwrap(), self.get(by).unwrap());
+            // The hull is torn where it comes closest to the middle of the other one.
+            let at = unit.local(other.position).with_y(unit.kind.hull.low.y);
+            self.hurt(id, share * unit.kind.def.health, Some(by), None);
+            self.breach(id, at, share, Some(by));
         }
     }
 

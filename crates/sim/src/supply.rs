@@ -21,6 +21,8 @@ const SERVED: usize = 3;
 /// Share of the health that comes back per second, and the time for a broken component.
 const HEALING: f64 = 0.01;
 const MENDING: f64 = 20.0;
+/// Pumps and hands of those who repair a flooded ship, as a multiple of its own.
+const HELP: f64 = 3.0;
 /// Fuel in kilograms per second, and the longest time for a whole tank.
 const PUMPED: f64 = 25.0;
 const TANKFUL: f64 = 300.0;
@@ -131,7 +133,7 @@ impl Unit {
         let own = match goods {
             Goods::Ammunition => (0..self.equipment.len()).any(|i| self.is_short(i)),
             Goods::Fuel => self.fuel().is_some_and(|share| share < 1.0 - NOTHING),
-            Goods::Repair => self.health < self.kind.def.health || self.equipment.iter().any(|e| !e.working),
+            Goods::Repair => self.health < self.kind.def.health || self.equipment.iter().any(|e| !e.working) || self.takes_water(),
         };
         own || endless && self.low_stock(goods).is_some()
     }
@@ -185,9 +187,10 @@ impl Unit {
         share
     }
 
-    /// Repairs the unit for a period: first the whole of it, and then one broken component after the other.
+    /// Repairs the unit for a period: first the whole of it, and then one broken component after the other. Meanwhile the helpers close holes and pump as well.
     fn repair(&mut self) {
         let full = self.kind.def.health;
+        self.help_pump(HELP * PERIOD);
         if self.health < full {
             self.health = (self.health + HEALING * PERIOD * full).min(full);
             rotor::recover(self);

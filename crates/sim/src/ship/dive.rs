@@ -27,6 +27,11 @@ const HASTE: f64 = 4.0;
 /// Share of the fastest change of the depth that the tanks alone reach, and speed from which the planes add the rest.
 const TANKS: f64 = 1.0 / 3.0;
 const STEERAGE: f64 = 3.1;
+/// Speed at which the water that sinks the boat pulls it down, as a share of the fastest change of the depth, and the part of it that the planes carry.
+const HEAVY: f64 = 0.6;
+const LIFT: f64 = 0.8;
+/// Depth at which the hull breaks, as a multiple of the greatest one.
+const CRUSHES: f64 = 1.15;
 /// Steepest trim while the depth changes, and speed from which the planes can hold it.
 const STEEPEST: f64 = 0.26;
 const TRIMMING: f64 = 3.0;
@@ -192,9 +197,16 @@ impl Dive {
         self.bottomed
     }
 
-    /// Changes the depth during one step.
-    pub(super) fn step(&mut self, spec: &Spec, speed: f64) {
+    /// Whether the water around the boat breaks its hull.
+    pub(super) fn is_crushed(&self, spec: &Spec) -> bool {
+        self.sunk > CRUSHES * *spec.limit
+    }
+
+    /// Changes the depth during one step. Water in the hull, given as a share of what sinks the boat, pulls it down as soon as it is submerged, and so much the more the less the planes carry it.
+    pub(super) fn step(&mut self, spec: &Spec, speed: f64, water: f64) {
         let fastest = Dive::rate(spec, speed);
+        let carried = LIFT * (speed.abs() / STEERAGE).min(1.0);
+        let pull = if self.sunk <= REACHED || self.bottomed { 0.0 } else { HEAVY * water * *spec.rate * (1.0 - carried) };
         let rests = self.ordered.is_infinite() && !self.under_way && speed.abs() < SETTLING && self.ground <= *spec.limit;
         // The boat arrives at the surface and on the ground with some speed.
         let (goal, time) = match self.ordered.min(*spec.limit).min(self.allowed) {
@@ -203,7 +215,7 @@ impl Dive {
             depth if depth <= REACHED => (-1.0, EASING),
             depth => (depth, if self.allowed < self.sunk { HASTE } else { EASING }),
         };
-        let wish = ((goal - self.sunk) / time).clamp(-fastest, fastest);
+        let wish = ((goal - self.sunk) / time).clamp(pull - fastest, fastest.max(pull));
         let planes = ((self.sinking - wish) / (0.5 * *spec.rate)).clamp(-1.0, 1.0);
         self.planes += (planes - self.planes).clamp(-PLANE_RATE * STEP, PLANE_RATE * STEP);
         self.sinking += (wish - self.sinking) * STEP / LAG;
@@ -211,7 +223,7 @@ impl Dive {
         if self.sunk <= 0.0 {
             (self.sunk, self.sinking) = (0.0, self.sinking.max(0.0));
         }
-        if rests && self.sunk >= self.ground - REACHED {
+        if (rests || pull > fastest) && self.sunk >= self.ground - REACHED {
             (self.sunk, self.sinking, self.bottomed) = (self.ground.max(0.0), 0.0, true);
         }
     }

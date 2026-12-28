@@ -13,7 +13,7 @@ pub use cloud::Cloud;
 pub use fixed::Fixed;
 pub use helicopter::{Helicopter, Rotor};
 pub use missile::{Missile, Stage};
-pub use ship::{Dive, Ship};
+pub use ship::{Dive, Flooding, Ship};
 pub use vehicle::{Steering, Swims, Vehicle};
 
 use schemars::JsonSchema;

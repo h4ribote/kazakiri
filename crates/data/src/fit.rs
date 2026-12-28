@@ -89,6 +89,12 @@ impl Fits<'_> {
         if let Motion::Ship(Ship { dive: Some(dive), .. }) = &self.unit.motion {
             self.depths(dive);
         }
+        if let Motion::Ship(Ship { flooding: Some(f), .. }) = &self.unit.motion
+            && f.sinks_with > f.compartments as f64
+        {
+            let entry = |name: &str| motion("flooding").key(name);
+            self.add(&[entry("sinks_with"), entry("compartments")], format!("the ship cannot sink with {} full compartments, because it has only {}", f.sinks_with, f.compartments));
+        }
         if let Motion::Ship(_) = self.unit.motion
             && width > length
         {

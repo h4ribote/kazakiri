@@ -32,6 +32,24 @@ pub struct Ship {
     /// Makes the ship a submarine.
     #[serde(default)]
     pub dive: Option<Dive>,
+    /// Lets water come in through holes at and below the waterline. Without it the hull stays tight.
+    #[serde(default)]
+    pub flooding: Option<Flooding>,
+}
+
+/// How a hull stands holes.
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Flooding {
+    /// Watertight compartments from the bow to the stern.
+    #[schemars(range(min = 2, max = 30))]
+    pub compartments: u32,
+    /// Number of full compartments whose water sinks the ship.
+    #[schemars(range(max = 30), extend("exclusiveMinimum" = 0))]
+    pub sinks_with: f64,
+    /// Time in which the pumps empty a full compartment.
+    #[schemars(extend("above" = "0s", "most" = "60min"))]
+    pub pumps: Duration,
 }
 
 /// How a submarine dives. Depths tell how much deeper than afloat the hull lies.
