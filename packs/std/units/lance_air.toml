@@ -11,6 +11,10 @@ stages = [
 ]
 lifetime = "27s"
 
+# Hears helicopters only, and nobody else who sees the target.
+[components.uplink]
+net = "lance"
+
 # Passes over the folds of the ground, and comes down to the target on the last metres.
 [logic.low]
 block = "clear"

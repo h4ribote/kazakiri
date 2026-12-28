@@ -69,6 +69,9 @@ impl World {
                 return Err(Refusal::NotReady);
             }
         }
+        if launcher.direct && !cannon && mark.contact.and_then(|c| self.contact(unit, c)).is_some_and(|c| self.exposed(unit, &[component], c).is_empty()) {
+            return Err(Refusal::Blocked);
+        }
         Ok(())
     }
 

@@ -50,11 +50,17 @@ range = "6km"
 period = "0.2s"
 detects = ["missile"]
 
-# Keeps missiles informed about their target after the launch.
 [components.link]
 type = "datalink"
 net = "tactical"
 range = "40km"
+
+# Tells the missiles on their way what the helicopter itself sees.
+[components.guidance]
+type = "datalink"
+net = "lance"
+range = "10km"
+mode = "send"
 
 [components.gun]
 type = "gun"

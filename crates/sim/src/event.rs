@@ -141,6 +141,8 @@ pub enum Refusal {
     TooDeep,
     /// No fire radar on a net of the unit measures the target.
     Unlit,
+    /// Land or a building stands before the target of a missile that flies straight at it.
+    Blocked,
     /// The ground slopes too much for setting up.
     Steep,
     /// The vehicle stands in water, where it cannot set up.

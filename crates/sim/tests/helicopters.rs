@@ -4,8 +4,10 @@ mod support;
 
 use kazakiri_data::Unit;
 use kazakiri_data::unit::{Class, Component};
-use kazakiri_sim::glam::DVec3;
-use kazakiri_sim::rotor::{Steer, Wish};
+use kazakiri_sim::event::Refusal;
+use kazakiri_sim::glam::{DQuat, DVec3};
+use kazakiri_sim::rotor::{State, Steer, Wish};
+use kazakiri_sim::unit::MotionState;
 use kazakiri_sim::{Command, Controls, Event, Order, STEP, UnitId, World};
 use support::*;
 
@@ -385,6 +387,47 @@ fn missiles_hit_targets_on_a_slope_that_rises_behind_them() {
 fn missiles_lead_targets_that_drive_across() {
     for east in [-500, -400, -300, -200] {
         shoot("{ at = [0, 0], altitude = '70m' }", &format!("{{ at = [{east}, 2000], heading = '90deg', speed = '50km/h' }}\norders = {{ route = 'across' }}\n[routes.across]\npoints = [[3000, 2000]]\nspeed = '50km/h'"));
+    }
+}
+
+#[test]
+fn a_missile_needs_the_eyes_of_the_helicopter_and_not_of_others() {
+    for ducks in [false, true] {
+        let mut w = ridge(Ridge { foes: &[("std:red_tank", [-100.0, 5200.0])], ..TANKS }, 1);
+        let (bird, tank) = (id(&w, "bird"), id(&w, "foe_0"));
+        let lance = part(&w, bird, "lance");
+        let hover = |w: &mut World, altitude: f64| {
+            let unit = w.get_mut(bird).unwrap();
+            let state = State::airborne(&unit.kind.helicopter.clone().unwrap(), DVec3::new(0.0, altitude, -2100.0), DVec3::ZERO, DQuat::IDENTITY);
+            (unit.position, unit.velocity, unit.attitude) = (state.position, state.velocity, state.attitude);
+            unit.motion = MotionState::Helicopter(Box::new(state));
+        };
+        // The drone sees the tank, but the ridge stands before the helicopter.
+        hover(&mut w, 40.0);
+        hold(&mut w, bird, 6.0, Wish::HOVER);
+        let contact = w.known(bird).iter().find(|c| c.class == Class::Vehicle).map(|c| c.id);
+        assert!(contact.is_some(), "the drone tells about the tank");
+        w.step(&[Command { unit: bird, order: Order::Target(contact) }]);
+        assert_eq!(w.can_launch(bird, lance), Err(Refusal::Blocked));
+        hover(&mut w, 130.0);
+        hold(&mut w, bird, 3.0, Wish::HOVER);
+        assert_eq!(w.can_launch(bird, lance), Ok(()));
+        w.step(&[Command { unit: bird, order: Order::Launch("lance".into()) }]);
+        // The tank starts while the missile is on its way.
+        let start = w.time();
+        let events = run(&mut w, 25.0, |w| {
+            let passed = w.time() - start;
+            if ducks && (3.0..3.0 + STEP).contains(&passed) {
+                hover(w, 40.0);
+            }
+            if passed > 4.0
+                && let Some(place) = w.get(tank).filter(|u| u.alive()).map(|u| u.position)
+            {
+                put(w, tank, place + DVec3::X * 14.0 * STEP, DVec3::X * 14.0);
+            }
+        });
+        let hit = events.iter().any(|(_, e)| matches!(e, Event::Damaged { unit, damage, .. } if *unit == tank && *damage > 20.0));
+        assert_eq!(hit, !ducks, "{events:?}");
     }
 }
 
