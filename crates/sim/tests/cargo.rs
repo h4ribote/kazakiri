@@ -205,6 +205,25 @@ fn a_unit_that_gets_over_is_not_set_down() {
 }
 
 #[test]
+fn an_order_to_board_the_own_carrier_is_fulfilled() {
+    let text = [
+        placed("hauler", "test:hauler", [0.0, 0.0], ""),
+        "[units.car]\nunit = 'test:car'\nside = 'blue'\nstart = { aboard = 'hauler' }\n[routes.east]\npoints = [[400, 600]]\nspeed = '15m/s'\n".into(),
+        "[triggers.go]\nwhen = { time = '2s' }\ndo = [{ order = { unit = 'car', orders = { board = 'hauler', route = 'east' } } }, { order = { unit = 'hauler', orders = { unload = true } } }]\n".into(),
+    ];
+    let (mut world, _) = world_with("test:meadow", "test:tank", [800.0, 0.0], &text.concat());
+    let events = run(&mut world, 90.0, |_| {});
+    let passed: Vec<bool> = events.iter().filter_map(|(_, e)| match e {
+        Event::Loaded { .. } => Some(true),
+        Event::Unloaded { .. } => Some(false),
+        _ => None,
+    }).collect();
+    assert_eq!(passed, [false], "it gets out once and does not come back");
+    let at = world.find("car").unwrap().position;
+    assert!(at.distance(DVec3::new(400.0, at.y, -600.0)) < 25.0, "{at}");
+}
+
+#[test]
 fn driving_off_ends_the_loading() {
     let (mut world, van) = world_with("test:meadow", "test:van", [0.0, 0.0], &placed("post", "test:post", [0.0, -12.0], ""));
     let post = id(&world, "post");

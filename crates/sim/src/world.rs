@@ -202,8 +202,9 @@ impl World {
         Ok(id)
     }
 
-    /// Replaces the orders of a unit and sets the switches named in them. A human keeps the switches as they are, and those of the orders count after the human has left.
-    pub(crate) fn give(&mut self, id: UnitId, orders: kazakiri_data::mission::Orders) {
+    /// Replaces the orders of a unit and sets the switches named in them. A human keeps the switches as they are, and those of the orders count after the human has left. An order to board the carrier in which the unit is already is fulfilled.
+    pub(crate) fn give(&mut self, id: UnitId, mut orders: kazakiri_data::mission::Orders) {
+        orders.board = orders.board.filter(|name| self.carrier_of(id).is_none_or(|c| c.name != *name));
         let Some(unit) = self.anywhere(id).filter(|u| u.alive()) else { return };
         for (component, on) in orders.switches.iter().filter(|_| !unit.manned) {
             if let Some(i) = unit.kind.component(component) {
@@ -421,7 +422,7 @@ impl World {
 
     /// Replaces units of the mission, in the world or inside of others, by new ones at their starts. A unit stays as it is if the one in, on or before which it starts is gone and does not come back with it.
     ///
-    /// Whatever else is inside of a carrier goes back with it. The player who had one of the old units, or has lost it, gets the new one, or its carrier if it starts inside.
+    /// Whatever else is inside of a carrier or stands on the deck of a ship goes back with it. The player who had one of the old units, or has lost it, gets the new one, or its carrier if it starts inside.
     pub(crate) fn restart(&mut self, names: &[String]) {
         let mission = self.progress.mission.clone();
         let mut back: Vec<(&str, &Placement)> = vec![];
@@ -445,9 +446,11 @@ impl World {
         }
         let mut seat = None;
         for (name, placement) in back {
-            let had_seat = self.progress.appeared.get(name) == Some(&self.player);
+            let before = self.progress.appeared.get(name).copied();
             let id = self.place(name, placement).expect("placements are checked when the mission is loaded");
-            seat = seat.or(had_seat.then_some(id));
+            seat = seat.or((before == Some(self.player)).then_some(id));
+            // What stays on the deck has its place before others appear there.
+            before.into_iter().for_each(|before| self.tie_over(before, id));
         }
         for (carrier, others) in inside {
             // A carrier that starts inside of another one hands over what it has to that one.

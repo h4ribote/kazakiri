@@ -323,6 +323,29 @@ impl World {
         Ok(if free(&wanted) { wanted } else { others.iter().filter_map(|name| deck.berth(kind, name)).find(free).unwrap_or(wanted) })
     }
 
+    /// Ties aircraft and helicopters from the deck of a ship to the same places on that of another one of the same kind, where the crew goes on with them.
+    pub(crate) fn tie_over(&mut self, from: UnitId, to: UnitId) {
+        let Some(deck) = self.get(to).and_then(Deck::of) else { return };
+        let over = |l: Lashing| Lashing { ship: to, ..l };
+        let standing = self.units.iter().filter(|u| u.alive()).filter_map(|u| Some((u.id, over(u.lashed().filter(|l| l.ship == from)?))));
+        let poses: Vec<_> = standing.map(|(id, lash)| (id, lash, deck.pose(&lash))).collect();
+        for (id, lash, pose) in poses {
+            let unit = self.get_mut(id).unwrap();
+            (unit.position, unit.attitude, unit.velocity) = pose;
+            match &mut unit.motion {
+                MotionState::Aircraft(s) => {
+                    (s.position, s.attitude, s.velocity) = pose;
+                    s.tied = s.tied.map(|t| Tied { lash, act: if let Act::Tow { to } = t.act { Act::Tow { to: over(to) } } else { t.act }, ..t });
+                }
+                MotionState::Helicopter(s) => {
+                    (s.position, s.attitude, s.velocity) = pose;
+                    s.lashed = Some(lash);
+                }
+                _ => {}
+            }
+        }
+    }
+
     /// Whether the deck of a ship can be used.
     pub(crate) fn deck_works(&self, ship: &Unit) -> bool {
         ship.alive() && ship.kind.equipment.iter().zip(&ship.equipment).any(|(e, state)| matches!(e.spec, Component::Deck(_)) && state.working)
@@ -418,7 +441,54 @@ fn front_wheel(craft: &Aircraft) -> DVec3 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::STEP;
     use crate::kind::Kinds;
+    use kazakiri_data::Mission;
+
+    #[test]
+    fn what_stands_on_a_deck_goes_back_with_the_ship() {
+        let mission = "name = 'Test'\nmap = 'test:sea'\nplayer = 'heron'\n[sides.blue]\nname = 'Blue'\ncolor = '#0000ff'\n[units.carrier]\nunit = 'std:carrier'\nside = 'blue'\nstart = { at = [0, 0], speed = '28kt' }\norders = { route = 'way' }\n[routes.way]\npoints = [[0, 60000]]\nspeed = '28kt'\n[routes.out]\npoints = [[0, 90000]]\nspeed = '180m/s'\naltitude = '1km'\n";
+        let stand = |name: &str, kind: &str, place: &str| format!("[units.{name}]\nunit = 'std:{kind}'\nside = 'blue'\nstart = {{ deck = {{ ship = 'carrier', place = '{place}' }} }}\n");
+        let text = [mission.into(), stand("heron", "helicopter", "pad_1"), stand("parked", "interceptor", "park_12"), stand("listed", "interceptor", "park_9"), stand("towed", "interceptor", "park_14"), "orders = { route = 'out' }\n".into()].concat();
+        let mut library = kazakiri_testing::library();
+        library.maps.insert("test:sea".into(), kazakiri_testing::entry("name = 'Sea'\nsize = '200km'"));
+        library.missions.insert("test:deck".into(), kazakiri_testing::entry::<Mission>(&text));
+        let mut w = World::new(&library, &Kinds::new(&library).unwrap(), &"test:deck".into(), 1).unwrap();
+        let run = |w: &mut World, seconds: f64| (0..(seconds / STEP) as usize).for_each(|_| w.step(&[]));
+        let find = |w: &World, name: &str| w.find(name).unwrap().id;
+        let (ship, listed) = (find(&w, "carrier"), find(&w, "listed"));
+        let others = ["heron", "parked", "towed"].map(|n| find(&w, n));
+        let place = |w: &World, id: UnitId| {
+            let u = w.get(id).unwrap();
+            assert!(u.alive() && u.crash().is_none() && u.lashed().is_some_and(|l| l.ship == find(w, "carrier")), "{} is on its own", u.name);
+            Deck::of(w.find("carrier").unwrap()).unwrap().local(u.position)
+        };
+        let act = |w: &World| w.get(others[2]).unwrap().flight().unwrap().tied.unwrap().act;
+
+        // The crew is towing one of them when the ship goes back.
+        while !matches!(act(&w), Act::Tow { .. }) {
+            run(&mut w, 1.0);
+            assert!(w.time() < 60.0, "nobody tows it");
+        }
+        run(&mut w, 1.0);
+        let gone = w.get(ship).unwrap().position.z;
+        let before = others.map(|id| place(&w, id));
+        w.restart(&["carrier".into(), "listed".into()]);
+        assert!(find(&w, "carrier") != ship && find(&w, "listed") != listed && w.find("carrier").unwrap().position.z > gone + 50.0);
+        let after = others.map(|id| place(&w, id));
+        // During a step the ship moves after what stands on it.
+        assert!(before.iter().zip(after).all(|(a, b)| a.distance(b) < 0.2), "from {before:.1?} to {after:.1?}");
+        // The new crew brings it to a start and launches it.
+        let flies = |w: &World| w.get(others[2]).is_some_and(|u| u.alive() && u.flies());
+        while !flies(&w) {
+            run(&mut w, 1.0);
+            assert!(w.time() < 200.0, "nobody launches it");
+        }
+        run(&mut w, 20.0);
+        assert!(flies(&w));
+        let still = [others[0], others[1], find(&w, "listed")].map(|id| place(&w, id));
+        assert!(still[0].distance(before[0]) < 0.5 && still[1].distance(before[1]) < 0.5, "{still:.1?}");
+    }
 
     #[test]
     fn nothing_that_stands_on_a_carrier_blocks_the_landing_area() {
