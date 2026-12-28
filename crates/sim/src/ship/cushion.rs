@@ -18,7 +18,7 @@ const IDLING: f64 = 6.0;
 const OVERLAND: f64 = 0.6;
 const DRY: f64 = 0.2;
 /// Share of the speed across the new course that a turn leaves.
-const SLIDE: f64 = 0.6;
+pub(super) const SLIDE: f64 = 0.6;
 
 /// State of the cushion.
 #[derive(Clone, Copy, Debug)]

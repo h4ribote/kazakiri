@@ -58,7 +58,8 @@ impl World {
         let engaged = plan.take_if(|p| p.engaged && tack.is_none()).map(|p| (Some(p.course), p.speed));
         let point = if tack.is_some() || engaged.is_some() { None } else { point };
         let course = tack.as_ref().map(|t| (Some(t.course), t.speed.max(0.0))).or(engaged).or(course);
-        let on_route = course.is_some();
+        // The line to a beach leaves no room for a course that only keeps the weapons toward known enemies.
+        let on_route = course.is_some() && tack.is_none();
         let course = course.or_else(|| self.hunt(unit, &mut orders, spec).map(|(course, speed)| (Some(course), speed))).or(plan.map(|p| (Some(p.course), p.speed)));
         let MotionState::Ship(state) = &unit.motion else { return };
         // Aircraft that come down to the deck need a ship that goes straight on.

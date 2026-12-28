@@ -65,6 +65,13 @@ pub(crate) struct Alarm {
     next: f64,
 }
 
+impl Alarm {
+    /// Whether missiles come, or have come a moment ago.
+    pub(crate) fn is_attack(&self) -> bool {
+        self.decided.is_some()
+    }
+}
+
 /// Missile that comes closer.
 struct Threat {
     /// Heading toward it.

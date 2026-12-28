@@ -202,6 +202,131 @@ fn a_captain_who_lies_straight_before_the_beach_goes_straight_on() {
     assert!(state(&w, boat).beached, "at {}", w.get(boat).unwrap().position);
 }
 
+/// Ship that shall land, with the place, the way before it on which a ship goes straight on, and the turning radius.
+struct Lander {
+    world: World,
+    ship: UnitId,
+    place: f64,
+    run: f64,
+    radius: f64,
+}
+
+impl Lander {
+    /// Starts some lengths of the straight way before the beach and some turning radii to the right of the line, with a heading and a share of the highest speed.
+    fn new(kind: &str, (left, aside, heading, share): (f64, f64, f64, f64)) -> Lander {
+        let hovers = kind == "std:red_landing_craft";
+        let map = if hovers { plain() } else { shore(0.1) };
+        let line = waterline(&on_map(&map, "").unwrap());
+        let place = if hovers { line + 200.0 } else { line };
+        let of_kind = on_map(&map, &placed("ship", kind, "at = [0, 0]", "")).unwrap();
+        let spec = spec(&of_kind, id(&of_kind, "ship"));
+        let (radius, run) = (*spec.turning_radius, 2.0 * (*spec.turning_radius + *spec.length));
+        let start = format!("at = [{}, {}], heading = '{heading}deg', speed = '{}m/s'", aside * radius, place - left * run, share * *spec.max_speed);
+        let world = on_map(&map, &placed("ship", kind, &start, &format!("orders = {{ beach = {{ at = [0, {place}], heading = '0deg', stays = true }} }}"))).unwrap();
+        let ship = id(&world, "ship");
+        Lander { world, ship, place, run, radius }
+    }
+
+    /// Waits until the ship lies on the beach. The time for it is enough for the way there, for one more way out to sea and back, and for slow turns.
+    fn lands(&mut self, what: &str) {
+        let w = &mut self.world;
+        let spec = spec(w, self.ship);
+        let far = w.get(self.ship).unwrap().position.distance(DVec3::new(0.0, 0.0, -self.place));
+        let end = w.time() + 2.4 * (far + 2.0 * (self.run + 3.5 * self.radius)) / spec.max_speed.min(self.radius / 12.0);
+        loop {
+            let (at, state) = (w.get(self.ship).unwrap().position, state(w, self.ship));
+            if state.beached || spec.cushion.is_some() && (-at.z - self.place).abs() < 25.0 && state.speed.abs() < 0.1 {
+                assert!(at.x.abs() < 8.0, "{what} lies {:.0} m beside its place", at.x);
+                return;
+            }
+            assert!(w.time() < end && !state.aground, "{what} does not land, but is {:.0} m before the beach and {:.0} m beside the line", self.place + at.z, at.x);
+            w.step(&[]);
+            assert!(!is_hurt(w.events(), self.ship), "{what} is hurt");
+        }
+    }
+}
+
+const LANDERS: [&str; 4] = [SHIPS[0], SHIPS[1], SHIPS[2], "std:red_landing_craft"];
+
+#[test]
+fn captains_land_from_every_side_without_circling() {
+    let starts = [
+        // Too close to turn onto the line, at rest and under way.
+        (0.45, 0.0, 90.0, 0.0),
+        (0.45, 0.0, 0.0, 0.8),
+        (0.45, 2.5, 0.0, 0.0),
+        (0.8, -1.0, 45.0, 0.8),
+        // Beside the line, along the shore and away from it.
+        (0.8, 6.0, 180.0, 0.0),
+        (1.1, 0.0, 45.0, 0.8),
+        (1.1, -2.5, 270.0, 0.8),
+        (1.6, 1.0, 270.0, 0.0),
+        // From the sea.
+        (3.0, -6.0, 90.0, 0.8),
+        (3.0, 1.0, 180.0, 0.0),
+    ];
+    for (kind, start) in LANDERS.into_iter().flat_map(|kind| starts.map(|start| (kind, start))) {
+        Lander::new(kind, start).lands(&format!("{kind} from {start:?}"));
+    }
+}
+
+#[test]
+fn captains_land_after_an_evasion() {
+    // From astern every kind turns, and the small boat also shows its narrow side to what comes from abeam.
+    for (kind, from) in LANDERS.map(|kind| (kind, 180.0f64)).into_iter().chain([(SHIPS[2], 90.0), (SHIPS[2], -120.0)]) {
+        let what = format!("{kind} after a missile from {from} degrees");
+        let mut lander = Lander::new(kind, (1.5, 0.0, 0.0, 0.5));
+        let (w, ship) = (&mut lander.world, lander.ship);
+        let out = DVec3::new(from.to_radians().sin(), 0.0, -from.to_radians().cos());
+        let missile = w.insert(&"test:dart".into(), w.side("red"), out * 12_000.0, -out * 200.0).unwrap();
+        let (blue, mut turned) = (w.side("blue").unwrap(), 0.0f64);
+        run(w, 50.0, |w| {
+            let place = w.get(ship).unwrap().position.with_y(20.0) + out * (12_000.0 - 200.0 * w.time());
+            put(w, missile, place, -out * 200.0);
+            w.get_mut(missile).unwrap().health = 1e9;
+            w.observe(blue, missile);
+            turned = turned.max(state(w, ship).heading.abs());
+        });
+        assert!(turned > 0.3, "{what} has turned by {turned:.2}");
+        put(w, missile, DVec3::new(0.0, -50.0, 80_000.0), DVec3::ZERO);
+        lander.lands(&what);
+    }
+}
+
+#[test]
+fn captains_come_straight_in_before_known_enemies() {
+    for (kind, from) in LANDERS.into_iter().flat_map(|kind| [90.0f64, 135.0, 180.0].map(|from| (kind, from))) {
+        let mut lander = Lander::new(kind, (3.0, 1.0, 0.0, 0.5));
+        let out = DVec3::new(from.to_radians().sin(), 0.0, -from.to_radians().cos());
+        let foe = lander.world.insert(&"std:freighter".into(), lander.world.side("red"), out * 20_000.0, DVec3::ZERO).unwrap();
+        let blue = lander.world.side("blue").unwrap();
+        run(&mut lander.world, 120.0, |w| _ = w.observe(blue, foe));
+        lander.lands(&format!("{kind} before an enemy at {from} degrees"));
+    }
+}
+
+#[test]
+fn captains_land_after_a_human_has_taken_the_ship_away() {
+    for kind in LANDERS {
+        let mut lander = Lander::new(kind, (1.0, 0.0, 0.0, 0.3));
+        let (ship, beside, behind) = (lander.ship, 0.8 * lander.radius, lander.run / 2.0);
+        let sail = |lander: &mut Lander, throttle: f64, turn: f64, way: f64| {
+            let from = lander.world.get(ship).unwrap().position;
+            while lander.world.get(ship).unwrap().position.distance(from) < way {
+                lander.world.step(&[Command { unit: ship, order: Order::Drive(Drive { throttle, turn, brake: false }) }]);
+            }
+            lander.world.step(&[Command { unit: ship, order: Order::Release }]);
+        };
+        // Off the line on the way straight on, and then away from the beach.
+        run(&mut lander.world, 5.0, |_| {});
+        sail(&mut lander, 0.5, 1.0, beside);
+        lander.lands(&format!("{kind} from beside the line"));
+        run(&mut lander.world, 5.0, |_| {});
+        sail(&mut lander, -1.0, 0.3, behind);
+        lander.lands(&format!("{kind} from behind"));
+    }
+}
+
 /// Flat land behind a gentle beach, with a steep hill farther inland.
 fn plain() -> String {
     "name = 'Plain'\nsize = '40km'\ndepth = '6m'\n[layers.land]\ntype = 'plateau'\nat = [0, 9000]\nradius = '6km'\nheight = '5m'\nblend = '500m'\n[layers.hill]\ntype = 'plateau'\nat = [0, 5000]\nradius = '200m'\nheight = '90m'\nblend = '250m'\n".into()

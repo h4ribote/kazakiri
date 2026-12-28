@@ -1,7 +1,7 @@
 //! Landing on beaches: how a ship runs onto one on purpose, what it finds there, and how an automatic captain sets its cargo ashore.
 
 use super::cushion::{self, Bed};
-use super::{ASTERN, Waters, along, hull, hull_point, inertia, look_ahead, outline, wrap};
+use super::{ASTERN, DRIFTING, EASING, RUDDER_RATE, ShipState, TURN_LOSS, Waters, along, hull, hull_point, inertia, look_ahead, outline, turning_lag, wrap};
 use crate::cargo::{Space, exits_at, spot};
 use crate::damage::first;
 use crate::kind::Kind;
@@ -15,11 +15,16 @@ use kazakiri_data::mission::Beach;
 use kazakiri_data::unit::Motion;
 use kazakiri_data::unit::motion::Ship;
 use kazakiri_terrain::Terrain;
+use std::f64::consts::PI;
 
 /// Highest speed at which a ship runs onto a beach without harm.
 pub const GENTLY: f64 = 3.2;
 /// Speed at which an automatic captain does it.
 const LANDING: f64 = 2.6;
+/// Share of the way straight on at which a ship gives up its approach if it does not lie on the line.
+const LATEST: f64 = 0.55;
+/// How many times farther than usual the rudder is laid on the way straight on.
+const FIRM: f64 = 3.0;
 /// Places along the front half of a keel that are looked at.
 const PARTS: usize = 5;
 /// Ways between two looks at the shore: over deep water, near the ground, and for a hovercraft.
@@ -200,8 +205,12 @@ impl Shore<'_> {
 /// How far a ship has carried out its order to land.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Stage {
-    /// Goes to the line that leads onto the beach, and turns onto it.
+    /// Is about to decide whether there is room to turn onto the line that leads onto the beach.
     #[default]
+    Look,
+    /// Goes out to sea beside the line, until there is room.
+    Out,
+    /// Goes to the line and turns onto it.
     Approach,
     /// Goes straight on.
     Run,
@@ -237,68 +246,155 @@ impl World {
     pub(super) fn go_ashore(&self, unit: &Unit, orders: &mut Orders, spec: &Ship) -> Option<Tack> {
         let beach = orders.given.beach.clone()?;
         let MotionState::Ship(state) = &unit.motion else { return None };
-        let place = Line::to(&beach, unit.position);
+        let place = Place::before(&beach, unit.position, state.heading);
         let run = run_up(spec);
-        let lies = state.beached || (spec.cushion.is_some() && place.left < 2.0 && place.left > -*spec.length && place.aside.abs() < *spec.length);
+        // A hovercraft lies where it can stop at once.
+        let stops = spec.cushion.is_some() && inertia(spec) * state.speed.abs() < *spec.length;
+        let lies = state.beached || (stops && place.left < 2.0 && place.left > -*spec.length && place.aside.abs() < *spec.length);
+        let evades = state.defensive.is_some() && orders.alarm.is_attack();
         orders.landing = match orders.landing {
-            Stage::Approach | Stage::Run if lies => Stage::Ashore,
-            Stage::Approach if place.leads(state.heading, run, spec) => Stage::Run,
-            // Whoever has touched the ground otherwise, or has passed the place, tries again.
-            Stage::Run if state.aground || place.left < -*spec.length => Stage::Approach,
+            Stage::Look | Stage::Out | Stage::Approach | Stage::Run if lies => Stage::Ashore,
+            Stage::Look | Stage::Approach if place.leads(state.speed, run, spec, 1.0) => Stage::Run,
+            // An evasion can end anywhere.
+            Stage::Look | Stage::Out | Stage::Approach if evades => Stage::Look,
+            Stage::Look if place.left > entry(run, spec) => Stage::Approach,
+            Stage::Out if place.left > entry(run, spec) + 3.0 * *spec.turning_radius => Stage::Approach,
+            Stage::Look if place.settles(state, run, spec, (0.65, 1.0)) => Stage::Approach,
+            Stage::Look => Stage::Out,
+            // Whoever has gone out does so far enough for a wide margin.
+            Stage::Out if place.settles(state, run, spec, (0.85, 0.5)) => Stage::Approach,
+            Stage::Approach if place.is_late(LATEST * run) => Stage::Out,
+            // Whoever has touched the ground otherwise, or has passed the place or left the line, tries again.
+            Stage::Run if state.aground || place.left < -*spec.length || place.strays(spec) => Stage::Look,
             Stage::Ashore if !beach.stays && unit.cargo.is_empty() && unit.transfer.is_none() && !self.awaits(unit) => Stage::Back,
+            // A human has taken the ship away from the beach in the meantime.
+            Stage::Ashore if !lies => Stage::Look,
             Stage::Back if place.left > 0.6 * run => Stage::Done,
             stage => stage,
         };
-        // Time in which most of the speed is gone.
-        let time = 1.5 * inertia(spec);
-        match orders.landing {
-            // The ship swings onto the line as soon as it is near it, and else goes to a point from which it has room to do so.
-            Stage::Approach if place.left > run && place.aside.abs() < (1.2 * *spec.turning_radius).max(0.2 * (place.left - run)) => {
-                // Whoever is fast turns early, and nobody is so fast that the rudder could not follow.
-                let course = place.heading - (place.aside / (0.7 * *spec.turning_radius + 6.0 * state.speed.abs())).atan();
-                let speed = LANDING + (place.left - 0.8 * run) / time;
-                Some(Tack { course, speed: speed.min(*spec.max_speed).min(spec.turning_radius / 12.0), goal: Some(place.left - 0.7 * run) })
+        let (angle, speed, goal) = match orders.landing {
+            Stage::Look | Stage::Approach => {
+                let (angle, speed, goal) = place.approach(state.speed, run, spec);
+                (angle, speed, Some(goal))
             }
-            Stage::Approach => {
-                let goal = place.at - place.ahead * (run + 3.5 * *spec.turning_radius) - flat(unit.position);
-                let speed = LANDING + goal.length() / time;
-                Some(Tack { course: goal.x.atan2(-goal.y), speed: speed.min(*spec.max_speed), goal: Some(goal.length()) })
-            }
+            Stage::Out => (place.outward(spec), agile(spec), Some(f64::INFINITY)),
             Stage::Run => {
-                let course = place.heading - (place.aside / (0.15 * run)).atan().clamp(-0.3, 0.3);
-                let speed = if spec.cushion.is_some() { (place.left / (2.5 * inertia(spec))).max(0.8) } else { LANDING + (place.left - 0.4 * run).max(0.0) / time };
-                Some(Tack { course, speed: speed.min(*spec.max_speed), goal: None })
+                let speed = if spec.cushion.is_some() { (place.left / (2.5 * inertia(spec))).max(0.8) } else { LANDING + (place.left - 0.4 * run).max(0.0) / slowing(spec) };
+                // The bow and the rudder have to follow faster than the ship gets onto the line, or it would swing across it.
+                let angle = -(place.aside / (0.15 * run + 6.0 * state.speed.abs())).atan().clamp(-0.3, 0.3);
+                (place.turned + FIRM * (angle - place.turned), speed.min(*spec.max_speed), None)
             }
-            Stage::Ashore => Some(Tack { course: state.heading, speed: 0.0, goal: None }),
-            Stage::Back => Some(Tack { course: place.heading, speed: -ASTERN * *spec.max_speed, goal: None }),
-            Stage::Done => None,
-        }
+            Stage::Ashore => (place.turned, 0.0, None),
+            Stage::Back => (0.0, -ASTERN * *spec.max_speed, None),
+            Stage::Done => return None,
+        };
+        Some(Tack { course: *beach.heading + angle, speed, goal })
     }
+}
+
+/// Time in which most of the speed of a ship is gone.
+fn slowing(spec: &Ship) -> f64 {
+    1.5 * inertia(spec)
+}
+
+/// Highest speed at which the rudder follows the turn onto a line.
+fn agile(spec: &Ship) -> f64 {
+    spec.max_speed.min(spec.turning_radius / 12.0)
+}
+
+/// Way before a beach from which a ship has room to turn onto the line from every side.
+fn entry(run: f64, spec: &Ship) -> f64 {
+    run + 3.5 * *spec.turning_radius
 }
 
 /// Where a ship lies relative to the line that leads onto a beach.
-struct Line {
-    at: DVec2,
-    heading: f64,
-    ahead: DVec2,
-    /// Way to the place along the line, and distance to the right of the line.
+#[derive(Clone, Copy)]
+struct Place {
+    /// Way to the beach along the line, and distance to the right of the line.
     left: f64,
     aside: f64,
+    /// Angle to the right of the line at which the bow points.
+    turned: f64,
 }
 
-impl Line {
-    fn to(beach: &Beach, position: DVec3) -> Line {
+impl Place {
+    fn before(beach: &Beach, position: DVec3, heading: f64) -> Place {
         let (x, z) = beach.at.xz();
-        let (at, ahead) = (DVec2::new(x, z), ahead(*beach.heading));
-        let offset = flat(position) - at;
-        Line { at, heading: *beach.heading, ahead, left: -offset.dot(ahead), aside: offset.dot(right_of(ahead)) }
+        let ahead = ahead(*beach.heading);
+        let offset = flat(position) - DVec2::new(x, z);
+        Place { left: -offset.dot(ahead), aside: offset.dot(right_of(ahead)), turned: wrap(heading - *beach.heading) }
     }
 
-    /// Whether a ship with a heading can go straight on from here. Close to the beach it has to lie right on the line already.
-    fn leads(&self, heading: f64, run: f64, spec: &Ship) -> bool {
-        let turned = wrap(heading - self.heading).abs();
-        let lined_up = (0.5 * run..1.05 * run).contains(&self.left) && self.aside.abs() < spec.beam.max(0.05 * self.left) && turned < 0.15;
-        lined_up || (*spec.length..0.5 * run).contains(&self.left) && self.aside.abs() < 0.5 * *spec.beam && turned < 0.05
+    /// Whether a ship with a speed can go straight on from here, given the share of the usual distance and angle to the line that is allowed. Close to the beach it has to lie right on the line already, and it needs the way to slow down, a hovercraft to a stop.
+    fn leads(&self, speed: f64, run: f64, spec: &Ship, share: f64) -> bool {
+        let (aside, turned) = (self.aside.abs() / share, self.turned.abs() / share);
+        let lined_up = (0.5 * run..1.05 * run).contains(&self.left) && aside < self.berth(run, spec) && turned < 0.2;
+        let close = (*spec.length..0.5 * run).contains(&self.left) && aside < 0.5 * *spec.beam && turned < 0.05;
+        let last = if spec.cushion.is_some() { 0.0 } else { LANDING };
+        (lined_up || close) && 2.2 * inertia(spec) * (speed - last) < self.left - *spec.length / 2.0
+    }
+
+    /// Distance beside the line from which a ship gets onto it while it goes straight on.
+    fn berth(&self, run: f64, spec: &Ship) -> f64 {
+        spec.beam.max(0.12 * (self.left - 0.3 * run))
+    }
+
+    /// Whether a ship that goes straight on has come so far off the line that two short turns do not bring it back before the beach.
+    fn strays(&self, spec: &Ship) -> bool {
+        self.aside.abs() > (2.0 * *spec.beam).max(self.left * self.left / (9.0 * *spec.turning_radius)) || self.turned.abs() > 0.5
+    }
+
+    /// Whether a ship is closer to the beach than a distance and goes on toward it.
+    fn is_late(&self, distance: f64) -> bool {
+        self.left < distance && self.turned.cos() > 0.0
+    }
+
+    /// Angle to the line and speed with which a ship gets onto it, and the distance to the place to which it goes. From afar it goes to a point from which it has room to turn onto the line, and swings onto it as soon as it is near.
+    fn approach(&self, speed: f64, run: f64, spec: &Ship) -> (f64, f64, f64) {
+        if self.left < entry(run, spec) || self.aside.abs() < (1.2 * *spec.turning_radius).max(0.2 * (self.left - run)) {
+            // Whoever is fast turns early, and nobody is so fast that the rudder could not follow.
+            let angle = -(self.aside / (0.7 * *spec.turning_radius + 6.0 * speed.abs())).atan();
+            return (angle, agile(spec).min(LANDING + (self.left - 0.8 * run).max(0.0) / slowing(spec)), (self.left - 0.7 * run).max(0.0));
+        }
+        let goal = DVec2::new(-self.aside, self.left - entry(run, spec));
+        (goal.x.atan2(goal.y), spec.max_speed.min(LANDING + goal.length() / slowing(spec)), goal.length())
+    }
+
+    /// Angle to the line at which a ship goes out to sea, so far beside the line that it can turn back onto it.
+    fn outward(&self, spec: &Ship) -> f64 {
+        let beside = (1.5 * *spec.turning_radius).copysign(self.aside);
+        PI - ((beside - self.aside) / *spec.turning_radius).atan()
+    }
+
+    /// Whether a ship that begins its approach now will lie on the line by a share of the way straight on, and within a share of what is allowed there.
+    fn settles(mut self, state: &ShipState, run: f64, spec: &Ship, (by, share): (f64, f64)) -> bool {
+        /// Steps for every turning radius, and the longest way that is looked at in turning radii.
+        const STEPS: usize = 8;
+        const FAR: usize = 24;
+        let radius = *spec.turning_radius;
+        let (mut speed, mut helm, mut turn) = (state.speed.max(1.0), state.helm, state.turn);
+        for _ in 0..STEPS * FAR {
+            if self.leads(speed, run, spec, share) {
+                return true;
+            }
+            if self.is_late(by * run) {
+                return false;
+            }
+            let (angle, order, _) = self.approach(speed, run, spec);
+            let time = radius / STEPS as f64 / speed;
+            // Rudder and hull follow as in `follow` and `steer`.
+            let wish = EASING[0] * wrap(angle - self.turned) - EASING[1] * turn * radius / speed;
+            helm += (wish.clamp(-1.0, 1.0) - helm).clamp(-RUDDER_RATE * time, RUDDER_RATE * time);
+            speed = (speed + (order * (1.0 - TURN_LOSS * helm * helm) - speed) * (time / inertia(spec)).min(1.0)).max(1.0);
+            turn += (helm * speed / radius - turn) * (time / turning_lag(spec, speed)).min(1.0);
+            let before = self.turned;
+            self.turned = wrap(before + turn * time);
+            // Way along the present heading, and the way that a hovercraft slides on in the turn.
+            let (way, slides) = (speed * time, if spec.cushion.is_some() { cushion::SLIDE * speed * DRIFTING } else { 0.0 });
+            self.left -= self.turned.cos() * (way - slides) + before.cos() * slides;
+            self.aside += self.turned.sin() * (way - slides) + before.sin() * slides;
+        }
+        false
     }
 }
 

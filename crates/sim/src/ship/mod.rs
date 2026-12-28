@@ -175,6 +175,11 @@ fn inertia(spec: &Ship) -> f64 {
     spec.response / std::f64::consts::LN_10
 }
 
+/// Time in which the hull follows the rudder at a speed.
+fn turning_lag(spec: &Ship, speed: f64) -> f64 {
+    (spec.length / (2.0 * speed.abs().max(1.0))).clamp(2.0, 15.0)
+}
+
 /// Way over which a ship looks for shallow water ahead: enough to stop or to turn away.
 fn look_ahead(spec: &Ship, speed: f64) -> f64 {
     3.0 * spec.turning_radius + 1.5 * speed * inertia(spec) + *spec.length
@@ -503,8 +508,7 @@ impl ShipState {
         }
         let lost = 1.0 - TURN_LOSS * self.helm * self.helm;
         self.accelerate(order.min(self.fastest(spec) * self.dragged(spec)) * lost, spec);
-        let lag = (spec.length / (2.0 * self.speed.abs().max(1.0))).clamp(2.0, 15.0);
-        self.turn += (self.helm * self.speed / spec.turning_radius - self.turn) * STEP / lag;
+        self.turn += (self.helm * self.speed / spec.turning_radius - self.turn) * STEP / turning_lag(spec, self.speed);
     }
 
     fn accelerate(&mut self, wish: f64, spec: &Ship) {
