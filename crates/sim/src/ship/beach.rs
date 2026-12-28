@@ -268,7 +268,7 @@ impl World {
             Stage::Run if state.aground || place.left < -*spec.length || place.strays(spec) => Stage::Look,
             Stage::Ashore if !beach.stays && unit.cargo.is_empty() && unit.transfer.is_none() && !self.awaits(unit) => Stage::Back,
             // A human has taken the ship away from the beach in the meantime.
-            Stage::Ashore if !lies => Stage::Look,
+            Stage::Ashore if !lies && !state.aground => Stage::Look,
             Stage::Back if place.left > 0.6 * run => Stage::Done,
             stage => stage,
         };

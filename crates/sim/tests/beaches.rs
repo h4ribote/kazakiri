@@ -202,6 +202,30 @@ fn a_captain_who_lies_straight_before_the_beach_goes_straight_on() {
     assert!(state(&w, boat).beached, "at {}", w.get(boat).unwrap().position);
 }
 
+#[test]
+fn a_ship_stays_on_the_beach_until_everybody_has_left_it() {
+    // On a steep shore a team stands right at the bow as soon as it is set down.
+    for (ship, slope) in SHIPS.into_iter().flat_map(|s| [0.1, 0.16, 0.2].map(|slope| (s, slope))) {
+        let line = waterline(&on_map(&shore(slope), "").unwrap());
+        let mut text = placed("ship", ship, &format!("at = [0, {}], speed = '2m/s'", line - 230.0), &format!("orders = {{ beach = {{ at = [0, {line}], heading = '0deg' }} }}"));
+        for i in 0..3 {
+            text += &placed(&format!("team_{i}"), "std:team_watch", "aboard = 'ship'", "");
+        }
+        let mut w = on_map(&shore(slope), &text).unwrap();
+        let boat = id(&w, "ship");
+        run(&mut w, 200.0, |w| {
+            // The hull never lies quite still.
+            if state(w, boat).beached
+                && let MotionState::Ship(s) = &mut w.get_mut(boat).unwrap().motion
+            {
+                s.speed = s.speed.max(0.001);
+            }
+        });
+        let left = w.get(boat).unwrap().cargo.len();
+        assert!(left < 3 && (left == 0 || state(&w, boat).beached), "{ship} at {slope} is off the beach with {left} teams on board");
+    }
+}
+
 /// Ship that shall land, with the place, the way before it on which a ship goes straight on, and the turning radius.
 struct Lander {
     world: World,

@@ -612,9 +612,11 @@ impl World {
                     let end = if state.speed < 0.0 { unit.kind.hull.high.z } else { unit.kind.hull.low.z };
                     stranded.push((unit.id, DVec3::new(0.0, unit.kind.hull.low.y, end), (impact / GROUND_LIMIT).powi(2)));
                 }
+                // A ship that lies on a beach stays there when something touches it gently, such as its own cargo before the ramp.
+                let rests = lands || state.beached && impact <= GENTLE;
                 // An automatic pilot that finds no way out astern tries it ahead again.
-                state.aground = !lands && (state.retreat <= 0.0 || state.speed >= 0.0);
-                state.beached = lands || state.beached && !state.aground;
+                state.aground = !rests && (state.retreat <= 0.0 || state.speed >= 0.0);
+                state.beached = rests || state.beached && !state.aground;
                 (state.speed, state.turn, state.drift, state.retreat) = (0.0, 0.0, DVec3::ZERO, 0.0);
             } else {
                 (unit.position, state.heading) = (after, heading);
@@ -744,7 +746,7 @@ fn shove(unit: &mut Unit, change: DVec3) {
 /// Lowest and highest point of a ship between its present and its ordered depth.
 fn span(unit: &Unit) -> Option<[f64; 2]> {
     let (MotionState::Ship(state), Motion::Ship(spec)) = (&unit.motion, &unit.kind.def.motion) else { return None };
-    let ordered = state.dive.as_ref().zip(spec.dive.as_ref()).map_or(0.0, |(d, dive)| d.ordered.min(*dive.limit));
+    let ordered = state.dive.as_ref().zip(spec.dive.as_ref()).map_or(0.0, |(d, dive)| d.wanted().min(*dive.limit));
     Some([heights(spec, state.sunk().max(ordered))[0], heights(spec, state.sunk().min(ordered))[1]])
 }
 

@@ -99,7 +99,7 @@ impl Dive {
     }
 
     /// Depth to which the boat goes, as far as the ground allows it.
-    fn wanted(&self) -> f64 {
+    pub(super) fn wanted(&self) -> f64 {
         if self.surfaces { 0.0 } else { self.ordered }
     }
 
