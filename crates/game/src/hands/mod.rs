@@ -8,7 +8,7 @@ mod landing;
 mod ship;
 mod vehicle;
 
-pub use cargo::{Passage, passage};
+pub use cargo::{ANOTHER, Passage, passage};
 pub use ship::{TELEGRAPH, notch};
 
 use crate::atlas::Atlas;

@@ -63,6 +63,12 @@ impl Radio {
         self.lines.drain(..excess);
     }
 
+    /// Removes everything that is shown.
+    #[cfg(test)]
+    pub fn forget(&mut self) {
+        self.lines.clear();
+    }
+
     /// Shows a short answer to a key. The same one does not pile up.
     pub fn note(&mut self, text: &str, now: f64) {
         self.lines.retain(|l| l.text != text);

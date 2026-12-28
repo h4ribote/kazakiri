@@ -180,8 +180,9 @@ pub struct Canvas {
     inner: usize,
     /// Areas that captions keep free.
     taken: Vec<Rect>,
-    /// Area that the large map is going to cover.
+    /// Area that the large map is going to cover, and that of the help on the left.
     covered: Option<Rect>,
+    help: Option<Rect>,
     /// Backgrounds of texts, which tests look at.
     #[cfg(test)]
     plates: Vec<Rect>,
@@ -251,6 +252,23 @@ impl Canvas {
     pub fn cover(&mut self, area: Rect) {
         self.covered = Some(area);
         self.reserve(area.min, area.max);
+    }
+
+    /// Announces the area of the help, which stands on the left.
+    pub fn explain(&mut self, area: Rect) {
+        self.help = Some(area);
+        self.reserve(area.min, area.max);
+    }
+
+    /// Right edge of the help, or zero without it.
+    pub fn help_edge(&self) -> f32 {
+        self.help.map_or(0.0, |help| help.max.x)
+    }
+
+    /// Left and right end of what the help and the large map leave free between two heights.
+    pub fn free_between(&self, top: f32, bottom: f32) -> [f32; 2] {
+        let meets = |r: &Rect| r.min.y < bottom && r.max.y > top;
+        [self.help.filter(meets).map_or(0.0, |help| help.max.x), self.covered.filter(meets).map_or(self.size.x, |map| map.min.x)]
     }
 
     /// Right edge of the free part of the picture beside the large map.
@@ -336,6 +354,12 @@ impl Canvas {
     pub fn around_map(&self) -> Vec<(String, Rect)> {
         let texts = self.labels[..self.inner].iter().map(|l| (l.text.clone(), l.area()));
         texts.chain(self.plates.iter().map(|p| ("a background".to_string(), *p))).collect()
+    }
+
+    /// Areas of all backgrounds of texts in the order in which they were drawn.
+    #[cfg(test)]
+    pub fn backgrounds(&self) -> &[Rect] {
+        &self.plates
     }
 
     /// Area of the first background behind a text that contains some words.

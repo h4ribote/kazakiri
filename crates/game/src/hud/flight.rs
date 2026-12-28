@@ -1,8 +1,9 @@
 //! Speed, altitude, attitude and the state of the aircraft. Symbols lie in the direction in the world that they stand for.
 
-use super::combat::{ROW, Row, equipment};
+use super::combat::{ROW, Row, equipment, stick_place};
 use super::sight::{barrel, gunsight};
-use super::{AMBER, DIM, Frame, GREEN, OUTSIDE, RED, Show, WHITE, beside_map, by_itself, glide, warning_place};
+use super::warnings::{Urgency, Warning};
+use super::{AMBER, DIM, Frame, GREEN, OUTSIDE, RED, Show, WHITE, beside_map, by_itself, glide, helicopter};
 use crate::canvas::{Align, Canvas, turned, width};
 use crate::hands::Handling;
 use crate::words::bearing;
@@ -64,13 +65,23 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     column(canvas, right, Align::Left, format!("{:.0} m", state.position.y), GREEN, &beside);
 
     block(canvas, frame, state, craft);
-    stick(canvas, frame.hands.stick);
+    stick(canvas, frame);
     if let Some(text) = held(frame) {
         by_itself(canvas, &text, OUTSIDE);
     }
-    if let Some(danger) = dangers(state, craft, height, unit.controls.gear).first() {
-        canvas.notice(warning_place(canvas), Align::Center, 32.0, AMBER, frame.words.danger(*danger));
-    }
+}
+
+/// The most urgent danger to a unit in the air.
+pub fn warning(frame: &Frame) -> Option<Warning> {
+    let unit = frame.unit;
+    let dangers = if let (Some(state), Some(craft)) = (unit.flight(), &unit.kind.aircraft) {
+        dangers(state, craft, height(frame, state, craft), unit.controls.gear)
+    } else if let (Some(state), Some(craft)) = (unit.hover(), &unit.kind.helicopter) {
+        helicopter::dangers(state, craft, &helicopter::floor(frame, craft), unit.controls.wish.gear)
+    } else {
+        vec![]
+    };
+    dangers.first().map(|d| Warning::new(if *d == Danger::PullUp { Urgency::Crash } else { Urgency::Danger }, 32.0, AMBER, frame.words.danger(*d)))
 }
 
 /// Height above ground in metres below which it is of interest.
@@ -208,8 +219,8 @@ fn bombsight(canvas: &mut Canvas, frame: &Frame, state: &State) {
 }
 
 /// Position of the stick within its travel, at the lower edge.
-pub fn stick(canvas: &mut Canvas, stick: Vec2) {
-    let (middle, radius) = (Vec2::new(canvas.size.x / 2.0, canvas.size.y - 38.0), 24.0);
+pub fn stick(canvas: &mut Canvas, frame: &Frame) {
+    let ((middle, radius), stick) = (stick_place(canvas, frame), frame.hands.stick);
     canvas.reserve(middle - radius, middle + radius);
     canvas.circle(middle, radius, 1.4, DIM);
     for i in 0..4 {

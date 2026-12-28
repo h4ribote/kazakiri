@@ -38,6 +38,20 @@ radius = '300m'
 ";
 
 #[test]
+fn a_pilot_is_warned_of_a_ballistic_missile_in_the_cockpit_too() {
+    let plane = "[units.wing]\nunit = 'std:interceptor'\nside = 'blue'\nplayable = true\nstart = { at = [0, -16000], altitude = '1500m', heading = '180deg', speed = '200m/s' }\n";
+    let folder = packs(&[("maps/shores.toml", SHORES), ("missions/duel.toml", &(DUEL.to_string() + plane))]);
+    let mut game = Game::new(folder.path());
+    game.fly("extra:duel");
+    game.press(KeyCode::KeyN);
+    game.press(KeyCode::KeyV);
+    game.run(2);
+    assert!(game.unit().name == "wing" && game.get::<View>().has_instruments(game.get::<Session>()));
+    game.wait("the warning", 90.0, |g| g.shows("BALLISTIC MISSILE DETECTED"));
+    game.wait("the fall", 60.0, |g| g.shows("BALLISTIC MISSILE FALLS"));
+}
+
+#[test]
 fn a_player_is_warned_of_a_ballistic_missile_and_answers_it() {
     let folder = packs(&[("maps/shores.toml", SHORES), ("missions/duel.toml", DUEL)]);
     let mut game = Game::new(folder.path());

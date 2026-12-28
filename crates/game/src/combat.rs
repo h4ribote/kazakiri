@@ -1,12 +1,12 @@
 //! Targets, weapons and switches of the player's unit. What a key means follows from the types of the components.
 
 use crate::hands::{Handling, Hands, HandsSet};
-use crate::hud::Show;
+use crate::hud::{Radio, Show};
 use crate::models::Posts;
 use crate::place::{Phase, Screen, Stage};
 use crate::session::{Content, Scripted, Session, Tick, begin, boarded};
 use crate::view::{Gaze, View};
-use crate::words::SPECIAL_KEYS;
+use crate::words::{SPECIAL_KEYS, Words};
 use bevy::prelude::*;
 use kazakiri_data::Id;
 use kazakiri_data::unit::component::{Launcher, RadarRole};
@@ -336,7 +336,7 @@ pub const DIGITS: [KeyCode; 9] = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Dig
 /// Largest angle to the middle of the picture at which a target of a ship or a vehicle is picked, without magnification.
 const PICKED: f64 = 0.35;
 
-fn keys(keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>, content: Res<Content>, hands: Res<Hands>, view: Res<View>, posts: Res<Posts>, show: Res<Show>, mut selection: ResMut<Selection>, mut session: ResMut<Session>) {
+fn keys(keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>, (content, words): (Res<Content>, Res<Words>), hands: Res<Hands>, view: Res<View>, posts: Res<Posts>, show: Res<Show>, mut radio: ResMut<Radio>, mut selection: ResMut<Selection>, mut session: ResMut<Session>) {
     let Some(unit) = session.player().filter(|u| u.alive()) else { return };
     let (id, kind) = (unit.id, unit.kind.clone());
     let roles = Roles::of(&kind, &content.kinds);
@@ -357,17 +357,26 @@ fn keys(keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>,
     if keys.just_pressed(KeyCode::KeyT) {
         let number = selection.weapon;
         let next = selection.round.next(&choices(&session, unit, weapon), current(&[]), number, unit.position, session.world.time());
-        orders.extend(next.map(|t| Order::Target(Some(t))));
+        match next {
+            Some(t) => orders.push(Order::Target(Some(t))),
+            None => radio.note(words.no_target, session.time()),
+        }
     }
     if keys.just_pressed(KeyCode::KeyY) || buttons.just_pressed(MouseButton::Middle) {
-        if view.free {
-            // Guns follow a target by themselves, so the same key gives them back to the hand.
+        let choices = choices(&session, unit, weapon);
+        let picked = if view.free {
             let pose = view.pose(&session, &posts);
             let power = if view.magnified { view.power as f64 } else { 1.0 };
-            let picked = target_along(&choices(&session, unit, weapon), pose.eye, pose.aim(), PICKED / power, ASIDE.map(|a| a / power));
-            orders.push(Order::Target(picked.filter(|t| Some(*t) != current(&[]))));
-        } else if let Some(nearest) = target_along(&choices(&session, unit, weapon), unit.position, unit.forward(), f64::INFINITY, ASTRAY) {
-            orders.push(Order::Target(Some(nearest)));
+            target_along(&choices, pose.eye, pose.aim(), PICKED / power, ASIDE.map(|a| a / power))
+        } else {
+            target_along(&choices, unit.position, unit.forward(), f64::INFINITY, ASTRAY)
+        };
+        match (picked, current(&[])) {
+            (None, None) => radio.note(if choices.is_empty() { words.no_target } else { words.none_ahead }, session.time()),
+            // Guns follow a target by themselves, so the same key gives them back to the hand.
+            (_, chosen) if view.free => orders.push(Order::Target(picked.filter(|t| Some(*t) != chosen))),
+            (Some(nearest), _) => orders.push(Order::Target(Some(nearest))),
+            (None, Some(_)) => {}
         }
     }
 

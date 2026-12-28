@@ -17,7 +17,7 @@ const SMALL: f64 = 0.3;
 
 impl World {
     /// Whether an impact at a place becomes known to a unit: it has a fresh contact nearby, or it sees the place itself, or a unit of the side does that it hears over a net.
-    pub(crate) fn observes(&self, unit: &Unit, place: DVec3) -> bool {
+    pub fn observes(&self, unit: &Unit, place: DVec3) -> bool {
         let now = self.time();
         let fresh = self.known(unit.id).iter().any(|c| c.is_fresh(now, FRESH) && c.at(now).distance(place) < NEAR);
         fresh || self.units.iter().any(|o| o.alive() && o.side == unit.side && o.side.is_some() && self.overlooks(o, place) && (o.id == unit.id || self.hears(unit, o)))

@@ -65,6 +65,18 @@ fn a_player_saves_the_radar_by_switching_it_off() {
 }
 
 #[test]
+fn a_pilot_is_told_of_noise_in_the_cockpit_too() {
+    let fighter = SKY.replace("PLAYER", "escort").replace("std:jammer", "std:interceptor").replace("[-9000, -50000]", "[0, -20000]");
+    let folder = packs(&[("maps/field.toml", FIELD), ("missions/noise.toml", &fighter)]);
+    let mut game = Game::new(folder.path());
+    game.fly("extra:noise");
+    game.wait("the noise", 20.0, |g| g.shows("JAMMED FROM"));
+    game.press(KeyCode::KeyV);
+    game.until("the noise in the cockpit", 5, |g| g.shows("JAMMED FROM"));
+    assert!(game.get::<View>().has_instruments(game.get::<Session>()));
+}
+
+#[test]
 fn a_jammer_switches_all_pods_and_shows_its_sector() {
     let (_folder, mut game) = game("escort");
     let works = |game: &Game| ["jammer_s", "jammer_x"].map(|j| game.equipment(j).works());

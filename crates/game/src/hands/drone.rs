@@ -106,8 +106,8 @@ pub(super) fn steer(keys: &ButtonInput<KeyCode>, seconds: f64, (aims, place, on_
     let ground = session.world.terrain.surface(state.position.x, state.position.z);
     let of = |plus, minus| axis(keys, plus, minus).unwrap_or(0.0);
     let circles = keys.just_pressed(KeyCode::KeyB) && !state.on_wheels;
-    let by_stick = piloting == Piloting::Stick;
-    if by_stick {
+    let push = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) as i8 - keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]) as i8;
+    let asked = if piloting == Piloting::Stick {
         let steers = hands.stick.length() > NUDGE || keys.any_pressed([KeyCode::KeyW, KeyCode::KeyS, KeyCode::KeyA, KeyCode::KeyD]);
         if aims || circles {
             hands.stick = Vec2::ZERO;
@@ -117,11 +117,13 @@ pub(super) fn steer(keys: &ButtonInput<KeyCode>, seconds: f64, (aims, place, on_
             hands.course = None;
             hands.controls = Controls { aim: None, course: None, landing: None, ..unit.controls.clone() };
         }
+        // The keys of the power lever ask the automatic pilot for more or less speed.
+        Asked { faster: push as f64, ..default() }
     } else {
-        let climb = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) as i8 - keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]) as i8;
-        let asked = Asked { turn: of(KeyCode::KeyD, KeyCode::KeyA), climb: climb as f64, faster: of(KeyCode::KeyW, KeyCode::KeyS) };
-        hands.course = hands.course.or_else(|| present(unit)).map(|c| change(c, asked, seconds, state, craft, ground));
-    }
+        hands.course = hands.course.or_else(|| present(unit));
+        Asked { turn: of(KeyCode::KeyD, KeyCode::KeyA), climb: push as f64, faster: of(KeyCode::KeyW, KeyCode::KeyS) }
+    };
+    hands.course = hands.course.map(|c| change(c, asked, seconds, state, craft, ground));
     if circles {
         hands.course = hands.course.map(|c| circle(c, state, place, on_map));
     }

@@ -1,6 +1,7 @@
 //! What a landing ship or a hovercraft meets ahead: the water under its bow, the rise of the shore, and whether its cargo gets ashore there.
 
-use super::{AMBER, BLUE, DENSE, DIM, Frame, GRAY, GREEN, right_column, warning_place};
+use super::warnings::{Urgency, Warning};
+use super::{AMBER, BLUE, DENSE, DIM, Frame, GRAY, GREEN, right_column};
 use crate::canvas::{Align, Canvas};
 use crate::session::Session;
 use crate::words::distance;
@@ -52,20 +53,25 @@ fn lands(frame: &Frame) -> bool {
     matches!(&frame.unit.kind.def.motion, Motion::Ship(s) if s.beaching.is_some() || s.cushion.is_some())
 }
 
+/// Way in metres that is left to the shore.
+fn left(frame: &Frame, speed: f64) -> Option<f64> {
+    let survey = &frame.advice.shore;
+    survey.landfall.map(|l| (l.way - speed.max(0.0) * (frame.session.time() - survey.at)).max(0.0))
+}
+
+/// Warns a landing ship that is too fast for the beach before it.
+pub fn warning(frame: &Frame) -> Option<Warning> {
+    let (MotionState::Ship(state), Motion::Ship(spec)) = (&frame.unit.motion, &frame.unit.kind.def.motion) else { return None };
+    let too_fast = spec.beaching.is_some() && !state.beached && state.speed > GENTLY && left(frame, state.speed)? < state.speed * *spec.response * SLOWING;
+    too_fast.then(|| Warning::new(Urgency::Danger, 26.0, AMBER, frame.words.too_fast_ashore))
+}
+
 pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     let (MotionState::Ship(state), Motion::Ship(spec)) = (&frame.unit.motion, &frame.unit.kind.def.motion) else { return };
-    if !lands(frame) {
+    if !lands(frame) || frame.show.large_map {
         return;
     }
-    let words = frame.words;
-    let survey = &frame.advice.shore;
-    let left = survey.landfall.map(|l| (l.way - state.speed.max(0.0) * (frame.session.time() - survey.at)).max(0.0));
-    if spec.beaching.is_some() && !state.beached && state.speed > GENTLY && left.is_some_and(|left| left < state.speed * *spec.response * SLOWING) {
-        canvas.notice(warning_place(canvas), Align::Center, 26.0, AMBER, words.too_fast_ashore);
-    }
-    if frame.show.large_map {
-        return;
-    }
+    let (words, survey, left) = (frame.words, &frame.advice.shore, left(frame, state.speed));
     let corner = right_column(canvas, frame.handling, frame.show) + Vec2::Y * 88.0;
     canvas.plate(corner, corner + Vec2::new(PICTURE.x, PICTURE.y + 2.0 * ROW), DENSE);
     let terrain = &frame.session.world.terrain;

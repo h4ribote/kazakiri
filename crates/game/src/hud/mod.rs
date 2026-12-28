@@ -25,13 +25,14 @@ mod supply;
 mod tactical;
 mod torpedo;
 mod vehicle;
+mod warnings;
 mod zone;
 
 use crate::atlas::{Atlas, area};
 use crate::chart::Chart;
-use crate::canvas::{Align, Canvas, Draw, LINE, Lens, lens, rows, width, wrap};
-use crate::combat::{Roles, Selection, is_attacked};
-use crate::hands::{Handling, Hands};
+use crate::canvas::{Align, BESIDE, Canvas, Draw, LINE, Lens, lens, rows, width, wrap};
+use crate::combat::{Roles, Selection};
+use crate::hands::{ANOTHER, Handling, Hands};
 use crate::ink::Ink;
 use crate::models::Posts;
 use crate::pace::Pace;
@@ -123,10 +124,17 @@ struct Arrival {
 const OPENING: f64 = 0.5;
 const NAMED: f64 = 4.0;
 
-/// Tells the player when no other unit is left to take over.
-fn seek_seat(keys: Res<ButtonInput<KeyCode>>, session: Res<Session>, words: Res<Words>, mut radio: ResMut<Radio>) {
+/// Tells the player why a key does nothing: no other unit is left to take over, nobody is around to be loaded, or an aircraft on the ground should land.
+fn answer(keys: Res<ButtonInput<KeyCode>>, session: Res<Session>, words: Res<Words>, mut radio: ResMut<Radio>) {
     if keys.just_pressed(KeyCode::KeyN) && session.seat(1).is_none() {
         radio.note(words.no_seat, session.time());
+    }
+    let Some(unit) = session.player().filter(|u| u.alive()) else { return };
+    if keys.just_pressed(ANOTHER) && unit.kind.def.holds().next().is_some() && session.world.next_passenger(unit.id).is_none() {
+        radio.note(words.no_passenger, session.time());
+    }
+    if keys.just_pressed(KeyCode::KeyL) && Handling::of(&unit.kind).is_in_the_air() && unit.grounded() {
+        radio.note(words.already_down, session.time());
     }
 }
 
@@ -283,7 +291,7 @@ impl Plugin for HudPlugin {
                     show.travel(session.elapsed);
                 }
             })
-            .add_systems(Update, (switch, seek_seat, turn_page.run_if(input_just_pressed(KeyCode::KeyM))).chain().in_set(Stage::Input).run_if(not(resource_exists::<Scripted>)))
+            .add_systems(Update, (switch, answer, turn_page.run_if(input_just_pressed(KeyCode::KeyM))).chain().in_set(Stage::Input).run_if(not(resource_exists::<Scripted>)))
             .add_systems(Update, photograph.run_if(input_just_pressed(KeyCode::F12).and_then(not(resource_exists::<Scripted>))))
             .add_systems(Update, (zone::measure, draw).chain().in_set(Draw).run_if(not(in_state(Phase::Loading))));
     }
@@ -382,16 +390,6 @@ fn draw(
         }
         return;
     };
-    // In a cockpit the name would lie on the glass.
-    if since < NAMED && !instruments {
-        let color = |c: Color| c.with_alpha(((NAMED - since) as f32).min(1.0));
-        let at = Vec2::new(size.x / 2.0, size.y * 0.33);
-        let (name, kind) = (unit.label.get(language), unit.kind.def.name.get(language));
-        canvas.notice(at, Align::Center, 26.0, color(WHITE), name);
-        if kind != name {
-            canvas.notice(at + Vec2::Y * 32.0, Align::Center, 15.0, color(GRAY), kind);
-        }
-    }
     let (position, handling) = (session.shown(unit).0, Handling::of(&unit.kind));
     let roles = Roles::of(&unit.kind, &content.kinds);
     let mut others = goals(&session.world, language);
@@ -430,28 +428,27 @@ fn draw(
         }
         return;
     }
+    // Warnings only make room for what always stands at the same place, so that they come before everything that moves.
+    let end = warnings::draw(canvas, warnings::OUTSIDE, warnings::all(&frame, false));
+    if since < NAMED {
+        let color = |c: Color| c.with_alpha(((NAMED - since) as f32).min(1.0));
+        let at = Vec2::new(size.x / 2.0, (size.y * 0.33).max(end));
+        let (name, kind) = (unit.label.get(language), unit.kind.def.name.get(language));
+        canvas.notice(at, Align::Center, 26.0, color(WHITE), name);
+        if kind != name {
+            canvas.notice(at + Vec2::Y * 32.0, Align::Center, 15.0, color(GRAY), kind);
+        }
+    }
     match frame.handling {
         Handling::Aircraft => flight::draw(canvas, &frame),
         Handling::Drone | Handling::Crew => drone::draw(canvas, &frame),
-        Handling::Helicopter => {
-            helicopter::draw(canvas, &frame);
-            vehicle::progress(canvas, &frame);
-        }
+        Handling::Helicopter => helicopter::draw(canvas, &frame),
         Handling::Ship => {
             ship::draw(canvas, &frame);
             flood::draw(canvas, &frame);
-            sonar::notices(canvas, &frame);
-            torpedo::alarm(canvas, &frame);
-            vehicle::progress(canvas, &frame);
         }
         Handling::Vehicle => vehicle::draw(canvas, &frame),
         Handling::Post => post::draw(canvas, &frame),
-    }
-    missile_alarm(canvas, &frame);
-    // The large map says this itself.
-    if !show.large_map {
-        falling::draw(canvas, &frame);
-        noise::draw(canvas, &frame);
     }
     if !show.large_map {
         tactical::draw(canvas, &frame, &mut coast);
@@ -460,20 +457,6 @@ fn draw(
     combat::draw(canvas, &frame);
     if show.large_map {
         map::draw(canvas, &frame, &mut coast);
-    }
-}
-
-/// Middle of the upper edge of urgent warnings. The alarm about missiles stands above it.
-fn warning_place(canvas: &Canvas) -> Vec2 {
-    Vec2::new(canvas.size.x / 2.0, canvas.size.y * 0.25)
-}
-
-fn missile_alarm(canvas: &mut Canvas, frame: &Frame) {
-    if is_attacked(frame.session, frame.unit) {
-        let half = width(frame.words.missile_warning, 32.0) / 2.0;
-        let at = canvas.beside(warning_place(canvas) - Vec2::Y * 42.0, half);
-        canvas.plate(at - Vec2::X * half, at + Vec2::new(half, 38.0), 1.0);
-        canvas.notice(at, Align::Center, 32.0, frame.beat(RED), frame.words.missile_warning);
     }
 }
 
@@ -542,13 +525,17 @@ fn state_rows(canvas: &mut Canvas, frame: &Frame, rows: &[(&str, (String, Color)
 const OUTSIDE: f32 = 0.63;
 const INSIDE: f32 = 0.17;
 
-/// Tells what an aircraft goes on doing while no key is held, at a share of the height of the picture. Beside the large map its parts stand below each other.
+/// Tells what an aircraft goes on doing while no key is held, at a share of the height of the picture. Its parts stand below each other where the help or the large map leave too little room, and it moves aside for both.
 fn by_itself(canvas: &mut Canvas, text: &str, share: f32) {
-    let text = if canvas.edge() < canvas.size.x { text.replace("   ", "\n") } else { text.to_string() };
-    let half = text.lines().map(|l| width(l, 18.0)).fold(0.0, f32::max) / 2.0;
-    let at = canvas.beside(Vec2::new(canvas.size.x / 2.0, canvas.size.y * share), half);
-    canvas.plate(at - Vec2::X * half, at + Vec2::new(half, 18.0 * (1.0 + (rows(&text) - 1.0) * LINE)), 1.0);
-    canvas.text(at, Align::Center, 18.0, AMBER, text);
+    let (size, top) = (18.0, canvas.size.y * share);
+    let [left, right] = canvas.free_between(top - 5.0, top + 3.0 * size * LINE).map(|x| x.clamp(0.0, canvas.size.x));
+    let widest = right - left - 4.0 * BESIDE;
+    let text = if width(text, size) > widest { wrap(&text.replace("   ", "\n"), size, widest) } else { text.to_string() };
+    let half = text.lines().map(|l| width(l, size)).fold(0.0, f32::max) / 2.0;
+    let room = half + 2.0 * BESIDE;
+    let at = Vec2::new((canvas.size.x / 2.0).max(left + room).min(right - room), top);
+    canvas.plate(at - Vec2::X * half, at + Vec2::new(half, size * (1.0 + (rows(&text) - 1.0) * LINE)), 1.0);
+    canvas.text(at, Align::Center, size, AMBER, text);
 }
 
 /// Upper left corner of the column with the state of the turret and the target, which stands beside the large map while that is open.
@@ -598,7 +585,7 @@ fn help(canvas: &mut Canvas, text: &str, in_cockpit: bool) -> f32 {
     let corner = Vec2::new(18.0, if in_cockpit { 46.0 } else { canvas.size.y - 124.0 - room.y });
     let (a, b) = (corner - Vec2::new(10.0, 6.0), corner + room + Vec2::new(10.0, 6.0));
     canvas.panel(a, b, Color::srgba(0.02, 0.05, 0.08, 0.72));
-    canvas.reserve(a, b);
+    canvas.explain(Rect::from_corners(a, b));
     canvas.text(corner, Align::Left, size, WHITE, text);
     b.y
 }

@@ -6,6 +6,7 @@ mod below_the_layer;
 mod bombs;
 mod carrier;
 mod covering;
+mod displays;
 mod drone;
 mod first_wave;
 mod helicopter;
@@ -978,6 +979,14 @@ fn fire_ends_with_its_target_and_the_sight_opens_on_it() {
     };
     game.shove(Vec2::X * 700.0);
     assert!(error(&game) > 0.5);
+    // Where nothing is seen, the first press gives up the target and the next one says that there is none.
+    game.press(KeyCode::KeyY);
+    game.run(2);
+    assert!(game.unit().target.is_none() && !game.shows("no target in the middle"));
+    game.press(KeyCode::KeyY);
+    game.run(2);
+    assert!(game.unit().target.is_none() && game.shows("There is no target in the middle of the view"));
+    choose(&mut game);
     game.button(MouseButton::Right, ButtonState::Pressed);
     assert!(error(&game) < 0.01, "{}", error(&game));
     game.shove(Vec2::X * 300.0);

@@ -291,6 +291,7 @@ Q E           一段深く、一段浅く
 V 右ボタン    水上では艦橋、水中では潜望鏡から見る
 T             次の目標か音を選ぶ
 Y 中ボタン    中央の目標を選ぶ、もう一度で解除
+1 2 ... X     兵装を選ぶ
 Space 左      目標、音、地図の場所へ魚雷を発射
 {systems}
 ホイール      艦との距離、照準器の倍率
@@ -305,6 +306,7 @@ Mouse         look around
 V, right      bridge, or the periscope under water
 T             next contact or sound
 Y, middle     contact in the middle, again: none
+1 2 ... X     select weapon
 Space, left   torpedo at it or at a place on the map
 {systems}
 Wheel         distance to the boat, magnification
@@ -395,7 +397,7 @@ const PANEL: [&str; 2] = ["Z M           計器盤に寄る、画面のページ
 pub const SPECIAL_KEYS: usize = SYSTEMS.len();
 /// Systems that not every unit has, with their keys.
 const SYSTEMS: [(&str, [&str; 2]); 9] = [
-    ("F", ["積み降ろし", "load, unload"]),
+    ("F K", ["積み降ろし", "load, unload"]),
     ("G", ["展開と撤収", "set up, pack"]),
     ("C", ["チャフ、囮", "decoys"]),
     ("J", ["電波妨害", "jammer"]),
@@ -478,15 +480,16 @@ mod tests {
     #[test]
     fn help_lists_only_what_a_unit_has() {
         let line = |systems| Words::of("en").help(Lesson::Vehicle, systems, false).lines().find(|l| l.contains("decoys") || l.contains("radar")).map(|l| l.to_string());
-        assert_eq!(line([true, true, true, true, true, false, false, false, false]).unwrap(), "F G C J R     load, unload, set up, pack, decoys, jammer, radar");
+        assert_eq!(line([true, true, true, true, true, false, false, false, false]).unwrap(), "F K G C J R   load, unload, set up, pack, decoys, jammer, radar");
         assert_eq!(line([false, false, true, true, true, false, false, false, false]).unwrap(), "C J R         decoys, jammer, radar");
         assert_eq!(line([false, false, false, false, true, true, true, true, false]).unwrap(), "R Z G P       radar, masts, towed sonar, ping");
-        assert_eq!(line([true, false, true, false, true, false, false, false, true]).unwrap(), "F C R G       load, unload, decoys, radar, ramp");
+        assert_eq!(line([true, false, true, false, true, false, false, false, true]).unwrap(), "F K C R G     load, unload, decoys, radar, ramp");
         assert_eq!(line([false; SPECIAL_KEYS]), None);
         let bare = |language: &str, lesson| Words::of(language).help(lesson, [false; SPECIAL_KEYS], false);
         assert!([Lesson::Vehicle, Lesson::Post, Lesson::Ship, Lesson::Submarine].into_iter().all(|lesson| !bare("ja", lesson).contains('{')));
         let [ship, boat] = [Lesson::Ship, Lesson::Submarine].map(|lesson| bare("en", lesson));
-        assert!(["guns", "defence", "fire", "weapon"].iter().all(|word| ship.contains(word) && !boat.contains(word)) && boat.contains("torpedo"));
+        assert!(["guns", "defence", "fire"].iter().all(|word| ship.contains(word) && !boat.contains(word)) && boat.contains("torpedo"));
+        assert!([&ship, &boat].iter().all(|help| help.contains("1 2 ... X     select weapon")));
         assert!(boat.contains("Q E ") && !ship.contains("Q E "));
         let panel = |instruments| Words::of("en").help(Lesson::Aircraft { flies: true, speed: None }, [true; SPECIAL_KEYS], instruments);
         assert!(panel(true).contains("Z M  ") && !panel(false).contains("Z M  ") && !panel(false).contains('{'));

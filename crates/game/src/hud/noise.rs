@@ -1,10 +1,9 @@
 //! What the player has to know of radars, jammers and missiles that home on radars: noise that shortens the own reach, the sector of the own jammer, and when the own radar should fall silent.
 
-use super::{AMBER, Frame, GREEN, WHITE, warning_place};
-use crate::canvas::{Align, Canvas, width};
+use super::warnings::{Urgency, Warning};
+use super::{AMBER, Frame, GREEN, WHITE};
 use crate::hands::Handling;
 use crate::words::{bearing, degrees};
-use bevy::prelude::{Color, Vec2};
 use kazakiri_data::unit::Component;
 
 /// Time in seconds before the arrival of a missile from which the player is told of it.
@@ -25,22 +24,12 @@ fn is_loud(frame: &Frame) -> bool {
 }
 
 /// The most urgent warning: a missile that comes toward the unit and may home on its radar, or else noise in its radars.
-pub fn warning(frame: &Frame) -> Option<(Color, String)> {
+pub fn warning(frame: &Frame) -> Option<Warning> {
     let (world, words) = (&frame.session.world, frame.words);
     // Ships need their radars against missiles, and aircraft move away.
     let carries = !frame.roles.radars.is_empty() && frame.handling == Handling::Vehicle;
     if let Some(seconds) = world.menace(frame.unit).filter(|s| carries && *s < EARLY) {
-        return Some(if is_loud(frame) { (frame.beat(AMBER), words.hunted(seconds)) } else { (GREEN, words.hidden(seconds)) });
+        return Some(if is_loud(frame) { Warning::new(Urgency::Evasion, 20.0, frame.beat(AMBER), words.hunted(seconds)) } else { Warning::new(Urgency::Notice, 18.0, GREEN, words.hidden(seconds)) });
     }
-    world.jammed(frame.unit.id).first().map(|direction| (WHITE, words.jammed(&bearing(*direction))))
-}
-
-/// Writes the warning above that of ballistic missiles.
-pub fn draw(canvas: &mut Canvas, frame: &Frame) {
-    let Some((color, text)) = warning(frame) else { return };
-    let size = 18.0;
-    let half = width(&text, size) / 2.0;
-    let at = canvas.beside(warning_place(canvas) - Vec2::Y * 102.0, half);
-    canvas.plate(at - Vec2::X * half, at + Vec2::new(half, size + 6.0), 1.0);
-    canvas.notice(at, Align::Center, size, color, text);
+    world.jammed(frame.unit.id).first().map(|direction| Warning::new(Urgency::Notice, 18.0, WHITE, words.jammed(&bearing(*direction))))
 }

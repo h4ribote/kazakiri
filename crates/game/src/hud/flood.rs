@@ -1,7 +1,8 @@
 //! Water in the hull of the own ship: its compartments from the side, how much water they hold, and what the player can do about it.
 
-use super::{AMBER, BLUE, DENSE, DIM, Frame, GREEN, RED, left_column, warning_place};
-use crate::canvas::{Align, BESIDE, Canvas, LINE, rows, width, wrap};
+use super::warnings::{Urgency, Warning};
+use super::{AMBER, BLUE, DENSE, DIM, Frame, GREEN, RED, left_column};
+use crate::canvas::{Align, Canvas};
 use crate::words::Leaking;
 use bevy::prelude::{Color, Rect, Vec2};
 use kazakiri_data::unit::Motion;
@@ -79,14 +80,13 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
             canvas.line(middle - Vec2::X * half, middle + Vec2::X * half, 3.0, RED);
         }
     }
-    if let Some((text, color)) = course.advice() {
-        let size = 20.0;
-        let text = wrap(words.leaking(text), size, canvas.edge() - 4.0 * BESIDE);
-        let half = text.lines().map(|l| width(l, size)).fold(0.0, f32::max) / 2.0;
-        let at = canvas.beside(warning_place(canvas) + Vec2::Y * 74.0, half);
-        canvas.plate(at - Vec2::X * half, at + Vec2::new(half, size * (1.0 + (rows(&text) - 1.0) * LINE)), DENSE);
-        canvas.notice(at, Align::Center, size, if color == RED { frame.beat(RED) } else { color }, text);
-    }
+}
+
+/// What the player can do about rising water.
+pub fn warning(frame: &Frame) -> Option<Warning> {
+    let (flood, spec) = frame.unit.flooding().filter(|(flood, _)| !flood.is_dry())?;
+    let (text, color) = Course::of(frame.unit, flood, spec).advice()?;
+    Some(Warning::new(Urgency::Flood, 20.0, if color == RED { frame.beat(RED) } else { color }, frame.words.leaking(text)))
 }
 
 #[cfg(test)]

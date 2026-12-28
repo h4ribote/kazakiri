@@ -143,6 +143,11 @@ pub struct Words {
     pub steep: &'static str,
     pub next_unit: &'static str,
     pub no_seat: &'static str,
+    /// Answers to keys that find nothing to do: nothing to choose as a target at all or in the middle of the view, nobody around to load, and an aircraft that stands already.
+    pub no_target: &'static str,
+    pub none_ahead: &'static str,
+    pub no_passenger: &'static str,
+    pub already_down: &'static str,
     /// Another unit of the own side is lost, whose name stands before.
     pub fallen: &'static str,
 
@@ -413,6 +418,10 @@ const JAPANESE: Words = Words {
     steep: "着陸できない斜面",
     next_unit: "N: 次のユニットに移る",
     no_seat: "ほかに移れるユニットはない",
+    no_target: "選べる目標がない",
+    none_ahead: "画面の中央に目標がない",
+    no_passenger: "載せられる味方が近くにいない",
+    already_down: "もう降りている",
     fallen: "失われた",
 
     radar: "レーダー",
@@ -572,6 +581,10 @@ const ENGLISH: Words = Words {
     steep: "TOO STEEP TO LAND",
     next_unit: "N: take over the next unit",
     no_seat: "There is no other unit to take over",
+    no_target: "There is no target to choose",
+    none_ahead: "There is no target in the middle of the view",
+    no_passenger: "There is nobody around to load",
+    already_down: "The aircraft has landed already",
     fallen: "has been lost",
 
     radar: "RADAR",

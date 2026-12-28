@@ -1,10 +1,9 @@
 //! Warning of ballistic missiles, and the places at which they come down as far as the unit knows.
 
-use super::{Frame, RED, WHITE, warning_place};
-use crate::canvas::{Align, Canvas, width};
+use super::warnings::{Urgency, Warning};
+use super::{Frame, RED, WHITE};
 use crate::combat::known;
 use crate::words::{bearing, distance};
-use bevy::prelude::{Color, Vec2};
 use kazakiri_data::unit::Class;
 use kazakiri_sim::Contact;
 use kazakiri_sim::falling::{Flight, Impact, flight};
@@ -34,21 +33,11 @@ pub fn impacts(frame: &Frame) -> Vec<Impact> {
     impacts
 }
 
-/// The warning in words, with the time, the distance and the bearing of the next place at which one comes down.
-pub fn warning(frame: &Frame) -> Option<(Color, String)> {
+/// The warning with the time, the distance and the bearing of the next place at which one comes down.
+pub fn warning(frame: &Frame) -> Option<Warning> {
     if let Some(i) = impacts(frame).first() {
         let way = (i.place - frame.position).with_y(0.0);
-        return Some((frame.beat(RED), frame.words.comes_down(i.seconds, &distance(way.length()), &bearing(way))));
+        return Some(Warning::new(Urgency::Fall, 20.0, frame.beat(RED), frame.words.comes_down(i.seconds, &distance(way.length()), &bearing(way))));
     }
-    known(frame.session, frame.unit).any(|c| is_ballistic(frame, c)).then(|| (WHITE, frame.words.ballistic_seen.to_string()))
-}
-
-/// Writes the warning above the alarm about missiles that attack the unit itself.
-pub fn draw(canvas: &mut Canvas, frame: &Frame) {
-    let Some((color, text)) = warning(frame) else { return };
-    let size = 20.0;
-    let half = width(&text, size) / 2.0;
-    let at = canvas.beside(warning_place(canvas) - Vec2::Y * 72.0, half);
-    canvas.plate(at - Vec2::X * half, at + Vec2::new(half, size + 6.0), 1.0);
-    canvas.notice(at, Align::Center, size, color, text);
+    known(frame.session, frame.unit).any(|c| is_ballistic(frame, c)).then(|| Warning::new(Urgency::Notice, 20.0, WHITE, frame.words.ballistic_seen))
 }

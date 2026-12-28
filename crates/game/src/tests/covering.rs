@@ -56,7 +56,7 @@ playable = true
 ";
 
 impl Game {
-    fn resize(&mut self, size: Vec2) {
+    pub(super) fn resize(&mut self, size: Vec2) {
         let mut windows = self.0.world_mut().query_filtered::<(Entity, &mut Window), With<PrimaryWindow>>();
         let (window, mut state) = windows.single_mut(self.0.world_mut()).unwrap();
         state.resolution.set(size.x, size.y);
@@ -65,7 +65,7 @@ impl Game {
         assert!((self.get::<Canvas>().size * self.get::<UiScale>().0 - size).abs().max_element() < 0.1, "the displays fill {size}");
     }
 
-    fn speak(&mut self, language: &str) {
+    pub(super) fn speak(&mut self, language: &str) {
         self.0.world_mut().resource_mut::<Settings>().language = language.into();
         self.0.insert_resource(Words::of(language));
     }

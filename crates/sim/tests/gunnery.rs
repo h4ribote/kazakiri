@@ -332,6 +332,34 @@ fn the_line_of_sight_lays_the_weapons() {
 }
 
 #[test]
+fn what_lies_too_far_away_does_not_count_as_covered() {
+    let (mut w, boat) = range(BOAT, &enemy("tank", "test:box", "[0, 5000]"));
+    let (cannon, gun, tank) = (part(&w, boat, "cannon"), part(&w, boat, "gun"), id(&w, "tank"));
+    board(&mut w, boat);
+    let look = |w: &mut World, sight: DVec3| {
+        order(w, boat, &[Order::Aim(Some(sight))]);
+        run(w, 3.0, |_| {});
+        [gun, cannon].map(|weapon| w.lay(boat, weapon).unwrap()).map(|l| (l.settled, l.beyond, l.blocked))
+    };
+    // The water at places within the reach of both, of the cannon alone and of none.
+    let sea = |w: &World, way: f64| toward(w, boat, DVec3::new(0.0, 0.0, -way));
+    let sights = [1500.0, 3000.0, 14_000.0].map(|way| sea(&w, way));
+    let [near, far, farther] = sights.map(|sight| look(&mut w, sight));
+    assert_eq!(near, [(true, false, false); 2]);
+    assert_eq!((far[0], far[1]), ((true, true, false), (true, false, false)));
+    assert_eq!((farther[0], farther[1].1, farther[1].2), ((true, true, false), true, false));
+    // The sky is no place that could be too far away.
+    assert_eq!(look(&mut w, DVec3::new(0.0, 0.2, -1.0))[0], (true, false, false));
+
+    let red = w.side("red").unwrap();
+    let contact = w.observe(red, tank);
+    order(&mut w, boat, &[Order::Target(contact)]);
+    run(&mut w, 3.0, |w| _ = w.observe(red, tank));
+    let lay = w.lay(boat, gun).unwrap();
+    assert!(lay.target == contact && lay.beyond && !lay.blocked);
+}
+
+#[test]
 fn guided_missiles_still_need_a_target() {
     let boat = format!("{BOAT}[components.rail]\ntype = 'launcher'\nunit = 'test:dart'\ncount = 4\nturret = {{ rate = '60deg/s' }}\n");
     let (mut w, boat) = range(&boat, "");

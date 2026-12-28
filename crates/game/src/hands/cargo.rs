@@ -15,21 +15,32 @@ pub enum Passage {
     Aboard(UnitId),
 }
 
-/// What the key would do now: carriers unload what they have, and load while they are empty or with the shift key. Units without a hold look for a carrier that can take them.
-pub fn passage(session: &Session, shift: bool) -> Option<Passage> {
+/// Key that loads one more unit, whatever the carrier has aboard.
+pub const ANOTHER: KeyCode = KeyCode::KeyK;
+
+/// What the key would do now: carriers unload what they have, and load while they are empty. Units without a hold look for a carrier that can take them.
+pub fn passage(session: &Session) -> Option<Passage> {
     let unit = session.player()?;
     if unit.kind.def.holds().next().is_none() {
         return session.world.next_carrier(unit.id).map(Passage::Aboard);
     }
-    let first = unit.cargo.first().filter(|_| !shift);
-    first.map(|c| Passage::Out(c.unit.id)).or_else(|| session.world.next_passenger(unit.id).map(|(u, _)| Passage::In(u)))
+    unit.cargo.first().map(|c| Passage::Out(c.unit.id)).or_else(|| session.world.next_passenger(unit.id).map(|(u, _)| Passage::In(u)))
 }
 
 /// Loads or unloads one unit. Without anything around an empty carrier says that it is empty.
 pub(super) fn pass(keys: &ButtonInput<KeyCode>, session: &mut Session) {
-    let Some(unit) = session.player().filter(|_| keys.just_pressed(KeyCode::KeyF)) else { return };
+    let Some(unit) = session.player() else { return };
     let (own, carries) = (unit.id, unit.kind.def.holds().next().is_some());
-    match passage(session, keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight])) {
+    if keys.just_pressed(ANOTHER)
+        && carries
+        && let Some((other, _)) = session.world.next_passenger(own)
+    {
+        session.order(own, Order::Load(other));
+    }
+    if !keys.just_pressed(KeyCode::KeyF) {
+        return;
+    }
+    match passage(session) {
         Some(Passage::In(unit)) => session.order(own, Order::Load(unit)),
         Some(Passage::Out(unit)) => session.order(own, Order::Unload(Some(unit))),
         Some(Passage::Aboard(carrier)) => session.order(carrier, Order::Load(own)),

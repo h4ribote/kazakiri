@@ -1,7 +1,7 @@
 //! What the chart of the own side tells of mines: every single one, the edges of whole fields, and the swept ways through them.
 
-use super::{AMBER, BLUE, Frame, RED};
-use bevy::prelude::Color;
+use super::{BLUE, Frame, RED};
+use bevy::prelude::{Color, Vec2};
 use kazakiri_sim::glam::{DVec2, DVec3};
 use kazakiri_sim::mines::way;
 use kazakiri_terrain::line::nearest;
@@ -20,9 +20,32 @@ pub struct Chart {
     pub swept: Vec<([Vec<DVec2>; 2], DVec2)>,
 }
 
-/// Color of the edges of fields and of swept ways.
-pub const FIELD: Color = AMBER;
+/// Color of the edges of fields, which no objective and no unit has, and of swept ways.
+pub const FIELD: Color = Color::srgb(1.0, 0.56, 0.44);
 pub const SWEPT: Color = BLUE;
+
+/// Length of a dash of the edge of a field, of the gap behind it and of its tooth, in units of the canvas.
+const DASH: f32 = 9.0;
+const BREAK: f32 = 5.0;
+const TOOTH: f32 = 5.0;
+
+/// Edge of a field as both displays draw it, from its corners on the canvas: dashes with a tooth each that points inward, which tells it from the plain circle of an objective.
+pub fn fence(corners: &[Vec2], middle: Vec2) -> Vec<[Vec2; 2]> {
+    let mut all = vec![];
+    // Way along the edge at which the next dash begins, counted from the present corner.
+    let mut next = 0.0;
+    for pair in corners.windows(2) {
+        let (way, along) = (pair[1] - pair[0], (pair[1] - pair[0]).normalize_or_zero());
+        while next < way.length() {
+            let from = pair[0] + along * next;
+            let half = from + along * DASH / 2.0;
+            all.extend([[from, from + along * DASH], [half, half + (middle - half).normalize_or_zero() * TOOTH]]);
+            next += DASH + BREAK;
+        }
+        next -= way.length();
+    }
+    all
+}
 
 /// Line beside another one at a distance, to the right if it is positive. Its corners lie where the sides of both pieces meet.
 fn beside(line: &[DVec2], distance: f64) -> Vec<DVec2> {
@@ -60,6 +83,21 @@ pub fn chart(frame: &Frame) -> Chart {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_edge_of_a_field_has_gaps_and_teeth() {
+        // On a small display the corners lie closer together than the dashes.
+        for (radius, corners) in [(30.0, 60), (300.0, 40)] {
+            let middle = Vec2::new(200.0, 100.0);
+            let edge: Vec<Vec2> = (0..=corners).map(|i| middle + Vec2::from_angle(i as f32 / corners as f32 * std::f32::consts::TAU) * radius).collect();
+            let all = fence(&edge, middle);
+            let (dashes, teeth): (Vec<_>, Vec<_>) = all.chunks(2).map(|p| (p[0], p[1])).unzip();
+            let drawn = dashes.len() as f32 * DASH / (std::f32::consts::TAU * radius);
+            assert!((0.55..0.75).contains(&drawn), "{drawn} of the edge at a radius of {radius}");
+            assert!(teeth.iter().all(|[a, b]| b.distance(middle) < a.distance(middle) - TOOTH + 0.5), "the teeth point inward");
+            assert!(dashes.iter().all(|[a, b]| (a.distance(middle) - radius).abs() < 2.0 && (b.distance(middle) - radius).abs() < 2.0));
+        }
+    }
 
     #[test]
     fn both_sides_of_a_way_keep_their_distance() {

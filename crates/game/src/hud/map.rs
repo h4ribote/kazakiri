@@ -229,7 +229,8 @@ impl Sheet<'_, '_> {
     fn mines(&mut self) {
         let chart = mines::chart(self.frame);
         for (middle, edge) in &chart.fields {
-            edge.windows(2).for_each(|pair| self.line(self.at(pair[0]), self.at(pair[1]), 1.6, mines::FIELD));
+            let corners: Vec<Vec2> = edge.iter().map(|p| self.at(*p)).collect();
+            mines::fence(&corners, self.at(*middle)).into_iter().for_each(|[a, b]| self.line(a, b, 1.6, mines::FIELD));
             let radius = edge.first().map_or(0.0, |p| p.distance(*middle)) as f32 * self.scale();
             // The name stands above the field.
             if let Some(at) = self.inside(*middle).map(|p| p - Vec2::Y * (radius + 10.0))
@@ -538,7 +539,7 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
     sheet.scope(&cover);
 
     // What the corners hold keeps its room free of names.
-    let mut lines: Vec<(Color, String)> = falling::warning(frame).into_iter().chain(noise::warning(frame)).collect();
+    let mut lines: Vec<(Color, String)> = falling::warning(frame).into_iter().chain(noise::warning(frame)).map(|w| (w.color, w.text)).collect();
     let weapon: Vec<(Color, String)> = frame.selection.component(&frame.roles).map(|w| state_lines(frame, w)).into_iter().flatten().collect();
     lines.extend(weapon);
     lines.extend(progress_line(frame).map(|text| (AMBER, text)));

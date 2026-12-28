@@ -1,7 +1,8 @@
 //! State of a ship: speed and heading, engines and rudder with their orders, the automatic defence, the depth of a submarine, and warnings about mines and shallow water.
 
 use super::flight::KNOTS;
-use super::{AMBER, BLUE, DENSE, DIM, Frame, GRAY, GREEN, RED, condition, right_column, shore, sight, speed, status_corner, warning_place};
+use super::warnings::{Urgency, Warning};
+use super::{AMBER, BLUE, DENSE, DIM, Frame, GRAY, GREEN, RED, condition, right_column, shore, sight, speed, status_corner};
 use crate::canvas::{Align, Canvas};
 use crate::combat::known;
 use crate::hands::{TELEGRAPH, notch};
@@ -57,25 +58,29 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
         canvas.text(corner + Vec2::new(SCALE, 56.0), Align::Right, 16.0, color, words.defends(unit.defence));
     }
     condition(canvas, frame, corner + Vec2::Y * 79.0);
-    let breaking_free = unit.dive().and_then(|(dive, _)| dive.breaking_free());
     if !frame.show.large_map {
         depth(canvas, frame);
     }
     shore::draw(canvas, frame);
+}
 
-    if let Some(left) = breaking_free {
-        canvas.notice(warning_place(canvas), Align::Center, 24.0, AMBER, words.breaking_free.replace("{time}", &format!("{:.0}", left.ceil())));
-    } else if state.aground {
-        canvas.notice(warning_place(canvas), Align::Center, 32.0, RED, if spec.cushion.is_some() { words.stopped } else { words.aground });
-    } else if let Some(way) = frame.session.world.mine_ahead(unit.id) {
-        canvas.notice(warning_place(canvas), Align::Center, 32.0, frame.beat(RED), format!("{} {}", words.mine_ahead, distance(way)));
-    } else if let Some(way) = frame.session.world.shoal(unit.id).filter(|_| !shore::tells(frame)) {
-        canvas.notice(warning_place(canvas), Align::Center, 28.0, AMBER, format!("{} {}", words.shoal, distance(way)));
-    }
-    if let Some(turn) = frame.advice.turn {
+/// Warnings of mines and of shallow water, what holds the ship, and the turn that brings its launchers to bear on a missile.
+pub fn warnings(frame: &Frame) -> Vec<Warning> {
+    let (unit, world, words) = (frame.unit, &frame.session.world, frame.words);
+    let (MotionState::Ship(state), Motion::Ship(spec)) = (&unit.motion, &unit.kind.def.motion) else { return vec![] };
+    let mine = world.mine_ahead(unit.id).filter(|_| !state.aground).map(|way| Warning::new(Urgency::Crash, 32.0, frame.beat(RED), format!("{} {}", words.mine_ahead, distance(way))));
+    let turn = frame.advice.turn.map(|turn| {
         let text = if turn > 0.0 { words.turn_right } else { words.turn_left };
-        canvas.notice(warning_place(canvas) + Vec2::Y * 40.0, Align::Center, 24.0, RED, text.replace("{angle}", &format!("{:.0}", turn.abs().to_degrees().ceil())));
-    }
+        Warning::new(Urgency::Evasion, 24.0, RED, text.replace("{angle}", &format!("{:.0}", turn.abs().to_degrees().ceil())))
+    });
+    let way = if let Some(left) = unit.dive().and_then(|(dive, _)| dive.breaking_free()) {
+        Some(Warning::new(Urgency::Danger, 24.0, AMBER, words.breaking_free.replace("{time}", &format!("{:.0}", left.ceil()))))
+    } else if state.aground {
+        Some(Warning::new(Urgency::Danger, 32.0, RED, if spec.cushion.is_some() { words.stopped } else { words.aground }))
+    } else {
+        world.shoal(unit.id).filter(|_| !shore::tells(frame)).map(|way| Warning::new(Urgency::Danger, 28.0, AMBER, format!("{} {}", words.shoal, distance(way))))
+    };
+    [mine, turn, way].into_iter().flatten().collect()
 }
 
 /// Height of the depth scale, and least distance between two names on it.

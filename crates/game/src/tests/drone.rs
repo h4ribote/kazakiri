@@ -113,6 +113,12 @@ fn a_stick_flies_a_drone_until_the_player_looks_through_the_camera() {
     game.run(60 * 20);
     assert!((game.unit().position.y - height).abs() < 60.0 && (game.unit().attitude * DVec3::X).y.abs() < 0.1 && game.shows("KEEPS COURSE"));
     assert!(game.get::<Gaze>().0.distance(place) < 40.0 && game.get::<Hands>().stick == Vec2::ZERO);
+    // The keys of the power lever still work, as speeds that the automatic pilot keeps.
+    let wanted = |g: &Game| g.get::<Hands>().course.unwrap().speed;
+    let before = wanted(&game);
+    game.keep(KeyCode::ShiftLeft, "the wish to fly faster", 5, |g| wanted(g) > before + 6.0);
+    game.until("more speed", 30, |g| g.unit().velocity.length() > before + 4.0);
+    game.keep(KeyCode::ControlLeft, "the wish to fly slower", 5, |g| wanted(g) < before);
     game.button(MouseButton::Right, ButtonState::Released);
     game.run(60);
     assert!(game.get::<Hands>().course.is_some(), "it flies on until the stick moves");

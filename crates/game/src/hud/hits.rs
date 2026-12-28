@@ -5,6 +5,7 @@ use crate::canvas::{Align, Canvas};
 use crate::session::Session;
 use bevy::prelude::{Alpha, Resource, Vec2};
 use kazakiri_data::unit::Component;
+use kazakiri_sim::glam::DVec3;
 use kazakiri_sim::{Event, Struck, Unit, UnitId};
 use std::collections::BTreeSet;
 
@@ -41,10 +42,16 @@ fn expected(own: &Unit, session: &Session, burst: f64) -> Option<f64> {
     own.kind.equipment.iter().filter_map(|e| warhead(&e.spec)).reduce(f64::min)
 }
 
+/// Whether the crew of the player gets to know what a shot does at a place: somebody watches it for them, or their sonar hears an explosion in the water.
+fn is_noticed(session: &Session, place: DVec3) -> bool {
+    session.player().is_some_and(|own| session.world.observes(own, place) || (place.y < 0.0 && own.sonars().any(|(i, _)| own.listens(i))))
+}
+
 impl Hits {
-    /// Looks for effects of the own shots in the last advance.
+    /// Looks for effects of the own shots in the last advance. The simulation always tells a crew what it has destroyed, and everything else has to be noticed.
     pub fn watch(&mut self, session: &Session) {
         let (now, player) = (session.time(), session.world.player());
+        // Place and radius of the last explosion.
         let mut burst = None;
         let strength = |share: f64| if share < ENOUGH { Hit::Little } else { Hit::Full };
         for event in &session.events {
@@ -54,15 +61,15 @@ impl Hits {
                     None
                 }
                 // The damage of an explosion follows at once.
-                Event::Exploded { radius, .. } => {
-                    burst = Some(*radius);
+                Event::Exploded { at, radius, .. } => {
+                    burst = Some((*at, *radius));
                     continue;
                 }
                 Event::ComponentLost { .. } => continue,
                 // Rounds of guns tell by themselves what they have done.
-                Event::Struck { by, what: Struck::Unit { unit, share }, .. } => (*by == player && *unit != player && !self.launched.contains(unit)).then(|| strength(*share)),
-                Event::Damaged { unit, by, damage, .. } if burst.is_some() && *by == Some(player) && *unit != player && !self.launched.contains(unit) => {
-                    let whole = session.player().zip(burst).and_then(|(own, radius)| expected(own, session, radius));
+                Event::Struck { by, at, what: Struck::Unit { unit, share }, .. } => (*by == player && *unit != player && !self.launched.contains(unit) && is_noticed(session, *at)).then(|| strength(*share)),
+                Event::Damaged { unit, by, damage, .. } if burst.is_some_and(|(at, _)| *by == Some(player) && *unit != player && !self.launched.contains(unit) && is_noticed(session, at)) => {
+                    let whole = session.player().zip(burst).and_then(|(own, (_, radius))| expected(own, session, radius));
                     Some(whole.map_or(Hit::Full, |w| strength(*damage / w)))
                 }
                 Event::Destroyed { unit, by } if *by == Some(player) && *unit != player && !self.launched.contains(unit) => Some(Hit::Kill),
@@ -112,7 +119,11 @@ mod tests {
         let own = session.world.player();
         let other = session.world.find("ship").unwrap().id;
         let shell = UnitId(4000);
-        let burst = || Event::Exploded { at: Default::default(), radius: 5.0, on_water: false };
+        // A place before the eyes of the crew, and one beyond every horizon.
+        let near = session.player().unwrap().position + session.player().unwrap().forward() * 30.0 + DVec3::Y * 2.0;
+        let far = near + DVec3::X * 90_000.0;
+        let at = std::cell::Cell::new(near);
+        let burst = || Event::Exploded { at: at.get(), radius: 5.0, on_water: false };
         let damaged = |unit, by, damage| Event::Damaged { unit, by, damage, from: None };
         let mut seen = |events: Vec<Event>| {
             session.events = events;
@@ -120,7 +131,7 @@ mod tests {
             hits.watch(&session);
             hits.shown(session.time()).map(|h| h.0)
         };
-        let struck = |unit, by, share| Event::Struck { by, at: Default::default(), velocity: Default::default(), caliber: 0.02, color: kazakiri_data::Color::hex(0xff832c), what: Struck::Unit { unit, share } };
+        let struck = |unit, by, share| Event::Struck { by, at: at.get(), velocity: Default::default(), caliber: 0.02, color: kazakiri_data::Color::hex(0xff832c), what: Struck::Unit { unit, share } };
         // The shell of the trial tank does 120 of damage.
         assert_eq!(seen(vec![burst(), damaged(other, Some(own), 120.0)]), Some(Hit::Full));
         assert_eq!(seen(vec![burst(), damaged(other, Some(own), 6.0)]), Some(Hit::Little));
@@ -133,6 +144,9 @@ mod tests {
         }
         assert_eq!(seen(vec![burst(), damaged(own, Some(own), 120.0)]), None);
         assert_eq!(seen(vec![Event::Launched { by: other, component: 0, unit: shell }, damaged(shell, Some(own), 1.0), Event::Destroyed { unit: shell, by: Some(own) }]), None, "missiles that are shot down");
+        at.set(far);
+        assert_eq!([seen(vec![burst(), damaged(other, Some(own), 120.0)]), seen(vec![damaged(other, Some(own), 1.0), struck(other, own, 1.0)])], [None; 2], "nobody has seen it");
+        assert_eq!(seen(vec![burst(), damaged(other, Some(own), 120.0), Event::Destroyed { unit: other, by: Some(own) }]), Some(Hit::Kill));
     }
 
     #[test]

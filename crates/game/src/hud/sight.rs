@@ -89,7 +89,7 @@ fn compass(canvas: &mut Canvas, frame: &Frame) {
     mark(frame.unit.forward(), GREEN, 7.0);
 }
 
-/// Cross at the place at which the player aims, a ring where the barrel points or the shell would land, which is red and crossed out if that is land before the target, the measured distance, and the progress of loading.
+/// Cross at the place at which the player aims, a ring where the barrel points or the shell would land, which is amber while the barrel turns or the place is out of reach, and red and crossed out if land stops the shell before the target, the measured distance, and the progress of loading.
 fn reticle(canvas: &mut Canvas, frame: &Frame, middle: Vec2) {
     let (gap, long, wide) = if frame.view.magnified { (14.0, 34.0, 130.0) } else { (9.0, 12.0, 12.0) };
     for (d, length) in [(Vec2::X, wide), (Vec2::NEG_X, wide), (Vec2::Y, long), (Vec2::NEG_Y, long)] {
@@ -104,7 +104,7 @@ fn reticle(canvas: &mut Canvas, frame: &Frame, middle: Vec2) {
         let blocked = lay.settled && lay.blocked;
         let color = if blocked {
             RED
-        } else if lay.settled {
+        } else if lay.settled && !lay.beyond {
             GREEN
         } else {
             AMBER

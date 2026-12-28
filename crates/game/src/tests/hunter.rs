@@ -55,6 +55,12 @@ fn the_keys_that_the_instructor_names_lead_through_the_practice() {
     game.until("the buoy on the water", 15, |g| g.buoys() == 1);
     game.wait("the sound of the boat", 60.0, |g| g.has_done("hear"));
     game.until("the lesson about the line", 6, |g| g.tells("drop a second buoy"));
+    // The display tells the same, from outside as well as from the cockpit.
+    game.wait("the notice about the sound", 30.0, |g| g.tells("SOUND HEARD Another buoy off the line"));
+    game.press(KeyCode::KeyV);
+    game.run(2);
+    assert!(game.tells("SOUND HEARD Another buoy off the line"));
+    game.press(KeyCode::KeyV);
     game.visit([-14500.0, -1300.0]);
     game.press(KeyCode::Space);
     game.wait("the place of the boat", 180.0, |g| g.has_done("place"));

@@ -22,6 +22,8 @@ const CANNON_ERROR: f64 = 0.01;
 const CLAIM: f64 = 5.0;
 /// Distance of the point on a line of sight that meets nothing.
 const FAR: f64 = 30_000.0;
+/// Distance on a line of sight from which it counts as meeting nothing, which is a little less because the unit moves on between two looks.
+const SKY: f64 = 0.99 * FAR;
 /// Shortest distance of a mark from the pivot of a turret, as a multiple of the largest offset of its barrel. Weapons are laid on nearer ones as if they were there.
 const NEAREST: f64 = 3.0;
 /// Time of flight for which the path of a shell counts as straight.
@@ -86,8 +88,10 @@ pub struct Lay {
     pub at: Option<DVec3>,
     /// Where a shell or round that leaves the barrel now would strike: at the distance of the target, or at land or water before it. Without a target it is `None` if the flight ends in the air. Other launchers have none.
     pub impact: Option<DVec3>,
-    /// Land, water or a building stops the shell, the rounds or a missile that flies straight before the target.
+    /// Land, water or a building stops the shell, the rounds or a missile that flies straight before the target, which lies within their reach.
     pub blocked: bool,
+    /// The target or the point lies farther away than the shell or the rounds get. A line of sight that meets nothing has no such point.
+    pub beyond: bool,
     /// The weapon works, is loaded, and the time since the last shot is over.
     pub ready: bool,
     /// The barrel has reached the direction in which it hits. Fixed guns always have.
@@ -647,7 +651,7 @@ impl World {
         if fixed && !gun {
             let drop = self.drop(unit, component)?;
             let goal = self.goal_below(unit, component);
-            return Some(Lay { from, direction, target: goal.and_then(|g| g.contact), at: goal.map(|g| g.at), impact: Some(drop.at), blocked: false, ready, settled: true, outside: false, arc: None, drop: Some(drop) });
+            return Some(Lay { from, direction, target: goal.and_then(|g| g.contact), at: goal.map(|g| g.at), impact: Some(drop.at), blocked: false, beyond: false, ready, settled: true, outside: false, arc: None, drop: Some(drop) });
         }
         let mark = if fixed { None } else { self.aim(unit, component, state.aim.or(unit.target.filter(|_| unit.manned))) };
         let bearing = mark.and_then(|m| self.bearing(unit, component, &m));
@@ -657,15 +661,23 @@ impl World {
         let short = |flown: f64, whole: f64| mark.is_some() && flown < whole - around(whole);
         // A line of sight without a contact ends at the first building already.
         let walls = mark.and_then(|m| self.contact(unit, m.contact?)).map_or(Walls::default(), |c| self.walls(unit, c));
-        let (impact, blocked) = match (&e.spec, self.projectile(&e.spec)) {
+        let longest = match &e.spec {
+            Component::Gun(g) => *g.range,
+            Component::Launcher(l) => *l.range[1],
+            _ => f64::INFINITY,
+        };
+        let (impact, blocked, beyond) = match (&e.spec, self.projectile(&e.spec)) {
             (_, Some(shell)) => {
                 let whole = mark.map_or(f64::INFINITY, way);
                 let charge = bearing.and_then(|b| b.charge).unwrap_or(1.0);
                 let Strike { at, end, .. } = self.strike(from, unit.velocity + direction * shell.leaves(charge), (&shell.flight(from.y, charge), shell.lifetime), whole, walls.against(&e.spec));
-                ((mark.is_some() || end != End::Spent).then_some(at), short((at - from).with_y(0.0).length(), whole))
+                let point = mark.filter(|m| m.contact.is_some() || unit.spot_for(component).is_some() || m.at.distance(unit.place(unit.lookout())) < SKY);
+                let falls_short = short((at - from).with_y(0.0).length(), whole);
+                let beyond = point.is_some_and(|m| unit.position.distance(m.at) > longest || bearing.is_none() || (falls_short && end == End::Spent));
+                ((mark.is_some() || end != End::Spent).then_some(at), point.is_some() && falls_short && !beyond, beyond)
             }
-            (Component::Launcher(l), None) if l.direct => (None, mark.is_some_and(|m| m.contact.is_some() && !self.has_free_way(unit, component, &m, &walls))),
-            _ => (None, false),
+            (Component::Launcher(l), None) if l.direct => (None, mark.is_some_and(|m| m.contact.is_some() && !self.has_free_way(unit, component, &m, &walls)), false),
+            _ => (None, false, false),
         };
         let expected = bearing.filter(|b| b.charge.is_some()).zip(mark).zip(arc(&e.spec));
         Some(Lay {
@@ -676,6 +688,7 @@ impl World {
             at: mark.map(|m| m.at),
             impact,
             blocked,
+            beyond,
             ready,
             drop: None,
             settled: fixed || bearing.is_some_and(|b| self.settled(unit, component, &b)),

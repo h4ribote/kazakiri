@@ -157,7 +157,7 @@ fn keys_fly_a_helicopter_over_a_ridge_and_back() {
 
 #[test]
 fn a_helicopter_takes_a_team_along() {
-    let mate = "[units.mate]\nunit = 'std:red_team_lance'\nside = 'blue'\nname = 'Hammer'\nstart = { at = [-5900, -2014] }\n";
+    let mate = "[units.mate]\nunit = 'std:red_team_lance'\nside = 'blue'\nname = 'Hammer'\nstart = { at = [-5900, -2014] }\n[units.other]\nunit = 'std:red_team_lance'\nside = 'blue'\nname = 'Anvil'\nstart = { at = [-5900, -2020] }\n";
     let folder = packs(&[("missions/sortie.toml", &(SORTIE.replace("std:helicopter", "std:red_helicopter") + mate))]);
     let mut game = Game::new(folder.path());
     game.fly("extra:sortie");
@@ -174,6 +174,11 @@ fn a_helicopter_takes_a_team_along() {
     game.run(10);
     assert!(game.shows("Hammer") && game.shows("UNLOAD"));
     game.press(KeyCode::KeyV);
+    // Another key takes a second team, without a key that would lift the helicopter off.
+    assert!(game.shows("Anvil") && game.shows("LOAD"));
+    game.press(KeyCode::KeyK);
+    game.run(60 * 12);
+    assert!(game.unit().cargo.len() == 2 && game.unit().grounded(), "{} aboard", game.unit().cargo.len());
 
     game.keep(KeyCode::ShiftLeft, "the start", 40, |g| g.height() > 25.0);
     game.keep(KeyCode::KeyW, "the way", 30, |g| g.unit().position.x > -5700.0);

@@ -40,7 +40,7 @@ impl Words {
             Hearing::Dipped => ["吊下ソナー", "DIPPED SONAR"],
             Hearing::Lowers => ["下ろしている", "GOES DOWN"],
             Hearing::Raises => ["巻き上げ中", "COMES UP"],
-            Hearing::PingToFind => ["音を捉えた。線の方向に離して別のブイを落とすか、水中に下ろしたソナーの P の探信音で、場所が分かる", "SOUND HEARD   Another buoy off the line, or a ping (P) of the lowered sonar finds its place"],
+            Hearing::PingToFind => ["音を捉えた。線から横へ離れて別のブイを落とすか、水中に下ろしたソナーの P の探信音で、場所が分かる", "SOUND HEARD   Another buoy off the line, or a ping (P) of the lowered sonar finds its place"],
             Hearing::TurnToFind => ["音を捉えた。線を横切って進み、反対へ大きく折り返すと、距離が分かる", "SOUND HEARD   Go across the line and turn back to find its distance"],
             Hearing::Pinged => ["探信音を受けた", "PINGED FROM"],
         })

@@ -7,9 +7,9 @@ mod screens;
 
 use super::flight::{self, Danger};
 use super::tactical::{Coast, fitting};
-use super::{Frame, GREEN, INSIDE, RED, by_itself, combat, cue, glide, helicopter, missile_alarm, sight, vehicle, warning_place};
+use super::{Frame, GREEN, INSIDE, RED, by_itself, combat, cue, glide, helicopter, sight, vehicle, warnings};
 use crate::canvas::{Align, Canvas, width};
-use crate::combat::{target, warnings};
+use crate::combat::{self as arms, target};
 use crate::ink::{Ink, Pen, Surface};
 use crate::models::Posts;
 use crate::words::{bearing, degrees};
@@ -214,7 +214,7 @@ pub fn draw(canvas: &mut Canvas, ink: &mut Ink, frame: &Frame, coast: &mut Coast
         height: 0.0,
         heading: degrees(attitude * DVec3::NEG_Z),
         dangers: vec![],
-        threats: warnings(frame.session, unit),
+        threats: arms::warnings(frame.session, unit),
         range,
         // The map shows more in front of the aircraft than its range, and corners that lie farther away.
         coast: coast.within(DVec2::new(frame.position.x, frame.position.z), range * screens::CORNER),
@@ -274,26 +274,28 @@ pub fn draw(canvas: &mut Canvas, ink: &mut Ink, frame: &Frame, coast: &mut Coast
         }
     }
     glass::beyond(ink, pane.as_ref(), &cabin);
-    if cabin.wings.is_none() {
-        // The turret of a helicopter follows the eyes of the pilot.
-        sight::from_seat(canvas, frame);
-        if !vehicle::progress(canvas, frame) && !frame.show.large_map {
-            combat::offers(canvas, frame);
-        }
+    // The glass tells by itself that the automatic pilot flies, but not where it lands.
+    if let Some(text) = flight::held(frame).filter(|_| pane.is_none() || unit.controls.landing.is_some()) {
+        by_itself(canvas, &text, INSIDE);
     }
 
     // Without the glass in the picture the most important things stand on the picture itself. A model without a glass shows speed and altitude on its panel.
     let sees = |s: &Surface| frame.lens.inside(attitude * (s.at - cabin.eye).as_dvec3(), 0.0).is_some();
+    let on_glass = pane.as_ref().is_some_and(sees);
+    let end = warnings::draw(canvas, warnings::INSIDE, warnings::all(frame, on_glass));
+    if cabin.wings.is_none() {
+        // The turret of a helicopter follows the eyes of the pilot.
+        sight::from_seat(canvas, frame);
+        if vehicle::progress(frame).is_none() && !frame.show.large_map {
+            combat::offers(canvas, frame, end);
+        }
+    }
     let first = pane.or_else(|| model.instruments.values().next().map(|i| surface(i, unit, posts)));
     if !first.as_ref().is_some_and(sees) {
         state_line(canvas, &cabin);
     }
-    if !pane.as_ref().is_some_and(sees) {
+    if !on_glass {
         away(canvas, &cabin);
-    }
-    // The glass tells by itself that the automatic pilot flies, but not where it lands.
-    if let Some(text) = flight::held(frame).filter(|_| pane.is_none() || unit.controls.landing.is_some()) {
-        by_itself(canvas, &text, INSIDE);
     }
 }
 
@@ -306,15 +308,9 @@ fn state_line(canvas: &mut Canvas, cabin: &Cabin) {
     canvas.text(at, Align::Center, 18.0, GREEN, text);
 }
 
-/// Alarms, and arrows toward the target and a missile, for a pilot who does not see them on the glass.
+/// Arrows toward the target and a missile for a pilot who does not see them on the glass. They stay near the edge, so that they do not cover the instruments.
 fn away(canvas: &mut Canvas, cabin: &Cabin) {
     let frame = cabin.frame;
-    missile_alarm(canvas, frame);
-    if let Some(danger) = cabin.dangers.first() {
-        canvas.notice(warning_place(canvas), Align::Center, 32.0, super::AMBER, frame.words.danger(*danger));
-    }
-
-    // The arrows stay near the edge, so that they do not cover the instruments.
     if let Some(threat) = cabin.threats.iter().find(|t| t.role == RadarRole::Seeker && frame.lens.inside(t.direction, 0.0).is_none()) {
         // The alarm says already what the arrow stands for.
         cue(canvas, frame, threat.direction, frame.beat(RED), String::new(), 0.44);

@@ -1,7 +1,8 @@
 //! State of a helicopter: speed, height, power and fuel, a figure that shows the drift over the ground, and what the pilot must act on.
 
 use super::flight::{Danger, KNOTS, grade, landing, stick};
-use super::{AMBER, DENSE, DIM, Frame, GREEN, OUTSIDE, RED, WHITE, by_itself, left_column, right_column, sight, state_rows, warning_place};
+use super::warnings::{Urgency, Warning};
+use super::{AMBER, DENSE, DIM, Frame, GREEN, OUTSIDE, RED, WHITE, by_itself, left_column, right_column, sight, state_rows};
 use crate::canvas::{Align, Canvas, turned};
 use crate::settings::Piloting;
 use crate::words::degrees;
@@ -67,10 +68,7 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     figure(canvas, frame, state.velocity - floor.frame(state.position));
     block(canvas, frame, state, craft);
     if frame.piloting == Piloting::Stick {
-        stick(canvas, frame.hands.stick);
-    }
-    if let Some(danger) = dangers(state, craft, &floor, unit.controls.wish.gear).first() {
-        canvas.notice(warning_place(canvas), Align::Center, 32.0, AMBER, frame.words.danger(*danger));
+        stick(canvas, frame);
     }
 }
 
@@ -167,21 +165,22 @@ fn block(canvas: &mut Canvas, frame: &Frame, state: &State, craft: &Helicopter) 
 /// Height in metres above the end of a descent over water from which the display tells why it ends.
 const NEAR_THE_END: f64 = 3.0;
 
-/// Whether the pilot asks for a descent that the assistance ends above the water.
-fn stops_over_water(frame: &Frame) -> bool {
-    let (Some(state), Some(craft)) = (frame.unit.hover(), &frame.unit.kind.helicopter) else { return false };
+/// Tells a pilot who asks for a descent that the assistance ends it above the water.
+pub fn notice(frame: &Frame) -> Option<Warning> {
+    let (state, craft) = (frame.unit.hover()?, frame.unit.kind.helicopter.as_ref()?);
     let (floor, at) = (floor(frame, craft), state.position);
-    frame.unit.controls.wish.climb < 0.0 && state.driven() && floor.ground(at.x, at.z) < 0.0 && at.y - craft.stature(state.gear) < OVER_WATER + NEAR_THE_END
+    let sinks = frame.unit.controls.wish.climb < 0.0 && frame.unit.controls.landing.is_none();
+    let stops = sinks && state.driven() && floor.ground(at.x, at.z) < 0.0 && at.y - craft.stature(state.gear) < OVER_WATER + NEAR_THE_END;
+    stops.then(|| Warning::new(Urgency::Notice, 20.0, AMBER, frame.words.over_water))
 }
 
-/// What the helicopter goes on doing while no key is held, or why it does not follow one.
+/// What the helicopter goes on doing while no key is held.
 pub fn doing(frame: &Frame) -> Option<String> {
     let grip = &frame.hands.grip;
     if frame.unit.grounded() {
         return Some(frame.words.climb_to_start.into());
     }
     let kept = match frame.piloting {
-        _ if stops_over_water(frame) => Some(frame.words.over_water),
         Piloting::Keys => grip.cruise.map(|_| frame.words.cruises),
         Piloting::Stick => grip.hovers.then_some(frame.words.hovers),
     };

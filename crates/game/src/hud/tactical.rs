@@ -145,10 +145,22 @@ pub fn fitting(frame: &Frame) -> f64 {
     Reach::of(frame.handling).range(chosen, frame.goal.as_ref().map(|g| far(g.at)))
 }
 
+/// Space that the ring of the radars takes around the display.
+const RING: f32 = 10.0;
+
+fn radius(handling: Handling) -> f32 {
+    if handling == Handling::Aircraft { 86.0 } else { 104.0 }
+}
+
+/// Left edge of the display with its ring.
+pub fn edge(canvas: &Canvas, handling: Handling) -> f32 {
+    canvas.size.x - 2.0 * radius(handling) - BORDER.x - RING
+}
+
 pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
-    let radius = if frame.handling == Handling::Aircraft { 86.0 } else { 104.0 };
+    let radius = radius(frame.handling);
     let middle = canvas.size - radius - BORDER;
-    canvas.reserve(middle - radius - 10.0, middle + radius + 10.0);
+    canvas.reserve(middle - radius - RING, middle + radius + RING);
     let now = frame.session.time();
     let heading = degrees(frame.unit.forward());
     let own = frame.position;
@@ -241,15 +253,17 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame, coast: &mut Coast) {
 /// Mines and fields on the chart of the side, and the swept ways through them.
 fn mines(canvas: &mut Canvas, frame: &Frame, middle: Vec2, radius: f32, at: &dyn Fn(DVec3) -> Vec2) {
     let chart = mines::chart(frame);
-    let mut line = |points: &[DVec2], color: Color| {
-        for pair in points.windows(2) {
-            if let Some((a, b)) = clip(at(DVec3::new(pair[0].x, 0.0, pair[0].y)), at(DVec3::new(pair[1].x, 0.0, pair[1].y))) {
-                canvas.line(middle + a * radius, middle + b * radius, 1.2, color);
-            }
+    let place = |p: DVec2| at(DVec3::new(p.x, 0.0, p.y)) * radius;
+    let mut line = |a: Vec2, b: Vec2, color: Color| {
+        if let Some((a, b)) = clip(a / radius, b / radius) {
+            canvas.line(middle + a * radius, middle + b * radius, 1.2, color);
         }
     };
-    chart.fields.iter().for_each(|(_, edge)| line(edge, mines::FIELD.with_alpha(0.6)));
-    chart.swept.iter().flat_map(|(sides, _)| sides).for_each(|side| line(side, mines::SWEPT.with_alpha(0.8)));
+    for (center, edge) in &chart.fields {
+        let corners: Vec<Vec2> = edge.iter().map(|p| place(*p)).collect();
+        mines::fence(&corners, place(*center)).into_iter().for_each(|[a, b]| line(a, b, mines::FIELD));
+    }
+    chart.swept.iter().flat_map(|(sides, _)| sides).flat_map(|side| side.windows(2)).for_each(|pair| line(place(pair[0]), place(pair[1]), mines::SWEPT.with_alpha(0.8)));
     for (place, color) in chart.mines {
         let place = at(place);
         if place.length() <= 1.0 {

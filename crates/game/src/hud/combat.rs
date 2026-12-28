@@ -6,14 +6,14 @@ use super::sight::{is_rapid, loading};
 use super::sonar;
 use super::supply;
 use super::torpedo;
-use super::tactical::diamond;
+use super::tactical::{self, diamond};
 use super::zone::{self, Place, place};
-use super::{AMBER, BLUE, Caption, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, cue, falling, right_column, warning_place};
+use super::{AMBER, BLUE, Caption, DIM, Frame, GRAY, GREEN, Goal, RED, WHITE, cue, falling, right_column};
 use crate::canvas::{Align, Canvas, LINE, rows, width, wrap};
 use crate::combat::{at_places, expected, is_cannon, known, lacks_place, suits, target, target_sound};
 use crate::hands::{Handling, Passage, passage};
 use crate::words::{Words, bearing, distance};
-use bevy::prelude::{Alpha, Color, Vec2};
+use bevy::prelude::{Alpha, Color, Rect, Vec2};
 use kazakiri_data::unit::component::Gun;
 use kazakiri_data::unit::{Class, Component};
 use kazakiri_sim::event::Refusal;
@@ -26,11 +26,12 @@ pub const STALE: f64 = 3.0;
 
 pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     let chosen = target(frame.session, frame.unit);
+    let columns = systems(canvas, frame);
     // The large map says this itself.
     if !frame.show.large_map {
-        release(canvas, frame);
+        release(canvas, frame, &columns);
     }
-    // An aircraft has the data of the target beside its mark, and its systems in the block of its own state.
+    // An aircraft has the data of the target beside its mark.
     if frame.handling != Handling::Aircraft {
         let (words, now) = (frame.words, frame.session.time());
         if let Some(contact) = chosen {
@@ -41,7 +42,10 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
             let color = if sound.hostile == Some(true) { RED } else { WHITE };
             describe(canvas, frame, (words.source(sound.class), color), (words.about(&distance(at.distance(frame.position))), at, None));
         }
-        systems(canvas, frame);
+    }
+    for column in &columns {
+        canvas.plate(column.at, column.area().max - Vec2::new(8.0, 5.0), 1.0);
+        column.rows.iter().enumerate().for_each(|(i, row)| row.draw(canvas, column.at + Vec2::Y * i as f32 * ROW, column.across));
     }
 
     let now = frame.session.time();
@@ -258,7 +262,8 @@ pub fn loaded_name(kind: &Kind, component: usize, kinds: &Kinds, words: &Words, 
 fn can_fire(frame: &Frame, component: usize) -> Result<(), Refusal> {
     let Component::Gun(gun) = &frame.unit.kind.equipment[component].spec else { return Err(Refusal::Unknown) };
     let lay = frame.lay;
-    let far = |at: DVec3| at.distance(frame.unit.position) > *gun.range;
+    // A gun without a turret is not laid on the target.
+    let far = |c: &Contact| c.at(frame.session.time()).distance(frame.unit.position) > *gun.range;
     let sunk = |id: ContactId| known(frame.session, frame.unit).any(|c| c.id == id && c.under);
     match &frame.unit.equipment[component] {
         e if !e.active() => Err(Refusal::Broken),
@@ -266,7 +271,7 @@ fn can_fire(frame: &Frame, component: usize) -> Result<(), Refusal> {
         e if e.out < 1.0 => Err(Refusal::Folded),
         e if e.works() && !frame.unit.works(component) => Err(Refusal::UnderWater),
         _ if lay.and_then(|l| l.target).is_some_and(sunk) => Err(Refusal::UnderWater),
-        _ if lay.is_some_and(|l| l.target.is_some() && l.at.is_some_and(far)) => Err(Refusal::TooFar),
+        _ if lay.is_some_and(|l| l.beyond) || target(frame.session, frame.unit).is_some_and(far) => Err(Refusal::TooFar),
         _ if lay.is_some_and(|l| !l.settled) => Err(Refusal::NotReady),
         _ => Ok(()),
     }
@@ -380,17 +385,19 @@ pub fn state_lines(frame: &Frame, weapon: usize) -> [(Color, String); 2] {
     [(WHITE, name), (grade(ready), text.into())]
 }
 
-/// Selected weapon with its count and whether it could be launched now, and below it what is expected of fire in high arcs.
-fn release(canvas: &mut Canvas, frame: &Frame) {
+/// Selected weapon with its count and whether it could be launched now, and below it what is expected of fire in high arcs. All of it stands above the columns of the systems.
+fn release(canvas: &mut Canvas, frame: &Frame, columns: &[Column]) {
     let Some(weapon) = frame.selection.component(&frame.roles) else { return };
-    let at = Vec2::new(canvas.size.x / 2.0, canvas.size.y * 0.69);
     let (name, ready, text) = state(frame, weapon);
     let size = if ready { 20.0 } else { 16.0 };
     let further: Vec<(Color, String)> = countdown(frame).into_iter().chain(report(frame)).chain(torpedo::lines(frame)).chain(supply::hint(frame, weapon)).collect();
+    let half = further.iter().map(|(_, t)| width(t, 15.0)).fold(width(&name, 17.0).max(width(text, size)), f32::max) / 2.0;
+    let (middle, high) = (canvas.size.x / 2.0, 46.0 + 19.0 * further.len() as f32);
+    let below = columns.iter().map(Column::area).filter(|c| c.min.x < middle + half + 8.0 && c.max.x > middle - half - 8.0).map(|c| c.min.y).fold(f32::INFINITY, f32::min);
+    let at = Vec2::new(middle, (canvas.size.y * 0.69).min(below - high - 8.0));
     if frame.handling != Handling::Aircraft {
         // The own hull lies behind the text there.
-        let half = further.iter().map(|(_, t)| width(t, 15.0)).fold(width(&name, 17.0).max(width(text, size)), f32::max) / 2.0;
-        canvas.plate(at - Vec2::X * half, at + Vec2::new(half, 46.0 + 19.0 * further.len() as f32), 1.0);
+        canvas.plate(at - Vec2::X * half, at + Vec2::new(half, high), 1.0);
     }
     canvas.notice(at, Align::Center, 17.0, WHITE, name);
     canvas.notice(at + Vec2::Y * 23.0, Align::Center, size, grade(ready), text);
@@ -399,7 +406,7 @@ fn release(canvas: &mut Canvas, frame: &Frame) {
     }
 }
 
-/// Rows of a column of systems that have room below the help.
+/// Rows of a column of systems that have room below the help, and usually of every other one.
 const ROWS: usize = 5;
 /// Distance between two rows, and left end of the first column.
 pub const ROW: f32 = 23.0;
@@ -432,7 +439,7 @@ fn cargo(frame: &Frame) -> Vec<Row> {
     let row = |key: &str, name: &str, value: &str, color| Row { key: key.into(), name: name.into(), value: value.into(), color };
     let label = |id: UnitId| world.get(id).or_else(|| world.carried(id)).map_or("", |u| u.label.get(frame.language));
     if !frame.roles.carries {
-        return if let Some(Passage::Aboard(carrier)) = passage(frame.session, false) { vec![row("F", label(carrier), words.get_in, GREEN)] } else { vec![] };
+        return if let Some(Passage::Aboard(carrier)) = passage(frame.session) { vec![row("F", label(carrier), words.get_in, GREEN)] } else { vec![] };
     }
     // Only what is possible now is offered.
     let near = world.next_passenger(unit.id).filter(|(_, result)| result.is_ok()).map(|(id, _)| label(id));
@@ -443,18 +450,18 @@ fn cargo(frame: &Frame) -> Vec<Row> {
     let mut rows: Vec<Row> = unit.cargo.iter().take(LISTED).enumerate().map(|(i, c)| if i == 0 && leaves { row("F", label(c.unit.id), words.unload, GREEN) } else { row(if i == 0 { "F" } else { "" }, label(c.unit.id), "", DIM) }).collect();
     let more = unit.cargo.len().saturating_sub(LISTED);
     rows.extend((more > 0).then(|| row("", &format!("+{more}"), "", DIM)));
-    rows.extend(near.map(|name| row("", &format!("Shift F  {name}"), words.load, GREEN)));
+    rows.extend(near.map(|name| row("K", name, words.load, GREEN)));
     rows
 }
 
-/// Whatever could be loaded or unloaded now, above the glass for a pilot who sees no list of the systems.
-pub fn offers(canvas: &mut Canvas, frame: &Frame) {
+/// Whatever could be loaded or unloaded now, below a height that the warnings leave, for a pilot who sees no list of the systems.
+pub fn offers(canvas: &mut Canvas, frame: &Frame, top: f32) {
     let rows: Vec<Row> = cargo(frame).into_iter().filter(|r| r.color == GREEN).collect();
     if rows.is_empty() {
         return;
     }
     let across = rows.iter().map(|r| 40.0 + width(&r.name, 16.0) + width(&r.value, 16.0)).fold(0.0, f32::max);
-    let at = warning_place(canvas) - Vec2::X * across / 2.0;
+    let at = Vec2::new((canvas.size.x - across) / 2.0, top);
     canvas.plate(at, at + Vec2::new(across, rows.len() as f32 * ROW - 4.0), 1.4);
     rows.iter().enumerate().for_each(|(i, row)| row.draw(canvas, at + Vec2::Y * i as f32 * ROW, across));
 }
@@ -528,18 +535,68 @@ pub fn equipment(frame: &Frame) -> Vec<Row> {
     rows
 }
 
-/// Columns of the systems of a ship or a vehicle beside the state of the unit.
-fn systems(canvas: &mut Canvas, frame: &Frame) {
-    let bottom = canvas.size.y - 26.0;
-    let mut left = LEFT;
-    for column in equipment(frame).chunks(ROWS) {
-        // The column grows with long names of weapons.
-        let across = column.iter().map(|r| 34.0 + width(&r.name, 16.0) + width(&r.value, 16.0)).fold(200.0, f32::max);
-        let top = bottom - (column.len() - 1) as f32 * ROW;
-        canvas.plate(Vec2::new(left, top), Vec2::new(left + across, bottom + 18.0), 1.0);
-        column.iter().enumerate().for_each(|(i, row)| row.draw(canvas, Vec2::new(left, top + i as f32 * ROW), across));
+/// Rows of systems below each other, with the place of the upper left one and their width.
+struct Column {
+    at: Vec2,
+    across: f32,
+    rows: Vec<Row>,
+}
+
+impl Column {
+    /// Area with the frame of its background.
+    fn area(&self) -> Rect {
+        Rect::from_corners(self.at - Vec2::new(8.0, 5.0), self.at + Vec2::new(self.across + 8.0, (self.rows.len() - 1) as f32 * ROW + 23.0))
+    }
+}
+
+/// Spreads rows over columns that end before an edge. They become higher only when they do not fit otherwise, and never those that stand below the help, whose right edge is given.
+fn spread(rows: Vec<Row>, bottom: f32, edge: f32, help: f32) -> Vec<Column> {
+    let count = rows.len();
+    let across = |rows: &[Row]| rows.iter().map(|r| 34.0 + width(&r.name, 16.0) + width(&r.value, 16.0)).fold(200.0, f32::max);
+    // Numbers of rows in the columns, or nothing if they would pass the edge.
+    let divide = |highest: usize| {
+        let (mut left, mut from, mut parts) = (LEFT, 0, vec![]);
+        while from < count {
+            let part = (count - from).min(if left < help { ROWS } else { highest });
+            let right = left + across(&rows[from..from + part]);
+            parts.push(part);
+            if right + 8.0 > edge && highest < count {
+                return None;
+            }
+            (left, from) = (right + 28.0, from + part);
+        }
+        Some(parts)
+    };
+    let parts = (ROWS..=count.max(ROWS)).find_map(divide).unwrap_or_default();
+    let (mut left, mut rest, mut columns) = (LEFT, rows.into_iter(), vec![]);
+    for part in parts {
+        let rows: Vec<Row> = rest.by_ref().take(part).collect();
+        let across = across(&rows);
+        columns.push(Column { at: Vec2::new(left, bottom - (part - 1) as f32 * ROW), across, rows });
         left += across + 28.0;
     }
+    columns
+}
+
+/// Room that the stick takes beside the systems.
+const STICK: f32 = 24.0;
+const BESIDE_STICK: f32 = 14.0;
+
+/// Columns of the systems beside the state of the unit, which leave the round display and the stick free. An aircraft has its systems in the block of its own state.
+fn systems(canvas: &Canvas, frame: &Frame) -> Vec<Column> {
+    if frame.handling == Handling::Aircraft {
+        return vec![];
+    }
+    let edge = if frame.show.large_map { canvas.size.x } else { tactical::edge(canvas, frame.handling) };
+    let stick = if frame.handling.has_stick(frame.piloting) { 2.0 * STICK + BESIDE_STICK } else { 0.0 };
+    spread(equipment(frame), canvas.size.y - 26.0, edge - stick, canvas.help_edge())
+}
+
+/// Middle of the stick at the lower edge, which makes room for the systems, and its radius.
+pub fn stick_place(canvas: &Canvas, frame: &Frame) -> (Vec2, f32) {
+    let middle = canvas.size.x / 2.0;
+    let end = systems(canvas, frame).last().map_or(0.0, |c| c.area().max.x);
+    (Vec2::new(if end > middle - STICK { end + BESIDE_STICK + STICK } else { middle }, canvas.size.y - 38.0), STICK)
 }
 
 #[cfg(test)]
@@ -553,6 +610,20 @@ mod tests {
             let area = crate::canvas::area(place, align, 14.0, "SHIP\n12.0 km");
             assert!(area.intersect(bevy::math::Rect::from_center_half_size(at, Vec2::splat(14.0))).is_empty() && area.inflate(6.0).contains(at + (area.center() - at).clamp_length_max(14.0)));
         }
+    }
+
+    #[test]
+    fn systems_end_before_the_round_display() {
+        let rows = |count: usize, name: &str| (0..count).map(|_| Row { key: "1".into(), name: name.into(), value: "READY".into(), color: GREEN }).collect::<Vec<_>>();
+        let sizes = |columns: &[Column]| columns.iter().map(|c| c.rows.len()).collect::<Vec<_>>();
+        // The edge of a narrow window, and of a wide one.
+        for (count, edge, help, wanted) in [(4, 814.0, 0.0, vec![4]), (14, 814.0, 0.0, vec![7, 7]), (14, 814.0, 340.0, vec![5, 9]), (14, 1195.0, 340.0, vec![5, 5, 4]), (0, 814.0, 0.0, vec![])] {
+            let columns = spread(rows(count, "WEAPON"), 800.0, edge, help);
+            assert_eq!(sizes(&columns), wanted, "{count} rows up to {edge}");
+            assert!(columns.iter().all(|c| c.area().max.x <= edge && c.area().max.y == 823.0) && columns.windows(2).all(|c| c[0].area().max.x < c[1].area().min.x));
+        }
+        // Without enough room for two columns all rows stand in one, and none is lost.
+        assert_eq!(sizes(&spread(rows(14, "A WEAPON WITH A LONG NAME"), 800.0, 700.0, 0.0)), [14]);
     }
 
     #[test]

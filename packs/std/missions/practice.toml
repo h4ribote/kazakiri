@@ -367,7 +367,7 @@ do = [
 
 [triggers.team_back]
 when = { all = [{ done = "teams_out" }, { manned = "badger" }, { any = [{ carried = "team_1" }, { carried = "team_2" }] }] }
-do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "乗った。もう 1 つも乗せるなら Shift + F だ。", en = "They are aboard. Shift + F also takes the other team." } } }]
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "乗った。もう 1 つも乗せるなら K だ。", en = "They are aboard. K also takes the other team." } } }]
 
 # The carrier that swims.
 [triggers.in_otter]

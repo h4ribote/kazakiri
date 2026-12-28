@@ -12,5 +12,4 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     let corner = status_corner(canvas) + Vec2::Y * 79.0;
     canvas.plate(corner - Vec2::Y * 4.0, corner + Vec2::new(vehicle::SCALE, 19.0), DENSE);
     condition(canvas, frame, corner);
-    vehicle::progress(canvas, frame);
 }

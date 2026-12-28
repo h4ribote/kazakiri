@@ -1,7 +1,8 @@
 //! State of a vehicle: speed and heading, the brake, and a figure that shows how hull, turret and view lie to each other.
 
-use super::{AMBER, DENSE, DIM, Frame, GREEN, WHITE, condition, right_column, sight, speed, status_corner, warning_place};
-use crate::canvas::{Align, Canvas, turned, width};
+use super::warnings::{Urgency, Warning};
+use super::{AMBER, DENSE, DIM, Frame, GREEN, WHITE, condition, right_column, sight, speed, status_corner};
+use crate::canvas::{Align, Canvas, turned};
 use crate::words::degrees;
 use bevy::prelude::{Alpha, Vec2};
 use kazakiri_data::unit::Motion;
@@ -28,23 +29,12 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
         canvas.text(corner - Vec2::Y * row, Align::Left, 16.0, WHITE, note);
     }
     condition(canvas, frame, corner);
-    progress(canvas, frame);
 }
 
-/// Shows with a bar how far loading, unloading or setting up has come, and tells whether any of this is under way. The large map covers the place of the bar and names the progress itself.
-pub fn progress(canvas: &mut Canvas, frame: &Frame) -> bool {
-    let Some((text, share)) = passing(frame).or_else(|| unfolding(frame)) else { return false };
-    if frame.show.large_map {
-        return true;
-    }
-    let at = warning_place(canvas);
-    let half = SCALE.max(width(&text, 20.0) + 12.0) / 2.0;
-    canvas.plate(at - Vec2::X * half, at + Vec2::new(half, 32.0), 1.0);
-    canvas.text(at, Align::Center, 20.0, AMBER, text);
-    let bar = at + Vec2::new(-SCALE / 2.0, 29.0);
-    canvas.line(bar, bar + Vec2::X * SCALE, 1.4, DIM.with_alpha(0.3));
-    canvas.line(bar, bar + Vec2::X * SCALE * share as f32, 3.0, AMBER);
-    true
+/// How far loading, unloading or setting up has come, as long as any of this is under way.
+pub fn progress(frame: &Frame) -> Option<Warning> {
+    let (text, share) = passing(frame).or_else(|| unfolding(frame))?;
+    Some(Warning { share: Some(share), ..Warning::new(Urgency::Progress, 20.0, AMBER, text) })
 }
 
 /// The same as a line for the large map.
