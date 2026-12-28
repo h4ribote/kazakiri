@@ -1,16 +1,15 @@
-//! Under water: the light that fades with the depth, the surface from below, and the bottom around the viewer.
+//! Under water: the light that fades with the depth, the surface from below, the bottom, and what floats in the water.
+
+pub mod bed;
+pub mod specks;
 
 use super::Look;
-use super::facets::{self, Facets, Rgb, linear, mix, scaled};
+use super::facets::{Rgb, linear, mix, scaled};
 use super::sea::Backing;
 use super::sky::{Cloud, Daylight, Dome, Hour};
-use crate::place::{Anchor, Screen, Viewpoint};
-use crate::session::Session;
-use bevy::light::{NotShadowCaster, NotShadowReceiver};
+use super::tiles::Above;
+use crate::place::Viewpoint;
 use bevy::prelude::*;
-use kazakiri_sim::glam::DVec3;
-use kazakiri_terrain::Terrain;
-use kazakiri_terrain::noise::Dice;
 
 /// Distance in metres that is seen through the water.
 const CLEARNESS: f32 = 330.0;
@@ -19,30 +18,31 @@ const SKYLIGHT: f32 = 90.0;
 const SUNBEAMS: f32 = 30.0;
 /// Shares of the light of the sky that the water and what is in it never fall below, so that a boat stays visible at any depth.
 const GLOOM: [f32; 2] = [0.3, 0.5];
-/// Cells of the bottom around the viewer in each direction, and the side of one in metres.
-const CELLS: i32 = 24;
-const CELL: f64 = 20.0;
-/// Cells by which the viewer moves until the bottom is made again.
-const MOVED: f64 = 4.0;
+/// Depth in metres down to which the water has the tint of the shallows, and the share of that tint at the surface.
+const TINTED: f32 = 14.0;
+const TINT: f32 = 0.45;
+/// Brightness of the specks relative to the water around them, and the change from which their material follows.
+const GLINT: f32 = 1.5;
+const NOTICED: f32 = 0.004;
 
 /// What changes while the viewer is under water.
 #[derive(Resource)]
 pub struct Deep {
     under: bool,
-    /// Materials of the sea and of its bottom.
+    /// Materials of the sea, of its bottom with everything on it, and of what floats in it.
     water: Handle<StandardMaterial>,
     ground: Handle<StandardMaterial>,
+    specks: Handle<StandardMaterial>,
 }
 
 impl Deep {
     pub fn new(water: Handle<StandardMaterial>, materials: &mut Assets<StandardMaterial>) -> Deep {
-        Deep { under: false, water, ground: facets::matte(materials) }
+        // Leaves and specks are seen from both sides.
+        let ground = materials.add(StandardMaterial { perceptual_roughness: 0.95, reflectance: 0.15, cull_mode: None, ..default() });
+        let specks = materials.add(StandardMaterial { base_color: Color::BLACK, unlit: true, cull_mode: None, ..default() });
+        Deep { under: false, water, ground, specks }
     }
 }
-
-/// Part of the bottom around the viewer.
-#[derive(Component)]
-pub struct Bed;
 
 /// Share of the light of the sky at a depth, which falls toward a least one.
 fn skylight(depth: f32, least: f32) -> f32 {
@@ -51,13 +51,15 @@ fn skylight(depth: f32, least: f32) -> f32 {
 
 /// Color of the water at a depth.
 fn murk(look: &Look, light: f32, depth: f32) -> Rgb {
-    scaled(mix(linear(look.ground.sea_deep), linear(look.ground.sea_bright), 0.6), light * skylight(depth, GLOOM[0]))
+    let open = mix(linear(look.ground.sea_deep), linear(look.ground.sea_bright), 0.6);
+    let near = mix(open, linear(look.ground.sea_shallow), TINT * (-depth / TINTED).exp());
+    scaled(near, light * skylight(depth, GLOOM[0]))
 }
 
 /// Changes light, haze and sky when the viewer goes below the surface or comes up again, and keeps the light in step with the depth.
 pub fn submerge(
     view: Res<Viewpoint>, look: Res<Look>, hour: Res<Hour>, mut deep: ResMut<Deep>, mut materials: ResMut<Assets<StandardMaterial>>, (mut clear, mut ambient): (ResMut<ClearColor>, ResMut<GlobalAmbientLight>), mut fog: Query<&mut DistanceFog>, mut lights: Query<&mut DirectionalLight>,
-    mut above: Query<&mut Visibility, Or<(With<Dome>, With<Cloud>, With<Backing>)>>,
+    mut above: Query<&mut Visibility, Or<(With<Dome>, With<Cloud>, With<Backing>, With<Above>)>>,
 ) {
     let depth = -view.0.y as f32;
     let under = depth > 0.0;
@@ -72,11 +74,20 @@ pub fn submerge(
         // The water swallows the red light first.
         day.ambient = GlobalAmbientLight { color: Color::linear_rgb(0.3 + 0.7 * r / strongest, 0.4 + 0.6 * g / strongest, 1.0), brightness: day.ambient.brightness * skylight(depth, GLOOM[1]), ..day.ambient };
         day.sun *= (-depth / SUNBEAMS).exp();
+        // They are pale rather than blue.
+        let glint = scaled(mix([r, g, b], [strongest; 3], 0.5), GLINT);
+        let shown = materials.get(&deep.specks).map(|m| m.base_color.to_linear());
+        if shown.is_none_or(|c| [c.red, c.green, c.blue].iter().zip(glint).any(|(a, b)| (a - b).abs() > NOTICED))
+            && let Some(mut specks) = materials.get_mut(&deep.specks)
+        {
+            specks.base_color = Color::linear_rgb(glint[0], glint[1], glint[2]);
+        }
     }
     clear.0 = day.fog.color;
     *ambient = day.ambient;
     fog.iter_mut().for_each(|mut f| *f = day.fog.clone());
-    lights.iter_mut().for_each(|mut l| l.illuminance = day.sun);
+    // Water scatters the light of the sun, so that nothing casts a sharp shadow in it.
+    lights.iter_mut().for_each(|mut l| (l.illuminance, l.shadow_maps_enabled) = (day.sun, !under));
     if under == deep.under {
         return;
     }
@@ -89,48 +100,13 @@ pub fn submerge(
     }
 }
 
-/// Shows the bottom around a viewer under water, and takes it away above.
-pub fn lay_bed(mut commands: Commands, view: Res<Viewpoint>, look: Res<Look>, session: Res<Session>, deep: Res<Deep>, mut meshes: ResMut<Assets<Mesh>>, beds: Query<(Entity, &Anchor), With<Bed>>) {
-    let near = |at: DVec3| (at - view.0).with_y(0.0).abs().max_element() < MOVED * CELL;
-    let under = view.0.y < 0.0;
-    if under && beds.iter().any(|(_, anchor)| near(anchor.0)) || !under && beds.is_empty() {
-        return;
-    }
-    beds.iter().for_each(|(bed, _)| commands.entity(bed).despawn());
-    if !under {
-        return;
-    }
-    let middle = (view.0 / CELL).round().with_y(0.0) * CELL;
-    let mesh = meshes.add(bed(&session.world.terrain, &look, middle));
-    commands.spawn((Bed, Mesh3d(mesh), MeshMaterial3d(deep.ground.clone()), Anchor(middle), Transform::default(), NotShadowCaster, NotShadowReceiver, DespawnOnExit(Screen::Mission)));
-}
-
-/// Facets of the ground below the sea around a place that lies on the grid of the cells.
-fn bed(terrain: &Terrain, look: &Look, middle: DVec3) -> Mesh {
-    let row = (2 * CELLS + 1) as usize;
-    let point = |n: usize| {
-        let (x, z) = ((n % row) as f64 * CELL - CELLS as f64 * CELL, (n / row) as f64 * CELL - CELLS as f64 * CELL);
-        Vec3::new(x as f32, terrain.ground(middle.x + x, middle.z + z).min(1.0) as f32, z as f32)
-    };
-    let points: Vec<Vec3> = (0..row * row).map(point).collect();
-    let sand = scaled(linear(look.ground.beach), 0.6);
-    let mut f = Facets::default();
-    for (i, k) in (0..row - 1).flat_map(|k| (0..row - 1).map(move |i| (i, k))) {
-        let [a, b, c, d] = [(i, k), (i, k + 1), (i + 1, k + 1), (i + 1, k)].map(|(i, k)| points[k * row + i]);
-        // The shade belongs to the place, so that the bottom stays the same while the viewer moves.
-        let place = [(middle.x / CELL) as i64 + i as i64, (middle.z / CELL) as i64 + k as i64];
-        let mut dice = Dice::at(place[0], place[1], 71);
-        for t in if dice.roll() < 0.5 { [[a, b, c], [a, c, d]] } else { [[a, b, d], [b, c, d]] } {
-            f.tri(t, scaled(sand, 1.0 + dice.between(-0.16, 0.16)));
-        }
-    }
-    f.mesh()
-}
-
 #[cfg(test)]
 mod tests {
+    use super::bed::Bed;
+    use super::specks::Specks;
     use super::*;
     use kazakiri_data::map::{Environment, Ground};
+    use kazakiri_sim::glam::DVec3;
 
     fn look() -> Look {
         Look { environment: Environment::default(), ground: Ground::default() }
@@ -146,7 +122,8 @@ mod tests {
         app.world_mut().spawn(day.fog.clone());
         app.world_mut().spawn(DirectionalLight { illuminance: day.sun, ..default() });
         app.world_mut().spawn((Dome, Visibility::Inherited));
-        app.add_systems(Update, (submerge, lay_bed));
+        app.world_mut().spawn((Above, Visibility::Inherited));
+        app.add_systems(Update, (submerge, bed::lay, specks::float));
         app
     }
 
@@ -158,6 +135,8 @@ mod tests {
         let fog = world.query::<&DistanceFog>().single(world).unwrap().falloff.clone();
         let sun = world.query::<&DirectionalLight>().single(world).unwrap().illuminance;
         let sky = *world.query_filtered::<&Visibility, With<Dome>>().single(world).unwrap() != Visibility::Hidden;
+        let land = *world.query_filtered::<&Visibility, With<Above>>().single(world).unwrap() != Visibility::Hidden;
+        assert_eq!(sky, land);
         (fog, sun, sky, world.query::<&Bed>().iter(world).count())
     }
 
@@ -169,7 +148,7 @@ mod tests {
         assert!(before.2 && before.3 == 0);
         let shallow = seen(&mut app, sea - DVec3::Y * 5.0);
         let deep = seen(&mut app, sea - DVec3::Y * 40.0);
-        assert!(!shallow.2 && (shallow.3, deep.3) == (1, 1) && before.1 > shallow.1 && shallow.1 > deep.1);
+        assert!(!shallow.2 && shallow.3 > 0 && deep.3 > shallow.3 && before.1 > shallow.1 && shallow.1 > deep.1);
         assert_ne!(format!("{:?}", before.0), format!("{:?}", deep.0));
         let water = app.world().resource::<Deep>().water.clone();
         let culled = |app: &App| app.world().resource::<Assets<StandardMaterial>>().get(&water).unwrap().cull_mode.is_some();
@@ -180,15 +159,27 @@ mod tests {
     }
 
     #[test]
-    fn the_bottom_follows_the_viewer_without_changing_its_shape() {
-        let session = crate::session::tests::afloat();
-        let corners = |middle: DVec3| {
-            let mesh = bed(&session.world.terrain, &look(), middle);
-            let points: Vec<DVec3> = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap().iter().map(|p| Vec3::from(*p).as_dvec3() + middle).collect();
-            points.into_iter().map(|p| format!("{:.0} {:.0} {:.1}", p.x, p.z, p.y)).collect::<std::collections::BTreeSet<_>>()
+    fn the_bottom_and_the_specks_follow_a_viewer_under_water() {
+        let mut app = app();
+        let place = DVec3::new(-15_000.0, -30.0, 1000.0);
+        let count = |app: &mut App, at: DVec3, frames: usize| {
+            (0..frames).for_each(|_| _ = seen(app, at));
+            let world = app.world_mut();
+            (world.query::<&Bed>().iter(world).count(), world.query::<&Specks>().iter(world).count())
         };
-        let place = DVec3::new(-15_000.0, 0.0, 1000.0);
-        let (a, b) = (corners(place), corners(place + DVec3::X * 4.0 * CELL));
-        assert!(a.intersection(&b).count() > a.len() * 9 / 10, "{} of {}", a.intersection(&b).count(), a.len());
+        let first = count(&mut app, place, 1);
+        let whole = count(&mut app, place, 30);
+        assert!(first.0 < whole.0 && whole.0 > 15 && whole.1 == 8, "{first:?} at first, and {whole:?} after a while");
+        assert_eq!(count(&mut app, place, 1), whole, "nothing is added when the viewer rests");
+        let far = count(&mut app, place + DVec3::X * 3000.0, 30);
+        assert!(far.0 < 40 && far.1 == 8, "{far:?} after a long way");
+        assert_eq!(count(&mut app, place + DVec3::Y * 40.0, 2), (0, 0));
+    }
+
+    #[test]
+    fn light_fades_with_the_depth_and_green_light_first() {
+        let colors: Vec<Rgb> = [1.0, 15.0, 60.0, 200.0].map(|depth| murk(&look(), 1.0, depth)).into();
+        assert!(colors.windows(2).all(|c| (0..3).all(|i| c[1][i] < c[0][i])), "{colors:?}");
+        assert!(colors[0][1] / colors[0][2] > 1.1 * colors[2][1] / colors[2][2], "{colors:?}");
     }
 }

@@ -6,6 +6,7 @@ mod helicopter;
 mod landing;
 mod practice;
 pub mod ready;
+mod wrecks;
 
 use crate::atlas::Atlas;
 use crate::checks::Checks;

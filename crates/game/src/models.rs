@@ -1,8 +1,9 @@
 //! Models of units with their moving parts, flames and visible stores. Which parts move, and by what, comes from the model definitions.
 
 use crate::place::{Origin, Phase, Screen, Stage, Viewpoint};
-use crate::session::{Content, Session, begin};
+use crate::session::{Content, Session, Tick, begin};
 use crate::view::View;
+use crate::wrecks::{self, Wreck};
 use bevy::asset::{LoadState, RecursiveDependencyLoadState};
 use bevy::camera::primitives::Aabb;
 use bevy::camera::visibility::VisibilitySystems;
@@ -15,7 +16,7 @@ use kazakiri_data::model::{SETUP_INPUT, numbered};
 use kazakiri_data::unit::{Component as Spec, Motion};
 use kazakiri_data::{Id, Model};
 use kazakiri_sim::flight::facing;
-use kazakiri_sim::glam::DVec3;
+use kazakiri_sim::glam::{DQuat, DVec3};
 use kazakiri_sim::world::TICK;
 use kazakiri_sim::{Kind, Unit, UnitId};
 use std::collections::BTreeSet;
@@ -26,6 +27,8 @@ use std::sync::Arc;
 pub struct Shown {
     pub unit: UnitId,
     kind: Arc<Kind>,
+    /// Last position and attitude of the unit after it was destroyed, and their time.
+    fell: Option<(DVec3, DQuat, f64)>,
     joints: Vec<Joint>,
     /// Values of the animations and then of the slides in the order of the model.
     values: Vec<Smooth>,
@@ -176,7 +179,8 @@ impl Plugin for ModelPlugin {
             .add_observer(find_parts)
             .add_systems(OnEnter(Screen::Mission), fill_wardrobe.after(begin).run_if(resource_exists::<Session>))
             .add_systems(OnExit(Screen::Mission), |mut cast: ResMut<Cast>| cast.0.clear())
-            .add_systems(Update, (match_units, place_units).chain().in_set(Stage::Place))
+            .add_systems(Tick, trace_fall)
+            .add_systems(Update, (match_units, (place_units, wrecks::sink)).chain().in_set(Stage::Place))
             .add_systems(Update, rehearse.in_set(Stage::Place).run_if(in_state(Phase::Loading)))
             // After new scenes have been spawned, so that their first frame already shows the right pose.
             .add_systems(PostUpdate, ((move_parts, find_posts).chain(), show_flames, show_stores).before(TransformSystems::Propagate).before(VisibilitySystems::VisibilityPropagate).run_if(in_state(Screen::Mission).and_then(resource_exists::<Session>)));
@@ -232,11 +236,16 @@ fn rehearse(mut commands: Commands, wardrobe: Res<Wardrobe>, view: Res<Viewpoint
 pub struct Rehearsal;
 
 /// Adds models of units that have appeared and removes those of units that are gone.
-fn match_units(mut commands: Commands, wardrobe: Res<Wardrobe>, content: Res<Content>, session: Res<Session>, mut cast: ResMut<Cast>) {
+fn match_units(mut commands: Commands, wardrobe: Res<Wardrobe>, content: Res<Content>, session: Res<Session>, shown: Query<&Shown>, mut cast: ResMut<Cast>) {
     cast.0.retain(|unit, entity| {
         let exists = session.world.get(*unit).is_some();
         if !exists {
-            commands.entity(*entity).despawn();
+            // Sunken ships go on to the ground.
+            let last = shown.get(*entity).ok().and_then(|s| Some((&s.kind, s.fell?)));
+            match last.and_then(|(kind, (at, turn, time))| Wreck::of(kind, at, turn, &session.world.terrain, time)) {
+                Some(wreck) => _ = commands.entity(*entity).remove::<Shown>().insert(wreck),
+                None => commands.entity(*entity).despawn(),
+            }
         }
         exists
     });
@@ -273,7 +282,7 @@ fn match_units(mut commands: Commands, wardrobe: Res<Wardrobe>, content: Res<Con
                 stores.push(Store { entity, component, mount });
             }
         }
-        commands.entity(root).insert(Shown { unit: unit.id, kind: kind.clone(), joints: vec![], values: vec![], cycles: vec![], shows: vec![], hidden_inside: vec![], fickle: vec![], flames, stores, posts: [None; 3], carriers: vec![] });
+        commands.entity(root).insert(Shown { unit: unit.id, kind: kind.clone(), fell: None, joints: vec![], values: vec![], cycles: vec![], shows: vec![], hidden_inside: vec![], fickle: vec![], flames, stores, posts: [None; 3], carriers: vec![] });
         cast.0.insert(unit.id, root);
     }
 }
@@ -372,6 +381,15 @@ fn find_parts(
         if let Some(part) = carrier(mount) {
             f.mount = on_part(part, f.mount);
             commands.entity(f.entity).insert(ChildOf(part));
+        }
+    }
+}
+
+/// Follows destroyed units until they are gone.
+fn trace_fall(session: Res<Session>, mut shown: Query<&mut Shown>) {
+    for unit in session.world.units().iter().filter(|u| !u.alive()) {
+        if let Some(mut s) = shown.iter_mut().find(|s| s.unit == unit.id) {
+            s.fell = Some((unit.position, unit.attitude, session.time()));
         }
     }
 }

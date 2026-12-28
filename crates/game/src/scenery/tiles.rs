@@ -175,6 +175,10 @@ enum State {
     Shown(Option<Entity>),
 }
 
+/// Something that nobody sees from under water, because it lies above the surface.
+#[derive(Component)]
+pub struct Above;
+
 /// A surface that is divided into squares.
 pub struct Surface {
     extent: Extent,
@@ -184,6 +188,10 @@ pub struct Surface {
     reach: f64,
     builder: Arc<dyn Builder>,
     dress: Dress,
+    /// It hides everything above it from a viewer under water, and is not hidden itself.
+    lid: bool,
+    /// The viewer is under water.
+    under: bool,
     /// Time of the frame, from which squares appear and vanish.
     now: f32,
     squares: HashMap<Square, State>,
@@ -211,6 +219,8 @@ impl Surface {
             reach: *look.environment.visibility * 1.5,
             builder: Arc::new(builder),
             dress: dress.into(),
+            lid: false,
+            under: false,
             now: 0.0,
             squares: default(),
             divided: default(),
@@ -222,6 +232,11 @@ impl Surface {
             gaze: default(),
             awaited: vec![],
         }
+    }
+
+    /// The same as the surface of the sea, which is seen from below as well.
+    pub fn seen_from_below(self) -> Surface {
+        Surface { lid: true, ..self }
     }
 
     /// Part of the height above the surface that counts as distance for the levels below 0.
@@ -298,6 +313,9 @@ impl Surface {
         let shape = Mesh3d(meshes.add(mesh));
         let mut entity = commands.spawn((shape, anchor, Transform::from_scale(Vec3::splat(scale)), DespawnOnExit(Screen::Mission)));
         bounds.into_iter().for_each(|b| _ = entity.insert(Aabb::from_min_max(-b, b)));
+        if !self.lid {
+            entity.insert((Above, if self.under { Visibility::Hidden } else { Visibility::Inherited }));
+        }
         match &self.dress {
             Dress::Ground(material) => _ = entity.insert((MeshMaterial3d(material.clone()), NotShadowCaster)),
             Dress::Shade(material) => _ = entity.insert((MeshMaterial3d(material.clone()), RenderLayers::layer(SHADE_LAYER))),
@@ -370,6 +388,7 @@ impl Surface {
             commands.entity(entity).despawn();
         }
         self.now = time.elapsed_secs();
+        self.under = view.y < 0.0;
         self.notice(felled, things);
         let step = self.aim(aimed, view, time.delta_secs_f64());
         let chosen = self.choose(view);

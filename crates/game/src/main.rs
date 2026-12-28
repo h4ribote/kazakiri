@@ -28,6 +28,7 @@ mod tests;
 mod veil;
 mod view;
 mod words;
+mod wrecks;
 
 use anyhow::Context;
 use bevy::app::ScheduleRunnerPlugin;

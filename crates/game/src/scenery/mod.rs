@@ -83,7 +83,7 @@ impl Plugin for SceneryPlugin {
                 commands.insert_resource(ChangedThings::default());
                 commands.insert_resource(Aimed::default());
             })
-            .add_systems(Update, (((fade::settle, stream).chain(), sky::surround, deep::lay_bed).before(place_anchors), (sky::haze, deep::submerge).chain(), sky::move_dome, sky::stretch_shadows, sea::move_backing, turn, fade::clear, wires::clear).in_set(Stage::Place));
+            .add_systems(Update, (((fade::settle, stream).chain(), sky::surround, deep::bed::lay, deep::specks::float).before(place_anchors), (sky::haze, deep::submerge).chain(), sky::move_dome, sky::stretch_shadows, sea::move_backing, turn, fade::clear, wires::clear).in_set(Stage::Place));
     }
 }
 
@@ -104,7 +104,7 @@ fn surfaces(
     sea::spawn_backing(&mut commands, meshes.add(sea.backing()), water.clone());
     commands.insert_resource(Deep::new(water.clone(), &mut materials));
     let map = || Extent::Map(terrain.half_size);
-    let mut all = vec![Surface::new(map(), ground::LEVELS, &look, facets::matte(&mut materials), land), Surface::new(Extent::Endless, 0..=6, &look, water, sea)];
+    let mut all = vec![Surface::new(map(), ground::LEVELS, &look, facets::matte(&mut materials), land), Surface::new(Extent::Endless, 0..=6, &look, water, sea).seen_from_below()];
     let (paints, stock, detail) = (Paints::new(&mut covers), Arc::new(cover::Stock::new(terrain.clone(), content.library.clone())), settings.detail);
     let shown = cover::Cover { stock: stock.clone(), floor: facets::scaled(facets::linear(look.ground.forest), 0.9), detail };
     all.push(Surface::new(map(), cover::FINEST..=cover::COARSEST, &look, Dress::Cover(paints.clone()), shown));
