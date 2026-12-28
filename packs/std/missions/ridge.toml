@@ -83,12 +83,11 @@ unit = "std:red_apc"
 side = "red"
 start = { at = [-1220, 830], heading = "230deg" }
 
-# Drives ahead of the column to its post beside the road, where the high hill hides it from the south.
+# Comes ahead of the column to its post beside the road, where the high hill hides it from the south.
 [units.flak]
 unit = "std:red_aa_vehicle"
 side = "red"
-start = { at = [1600, -30], heading = "250deg", speed = "20km/h" }
-orders = { route = "to_gap" }
+start = { at = [900, 100], heading = "290deg" }
 waits = true
 
 # The column comes along the road from the town.
@@ -137,10 +136,6 @@ points = [[-3440, -5900]]
 speed = "45m/s"
 altitude = "1400m"
 
-[routes.to_gap]
-points = [[900, 100]]
-speed = "34km/h"
-
 # The column halts beside the farm before it goes on to the airfield.
 [routes.advance]
 points = [[1930, 200], [500, 340], [-450, 660], [-1300, 690]]
@@ -160,7 +155,7 @@ at = [-3440, -5900]
 radius = "350m"
 
 [zones.shadow_1]
-at = [-1000, -1440]
+at = [-1000, -1410]
 radius = "170m"
 
 [zones.shadow_2]
@@ -197,7 +192,7 @@ at = [-4300, -1450]
 radius = "250m"
 
 [objectives.column]
-text = { ja = "赤軍の戦車の列が飛行場に着く前に、全滅させる", en = "Destroy the whole red column before it reaches the airfield" }
+text = { ja = "戦車の列を飛行場の手前で全滅させる", en = "Destroy the column before the airfield" }
 mark = { zone = "airfield_side" }
 
 [objectives.home]
@@ -226,7 +221,7 @@ required = false
 hidden = true
 
 [objectives.flak]
-text = { ja = "自走対空車両を撃破する (円から撃つとよい)", en = "Destroy the anti-aircraft vehicle (best from the circle)" }
+text = { ja = "自走対空車両をここから撃破する", en = "Destroy the anti-aircraft vehicle from here" }
 required = false
 hidden = true
 mark = { zone = "shoulder" }
@@ -279,6 +274,12 @@ do = [{ complete = "shadow_2" }]
 [triggers.scouts_gone]
 when = { destroyed = ["scout_1", "scout_2", "scout_3"] }
 do = [{ complete = "scouts" }]
+
+# Time to hide before the anti-aircraft vehicle arrives.
+[triggers.back]
+when = { all = [{ done = "scouts_gone" }, { manned = "heron_1" }] }
+delay = "2s"
+do = [{ message = { from = { ja = "ケストレル", en = "Kestrel" }, text = { ja = "農場は片付いた。すぐに陰へ沈んで、そこにいろ。列の前には、いつも自走対空車両が来る。今は空に出るな。", en = "The farm is clear. Sink into the shadow at once, and stay there. An anti-aircraft vehicle always comes ahead of a column. This is no time to be in the open." } } }]
 
 # The hidden vehicle behind the high hill.
 [triggers.search]
@@ -336,9 +337,9 @@ do = [
 # The column.
 [triggers.advance]
 when = { any = [{ done = "scouts_gone" }, { time = "10min" }] }
-delay = "20s"
+delay = "45s"
 do = [
-    { spawn = ["flak", "fang_1","fang_2", "fang_3", "fang_4", "fang_5"] },
+    { spawn = ["flak", "fang_1", "fang_2", "fang_3", "fang_4", "fang_5"] },
     { order = { unit = "heron_1", orders = { attack = ["scout_1", "scout_2", "scout_3", "fang_1", "fang_2", "fang_3", "fang_4", "fang_5"] } } },
     { order = { unit = "heron_2", orders = { attack = ["fang_1", "fang_2", "fang_3", "fang_4", "fang_5"] } } },
 ]

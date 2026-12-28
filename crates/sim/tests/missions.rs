@@ -707,7 +707,7 @@ fn a_player_is_led_through_the_shadows_of_the_ridge() {
             hover(&mut w, heron, [x, z], *h);
             sees(&w, scout)
         });
-        assert!(height.is_some_and(|h| h <= 100.0), "{shadow}: {height:?}");
+        assert!(height.is_some_and(|h| h <= 110.0), "{shadow}: {height:?}");
         hover(&mut w, heron, [x, z], height.unwrap() + 6.0);
         events.extend(run(&mut w, 1.0, |_| {}));
         let target = w.find(scout).unwrap();
@@ -731,8 +731,8 @@ fn a_player_is_led_through_the_shadows_of_the_ridge() {
     hover(&mut w, heron, [-4300.0, 1450.0], 0.0);
     assert!(w.find("flak").is_none());
     kill(&mut w, "scout_1");
-    let events = run(&mut w, 75.0, |_| {});
-    assert_eq!([said(&events, "The column has left the town"), said(&events, "Come to my seat with N"), said(&events, "There it is")], [1, 1, 0]);
+    let events = run(&mut w, 100.0, |_| {});
+    assert_eq!(["Sink into the shadow at once", "The column has left the town", "Come to my seat with N", "There it is"].map(|part| said(&events, part)), [1, 1, 1, 0]);
     let events = run(&mut w, 330.0, |_| {});
     assert_eq!([said(&events, "There it is"), said(&events, "You may leave it alone")], [1, 1]);
     assert_eq!((objective(&w, "found"), objective(&w, "flak")), (Status::Complete, Status::Open));
