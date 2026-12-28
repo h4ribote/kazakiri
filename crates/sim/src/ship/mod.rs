@@ -35,6 +35,7 @@ use kazakiri_data::unit::motion::Ship;
 use kazakiri_data::unit::{Class, Motion};
 use kazakiri_terrain::Terrain;
 use kazakiri_terrain::layout::ThingId;
+use kazakiri_terrain::line::distance_to_segment;
 use kazakiri_terrain::noise::smooth;
 use std::collections::BTreeMap;
 use std::f64::consts::{PI, TAU};
@@ -259,11 +260,7 @@ impl Waters<'_> {
     /// Whether a move of the middle of a ship leads closer to a known mine than a distance. From one that is closer already it only has to lead away.
     fn mined(&self, from: DVec3, to: DVec3, space: f64) -> bool {
         let (a, b) = (flat(from), flat(to));
-        let way = b - a;
-        self.mines.iter().any(|m| {
-            let share = ((*m - a).dot(way) / way.length_squared().max(1e-9)).clamp(0.0, 1.0);
-            (a + way * share).distance(*m) < space.min(a.distance(*m) - 1e-6)
-        })
+        self.mines.iter().any(|m| distance_to_segment(*m, a, b).0 < space.min(a.distance(*m) - 1e-6))
     }
 
     /// Whether something stands closer to a hull than a distance. Something that is closer now may stay almost as close.

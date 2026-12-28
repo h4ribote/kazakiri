@@ -14,6 +14,7 @@ use glam::{DQuat, DVec2, DVec3};
 use kazakiri_data::unit::component::{Lob, Turret};
 use kazakiri_data::unit::{Class, Component};
 use kazakiri_terrain::Terrain;
+use kazakiri_terrain::line::distance_to_segment;
 
 /// Largest error of direction with which a cannon fires. The shell itself leaves exactly along the solution.
 const CANNON_ERROR: f64 = 0.01;
@@ -167,9 +168,7 @@ fn upper_part(class: Class) -> f64 {
 
 /// Way along a line at which it enters a box, or `None` if it passes beside or behind.
 fn enters(hull: &Hull, from: DVec3, direction: DVec3) -> Option<f64> {
-    let (a, b) = ((hull.low - from) / direction, (hull.high - from) / direction);
-    let (near, far) = (a.min(b).max_element(), a.max(b).min_element());
-    (near <= far && far > 0.0).then_some(near.max(0.0))
+    hull.passage(from, direction).filter(|[_, leaves]| *leaves > 0.0).map(|[enters, _]| enters.max(0.0))
 }
 
 /// Way along a line, up to a limit, at which it meets land.
@@ -408,11 +407,7 @@ impl World {
     /// Buildings near the line from a unit to a contact. Shells and rounds pass through wrecks. Things of the map are not among them, because the statics find those on a line by themselves.
     fn walls(&self, unit: &Unit, contact: &Contact) -> Walls {
         let (from, to) = (flat(unit.position), flat(contact.at(self.time())));
-        let line = to - from;
-        let near = |o: &Unit| {
-            let share = ((flat(o.position) - from).dot(line) / line.length_squared().max(1.0)).clamp(0.0, 1.0);
-            from.lerp(to, share).distance(flat(o.position)) < o.kind.hull.reach() + unit.kind.hull.reach()
-        };
+        let near = |o: &Unit| distance_to_segment(flat(o.position), from, to).0 < o.kind.hull.reach() + unit.kind.hull.reach();
         let stops = |o: &&Unit| matches!(o.motion, MotionState::Fixed) && o.alive() && o.id != contact.unit && o.id != unit.id;
         let mut walls = Walls::default();
         for building in self.units.iter().filter(stops).filter(|o| near(o)) {

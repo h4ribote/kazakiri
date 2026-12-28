@@ -19,6 +19,7 @@ use kazakiri_data::unit::{Class, Motion};
 use kazakiri_sim::Unit;
 use kazakiri_sim::glam::{DVec2, DVec3};
 use kazakiri_terrain::layout::NameKind;
+use kazakiri_terrain::line::clip;
 
 /// Distances from the middle to the edge of the map up to which roads are drawn as lines, and houses with their outline.
 const ROADS: f64 = 9_000.0;
@@ -55,19 +56,9 @@ fn flat(p: DVec3) -> DVec2 {
 
 /// Part of a line that lies within an area.
 fn cut(area: Rect, a: Vec2, b: Vec2) -> Option<(Vec2, Vec2)> {
-    let d = b - a;
-    let (mut from, mut to) = (0.0f32, 1.0f32);
-    for (start, way, low, high) in [(a.x, d.x, area.min.x, area.max.x), (a.y, d.y, area.min.y, area.max.y)] {
-        if way.abs() < 1e-6 {
-            if start < low || start > high {
-                return None;
-            }
-            continue;
-        }
-        let (s, t) = ((low - start) / way, (high - start) / way);
-        (from, to) = (from.max(s.min(t)), to.min(s.max(t)));
-    }
-    (from < to).then(|| (a + d * from, a + d * to))
+    let (start, end, low, high) = (a.as_dvec2(), b.as_dvec2(), area.min.as_dvec2(), area.max.as_dvec2());
+    let across = |span, i: usize| clip(span, start[i], end[i], [low[i], high[i]]);
+    across([0.0, 1.0], 0).and_then(|span| across(span, 1)).map(|span| span.map(|share| start.lerp(end, share).as_vec2()).into())
 }
 
 /// Round length for a scale: the largest of 1, 2 and 5 times a power of ten that is not longer than a limit.

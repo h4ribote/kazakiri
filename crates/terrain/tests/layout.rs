@@ -231,12 +231,6 @@ fn everything_is_found_by_its_place() {
         let p = if i % 2 == 0 { place() } else { flat(l.things[i * 7 % l.things.len()].at) + DVec2::splat(6.0) };
         let near = ids(&mut l.things_near(p, 30.0));
         assert_eq!(near, ids(&mut l.things.iter().filter(|t| flat(t.at).distance(p) <= 30.0 + t.reach)));
-        let q = p + DVec2::from_angle(i as f64) * (i % 9) as f64 * 100.0;
-        let distance = |c: DVec2| {
-            let share = ((c - p).dot(q - p) / (q - p).length_squared().max(1e-9)).clamp(0.0, 1.0);
-            c.distance(p.lerp(q, share))
-        };
-        assert_eq!(ids(&mut l.things_along(p, q)), ids(&mut l.things.iter().filter(|t| distance(flat(t.at)) <= t.reach)));
         found += near.len();
     }
     assert!(found > 500);

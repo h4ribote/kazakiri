@@ -7,6 +7,7 @@ use crate::ship::heading;
 use crate::unit::{MotionState, Unit};
 use glam::{DVec2, DVec3};
 use kazakiri_terrain::layout::Solid;
+use kazakiri_terrain::line::clip;
 
 /// Angle between two faces below which they meet along their length instead of at a corner.
 const FLUSH: f64 = 0.05;
@@ -23,17 +24,6 @@ pub(crate) fn right_of(ahead: DVec2) -> DVec2 {
 
 pub(crate) fn flat(p: DVec3) -> DVec2 {
     DVec2::new(p.x, p.z)
-}
-
-/// Part of a span of a line, given in shares of its length, in which a coordinate that goes from `a` to `b` lies between two limits.
-pub(crate) fn clip([start, end]: [f64; 2], a: f64, b: f64, [low, high]: [f64; 2]) -> Option<[f64; 2]> {
-    let way = b - a;
-    if way.abs() < 1e-9 {
-        return (low < a && a < high && start < end).then_some([start, end]);
-    }
-    let (s, t) = ((low - a) / way, (high - a) / way);
-    let (start, end) = (start.max(s.min(t)), end.min(s.max(t)));
-    (start < end).then_some([start, end])
 }
 
 /// Upright box on the map.

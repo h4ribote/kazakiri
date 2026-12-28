@@ -87,6 +87,13 @@ impl Hull {
         self.low.abs().max(self.high.abs()).length()
     }
 
+    /// Multiples of a way from a point at which its line enters and leaves the box, or `None` if it passes beside. They are negative behind the point.
+    pub fn passage(&self, from: DVec3, way: DVec3) -> Option<[f64; 2]> {
+        let (a, b) = ((self.low - from) / way, (self.high - from) / way);
+        let (enters, leaves) = (a.min(b).max_element(), a.max(b).min_element());
+        (enters <= leaves).then_some([enters, leaves])
+    }
+
     /// Area of the shadow that the box throws along a direction of unit length.
     pub fn shadow(&self, direction: DVec3) -> f64 {
         let size = self.high - self.low;
@@ -353,5 +360,18 @@ impl Kinds {
         let launchers = self.iter().filter(|k| k.def.class == Class::Aircraft).flat_map(|k| &k.equipment);
         let released = launchers.filter_map(|e| if let Component::Launcher(l) = &e.spec { self.0.get(&l.unit) } else { None });
         released.filter_map(|k| if let Motion::Cloud(c) = &k.def.motion { Some(*c.lifetime) } else { None }).fold(0.0, f64::max)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ways_pass_through_boxes_between_their_faces() {
+        let hull = Hull { low: DVec3::new(-1.0, 0.0, -5.0), high: DVec3::new(1.0, 2.0, 5.0) };
+        assert_eq!(hull.passage(DVec3::new(9.0, 1.0, 0.0), DVec3::X * -20.0), Some([0.4, 0.5]));
+        assert_eq!(hull.passage(DVec3::new(-3.0, 1.0, 0.0), DVec3::NEG_X), Some([-4.0, -2.0]), "behind the beginning");
+        assert_eq!(hull.passage(DVec3::new(9.0, 3.0, 0.0), DVec3::X * -20.0), None);
     }
 }

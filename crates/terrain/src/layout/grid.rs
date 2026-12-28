@@ -103,27 +103,6 @@ impl Grid {
         found
     }
 
-    /// Items that may touch a line, each once and in the order of their numbers. Beyond the limit of the grid, lines find nothing.
-    pub fn along(&self, a: DVec2, b: DVec2) -> Vec<u32> {
-        // Every column of cells that the line passes contributes the rows that it passes there.
-        let mut found = vec![];
-        let (a, b) = if a.x <= b.x { (a, b) } else { (b, a) };
-        let column = |x: f64| ((x - self.low.x) / self.side).floor();
-        let (first, last) = (column(a.x).max(0.0), column(b.x).min(self.columns as f64 - 1.0));
-        let row = |x: f64| if b.x - a.x < 1e-9 { None } else { Some(a.y + (b.y - a.y) * ((x - a.x) / (b.x - a.x)).clamp(0.0, 1.0)) };
-        let mut c = first;
-        while c <= last {
-            let west = self.low.x + c * self.side;
-            let (from, to) = (row(west).unwrap_or(a.y), row(west + self.side).unwrap_or(b.y));
-            let x = west + self.side / 2.0;
-            // A margin keeps lines along the edge of a cell from missing it.
-            found.extend(self.cells(DVec2::new(x, from.min(to) - 1e-6), DVec2::new(x, from.max(to) + 1e-6)).flat_map(|cell| self.of(cell)).copied());
-            c += 1.0;
-        }
-        found.sort_unstable();
-        found.dedup();
-        found
-    }
 }
 
 #[cfg(test)]
@@ -144,15 +123,8 @@ mod tests {
             let found = grid.within(low, high);
             assert!(found.is_sorted() && touching(low, high).iter().all(|i| found.contains(i)));
             assert!(touching(a, a).iter().all(|i| grid.at(a).contains(i)));
-            // Along the line, every item that contains one of its points is found, and far fewer than in the whole rectangle.
-            let along = grid.along(a, b);
-            for s in 0..=2000 {
-                let p = a.lerp(b, s as f64 / 2000.0);
-                assert!(touching(p, p).iter().all(|i| along.contains(i)), "at {p}");
-            }
-            assert!(along.len() <= found.len());
         }
-        assert!(Grid::default().at(DVec2::ZERO).is_empty() && Grid::default().within(DVec2::ZERO, DVec2::ONE).is_empty() && Grid::default().along(DVec2::ZERO, DVec2::ONE).is_empty());
+        assert!(Grid::default().at(DVec2::ZERO).is_empty() && Grid::default().within(DVec2::ZERO, DVec2::ONE).is_empty());
     }
 
     #[test]

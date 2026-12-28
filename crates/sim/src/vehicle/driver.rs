@@ -17,6 +17,7 @@ use crate::world::World;
 use glam::{DVec2, DVec3};
 use kazakiri_data::unit::motion::{Steering, Vehicle};
 use kazakiri_data::unit::{Class, Component, Motion};
+use kazakiri_terrain::line::{distance_to_segment, nearest};
 use std::f64::consts::{FRAC_PI_2, PI};
 
 /// Time between two looks at the way and at a target.
@@ -231,7 +232,7 @@ impl Driver {
         };
         // The first piece may begin behind the vehicle.
         let (mut from, first) = match line[..] {
-            [(a, _), (b, _), ..] => (a.lerp(b, ((at - a).dot(b - a) / (b - a).length_squared().max(1e-9)).clamp(0.0, 1.0)), 1),
+            [(a, _), (b, _), ..] => (a.lerp(b, nearest(b - a, at - a)), 1),
             _ => (at, 0),
         };
         let (mut places, mut way) = (vec![], 0.0);
@@ -352,12 +353,6 @@ fn angle(state: &VehicleState, direction: DVec2) -> f64 {
 /// Position of the controls that turns a vehicle on tracks by an angle.
 fn pivot(angle: f64, rate: f64) -> f64 {
     (2.5 * angle / rate).clamp(-1.0, 1.0)
-}
-
-/// Distance of a place from the straight line between two others.
-fn aside(p: DVec2, a: DVec2, b: DVec2) -> f64 {
-    let line = b - a;
-    p.distance(a + line * ((p - a).dot(line) / line.length_squared().max(1e-9)).clamp(0.0, 1.0))
 }
 
 /// Movement of a target that needs a new way from a place.
@@ -846,7 +841,7 @@ impl World {
         }
         let nearest = driver.way.iter().take(2 * OUTLOOK).enumerate().min_by(|a, b| a.1.at.distance(at).total_cmp(&b.1.at.distance(at))).map_or(0, |(i, _)| i);
         // On a road, the piece on which the vehicle is may begin before the nearest point.
-        let between = nearest.checked_sub(1).filter(|i| driver.way[*i].paved && aside(at, driver.way[*i].at, driver.way[nearest].at) < driver.way[nearest].at.distance(at));
+        let between = nearest.checked_sub(1).filter(|i| driver.way[*i].paved && distance_to_segment(at, driver.way[*i].at, driver.way[nearest].at).0 < driver.way[nearest].at.distance(at));
         driver.way.drain(..between.unwrap_or(nearest));
         let end = driver.way[driver.way.len() - 1].at;
         if driver.current && end.distance(at) < ARRIVAL {
@@ -858,7 +853,7 @@ impl World {
             return;
         }
         // Lines do not cut the bends of a road.
-        let cuts = |i: usize| driver.way[1..i].iter().any(|k| k.paved && aside(k.at, at, driver.way[i].at) > SHORTCUT);
+        let cuts = |i: usize| driver.way[1..i].iter().any(|k| k.paved && distance_to_segment(k.at, at, driver.way[i].at).0 > SHORTCUT);
         let next: Vec<DVec2> = (1..driver.way.len().min(OUTLOOK + 1)).take_while(|i| *i == 1 || !cuts(*i)).map(|i| driver.way[i].at).collect();
         // Shortcuts keep the reserve that the way has on slopes, as long as the vehicle is not already on worse ground.
         let easy = |p: &&DVec2| gait.careful().passes(&self.terrain, at, **p) && open(p) && !gait.crosses_water(&self.terrain, at, **p);
@@ -899,7 +894,7 @@ impl World {
     /// Whether a vehicle is on the road at the beginning of its way, and nothing stands on the next part of it.
     fn road_is_free(&self, driver: &Driver, around: &Surroundings, gait: Gait, at: DVec2, speed: f64) -> bool {
         let [a, b, ..] = driver.way[..] else { return false };
-        if !(a.paved && b.paved) || aside(at, a.at, b.at) > OFF_LINE {
+        if !(a.paved && b.paved) || distance_to_segment(at, a.at, b.at).0 > OFF_LINE {
             return false;
         }
         let reach = AIM.max(2.0 * speed.abs());

@@ -12,6 +12,7 @@ mod streets;
 mod town;
 mod way;
 
+use crate::line::distance_to_segment;
 use crate::noise::{noise, smooth};
 use crate::trees::{Order, Stand};
 pub use build::in_parallel;
@@ -439,13 +440,6 @@ fn longest_edge(outline: &[DVec2]) -> DVec2 {
     edges.max_by(|a, b| a.length_squared().total_cmp(&b.length_squared())).unwrap_or(DVec2::X).normalize_or(DVec2::X)
 }
 
-/// Distance of a place from a straight line between two points, and the share of the line at which it is nearest.
-fn distance_to_segment(p: DVec2, a: DVec2, b: DVec2) -> (f64, f64) {
-    let line = b - a;
-    let share = ((p - a).dot(line) / line.length_squared().max(1e-12)).clamp(0.0, 1.0);
-    (p.distance(a + line * share), share)
-}
-
 impl Layout {
     pub fn thing(&self, id: ThingId) -> &Thing {
         &self.things[id.0 as usize]
@@ -464,11 +458,6 @@ impl Layout {
     /// Things whose solids may touch a circle, in the order of their ids.
     pub fn things_near(&self, at: DVec2, reach: f64) -> impl Iterator<Item = &Thing> {
         self.on_things.within(at - reach, at + reach).into_iter().map(|i| &self.things[i as usize]).filter(move |t| t.foot().distance_squared(at) <= (reach + t.reach).powi(2))
-    }
-
-    /// Things whose solids may touch a straight line, whatever its height, in the order of their ids.
-    pub fn things_along(&self, a: DVec2, b: DVec2) -> impl Iterator<Item = &Thing> {
-        self.on_things.along(a, b).into_iter().map(|i| &self.things[i as usize]).filter(move |t| distance_to_segment(t.foot(), a, b).0 <= t.reach)
     }
 
     /// Things that stand in a square, given by its lowest corner and its side. Every thing stands in exactly one of the squares of a grid.

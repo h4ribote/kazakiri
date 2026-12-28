@@ -32,6 +32,7 @@ use kazakiri_data::quantity::Angle;
 use kazakiri_data::unit::component::{Component, Datalink, Jammer, Optic, Radar, RadarRole};
 use kazakiri_data::unit::{Class, Motion};
 use kazakiri_terrain::Terrain;
+use kazakiri_terrain::line::clip;
 use link::{Arrival, Report};
 use optic::View;
 use radar::Watch;
@@ -224,20 +225,9 @@ fn above_horizon(a: DVec3, b: DVec3) -> bool {
 
 /// Part of a line within the space that may contain land.
 fn over_land(a: DVec3, b: DVec3, terrain: &Terrain) -> Option<(DVec3, DVec3)> {
-    let (mut from, mut to) = (0.0f64, 1.0f64);
-    let (d, half) = (b - a, terrain.half_size);
-    for (start, change, low, high) in [(a.x, d.x, -half, half), (a.z, d.z, -half, half), (a.y, d.y, f64::NEG_INFINITY, terrain.top)] {
-        if change.abs() < 1e-9 {
-            if start < low || start > high {
-                return None;
-            }
-            continue;
-        }
-        let (s, t) = ((low - start) / change, (high - start) / change);
-        from = from.max(s.min(t));
-        to = to.min(s.max(t));
-    }
-    (from < to).then(|| (a + d * from, a + d * to))
+    let half = terrain.half_size;
+    let [from, to] = clip([0.0, 1.0], a.x, b.x, [-half, half]).and_then(|s| clip(s, a.z, b.z, [-half, half])).and_then(|s| clip(s, a.y, b.y, [f64::NEG_INFINITY, terrain.top]))?;
+    Some((a + (b - a) * from, a + (b - a) * to))
 }
 
 impl Airwaves {

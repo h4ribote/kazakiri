@@ -2,7 +2,7 @@
 
 use crate::damage::{BLAST_PENETRATION, passes};
 use crate::unit::{MotionState, UnitId};
-use crate::vehicle::block::{Block, clip, flat};
+use crate::vehicle::block::{Block, flat};
 use crate::world::World;
 use glam::{DVec2, DVec3};
 use kazakiri_data::prop::{Obstacle, Prop};
@@ -10,6 +10,7 @@ use kazakiri_data::unit::component::Warhead;
 use kazakiri_data::{Id, Library};
 use kazakiri_terrain::Terrain;
 use kazakiri_terrain::layout::{ThingId, solids};
+use kazakiri_terrain::line::{clip, nearest};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -132,10 +133,9 @@ fn pass(a: DVec2, line: DVec2, [start, end]: [f64; 2], mut each: impl FnMut(DVec
     }
 }
 
-/// Square of the distance of a point from a line between two others.
+/// Square of the distance of a point from a line that begins at another one.
 fn beside(p: DVec2, a: DVec2, line: DVec2) -> f64 {
-    let share = ((p - a).dot(line) / line.length_squared().max(1e-12)).clamp(0.0, 1.0);
-    p.distance_squared(a + line * share)
+    p.distance_squared(a + line * nearest(line, p - a))
 }
 
 impl Stand {

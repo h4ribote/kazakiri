@@ -12,6 +12,7 @@ use bevy::tasks::{AsyncComputeTaskPool, Task, futures::check_ready};
 use kazakiri_sim::glam::DVec2;
 use kazakiri_terrain::Terrain;
 use kazakiri_terrain::layout::in_parallel;
+use kazakiri_terrain::line::distance_to_segment;
 
 /// Pixels along a side of the picture, and rows that are painted together.
 const SIDE: usize = 1536;
@@ -280,9 +281,7 @@ fn cover(terrain: &Terrain, pixels: &mut [Pixel], heights: &[f64], first: usize,
         // Narrow streets would only darken the towns.
         let reach = road.half.max(0.45 * step);
         for (c, r) in within(a.min(b) - reach, a.max(b) + reach) {
-            let (p, line) = (place(c, r), b - a);
-            let along = ((p - a).dot(line) / line.length_squared().max(1e-9)).clamp(0.0, 1.0);
-            if p.distance(a + line * along) < reach {
+            if distance_to_segment(place(c, r), a, b).0 < reach {
                 pixels[r * side + c] = mix(pixels[r * side + c], ROAD, PAVED);
             }
         }

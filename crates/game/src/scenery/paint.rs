@@ -9,6 +9,7 @@ use kazakiri_data::surface::{Profile, Rows};
 use kazakiri_sim::glam::{DVec2, DVec3};
 use kazakiri_terrain::noise::{Dice, noise};
 use kazakiri_terrain::layout::{Crossing, Region, Road, RoadPoint};
+use kazakiri_terrain::line::distance_to_segment;
 use kazakiri_terrain::{Layout, Terrain};
 use std::ops::RangeInclusive;
 
@@ -254,11 +255,7 @@ impl Drawn {
 /// Points of a line without those that lie closer than a distance to the straight lines between the others.
 fn thinned(points: &[RoadPoint], tolerance: f64) -> Vec<RoadPoint> {
     let (first, last) = (points[0], points[points.len() - 1]);
-    let (from, line) = (flat(first.at), flat(last.at) - flat(first.at));
-    let away = |p: &RoadPoint| {
-        let to = flat(p.at) - from;
-        (to - line * (to.dot(line) / line.length_squared().max(1e-9)).clamp(0.0, 1.0)).length()
-    };
+    let away = |p: &RoadPoint| distance_to_segment(flat(p.at), flat(first.at), flat(last.at)).0;
     let farthest = (1..points.len() - 1).max_by(|a, b| away(&points[*a]).total_cmp(&away(&points[*b])));
     match farthest.filter(|i| away(&points[*i]) > tolerance) {
         Some(i) => {

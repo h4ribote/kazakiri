@@ -14,6 +14,7 @@ use kazakiri_data::unit::component::Launcher;
 use kazakiri_data::unit::motion::{Buoy, Ship};
 use kazakiri_data::unit::{Class, Component, Motion};
 use kazakiri_terrain::Terrain;
+use kazakiri_terrain::line::distance_to_segment;
 use std::collections::BTreeMap;
 
 /// Speed in metres per second at which a mine goes to its depth, and time constant with which the water takes its other speed.
@@ -72,11 +73,7 @@ pub(crate) fn settle(unit: &mut Unit, spec: &Buoy, terrain: &Terrain) {
 /// Distance of a point from a line with several corners, or infinity without a line.
 fn beside(line: &[DVec2], p: DVec2) -> f64 {
     let single = line.first().map_or(f64::INFINITY, |a| a.distance(p));
-    line.windows(2).fold(single, |least, ends| {
-        let way = ends[1] - ends[0];
-        let share = ((p - ends[0]).dot(way) / way.length_squared().max(1e-9)).clamp(0.0, 1.0);
-        least.min((ends[0] + way * share).distance(p))
-    })
+    line.windows(2).fold(single, |least, ends| least.min(distance_to_segment(p, ends[0], ends[1]).0))
 }
 
 /// Points of a route on the plane of the sea.

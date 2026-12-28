@@ -4,7 +4,7 @@ use crate::air::{self, GRAVITY};
 use crate::damage::first;
 use crate::event::{Event, Struck};
 use crate::flight::STEP;
-use crate::kind::{Hull, Kind};
+use crate::kind::Kind;
 use crate::picture::ContactId;
 use crate::random::Random;
 use crate::statics::Met;
@@ -108,13 +108,6 @@ fn gun(kind: &Kind, component: usize) -> Option<&Gun> {
     if let Component::Gun(g) = &kind.equipment[component].spec { Some(g) } else { None }
 }
 
-/// Shares of a way at which it enters and leaves a box, or `None` if it passes beside.
-fn crosses(hull: &Hull, from: DVec3, way: DVec3) -> Option<[f64; 2]> {
-    let (a, b) = ((hull.low - from) / way, (hull.high - from) / way);
-    let (enters, leaves) = (a.min(b).max_element(), a.max(b).min_element());
-    (enters <= leaves).then_some([enters, leaves])
-}
-
 /// Unit that rounds can hit, with what decides whether one is near.
 struct Body<'a> {
     at: DVec3,
@@ -170,7 +163,7 @@ impl<'a> Bodies<'a> {
             // The unit has moved already, so that its movement is taken from the way of the round.
             let (into, moved) = (b.unit.attitude.inverse(), b.unit.velocity * STEP);
             let (local, along) = (into * (from - b.at + moved), into * (way - moved));
-            let Some([enters, leaves]) = crosses(&b.unit.kind.hull, local, along) else { continue };
+            let Some([enters, leaves]) = b.unit.kind.hull.passage(local, along) else { continue };
             let share = enters.max(start);
             if share <= leaves.min(end) && best.as_ref().is_none_or(|(s, _)| share < *s) {
                 best = Some((share, Hit { unit: b.unit.id, at: local + along * share, way: along }));
@@ -373,13 +366,6 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn ways_cross_boxes_between_their_faces() {
-        let hull = Hull { low: DVec3::new(-1.0, 0.0, -5.0), high: DVec3::new(1.0, 2.0, 5.0) };
-        assert_eq!(crosses(&hull, DVec3::new(9.0, 1.0, 0.0), DVec3::X * -20.0), Some([0.4, 0.5]));
-        assert_eq!(crosses(&hull, DVec3::new(9.0, 3.0, 0.0), DVec3::X * -20.0), None);
-    }
 
     #[test]
     fn the_laying_error_shrinks_with_the_fire_and_begins_anew_at_another_target() {

@@ -5,6 +5,7 @@
 mod ceiling;
 mod check;
 pub mod layout;
+pub mod line;
 pub mod noise;
 mod relief;
 mod strip;

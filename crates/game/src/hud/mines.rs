@@ -4,6 +4,7 @@ use super::{AMBER, BLUE, Frame, RED};
 use bevy::prelude::Color;
 use kazakiri_sim::glam::{DVec2, DVec3};
 use kazakiri_sim::mines::way;
+use kazakiri_terrain::line::nearest;
 
 /// Distance in metres between the corners of the edge of a field.
 const CORNER: f64 = 120.0;
@@ -47,7 +48,7 @@ pub fn chart(frame: &Frame) -> Chart {
         chart.fields.push((middle, edge.collect()));
         for (route, width) in &field.swept {
             let line = way(mission, route);
-            let near = line.windows(2).map(|w| w[0] + (w[1] - w[0]) * ((middle - w[0]).dot(w[1] - w[0]) / (w[1] - w[0]).length_squared().max(1e-9)).clamp(0.0, 1.0));
+            let near = line.windows(2).map(|w| w[0] + (w[1] - w[0]) * nearest(w[1] - w[0], middle - w[0]));
             if let Some(near) = near.min_by(|a, b| a.distance(middle).total_cmp(&b.distance(middle))) {
                 chart.swept.push(([-0.5, 0.5].map(|side| beside(&line, side * **width)), near));
             }
