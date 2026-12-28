@@ -39,6 +39,8 @@ const WAKE: TrailStyle = TrailStyle { interval: 0.8, life: 40.0, radius: 1.0, gr
 /// Depth in metres of a noisemaker down to which its bubbles are seen at the surface, and depth from which an explosion shows no fire.
 const FOAMS: f64 = 25.0;
 const SMOTHERED: f64 = 0.5;
+/// Speed in metres per second away from the launcher below which a unit is only dropped, without fire or smoke.
+const DROPPED: f64 = 5.0;
 const FOAM: Tint = Tint::new(0.80, 0.90, 0.93, 0.75);
 const FIRE: Tint = Tint::glowing(1.0, 0.42, 0.10, 0.9);
 const RUNWAY_LAMP: Tint = Tint::glowing(1.0, 0.82, 0.50, 0.9);
@@ -55,7 +57,7 @@ pub struct Effects {
     trails: BTreeMap<UnitId, Trail>,
     /// Shells of cannons in flight, which glow.
     shells: BTreeSet<UnitId>,
-    /// Torpedoes and noisemakers that have not fallen into the water yet.
+    /// Torpedoes, noisemakers and other units that go below the water and have not fallen into it yet.
     dry: BTreeSet<UnitId>,
     /// Units that existed after the previous step, because events can name units that are already gone.
     roster: BTreeMap<UnitId, Arc<Kind>>,
@@ -115,7 +117,7 @@ impl Effects {
             Event::Launched { by, component, unit } => {
                 let (Some(shooter), Some(launched)) = (world.get(*by), world.get(*unit)) else { return };
                 let first = self.puffs.len();
-                if !has_engine(launched) && matches!(&shooter.kind.equipment[*component].spec, Spec::Launcher(l) if is_cannon(l, &world.kinds)) {
+                if !has_engine(launched) && !sinks(launched) && matches!(&shooter.kind.equipment[*component].spec, Spec::Launcher(l) if is_cannon(l, &world.kinds)) {
                     self.shells.insert(*unit);
                     let (muzzle, along) = shooter.muzzle(*component);
                     self.blast(shooter, (muzzle, along), caliber(&launched.kind), world.terrain.ground(muzzle.x, muzzle.z));
@@ -168,14 +170,15 @@ impl Effects {
     /// Smoke at the launcher, blown against the direction of the launch.
     fn launch(&mut self, shooter: &Unit, launched: &Unit) {
         let at = launched.position;
-        // Torpedoes and what makes noise in the water leave without any fire.
-        if launched.torpedo().is_some() || launched.kind.def.noise.is_some() {
-            if at.y >= 0.0 {
-                self.dry.insert(launched.id);
-            }
+        // Torpedoes, what makes noise in the water and what is only dropped into it leave without any fire.
+        let silent = launched.torpedo().is_some() || launched.kind.def.noise.is_some() || (sinks(launched) && launched.velocity.distance(shooter.velocity) < DROPPED);
+        if at.y >= 0.0 && (silent || sinks(launched)) {
+            self.dry.insert(launched.id);
+        }
+        if silent {
             return;
         }
-        if launched.class() != Class::Missile && !has_engine(launched) {
+        if launched.class() != Class::Missile && !has_engine(launched) && !sinks(launched) {
             self.puffs.push(Puff { at, velocity: shooter.velocity * 0.6, drag: 3.0, life: 0.25, radius: [0.4, 1.2], tint: [Tint::glowing(1.0, 0.8, 0.5, 0.8), FIRE.faded(0.0)], ..default() });
             return;
         }
@@ -620,6 +623,11 @@ fn caliber(shell: &Kind) -> f64 {
 
 fn has_engine(unit: &Unit) -> bool {
     matches!(&unit.kind.def.motion, Motion::Missile(m) if !m.stages.is_empty())
+}
+
+/// Whether a unit goes on below the surface of the sea after its flight.
+fn sinks(unit: &Unit) -> bool {
+    matches!(&unit.kind.def.motion, Motion::Missile(m) if m.sinks.is_some())
 }
 
 /// Where the smoke of an engine leaves a unit, relative to its center: the mount `nozzle`, or the first flame.

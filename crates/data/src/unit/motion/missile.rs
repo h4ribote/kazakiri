@@ -32,6 +32,10 @@ pub struct Missile {
     /// Flight time after which the missile destroys itself.
     #[schemars(extend("above" = "0s", "most" = "60min"))]
     pub lifetime: Duration,
+    /// Speed at which it goes straight down after it has met the sea, until its fuse, the ground or its lifetime ends it. Without it, the surface of the sea ends the flight.
+    #[serde(default)]
+    #[schemars(extend("above" = "0m/s", "most" = "100m/s"))]
+    pub sinks: Option<Speed>,
 }
 
 fn corner_speed() -> Speed {

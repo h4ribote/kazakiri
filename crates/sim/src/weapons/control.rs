@@ -52,6 +52,8 @@ pub(crate) struct Noticed {
 pub(super) struct Candidate {
     pub contact: ContactId,
     pub class: Class,
+    /// It is under water, where only some weapons get to it.
+    pub under: bool,
     /// Position expected now.
     mark: Mark,
     pub distance: f64,
@@ -162,6 +164,7 @@ impl World {
             _ => 0.0,
         });
         let reach = AHEAD * ranges.fold(0.0, f64::max);
+        let dives = control.weapons.iter().filter_map(|w| unit.kind.component(w)).any(|i| self.sinks(&unit.kind.equipment[i].spec).is_some());
         // Everything that has been noticed is known, and both lists are sorted by contact.
         let mut known = self.known(id).iter();
         let mut all: Vec<Candidate> = unit
@@ -173,7 +176,7 @@ impl World {
                 let (at, velocity) = (c.at(now), c.velocity_at(now));
                 let line = at - unit.position;
                 let far = line.length_squared() > reach * reach && !unit.engagements.iter().any(|e| e.contact == c.id);
-                if far || c.under || !permitted(c.id) {
+                if far || (c.under && !dives) || !permitted(c.id) {
                     return None;
                 }
                 let closing = (unit.velocity - velocity).dot(line.normalize_or_zero());
@@ -183,7 +186,7 @@ impl World {
                 // The weapons already turn toward a missile whose way is still open, but its fall has to begin before anything can meet it.
                 let decided = c.class != Class::Missile || !is_undecided(at, velocity);
                 let (fresh, stays) = (c.is_fresh(now, STALE), reacts(n.since) && now - c.seen < REMEMBERED && c.velocity.length() < RESTING);
-                Some(Candidate { contact: c.id, class: c.class, mark, distance: line.length(), urgency, fresh, lit: c.is_lit(now), ready: fresh && decided && reacts(n.fresh), stays })
+                Some(Candidate { contact: c.id, class: c.class, under: c.under, mark, distance: line.length(), urgency, fresh, lit: c.is_lit(now), ready: fresh && decided && reacts(n.fresh), stays })
             })
             .collect();
         all.sort_by(|a, b| a.urgency.total_cmp(&b.urgency).then(a.contact.cmp(&b.contact)));
@@ -201,7 +204,7 @@ impl World {
             let farthest = c.distance.max(unit.position.distance(later));
             // A launcher that is not out leaves the target to others.
             let loaded = state.active() && state.out >= 1.0 && state.count > 0 && !state.is_occupied(self.time());
-            c.fresh && (c.lit || !l.guided) && loaded && self.open(unit, *i, c.contact) && suits(l, c.class) && c.distance >= *l.range[0] && farthest <= *l.range[1] && self.shell(spec).is_none() && self.can_point(unit, *i, &c.mark)
+            c.fresh && !c.under && (c.lit || !l.guided) && loaded && self.open(unit, *i, c.contact) && suits(l, c.class) && c.distance >= *l.range[0] && farthest <= *l.range[1] && self.shell(spec).is_none() && self.can_point(unit, *i, &c.mark)
         })
     }
 

@@ -191,11 +191,11 @@ pub fn expected(sound: &Sound, now: f64) -> DVec3 {
     DVec3::new(at.x, 0.0, at.y)
 }
 
-/// Sounds whose place is not known, at which torpedoes can be released if such a weapon is chosen. Those that the crew does not recognize yet are among them.
+/// Sounds whose place is not known, at which weapons that get under water can be released if one is chosen. Those that the crew does not recognize yet are among them.
 pub fn target_sounds<'a>(session: &'a Session, unit: &'a Unit, weapon: Option<usize>) -> impl Iterator<Item = &'a Sound> {
-    let runs = weapon.is_some_and(|w| session.world.runs(&unit.kind.equipment[w].spec));
+    let dives = weapon.is_some_and(|w| session.world.gets_below(&unit.kind.equipment[w].spec));
     let fits = |s: &&Sound| s.hostile != Some(false) && matches!(s.class, None | Some(Class::Ship | Class::Submarine));
-    session.world.sounds(unit.id).iter().filter(move |_| runs).filter(fits).filter(|s| !known(session, unit).any(|c| c.id == s.id))
+    session.world.sounds(unit.id).iter().filter(move |_| dives).filter(fits).filter(|s| !known(session, unit).any(|c| c.id == s.id))
 }
 
 /// Time in seconds after which another press of the key for the next target begins a new round.

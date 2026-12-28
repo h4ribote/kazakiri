@@ -1,9 +1,10 @@
-//! Torpedoes by keys: a sound as a target, the release, what the display tells of them, and noisemakers.
+//! Torpedoes and depth rockets by keys: a sound as a target, the release, what the display tells of them, and noisemakers.
 
 use super::{Game, packs};
 use crate::combat::{target, target_sound};
 use crate::pace::Pace;
 use crate::session::Session;
+use bevy::input::ButtonState;
 use bevy::prelude::*;
 use kazakiri_data::unit::Class;
 use kazakiri_sim::Event;
@@ -88,6 +89,39 @@ fn a_hostile_torpedo_is_an_alarm_and_the_key_for_decoys_fits_it() {
     assert_eq!(game.get::<Pace>().rate, 1);
     game.press(KeyCode::KeyC);
     assert_eq!(left(&game), [full[0] - 1, full[1] - 1]);
+}
+
+#[test]
+fn a_ping_and_a_held_key_send_a_pattern_of_depth_rockets_at_a_boat() {
+    let mission = DUEL.replace("player = \"own\"", "player = \"hunter\"\nplayer_must_survive = false").replace("\"std:freighter\"", "\"std:red_submarine\"").replace("at = [-11000, 2200], heading = \"110deg\", speed = \"9kt\"", "at = [-13300, -1700], heading = \"110deg\", speed = \"4kt\", depth = \"40m\"");
+    let folder = packs(&[("missions/duel.toml", &mission)]);
+    let mut game = Game::new(folder.path());
+    game.fly("extra:duel");
+    game.press(KeyCode::KeyP);
+    game.arm("gun");
+    game.press(KeyCode::KeyT);
+    game.run(60 * 6);
+    assert!(target(game.get::<Session>(), game.unit()).is_some_and(|c| c.under), "the ping has found the boat");
+    assert!(game.shows("NOT UNDER WATER") && !game.shows("READY TO FIRE"));
+    game.arm("rocket");
+    game.run(60 * 2);
+    assert!(game.shows("READY TO FIRE"));
+    let full = game.equipment("rocket").count;
+    game.hold(KeyCode::Space, ButtonState::Pressed);
+    game.run(60 * 4);
+    game.hold(KeyCode::Space, ButtonState::Released);
+    let left = game.equipment("rocket").count;
+    assert!((7..=10).contains(&(full - left)), "{} rockets in four seconds", full - left);
+    game.run(60 * 2);
+    assert_eq!(game.equipment("rocket").count, left);
+    let mut below = 0;
+    // Those that miss sink to the ground.
+    for _ in 0..60 * 40 {
+        game.run(1);
+        let events = &game.get::<Session>().events;
+        below += events.iter().filter(|e| matches!(e, Event::Exploded { at, on_water: true, .. } if at.y < -2.0)).count();
+    }
+    assert_eq!(below as u32, full - left, "all go off under water");
 }
 
 #[test]

@@ -210,9 +210,10 @@ impl World {
         self.leave();
     }
 
-    /// Decides whether and where a missile ended its flight during the last step, on one of the given bodies or on the surface, or a torpedo its run, which the surface of the water does not end.
+    /// Decides whether and where a missile ended its flight during the last step, on one of the given bodies or on the surface, or a torpedo its run, which the surface of the water does not end, and neither the way of what sinks.
     fn impact(&self, missile: &Unit, bodies: &Row) -> Option<Impact> {
         let runs = missile.torpedo().is_some();
+        let dives = runs || matches!(&missile.kind.def.motion, Motion::Missile(m) if m.sinks.is_some());
         if missile.run_left().is_some_and(|left| left <= 0.0) {
             // Without an engine it sinks, and its warhead stays silent.
             return Some(Impact { missile: missile.id, at: missile.position, on_water: false, touched: None, warhead: None });
@@ -221,7 +222,7 @@ impl World {
         let at = |t: f64| end - missile.velocity * STEP * (1.0 - t);
         let age = self.time() - missile.born;
         let armed = warhead(missile).filter(|(_, w)| age >= *w.arming);
-        let below = |p: DVec3| (p.y <= 0.0 && !runs) || (p.y <= self.terrain.ceiling(p.x, p.z) && p.y <= self.terrain.ground(p.x, p.z));
+        let below = |p: DVec3| (p.y <= 0.0 && !dives) || (p.y <= self.terrain.ceiling(p.x, p.z) && p.y <= self.terrain.ground(p.x, p.z));
 
         let mut when: Option<(f64, bool, Option<(UnitId, DVec3)>)> = None;
         let mut consider = |t: f64, water: bool, touched: Option<(UnitId, DVec3)>| {
@@ -261,7 +262,7 @@ impl World {
         if spent || armed.is_some_and(|(i, _)| missile.detonates(i)) {
             consider(1.0, false, None);
         }
-        when.map(|(t, water, touched)| Impact { missile: missile.id, at: at(t), on_water: water || (runs && at(t).y < 0.0), touched, warhead: armed.map(|(_, w)| w.clone()) })
+        when.map(|(t, water, touched)| Impact { missile: missile.id, at: at(t), on_water: water || (dives && at(t).y < 0.0), touched, warhead: armed.map(|(_, w)| w.clone()) })
     }
 
     /// Damages everything around a point, as far as armor and the things in between let it. A unit that the warhead touches meets its full penetration.

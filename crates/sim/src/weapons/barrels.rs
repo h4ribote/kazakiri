@@ -46,7 +46,8 @@ impl World {
                 let lands = |b: &Bearing| !hits || if b.charge.is_some() { c.stays && !self.spares(unit, mark.at) } else { c.fresh };
                 bearing.filter(|b| self.allows(unit, i, b) && lands(b)).map(|b| (mark, b))
             };
-            let suitable = |c: &Candidate, reach: f64| (shortest..=reach).contains(&c.distance) && launcher.is_none_or(|l| suits(l, c.class));
+            let sinks = self.sinks(spec).is_some();
+            let suitable = |c: &Candidate, reach: f64| (sinks || !c.under) && (shortest..=reach).contains(&c.distance) && launcher.is_none_or(|l| suits(l, c.class));
             let first = |reach: f64, wanted: &dyn Fn(&Candidate) -> bool, hits: bool| candidates.iter().filter(|c| suitable(c, reach) && wanted(c)).find_map(|c| Some((c, aims(c, hits)?)));
             let open = |c: &Candidate| self.open(unit, i, c.contact);
             let urgent = first(longest, &open, true);

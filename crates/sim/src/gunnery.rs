@@ -296,17 +296,21 @@ impl World {
     fn mark(&self, unit: &Unit, component: usize, target: Option<ContactId>) -> Option<Mark> {
         let now = self.time();
         let contact = target.and_then(|t| self.contact(unit, t)).map(|c| Mark { contact: Some(c.id), at: c.at(now), velocity: c.velocity_at(now) });
-        // A torpedo also runs to where a sound without a known place seems to come from.
-        let heard = || target.filter(|_| self.runs(&unit.kind.equipment[component].spec)).and_then(|t| Some((t, self.expected(unit, t)?)));
+        // What gets under water is also released at where a sound without a known place seems to come from.
+        let heard = || target.filter(|_| self.gets_below(&unit.kind.equipment[component].spec)).and_then(|t| Some((t, self.expected(unit, t)?)));
         let contact = contact.or_else(|| heard().map(|(t, e)| Mark { contact: Some(t), at: e.at, velocity: e.velocity }));
         // Nobody looks at what a torpedo runs to.
         let place = || unit.spot_for(component).or(unit.focus.filter(|_| unit.manned && !self.runs(&unit.kind.equipment[component].spec)));
         contact.or_else(|| place().map(Mark::place))
     }
 
-    /// The same with the part of the contact that a component can hit.
+    /// The same with the part of the contact that a component can hit. What sinks is laid on the surface above the place at which a contact under water will be after the time of sinking.
     pub(crate) fn aim(&self, unit: &Unit, component: usize, target: Option<ContactId>) -> Option<Mark> {
         let mark = self.mark(unit, component, target)?;
+        if let Some(speed) = self.sinks(&unit.kind.equipment[component].spec).filter(|_| mark.at.y < 0.0) {
+            let later = mark.at + mark.velocity * (-mark.at.y / speed);
+            return Some(Mark { at: later.with_y(0.0), velocity: mark.velocity.with_y(0.0), ..mark });
+        }
         let lift = mark.contact.and_then(|c| unit.exposure(component, c)).unwrap_or(0.0);
         Some(Mark { at: mark.at + DVec3::Y * lift, ..mark })
     }
@@ -438,6 +442,11 @@ impl World {
         self.has_free_way(unit, component, &Mark::place(place), &Walls::default())
     }
 
+    /// Distance before a contact from which the flight counts as arrived: at its hull, or a little farther for what flies flat into the water above it.
+    fn beside(&self, spec: &Component) -> f64 {
+        if self.sinks(spec).is_some() { SHORT[0] } else { BESIDE }
+    }
+
     /// Whether nothing solid lies between a component and a mark, on the path of a shell or round or on the straight line.
     fn has_free_way(&self, unit: &Unit, component: usize, mark: &Mark, walls: &Walls) -> bool {
         let Some(b) = self.bearing(unit, component, mark) else { return false };
@@ -449,7 +458,7 @@ impl World {
             let low = from.lerp(mark.at, (SINK[0] / from.distance(mark.at)).min(0.5)) - DVec3::Y * SINK[1];
             return free(from, low) && free(low, mark.at);
         };
-        let way = (mark.at + mark.velocity * b.time - from).with_y(0.0).length() - BESIDE;
+        let way = (mark.at + mark.velocity * b.time - from).with_y(0.0).length() - self.beside(spec);
         self.strike(from, unit.velocity, b.direction, (&shell, b.charge.unwrap_or(1.0)), way, walls).1 == End::Arrived
     }
 
@@ -635,7 +644,7 @@ impl World {
         let bearing = mark.and_then(|m| self.bearing(unit, component, &m));
         let way = |m: Mark| (m.at + m.velocity * bearing.map_or(0.0, |b| b.time) - from).with_y(0.0).length();
         // The surface around the target belongs to it.
-        let around = |way: f64| if mark.is_some_and(|m| m.contact.is_some()) { BESIDE } else { SHORT[0].max(SHORT[1] * way) };
+        let around = |way: f64| if mark.is_some_and(|m| m.contact.is_some()) { self.beside(&e.spec) } else { SHORT[0].max(SHORT[1] * way) };
         let short = |flown: f64, whole: f64| mark.is_some() && flown < whole - around(whole);
         // A line of sight without a contact ends at the first building already.
         let walls = mark.and_then(|m| self.contact(unit, m.contact?)).map_or(Walls::default(), |c| self.walls(unit, c));

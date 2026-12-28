@@ -13,6 +13,8 @@ use kazakiri_data::unit::motion::Missile;
 
 /// Angle between nose and flight path at the highest load that the air allows.
 const STEEPEST_ATTACK: f64 = 0.3;
+/// Time in seconds in which the nose of what sinks points down.
+const TIPS: f64 = 0.4;
 /// Least depth in metres of a cloud in the water.
 const FLOATING: f64 = 0.1;
 
@@ -143,6 +145,13 @@ fn fly(unit: &mut Unit, spec: &Missile, time: f64) {
     let (steering, nose, age) = (unit.steering(), unit.forward(), time - unit.born);
     let charge = unit.launch.and_then(|l| l.lobbed).map(|l| l.charge);
     let MotionState::Missile(state) = &mut unit.motion else { return };
+    if let Some(speed) = spec.sinks.filter(|_| unit.position.y < 0.0) {
+        *state = MissileState::default();
+        unit.velocity = DVec3::NEG_Y * *speed;
+        unit.position += unit.velocity * STEP;
+        unit.attitude = turned(unit.attitude, nose.lerp(DVec3::NEG_Y, STEP / TIPS));
+        return;
+    }
     let mut course = Course { position: unit.position, velocity: unit.velocity, nose, lift: state.lift, charge };
     let (burning, nose) = course.advance(spec, steering, age, STEP);
     (state.burning, state.lift) = (burning, course.lift);

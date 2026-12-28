@@ -6415,6 +6415,17 @@
               ],
               "description": "Time in which the airframe follows most of a change of the wanted acceleration."
             },
+            "sinks": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Speed"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Speed at which it goes straight down after it has met the sea, until its fuse, the ground or its lifetime ends it. Without it, the surface of the sea ends the flight. Must be above 0m/s and at most 100m/s."
+            },
             "stages": {
               "description": "Burn one after the other from the launch. Without stages the unit falls like a bomb.",
               "items": {
@@ -7490,6 +7501,24 @@
                 }
               ],
               "description": "Time in which the airframe follows most of a change of the wanted acceleration."
+            },
+            "sinks": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Speed"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Speed at which it goes straight down after it has met the sea, until its fuse, the ground or its lifetime ends it. Without it, the surface of the sea ends the flight. Must be above 0m/s and at most 100m/s."
             },
             "stages": {
               "anyOf": [

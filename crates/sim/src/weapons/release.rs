@@ -43,7 +43,7 @@ impl World {
             None if unit.is_flooded(component) => return Err(Refusal::UnderWater),
             _ => {}
         }
-        if launcher.needs_target && !self.runs(&unit.kind.equipment[component].spec) && target.and_then(|t| self.contact(unit, t)).is_some_and(|c| c.under) {
+        if launcher.needs_target && !self.gets_below(&unit.kind.equipment[component].spec) && target.and_then(|t| self.contact(unit, t)).is_some_and(|c| c.under) {
             return Err(Refusal::UnderWater);
         }
         let cannon = self.shell(&unit.kind.equipment[component].spec).is_some();
@@ -108,8 +108,8 @@ impl World {
         let lobbed = thrown.map(|b| Lobbed { charge, component, lands: now + b.time });
         let (speed, shell) = (shell.map_or(*launcher.speed, |s| s.leaves(charge)), shell.is_some());
         let (spread, from, carried, forward) = (*launcher.spread, unit.position, unit.velocity, unit.forward());
-        // Only torpedoes run to a sound without a known place.
-        let aimed = target.filter(|t| self.contact(unit, *t).is_some() || self.runs(&equipment.spec)).and_then(|t| Some((t, self.expected(unit, t)?)));
+        // Only what gets under water is released at a sound without a known place.
+        let aimed = target.filter(|t| self.contact(unit, *t).is_some() || self.gets_below(&equipment.spec)).and_then(|t| Some((t, self.expected(unit, t)?)));
         let spot = mark.filter(|_| lobbed.is_some() || unit.spot_for(component).is_some()).map(|m| Goal { contact: None, at: m.at, velocity: DVec3::ZERO });
         let mut known = aimed.as_ref().map(|(t, e)| Goal { contact: Some(*t), at: e.at, velocity: e.velocity }).or(spot);
         let prey = aimed.map(|(_, e)| e.unit);

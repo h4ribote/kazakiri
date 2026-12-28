@@ -1,6 +1,6 @@
 # Small warship that looks for submarines.
 name = { ja = "コルベット", en = "Corvette" }
-description = { ja = "潜水艦を探す小さな艦。艦首と曳航のソナーで聞き、探信音で場所を突き止め、軽魚雷で攻撃する。空からの攻撃には砲しかない。", en = "Small ship that looks for submarines. It listens with a sonar in the bow and another one on a cable, finds places with pings and attacks with light torpedoes. Against aircraft it has nothing but its gun." }
+description = { ja = "潜水艦を探す小さな艦。艦首と曳航のソナーで聞き、探信音で場所を突き止め、軽魚雷と対潜ロケットで攻撃する。空からの攻撃には砲しかない。", en = "Small ship that looks for submarines. It listens with a sonar in the bow and another one on a cable, finds places with pings and attacks with light torpedoes and depth rockets. Against aircraft it has nothing but its gun." }
 class = "ship"
 model = "std:corvette"
 health = 160
@@ -110,6 +110,21 @@ range = ["400m", "6km"]
 speed = "12m/s"
 turret = { rate = "25deg/s", azimuth = ["0deg", "50deg"], elevation = ["0deg", "0deg"] }
 
+# The rockets sink to their target, so that they are laid on the water above it.
+[components.rocket]
+type = "launcher"
+unit = "std:depth_rocket"
+count = 36
+refill = "6min"
+mounts = ["rocket_1", "rocket_2", "rocket_3", "rocket_4", "rocket_5", "rocket_6"]
+against = ["submarine"]
+at_places = true
+interval = "0.5s"
+range = ["300m", "3.5km"]
+speed = "230m/s"
+spread = "0.2deg"
+turret = { rate = "30deg/s", pivot = [0.0, 8.32, 23.3], azimuth = ["-130deg", "130deg"], elevation = ["-5deg", "60deg"] }
+
 [components.noisemaker]
 type = "launcher"
 unit = "std:noisemaker"
@@ -134,4 +149,11 @@ type = "fire_control"
 weapons = ["gun"]
 engages = ["ship", "vehicle", "submarine"]
 reaction = "5s"
+rests_when_manned = true
+
+[components.asw]
+type = "fire_control"
+weapons = ["rocket"]
+engages = ["submarine"]
+reaction = "6s"
 rests_when_manned = true

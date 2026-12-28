@@ -25,7 +25,7 @@ impl Emerged {
     /// The visible part of a unit at a time, or `None` for whatever is completely under water.
     pub fn of(unit: &Unit, now: f64) -> Option<Emerged> {
         let kind = &unit.kind;
-        if unit.position.y < 0.0 && matches!(unit.motion, MotionState::Torpedo(_) | MotionState::Cloud) {
+        if unit.position.y < 0.0 && matches!(unit.motion, MotionState::Torpedo(_) | MotionState::Missile(_) | MotionState::Cloud) {
             return None;
         }
         let s = &kind.def.signature;

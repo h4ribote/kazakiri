@@ -84,6 +84,17 @@ impl World {
         matches!(spec, Component::Launcher(l) if self.kinds.get(&l.unit).is_ok_and(|k| matches!(k.def.motion, Motion::Torpedo(_))))
     }
 
+    /// Speed at which the shells of a cannon sink through the water to a target below it, or `None` if they end at the surface or the component is no cannon.
+    pub(crate) fn sinks(&self, spec: &Component) -> Option<f64> {
+        let Component::Launcher(l) = spec else { return None };
+        l.fires(&self.kinds.get(&l.unit).ok()?.def)?.sinks.map(|s| *s)
+    }
+
+    /// Whether what a component releases gets to targets under water.
+    pub fn gets_below(&self, spec: &Component) -> bool {
+        self.runs(spec) || self.sinks(spec).is_some()
+    }
+
     /// Where a unit expects a contact now, or the source of a sound that it hears without knowing the place well enough for a contact.
     pub(crate) fn expected(&self, unit: &Unit, id: ContactId) -> Option<Expected> {
         let now = self.time();

@@ -1,0 +1,24 @@
+# Rocket against submarines that a corvette fires in patterns, and that sinks to its target.
+name = { ja = "対潜ロケット", en = "Depth rocket" }
+description = { ja = "目標の真上の海に落ち、まっすぐ沈みながら、潜水艦のそばで爆発する。深い所や速い目標には、沈む間に逃げられやすい。", en = "Falls into the sea above its target, sinks straight down and explodes beside a submarine. Deep or fast targets often get away while it sinks." }
+class = "shell"
+model = "std:depth_rocket"
+size = "0.25m"
+# The explosion of one rocket does not destroy the others of its pattern.
+health = 60
+signature = { front = "0.02m2", side = "0.2m2", rear = "0.02m2" }
+
+[motion]
+type = "missile"
+drag = 0.0001
+max_load = 0
+lifetime = "90s"
+sinks = "11m/s"
+
+[components.warhead]
+type = "warhead"
+damage = 45
+radius = "14m"
+fuse = "6m"
+against = ["submarine"]
+arming = "1s"

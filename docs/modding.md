@@ -756,6 +756,7 @@ range = "6km"
 | `stall_speed` | 速さ | `"80m/s"` | これより遅いと舵が効かない |
 | `response` | 時間 | `"0.2s"` | 望む加速度の変化に機体の大半が追いつく時間 |
 | `lifetime` | 時間 | 必須 | 飛行を終えるまでの時間。弾頭があれば自爆する。0 より大きく 60 分以下 |
+| `sinks` | 速さ | なし | 海に落ちた後、まっすぐ沈んでいく速さ。信管、海底、`lifetime` のどれかで終わる。0 より大きく 100 m/s 以下。無ければ海面で終わる。「対潜ロケットと爆雷」を参照 |
 
 `stages` の 1 段:
 
@@ -1875,6 +1876,55 @@ course = { block = "guide", input = "last", law = { pursuit = 0.8 } }
 steer = { block = "when", condition = "found", then = "course", otherwise = "level" }
 ```
 
+### 対潜ロケットと爆雷
+
+- `sinks` のある `missile` は、海に落ちると横の速さを失い、その速さでまっすぐ沈む。水中では推進の段も論理の `steer` も働かない。
+- `sinks` のある弾を撃つ大砲は、水中の目標も狙える。目標の深さまで沈む間に目標が進む分だけ先の、海面の点に向ける。深さが分からない目標は、海面の近くにいるものとして狙う。
+- 魚雷と同じように、場所の決まらない音にも、その音がしていそうな場所へ撃てる。`at_places = true` なら、地図で選んだ場所へも撃てる。
+- 弾頭の `fuse` は、`against` の目標に最も近づいた深さで働く。沈む速さが遅いほど、深い目標や速い目標には逃げられる。`against` に `submarine` を書く。
+- 続けて撃つ弾は近くを沈むので、弾のユニットの `health` を弾頭の `damage` より大きくして、先の爆発で壊れないようにする。
+- 弾は低い弾道で飛ぶので、`spread` は、落ちる場所を横よりも前後に大きく散らす。
+- 射撃管制は、他の兵装では撃てない水中の潜水艦を、`sinks` のある弾を撃つ大砲だけで撃つ。音だけで知った場所には撃たない。
+- `speed` を書かず `needs_target = false` にした発射装置から放つと、その場で海に落ちる爆雷になる。自動操縦は使わない。
+
+```toml in=missile
+[motion]
+type = "missile"
+drag = 0.0001
+max_load = 0
+lifetime = "90s"
+sinks = "11m/s"
+
+[components.warhead]
+type = "warhead"
+damage = 45
+radius = "14m"
+fuse = "6m"
+against = ["submarine"]
+```
+
+```toml in=ship
+[components.rocket]
+type = "launcher"
+unit = "std:depth_rocket"
+count = 24
+against = ["submarine"]
+at_places = true
+interval = "0.5s"
+range = ["350m", "4km"]
+speed = "280m/s"
+spread = "0.2deg"
+turret = { rate = "30deg/s", elevation = ["-5deg", "60deg"] }
+
+[components.depth_charge]
+type = "launcher"
+unit = "std:depth_charge"
+count = 8
+against = ["submarine"]
+needs_target = false
+interval = "1s"
+```
+
 ### 射撃管制
 
 射撃管制は、そのユニットが知っている敵を、危険な順に攻撃する。
@@ -2000,7 +2050,7 @@ steer = { block = "when", condition = "found", then = "course", otherwise = "lev
 
 - 敵のユニットに触れる。
 - `against` に合う敵のユニットから `fuse` の距離の中を通り、最も近づいた点に達する。
-- 水面か地面か、`stops_shots` の物に当たる。
+- 水面 (`sinks` があれば海底) か地面か、`stops_shots` の物に当たる。
 - `lifetime` がたつ。
 - 論理の `detonate` が真になる。
 

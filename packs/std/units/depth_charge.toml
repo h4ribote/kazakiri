@@ -1,0 +1,13 @@
+# Charge that rolls over the stern of a ship that runs above a submarine.
+extends = "std:depth_rocket"
+name = { ja = "爆雷", en = "Depth charge" }
+description = { ja = "艦尾から落とし、まっすぐ沈んで潜水艦のそばで爆発する。目標の真上を通りながら落とす。", en = "Rolls over the stern, sinks straight down and explodes beside a submarine. The ship drops it while it passes above its target." }
+health = 100
+
+[motion]
+sinks = "7m/s"
+
+[components.warhead]
+damage = 70
+radius = "20m"
+fuse = "8m"
