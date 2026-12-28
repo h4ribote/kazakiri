@@ -888,6 +888,14 @@ fn entries_of_units_fit_together() {
     }
     let shell = mistakes_with_boat(&[("b/units/dud.toml", "extends = \"b:shell\"\ncomponents.warhead.remove = true"), ("b/units/own.toml", "extends = \"b:boat\"\ncomponents.cannon.unit = \"b:dud\"")]);
     assert_eq!(shell, ["b/units/own.toml:2: components.cannon.unit: the shell \"b:dud\" has no warhead and does no harm; it needs a component with type = \"warhead\""]);
+    let rack = "extends = \"b:boat\"\ncomponents.rack = { type = \"launcher\", unit = \"b:dud\", count = 1, needs_target = false }";
+    let bomb = mistakes_with_boat(&[("b/units/dud.toml", "extends = \"b:shell\"\ncomponents.warhead.remove = true\nlogic = { steer = { remove = true } }"), ("b/units/own.toml", rack)]);
+    assert_eq!(bomb, ["b/units/own.toml:2: components.rack.unit: the bomb or rocket \"b:dud\" has no warhead and does no harm; it needs a component with type = \"warhead\""]);
+    let braked = |after: &str, own: &str| mistakes_with_boat(&[("b/units/dud.toml", &format!("extends = \"b:shell\"\nmotion.brake = {{ after = \"{after}\", drag = 0.001 }}")), ("b/units/own.toml", own)]);
+    assert_eq!(braked("0.5s", rack), [""; 0]);
+    assert_eq!(braked("0.5s", "extends = \"b:boat\"\ncomponents.cannon.unit = \"b:dud\""), ["b/units/own.toml:2: components.cannon.unit: \"b:dud\" has a \"brake\", which no turret takes into account; only bombs of launchers without a \"turret\" can have one"]);
+    let late = braked("50min", rack);
+    assert!(late.len() == 1 && late[0].starts_with("b/units/dud.toml:2: motion.brake.after: the brake would open after 3000.0s, but the flight ends after "), "{late:?}");
     let fine = [
         "components.one.engages = []",
         "components.cannon.against = []",

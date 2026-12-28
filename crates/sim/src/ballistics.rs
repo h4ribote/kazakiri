@@ -4,7 +4,7 @@ use crate::air::{self, GRAVITY};
 use crate::flight::STEP;
 use crate::gunnery::Mark;
 use glam::{DVec2, DVec3};
-use kazakiri_data::unit::motion::Stage;
+use kazakiri_data::unit::motion::{Brake, Stage};
 
 /// Change of height in metres for which the density of the air counts as the same while a flight is calculated.
 const LAYER: f64 = 30.0;
@@ -38,7 +38,7 @@ impl<'a> Shell<'a> {
 
     /// Flight in a vertical plane from a height above the sea. The charge of a rocket is the share of the time for which its engine burns.
     pub fn flight(&self, altitude: f64, charge: f64) -> Flight<'a> {
-        Flight { fall: Fall { altitude, up: DVec2::Y, drag: self.drag, push: 0.0 }, stages: self.stages, burns: charge * burning(self.stages) }
+        Flight { fall: Fall { altitude, up: DVec2::Y, drag: self.drag, push: 0.0 }, stages: self.stages, burns: charge * burning(self.stages), brake: None }
     }
 }
 
@@ -62,10 +62,28 @@ pub(crate) struct Flight<'a> {
     stages: &'a [Stage],
     /// Time at which the engine stops.
     burns: f64,
+    /// What slows a bomb down after a while.
+    brake: Option<Brake>,
 }
 
 impl Flight<'_> {
+    pub fn braked(self, brake: Option<Brake>) -> Self {
+        Flight { brake, ..self }
+    }
+
     pub fn advance(&self, path: &mut Path, time: f64) {
+        let Some(brake) = self.brake else { return self.go_on(path, time) };
+        // The step in which the brake opens has two parts.
+        let folded = (*brake.after - path.time).clamp(0.0, time);
+        if folded > 0.0 {
+            self.go_on(path, folded);
+        }
+        if folded < time {
+            Flight { fall: Fall { drag: brake.drag, ..self.fall }, stages: self.stages, burns: self.burns, brake: None }.go_on(path, time - folded);
+        }
+    }
+
+    fn go_on(&self, path: &mut Path, time: f64) {
         let end = path.time + time;
         while path.time < end.min(self.burns)
             && let Some((stage, over)) = stage_at(self.stages, path.time)

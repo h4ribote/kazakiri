@@ -1,0 +1,12 @@
+# Its fins open behind the aircraft and hold it back, so that it can be released in low flight.
+extends = "std:bomb"
+name = { ja = "減速爆弾", en = "Retarded bomb" }
+short = "SLOW BOMB"
+description = { ja = "落ちると尾部の板が開いて後ろへ離れるので、低空から投下できる爆弾。", en = "Fins open behind the aircraft and hold the bomb back, so that it can be released in low flight." }
+model = "std:bomb_retarded"
+
+[motion]
+brake = { after = "0.6s", drag = 0.0012 }
+
+[components.warhead]
+arming = "1.5s"

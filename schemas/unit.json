@@ -1081,6 +1081,68 @@
         }
       ]
     },
+    "Brake": {
+      "additionalProperties": false,
+      "description": "Fins or a parachute that open after a release.",
+      "properties": {
+        "after": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Duration"
+            }
+          ],
+          "description": "Time from the release until it opens. Must be above 0s and at most 60min."
+        },
+        "drag": {
+          "description": "Drag area divided by the mass from then on, in square metres per kilogram.",
+          "format": "double",
+          "maximum": 0.05,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "after",
+        "drag"
+      ],
+      "type": "object"
+    },
+    "BrakeChanges": {
+      "additionalProperties": false,
+      "description": "Fins or a parachute that open after a release.",
+      "properties": {
+        "after": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Time from the release until it opens. Must be above 0s and at most 60min."
+        },
+        "drag": {
+          "anyOf": [
+            {
+              "format": "double",
+              "maximum": 0.05,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Drag area divided by the mass from then on, in square metres per kilogram."
+        }
+      },
+      "type": "object"
+    },
     "Class": {
       "oneOf": [
         {
@@ -1886,6 +1948,17 @@
               "description": "The release needs a target.",
               "type": "boolean"
             },
+            "rack": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Id"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Model that always hangs on every mount, such as a pod of rockets."
+            },
             "range": {
               "description": "Shortest and longest distance to the target. Must be at least 0m. The second value must be above the first.",
               "items": {
@@ -1905,6 +1978,17 @@
                 }
               ],
               "description": "Time in which a supplier fills the launcher from empty. Without it nobody can fill it. Must be above 0s and at most 120min."
+            },
+            "setup": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Duration"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Time in which the doors of a bay open. They open when a release is wanted, and close a while after the last one. Must be above 0s and at most 60min."
             },
             "shown": {
               "default": false,
@@ -3601,6 +3685,24 @@
               "default": true,
               "description": "The release needs a target."
             },
+            "rack": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Id"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Model that always hangs on every mount, such as a pod of rockets."
+            },
             "range": {
               "anyOf": [
                 {
@@ -3634,6 +3736,24 @@
                 }
               ],
               "description": "Time in which a supplier fills the launcher from empty. Without it nobody can fill it. Must be above 0s and at most 120min."
+            },
+            "setup": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Duration"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Time in which the doors of a bay open. They open when a release is wanted, and close a while after the last one. Must be above 0s and at most 60min."
             },
             "shown": {
               "anyOf": [
@@ -6361,6 +6481,17 @@
         {
           "additionalProperties": false,
           "properties": {
+            "brake": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Brake"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Opens during the flight and slows a bomb down, so that an aircraft gets away from it even at a low height."
+            },
             "center": {
               "default": [
                 0.0,
@@ -7406,6 +7537,24 @@
         {
           "additionalProperties": false,
           "properties": {
+            "brake": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/BrakeChanges"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Opens during the flight and slows a bomb down, so that an aircraft gets away from it even at a low height."
+            },
             "center": {
               "anyOf": [
                 {

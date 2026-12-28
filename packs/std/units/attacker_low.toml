@@ -1,0 +1,21 @@
+# The attacker with bombs for low flight below the radars.
+extends = "std:attacker"
+name = { ja = "攻撃機 (低空)", en = "Attacker, low flight" }
+description = { ja = "減速爆弾 12 発、ロケット弾 38 発、30 mm 機関砲を積む。60 m ほどの低空をまっすぐ飛び、目標の上を通り過ぎながら落とす。", en = "Carries twelve retarded bombs, 38 rockets and a 30 mm cannon. It releases while it passes low over its target." }
+model = "std:attacker_racks"
+
+[components.retarded_bombs]
+type = "launcher"
+unit = "std:bomb_retarded"
+count = 12
+refill = "120s"
+mounts = ["rack_2_l_1", "rack_2_r_1", "rack_3_l_1", "rack_3_r_1", "rack_2_l_2", "rack_2_r_2", "rack_3_l_2", "rack_3_r_2", "rack_2_l_3", "rack_2_r_3", "rack_3_l_3", "rack_3_r_3"]
+shown = true
+needs_target = false
+at_places = true
+against = ["vehicle", "structure", "ship"]
+interval = "0.15s"
+
+[components.rockets]
+count = 38
+mounts = ["pylon_7", "pylon_8"]

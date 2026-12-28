@@ -207,9 +207,21 @@ impl Fits<'_> {
                     self.add(&[component(name).key("lob").key("elevation"), component(name).key("turret").key("elevation")], message);
                 }
             }
-            if shell(self.library, l).is_some_and(|shell| !shell.components.values().any(|c| matches!(c, Component::Warhead(_)))) {
+            let harmless = |unit: &Unit| !unit.components.values().any(|c| matches!(c, Component::Warhead(_)));
+            if shell(self.library, l).is_some_and(harmless) {
                 self.add(&[component(name).key("unit")], format!("the shell \"{}\" has no warhead and does no harm; it needs a component with type = \"warhead\"", l.unit));
             }
+            if self.library.units.get(&l.unit).is_some_and(|u| matches!(u.value.class, Class::Shell | Class::Missile) && l.drops(&u.value).is_some() && harmless(&u.value)) {
+                self.add(&[component(name).key("unit")], format!("the bomb or rocket \"{}\" has no warhead and does no harm; it needs a component with type = \"warhead\"", l.unit));
+            }
+            if shell(self.library, l).is_some_and(|s| matches!(&s.motion, Motion::Missile(m) if m.brake.is_some())) {
+                self.add(&[component(name).key("unit"), component(name).key("turret")], format!("\"{}\" has a \"brake\", which no turret takes into account; only bombs of launchers without a \"turret\" can have one", l.unit));
+            }
+        }
+        if let Motion::Missile(m) = &self.unit.motion
+            && let Some(brake) = m.brake.filter(|b| *b.after >= *m.lifetime)
+        {
+            self.add(&[motion("brake").key("after"), motion("lifetime")], format!("the brake would open after {:.1}s, but the flight ends after {:.1}s", *brake.after, *m.lifetime));
         }
     }
 

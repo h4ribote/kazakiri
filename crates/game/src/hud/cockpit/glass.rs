@@ -1,6 +1,6 @@
 //! Head-up display. Its symbols lie where the lines of sight pass through the glass, so that they cover what they stand for from every place of the eye.
 
-use super::super::combat::{Hindrance, approach, lies, paint, readiness};
+use super::super::combat::{Hindrance, approach, lies, paint, readiness, waits};
 use super::super::flight::{Danger, KNOTS, LOW};
 use super::super::glide::{guide, shade, speed_shade};
 use super::super::hits::Hit;
@@ -324,6 +324,7 @@ fn hindrance(hindrance: Hindrance) -> &'static str {
         Hindrance::Packed => "SETUP",
         Hindrance::Loose => "FAR",
         Hindrance::Beyond => "NO REACH",
+        Hindrance::TooLow => "TOO LOW",
         Hindrance::Refused(reason) => match reason {
             Refusal::Unknown | Refusal::NoRunway | Refusal::NoGround => "---",
             Refusal::Empty => "EMPTY",
@@ -348,7 +349,8 @@ fn attack(ink: &mut Ink, glass: &Glass, cabin: &Cabin) -> Option<Vec2> {
     if let Some(weapon) = cabin.weapon() {
         let state = &frame.unit.equipment[weapon];
         let ready = readiness(frame, weapon).map_or_else(hindrance, |_| if lies(frame).is_some() { "IN ZONE" } else { "READY" });
-        glass.lines(ink, -1.0, low, &[format!("{} {}", cabin.weapons[frame.selection.weapon], state.count), ready.into()]);
+        let ready = waits(frame).filter(|_| ready == "READY").map_or(ready.to_string(), |seconds| format!("REL {:.0}", seconds.ceil()));
+        glass.lines(ink, -1.0, low, &[format!("{} {}", cabin.weapons[frame.selection.weapon], state.count), ready]);
     }
     // A gun in a turret has the reticle that follows the eyes of the pilot.
     if let Some((direction, needed)) = barrel(frame).filter(|_| cabin.wings.is_some()) {
@@ -356,6 +358,9 @@ fn attack(ink: &mut Ink, glass: &Glass, cabin: &Cabin) -> Option<Vec2> {
         let cross = (frame.unit.attitude.inverse() * direction).as_vec3();
         let lead = needed.map(|(contact, needed)| [cabin.body(contact.at(frame.session.time()) - frame.lens.eye), cabin.body(needed)]);
         gun(ink, glass, cross, lead, frame.hits.shown(frame.session.time()).map(|h| h.0));
+    }
+    if let Some(drop) = frame.lay.and_then(|l| l.drop).filter(|_| cabin.wings.is_some()) {
+        bomb(ink, glass, cabin.body(cabin.velocity), cabin.body(drop.at - frame.lens.eye));
     }
     let Some(contact) = target(frame.session, frame.unit) else {
         if let Some(goal) = &frame.goal {
@@ -375,6 +380,26 @@ fn attack(ink: &mut Ink, glass: &Glass, cabin: &Cabin) -> Option<Vec2> {
         zone::write(ink, glass.on, glass.fine, k, p, envelope, metres);
     }
     Some(p)
+}
+
+/// Mark where a bomb or a rocket would strike, joined to the mark of the flight path. Both are directions in body axes. Below the edge of the glass the line is dashed and the mark stays at the edge.
+fn bomb(ink: &mut Ink, glass: &Glass, path: Vec3, place: Vec3) {
+    let (on, k) = (glass.on, glass.k);
+    let ((from, _), (at, inside)) = (glass.place(path), glass.place(place));
+    let r = 0.0045 * k;
+    let (way, start) = (at - from, 0.007 * k);
+    let end = way.length() - r;
+    if end > start {
+        let along = way.normalize();
+        let step = if inside { end - start } else { 0.004 * k };
+        let mut done = start;
+        while done < end {
+            ink.line(on, from + along * done, from + along * (done + step).min(end), glass.fine);
+            done += 2.0 * step;
+        }
+    }
+    ink.arc(on, at, r, 0.0, TAU, glass.fine);
+    ink.line(on, at - Vec2::X * 0.0006 * k, at + Vec2::X * 0.0006 * k, glass.letter);
 }
 
 /// Symbols of a gun: a cross where the barrel points, and a ring where it would have to point to hit a contact, with a line from the contact. All are directions in body axes. Strokes around the cross tell the effect of the own rounds.

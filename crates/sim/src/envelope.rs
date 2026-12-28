@@ -107,7 +107,8 @@ impl World {
         let Component::Launcher(launcher) = &unit.kind.equipment.get(component)?.spec else { return None };
         let released = &self.kinds.get(&launcher.unit).ok()?.def;
         let Motion::Missile(spec) = &released.motion else { return None };
-        if spec.stages.is_empty() {
+        // Bombs and rockets have a mark instead.
+        if spec.stages.is_empty() || launcher.drops(released).is_some() {
             return None;
         }
         let now = self.time();

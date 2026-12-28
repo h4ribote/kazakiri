@@ -84,6 +84,11 @@ pub fn is_cannon(launcher: &Launcher, kinds: &Kinds) -> bool {
     kinds.get(&launcher.unit).is_ok_and(|k| launcher.fires(&k.def).is_some())
 }
 
+/// Whether a launcher drops bombs or fires rockets that nothing steers, for which the player holds the key.
+pub fn is_dropper(launcher: &Launcher, kinds: &Kinds) -> bool {
+    kinds.get(&launcher.unit).is_ok_and(|k| launcher.drops(&k.def).is_some())
+}
+
 /// Whether a weapon can be fired at a place without a contact, which the player chooses on the large map.
 pub fn at_places(weapon: &Component) -> bool {
     matches!(weapon, Component::Launcher(l) if l.releases_at_places())
@@ -94,9 +99,11 @@ fn is_guided(weapon: &Component) -> bool {
     matches!(weapon, Component::Launcher(l) if l.guided)
 }
 
-/// Whether a weapon that is fired at places has neither a target nor a place while the large map is open, on which the line of sight of the player does not count.
+/// Whether a weapon that is fired at places has neither a target nor a place while the large map is open, on which the line of sight of the player does not count. Bombs need none.
 pub fn lacks_place(session: &Session, unit: &Unit, weapon: usize, show: &Show) -> bool {
-    show.large_map && at_places(&unit.kind.equipment[weapon].spec) && unit.spot.is_none() && target(session, unit).is_none() && target_sound(session, unit).is_none()
+    let spec = &unit.kind.equipment[weapon].spec;
+    let free = matches!(spec, Component::Launcher(l) if is_dropper(l, &session.world.kinds));
+    show.large_map && at_places(spec) && !free && unit.spot.is_none() && target(session, unit).is_none() && target_sound(session, unit).is_none()
 }
 
 /// Launcher of decoys for the key: one that makes noise in the water while a torpedo comes near or the unit is under water, and else one for the air, as far as either has any left.
@@ -115,7 +122,7 @@ pub struct Selection {
     firing: bool,
     /// Target at which this fire began. It ends with the target.
     victim: Option<ContactId>,
-    /// Gun whose trigger is pulled.
+    /// Gun, or launcher of bombs or rockets, whose trigger is pulled.
     pulled: Option<String>,
     round: Round,
 }
@@ -371,6 +378,7 @@ fn keys(keys: Res<ButtonInput<KeyCode>>, buttons: Res<ButtonInput<MouseButton>>,
     if let Some(weapon) = selection.component(&roles).filter(|w| selection.firing && !lacks_place(&session, unit, *w, &show)) {
         match &kind.equipment[weapon].spec {
             Component::Gun(_) => pulled = Some(name(weapon)),
+            Component::Launcher(l) if is_dropper(l, &content.kinds) => pulled = Some(name(weapon)),
             Component::Launcher(l) if pressed || (is_cannon(l, &content.kinds) && session.world.can_launch(id, weapon).is_ok()) => orders.push(Order::Launch(name(weapon))),
             _ => {}
         }

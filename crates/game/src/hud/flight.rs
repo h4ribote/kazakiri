@@ -40,6 +40,7 @@ pub fn draw(canvas: &mut Canvas, frame: &Frame) {
     glide::draw(canvas, frame, state, craft, columns(canvas, frame.show)[1] + LAMP);
     symbols(canvas, frame, state, frame.session.shown(unit).1);
     gunsight(canvas, frame);
+    bombsight(canvas, frame, state);
     let (at, half) = (Vec2::new(canvas.size.x / 2.0, 14.0), Vec2::new(width("000", 26.0) / 2.0, 0.0));
     canvas.plate(at - half, at + half + Vec2::Y * 28.0, 1.0);
     canvas.text(at, Align::Center, 26.0, GREEN, bearing(state.forward()));
@@ -167,6 +168,43 @@ fn symbols(canvas: &mut Canvas, frame: &Frame, state: &State, attitude: DQuat) {
             canvas.line(path + d * size, path + d * size * 2.1, 1.8, GREEN);
         }
     }
+}
+
+/// Radius of the mark of the impact, and the room that it keeps to the edge of the picture. At the lower one the stick has its place.
+const IMPACT: f32 = 8.0;
+const EDGE: f32 = 26.0;
+const LOWER_EDGE: f32 = 76.0;
+
+/// Mark where a bomb or a rocket that leaves now would strike, joined to the mark of the flight path by a line. If the place lies outside of the picture, the line is dashed and ends at the edge.
+fn bombsight(canvas: &mut Canvas, frame: &Frame, state: &State) {
+    let Some(drop) = frame.lay.and_then(|l| l.drop) else { return };
+    let lens = &frame.lens;
+    let Some(from) = lens.direction(state.velocity) else { return };
+    let place = drop.at - lens.eye;
+    let color = if drop.too_low { AMBER } else { GREEN };
+    let bottom = canvas.size.y - LOWER_EDGE;
+    if let Some(at) = lens.inside(place, EDGE).filter(|at| at.y < bottom) {
+        let way = at - from;
+        if way.length() > 3.0 * IMPACT {
+            let along = way.normalize();
+            canvas.line(from + along * 17.0, at - along * IMPACT, 1.4, color);
+        }
+        canvas.reserve(at - IMPACT, at + IMPACT);
+        canvas.circle(at, IMPACT, 2.0, color);
+        canvas.line(at - 0.7, at + 0.7, 3.0, color);
+        return;
+    }
+    let along = lens.direction(place).map_or(lens.toward(place), |at| (at - from).normalize_or(Vec2::Y));
+    // Way to the nearest edge along the line.
+    let room = |at: f32, step: f32, end: f32| if step > 0.0 { (end - at) / step } else { (EDGE - at) / step.min(-1e-6) };
+    let way = room(from.x, along.x, canvas.size.x - EDGE).min(room(from.y, along.y, bottom)).max(0.0);
+    let mut done = 17.0;
+    while done < way {
+        canvas.line(from + along * done, from + along * (done + 7.0).min(way), 1.4, color);
+        done += 14.0;
+    }
+    let (end, side) = (from + along * way, along.perp() * IMPACT);
+    canvas.path(&[end - side - along * IMPACT, end, end + side - along * IMPACT], 2.0, color);
 }
 
 /// Position of the stick within its travel, at the lower edge.

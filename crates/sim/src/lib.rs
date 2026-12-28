@@ -51,4 +51,5 @@ pub use picture::{Contact, ContactId, Picture};
 pub use rounds::Round;
 pub use statics::{Loss, Statics};
 pub use unit::{SideId, Unit, UnitId};
+pub use weapons::Drop;
 pub use world::World;

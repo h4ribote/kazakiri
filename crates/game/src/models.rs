@@ -17,6 +17,7 @@ use kazakiri_data::unit::{Component as Spec, Motion};
 use kazakiri_data::{Id, Model};
 use kazakiri_sim::flight::facing;
 use kazakiri_sim::glam::{DQuat, DVec3};
+use kazakiri_sim::kind::Place;
 use kazakiri_sim::world::TICK;
 use kazakiri_sim::{Kind, Unit, UnitId};
 use std::collections::BTreeSet;
@@ -210,7 +211,8 @@ fn everyone(session: &Session, content: &Content) -> BTreeSet<Id> {
 }
 
 fn fill_wardrobe(mut wardrobe: ResMut<Wardrobe>, content: Res<Content>, session: Res<Session>, assets: Res<AssetServer>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
-    let models = everyone(&session, &content).iter().filter_map(|id| content.library.units[id].value.model.clone()).collect::<BTreeSet<_>>();
+    let racks = |unit: &kazakiri_data::Unit| unit.components.values().filter_map(|c| if let Spec::Launcher(l) = c { l.rack.clone() } else { None }).collect::<Vec<_>>();
+    let models = everyone(&session, &content).iter().map(|id| &content.library.units[id].value).flat_map(|u| u.model.clone().into_iter().chain(racks(u))).collect::<BTreeSet<_>>();
     let scenes = models.into_iter().filter_map(|id| Some((id.clone(), assets.load(GltfAssetLabel::Scene(0).from_asset(asset_path(&content, &id)?))))).collect();
     let mut glow = |color| materials.add(StandardMaterial { base_color: color, unlit: true, alpha_mode: AlphaMode::Add, fog_enabled: false, ..default() });
     let (fire, core) = (glow(Color::srgba(1.0, 0.42, 0.14, 0.42)), glow(Color::srgba(0.75, 0.70, 1.0, 0.75)));
@@ -273,12 +275,17 @@ fn match_units(mut commands: Commands, wardrobe: Res<Wardrobe>, content: Res<Con
         let mut stores = vec![];
         for (component, e) in kind.equipment.iter().enumerate() {
             let Spec::Launcher(launcher) = &e.spec else { continue };
+            // The model hangs with its origin on the mount.
+            let hangs = |place: &Place| Transform::from_translation(place.at.as_vec3()).with_rotation(facing(place.direction).as_quat());
+            if let Some((scene, model)) = launcher.rack.as_ref().and_then(|id| Some((wardrobe.scenes.get(id)?, content.library.models.get(id)?.value.clone()))) {
+                for place in e.mounts.iter().take(launcher.mounts.len()) {
+                    commands.spawn((Plain(model.clone()), WorldAssetRoot(scene.clone()), hangs(place), ChildOf(root)));
+                }
+            }
             let Some(loaded) = content.kinds.get(&launcher.unit).ok().filter(|_| launcher.shown) else { continue };
             let (Some(scene), Some(model)) = (loaded.def.model.as_ref().and_then(|id| wardrobe.scenes.get(id)), &loaded.model) else { continue };
             for (mount, place) in e.mounts.iter().enumerate().take(launcher.mounts.len()) {
-                // The model hangs with its origin on the mount.
-                let transform = Transform::from_translation(place.at.as_vec3()).with_rotation(facing(place.direction).as_quat());
-                let entity = commands.spawn((Plain(model.clone()), WorldAssetRoot(scene.clone()), transform, ChildOf(root))).id();
+                let entity = commands.spawn((Plain(model.clone()), WorldAssetRoot(scene.clone()), hangs(place), ChildOf(root))).id();
                 stores.push(Store { entity, component, mount });
             }
         }

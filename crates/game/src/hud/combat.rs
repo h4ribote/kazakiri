@@ -294,6 +294,8 @@ pub enum Hindrance {
     Loose,
     /// The missile does not get there.
     Beyond,
+    /// The bomb would strike before its fuse is armed.
+    TooLow,
     Refused(Refusal),
 }
 
@@ -326,6 +328,9 @@ pub fn readiness(frame: &Frame, weapon: usize) -> Result<(), Hindrance> {
         // The simulation leaves the choice to the player, who should know that it makes no sense.
         _ if !fits => Err(Hindrance::Unsuitable),
         Ok(()) if blocked => Err(Hindrance::Blocked),
+        Ok(()) | Err(Refusal::NotReady | Refusal::Folded) if frame.lay.and_then(|l| l.drop).is_some_and(|d| d.too_low) && frame.unit.flies() => Err(Hindrance::TooLow),
+        // Doors open by themselves for a release.
+        Err(Refusal::Folded) if spec.setup().is_some() => Ok(()),
         Ok(()) => match lies(frame) {
             None | Some(Place::Sure) => Ok(()),
             Some(Place::Near) => Err(Hindrance::Refused(Refusal::TooClose)),
@@ -354,6 +359,20 @@ fn state(frame: &Frame, weapon: usize) -> (String, bool, &'static str) {
     (format!("{}  {}", name(frame, weapon), frame.unit.equipment[weapon].count), ready, text)
 }
 
+/// Seconds until the mark of a bomb reaches the chosen target, which a held trigger waits for.
+pub fn waits(frame: &Frame) -> Option<f64> {
+    frame.lay?.drop?.wait.filter(|w| *w < LONG_WAIT)
+}
+
+/// Seconds beyond which a countdown says nothing.
+const LONG_WAIT: f64 = 100.0;
+
+/// The same as a line of text, which stands out while the trigger is held.
+fn countdown(frame: &Frame) -> Option<(Color, String)> {
+    let held = frame.selection.component(&frame.roles).is_some_and(|w| frame.unit.equipment[w].trigger);
+    waits(frame).map(|seconds| (if held { AMBER } else { DIM }, frame.words.release_in(seconds)))
+}
+
 /// The same as lines for the large map.
 pub fn state_lines(frame: &Frame, weapon: usize) -> [(Color, String); 2] {
     let (name, ready, text) = state(frame, weapon);
@@ -366,7 +385,7 @@ fn release(canvas: &mut Canvas, frame: &Frame) {
     let at = Vec2::new(canvas.size.x / 2.0, canvas.size.y * 0.69);
     let (name, ready, text) = state(frame, weapon);
     let size = if ready { 20.0 } else { 16.0 };
-    let further: Vec<(Color, String)> = report(frame).into_iter().chain(torpedo::lines(frame)).chain(supply::hint(frame, weapon)).collect();
+    let further: Vec<(Color, String)> = countdown(frame).into_iter().chain(report(frame)).chain(torpedo::lines(frame)).chain(supply::hint(frame, weapon)).collect();
     if frame.handling != Handling::Aircraft {
         // The own hull lies behind the text there.
         let half = further.iter().map(|(_, t)| width(t, 15.0)).fold(width(&name, 17.0).max(width(text, size)), f32::max) / 2.0;

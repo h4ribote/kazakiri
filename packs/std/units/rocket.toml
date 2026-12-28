@@ -1,0 +1,22 @@
+# Flies straight ahead of the aircraft. Many of them together cover a small area.
+name = { ja = "ロケット弾", en = "Rocket" }
+short = "ROCKET"
+description = { ja = "機首の向きへまっすぐ飛ぶ無誘導弾。続けて撃って、車両の列や陣地を覆う。", en = "Flies straight ahead without guidance. A series of them covers a column of vehicles or a position." }
+class = "shell"
+model = "std:rocket"
+signature = { front = "0.003m2", side = "0.015m2", rear = "0.003m2" }
+
+[motion]
+type = "missile"
+stages = [{ acceleration = "55g", time = "1.1s" }]
+drag = 0.0002
+max_load = 0
+lifetime = "20s"
+
+[components.warhead]
+type = "warhead"
+damage = 35
+penetration = 220
+radius = "10m"
+fuse = "0m"
+arming = "0.8s"

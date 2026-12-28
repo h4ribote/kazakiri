@@ -178,6 +178,10 @@ impl Effects {
         if silent {
             return;
         }
+        // Bombs only fall.
+        if launched.class() == Class::Shell && !has_engine(launched) && !sinks(launched) {
+            return;
+        }
         if launched.class() != Class::Missile && !has_engine(launched) && !sinks(launched) {
             self.puffs.push(Puff { at, velocity: shooter.velocity * 0.6, drag: 3.0, life: 0.25, radius: [0.4, 1.2], tint: [Tint::glowing(1.0, 0.8, 0.5, 0.8), FIRE.faded(0.0)], ..default() });
             return;

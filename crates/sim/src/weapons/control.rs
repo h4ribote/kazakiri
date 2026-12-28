@@ -5,6 +5,7 @@ use crate::event::Defence;
 use crate::falling::is_undecided;
 use crate::gunnery::Mark;
 use crate::picture::ContactId;
+use crate::setup::has_doors;
 use crate::unit::{Engagement, Unit, UnitId};
 use crate::world::World;
 use kazakiri_data::unit::component::FireControl;
@@ -202,8 +203,8 @@ impl World {
             // Where the target will be when a missile arrives decides whether it stays within reach.
             let later = c.mark.at + c.mark.velocity * (c.distance / MISSILE_SPEED);
             let farthest = c.distance.max(unit.position.distance(later));
-            // A launcher that is not out leaves the target to others.
-            let loaded = state.active() && state.out >= 1.0 && state.count > 0 && !state.is_occupied(self.time());
+            // A launcher that is not out leaves the target to others, unless it only has to open its doors.
+            let loaded = state.active() && (state.out >= 1.0 || has_doors(spec)) && state.count > 0 && !state.is_occupied(self.time());
             c.fresh && !c.under && (c.lit || !l.guided) && loaded && self.open(unit, *i, c.contact) && suits(l, c.class) && c.distance >= *l.range[0] && farthest <= *l.range[1] && self.shell(spec).is_none() && self.can_point(unit, *i, &c.mark)
         })
     }

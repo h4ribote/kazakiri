@@ -189,6 +189,10 @@ pub struct Words {
     /// The missile arrives only if the target does not turn away, or not at all.
     loose: &'static str,
     beyond: &'static str,
+    /// The bomb would strike before its fuse is armed.
+    too_low: &'static str,
+    /// The mark of a bomb reaches the target after `{time}` seconds, for which a held trigger waits.
+    release_in: &'static str,
     pub target: &'static str,
     pub distance: &'static str,
     pub bearing: &'static str,
@@ -222,6 +226,7 @@ impl Words {
             Hindrance::Packed => self.set_up_first,
             Hindrance::Loose => self.loose,
             Hindrance::Beyond => self.beyond,
+            Hindrance::TooLow => self.too_low,
             Hindrance::Refused(reason) => self.refusal(reason),
         }
     }
@@ -251,6 +256,11 @@ impl Words {
     /// Fall of a ballistic missile, with the time that is left and the distance and the bearing of the place.
     pub fn comes_down(&self, seconds: f64, distance: &str, bearing: &str) -> String {
         self.falls.replace("{time}", &format!("{:.0}", seconds.ceil())).replace("{where}", &format!("{distance}  {bearing}"))
+    }
+
+    /// Time until the mark of a bomb reaches the target.
+    pub fn release_in(&self, seconds: f64) -> String {
+        self.release_in.replace("{time}", &format!("{:.0}", seconds.ceil()))
     }
 
     /// Number of aircraft of the enemy, with the distance and the bearing of the nearest one.
@@ -406,6 +416,8 @@ const JAPANESE: Words = Words {
     airfield: "飛行場",
     loose: "遠い: 逃げられると届かない",
     beyond: "ミサイルが届かない",
+    too_low: "低すぎて信管が働かない",
+    release_in: "目標まで {time} 秒: Space を押し続けると投下",
     target: "攻撃目標",
     distance: "距離",
     bearing: "方位",
@@ -552,6 +564,8 @@ const ENGLISH: Words = Words {
     airfield: "AIRFIELD",
     loose: "FAR: IT CAN STILL RUN AWAY",
     beyond: "THE MISSILE DOES NOT GET THERE",
+    too_low: "TOO LOW FOR THE FUSE",
+    release_in: "TARGET IN {time} s: HOLD SPACE TO RELEASE",
     target: "TARGET",
     distance: "RANGE",
     bearing: "BEARING",

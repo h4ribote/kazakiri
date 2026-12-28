@@ -5,3 +5,6 @@ file = "bomb_retarded.glb"
 
 [mounts]
 rail = { at = [0.0, 0.0, 0.0] }
+
+[animations]
+brakes = { parts = ["brake_0", "brake_1", "brake_2", "brake_3"], input = "deployed", to = ["0deg", "-72deg"] }

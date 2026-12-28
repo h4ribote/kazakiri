@@ -1,0 +1,34 @@
+# The attacker with bombs for level flight and dives.
+extends = "std:attacker"
+name = { ja = "攻撃機 (爆弾)", en = "Attacker, bombs" }
+description = { ja = "爆弾 12 発、大型爆弾 2 発、ロケット弾 38 発、30 mm 機関砲を積む。爆弾は、着弾点の印を目標に合わせて落とす。", en = "Carries twelve bombs, two heavy bombs, 38 rockets and a 30 mm cannon. A mark shows where the bombs would strike." }
+model = "std:attacker_racks"
+
+# Both sides in turn, so that the aircraft stays level.
+[components.bombs]
+type = "launcher"
+unit = "std:bomb"
+count = 12
+refill = "120s"
+mounts = ["rack_2_l_1", "rack_2_r_1", "rack_3_l_1", "rack_3_r_1", "rack_2_l_2", "rack_2_r_2", "rack_3_l_2", "rack_3_r_2", "rack_2_l_3", "rack_2_r_3", "rack_3_l_3", "rack_3_r_3"]
+shown = true
+needs_target = false
+at_places = true
+against = ["vehicle", "structure", "ship"]
+interval = "0.2s"
+
+[components.heavy_bombs]
+type = "launcher"
+unit = "std:bomb_heavy"
+count = 2
+refill = "120s"
+mounts = ["pylon_1", "pylon_2"]
+shown = true
+needs_target = false
+at_places = true
+against = ["structure", "ship"]
+interval = "0.4s"
+
+[components.rockets]
+count = 38
+mounts = ["pylon_7", "pylon_8"]

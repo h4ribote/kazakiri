@@ -1,6 +1,6 @@
 //! What guns and weapons with a turret are laid on: marks, the line of sight of a human, and what lies in the way.
 
-use crate::ballistics::{Path, Shell, solve};
+use crate::ballistics::{Flight, Path, Shell, solve};
 use crate::damage::first;
 use crate::event::Refusal;
 use crate::kind::Hull;
@@ -8,7 +8,7 @@ use crate::lob::lob;
 use crate::picture::{Contact, ContactId};
 use crate::unit::{EquipmentState, MotionState, Unit, UnitId};
 use crate::vehicle::block::{Block, flat};
-use crate::weapons::{GUN_ERROR, LAUNCHER_ERROR, points_at, turret};
+use crate::weapons::{Drop, GUN_ERROR, LAUNCHER_ERROR, points_at, turret};
 use crate::world::World;
 use glam::{DQuat, DVec2, DVec3};
 use kazakiri_data::unit::component::{Lob, Turret};
@@ -95,6 +95,8 @@ pub struct Lay {
     pub outside: bool,
     /// Expected time of flight and precision of a shell in a high arc.
     pub arc: Option<Arc>,
+    /// Fall of a bomb or flight of a rocket that would leave now.
+    pub drop: Option<Drop>,
 }
 
 /// What is expected of a shot in a high arc.
@@ -136,13 +138,20 @@ impl Walls {
 
 /// How a calculated flight ends.
 #[derive(Clone, Copy, PartialEq)]
-enum End {
+pub(crate) enum End {
     /// It has gone the whole way.
     Arrived,
     /// The surface or a building is in the way.
     Stopped,
     /// The lifetime is over before.
     Spent,
+}
+
+/// Place and time in seconds at which a calculated flight ends.
+pub(crate) struct Strike {
+    pub at: DVec3,
+    pub time: f64,
+    pub end: End,
 }
 
 /// Height above the center of a class at which weapons aim when land covers the center.
@@ -459,18 +468,17 @@ impl World {
             return free(from, low) && free(low, mark.at);
         };
         let way = (mark.at + mark.velocity * b.time - from).with_y(0.0).length() - self.beside(spec);
-        self.strike(from, unit.velocity, b.direction, (&shell, b.charge.unwrap_or(1.0)), way, walls).1 == End::Arrived
+        let charge = b.charge.unwrap_or(1.0);
+        self.strike(from, unit.velocity + b.direction * shell.leaves(charge), (&shell.flight(from.y, charge), shell.lifetime), way, walls).end == End::Arrived
     }
 
-    /// Follows a shell or round, which leaves a moving unit along a direction with a charge, until it has gone a horizontal way, or meets the surface, a building or a thing of the map before, or destroys itself.
-    fn strike(&self, from: DVec3, carrier: DVec3, direction: DVec3, (shell, charge): (&Shell, f64), way: f64, walls: &[Block]) -> (DVec3, End) {
-        let velocity = carrier + direction * shell.leaves(charge);
+    /// Follows what flies without steering until it has gone a horizontal way, or meets the surface, a building or a thing of the map before, or destroys itself.
+    pub(crate) fn strike(&self, from: DVec3, velocity: DVec3, (flight, lifetime): (&Flight, f64), way: f64, walls: &[Block]) -> Strike {
         let ahead = velocity.with_y(0.0).normalize_or(DVec3::NEG_Z);
         let place = |p: &Path| from + ahead * p.at.x + DVec3::Y * p.at.y;
         let free = |p: DVec3| p.y - self.terrain.surface(p.x, p.z);
-        let flight = shell.flight(from.y, charge);
         let mut path = Path::new(DVec2::new(velocity.dot(ahead), velocity.y));
-        while path.time < shell.lifetime && path.at.x < way {
+        while path.time < lifetime && path.at.x < way {
             let before = path;
             flight.advance(&mut path, SAMPLE);
             let (a, mut b) = (place(&before), place(&path));
@@ -480,7 +488,7 @@ impl World {
             }
             if a.y.min(b.y) > self.terrain.top + TALLEST {
                 if arrives {
-                    return (b, End::Arrived);
+                    return Strike { at: b, time: path.time, end: End::Arrived };
                 }
                 continue;
             }
@@ -490,13 +498,14 @@ impl World {
                 let (line, length) = ((b - a).normalize_or(DVec3::NEG_Y), a.distance(b));
                 let sea = if b.y < 0.0 { length * a.y.max(0.0) / (a.y.max(0.0) - b.y) } else { length };
                 let solid = sea.min(wall.map_or(length, |w| w * length));
-                return (a + line * meets_land(&self.terrain, a, line, solid).unwrap_or(solid), End::Stopped);
+                let flown = meets_land(&self.terrain, a, line, solid).unwrap_or(solid);
+                return Strike { at: a + line * flown, time: before.time + (path.time - before.time) * flown / length.max(1e-9), end: End::Stopped };
             }
             if arrives {
-                return (b, End::Arrived);
+                return Strike { at: b, time: path.time, end: End::Arrived };
             }
         }
-        (place(&path), if path.at.x >= way { End::Arrived } else { End::Spent })
+        Strike { at: place(&path), time: path.time, end: if path.at.x >= way { End::Arrived } else { End::Spent } }
     }
 
     /// Place that a line of sight from a unit meets on land, water, a thing of the map or a hull, or a point far away on it.
@@ -542,7 +551,7 @@ impl World {
         }
     }
 
-    /// Pulls or releases the trigger of a gun, and tells why it stays silent. Only a human in the unit has a trigger.
+    /// Pulls or releases the trigger of a gun, or of a launcher of bombs or rockets, and tells why it stays silent. Only a human in the unit has a trigger.
     pub(crate) fn pull(&mut self, id: UnitId, component: usize, pulled: bool) -> Result<(), Refusal> {
         self.claim(id, component);
         let unit = self.get_mut(id).unwrap();
@@ -551,9 +560,11 @@ impl World {
             return Ok(());
         }
         let unit = self.get(id).unwrap();
-        match self.can_fire(unit, component) {
-            // The gun fires as soon as it has turned.
+        let falls = self.falling(&unit.kind.equipment[component].spec).is_some();
+        match if falls { self.can_release(unit, component, unit.target) } else { self.can_fire(unit, component) } {
+            // The gun fires as soon as it has turned, and a bomb leaves as soon as the doors are open.
             Err(Refusal::NotReady) => Ok(()),
+            Err(Refusal::Folded) if falls => Ok(()),
             other => other,
         }
     }
@@ -630,16 +641,19 @@ impl World {
         Some(Lead { at, look, direction, time })
     }
 
-    /// Where a gun or a launcher with a turret points and what it is laid on; `None` for everything else.
+    /// Where a gun, a launcher with a turret, or one of bombs or rockets points and what it is laid on; `None` for everything else.
     pub fn lay(&self, unit: UnitId, component: usize) -> Option<Lay> {
         let unit = self.get(unit)?;
         let e = unit.kind.equipment.get(component).filter(|e| matches!(e.spec, Component::Gun(_) | Component::Launcher(_)))?;
         let (gun, fixed) = (matches!(e.spec, Component::Gun(_)), e.turret.is_none());
-        if fixed && !gun {
-            return None;
-        }
         let state = &unit.equipment[component];
         let (from, direction) = unit.muzzle(component);
+        let ready = unit.alive() && unit.works(component) && state.count > 0 && self.time() >= state.ready;
+        if fixed && !gun {
+            let drop = self.drop(unit, component)?;
+            let goal = self.goal_below(unit, component);
+            return Some(Lay { from, direction, target: goal.and_then(|g| g.contact), at: goal.map(|g| g.at), impact: Some(drop.at), blocked: false, ready, settled: true, outside: false, arc: None, drop: Some(drop) });
+        }
         let mark = if fixed { None } else { self.aim(unit, component, state.aim.or(unit.target.filter(|_| unit.manned))) };
         let bearing = mark.and_then(|m| self.bearing(unit, component, &m));
         let way = |m: Mark| (m.at + m.velocity * bearing.map_or(0.0, |b| b.time) - from).with_y(0.0).length();
@@ -652,8 +666,8 @@ impl World {
             (_, Some(shell)) => {
                 let whole = mark.map_or(f64::INFINITY, way);
                 let charge = bearing.and_then(|b| b.charge).unwrap_or(1.0);
-                let (impact, end) = self.strike(from, unit.velocity, direction, (&shell, charge), whole, walls.against(&e.spec));
-                ((mark.is_some() || end != End::Spent).then_some(impact), short((impact - from).with_y(0.0).length(), whole))
+                let Strike { at, end, .. } = self.strike(from, unit.velocity + direction * shell.leaves(charge), (&shell.flight(from.y, charge), shell.lifetime), whole, walls.against(&e.spec));
+                ((mark.is_some() || end != End::Spent).then_some(at), short((at - from).with_y(0.0).length(), whole))
             }
             (Component::Launcher(l), None) if l.direct => (None, mark.is_some_and(|m| m.contact.is_some() && !self.has_free_way(unit, component, &m, &walls))),
             _ => (None, false),
@@ -667,7 +681,8 @@ impl World {
             at: mark.map(|m| m.at),
             impact,
             blocked,
-            ready: unit.alive() && unit.works(component) && state.count > 0 && self.time() >= state.ready,
+            ready,
+            drop: None,
             settled: fixed || bearing.is_some_and(|b| self.settled(unit, component, &b)),
             outside: bearing.is_some_and(|b| !self.allows(unit, component, &b)),
         })

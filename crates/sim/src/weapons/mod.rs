@@ -2,11 +2,13 @@
 
 mod barrels;
 mod control;
+mod drops;
 mod places;
 mod release;
 mod turrets;
 
 pub(crate) use control::Noticed;
+pub use drops::Drop;
 
 use crate::event::Refusal;
 use crate::gunnery::{Bearing, Mark};

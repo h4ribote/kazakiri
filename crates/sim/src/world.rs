@@ -288,7 +288,9 @@ impl World {
             self.steer();
             self.serve_decks();
             self.defend();
+            self.prepare_drops();
         }
+        self.release_drops();
         self.fire_rounds();
         self.move_aircraft();
         self.move_ships();
@@ -368,7 +370,7 @@ impl World {
                 let result = match unit.kind.component(name) {
                     Some(i) => {
                         self.claim(command.unit, i);
-                        self.launch(command.unit, i).map(|_| ())
+                        self.release_by_order(command.unit, i)
                     }
                     None => Err(Refusal::Unknown),
                 };

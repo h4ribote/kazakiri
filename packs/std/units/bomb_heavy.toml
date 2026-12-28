@@ -1,0 +1,16 @@
+# Large bomb against buildings and ships.
+extends = "std:bomb"
+name = { ja = "大型爆弾", en = "Heavy bomb" }
+short = "HEAVY BOMB"
+description = { ja = "無誘導の大型爆弾。大きな建物や艦船に使う。低すぎると信管が働かない。", en = "Large bomb without guidance, for big buildings and ships. When released too low, its fuse is not armed in time." }
+model = "std:bomb_heavy"
+signature = { front = "0.03m2", side = "0.1m2", rear = "0.03m2" }
+
+[motion]
+center = [0.0, -0.255, 0.0]
+drag = 0.00004
+
+[components.warhead]
+damage = 480
+penetration = 600
+radius = "65m"

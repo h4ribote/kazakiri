@@ -1,0 +1,22 @@
+# Falls without steering. Its fuse needs some height, so that the blast does not reach the aircraft.
+name = { ja = "爆弾", en = "Bomb" }
+short = "BOMB"
+description = { ja = "無誘導の爆弾。投下した機体の速度のまま落ちる。低すぎると信管が働かない。", en = "Falls without any guidance and keeps the speed of the aircraft. When released too low, its fuse is not armed in time." }
+class = "shell"
+model = "std:bomb"
+signature = { front = "0.01m2", side = "0.05m2", rear = "0.01m2" }
+
+[motion]
+type = "missile"
+center = [0.0, -0.155, 0.0]
+drag = 0.00005
+max_load = 0
+lifetime = "120s"
+
+[components.warhead]
+type = "warhead"
+damage = 220
+penetration = 350
+radius = "40m"
+fuse = "0m"
+arming = "4s"

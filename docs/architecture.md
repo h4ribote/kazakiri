@@ -162,7 +162,7 @@ flowchart TD
 | `crates/data/src/unit/component/` | 部品の種類ごとの型。種類によらない問い (取り付け位置、最初に動いているか、弾数) は `mod.rs` の `Component` が答える |
 | `crates/data/src/unit/motion/` | 動き方の種類ごとの型 |
 | `crates/sim/src/sensors/` | `radar`、`optic`、`link` (データリンクの報告と中継、ユニットの終わりに気づくこと)、`hush` (自動の乗員がレーダーを黙らせること)、`warning`、`observe` (ある場所を味方の誰かが見ているか)、`trace` (砲弾から、撃った砲の場所をたどること)、`emerged` (潜水艦のうち水面の上に見えている部分)、`sonar` (水中で聞こえるものと探信音)、`homing` (魚雷のソナーが追うもの) |
-| `crates/sim/src/weapons/` | `release` (放つ条件と、飛んでいるミサイル)、`control` (射撃管制の目標とチャンネル)、`barrels` (機関砲と大砲の自動射撃)、`places` (目標の無い場所への射撃)、`turrets` (旋回) |
+| `crates/sim/src/weapons/` | `release` (放つ条件と、飛んでいるミサイル)、`control` (射撃管制の目標とチャンネル)、`barrels` (機関砲と大砲の自動射撃)、`places` (目標の無い場所への射撃)、`drops` (爆弾とロケット弾の落ちる場所、続けて放つこと、扉)、`turrets` (旋回) |
 | `crates/sim/src/pilot/` | 機体の自動操縦。固定翼機の `route` (経路と護衛)、`attack` (艦船などへの攻撃と、次にすることの選択)、`fight` (航空機との戦い)、`evade`、地面に当たる寸前にほかのすべてを止めて上昇する `rescue`、人の指示する針路を飛ぶ `guide`、着陸の `land`、地上の動きの `ground` と、ヘリコプターの `hover`、陰から攻撃する `stalk`、敵から見えにくい道を探す `sneak`。どの動き方にも共通の指示 (`Orders`) は `mod.rs` |
 | `crates/sim/src/rotor/` | ヘリコプターの運動。運動の計算は `mod.rs` に、ユニットとしての動きと損傷は `world` にある |
 | `crates/sim/src/ship/` | 艦船の運動、潜水艦の深さ (`dive`)、船体の穴と水 (`flood`)、浜への乗り上げと揚陸 (`beach`)、ホバークラフトの空気の層 (`cushion`)、自動の艦長 (`captain`) と、魚雷から逃げる動き (`dodge`) |
@@ -196,6 +196,8 @@ flowchart TD
 - 陸と建物と物に遮られずに当てられるかは、`World::exposed` が兵装と `Contact` の組ごとに一定の間隔で調べ、狙う高さとともに `Noticed::exposed` に残す。射撃管制、艦船と機体の自動操縦、車両の `driver` は `World::open` か `World::can_hit` でこれを読み、`World::aim` がその高さを `Mark` に加える。弾の道筋を調べ直さない。`direct` の発射装置だけは、人が放つときも遮られていないことを保証するために、`World::can_release` が最後にその瞬間を調べる。建物と物は、陸と同じように実際の位置で数える。砲弾は味方の建物を通り抜けるので、味方の建物は機関砲でだけ数える。
 - 動く味方と、敵でないと知っているユニットが射線にいるかは、機関砲が撃つ直前に `World::endangers` が調べる。動くものの答えは、すぐに古くなるため。
 - 大砲は独立した部品ではなく、砲塔と `speed` のある発射装置が、段のないミサイルを放つもの (`World::shell`)。放たれた弾は `Launch::shell` で見分ける。
+- 爆弾と機体のロケット弾は、砲塔の無い発射装置が、誘導の無いミサイルを放つもの (`Launcher::drops`、`World::falling`)。大砲の弾と同じ `World::strike` が落ちる場所を求め、`World::drop` が、落ちるまでの時間、信管が間に合うか、選んだ目標に印が届くまでの時間とともに `Lay::drop` で画面に渡す。人が引き金を引いている間、`prepare_drops` が次の判断までに放つ瞬間を決め (`EquipmentState::due`)、`release_drops` が刻みごとに放つ。
+- 扉のある発射装置 (`setup`) は、放とうとするたびに `World::open_doors` が扉を開けておく時間を延ばす。人が 1 回押した発射は、扉が開くまで `EquipmentState::pending` で待つ。
 - 機関砲の弾はユニットではなく、`World::rounds` に並ぶ小さな `Round` で、`rounds.rs` が砲弾と同じ計算で飛ばす。判断は数刻みに 1 回なので、`World::open_fire` は、次の判断までの間、砲身の向きとその変化を `Fire` に残す。`fire_rounds` は、発射の時刻を刻みの中の端数まで数え、弾を等しい間隔で放つ。
 - 弾の当たりは、目標が動いた分を引いた線と、体の箱との交わりで決まる。刻みの中で生まれた弾は、生まれた所から先だけを調べる。
 - 損傷は `Event::Damaged` で伝わり、`from` が、撃った相手の場所ではなく、弾か爆風の来た方向を示す。

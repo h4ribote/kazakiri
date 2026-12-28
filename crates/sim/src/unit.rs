@@ -207,6 +207,12 @@ pub struct EquipmentState {
     pub(crate) fire: Fire,
     /// What a cannon with a high arc has learned about the place that it fires at.
     pub(crate) correction: Correction,
+    /// Time up to which the doors before the launcher stay open.
+    pub(crate) opened: f64,
+    /// Time up to which a release that a human has asked for waits for the doors.
+    pub(crate) pending: f64,
+    /// Moment at which the next bomb of a human leaves its place, once it is near.
+    pub(crate) due: Option<f64>,
 }
 
 impl EquipmentState {
@@ -237,6 +243,9 @@ impl EquipmentState {
             spin: 0.0,
             fire: Fire::default(),
             correction: Correction::default(),
+            opened: 0.0,
+            pending: 0.0,
+            due: None,
         }
     }
 
@@ -368,7 +377,7 @@ impl Unit {
         }
         (self.manned, self.sight, self.focus, self.spot, self.defence) = (false, None, None, None, Defence::Free);
         (self.controls.course, self.controls.landing) = (None, None);
-        self.equipment.iter_mut().for_each(|e| (e.trigger, e.claimed) = (false, 0.0));
+        self.equipment.iter_mut().for_each(|e| (e.trigger, e.claimed, e.pending, e.due) = (false, 0.0, 0.0, None));
         self.orders.driver = Driver::anew(self.setup.is_some_and(|s| s.wanted));
         if let MotionState::Ship(s) = &mut self.motion {
             s.keep_course();
@@ -458,6 +467,7 @@ impl Unit {
             (MotionState::Vehicle(s), "swim") => Some(s.swim),
             (MotionState::Vehicle(s), "screw") => Some(s.screw),
             (MotionState::Missile(s), "power") => Some(s.burning as u8 as f64),
+            (MotionState::Missile(s), "deployed") => Some(s.deployed),
             (MotionState::Torpedo(s), "power") => Some(s.wet as u8 as f64),
             _ => None,
         }

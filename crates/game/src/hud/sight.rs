@@ -2,7 +2,7 @@
 
 use super::{AMBER, DIM, Frame, GREEN, RED, WHITE, hits};
 use crate::canvas::{Align, BESIDE, Canvas};
-use crate::combat::{can_be_target, is_cannon, known, target};
+use crate::combat::{can_be_target, is_cannon, is_dropper, known, target};
 use crate::words::{bearing, degrees, distance};
 use bevy::prelude::{Alpha, Color, Vec2};
 use kazakiri_data::unit::{Class, Component};
@@ -225,9 +225,9 @@ pub fn loading(frame: &Frame, component: usize) -> Option<(f64, f64)> {
 /// Longest interval in seconds between two shots of a cannon that seems to fire without a pause.
 const RAPID: f64 = 2.0;
 
-/// Whether a cannon fires so quickly that its loading would only flicker.
+/// Whether a cannon fires, or bombs leave, so quickly that the loading would only flicker.
 pub fn is_rapid(weapon: &Component, kinds: &Kinds) -> bool {
-    matches!(weapon, Component::Launcher(l) if *l.interval < RAPID && is_cannon(l, kinds))
+    matches!(weapon, Component::Launcher(l) if *l.interval < RAPID && (is_cannon(l, kinds) || is_dropper(l, kinds)))
 }
 
 #[cfg(test)]

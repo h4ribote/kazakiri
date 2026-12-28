@@ -1,0 +1,3 @@
+# The attacker with its racks for three bombs each below pylon_3 to pylon_6.
+extends = "std:attacker"
+hidden = ["rail_6_l", "rail_6_r"]

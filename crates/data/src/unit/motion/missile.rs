@@ -16,6 +16,9 @@ pub struct Missile {
     /// Drag area divided by the mass, in square metres per kilogram.
     #[schemars(range(min = 0.0, max = 0.05))]
     pub drag: f64,
+    /// Opens during the flight and slows a bomb down, so that an aircraft gets away from it even at a low height.
+    #[serde(default)]
+    pub brake: Option<Brake>,
     /// Highest sideways load in g.
     #[schemars(range(min = 0.0, max = 500.0))]
     pub max_load: f64,
@@ -48,6 +51,25 @@ fn stall_speed() -> Speed {
 
 fn response() -> Duration {
     Duration(0.2)
+}
+
+/// Fins or a parachute that open after a release.
+#[derive(Clone, Copy, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Brake {
+    /// Time from the release until it opens.
+    #[schemars(extend("above" = "0s", "most" = "60min"))]
+    pub after: Duration,
+    /// Drag area divided by the mass from then on, in square metres per kilogram.
+    #[schemars(range(min = 0.0, max = 0.05))]
+    pub drag: f64,
+}
+
+impl Missile {
+    /// Drag area divided by the mass at an age.
+    pub fn drag_at(&self, age: f64) -> f64 {
+        self.brake.filter(|b| age >= *b.after).map_or(self.drag, |b| b.drag)
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema)]

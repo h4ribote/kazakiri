@@ -13,7 +13,7 @@ pub use aircraft::{Aircraft, Engine, Leg, MassLimits, Overrides, Performance, Wi
 pub use cloud::Cloud;
 pub use fixed::Fixed;
 pub use helicopter::{Helicopter, Rotor};
-pub use missile::{Missile, Stage};
+pub use missile::{Brake, Missile, Stage};
 pub use ship::{Beaching, Cushion, Dive, Flooding, Ship};
 pub use torpedo::Torpedo;
 pub use vehicle::{Steering, Swims, Vehicle};

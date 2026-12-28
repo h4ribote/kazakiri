@@ -101,7 +101,10 @@ impl Library {
         for (name, component) in &unit.components {
             let at = top.key("components").key(name);
             match component {
-                Component::Launcher(c) => uses.push((at.key("unit"), Unit::KIND, &c.unit)),
+                Component::Launcher(c) => {
+                    uses.push((at.key("unit"), Unit::KIND, &c.unit));
+                    uses.extend(c.rack.iter().map(|id| (at.key("rack"), Model::KIND, id)));
+                }
                 Component::FireControl(c) => {
                     let mistakes = c.weapons.iter().enumerate().filter_map(|(i, w)| Some((at.key("weapons").index(i), weapon(unit, w)?)));
                     found.extend(mistakes);

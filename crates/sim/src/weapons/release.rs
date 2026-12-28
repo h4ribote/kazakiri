@@ -3,6 +3,7 @@
 use super::suits;
 use crate::event::{Event, Refusal};
 use crate::picture::{Contact, ContactId};
+use crate::setup::has_doors;
 use crate::ship::heading;
 use crate::unit::{Goal, Launch, Lobbed, Unit, UnitId};
 use crate::world::World;
@@ -22,7 +23,13 @@ impl World {
         suits(launcher, contact.class) && distance >= *launcher.range[0] && distance <= *launcher.range[1] && self.can_point(unit, component, &mark)
     }
 
+    /// Whether a launcher could release at a target now. That its doors are closed is the last reason against it.
     pub(crate) fn can_release(&self, unit: &Unit, component: usize, target: Option<ContactId>) -> Result<(), Refusal> {
+        self.may_release(unit, component, target)?;
+        if unit.equipment[component].out < 1.0 { Err(Refusal::Folded) } else { Ok(()) }
+    }
+
+    fn may_release(&self, unit: &Unit, component: usize, target: Option<ContactId>) -> Result<(), Refusal> {
         let Some(Component::Launcher(launcher)) = unit.kind.equipment.get(component).map(|e| &e.spec) else { return Err(Refusal::Unknown) };
         let state = &unit.equipment[component];
         if !unit.alive() || !state.active() {
@@ -31,7 +38,7 @@ impl World {
         if state.count == 0 {
             return Err(Refusal::Empty);
         }
-        if state.out < 1.0 {
+        if state.out < 1.0 && !has_doors(&unit.kind.equipment[component].spec) {
             return Err(Refusal::Folded);
         }
         // A human may take a weapon that is being filled.
@@ -84,8 +91,12 @@ impl World {
     /// Releases one unit from a launcher at a contact, at the chosen place, or a shell at the place that the cannon is laid on.
     pub(crate) fn release_from(&mut self, by: UnitId, component: usize, target: Option<ContactId>) -> Result<UnitId, Refusal> {
         let now = self.time();
-        let unit = self.get(by).ok_or(Refusal::Unknown)?;
-        self.can_release(unit, component, target)?;
+        let result = self.can_release(self.get(by).ok_or(Refusal::Unknown)?, component, target);
+        if matches!(result, Ok(()) | Err(Refusal::Folded)) {
+            self.open_doors(by, component);
+        }
+        result?;
+        let unit = self.get(by).unwrap();
         let mark = self.aim(unit, component, target);
         let thrown = mark.and_then(|m| self.throw(by, component, &m));
         let unit = self.get(by).unwrap();
@@ -106,7 +117,9 @@ impl World {
         }
         let charge = thrown.and_then(|b| b.charge).unwrap_or(1.0);
         let lobbed = thrown.map(|b| Lobbed { charge, component, lands: now + b.time });
-        let (speed, shell) = (shell.map_or(*launcher.speed, |s| s.leaves(charge)), shell.is_some());
+        let (speed, cannon) = (shell.map_or(*launcher.speed, |s| s.leaves(charge)), shell.is_some());
+        // Nobody waits for what no longer follows a target.
+        let shell = cannon || self.falling(&equipment.spec).is_some();
         let (spread, from, carried, forward) = (*launcher.spread, unit.position, unit.velocity, unit.forward());
         // Only what gets under water is released at a sound without a known place.
         let aimed = target.filter(|t| self.contact(unit, *t).is_some() || self.gets_below(&equipment.spec)).and_then(|t| Some((t, self.expected(unit, t)?)));
@@ -136,7 +149,7 @@ impl World {
         let state = &mut self.get_mut(by).unwrap().equipment[component];
         state.count -= 1;
         state.ready = ready;
-        if shell {
+        if cannon {
             state.recoil[mount] = 1.0;
         }
         self.progress.launched.insert((by, class));

@@ -17,12 +17,16 @@ const STEEPEST_ATTACK: f64 = 0.3;
 const TIPS: f64 = 0.4;
 /// Least depth in metres of a cloud in the water.
 const FLOATING: f64 = 0.1;
+/// Time in seconds that a brake needs to open visibly.
+const OPENING: f64 = 0.2;
 
 #[derive(Clone, Debug, Default)]
 pub struct MissileState {
     pub burning: bool,
     /// Sideways acceleration of the airframe.
     pub lift: DVec3,
+    /// How far the brake of a bomb has opened, from 0 to 1.
+    pub deployed: f64,
 }
 
 impl World {
@@ -131,7 +135,7 @@ impl Course {
         let attack = if possible > 0.0 { STEEPEST_ATTACK * (lift / possible).min(1.0) } else { 0.0 };
 
         // Drag takes at most the whole speed within a step.
-        let drag = (0.5 * air.density * speed * speed * spec.drag + lift * attack.sin()).min(speed / time);
+        let drag = (0.5 * air.density * speed * speed * spec.drag_at(age) + lift * attack.sin()).min(speed / time);
         let (strongest, held) = thrust(spec, age, self.charge, air.sound);
         let push = held.map_or(strongest, |v| (drag + GRAVITY * along.y + 2.0 * (v - speed)).clamp(0.0, strongest));
 
@@ -155,6 +159,7 @@ fn fly(unit: &mut Unit, spec: &Missile, time: f64) {
     let mut course = Course { position: unit.position, velocity: unit.velocity, nose, lift: state.lift, charge };
     let (burning, nose) = course.advance(spec, steering, age, STEP);
     (state.burning, state.lift) = (burning, course.lift);
+    state.deployed = spec.brake.map_or(0.0, |b| ((age - *b.after) / OPENING).clamp(0.0, 1.0));
     (unit.position, unit.velocity) = (course.position, course.velocity);
     unit.attitude = turned(unit.attitude, nose);
 }

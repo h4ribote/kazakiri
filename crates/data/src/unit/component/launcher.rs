@@ -25,6 +25,9 @@ pub struct Launcher {
     /// Loaded units are visible on their mounts.
     #[serde(default)]
     pub shown: bool,
+    /// Model that always hangs on every mount, such as a pod of rockets.
+    #[serde(default)]
+    pub rack: Option<Id>,
     /// Shortest time between two releases.
     #[serde(default = "quick")]
     pub interval: Duration,
@@ -73,6 +76,10 @@ pub struct Launcher {
     #[serde(default)]
     #[schemars(extend("above" = "0s", "most" = "120min"))]
     pub refill: Option<Duration>,
+    /// Time in which the doors of a bay open. They open when a release is wanted, and close a while after the last one.
+    #[serde(default)]
+    #[schemars(extend("above" = "0s", "most" = "60min"))]
+    pub setup: Option<Duration>,
 }
 
 /// High arc of the shells of a cannon or of rockets. The barrel is raised, and the charge or the time for which the engine burns is chosen so that the shot comes down on the target.
@@ -101,6 +108,13 @@ impl Launcher {
         let Motion::Missile(missile) = &unit.motion else { return None };
         let rocket = || self.lob.is_some() && !unit.logic.contains_key("steer") && missile.stages.iter().all(|s| s.speed.is_none());
         (self.turret.is_some() && *self.speed > 0.0 && (missile.stages.is_empty() || rocket())).then_some(missile)
+    }
+
+    /// What the launcher drops if it releases a bomb, or a rocket of an aircraft: it has no turret, and nothing steers or throttles what falls from it.
+    pub fn drops<'a>(&self, unit: &'a Unit) -> Option<&'a Missile> {
+        let Motion::Missile(missile) = &unit.motion else { return None };
+        let plain = !unit.logic.contains_key("steer") && missile.stages.iter().all(|s| s.speed.is_none());
+        (self.turret.is_none() && plain).then_some(missile)
     }
 
     /// Whether the launcher releases at a place without a contact.

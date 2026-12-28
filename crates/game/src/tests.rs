@@ -2,6 +2,7 @@
 
 mod ballistic;
 mod beach;
+mod bombs;
 mod carrier;
 mod covering;
 mod drone;

@@ -97,6 +97,7 @@ impl Component {
             Component::Jammer(c) => c.setup,
             Component::Warning(c) => c.setup,
             Component::Datalink(c) => c.setup,
+            Component::Launcher(c) => c.setup,
             Component::Hold(c) => c.setup,
             _ => None,
         }

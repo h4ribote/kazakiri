@@ -1,0 +1,137 @@
+name = { ja = "爆撃訓練", en = "Bombing practice" }
+order = 13
+map = "std:archipelago"
+player = "mallet"
+player_must_survive = false
+
+[briefing]
+ja = """
+攻撃機で南島へ向かい、3 種類の標的を無誘導の兵装で狙う。撃ってくる敵はいない。
+点のある緑の円が、今放てば落ちる場所。まず沖の標的船を T で選び、3 の爆弾で、その真上をまっすぐ水平に飛ぶ。Space を押し続けると、円が船に届いた瞬間から続けて落ちる。
+次は島の西岸の燃料貯蔵所へ急降下し、円を重ねて落とす。最後に、その北に並ぶトラックを 2 のロケット弾で撃つ。
+N で、減速爆弾を積んだ 2 番機に移れる。こちらは 60 m の低空から落とせる。
+"""
+en = """
+Fly an attacker to the southern island and aim at three kinds of targets with weapons that nothing guides. Nobody shoots back.
+The green circle with a dot shows where a weapon that leaves now would strike. First choose the hulk at sea with T, take the bombs with 3 and fly straight and level over it. While you hold Space, the series begins at the moment at which the circle reaches the ship.
+Then dive at the fuel depot on the western coast of the island, and release when the circle covers it. At last use the rockets with 2 against the trucks north of it.
+N changes to the second aircraft with retarded bombs, which leave from as low as 60 m.
+"""
+
+[environment]
+clouds = 0.15
+
+[sides.blue]
+name = { ja = "青軍", en = "Blue" }
+color = "#4f9dff"
+enemies = ["red"]
+airfields = ["home"]
+
+[sides.red]
+name = { ja = "標的", en = "Targets" }
+color = "#ff5a4f"
+
+[units.mallet]
+unit = "std:attacker_bombs"
+side = "blue"
+name = { ja = "マレット", en = "Mallet" }
+start = { at = [-13600, -33500], altitude = "1300m", heading = "0deg", speed = "170m/s" }
+orders = { route = "over", land = "home" }
+
+[units.chisel]
+unit = "std:attacker_low"
+side = "blue"
+name = { ja = "チゼル (低空)", en = "Chisel (low flight)" }
+start = { at = [-20000, -34500], altitude = "500m", heading = "0deg", speed = "150m/s" }
+orders = { orbit = "wait", land = "home" }
+playable = true
+
+[units.hulk]
+unit = "std:target_hulk"
+side = "red"
+start = { at = [-13600, -25500], heading = "70deg" }
+
+[units.depot]
+unit = "std:fuel_depot"
+side = "red"
+name = { ja = "燃料貯蔵所", en = "Fuel depot" }
+start = { at = [-11750, -16600], heading = "20deg" }
+
+[units.truck_1]
+unit = "std:red_supply_truck"
+side = "red"
+name = { ja = "標的のトラック", en = "Target truck" }
+start = { at = [-11800, -14900], heading = "40deg" }
+
+[units.truck_2]
+unit = "std:red_supply_truck"
+side = "red"
+name = { ja = "標的のトラック", en = "Target truck" }
+start = { at = [-11780, -14870], heading = "40deg" }
+
+[units.truck_3]
+unit = "std:red_supply_truck"
+side = "red"
+name = { ja = "標的のトラック", en = "Target truck" }
+start = { at = [-11760, -14840], heading = "40deg" }
+
+# Reports the targets on the island from the start.
+[units.spotter]
+unit = "std:team_watch"
+side = "blue"
+name = { ja = "弾着観測所", en = "Range observers" }
+start = { at = [-11300, -15700], heading = "270deg" }
+
+[routes.over]
+points = [[-13600, -20000], [-13000, -10000], [-16000, -30000]]
+repeat = true
+speed = "170m/s"
+altitude = "1300m"
+
+[zones.wait]
+at = [-20000, -26000]
+radius = "2500m"
+
+[objectives.hulk]
+text = { ja = "標的船を爆弾で沈める", en = "Sink the hulk with bombs" }
+mark = { at = [-13600, -25500] }
+
+[objectives.depot]
+text = { ja = "燃料貯蔵所を急降下で破壊する", en = "Dive at the fuel depot and destroy it" }
+mark = { at = [-11750, -16600] }
+
+[objectives.trucks]
+text = { ja = "トラック 3 両をロケット弾で破壊する", en = "Destroy the three trucks with rockets" }
+mark = { at = [-11780, -14870] }
+
+[triggers.welcome]
+when = "start"
+delay = "2s"
+do = [{ message = { from = { ja = "射爆場", en = "Range control" }, text = { ja = "マレット、射爆場へようこそ。真北の標的船を T で選び、3 で爆弾に替えろ。船の真上を、まっすぐ水平に飛べ。", en = "Mallet, welcome to the range. The hulk lies due north: choose it with T and take the bombs with 3. Fly straight and level right over it." } } }]
+
+[triggers.hold]
+when = { time = "14s" }
+do = [{ message = { from = { ja = "射爆場", en = "Range control" }, text = { ja = "Space を押し続けろ。印が船に届いたら落ち始める。船を越えるまで離すな。", en = "Hold Space. The bombs begin to fall when the mark reaches the ship. Keep it pressed until you are past." } } }]
+
+[triggers.hulk]
+when = { destroyed = ["hulk"] }
+do = [
+    { complete = "hulk" },
+    { message = { from = { ja = "射爆場", en = "Range control" }, text = { ja = "標的船は沈む。次は島の西岸の燃料貯蔵所だ。1200 m から 25 度ほどで降り、円が重なったら落として、すぐに引き起こせ。", en = "The hulk is going down. Next is the fuel depot on the western coast. Dive from 1200 m at about 25 degrees, release when the circle covers it, and pull up at once." } } },
+]
+
+[triggers.depot]
+when = { destroyed = ["depot"] }
+do = [
+    { complete = "depot" },
+    { message = { from = { ja = "射爆場", en = "Range control" }, text = { ja = "貯蔵所を破壊。北のトラックには 2 のロケット弾を使え。機首を向けて降り、2 km から続けて撃て。", en = "Depot destroyed. Use the rockets with 2 on the trucks north of it. Point your nose at them and fire a series from 2 km." } } },
+]
+
+[triggers.trucks]
+when = { destroyed = ["truck_1", "truck_2", "truck_3"] }
+do = [{ complete = "trucks" }]
+
+[triggers.finished]
+when = { all = [{ destroyed = ["hulk", "depot"] }, { destroyed = ["truck_1", "truck_2", "truck_3"] }] }
+delay = "3s"
+do = [{ message = { from = { ja = "射爆場", en = "Range control" }, text = { ja = "すべて命中。見事だ。L で本島の飛行場に降りられる。", en = "All targets hit. Well done. L lands you on the main island." } } }, { end = { success = true } }]
