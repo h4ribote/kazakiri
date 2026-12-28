@@ -1,5 +1,6 @@
 //! The world and the order of events within a step.
 
+use crate::cargo;
 use crate::deck::{Deck, Floor};
 use crate::event::{Command, Defence, Drive, Event, Order, Refusal};
 use crate::flight::{Controls, STEP, State};
@@ -355,7 +356,9 @@ impl World {
             }
             Order::Switch(name, on) => {
                 if let Some(i) = unit.kind.component(name) {
-                    unit.equipment[i].on = *on;
+                    let rolls = *on && cargo::is_shut_by_way(unit, i);
+                    unit.equipment[i].on = *on && !rolls;
+                    self.refuse(command.unit, name, if rolls { Err(Refusal::UnderWay) } else { Ok(()) });
                 }
             }
             Order::Launch(name) => {

@@ -170,6 +170,8 @@ pub struct Orders {
     pub board: Option<String>,
     /// Unloads everything at the end of the route, or at once without one. The units then follow their own orders.
     pub unload: bool,
+    /// Beach onto which a landing ship or a hovercraft runs, to unload everything there before it follows its route.
+    pub beach: Option<Beach>,
     /// Name of a zone along whose edge an aircraft circles as soon as it has no route or has reached the end of it.
     pub orbit: Option<String>,
     /// Name of an airfield, or of a ship with a deck that suits the aircraft, on which an aircraft lands when its route is over, its weapons are used up or its fuel only lasts for the way.
@@ -190,6 +192,20 @@ pub struct Hunt {
     pub classes: Vec<Class>,
     /// Name of the zone in which they are, or will be within a minute on their present course.
     pub zone: String,
+}
+
+/// Place on a shore and the way to it.
+#[derive(Clone, Debug, PartialEq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Beach {
+    /// Point on the way onto the beach. A landing ship stops where it touches the ground, and a hovercraft with its middle at this place.
+    #[schemars(with = "Place")]
+    pub at: Point,
+    /// Direction in which the ship runs onto the beach, clockwise from north.
+    pub heading: Angle,
+    /// The ship remains on the beach with its ramp down.
+    #[serde(default)]
+    pub stays: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema)]

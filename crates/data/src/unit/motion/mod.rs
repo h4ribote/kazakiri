@@ -13,7 +13,7 @@ pub use cloud::Cloud;
 pub use fixed::Fixed;
 pub use helicopter::{Helicopter, Rotor};
 pub use missile::{Missile, Stage};
-pub use ship::{Dive, Flooding, Ship};
+pub use ship::{Beaching, Cushion, Dive, Flooding, Ship};
 pub use vehicle::{Steering, Swims, Vehicle};
 
 use schemars::JsonSchema;
@@ -26,7 +26,7 @@ pub enum Motion {
     Aircraft(Box<Aircraft>),
     /// Hangs below a rotor, hovers and lands anywhere on level ground.
     Helicopter(Box<Helicopter>),
-    /// Floats on the sea, or dives as well if it has a table `dive`.
+    /// Floats on the sea. It dives with a table `dive`, runs onto beaches with a table `beaching`, and goes over flat land with a table `cushion`.
     Ship(Ship),
     /// Drives over land on tracks or wheels.
     Vehicle(Vehicle),

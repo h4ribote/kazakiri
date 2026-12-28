@@ -270,6 +270,9 @@ impl Senses<'_> {
         if orders.unload && self.definition(unit).is_some_and(|u| u.holds().next().is_none()) {
             self.add(item.key("unload"), format!("\"{unit}\" has no component of the type \"hold\", so that it has nothing to unload"));
         }
+        if orders.beach.is_some() && self.motion(unit).is_some_and(|m| !matches!(m, Motion::Ship(s) if s.beaching.is_some() || s.cushion.is_some())) {
+            self.add(item.key("beach"), format!("\"{unit}\" is no ship with a table \"beaching\" or \"cushion\" in its motion, and only these go onto a beach"));
+        }
         if orders.orbit.is_some() {
             let endless = orders.route.as_ref().filter(|r| self.mission.routes.get(*r).is_some_and(|r| r.repeat));
             let mistake = match self.motion(unit) {

@@ -95,6 +95,9 @@ impl Fits<'_> {
             let entry = |name: &str| motion("flooding").key(name);
             self.add(&[entry("sinks_with"), entry("compartments")], format!("the ship cannot sink with {} full compartments, because it has only {}", f.sinks_with, f.compartments));
         }
+        if let Motion::Ship(ship) = &self.unit.motion {
+            self.shores(ship);
+        }
         if let Motion::Ship(_) = self.unit.motion
             && width > length
         {
@@ -133,6 +136,25 @@ impl Fits<'_> {
         }
         if *dive.limit <= *dive.periscope {
             self.add(&[entry("limit"), entry("periscope")], format!("the greatest depth of {:.1}m must be deeper than the periscope depth of {:.1}m", *dive.limit, *dive.periscope));
+        }
+    }
+
+    /// Checks how a ship gets onto a shore: in one way at most, and with a keel that lies highest at the bow.
+    fn shores(&mut self, ship: &Ship) {
+        let tables: Vec<&str> = [("dive", ship.dive.is_some()), ("beaching", ship.beaching.is_some()), ("cushion", ship.cushion.is_some())].into_iter().filter(|(_, given)| *given).map(|(name, _)| name).collect();
+        if let [first, second, ..] = tables[..] {
+            self.add(&[motion(second), motion(first)], format!("a ship has either a table \"{first}\" or a table \"{second}\"; remove one of them"));
+        }
+        let Some(beaching) = &ship.beaching else { return };
+        let entry = |name: &str| motion("beaching").key(name);
+        if *beaching.draft >= *ship.draft {
+            self.add(&[entry("draft"), motion("draft")], format!("the keel lies {:.1}m deep at its foot; that must be less than the draft of the ship of {:.1}m", *beaching.draft, *ship.draft));
+        }
+        if *beaching.ride >= *beaching.draft {
+            self.add(&[entry("ride"), entry("draft")], format!("the foot slides up by {:.1}m; that must be less than its depth of {:.1}m", *beaching.ride, *beaching.draft));
+        }
+        if *beaching.foot >= *ship.length / 2.0 {
+            self.add(&[entry("foot"), motion("length")], format!("the foot lies {:.1}m behind the bow; that must be less than half of the length of {:.1}m", *beaching.foot, *ship.length));
         }
     }
 

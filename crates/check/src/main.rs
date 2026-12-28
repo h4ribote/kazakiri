@@ -10,6 +10,7 @@ use std::process::ExitCode;
 const USAGE: &str = "usage: kazakiri-check [<packs directory>]
        kazakiri-check [<packs directory>] --map <map> <file.png> [<east> <north> <width>]
        kazakiri-check [<packs directory>] --map <map> <east> <north>
+       kazakiri-check [<packs directory>] --beaches <map> <ship> [<cargo> ...]
        kazakiri-check [<packs directory>] --model <model>
        kazakiri-check --schemas <directory>";
 
@@ -28,6 +29,7 @@ fn main() -> ExitCode {
         ["--map", map, file] if is_picture(file) => finish(draw(packs, map, Path::new(file), None)),
         ["--map", map, file, east, north, width] if is_picture(file) => finish(view(east, north, width).and_then(|view| draw(packs, map, Path::new(file), Some(view)))),
         ["--map", map, east, north] => finish(point(east, north).and_then(|at| chart::height(packs, map, at)).map(|text| println!("{text}"))),
+        ["--beaches", map, ship, cargo @ ..] => finish(chart::beaches(packs, map, ship, cargo).map(|lines| lines.iter().for_each(|line| println!("{line}")))),
         ["--model", model] => finish(anatomy::describe(packs, model).map(|lines| lines.iter().for_each(|line| println!("{line}")))),
         _ => {
             eprintln!("{USAGE}");

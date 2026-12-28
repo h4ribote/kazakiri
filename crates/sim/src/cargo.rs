@@ -1,8 +1,10 @@
 //! Units inside of other ones. A carried unit is not among the units of the world, so that nothing sees, hits or steers it, and keeps its state until it is set down again.
 
 use crate::event::{Drive, Event, Refusal};
+use crate::kind::{Kind, Place};
 use crate::pilot::Orders;
 use crate::sensors::Senses;
+use crate::ship::beach::Stage;
 use crate::ship::heading;
 use crate::unit::{MotionState, Unit, UnitId};
 use crate::vehicle::block::{Block, flat};
@@ -11,6 +13,7 @@ use crate::world::{STEPS_PER_TICK, TICK, World};
 use glam::{DQuat, DVec2, DVec3};
 use kazakiri_data::unit::component::Hold;
 use kazakiri_data::unit::{Component, Motion};
+use kazakiri_terrain::Terrain;
 
 /// Highest speed at which units pass from one to the other, and at which doors stay open.
 const STILL: f64 = 0.5;
@@ -66,11 +69,56 @@ fn hold(unit: &Unit, i: usize) -> &Hold {
 /// Ends of the ramps of a hold with the directions in which units leave.
 fn exits(carrier: &Unit, i: usize) -> impl Iterator<Item = (DVec2, DVec2)> {
     let ramp = *hold(carrier, i).ramp;
-    (0..carrier.kind.equipment[i].mounts.len()).map(move |m| {
-        let mount = carrier.mount(i, m);
-        let out = flat(carrier.attitude * mount.direction).normalize_or(flat(carrier.forward()).normalize_or(DVec2::NEG_Y));
-        (flat(carrier.place(mount.at)) + out * ramp, out)
+    (0..carrier.kind.equipment[i].mounts.len()).map(move |m| end(carrier.mount(i, m), ramp, carrier.position, carrier.attitude))
+}
+
+/// The same for a carrier of a kind that lies somewhere with its hold.
+pub(crate) fn exits_at(kind: &Kind, i: usize, hold: &Hold, position: DVec3, attitude: DQuat) -> impl Iterator<Item = (DVec2, DVec2)> {
+    let ramp = *hold.ramp;
+    kind.equipment[i].mounts.iter().map(move |mount| end(mount, ramp, position, attitude))
+}
+
+fn end(mount: &Place, ramp: f64, position: DVec3, attitude: DQuat) -> (DVec2, DVec2) {
+    let out = flat(attitude * mount.direction).normalize_or(flat(attitude * DVec3::NEG_Z).normalize_or(DVec2::NEG_Y));
+    (flat(position + attitude * mount.at) + out * ramp, out)
+}
+
+/// What stands in a box.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Space {
+    Free,
+    /// Another unit, which others can pass.
+    Taken,
+    /// A thing of the map.
+    Closed,
+}
+
+/// First free place before an exit on which a unit of a kind can stand, with its attitude there. Nobody gets past a thing of the map.
+pub(crate) fn spot(terrain: &Terrain, hold: &Hold, (end, out): (DVec2, DVec2), kind: &Kind, space: &dyn Fn(&Block) -> Space) -> Option<(DVec3, DQuat)> {
+    let half = kind.hull.high.z.max(-kind.hull.low.z);
+    let turned = heading(DVec3::new(out.x, 0.0, out.y));
+    let steps = ((*hold.reach - half) / ASIDE).max(0.0) as usize;
+    let body = |at: DVec2, height: f64| Block::new(&kind.hull, DVec3::new(at.x, height, at.y), turned).grown(ROOM / 2.0);
+    let ways = (0..=steps).map(|i| end + out * (half + ROOM + i as f64 * ASIDE));
+    let mut open = ways.take_while(|at| space(&body(*at, terrain.surface(at.x, at.y) + kind.center.y)) != Space::Closed);
+    open.find_map(|at| {
+        let depth = -terrain.ground(at.x, at.y);
+        let (firm, position, attitude) = match &kind.def.motion {
+            Motion::Vehicle(spec) => {
+                let (position, attitude) = standing(terrain, kind, at.x, at.y, turned)?;
+                let afloat = spec.swims.is_some_and(|s| depth > *s.draft);
+                let drives = (spec.swims.is_some() || depth < *spec.ford) && slope(terrain, *spec.length, at.x, at.y) < *spec.climb;
+                (afloat || drives, position, attitude)
+            }
+            _ => (depth < 0.0 && slope(terrain, half, at.x, at.y) < LEVEL, DVec3::new(at.x, -depth, at.y), DQuat::from_rotation_y(-turned)),
+        };
+        (firm && space(&body(at, position.y)) == Space::Free).then_some((position, attitude))
     })
+}
+
+/// Whether a component is a hold whose doors stay closed because the unit moves.
+pub(crate) fn is_shut_by_way(unit: &Unit, i: usize) -> bool {
+    matches!(&unit.kind.equipment[i].spec, Component::Hold(h) if h.setup.is_some()) && unit.velocity.length() > ROLLING
 }
 
 /// Intact holds of a unit.
@@ -177,33 +225,26 @@ impl World {
 
     /// First free place before an exit on which a carried unit can stand, with its attitude there.
     fn landing(&self, carrier: &Unit, cargo: &Cargo) -> Option<(DVec3, DQuat)> {
-        let kind = &cargo.unit.kind;
-        let half = kind.hull.high.z.max(-kind.hull.low.z);
-        let reach = *hold(carrier, cargo.hold).reach;
-        exits(carrier, cargo.hold).find_map(|(end, out)| {
-            let turned = heading(DVec3::new(out.x, 0.0, out.y));
-            let steps = ((reach - half) / ASIDE).max(0.0) as usize;
-            (0..=steps).map(|i| end + out * (half + ROOM + i as f64 * ASIDE)).find_map(|at| {
-                let depth = -self.terrain.ground(at.x, at.y);
-                let (firm, position, attitude) = match &kind.def.motion {
-                    Motion::Vehicle(spec) => {
-                        let (position, attitude) = standing(&self.terrain, kind, at.x, at.y, turned)?;
-                        let afloat = spec.swims.is_some_and(|s| depth > *s.draft);
-                        let drives = (spec.swims.is_some() || depth < *spec.ford) && slope(&self.terrain, *spec.length, at.x, at.y) < *spec.climb;
-                        (afloat || drives, position, attitude)
-                    }
-                    _ => (depth < 0.0 && slope(&self.terrain, half, at.x, at.y) < LEVEL, DVec3::new(at.x, -depth, at.y), DQuat::from_rotation_y(-turned)),
-                };
-                (firm && self.is_free(&Block::new(&kind.hull, position, turned).grown(ROOM / 2.0), carrier.id)).then_some((position, attitude))
-            })
-        })
+        let space = |body: &Block| self.space(body, carrier.id);
+        exits(carrier, cargo.hold).find_map(|exit| spot(&self.terrain, hold(carrier, cargo.hold), exit, &cargo.unit.kind, &space))
+    }
+
+    /// What stands in a box, besides one unit.
+    pub(crate) fn space(&self, body: &Block, except: UnitId) -> Space {
+        let touches = |b: &Block| body.touch(b).is_some();
+        let near = |u: &&Unit| u.id != except && flat(u.position).distance(body.center) < body.reach() + u.kind.hull.reach();
+        if self.statics.near(body.center, body.reach()).into_iter().any(|t| self.statics.obstacles(t).any(touches)) {
+            Space::Closed
+        } else if self.units.iter().filter(near).filter_map(Block::of).any(|b| touches(&b)) {
+            Space::Taken
+        } else {
+            Space::Free
+        }
     }
 
     /// Whether nothing stands in a box, except for one unit.
     pub(crate) fn is_free(&self, body: &Block, except: UnitId) -> bool {
-        let touches = |b: &Block| body.touch(b).is_some();
-        let near = |u: &&Unit| u.id != except && flat(u.position).distance(body.center) < body.reach() + u.kind.hull.reach();
-        !self.units.iter().filter(near).filter_map(Block::of).any(|b| touches(&b)) && !self.statics.near(body.center, body.reach()).into_iter().any(|t| self.statics.obstacles(t).any(touches))
+        self.space(body, except) == Space::Free
     }
 
     /// Begins to load a unit. The doors open first, also those of a carrier that it comes from.
@@ -238,11 +279,9 @@ impl World {
         for (carrier, transfer) in busy {
             self.go_on(carrier, transfer);
         }
-        for unit in &mut self.units {
-            if unit.transfer.is_none() && unit.velocity.length() > ROLLING {
-                let kind = unit.kind.clone();
-                kind.def.holds().filter(|(.., h)| h.setup.is_some()).for_each(|(i, ..)| unit.equipment[i].on = false);
-            }
+        for unit in self.units.iter_mut().filter(|u| u.transfer.is_none()) {
+            let shut: Vec<usize> = unit.kind.def.holds().map(|(i, ..)| i).filter(|i| is_shut_by_way(unit, *i)).collect();
+            shut.into_iter().for_each(|i| unit.equipment[i].on = false);
         }
         self.attend_cargo();
     }
@@ -285,7 +324,7 @@ impl World {
         // A carried unit gets over into the carrier of its order when that one lies beside its own.
         let inside = self.units.iter().filter(|u| u.alive()).flat_map(|u| u.cargo.iter().map(|c| &c.unit));
         let boards: Vec<(UnitId, UnitId)> = self.units.iter().chain(inside).filter(is_due).filter_map(|u| Some((self.find(u.orders.given.board.as_ref()?)?.id, u.id))).collect();
-        let unloads = self.units.iter().filter(is_due).filter(|u| u.orders.given.unload && u.transfer.is_none() && !u.cargo.is_empty() && self.has_come(u)).map(|u| u.id).collect::<Vec<_>>();
+        let unloads = self.units.iter().filter(is_due).filter(|u| u.transfer.is_none() && !u.cargo.is_empty() && (u.orders.landing == Stage::Ashore || u.orders.given.unload && u.orders.given.beach.is_none() && self.has_come(u))).map(|u| u.id).collect::<Vec<_>>();
         // What stands in the way now is tried again.
         boards.into_iter().for_each(|(carrier, unit)| _ = self.load(carrier, unit));
         unloads.into_iter().for_each(|carrier| _ = self.unload(carrier, None));

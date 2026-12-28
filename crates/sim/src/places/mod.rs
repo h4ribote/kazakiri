@@ -4,6 +4,8 @@ mod air;
 mod ground;
 mod ships;
 
+pub use ships::beaches;
+
 use crate::kind::{Kind, Kinds};
 use crate::ship::heading;
 use crate::vehicle::block::Block;
@@ -39,6 +41,7 @@ pub(crate) fn start(terrain: &Terrain, kind: &Kind, start: &Start) -> Result<(DV
             let (x, z) = s.at.xz();
             // Ships float with their center at the height that it has in the model.
             let y = match kind.def.motion {
+                Motion::Ship(ref m) if m.cushion.is_some() => kind.center.y + terrain.surface(x, z),
                 Motion::Ship(_) => kind.center.y - *s.depth,
                 Motion::Fixed(_) => terrain.surface(x, z),
                 Motion::Helicopter(_) => s.altitude.max(terrain.surface(x, z) + kind.center.y),
@@ -70,7 +73,7 @@ struct Places<'a> {
     found: Vec<(Item, String)>,
 }
 
-/// Finds units that start or are sent where they cannot be: aircraft in the air without enough speed, ships on land or in shallow water, vehicles and ground units in the sea, vehicles on slopes that they cannot climb, and units inside of each other or of things of the map.
+/// Finds units that start or are sent where they cannot be: aircraft in the air without enough speed, ships on land or in shallow water, vehicles and ground units in the sea, vehicles on slopes that they cannot climb, landings on unsuitable beaches, and units inside of each other or of things of the map.
 pub fn check(library: &Library, kinds: &Kinds, mission: &Mission, terrain: &Terrain, known: &dyn Fn(&Item) -> bool) -> Vec<(Item, String)> {
     let mut places = Places { library, kinds, mission, terrain, known, found: vec![] };
     places.starts();
@@ -81,6 +84,7 @@ pub fn check(library: &Library, kinds: &Kinds, mission: &Mission, terrain: &Terr
     places.overlaps();
     places.enclosures();
     places.routes();
+    places.beaches();
     places.found
 }
 

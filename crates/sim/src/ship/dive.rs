@@ -235,17 +235,17 @@ impl Dive {
 }
 
 impl ShipState {
-    /// Highest speed at the present depth.
+    /// Highest speed at the present depth, or over the present ground.
     pub fn fastest(&self, spec: &Ship) -> f64 {
         match self.dive.as_ref().zip(spec.dive.as_ref()) {
             Some((d, dive)) => spec.max_speed + (*dive.max_speed - *spec.max_speed) * (d.sunk / *dive.periscope).min(1.0),
-            None => *spec.max_speed,
+            None => *spec.max_speed * self.ride.map_or(1.0, |r| r.pace()),
         }
     }
 
-    /// Metres by which the hull lies deeper than afloat.
+    /// Metres by which the hull lies deeper than afloat, which is negative for a hovercraft on land.
     pub(super) fn sunk(&self) -> f64 {
-        self.dive.as_ref().map_or(0.0, |d| d.sunk)
+        self.dive.as_ref().map(|d| d.sunk).or(self.ride.map(|r| r.sunk())).unwrap_or(0.0)
     }
 }
 

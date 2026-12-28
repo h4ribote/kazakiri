@@ -448,6 +448,8 @@ impl Unit {
             (MotionState::Ship(s), "helm") => Some(s.helm),
             (MotionState::Ship(s), "depth") => s.dive.as_ref().map(|d| d.sunk),
             (MotionState::Ship(s), "planes") => s.dive.as_ref().map(|d| d.planes),
+            (MotionState::Ship(_), "lift") => self.cushion().map(|(lift, _)| lift),
+            (MotionState::Ship(_), "screw") => self.cushion().map(|(_, screw)| screw),
             (MotionState::Vehicle(s), "steer") => Some(s.steer),
             (MotionState::Vehicle(s), "travel_l") => Some(s.travel[0]),
             (MotionState::Vehicle(s), "travel_r") => Some(s.travel[1]),

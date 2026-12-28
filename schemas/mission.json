@@ -159,6 +159,87 @@
       "pattern": "^\\s*[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*(deg|rad)\\s*$",
       "type": "string"
     },
+    "Beach": {
+      "additionalProperties": false,
+      "description": "Place on a shore and the way to it.",
+      "properties": {
+        "at": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Place"
+            }
+          ],
+          "description": "Point on the way onto the beach. A landing ship stops where it touches the ground, and a hovercraft with its middle at this place."
+        },
+        "heading": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Angle"
+            }
+          ],
+          "description": "Direction in which the ship runs onto the beach, clockwise from north."
+        },
+        "stays": {
+          "default": false,
+          "description": "The ship remains on the beach with its ramp down.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "at",
+        "heading"
+      ],
+      "type": "object"
+    },
+    "BeachChanges": {
+      "additionalProperties": false,
+      "description": "Place on a shore and the way to it.",
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Place"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Point on the way onto the beach. A landing ship stops where it touches the ground, and a hovercraft with its middle at this place."
+        },
+        "heading": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Direction in which the ship runs onto the beach, clockwise from north."
+        },
+        "stays": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "default": false,
+          "description": "The ship remains on the beach with its ramp down."
+        }
+      },
+      "type": "object"
+    },
     "Berth": {
       "additionalProperties": false,
       "description": "Place on the deck of a ship.",
@@ -1865,6 +1946,17 @@
           },
           "type": "array"
         },
+        "beach": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Beach"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Beach onto which a landing ship or a hovercraft runs, to unload everything there before it follows its route."
+        },
         "board": {
           "default": null,
           "description": "Name of a unit with a hold that this one goes to and gets into. A vehicle that carries waits for all that have this order.",
@@ -1980,6 +2072,24 @@
           ],
           "default": [],
           "description": "Names of units to attack with every suitable weapon once they are detected."
+        },
+        "beach": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/BeachChanges"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Beach onto which a landing ship or a hovercraft runs, to unload everything there before it follows its route."
         },
         "board": {
           "anyOf": [

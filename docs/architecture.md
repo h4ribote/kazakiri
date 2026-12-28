@@ -165,7 +165,7 @@ flowchart TD
 | `crates/sim/src/weapons/` | `release` (放つ条件と、飛んでいるミサイル)、`control` (射撃管制の目標とチャンネル)、`barrels` (機関砲と大砲の自動射撃)、`places` (目標の無い場所への射撃)、`turrets` (旋回) |
 | `crates/sim/src/pilot/` | 機体の自動操縦。固定翼機の `route` (経路と護衛)、`attack` (艦船などへの攻撃と、次にすることの選択)、`fight` (航空機との戦い)、`evade`、人の指示する針路を飛ぶ `guide`、着陸の `land`、地上の動きの `ground` と、ヘリコプターの `hover`、陰から攻撃する `stalk`、敵から見えにくい道を探す `sneak`。どの動き方にも共通の指示 (`Orders`) は `mod.rs` |
 | `crates/sim/src/rotor/` | ヘリコプターの運動。運動の計算は `mod.rs` に、ユニットとしての動きと損傷は `world` にある |
-| `crates/sim/src/ship/` | 艦船の運動、潜水艦の深さ (`dive`)、船体の穴と水 (`flood`)、自動の艦長 (`captain`) |
+| `crates/sim/src/ship/` | 艦船の運動、潜水艦の深さ (`dive`)、船体の穴と水 (`flood`)、浜への乗り上げと揚陸 (`beach`)、ホバークラフトの空気の層 (`cushion`)、自動の艦長 (`captain`) |
 | `crates/sim/src/places/` | 開始位置と経路の点の検査。`air`、`ships`、`ground` |
 
 - `Unit` は 1 つのユニットの状態、`Kind` はその定義を計算用に整えたもの、`Equipment` は取り付け位置を持つ部品。
@@ -174,6 +174,7 @@ flowchart TD
 - 車両全体の展開は `setup.rs` にある。`SetupState` は、望み (`wanted`) と、済んだ秒数 (`done`) だけを持ち、段階ごとの値はそこから求める。`Unit::is_packed` が偽の間、`move_vehicle` は操縦をブレーキに置き換える。展開するかどうかは、人なら `Order::SetUp` が、自動操縦なら `driver` が決め、同じ規則が働く。
 - 運ばれるユニットは `cargo.rs` が扱う。載せると `World::units` から抜けて、運ぶユニットの `Unit::cargo` に丸ごと移り、降ろすと番号の順の元の位置に戻る。このため、世界の中のユニットを扱う処理は、運ばれているものを考えなくてよい。`World::get` で見つからないユニットは、消えたか、`World::carried` にいる。
 - 載せ降ろしは、運ぶユニットの `transfer` 1 つで進む。刻みごとに、始めるときと同じ `can_load` か `can_unload` で確かめるので、始められない状態になれば止まる。人の F も `board` と `unload` の指示も、同じ `load` と `unload` を呼ぶ。
+- 浜に着けるかは `ship/beach.rs` の `Shore::landfall` だけが決める。まっすぐ進んだときに触れる場所、斜路の先の深さ、積み荷を降ろせない理由 (`Flaw`) を返し、画面の表示、ミッションの検査、`kazakiri-check --beaches` が同じ答えを使う。斜路の先に立てる場所は、載せ降ろしと同じ `spot` が探す。
 - 補給と修理は `supply.rs` にある。与える側が 1 秒ごとに、番号でずらした順番で、近いユニットに 1 秒分を渡す。受ける側の `Unit::service` は、何を誰からいつまで受けているかだけを持つので、離れれば何もしなくても終わる。飛行場は、与えるユニットの無い `service` になる。満たしている兵装は `EquipmentState::filling` までの間 `is_occupied` が真になり、射撃管制はその兵装を使わない。車両が補給へ行って戻る判断は `vehicle/errand.rs` にある。
 - 展開で出る部品も、`Unit::works` だけを見れば足りる。`needs` の部品の `out` は、展開が終わっている間だけ 1 になる。
 - 放つ相手は `Goal` で、`Contact` の無い場所だけのこともある。味方の何ユニットが同じ相手を攻撃しているかは `World::attackers` が数える。

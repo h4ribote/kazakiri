@@ -396,7 +396,7 @@ fn breaking(steering: Steering, speed: f64, prop: &Prop) -> Option<f64> {
 }
 
 /// Trunk of a standing tree.
-fn trunk(tree: &Tree) -> Block {
+pub(crate) fn trunk(tree: &Tree) -> Block {
     Block { center: flat(tree.foot), ahead: DVec2::NEG_Y, half: DVec2::splat(TRUNK), height: [tree.foot.y, tree.foot.y + tree.height] }
 }
 

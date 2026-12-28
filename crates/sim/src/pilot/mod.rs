@@ -22,6 +22,7 @@ use crate::deck::Act;
 use crate::evasion::Alarm;
 use crate::flight::Controls;
 use crate::picture::{Contact, ContactId, Threat};
+use crate::ship::beach::Stage;
 use crate::ship::heading;
 use crate::unit::{MotionState, Unit, UnitId};
 use crate::vehicle::driver::Driver;
@@ -68,6 +69,8 @@ pub struct Orders {
     pub(crate) sought: Option<(UnitId, DVec3)>,
     /// Attack on a ship by missiles.
     pub(crate) alarm: Alarm,
+    /// How far a ship has landed on its beach.
+    pub(crate) landing: Stage,
     /// Progress of the driver of a vehicle.
     pub(crate) driver: Driver,
     /// The aircraft goes to its airfield, because its fuel or its weapons are used up. A helicopter that has had enough of a fight does so as well.

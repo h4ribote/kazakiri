@@ -33,6 +33,7 @@ const UNIT: &[&str] = &[
     "helm",
     "depth",
     "planes",
+    "lift",
     // Vehicles.
     "steer",
     "travel_l",

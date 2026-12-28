@@ -44,7 +44,9 @@ const fn many(table: &'static str, path: &'static [&'static str]) -> Rule {
     Rule { table, path, list: true }
 }
 
-const IN_MISSIONS: [Rule; 4] = [one("units", &["start", "at"]), one("zones", &["at"]), one("objectives", &["mark", "at"]), many("routes", &["points"])];
+const IN_MISSIONS: [Rule; 5] = [one("units", &["start", "at"]), one("units", &["orders", "beach", "at"]), one("zones", &["at"]), one("objectives", &["mark", "at"]), many("routes", &["points"])];
+/// Path from an action of a trigger to the position in its orders.
+const IN_ACTIONS: [&str; 4] = ["order", "orders", "beach", "at"];
 const IN_MAPS: [Rule; 7] = [many("roads", &["through"]), one("towns", &["at"]), one("areas", &["at"]), many("areas", &["outline"]), many("lines", &["points"]), one("groups", &["at"]), one("objects", &["at"])];
 
 /// Entry of a table at a path of keys.
@@ -68,6 +70,14 @@ fn names<'a>(content: &'a mut Node, rules: &[Rule]) -> Vec<Name<'a>> {
             let relative = content.table().is_some_and(|t| t.contains_key("airfield"));
             // Several rules of one table concern different entries.
             for (key, node) in content.table_mut().into_iter().flatten() {
+                if table == "triggers" && key == "do" {
+                    if let Data::Array(actions) = &mut node.data {
+                        let at = Item::default().key(table).key(name).key(key);
+                        let places = actions.iter_mut().enumerate().filter_map(|(i, action)| Some((i, entry(action, &IN_ACTIONS)?))).filter(|(_, node)| node.text().is_some());
+                        found.extend(places.map(|(i, node)| Name { item: IN_ACTIONS.iter().fold(at.index(i), |item, key| item.key(key)), node, relative: false }));
+                    }
+                    continue;
+                }
                 let Some(rule) = rules.iter().find(|r| r.table == table && r.path[0] == key) else { continue };
                 let item = rule.path.iter().fold(Item::default().key(table).key(name), |item, key| item.key(key));
                 let Some(node) = entry(node, &rule.path[1..]) else { continue };

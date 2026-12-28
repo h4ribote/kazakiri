@@ -1,0 +1,112 @@
+# Large ship that runs onto beaches and sets tanks ashore through its bow.
+name = { ja = "揚陸艦", en = "Landing ship" }
+description = { ja = "20 両以上の車両を運び、艦首から浜に乗り上げて降ろす大きな艦。浜はある程度の傾きが要る。兵器は 2 基の機関砲だけ。", en = "Large ship that carries more than twenty vehicles, runs onto a beach and sets them ashore through its bow. The beach must not be too flat. Two guns are all its weapons." }
+class = "ship"
+model = "std:landing_ship"
+health = 300
+signature = { front = "1500m2", side = "9000m2", rear = "1800m2" }
+noise = { quiet = 30, full = 180 }
+
+[motion]
+type = "ship"
+length = "141m"
+beam = "20m"
+draft = "4.2m"
+center = [0.0, 4.0, 70.0]
+max_speed = "20kt"
+response = "90s"
+turning_radius = "380m"
+sinks_in = "120s"
+beaching = { foot = "8m", draft = "1.6m", ride = "0.5m" }
+flooding = { compartments = 9, sinks_with = 3, pumps = "100s" }
+
+[components.surface_radar]
+type = "radar"
+mount = "surface_radar"
+band = "X"
+range = "16km"
+elevation = ["-5deg", "10deg"]
+period = "2s"
+detects = ["ship", "submarine", "aircraft", "missile"]
+
+[components.lookout]
+type = "optic"
+mount = "eye"
+range = "2.5km"
+period = "1s"
+detects = ["ship", "submarine", "aircraft", "vehicle", "structure"]
+
+[components.warning]
+type = "warning"
+bands = ["S", "X"]
+
+[components.link]
+type = "datalink"
+net = "tactical"
+range = "100km"
+
+# Doors in the bow swing aside, and a ramp in two parts unfolds between them.
+[components.vehicles]
+type = "hold"
+mounts = ["vehicles_bow"]
+ramp = "12m"
+lanes = 2
+length = "105m"
+opening = ["6.6m", "5.4m"]
+interval = "10s"
+reach = "30m"
+setup = "20s"
+
+# The player chooses the weapons by numbers in this order.
+[components.gun_fore]
+type = "gun"
+name = { ja = "機関砲 前", en = "Forward gun" }
+mounts = ["gun_fore"]
+range = "1800m"
+rate = 50
+rounds = 1500
+refill = "4min"
+caliber = "20mm"
+speed = "1100m/s"
+drag = 0.00028
+lifetime = "2.6s"
+tracer = 4
+damage = 12
+spread = "0.12deg"
+error = "1.3deg"
+turret = { rate = "115deg/s", pivot = [0.0, 12.55, 55.1], azimuth = ["-145deg", "145deg"], elevation = ["-20deg", "80deg"] }
+
+[components.gun_aft]
+type = "gun"
+name = { ja = "機関砲 後", en = "Aft gun" }
+mounts = ["gun_aft"]
+range = "1800m"
+rate = 50
+rounds = 1500
+refill = "4min"
+caliber = "20mm"
+speed = "1100m/s"
+drag = 0.00028
+lifetime = "2.6s"
+tracer = 4
+damage = 12
+spread = "0.12deg"
+error = "1.3deg"
+turret = { rate = "115deg/s", pivot = [0.0, 13.95, 90.8], azimuth = ["-145deg", "145deg"], elevation = ["-20deg", "80deg"] }
+
+[components.decoy]
+type = "launcher"
+unit = "std:ship_chaff"
+count = 18
+refill = "4min"
+mounts = ["decoy_1", "decoy_2", "decoy_3", "decoy_4", "decoy_5", "decoy_6"]
+needs_target = false
+interval = "0.5s"
+speed = "45m/s"
+
+[components.defence]
+type = "fire_control"
+weapons = ["gun_fore", "gun_aft"]
+engages = ["missile", "aircraft"]
+reaction = "5s"
+channels = 2

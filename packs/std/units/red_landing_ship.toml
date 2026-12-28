@@ -1,0 +1,140 @@
+# Medium landing ship of the red side, whose bow falls onto the beach as a ramp.
+name = { ja = "赤軍揚陸艦", en = "Red landing ship" }
+description = { ja = "6 両ほどの戦車を運び、平らな艦首を浜に倒して降ろす艦。砲で岸の車両を抑える。", en = "Carries about six tanks and lets its flat bow fall onto the beach to set them ashore. Its guns keep vehicles on the shore away." }
+class = "ship"
+model = "std:red_landing_ship"
+health = 160
+signature = { front = "700m2", side = "3500m2", rear = "800m2" }
+noise = { quiet = 25, full = 170 }
+
+[motion]
+type = "ship"
+length = "92.5m"
+beam = "13m"
+draft = "2.7m"
+center = [0.0, 2.5, 46.0]
+max_speed = "18kt"
+response = "70s"
+turning_radius = "260m"
+sinks_in = "90s"
+beaching = { foot = "2m", draft = "0.55m", ride = "0.2m" }
+flooding = { compartments = 7, sinks_with = 2.2, pumps = "130s" }
+
+[components.surface_radar]
+type = "radar"
+mount = "surface_radar"
+band = "X"
+range = "13km"
+elevation = ["-10deg", "20deg"]
+period = "2s"
+detects = ["ship", "submarine", "missile", "aircraft"]
+
+[components.lookout]
+type = "optic"
+mount = "eye"
+range = "2.2km"
+period = "1s"
+detects = ["ship", "submarine", "aircraft", "vehicle", "structure"]
+
+[components.warning]
+type = "warning"
+bands = ["S", "X"]
+
+[components.link]
+type = "datalink"
+net = "tactical"
+range = "100km"
+
+[components.vehicles]
+type = "hold"
+mounts = ["vehicles_bow"]
+ramp = "6.9m"
+length = "47m"
+opening = ["5.6m", "3.75m"]
+interval = "10s"
+reach = "30m"
+setup = "10s"
+
+# The player chooses the weapons by numbers in this order.
+[components.gun]
+type = "gun"
+name = { ja = "57 mm 砲", en = "57 mm gun" }
+mounts = ["gun"]
+range = "4km"
+rate = 2
+rounds = 500
+refill = "5min"
+caliber = "57mm"
+speed = "1000m/s"
+drag = 0.0002
+lifetime = "7s"
+tracer = 1
+damage = 16
+penetration = 90
+spread = "0.12deg"
+error = "0.35deg"
+burst = "3s"
+pause = "3s"
+turret = { rate = "30deg/s", pivot = [0.0, 8.95, 17.65], azimuth = ["-140deg", "140deg"], elevation = ["-6deg", "70deg"] }
+
+[components.gun_l]
+type = "gun"
+name = { ja = "機関砲 左", en = "Port gun" }
+mounts = ["gun_l"]
+range = "1800m"
+rate = 50
+rounds = 1500
+refill = "4min"
+caliber = "30mm"
+speed = "900m/s"
+drag = 0.00045
+lifetime = "3.5s"
+tracer = 4
+damage = 12
+penetration = 25
+spread = "0.15deg"
+error = "2deg"
+turret = { rate = "90deg/s", pivot = [-3.3, 9.55, 81.2], azimuth = ["-150deg", "10deg"], elevation = ["-10deg", "80deg"] }
+
+[components.gun_r]
+type = "gun"
+name = { ja = "機関砲 右", en = "Starboard gun" }
+mounts = ["gun_r"]
+range = "1800m"
+rate = 50
+rounds = 1500
+refill = "4min"
+caliber = "30mm"
+speed = "900m/s"
+drag = 0.00045
+lifetime = "3.5s"
+tracer = 4
+damage = 12
+penetration = 25
+spread = "0.15deg"
+error = "2deg"
+turret = { rate = "90deg/s", pivot = [3.3, 9.55, 81.2], azimuth = ["-10deg", "150deg"], elevation = ["-10deg", "80deg"] }
+
+[components.decoy]
+type = "launcher"
+unit = "std:ship_chaff"
+count = 16
+refill = "4min"
+mounts = ["decoy_1", "decoy_2", "decoy_3", "decoy_4", "decoy_5", "decoy_6", "decoy_7", "decoy_8"]
+needs_target = false
+interval = "0.5s"
+speed = "45m/s"
+
+[components.defence]
+type = "fire_control"
+weapons = ["gun_l", "gun_r"]
+engages = ["missile", "aircraft"]
+reaction = "6s"
+channels = 2
+
+[components.gunnery]
+type = "fire_control"
+weapons = ["gun"]
+engages = ["ship", "vehicle", "submarine"]
+reaction = "6s"
+rests_when_manned = true

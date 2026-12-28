@@ -77,6 +77,8 @@ impl Block {
             MotionState::Fixed => unit.alive(),
             MotionState::Vehicle(_) => true,
             MotionState::Aircraft(_) | MotionState::Helicopter(_) => unit.grounded() || unit.crash().is_some(),
+            // A hovercraft on land.
+            MotionState::Ship(_) => unit.hovers().is_some_and(|height| height > 0.0),
             _ => false,
         };
         blocks.then(|| Block::new(&unit.kind.hull, unit.position, heading(unit.forward())))

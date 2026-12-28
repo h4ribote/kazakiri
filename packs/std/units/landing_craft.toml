@@ -1,0 +1,102 @@
+# Small open boat of the blue side that takes one tank onto a beach.
+name = { ja = "上陸用舟艇", en = "Landing craft" }
+description = { ja = "戦車を 1 両だけ浜に運ぶ小さな舟艇。浅い所まで入れるが、遅く、機関銃しか持たない。", en = "Small boat that takes a single tank onto a beach. It goes into shallow water, but it is slow and has only machine guns." }
+class = "ship"
+model = "std:landing_craft"
+health = 40
+armor = { front = 6, side = 6, rear = 6, top = 3 }
+signature = { front = "25m2", side = "110m2", rear = "35m2" }
+noise = { quiet = 10, full = 90 }
+
+[motion]
+type = "ship"
+length = "22.8m"
+beam = "6.6m"
+draft = "1.4m"
+center = [0.0, 1.5, 11.5]
+max_speed = "12kt"
+response = "15s"
+turning_radius = "55m"
+sinks_in = "40s"
+beaching = { foot = "4m", draft = "0.4m", ride = "0.2m" }
+flooding = { compartments = 4, sinks_with = 1.3, pumps = "200s" }
+
+[components.surface_radar]
+type = "radar"
+mount = "surface_radar"
+band = "X"
+range = "8km"
+elevation = ["-10deg", "10deg"]
+period = "2s"
+detects = ["ship", "submarine"]
+
+[components.lookout]
+type = "optic"
+mount = "eye"
+range = "2km"
+period = "1s"
+detects = ["ship", "submarine", "aircraft", "vehicle", "structure"]
+
+[components.link]
+type = "datalink"
+net = "tactical"
+range = "30km"
+
+[components.vehicles]
+type = "hold"
+mounts = ["vehicles_bow"]
+ramp = "3.3m"
+length = "13m"
+opening = ["4.2m", "5m"]
+interval = "8s"
+reach = "30m"
+setup = "6s"
+
+# The player chooses the weapons by numbers in this order.
+[components.gun_l]
+type = "gun"
+name = { ja = "機関銃 左", en = "Port machine gun" }
+mounts = ["gun_l"]
+range = "1200m"
+rate = 9
+rounds = 600
+refill = "1min"
+caliber = "12.7mm"
+speed = "890m/s"
+drag = 0.0009
+lifetime = "4s"
+tracer = 5
+damage = 1.2
+penetration = 16
+spread = "0.12deg"
+error = "0.4deg"
+burst = "0.8s"
+pause = "0.6s"
+turret = { rate = "80deg/s", pivot = [-2.55, 4.09, 17.0], azimuth = ["-150deg", "10deg"], elevation = ["-15deg", "60deg"] }
+
+[components.gun_r]
+type = "gun"
+name = { ja = "機関銃 右", en = "Starboard machine gun" }
+mounts = ["gun_r"]
+range = "1200m"
+rate = 9
+rounds = 600
+refill = "1min"
+caliber = "12.7mm"
+speed = "890m/s"
+drag = 0.0009
+lifetime = "4s"
+tracer = 5
+damage = 1.2
+penetration = 16
+spread = "0.12deg"
+error = "0.4deg"
+burst = "0.8s"
+pause = "0.6s"
+turret = { rate = "80deg/s", pivot = [2.55, 4.09, 17.0], azimuth = ["-10deg", "150deg"], elevation = ["-15deg", "60deg"] }
+
+[components.crew]
+type = "fire_control"
+weapons = ["gun_l", "gun_r"]
+engages = ["aircraft", "ship", "vehicle", "submarine"]
+reaction = "4s"

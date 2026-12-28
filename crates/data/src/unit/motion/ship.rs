@@ -35,6 +35,12 @@ pub struct Ship {
     /// Lets water come in through holes at and below the waterline. Without it the hull stays tight.
     #[serde(default)]
     pub flooding: Option<Flooding>,
+    /// Lets the ship run onto a beach on purpose.
+    #[serde(default)]
+    pub beaching: Option<Beaching>,
+    /// Makes the ship a hovercraft, which also goes over flat land.
+    #[serde(default)]
+    pub cushion: Option<Cushion>,
 }
 
 /// How a hull stands holes.
@@ -50,6 +56,38 @@ pub struct Flooding {
     /// Time in which the pumps empty a full compartment.
     #[schemars(extend("above" = "0s", "most" = "60min"))]
     pub pumps: Duration,
+}
+
+/// How a ship runs onto a beach. Its keel falls evenly from the foot to the draft of the ship at the middle.
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Beaching {
+    /// Distance from the bow to the first part of the keel that can touch the ground.
+    #[schemars(extend("least" = "0m", "most" = "500m"))]
+    pub foot: Length,
+    /// Depth of the keel there.
+    #[schemars(extend("above" = "0m", "most" = "100m"))]
+    pub draft: Length,
+    /// Height by which the foot slides up onto a beach.
+    #[serde(default)]
+    #[schemars(extend("least" = "0m", "most" = "10m"))]
+    pub ride: Length,
+}
+
+/// How a hovercraft rides on its cushion of air.
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Cushion {
+    /// Steepest slope that it climbs.
+    #[schemars(extend("above" = "0deg", "most" = "30deg"))]
+    pub climb: Angle,
+    /// Highest step that its skirt passes over.
+    #[schemars(extend("above" = "0m", "most" = "5m"))]
+    pub step: Length,
+    /// Depth by which it settles while its ramp is down and it does not move.
+    #[serde(default)]
+    #[schemars(extend("least" = "0m", "most" = "10m"))]
+    pub settles: Length,
 }
 
 /// How a submarine dives. Depths tell how much deeper than afloat the hull lies.

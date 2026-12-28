@@ -2,6 +2,7 @@
 
 use crate::picture::{Contact, ContactId};
 use crate::pilot::{LAUNCH_SHARE, Orders, STALE, circle, launchers};
+use crate::ship::beach::Stage;
 use crate::ship::heading;
 use crate::unit::{MotionState, Unit, UnitId};
 use crate::weapons::{controls, suits};
@@ -43,6 +44,12 @@ impl World {
         let ready = pairs.iter().copied().find(|(launcher, target)| self.open(unit, *launcher, *target) && self.can_release(unit, *launcher, Some(*target)).is_ok());
         // Launchers that have to turn follow the first target that one of them can hit.
         let target = pairs.first().map(|p| p.1).or_else(|| self.attackable(unit).find(|c| self.weapon_against(unit, Some(c)).is_some()).map(|c| c.id));
+        // Landing comes before the route.
+        let tack = self.go_ashore(unit, &mut orders, spec);
+        let landing = tack.as_ref().filter(|t| t.goal.is_none()).map(|t| (t.course, t.speed));
+        let ramp = (orders.landing == Stage::Back && unit.orders.landing == Stage::Ashore).then(|| unit.kind.def.holds().map(|(i, ..)| i).collect::<Vec<_>>());
+        let course = tack.as_ref().map(|t| (Some(t.course), t.speed.max(0.0))).or(course);
+        let point = if tack.is_some() { None } else { point };
         let on_route = course.is_some();
         let course = course.or_else(|| self.hunt(unit, &mut orders, spec).map(|(course, speed)| (Some(course), speed)));
         let MotionState::Ship(state) = &unit.motion else { return };
@@ -55,9 +62,12 @@ impl World {
         (unit.orders, unit.target) = (orders, target);
         if let MotionState::Ship(state) = &mut unit.motion {
             (state.course, state.order) = ordered;
-            state.goal = point.filter(|_| answer.course.is_none() && !steady).map_or(f64::INFINITY, |p| p.distance(unit.position));
-            state.defensive = answer.course;
+            let distance = point.map(|p| p.distance(unit.position)).or(tack.and_then(|t| t.goal));
+            state.goal = distance.filter(|_| answer.course.is_none() && !steady).unwrap_or(f64::INFINITY);
+            (state.defensive, state.landing) = (answer.course, landing);
         }
+        // The ramp comes up before the ship leaves.
+        ramp.into_iter().flatten().for_each(|i| unit.equipment[i].on = false);
         if let Some(launcher) = answer.decoy {
             self.release_from(id, launcher, None).expect("the release was found possible");
         }

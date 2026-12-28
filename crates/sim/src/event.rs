@@ -149,6 +149,8 @@ pub enum Refusal {
     NoExit,
     /// Units only pass from one to the other while both stand still.
     Moving,
+    /// The doors of a hold stay closed while the unit moves.
+    UnderWay,
     /// Units only pass while a helicopter is close to the ground.
     TooHigh,
     /// No runway is long enough for the aircraft, or it has no wheels.

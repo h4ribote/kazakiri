@@ -8,7 +8,7 @@ use kazakiri_data::unit::motion::{Ship, Steering, Vehicle};
 use kazakiri_data::unit::{Motion, Unit};
 use kazakiri_data::{Id, Library, Map};
 use kazakiri_sim::glam::DVec2;
-use kazakiri_sim::{ship, vehicle};
+use kazakiri_sim::{Kinds, places, ship, vehicle};
 use kazakiri_terrain::{GROVE, Terrain};
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -89,6 +89,20 @@ pub fn height(packs: &Path, id: &str, at: Point) -> Result<String> {
         let slope = vehicle::slope(&site.terrain, FOOT, x, z).to_degrees();
         let place = format!("[{}, {}]", at.east, at.north);
         Ok(if ground < 0.0 { format!("{place}: sea, {:.1}m deep", -ground) } else { format!("{place}: land, {ground:.1}m high, with a slope of {slope:.0}deg") })
+    })
+}
+
+/// Lists the beaches of a map on which a ship can set a cargo ashore, as orders of a mission name them.
+pub fn beaches(packs: &Path, id: &str, ship: &str, cargo: &[&str]) -> Result<Vec<String>> {
+    with_map(packs, id, |site| {
+        let kinds = Kinds::prepare(site.library).0;
+        let kind = |unit: &str| kinds.get(&unit.into()).map(Arc::clone);
+        let (ship, cargo) = (kind(ship)?, cargo.iter().map(|unit| kind(unit)).collect::<Result<Vec<_>>>()?);
+        if !matches!(&ship.def.motion, Motion::Ship(s) if s.beaching.is_some() || s.cushion.is_some()) {
+            bail!("\"{}\" is no ship with a table \"beaching\" or \"cushion\" in its motion", ship.id);
+        }
+        let found = places::beaches(&site.terrain, &ship, &cargo.iter().map(|k| &**k).collect::<Vec<_>>());
+        Ok(found.into_iter().map(|b| format!("at = [{}, {}], heading = \"{:.0}deg\"", b.at.east, b.at.north, b.heading.to_degrees())).collect())
     })
 }
 

@@ -428,6 +428,19 @@ fn maps_are_drawn_and_measured() {
 }
 
 #[test]
+fn beaches_are_listed_for_a_ship_and_its_cargo() {
+    let packs = root().join("packs");
+    let list = |args: &[&str]| run(&[&packs, Path::new("--beaches")].into_iter().chain(args.iter().map(Path::new)).collect::<Vec<_>>());
+    let (code, all) = list(&["std:kalvessa", "std:landing_ship"]);
+    let (with_tank, fit) = list(&["std:kalvessa", "std:landing_ship", "std:tank"]);
+    assert!(code == 0 && with_tank == 0 && !fit.is_empty() && fit.len() < all.len(), "{} of {} beaches", fit.len(), all.len());
+    assert!(fit.iter().all(|line| line.starts_with("at = [") && line.contains("], heading = \"") && line.ends_with("deg\"")), "{fit:#?}");
+    for wrong in [["std:kalvesa", "std:landing_ship"], ["std:kalvessa", "std:tank"], ["std:kalvessa", "std:landing_shop"]] {
+        assert_eq!(list(&wrong), (1, vec![]), "{wrong:?}");
+    }
+}
+
+#[test]
 fn towns_and_roads_that_do_not_fit_are_reported() {
     let map = "name = \"Map\"\nsize = \"10km\"\nlayers.flat = { type = \"plateau\", at = [0, 0], radius = \"2km\", height = \"20m\", blend = \"300m\" }\nroads.main = { surface = \"a:street\", through = [[-900, 0], [0, 0], [-880, 12]] }\ntowns.big = { name = \"Big\", at = [\"1km\", 0], radius = \"60m\", houses = 400, style = \"a:town\" }\n";
     let folder = tempfile::tempdir().unwrap();

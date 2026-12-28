@@ -23,5 +23,6 @@ gun_l_azimuth = { parts = ["side_gun.gun_azimuth_l"], input = "gun_l.azimuth", t
 gun_l_elevation = { parts = ["side_gun.gun_elevation_l"], input = "gun_l.elevation", to = ["0rad", "1rad"] }
 gun_r_azimuth = { parts = ["side_gun.gun_azimuth_r"], input = "gun_r.azimuth", to = ["0rad", "-1rad"] }
 gun_r_elevation = { parts = ["side_gun.gun_elevation_r"], input = "gun_r.elevation", to = ["0rad", "1rad"] }
+bow_ramp = { parts = ["bow_ramp"], input = "vehicles.out", to = ["0deg", "-86deg"] }
 rudder_l = { parts = ["rudder_l"], input = "helm", from = [-1, 1], to = ["-25deg", "25deg"] }
 rudder_r = { parts = ["rudder_r"], input = "helm", from = [-1, 1], to = ["25deg", "-25deg"] }

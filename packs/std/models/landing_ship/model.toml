@@ -34,5 +34,9 @@ gun_fore_azimuth = { parts = ["ciws_fore.ciws_azimuth"], input = "gun_fore.azimu
 gun_fore_elevation = { parts = ["ciws_fore.ciws_elevation"], input = "gun_fore.elevation", to = ["0rad", "1rad"] }
 gun_aft_azimuth = { parts = ["ciws_aft.ciws_azimuth"], input = "gun_aft.azimuth", to = ["0rad", "-1rad"] }
 gun_aft_elevation = { parts = ["ciws_aft.ciws_elevation"], input = "gun_aft.elevation", to = ["0rad", "1rad"] }
+# First the doors, then the ramp, whose outer section unfolds on the way.
+bow_doors = { parts = ["bow_door_l", "bow_door_r"], input = "vehicles.out", from = [0, 0.4], to = ["0deg", "-108deg"] }
+bow_ramp = { parts = ["bow_ramp"], input = "vehicles.out", from = [0.4, 0.8], to = ["0deg", "-100deg"] }
+bow_ramp_tip = { parts = ["bow_ramp_tip"], input = "vehicles.out", from = [0.6, 1], to = ["0deg", "-185deg"] }
 rudder_l = { parts = ["rudder_l"], input = "helm", from = [-1, 1], to = ["-25deg", "25deg"] }
 rudder_r = { parts = ["rudder_r"], input = "helm", from = [-1, 1], to = ["25deg", "-25deg"] }

@@ -36,5 +36,7 @@ gun_l_azimuth = { parts = ["gatling_side.gatling_azimuth_l"], input = "gun_l.azi
 gun_l_elevation = { parts = ["gatling_side.gatling_elevation_l"], input = "gun_l.elevation", to = ["0rad", "1rad"] }
 gun_r_azimuth = { parts = ["gatling_side.gatling_azimuth_r"], input = "gun_r.azimuth", to = ["0rad", "-1rad"] }
 gun_r_elevation = { parts = ["gatling_side.gatling_elevation_r"], input = "gun_r.elevation", to = ["0rad", "1rad"] }
+propellers = { parts = ["thrust.propeller_l", "thrust.propeller_r"], input = "screw", to = ["0rad", "2rad"] }
+bow_ramp = { parts = ["bow_ramp"], input = "vehicles.out", to = ["0deg", "-112deg"] }
 rudder_l = { parts = ["thrust.air_rudder_0_l", "thrust.air_rudder_1_l", "thrust.air_rudder_2_l"], input = "helm", from = [-1, 1], to = ["30deg", "-30deg"] }
 rudder_r = { parts = ["thrust.air_rudder_0_r", "thrust.air_rudder_1_r", "thrust.air_rudder_2_r"], input = "helm", from = [-1, 1], to = ["-30deg", "30deg"] }

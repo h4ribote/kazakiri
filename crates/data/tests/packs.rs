@@ -1016,6 +1016,34 @@ fn carriers_carry_what_fits() {
 }
 
 #[test]
+fn landing_ships_fit_together_and_get_their_beach() {
+    let lander = "extends = \"b:boat\"\nmotion.beaching = { foot = \"5m\", draft = \"1m\", ride = \"0.3m\" }";
+    let own = |change: &str| mistakes_with_boat(&[("b/units/lander.toml", lander), ("b/units/own.toml", &format!("extends = \"b:lander\"\n{change}"))]);
+    assert_eq!(own(""), Vec::<String>::new());
+    let cases = [
+        ("motion.beaching.draft = \"3m\"", "motion.beaching.draft: the keel lies 3.0m deep at its foot; that must be less than the draft of the ship of 3.0m"),
+        ("motion.beaching.ride = \"1m\"", "motion.beaching.ride: the foot slides up by 1.0m; that must be less than its depth of 1.0m"),
+        ("motion.beaching.foot = \"30m\"", "motion.beaching.foot: the foot lies 30.0m behind the bow; that must be less than half of the length of 60.0m"),
+        ("motion.cushion = { climb = \"5deg\", step = \"1m\" }", "motion.cushion: a ship has either a table \"beaching\" or a table \"cushion\"; remove one of them"),
+    ];
+    for (change, expected) in cases {
+        assert_eq!(own(change), [format!("b/units/own.toml:2: {expected}")], "{change}");
+    }
+
+    let mission = |orders: &str, more: &str| {
+        let map = format!("{MAP}[places]\nsands = [\"2km\", 300]\n");
+        let text = format!("extends = \"a:mission\"\nunits.x = {{ unit = \"b:lander\", side = \"blue\", start = {{ at = [0, 0] }}, orders = {{ {orders} }} }}\n{more}");
+        mistakes_with_boat(&[("a/maps/map.toml", &map), ("b/units/lander.toml", lander), ("b/missions/own.toml", &text)])
+    };
+    let by_trigger = |at: &str| mission("", &format!("triggers.t = {{ when = \"start\", do = [{{ order = {{ unit = \"x\", orders = {{ beach = {{ at = \"{at}\", heading = \"90deg\" }} }} }} }}] }}"));
+    assert_eq!((mission("beach = { at = \"sands\", heading = \"90deg\", stays = true }", ""), by_trigger("sands")), (vec![], vec![]));
+    assert_eq!(mission("beach = { at = \"sand\", heading = \"90deg\" }", ""), ["b/missions/own.toml:2: units.x.orders.beach.at: the map has no place \"sand\"; did you mean \"sands\"?"]);
+    assert_eq!(by_trigger("sand"), ["b/missions/own.toml:3: triggers.t.do[0].order.orders.beach.at: the map has no place \"sand\"; did you mean \"sands\"?"]);
+    let boat = mission("", "units.y = { unit = \"b:boat\", side = \"blue\", start = { at = [0, 0] }, orders = { beach = { at = [0, 0], heading = \"0deg\" } } }");
+    assert_eq!(boat, ["b/missions/own.toml:3: units.y.orders.beach: \"y\" is no ship with a table \"beaching\" or \"cushion\" in its motion, and only these go onto a beach"]);
+}
+
+#[test]
 fn patches_are_blamed_for_contradictions() {
     let found = mistakes_with_boat(&[("a/units/tug.toml", &BOAT.replace("b:shell", "a:missile")), ("b/units/changes.toml", "patch = \"a:tug\"\ncomponents.cannon.against = [\"vehicle\"]")]);
     assert!(found.len() == 1 && found[0].starts_with("b/units/changes.toml:2: components.cannon.against: "), "{found:#?}");

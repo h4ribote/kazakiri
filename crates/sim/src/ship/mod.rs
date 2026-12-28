@@ -1,9 +1,13 @@
-//! Motion of ships, and what stops them: shallow water, piers and other things on the coast, and other ships.
+//! Motion of ships, and what stops them: shallow water, piers and other things on the coast, and other ships. Submarines, landings on beaches and hovercraft have files of their own.
 
+pub(crate) mod beach;
 mod captain;
+mod cushion;
 mod dive;
 mod flood;
 
+pub use beach::{Flaw, GENTLY, Landfall};
+pub(crate) use cushion::rides;
 pub use dive::{Dive, Stage};
 pub use flood::{Compartment, Flood};
 
@@ -15,6 +19,7 @@ use crate::statics::Statics;
 use crate::unit::{MotionState, Unit, UnitId};
 use crate::vehicle::block::{Block, flat};
 use crate::world::World;
+use cushion::{Bed, Ride};
 use dive::heights;
 use glam::{DQuat, DVec2, DVec3};
 use kazakiri_data::prop::Obstacle;
@@ -50,6 +55,8 @@ const WRECK_TRIM: f64 = 0.22;
 const ASTERN: f64 = 1.0 / 3.0;
 /// Speed with which a ship has got off the ground.
 const AFLOAT: f64 = 0.3;
+/// Time in which the bow slides up onto a beach.
+const PERCHING: f64 = 3.0;
 /// Change of the speed within a moment that hurts nobody.
 const GENTLE: f64 = 0.5;
 /// Changes of the speed that destroy an undamaged ship: on the ground, and against the hull of another ship.
@@ -118,6 +125,13 @@ pub struct ShipState {
     pub dive: Option<Dive>,
     /// Water in the hull, if the ship can flood.
     pub(crate) flood: Option<Flood>,
+    /// The ship lies on a beach onto which it has run on purpose, and how far its bow has slid up there, from 0 to 1.
+    pub beached: bool,
+    perched: f64,
+    /// Course and speed of a captain who lands, during which the lookout rests. The speed is negative astern.
+    landing: Option<(f64, f64)>,
+    /// Cushion of a hovercraft.
+    ride: Option<Ride>,
 }
 
 /// Place in front of land without a free course, the course that was wanted there, and the angle between it and the bow.
@@ -181,16 +195,17 @@ fn below(terrain: &Terrain, hull: (DVec3, f64), point: (f64, f64)) -> f64 {
     terrain.ground(p.x, p.z)
 }
 
-/// Whether a move leads a part of the hull, whose keel lies at a depth, onto ground, or farther up on it.
-fn strands(terrain: &Terrain, spec: &Ship, keel: f64, from: (DVec3, f64), to: (DVec3, f64)) -> bool {
-    outline(spec).into_iter().any(|point| {
-        let p = hull_point(to, point);
+/// Finds the parts of the hull, whose keel lies at a depth, that a move leads onto ground, or farther up on it. Returns how far ahead of the middle the last one of them lies.
+fn strands(terrain: &Terrain, spec: &Ship, keel: f64, from: (DVec3, f64), to: (DVec3, f64)) -> Option<f64> {
+    let touching = beach::sole(spec).filter(|(point, raised)| {
+        let (p, keel) = (hull_point(to, *point), keel - raised);
         if terrain.ceiling(p.x, p.z) <= -keel {
             return false;
         }
         let after = terrain.ground(p.x, p.z);
-        after > -keel && after > below(terrain, from, point)
-    })
+        after > -keel && after > below(terrain, from, *point)
+    });
+    touching.map(|((_, ahead), _)| ahead).min_by(f64::total_cmp)
 }
 
 /// Outline of a hull at a depth, at a place with a heading.
@@ -264,7 +279,7 @@ impl ShipState {
 
     /// Orders the automatic pilot to stay on the present course and speed.
     pub(crate) fn keep_course(&mut self) {
-        (self.course, self.order, self.defensive) = (self.heading, self.speed.max(0.0), None);
+        (self.course, self.order, self.defensive, self.landing) = (self.heading, self.speed.max(0.0), None, None);
         self.clear = (self.course, self.order);
     }
 
@@ -296,7 +311,11 @@ impl ShipState {
             p += ahead * STRIDE;
             let side = DVec3::new(-ahead.z, 0.0, ahead.x) * (spec.beam * 2.0 * care);
             let sunk = expected(way);
-            if [p, p + side, p - side].iter().any(|q| waters.terrain.ground(q.x, q.z) > -(spec.draft + sunk + CLEARANCE * care)) {
+            let shuts = match &spec.cushion {
+                Some(_) => waters.shuts(spec, (p, self.heading + turned), *spec.beam * care),
+                None => [p, p + side, p - side].iter().any(|q| waters.terrain.ground(q.x, q.z) > -(spec.draft + sunk + CLEARANCE * care)),
+            };
+            if shuts {
                 return way - STRIDE;
             }
             // The hulls of small boats are extended, so that nothing remains unseen between two of them.
@@ -395,7 +414,11 @@ impl ShipState {
             while way < fastest * time {
                 heading -= helm * STRIDE / *spec.turning_radius;
                 at -= along(heading) * STRIDE;
-                if strands(waters.terrain, spec, spec.draft + sunk + CLEARANCE * CLOSE, now, (at, heading)) || waters.bar(spec, &hull(spec, sunk, now), &hull(spec, sunk, (at, heading)), 0.0) {
+                let ends = match &spec.cushion {
+                    Some(cushion) => !cushion::passes(waters.terrain, spec, cushion, now, (at, heading)),
+                    None => strands(waters.terrain, spec, spec.draft + sunk + CLEARANCE * CLOSE, now, (at, heading)).is_some(),
+                };
+                if ends || waters.bar(spec, &hull(spec, sunk, now), &hull(spec, sunk, (at, heading)), 0.0) {
                     break;
                 }
                 way += STRIDE;
@@ -412,6 +435,11 @@ impl ShipState {
 
     /// Follows the course and speed that keep clear of land. After running aground, the ship goes astern until it has room to turn.
     fn follow(&mut self, spec: &Ship) {
+        if let Some((course, order)) = self.landing {
+            // Astern, the rudder turns the ship the other way.
+            let wish = EASING[0] * wrap(course - self.heading) * if order < 0.0 { -1.0 } else { 1.0 } - EASING[1] * self.turn * spec.turning_radius / self.speed.abs().max(0.5);
+            return self.steer(spec, wish.clamp(-1.0, 1.0), order);
+        }
         if self.aground && self.retreat <= 0.0 {
             (self.retreat, self.backing) = (LONGEST_RETREAT * spec.turning_radius, (0.0, ASTERN * *spec.max_speed));
         }
@@ -440,6 +468,12 @@ impl ShipState {
             (self.speed, self.turn, self.throttle, self.drift) = (0.0, 0.0, 0.0, DVec3::ZERO);
             return;
         }
+        // Without a full cushion a hovercraft stands.
+        if self.ride.as_mut().is_some_and(|r| !r.carries(order)) {
+            self.accelerate(0.0, spec);
+            (self.turn, self.speed) = (0.0, if self.speed.abs() < AFLOAT { 0.0 } else { self.speed });
+            return;
+        }
         let lost = 1.0 - TURN_LOSS * self.helm * self.helm;
         self.accelerate(order.min(self.fastest(spec) * self.dragged(spec)) * lost, spec);
         let lag = (spec.length / (2.0 * self.speed.abs().max(1.0))).clamp(2.0, 15.0);
@@ -460,15 +494,19 @@ impl World {
     /// Moves ships by one step, including those that sink.
     pub(crate) fn move_ships(&mut self) {
         let now = self.time();
-        let due = |unit: &Unit| unit.alive() && !unit.manned && matches!(unit.motion, MotionState::Ship(_)) && (self.steps + unit.id.0 as u64 * 7).is_multiple_of(LOOKOUT);
+        let due = |unit: &Unit| unit.alive() && !unit.manned && matches!(&unit.motion, MotionState::Ship(s) if s.landing.is_none()) && (self.steps + unit.id.0 as u64 * 7).is_multiple_of(LOOKOUT);
         let lookouts: Vec<Option<Vec<Neighbor>>> = self.units.iter().map(|u| due(u).then(|| self.neighbors(u))).collect();
         let (mut stranded, mut sinking) = (vec![], vec![]);
         let mut crushed: BTreeMap<ThingId, f64> = BTreeMap::new();
         let afloat = self.units.iter().any(|u| matches!(u.motion, MotionState::Ship(_)));
         let buildings: Vec<Block> = self.units.iter().filter(|u| afloat && matches!(u.motion, MotionState::Fixed)).filter_map(Block::of).collect();
-        let waters = Waters { terrain: &self.terrain, statics: &self.statics, buildings: &buildings };
+        // On land a hovercraft also meets vehicles, parked aircraft and other hovercraft.
+        let hovers = self.units.iter().any(|u| u.hovers().is_some());
+        let ashore: Vec<(UnitId, Block)> = self.units.iter().filter(|_| hovers).filter_map(|u| Some((u.id, Block::of(u)?))).collect();
         for (unit, others) in self.units.iter_mut().zip(lookouts) {
             let (MotionState::Ship(state), Motion::Ship(spec)) = (&mut unit.motion, &unit.kind.def.motion) else { continue };
+            let around: Vec<Block> = ashore.iter().filter(|(id, b)| spec.cushion.is_some() && *id != unit.id && b.center.distance(flat(unit.position)) < b.reach() + look_ahead(spec, state.speed.abs())).map(|(_, b)| *b).collect();
+            let waters = Waters { terrain: &self.terrain, statics: &self.statics, buildings: if spec.cushion.is_some() { &around } else { &buildings } };
             let (mut heel, mut trim) = (0.0, 0.0);
             let weight = state.burden(spec);
             if let (Some(dive), Some(depths)) = (&mut state.dive, &spec.dive)
@@ -486,6 +524,13 @@ impl World {
             let burden = state.leak(spec, unit.destroyed.is_some());
             if burden.sinks {
                 sinking.push(unit.id);
+            }
+            if let Some(cushion) = &spec.cushion {
+                let bed = Bed::under(&self.terrain, spec, (unit.position, state.heading));
+                let ride = state.ride.get_or_insert_with(|| Ride::new(cushion, bed));
+                ride.follow(bed, state.speed);
+                ride.ramp = unit.kind.def.holds().any(|(i, ..)| unit.equipment[i].on);
+                (heel, trim) = ride.lean();
             }
             let mut sunk = state.sunk();
             match unit.destroyed {
@@ -513,25 +558,39 @@ impl World {
             let before = unit.position;
             let heading = wrap(state.heading + state.turn * STEP);
             state.drift -= state.drift * STEP / DRIFTING;
+            if spec.cushion.is_some() {
+                state.drift += cushion::slide(state.heading, heading, state.speed);
+            }
             let after = before + (along(heading) * state.speed + state.drift) * STEP;
             let (old, new) = ((before, state.heading), (after, heading));
             let mut touched = vec![];
             let struck = old != new && waters.strikes(spec, sunk, old, new, &mut touched);
             crushed.extend(touched.into_iter().map(|t| (t, state.heading)));
-            if struck || strands(&self.terrain, spec, *spec.draft + sunk, old, new) {
+            // A hovercraft never touches the ground, but slopes, steps and trees stop it.
+            let touched = match (&spec.cushion, &state.ride) {
+                (Some(cushion), Some(ride)) if old != new => (!cushion::passes(&self.terrain, spec, cushion, old, new) || cushion::meets_trees(&self.terrain, &self.felled, spec, ride.height(), old, new)).then_some(0.0),
+                (Some(_), _) => None,
+                _ => strands(&self.terrain, spec, *spec.draft + sunk, old, new),
+            };
+            if struck || touched.is_some() {
                 let impact = (after - before).length() / STEP;
-                if impact > GENTLE && unit.destroyed.is_none() {
+                let lands = !struck && unit.destroyed.is_none() && touched.is_some_and(|ahead| beach::is_landing(spec, ahead, state.speed));
+                if impact > GENTLE && unit.destroyed.is_none() && !lands {
                     // The end that goes ahead meets the ground.
                     let end = if state.speed < 0.0 { unit.kind.hull.high.z } else { unit.kind.hull.low.z };
                     stranded.push((unit.id, DVec3::new(0.0, unit.kind.hull.low.y, end), (impact / GROUND_LIMIT).powi(2)));
                 }
                 // An automatic pilot that finds no way out astern tries it ahead again.
-                state.aground = state.retreat <= 0.0 || state.speed >= 0.0;
+                state.aground = !lands && (state.retreat <= 0.0 || state.speed >= 0.0);
+                state.beached = lands || state.beached && !state.aground;
                 (state.speed, state.turn, state.drift, state.retreat) = (0.0, 0.0, DVec3::ZERO, 0.0);
             } else {
                 (unit.position, state.heading) = (after, heading);
                 state.aground &= state.speed.abs() < AFLOAT;
+                state.beached &= state.speed.abs() < AFLOAT;
             }
+            state.perched = (state.perched + if state.beached { STEP } else { -STEP } / PERCHING).clamp(0.0, 1.0);
+            trim += beach::trim(spec) * smooth(state.perched);
             unit.position.y = unit.kind.center.y - sunk - burden.deeper;
             unit.velocity = (unit.position - before) / STEP;
             unit.attitude = DQuat::from_rotation_y(-state.heading) * DQuat::from_rotation_x(state.trim + trim + burden.trim) * DQuat::from_rotation_z(state.heel + heel + burden.heel);
@@ -606,8 +665,11 @@ impl World {
         const STRIDE: f64 = 20.0;
         let unit = self.get(unit).filter(|u| u.alive())?;
         let (MotionState::Ship(state), Motion::Ship(spec)) = (&unit.motion, &unit.kind.def.motion) else { return None };
-        if state.dive.as_ref().is_some_and(|d| d.bottomed) {
+        if state.beached || state.dive.as_ref().is_some_and(|d| d.bottomed) {
             return None;
+        }
+        if spec.cushion.is_some() {
+            return self.landfall(unit.id).filter(|l| matches!(l.flaw, Some(Flaw::Steep | Flaw::Blocked))).map(|l| l.way);
         }
         let bow = along(state.heading);
         let side = DVec3::new(-bow.z, 0.0, bow.x) * (spec.beam / 2.0);

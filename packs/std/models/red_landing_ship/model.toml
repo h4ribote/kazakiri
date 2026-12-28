@@ -81,5 +81,6 @@ rocket_l_azimuth = { parts = ["rockets.barrage_azimuth_l"], input = "rocket_l.az
 rocket_l_elevation = { parts = ["rockets.barrage_elevation_l"], input = "rocket_l.elevation", to = ["0rad", "1rad"] }
 rocket_r_azimuth = { parts = ["rockets.barrage_azimuth_r"], input = "rocket_r.azimuth", to = ["0rad", "-1rad"] }
 rocket_r_elevation = { parts = ["rockets.barrage_elevation_r"], input = "rocket_r.elevation", to = ["0rad", "1rad"] }
+bow_ramp = { parts = ["bow_ramp"], input = "vehicles.out", to = ["0deg", "-107deg"] }
 rudder_l = { parts = ["rudder_l"], input = "helm", from = [-1, 1], to = ["-25deg", "25deg"] }
 rudder_r = { parts = ["rudder_r"], input = "helm", from = [-1, 1], to = ["25deg", "-25deg"] }

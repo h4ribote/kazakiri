@@ -112,6 +112,93 @@
       },
       "type": "object"
     },
+    "Beaching": {
+      "additionalProperties": false,
+      "description": "How a ship runs onto a beach. Its keel falls evenly from the foot to the draft of the ship at the middle.",
+      "properties": {
+        "draft": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Depth of the keel there. Must be above 0m and at most 100m."
+        },
+        "foot": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Distance from the bow to the first part of the keel that can touch the ground. Must be between 0m and 500m."
+        },
+        "ride": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Height by which the foot slides up onto a beach. Must be between 0m and 10m."
+        }
+      },
+      "required": [
+        "foot",
+        "draft"
+      ],
+      "type": "object"
+    },
+    "BeachingChanges": {
+      "additionalProperties": false,
+      "description": "How a ship runs onto a beach. Its keel falls evenly from the foot to the draft of the ship at the middle.",
+      "properties": {
+        "draft": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Depth of the keel there. Must be above 0m and at most 100m."
+        },
+        "foot": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Distance from the bow to the first part of the keel that can touch the ground. Must be between 0m and 500m."
+        },
+        "ride": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Height by which the foot slides up onto a beach. Must be between 0m and 10m."
+        }
+      },
+      "type": "object"
+    },
     "Block": {
       "oneOf": [
         {
@@ -4270,6 +4357,93 @@
         }
       ]
     },
+    "Cushion": {
+      "additionalProperties": false,
+      "description": "How a hovercraft rides on its cushion of air.",
+      "properties": {
+        "climb": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Angle"
+            }
+          ],
+          "description": "Steepest slope that it climbs. Must be above 0deg and at most 30deg."
+        },
+        "settles": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Depth by which it settles while its ramp is down and it does not move. Must be between 0m and 10m."
+        },
+        "step": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Highest step that its skirt passes over. Must be above 0m and at most 5m."
+        }
+      },
+      "required": [
+        "climb",
+        "step"
+      ],
+      "type": "object"
+    },
+    "CushionChanges": {
+      "additionalProperties": false,
+      "description": "How a hovercraft rides on its cushion of air.",
+      "properties": {
+        "climb": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Angle"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Steepest slope that it climbs. Must be above 0deg and at most 30deg."
+        },
+        "settles": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Depth by which it settles while its ramp is down and it does not move. Must be between 0m and 10m."
+        },
+        "step": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Highest step that its skirt passes over. Must be above 0m and at most 5m."
+        }
+      },
+      "type": "object"
+    },
     "DeckLanding": {
       "additionalProperties": false,
       "description": "Area in which aircraft with a hook touch down, and the wires that stop them.",
@@ -5618,8 +5792,19 @@
         },
         {
           "additionalProperties": false,
-          "description": "Floats on the sea, or dives as well if it has a table `dive`.",
+          "description": "Floats on the sea. It dives with a table `dive`, runs onto beaches with a table `beaching`, and goes over flat land with a table `cushion`.",
           "properties": {
+            "beaching": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Beaching"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Lets the ship run onto a beach on purpose."
+            },
             "beam": {
               "allOf": [
                 {
@@ -5638,6 +5823,17 @@
               "maxItems": 3,
               "minItems": 3,
               "type": "array"
+            },
+            "cushion": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Cushion"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Makes the ship a hovercraft, which also goes over flat land."
             },
             "dive": {
               "anyOf": [
@@ -6421,8 +6617,26 @@
         },
         {
           "additionalProperties": false,
-          "description": "Floats on the sea, or dives as well if it has a table `dive`.",
+          "description": "Floats on the sea. It dives with a table `dive`, runs onto beaches with a table `beaching`, and goes over flat land with a table `cushion`.",
           "properties": {
+            "beaching": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/BeachingChanges"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Lets the ship run onto a beach on purpose."
+            },
             "beam": {
               "anyOf": [
                 {
@@ -6455,6 +6669,24 @@
                 }
               ],
               "description": "Middle of the hull, about which the ship turns and at which weapons aim."
+            },
+            "cushion": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/CushionChanges"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ],
+              "description": "Makes the ship a hovercraft, which also goes over flat land."
             },
             "dive": {
               "anyOf": [
