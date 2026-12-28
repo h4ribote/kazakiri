@@ -387,8 +387,9 @@ fn aircraft_crash_into_chimneys_and_break_masts() {
         let y = w.terrain.surface(0.0, 0.0);
         let jet = w.insert(&"std:interceptor".into(), w.side("blue"), DVec3::new(0.0, y + height, 600.0), DVec3::NEG_Z * 200.0).unwrap();
         let events = run(&mut w, 2.0, |_| {});
-        assert!(!events.is_empty() || w.get(jet).is_some());
-        (w.get(jet).is_some_and(|u| u.alive()), w.statics().losses().len())
+        let alive = w.get(jet).is_some_and(|u| u.alive());
+        assert_eq!(events.iter().any(|(_, e)| matches!(e, Event::Destroyed { unit, .. } if *unit == jet)), !alive, "only a crash ends the flight");
+        (alive, w.statics().losses().len())
     };
     let row = |prop: &str| format!("objects.a = {{ prop = '{prop}', at = [0, -400] }}");
     assert_eq!(fly(&row("test:stack"), 45.0), (false, 0));
