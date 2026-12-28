@@ -82,12 +82,12 @@ fn an_automatic_helicopter_lands_on_a_ship_under_way_and_starts_again() {
 #[test]
 fn helicopters_share_the_places_and_orders_lead_away_again() {
     let birds: String = (0..3).map(|i| helicopter(&format!("bird_{i}"), "std:helicopter", &format!("{{ at = [{}, 3000], altitude = '{}m' }}", -5000 + 800 * i, 100 + 40 * i), "land = 'carrier'")).collect();
-    let triggers = "[routes.out]\npoints = [[9000, 9000]]\nspeed = '60m/s'\n[triggers.down]\nwhen = { on_deck = { unit = 'bird_0', ship = 'carrier' } }\ndelay = '60s'\ndo = [{ order = { unit = 'bird_0', orders = { route = 'out' } } }]\n";
+    let triggers = "[routes.out]\npoints = [[9000, 9000]]\nspeed = '60m/s'\n[triggers.down]\nwhen = { on_deck = { unit = 'bird_0', ship = 'carrier' } }\ndelay = '60s'\ndo = [{ order = { unit = 'bird_0', orders = { route = 'out' } } }]\n[triggers.ashore]\nwhen = { landed = { unit = 'bird_1' } }\ndo = [{ message = { text = 'ashore' } }]\n";
     let mut w = fleet(STRAIGHT, &[birds, triggers.into()].concat());
     let all = [0, 1, 2].map(|i| id(&w, &format!("bird_{i}")));
     let mut left = None;
     let mut before = [DVec3::NAN; 3];
-    run(&mut w, 480.0, |w| {
+    let events = run(&mut w, 480.0, |w| {
         assert!(all.iter().all(|b| alive(w, *b)), "lost after {:.0} s, one of {before:.1?}", w.time());
         before = all.map(|b| on_ship(w, b));
         let u = w.get(all[0]).unwrap();
@@ -98,6 +98,7 @@ fn helicopters_share_the_places_and_orders_lead_away_again() {
     let places: Vec<DVec3> = all[1..].iter().map(|b| on_ship(&w, *b)).collect();
     assert!(places[0].distance(places[1]) > 15.0 && all[1..].iter().all(|b| w.get(*b).unwrap().grounded()), "{places:?}");
     assert!(left.is_some() && w.get(all[0]).unwrap().position.distance(w.find("carrier").unwrap().position) > 1500.0, "the first one has gone");
+    assert!(!events.iter().any(|(_, e)| matches!(e, Event::Message { .. })), "a deck is not the ground");
 }
 
 /// Holds a wish for a time like a human.

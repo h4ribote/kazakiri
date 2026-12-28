@@ -3470,7 +3470,7 @@ visibility = "30km"
 | `{ launched = { by = "viper", class = "missile" } }` | ユニットがその分類のものを一度でも放った。大砲の弾は `shell` に数える |
 | `{ spent = { unit = "viper", launcher = "gannet" } }` | ユニットの発射装置が空になり、放ったものもすべて消えた。壊れた発射装置と、破壊されたユニットの発射装置は、空とみなす |
 | `{ airborne = "viper" }` | 地上にいた航空機が飛んでいる |
-| `{ landed = { unit = "viper", airfield = "home" } }` | 一度飛んだ航空機が、滑走路の上で止まっている。ヘリコプターは、滑走路の周りの平らな土地でもよい |
+| `{ landed = { unit = "viper", airfield = "home" } }` | 一度飛んだ航空機が、滑走路の上で止まっている。ヘリコプターは、滑走路の周りの平らな土地でもよい。`airfield` を書かなければ、どこの地面でもよいが、艦の甲板は数えない。野原の着陸場所は、`inside` と `all` で組み合わせる |
 | `{ on_deck = { unit = "heron", ship = "carrier" } }` | 一度飛んだヘリコプターか固定翼機が、艦の `deck` の上で止まっている |
 | `{ set_up = "radar" }` | `setup` のある車両が展開を終えていて、撤収を始めていない |
 | `{ manned = "viper" }` | プレイヤーがそのユニットに乗っている。`player` のユニットか、`playable = true` のユニットに限る |

@@ -169,7 +169,7 @@ fn a_broken_launcher_counts_as_spent() {
 fn conditions_about_flying() {
     let text = format!(
         "[units.player]\nunit = 'std:interceptor'\nside = 'blue'\nstart = {{ runway = 'home' }}\n{}",
-        announce(&[("up", "{ airborne = 'player' }"), ("down", "{ landed = { unit = 'player', airfield = 'home' } }")])
+        announce(&[("up", "{ airborne = 'player' }"), ("down", "{ landed = { unit = 'player', airfield = 'home' } }"), ("anywhere", "{ landed = { unit = 'player' } }")])
     );
     let mut w = try_world(library(), "test:archipelago", &text, 1).unwrap();
     let player = w.player();
@@ -186,7 +186,21 @@ fn conditions_about_flying() {
     assert_eq!(said[0].1, "up");
     place(&mut w, 0.0);
     let said = messages(&run(&mut w, 5.0, |_| {}));
-    assert!(said.len() == 1 && said[0].1 == "down", "{said:?}");
+    assert!(said.len() == 2 && said[0].1 == "down" && said[1].1 == "anywhere", "{said:?}");
+}
+
+#[test]
+fn a_helicopter_lands_in_a_field() {
+    let start = "[units.player]\nunit = 'std:helicopter'\nside = 'blue'\nstart = { at = [-4300, -1450] }\n";
+    let text = start.to_owned() + &announce(&[("field", "{ landed = { unit = 'player' } }"), ("runway", "{ landed = { unit = 'player', airfield = 'west' } }")]);
+    let mut w = try_world(library(), "std:lowlands", &text, 1).unwrap();
+    let player = w.player();
+    assert_eq!(messages(&run(&mut w, 2.0, |_| {})).len(), 0, "it has not flown yet");
+    hover(&mut w, player, [-4300.0, 1450.0], 30.0);
+    assert_eq!(messages(&run(&mut w, 1.0, |_| {})).len(), 0);
+    hover(&mut w, player, [-4300.0, 1450.0], 0.0);
+    let said = messages(&run(&mut w, 3.0, |_| {}));
+    assert!(said.len() == 1 && said[0].1 == "field", "{said:?}");
 }
 
 #[test]
@@ -595,24 +609,25 @@ fn every_seat_of_the_practice_has_its_own_lesson() {
     assert_eq!(w.mission().outcome, Some(true));
 }
 
+/// Puts a helicopter into a hover at a height above the ground, or onto the ground with a height of zero.
+fn hover(w: &mut World, unit: UnitId, [x, z]: [f64; 2], height: f64) {
+    let terrain = w.terrain.clone();
+    let unit = w.get_mut(unit).unwrap();
+    let craft = unit.kind.helicopter.clone().unwrap();
+    let state = if height > 0.0 { rotor::State::airborne(&craft, DVec3::new(x, terrain.ground(x, z) + height, z), DVec3::ZERO, DQuat::IDENTITY) } else { rotor::State::landed(&craft, &terrain, x, z, DQuat::IDENTITY) };
+    (unit.position, unit.velocity, unit.attitude) = (state.position, state.velocity, state.attitude);
+    unit.motion = MotionState::Helicopter(Box::new(state));
+}
+
 #[test]
 fn the_practice_teaches_to_fly_the_helicopter() {
     let mut w = standard("std:practice", 1);
     let heron = w.player();
-    let place = |w: &mut World, x: f64, z: f64, height: f64| {
-        let ground = w.terrain.ground(x, z);
-        let terrain = w.terrain.clone();
-        let unit = w.get_mut(heron).unwrap();
-        let craft = unit.kind.helicopter.clone().unwrap();
-        let state = if height > 0.0 { rotor::State::airborne(&craft, DVec3::new(x, ground + height, z), DVec3::ZERO, DQuat::IDENTITY) } else { rotor::State::landed(&craft, &terrain, x, z, DQuat::IDENTITY) };
-        (unit.position, unit.velocity, unit.attitude) = (state.position, state.velocity, state.attitude);
-        unit.motion = MotionState::Helicopter(Box::new(state));
-    };
     run(&mut w, 4.0, |_| {});
     // Each step from the start over the circles in the north and beside the runway to the landing by itself opens the next one.
     let steps = [(-150.0, 4590.0, 60.0, "rise", "That is the hover"), (-150.0, 3400.0, 60.0, "field", "Return to the airfield"), (450.0, 4580.0, 0.0, "pad", "A fine landing"), (450.0, 4580.0, 40.0, "", "Now press L"), (430.0, 4600.0, 0.0, "by_itself", "mastered the helicopter")];
     for (x, z, height, exercise, lesson) in steps {
-        place(&mut w, x, z, height);
+        hover(&mut w, heron, [x, z], height);
         let events = run(&mut w, 8.0, |_| {});
         assert!(said(&events, lesson) == 1 && (exercise.is_empty() || objective(&w, exercise) == Status::Complete), "{lesson}: {:?}", messages(&events));
     }

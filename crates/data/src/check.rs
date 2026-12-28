@@ -788,7 +788,9 @@ impl Names<'_> {
             Condition::Airborne(unit) => self.unit(&item.key("airborne"), unit),
             Condition::Landed { unit, airfield } => {
                 self.unit(&item.key("landed").key("unit"), unit);
-                self.airfield(&item.key("landed").key("airfield"), airfield);
+                if let Some(airfield) = airfield {
+                    self.airfield(&item.key("landed").key("airfield"), airfield);
+                }
             }
             Condition::OnDeck { unit, ship } => {
                 self.unit(&item.key("on_deck").key("unit"), unit);

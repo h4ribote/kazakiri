@@ -698,21 +698,24 @@
         },
         {
           "additionalProperties": false,
-          "description": "An aircraft stands still on a runway, after having flown.",
+          "description": "An aircraft stands still on a runway, after having flown. Without an airfield, any ground counts, but no deck.",
           "properties": {
             "landed": {
               "additionalProperties": false,
               "properties": {
                 "airfield": {
-                  "type": "string"
+                  "default": null,
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "unit": {
                   "type": "string"
                 }
               },
               "required": [
-                "unit",
-                "airfield"
+                "unit"
               ],
               "type": "object"
             }
@@ -1189,7 +1192,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "An aircraft stands still on a runway, after having flown.",
+          "description": "An aircraft stands still on a runway, after having flown. Without an airfield, any ground counts, but no deck.",
           "properties": {
             "landed": {
               "anyOf": [
@@ -1199,12 +1202,16 @@
                     "airfield": {
                       "anyOf": [
                         {
-                          "type": "string"
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         {
                           "$ref": "#/definitions/Remove"
                         }
-                      ]
+                      ],
+                      "default": null
                     },
                     "unit": {
                       "anyOf": [

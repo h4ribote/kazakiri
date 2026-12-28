@@ -305,8 +305,12 @@ pub enum Condition {
     Spent { unit: String, launcher: String },
     /// An aircraft flies, after having stood on the ground.
     Airborne(String),
-    /// An aircraft stands still on a runway, after having flown.
-    Landed { unit: String, airfield: String },
+    /// An aircraft stands still on a runway, after having flown. Without an airfield, any ground counts, but no deck.
+    Landed {
+        unit: String,
+        #[serde(default)]
+        airfield: Option<String>,
+    },
     /// An aircraft that has flown stands on the deck of a ship.
     OnDeck { unit: String, ship: String },
     /// A vehicle with a `setup` is unfolded, and all of its components can work.

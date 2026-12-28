@@ -166,10 +166,13 @@ impl World {
             }),
             Condition::Airborne(unit) => alive(unit).is_some_and(|u| progress.grounded.contains(&u.id) && progress.flown.contains(&u.id) && u.flies()),
             Condition::Landed { unit, airfield } => alive(unit).is_some_and(|u| {
-                let strip = self.terrain.strip(airfield);
-                // Helicopters stand beside the runway.
-                let there = |x, z| strip.is_some_and(|s| s.on_runway(x, z) || (u.hover().is_some() && s.outside(x, z) == 0.0));
-                progress.flown.contains(&u.id) && u.grounded() && u.velocity.length() < STANDING && there(u.position.x, u.position.z)
+                let (x, z) = (u.position.x, u.position.z);
+                let there = match airfield {
+                    // Helicopters stand beside the runway.
+                    Some(name) => self.terrain.strip(name).is_some_and(|s| s.on_runway(x, z) || (u.hover().is_some() && s.outside(x, z) == 0.0)),
+                    None => u.lashed().is_none(),
+                };
+                progress.flown.contains(&u.id) && u.grounded() && u.velocity.length() < STANDING && there
             }),
             Condition::OnDeck { unit, ship } => alive(unit).is_some_and(|u| progress.flown.contains(&u.id) && u.lashed().is_some_and(|l| Some(l.ship) == id(ship))),
             Condition::SetUp(unit) => alive(unit).is_some_and(|u| u.is_set_up()),
