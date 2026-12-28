@@ -115,6 +115,19 @@ fn red_units_see_far_only_while_somebody_leads_them() {
 }
 
 #[test]
+fn radar_planes_lead_the_fighters_of_their_side() {
+    let seen = |leader: &str, fighter: &str| {
+        let own = format!("[units.fighter]\nunit = '{fighter}'\nside = 'blue'\nstart = {{ at = [-20000, 0], altitude = '5000m', heading = '270deg', speed = '230m/s' }}\norders = {{ hold_fire = true }}\n");
+        let mut sky = Sky::new(&format!("{leader}{own}"), &[east(100_000.0, 3000.0, 200.0)]);
+        sky.fly(20.0);
+        sky.knows("fighter")
+    };
+    for (leader, fighter) in [("std:radar_plane", "std:interceptor"), ("std:red_radar_plane", "std:red_fighter")] {
+        assert_eq!((seen(&plane(leader), fighter), seen("", fighter)), (vec![0], vec![]), "{fighter}");
+    }
+}
+
+#[test]
 fn radar_planes_start_from_their_runway_and_circle() {
     for kind in ["std:radar_plane", "std:red_radar_plane"] {
         let text = format!("[units.plane]\nunit = '{kind}'\nside = 'blue'\nstart = {{ runway = 'home' }}\norders = {{ orbit = 'station' }}\n[zones.station]\nat = [-30000, 30000]\nradius = '12km'\n");

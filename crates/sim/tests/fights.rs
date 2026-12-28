@@ -186,6 +186,20 @@ fn a_pilot_decides_by_what_he_knows() {
 }
 
 #[test]
+fn a_red_fighter_is_led_to_an_enemy_behind_it_by_its_radar_plane() {
+    let flight = |plane: &str| {
+        let mut w = at_sea(&format!("[units.hunter]\nunit = 'std:red_fighter'\nside = 'red'\nstart = {{ at = [0, 0], altitude = '4km', speed = '230m/s' }}\norders = {{ route = 'north', {HUNTER} }}\n[units.enemy]\nunit = 'std:interceptor_air'\nside = 'blue'\nstart = {{ at = [0, -35000], altitude = '4km', speed = '220m/s' }}\norders = {{ route = 'north', switches = {{ radar = false }} }}\n{plane}"));
+        let hunter = id(&w, "hunter");
+        run(&mut w, 60.0, |_| {});
+        (w.known(hunter).iter().any(|c| c.hostile), w.get(hunter).unwrap().velocity.z)
+    };
+    let (knows, south) = flight("[units.plane]\nunit = 'std:red_radar_plane'\nside = 'red'\nstart = { at = [-60000, -20000], altitude = '7km', speed = '150m/s' }\norders = { route = 'north' }\n");
+    assert!(knows && south > 150.0, "{south:.0} m/s to the south");
+    let (knows, south) = flight("");
+    assert!(!knows && south < -150.0, "{south:.0} m/s to the south");
+}
+
+#[test]
 fn a_hunter_follows_an_enemy_whom_he_finds_late() {
     // For two minutes the enemy waits out of reach, and then he appears ahead and flies away.
     let units = format!("[units.hunter]\nunit = 'std:interceptor_air'\nside = 'blue'\nstart = {{ at = [0, 0], altitude = '4km', speed = '230m/s' }}\norders = {{ route = 'north', {HUNTER} }}\n[units.enemy]\nunit = 'std:red_fighter'\nside = 'red'\nstart = {{ at = [0, 45000], heading = '0deg', altitude = '4km', speed = '220m/s' }}\norders = {{ route = 'north', switches = {{ radar = false }} }}\nwaits = true\n[triggers.enemy]\nwhen = {{ time = '120s' }}\ndo = [{{ spawn = ['enemy'] }}]");
