@@ -1,0 +1,243 @@
+name = { ja = "魚雷と対潜ロケットの練習", en = "Torpedo practice" }
+order = 18
+map = "std:archipelago"
+player = "manta"
+
+[briefing]
+ja = """
+撃ち返してこない標的を相手に、魚雷と対潜ロケットを試す。失敗はなく、撃ち尽くしても、また満載で始められる。
+潜水艦マンタの有線の魚雷で標的船を沈める。N でコルベットのコーモラントに移り、浅い標的潜水艦をロケットで、深いものを軽魚雷で沈める。どちらの艦から始めてもよい。
+最後に、訓練用の魚雷がコーモラントを追ってくる。爆発はほとんどしないので、逃げ方を試せる。P は探信音、T は目標の選択、. は時間の加速。
+"""
+en = """
+Try torpedoes and depth rockets on targets that never shoot back. You cannot fail, and whoever has fired everything starts again with a full load.
+Sink the target ship with the wired torpedoes of the submarine Manta. N changes to the corvette Cormorant, which sinks a shallow target boat with rockets and a deep one with light torpedoes. You may begin with either ship.
+At the end a practice torpedo comes for Cormorant. It has hardly any warhead, so that you can try how to run from it. P sends a ping, T chooses a target, and the key . speeds up time.
+"""
+
+[sides.blue]
+name = { ja = "青軍", en = "Blue" }
+color = "#4f9dff"
+enemies = ["red"]
+
+[sides.red]
+name = { ja = "標的", en = "Targets" }
+color = "#ff5a4f"
+
+[units.manta]
+unit = "std:submarine"
+side = "blue"
+name = { ja = "マンタ (潜水艦)", en = "Manta (submarine)" }
+start = { at = [-12600, -2700], heading = "340deg", depth = "40m" }
+
+[units.cormorant]
+unit = "std:corvette"
+side = "blue"
+name = { ja = "コーモラント (コルベット)", en = "Cormorant (corvette)" }
+start = { at = [-14000, -3500], heading = "20deg" }
+orders = { hold_fire = true }
+playable = true
+
+[units.target_ship]
+unit = "std:target_hulk"
+side = "red"
+start = { at = [-13200, 1600], heading = "90deg", speed = "9kt" }
+orders = { route = "crossing" }
+
+[units.shallow_boat]
+unit = "std:target_boat"
+side = "red"
+start = { at = [-13400, -1600], heading = "90deg", speed = "4kt", depth = "30m" }
+orders = { route = "shallow_round" }
+waits = true
+
+[units.deep_boat]
+unit = "std:target_boat"
+side = "red"
+start = { at = [-12600, -300], heading = "90deg", speed = "6kt", depth = "100m" }
+orders = { route = "deep_round" }
+waits = true
+
+# Its radar and its masts are up, so that it finds the corvette by itself.
+[units.opponent]
+unit = "std:practice_boat"
+side = "red"
+start = { at = [-10600, 900], heading = "230deg", speed = "4kt", depth = "9.2m" }
+orders = { attack = ["cormorant"] }
+loads = { torpedo = 1, noisemaker = 0 }
+waits = true
+
+[routes.crossing]
+points = [[-9500, 1600], [-5000, -4500]]
+repeat = true
+speed = "9kt"
+
+[routes.shallow_round]
+points = [[-12700, -1600], [-12700, -700], [-13600, -700], [-13600, -1600]]
+repeat = true
+speed = "4kt"
+
+[routes.deep_round]
+points = [[-11800, -300], [-11800, 600], [-12800, 600], [-12800, -300]]
+repeat = true
+speed = "6kt"
+
+[objectives.ship]
+text = { ja = "マンタ: 標的船を魚雷で沈める", en = "Manta: sink the target ship with a torpedo" }
+
+[objectives.rockets]
+text = { ja = "コーモラント (N): 浅い標的潜水艦をロケットで沈める", en = "Cormorant (N): sink the shallow boat with rockets" }
+
+[objectives.deep]
+text = { ja = "コーモラント: 深い標的潜水艦を軽魚雷で沈める", en = "Cormorant: sink the deep boat with a light torpedo" }
+hidden = true
+
+[objectives.run]
+text = { ja = "コーモラント: 訓練用魚雷から逃げる", en = "Cormorant: run from the practice torpedo" }
+hidden = true
+
+[objectives.unhurt]
+text = { ja = "訓練用魚雷に当たらない", en = "Do not let it hit you" }
+required = false
+hidden = true
+
+# The submarine.
+[triggers.welcome]
+when = { manned = "manta" }
+delay = "2s"
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "マンタ、北を標的船が横切る。P で探信音を打つと、場所が分かる。T で選び、「発射可能」と出たら Space で魚雷を放て。", en = "Manta, a target ship crosses in the north. Send a ping with P, which tells its place. Choose it with T, and press Space when you read READY TO LAUNCH." } } }]
+
+[triggers.on_wire]
+when = { all = [{ launched = { by = "manta", class = "torpedo" } }, { not = { destroyed = ["target_ship"] } }] }
+delay = "3s"
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "魚雷は誘導線でつながり、選んだ目標へ走る。線が切れないように、12 kt より遅く進め。待つ間は . で時間を速めるといい。", en = "The torpedo hangs on a wire and runs to the target that you have chosen. Stay below 12 knots, or the wire breaks. Speed up time with the key . while you wait." } } }]
+
+[triggers.ship_sunk]
+when = { destroyed = ["target_ship"] }
+delay = "2s"
+do = [{ complete = "ship" }]
+
+[triggers.to_cormorant]
+when = { all = [{ done = "ship_sunk" }, { manned = "manta" }, { not = { destroyed = ["shallow_boat"] } }] }
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "標的船は沈んだ。音しか聞こえない相手にも、同じように放てる。次は N でコーモラントに移れ。", en = "The target ship goes down. You can fire at a mere sound in the same way. Now change to Cormorant with N." } } }]
+
+[triggers.manta_empty]
+when = { all = [{ spent = { unit = "manta", launcher = "torpedo" } }, { not = { destroyed = ["target_ship"] } }] }
+repeat = true
+do = [
+    { restart = ["manta"] },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "マンタは魚雷を積み直し、始めの場所に戻った。もう一度だ。", en = "Manta is loaded again and back at its start. Try once more." } } },
+]
+
+# The corvette and its rockets.
+[triggers.in_cormorant]
+when = { manned = "cormorant" }
+delay = "1s"
+do = [
+    { spawn = ["shallow_boat"] },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "コーモラントは潜水艦を狩る。前方 2 km に、浅く潜った標的がいる。4 で対潜ロケットにし、P で探し、T で潜水艦を選んで、「射撃可能」の間 Space を押し続けろ。", en = "Cormorant hunts submarines. A target boat creeps at a small depth 2 km ahead. Take the depth rockets with 4, find the boat with P, choose it with T, and hold Space while you read READY TO FIRE." } } },
+]
+
+[triggers.rockets_away]
+when = { launched = { by = "cormorant", class = "shell" } }
+delay = "7s"
+do = []
+
+[triggers.ping_again]
+when = { all = [{ done = "rockets_away" }, { not = { destroyed = ["shallow_boat"] } }] }
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "ロケットは標的の真上に落ち、まっすぐ沈む。標的は動くので、10 発ほど撃つたびに P で場所を確かめろ。", en = "The rockets fall into the sea above the boat and sink straight down to it. The boat moves on, so ping again with P after every ten or so." } } }]
+
+[triggers.shallow_sunk]
+when = { all = [{ done = "in_cormorant" }, { destroyed = ["shallow_boat"] }] }
+delay = "2s"
+do = [
+    { complete = "rockets" },
+    { reveal = "deep" },
+    { spawn = ["deep_boat"] },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "命中だ。次の標的は深さ 100 m で、ロケットは届くまでに外れやすい。2 か 3 で軽魚雷にし、P で探し、T で選べ。発射管が外へ回ったら Space で放つ。", en = "A hit. The next boat runs 100 m deep, where rockets come too late. Take a light torpedo with 2 or 3, find the boat with P and choose it with T. Press Space when the tubes have swung out." } } },
+]
+
+[triggers.rockets_empty]
+when = { all = [{ spent = { unit = "cormorant", launcher = "rocket" } }, { done = "in_cormorant" }, { not = { destroyed = ["shallow_boat"] } }] }
+repeat = true
+do = [
+    { restart = ["cormorant"] },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "コーモラントはロケットを積み直し、始めの場所に戻った。撃つ前に P を忘れるな。", en = "Cormorant is loaded again and back at its start. Remember to ping before you fire." } } },
+]
+
+# The corvette and its torpedoes.
+[triggers.deep_sunk]
+when = { all = [{ done = "shallow_sunk" }, { destroyed = ["deep_boat"] }] }
+delay = "2s"
+do = [
+    { complete = "deep" },
+    { reveal = "run" },
+    { reveal = "unhurt" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "よくやった。最後は逃げる番だ。まもなく北東の潜水艦が、訓練用の魚雷をこちらへ放つ。W で速力を上げておけ。", en = "Well done. Now it is your turn to run. Soon a boat in the northeast releases a practice torpedo at you. Pick up speed with W." } } },
+]
+
+[triggers.torpedoes_empty]
+when = { all = [{ spent = { unit = "cormorant", launcher = "torpedo_l" } }, { spent = { unit = "cormorant", launcher = "torpedo_r" } }, { done = "shallow_sunk" }, { not = { destroyed = ["deep_boat"] } }] }
+repeat = true
+do = [
+    { restart = ["cormorant"] },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "コーモラントは魚雷を積み直し、始めの場所に戻った。近づいてから放つほど当たる。", en = "Cormorant is loaded again and back at its start. The nearer you are, the better they hit." } } },
+]
+
+# The practice torpedo.
+[triggers.opponent_comes]
+when = { done = "deep_sunk" }
+delay = "20s"
+do = [{ spawn = ["opponent"] }]
+
+[triggers.alarm]
+when = { launched = { by = "opponent", class = "torpedo" } }
+delay = "1s"
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "魚雷だ! 赤く出る方位へ艦尾を向け、全速で離れろ。2 km より近くなったら C で囮を放ち、すぐに舵を取って横へ逃げる。", en = "Torpedo! Turn your stern to the bearing in red and go to full speed. When it is nearer than 2 km, release a noisemaker with C, and turn away to the side at once." } } }]
+
+# Damage from before says nothing about the torpedo.
+[triggers.scratched]
+when = { all = [{ damaged = "cormorant" }, { not = { done = "alarm" } }] }
+do = []
+
+[triggers.struck]
+when = { all = [{ done = "alarm" }, { damaged = "cormorant" }, { not = { done = "scratched" } }] }
+do = [
+    { fail = "unhurt" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "当たった。本物なら船腹に穴が開いている。囮を放った後は、まっすぐ進まずに大きく曲がれ。", en = "It has hit you, and a real one would have torn the hull open. After a noisemaker, never go straight on, but turn hard." } } },
+]
+
+[triggers.over]
+when = { all = [{ done = "alarm" }, { spent = { unit = "opponent", launcher = "torpedo" } }] }
+delay = "2s"
+do = [{ complete = "run" }]
+
+[triggers.escaped]
+when = { all = [{ done = "over" }, { not = { done = "struck" } }] }
+do = [
+    { complete = "unhurt" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "逃げ切った。その動きを忘れるな。", en = "You got away. Remember how it was done." } } },
+]
+
+[triggers.disarmed]
+when = { all = [{ spent = { unit = "opponent", launcher = "torpedo" } }, { not = { launched = { by = "opponent", class = "torpedo" } } }] }
+do = [
+    { complete = "unhurt" },
+    { complete = "run" },
+    { message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "放つ前に倒したか。それも身を守る方法だ。", en = "You were faster than its torpedo. That is another way to stay safe." } } },
+]
+
+[triggers.ship_is_left]
+when = { all = [{ any = [{ done = "over" }, { done = "disarmed" }] }, { not = { destroyed = ["target_ship"] } }] }
+delay = "8s"
+do = [{ message = { from = { ja = "教官", en = "Instructor" }, text = { ja = "残りはマンタの標的船だ。Shift + N でマンタに移れ。", en = "Only the target ship of Manta is left. Change to Manta with Shift + N." } } }]
+
+[triggers.cormorant_lost]
+when = { destroyed = ["cormorant"] }
+repeat = true
+do = [{ restart = ["cormorant"] }]
+
+[triggers.manta_lost]
+when = { destroyed = ["manta"] }
+repeat = true
+do = [{ restart = ["manta"] }]

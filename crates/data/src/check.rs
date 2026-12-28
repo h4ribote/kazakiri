@@ -775,6 +775,7 @@ impl Names<'_> {
             Condition::Any(any) => any.iter().enumerate().for_each(|(i, c)| self.condition(&item.key("any").index(i), c)),
             Condition::Not(not) => self.condition(&item.key("not"), not),
             Condition::Destroyed(units) => units.iter().enumerate().for_each(|(i, u)| self.unit(&item.key("destroyed").index(i), u)),
+            Condition::Damaged(unit) => self.unit(&item.key("damaged"), unit),
             Condition::SideDestroyed(side) => self.side(&item.key("side_destroyed"), side),
             Condition::Inside { unit, zone } => {
                 self.unit(&item.key("inside").key("unit"), unit);

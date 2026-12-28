@@ -516,6 +516,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "A unit has lost a part of its health, or is destroyed.",
+          "properties": {
+            "damaged": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "damaged"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "Every unit of the side that has appeared so far is destroyed; missiles, shells and decoys do not count.",
           "properties": {
             "side_destroyed": {
@@ -907,6 +920,23 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A unit has lost a part of its health, or is destroyed.",
+          "properties": {
+            "damaged": {
+              "anyOf": [
+                {
+                  "type": "string"
                 },
                 {
                   "$ref": "#/definitions/Remove"

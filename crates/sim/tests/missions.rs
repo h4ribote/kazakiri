@@ -86,6 +86,21 @@ fn conditions_about_destruction() {
 }
 
 #[test]
+fn a_unit_counts_as_damaged_from_the_first_scratch_until_it_is_whole_again() {
+    let mut w = world(&format!("{UNITS}{}", announce(&[("hurt", "{ damaged = 'a' }"), ("whole", "{ all = [{ done = 'hurt' }, { not = { damaged = 'a' } }] }"), ("other", "{ damaged = 'b' }")])));
+    let said = |w: &mut World| messages(&run(w, 1.0, |_| {})).into_iter().map(|m| m.1).collect::<Vec<_>>();
+    assert_eq!(said(&mut w), [""; 0]);
+    let unit = id(&w, "a");
+    let full = w.get(unit).unwrap().health;
+    w.get_mut(unit).unwrap().health = full - 1.0;
+    assert_eq!(said(&mut w), ["hurt"]);
+    w.get_mut(unit).unwrap().health = full;
+    assert_eq!(said(&mut w), ["whole"]);
+    let events = kill(&mut w, "b");
+    assert!(messages(&events).iter().any(|m| m.1 == "other"), "a destroyed unit is damaged as well");
+}
+
+#[test]
 fn a_side_that_only_has_missiles_is_not_destroyed() {
     let dart = "[units.dart]\nunit = 'test:dart'\nside = 'red'\nstart = { at = [0, 0], altitude = '5km' }\n";
     let mut w = world(&format!("{dart}{}", announce(&[("gone", "{ side_destroyed = 'red' }")])));
@@ -824,6 +839,120 @@ fn the_sonar_practice_teaches_to_turn_and_to_hide_below_the_layer() {
         let status = progress.mission.objectives.get_index_of("unseen").map(|i| progress.objectives[i]);
         assert_eq!((status, said(&events, "They have found you")), (Some(unseen), (unseen == Status::Failed) as usize), "at {depth} m after {:.0} s", w.time());
         assert_eq!(progress.outcome, (depth > 60.0).then_some(true), "the boat has to go below the layer");
+    }
+}
+
+/// Attacks a target from a ship like a player who pings again and again, with a number of shots after every ping, and gives what happens until the target is gone.
+fn attack(w: &mut World, seat: &str, target: &str, weapon: &str, shots: u32) -> Vec<(f64, Event)> {
+    let (own, start) = (id(w, seat), w.time());
+    let launcher = part(w, own, weapon);
+    let mut events = vec![];
+    while w.find(target).is_some_and(|u| u.alive()) {
+        assert!(w.time() - start < 900.0, "{target} is still there");
+        w.step(&[Command { unit: own, order: Order::Ping }]);
+        events.extend(run(w, 1.0, |_| {}));
+        let Some(place) = w.find(target).map(|u| u.position) else { break };
+        let contact = w.known(own).iter().find(|c| c.hostile && c.position.distance(place) < 400.0).map(|c| c.id);
+        w.step(&[Command { unit: own, order: Order::Target(contact) }]);
+        let mut left = shots;
+        // Everything is over before the next ping.
+        for _ in 0..400 {
+            if contact.is_some() && left > 0 && w.can_launch(own, launcher).is_ok() {
+                w.step(&[Command { unit: own, order: Order::Launch(weapon.into()) }]);
+                left -= 1;
+            }
+            events.extend(run(w, 0.1, |_| {}));
+        }
+    }
+    events.extend(run(w, 3.0, |_| {}));
+    events
+}
+
+#[test]
+fn the_torpedo_practice_leads_from_the_first_ping_to_the_escape() {
+    for dodges in [true, false] {
+        let mut w = standard("std:torpedo_training", 1);
+        let mut events = run(&mut w, 3.0, |_| {});
+        assert_eq!(said(&events, "a target ship crosses"), 1);
+        events.extend(attack(&mut w, "manta", "target_ship", "torpedo", 1));
+        assert_eq!((objective(&w, "ship"), said(&events, "hangs on a wire"), said(&events, "change to Cormorant")), (Status::Complete, 1, 1));
+
+        let own = id(&w, "cormorant");
+        w.step(&[Command { unit: own, order: Order::Board }]);
+        events.extend(run(&mut w, 2.0, |_| {}));
+        assert_eq!(said(&events, "hunts submarines"), 1);
+        events.extend(attack(&mut w, "cormorant", "shallow_boat", "rocket", 10));
+        assert_eq!((objective(&w, "rockets"), said(&events, "runs 100 m deep")), (Status::Complete, 1));
+        assert!(w.get(own).is_some(), "the first load of rockets is enough");
+        events.extend(attack(&mut w, "cormorant", "deep_boat", "torpedo_r", 1));
+        assert_eq!((objective(&w, "deep"), said(&events, "your turn to run")), (Status::Complete, 1));
+
+        let steer = |w: &mut World, throttle: f64, turn: f64| w.step(&[Command { unit: own, order: Order::Drive(Drive { throttle, turn, brake: false }) }]);
+        let mut releases = vec![1900.0, 900.0];
+        let mut turn = 0.0;
+        steer(&mut w, if dodges { 1.0 } else { 0.0 }, 0.0);
+        while w.mission().outcome.is_none() {
+            assert!(w.time() < 3600.0, "the practice does not end");
+            events.extend(run(&mut w, 0.5, |_| {}));
+            let (place, ahead) = (w.get(own).unwrap().position, w.get(own).unwrap().forward());
+            let line = w.units().iter().find(|u| u.alive() && u.class() == Class::Torpedo).map(|t| (place - t.position).with_y(0.0));
+            let Some(line) = line.filter(|_| dodges) else { continue };
+            if releases.first().is_some_and(|r| line.length() < *r) {
+                releases.remove(0);
+                w.step(&[Command { unit: own, order: Order::Launch("noisemaker".into()) }]);
+                turn = if releases.is_empty() { -1.0 } else { 1.0 };
+            }
+            // Away from the torpedo, and to one side after every noisemaker.
+            let off = ahead.cross(line.normalize()).y;
+            let wanted = if turn != 0.0 { turn } else { (-3.0 * off).clamp(-1.0, 1.0) };
+            steer(&mut w, 1.0, wanted);
+        }
+        assert_eq!((w.mission().outcome, said(&events, "Turn your stern")), (Some(true), 1));
+        let unhurt = if dodges { Status::Complete } else { Status::Failed };
+        assert_eq!((objective(&w, "unhurt"), said(&events, "You got away"), said(&events, "It has hit you")), (unhurt, dodges as usize, !dodges as usize));
+        assert!(w.get(own).unwrap().health > 0.9 * w.get(own).unwrap().kind.def.health, "a practice torpedo only scratches");
+    }
+}
+
+#[test]
+fn whoever_has_fired_everything_starts_the_torpedo_practice_again() {
+    let mut w = standard("std:torpedo_training", 1);
+    let own = id(&w, "cormorant");
+    w.step(&[Command { unit: own, order: Order::Board }]);
+    run(&mut w, 3.0, |_| {});
+    for _ in 0..2 {
+        let own = id(&w, "cormorant");
+        let rocket = part(&w, own, "rocket");
+        w.get_mut(own).unwrap().equipment[rocket].count = 0;
+        let events = run(&mut w, 1.0, |_| {});
+        let new = id(&w, "cormorant");
+        assert_eq!((said(&events, "loaded again"), w.get(new).unwrap().equipment[rocket].count), (1, 36));
+        assert!(new != own && w.player() == new && w.get(new).unwrap().manned);
+    }
+    for (name, weapon) in [("cormorant", "test:bomb"), ("manta", "std:depth_charge")] {
+        let unit = id(&w, name);
+        w.get_mut(unit).unwrap().health = 1.0;
+        let above = w.get(unit).unwrap().position + DVec3::Y * (w.get(unit).unwrap().kind.hull.high.y + 12.0);
+        w.insert(&weapon.into(), w.side("red"), above, DVec3::ZERO).unwrap();
+        let events = run(&mut w, 6.0, |_| {});
+        assert!(events.iter().any(|(_, e)| matches!(e, Event::Destroyed { unit: u, .. } if *u == unit)), "{name} is still whole");
+        assert!(w.find(name).is_some_and(|u| u.alive() && u.id != unit));
+    }
+    assert_eq!(w.mission().outcome, None);
+}
+
+#[test]
+fn nobody_disturbs_the_torpedo_practice_of_a_player_who_waits() {
+    let mut w = standard("std:torpedo_training", 1);
+    let own = id(&w, "cormorant");
+    let mut events = run(&mut w, 900.0, |_| {});
+    w.step(&[Command { unit: own, order: Order::Board }]);
+    events.extend(run(&mut w, 900.0, |_| {}));
+    let shots = events.iter().filter(|(_, e)| matches!(e, Event::Damaged { .. } | Event::Destroyed { .. } | Event::Launched { .. } | Event::Fired { .. })).count();
+    assert_eq!((shots, w.mission().outcome), (0, None));
+    for name in ["target_ship", "shallow_boat"] {
+        let unit = w.find(name).unwrap();
+        assert!(unit.velocity.length() > 1.0 && unit.position.distance(w.get(own).unwrap().position) < 14_000.0, "{name} at {}", unit.position);
     }
 }
 

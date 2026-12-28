@@ -1,0 +1,10 @@
+# Submarine that attacks ships with practice torpedoes.
+extends = "std:red_submarine"
+name = { ja = "訓練相手の潜水艦", en = "Practice opponent" }
+description = { ja = "訓練用魚雷だけを積んだ、訓練相手の潜水艦。", en = "Submarine that plays the enemy and carries only practice torpedoes." }
+
+[components.surface_radar]
+on = true
+
+[components.torpedo]
+unit = "std:practice_torpedo"

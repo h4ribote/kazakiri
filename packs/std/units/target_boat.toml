@@ -1,0 +1,14 @@
+# Old submarine without weapons for practice.
+extends = "std:red_submarine"
+name = { ja = "標的潜水艦", en = "Target boat" }
+description = { ja = "訓練のために、武器とソナーを外した古い潜水艦。", en = "Old submarine for practice, without weapons and sonars." }
+health = 100
+
+[components]
+sonar = { remove = true }
+towed_sonar = { remove = true }
+surface_radar = { remove = true }
+warning = { remove = true }
+link = { remove = true }
+torpedo = { remove = true }
+noisemaker = { remove = true }

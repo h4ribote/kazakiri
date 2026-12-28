@@ -1,0 +1,8 @@
+# Torpedo that runs and homes like a real one, but only knocks at the hull.
+extends = "std:red_torpedo"
+name = { ja = "訓練用魚雷", en = "Practice torpedo" }
+description = { ja = "弾頭のほとんど無い、訓練のための魚雷。当たっても、船体をわずかに傷つけるだけ。", en = "Torpedo for practice with hardly any warhead. A hit only scratches the hull." }
+
+[components.warhead]
+damage = 2
+radius = "8m"

@@ -124,6 +124,49 @@ fn a_ping_and_a_held_key_send_a_pattern_of_depth_rockets_at_a_boat() {
     assert_eq!(below as u32, full - left, "all go off under water");
 }
 
+/// Chooses a weapon by its key, pings, and chooses the target that the weapon is made for.
+fn seek(game: &mut Game, weapon: KeyCode) {
+    game.press(weapon);
+    game.press(KeyCode::KeyP);
+    game.run(30);
+    game.press(KeyCode::KeyT);
+    game.run(5);
+    let class = target(game.get::<Session>(), game.unit()).map(|c| c.class);
+    assert_eq!(class, Some(if game.unit().name == "manta" { Class::Ship } else { Class::Submarine }));
+}
+
+#[test]
+fn the_keys_that_the_instructor_names_lead_through_the_torpedo_practice() {
+    let mut game = Game::standard();
+    game.fly("std:torpedo_training");
+    game.until("the welcome", 5, |g| g.tells("Send a ping with P"));
+    seek(&mut game, KeyCode::Digit1);
+    game.until("the torpedo", 5, |g| g.shows("READY TO LAUNCH"));
+    game.press(KeyCode::Space);
+    game.wait("the end of the target ship", 400.0, |g| g.has_done("ship"));
+
+    game.press(KeyCode::KeyN);
+    game.until("the lesson about rockets", 5, |g| g.tells("Take the depth rockets with 4"));
+    game.wait("the end of the shallow boat", 600.0, |g| {
+        if g.has_done("rockets") {
+            return true;
+        }
+        seek(g, KeyCode::Digit4);
+        g.until("the rockets", 15, |g| g.shows("READY TO FIRE"));
+        g.hold(KeyCode::Space, ButtonState::Pressed);
+        g.run(60 * 5);
+        g.hold(KeyCode::Space, ButtonState::Released);
+        g.until("the last rocket to sink", 60, |g| g.has_done("rockets") || !g.get::<Session>().world.units().iter().any(|u| u.class() == Class::Shell));
+        g.has_done("rockets")
+    });
+    game.until("the lesson about light torpedoes", 5, |g| g.tells("Take a light torpedo with 2 or 3"));
+    seek(&mut game, KeyCode::Digit3);
+    game.until("the tubes", 15, |g| g.shows("READY TO LAUNCH"));
+    game.press(KeyCode::Space);
+    game.wait("the end of the deep boat", 400.0, |g| g.has_done("deep"));
+    game.wait("the practice torpedo", 120.0, |g| g.tells("Turn your stern to the bearing in red"));
+}
+
 #[test]
 fn a_tube_on_deck_releases_at_a_place_on_the_map() {
     let folder = packs(&[("missions/duel.toml", DUEL)]);
