@@ -190,6 +190,44 @@ fn a_human_who_follows_the_lamp_catches_a_wire() {
 }
 
 #[test]
+fn a_start_on_the_approach_stays_near_the_slope_while_the_stick_is_in_its_middle() {
+    for ship in ["std:carrier", "std:red_carrier"] {
+        let mut w = fleet(ship, STRAIGHT, &fighter("player", "{ approach = { to = 'carrier', distance = '4km' } }", ""), 1);
+        let me = id(&w, "player");
+        let s = w.get(me).unwrap().flight().unwrap();
+        assert_eq!((s.gear, s.flaps, s.hook), (1.0, 1.0, 1.0));
+        // The stick in its middle and the lever where it is.
+        let controls = Controls { pitch: Some(0.0), roll: Some(0.0), ..w.get(me).unwrap().controls.clone() };
+        w.step(&[Command { unit: me, order: Order::Fly(controls) }]);
+        let area = |w: &World| Deck::of(w.find("carrier").unwrap()).unwrap().area().unwrap();
+        run(&mut w, 45.0, |w| {
+            let (u, area) = (w.get(me).unwrap(), area(w));
+            let offset = area.begin + area.ahead * area.aim - (u.position - DVec3::Y * u.kind.aircraft.as_ref().unwrap().spec.center.y);
+            let way = offset.dot(area.ahead);
+            let (high, aside) = (-offset.y - way * area.slope, offset.dot(area.ahead.cross(DVec3::Y)));
+            assert!(high.abs() < 20.0 && aside.abs() < 20.0, "{ship}: {way:.0} m before the place it is {high:.1} m too high and {aside:.1} m beside the line");
+        });
+    }
+}
+
+#[test]
+fn a_restart_brings_a_unit_back_to_its_start_with_the_player() {
+    let restart = "[triggers.again]\nwhen = { any = [{ on_deck = { unit = 'player', ship = 'carrier' } }, { destroyed = ['player'] }] }\ndelay = '3s'\nrepeat = true\ndo = [{ restart = ['player'] }]\n";
+    let mut w = fleet("std:carrier", STRAIGHT, &[fighter("player", "{ approach = { to = 'carrier', distance = '4km' } }", ""), restart.into()].concat(), 1);
+    // A landing, a crash into the sea and another landing.
+    for lands in [true, false, true] {
+        let before = w.player();
+        assert!(on_ship(&w, before).z > 3500.0 && w.get(before).unwrap().manned);
+        let order = if lands { Order::Land(None) } else { Order::Fly(Controls { aim: Some(DVec3::new(1.0, -0.5, 0.0).normalize()), ..Controls::default() }) };
+        w.step(&[Command { unit: before, order }]);
+        let events: Vec<_> = (0..500).flat_map(|_| if w.player() == before { run(&mut w, 1.0, |_| {}) } else { vec![] }).collect();
+        assert_ne!(w.player(), before, "nothing has begun again, with lands = {lands}");
+        assert!(events.iter().any(|(_, e)| matches!(e, Event::Boarded(id) if *id == w.player())), "the hands of the player learn of it");
+        assert!(w.get(before).is_none() && w.units().iter().filter(|u| u.name == "player").count() == 1, "the old one has gone");
+    }
+}
+
+#[test]
 fn an_idle_aircraft_is_towed_off_the_landing_area_and_a_second_one_lands() {
     let jets: String = (0..3).map(|i| fighter(&format!("jet_{i}"), &format!("{{ at = [{}, 6000], altitude = '{}m', heading = '0deg', speed = '180m/s' }}", -14000 + 3000 * i, 900 + 200 * i), "land = 'carrier'")).collect();
     let mut w = fleet("std:carrier", STRAIGHT, &jets, 1);

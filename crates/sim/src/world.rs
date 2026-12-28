@@ -105,7 +105,7 @@ impl World {
         }
         // Carriers appear before what they carry.
         for inside in [false, true] {
-            for (name, placement) in mission.units.iter().filter(|(_, p)| !p.waits && p.start.carrier().is_some() == inside) {
+            for (name, placement) in mission.units.iter().filter(|(_, p)| !p.waits && p.start.follows() == inside) {
                 world.place(name, placement).with_context(|| format!("mission \"{id}\": units.{name}"))?;
             }
         }
@@ -130,9 +130,11 @@ impl World {
         };
         let on_deck = if let Start::Deck(b) = &p.start { Some(self.start_on_deck(&kind, b).context("start")?) } else { None };
         let on_deck = on_deck.and_then(|l| Some((l, self.get(l.ship).and_then(Deck::of)?.pose(&l))));
-        let (position, attitude) = match (&carrier, &on_deck) {
-            (Some((.., position, attitude)), _) => (*position, *attitude),
-            (_, Some((_, (position, attitude, _)))) => (*position, *attitude),
+        let lands = if let Start::Approach(a) = &p.start { Some(self.before_landing(&kind, a).context("start")?) } else { None };
+        let (position, attitude) = match (&carrier, &on_deck, &lands) {
+            (Some((.., position, attitude)), ..) => (*position, *attitude),
+            (_, Some((_, (position, attitude, _))), _) => (*position, *attitude),
+            (.., Some((state, _))) => (state.position, state.attitude),
             _ => places::start(&self.terrain, &kind, &p.start)?,
         };
         let speed = if let Start::At(s) = &p.start { *s.speed } else { 0.0 };
@@ -150,6 +152,10 @@ impl World {
             unit.velocity = velocity;
         }
         match &mut unit.motion {
+            MotionState::Aircraft(s) if let Some((state, controls)) = lands => {
+                unit.velocity = state.velocity;
+                (**s, unit.controls) = (state, controls);
+            }
             MotionState::Aircraft(s) if let Some((lash, pose)) = on_deck => {
                 **s = State::on_deck(unit.kind.aircraft.as_ref().unwrap(), lash, pose);
                 unit.controls.brake = true;
@@ -380,11 +386,44 @@ impl World {
         if let Some(before) = self.get_mut(self.player) {
             before.leave();
         }
+        self.sit(id);
+    }
+
+    fn sit(&mut self, id: UnitId) {
         self.player = id;
         let unit = self.get_mut(id).unwrap();
         unit.manned = true;
         unit.drive = unit.helm();
         self.events.push(Event::Boarded(id));
+    }
+
+    /// Whether the unit in, on or before which another one starts is still there.
+    pub(crate) fn has_start(&self, start: &Start) -> bool {
+        let is_there = |other: &str| self.find(other).is_some_and(|u| u.alive());
+        match start {
+            Start::Approach(a) => self.terrain.strip(&a.to).is_some() || is_there(&a.to),
+            start => start.carrier().is_none_or(is_there),
+        }
+    }
+
+    /// Replaces a unit of the mission by a new one at its start. The player who had the old one, or has lost it, gets the new one.
+    pub(crate) fn restart(&mut self, name: &str) {
+        let placement = self.progress.mission.units[name].clone();
+        if !self.has_start(&placement.start) {
+            return;
+        }
+        let had_seat = self.progress.appeared.get(name) == Some(&self.player);
+        let events = &mut self.events;
+        self.units.retain(|u| {
+            if u.name == name {
+                events.push(Event::Gone { unit: u.id, at: u.position });
+            }
+            u.name != name
+        });
+        let id = self.place(name, &placement).expect("placements are checked when the mission is loaded");
+        if had_seat {
+            self.sit(id);
+        }
     }
 
     pub(crate) fn move_aircraft(&mut self) {

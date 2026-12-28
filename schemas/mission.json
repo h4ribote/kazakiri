@@ -54,6 +54,22 @@
         },
         {
           "additionalProperties": false,
+          "description": "Puts units back to their start as new, wherever they are and also after their loss. The player keeps the seat.",
+          "properties": {
+            "restart": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "restart"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "properties": {
             "reveal": {
               "type": "string"
@@ -1562,6 +1578,62 @@
       },
       "type": "object"
     },
+    "Glidepath": {
+      "additionalProperties": false,
+      "description": "Start before a landing with wings: on the middle line and the slope, with gear, flaps and hook down, the right speed and little fuel.",
+      "properties": {
+        "distance": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Length"
+            }
+          ],
+          "description": "Way to the place at which the wheels touch. Must be between 500m and 20km."
+        },
+        "to": {
+          "description": "Name of an airfield, or of a ship whose deck has a landing area.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "to",
+        "distance"
+      ],
+      "type": "object"
+    },
+    "GlidepathChanges": {
+      "additionalProperties": false,
+      "description": "Start before a landing with wings: on the middle line and the slope, with gear, flaps and hook down, the right speed and little fuel.",
+      "properties": {
+        "distance": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Length"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Way to the place at which the wheels touch. Must be between 500m and 20km."
+        },
+        "to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/Remove"
+            }
+          ],
+          "description": "Name of an airfield, or of a ship whose deck has a landing area."
+        }
+      },
+      "type": "object"
+    },
     "Id": {
       "description": "Name of a definition as \"pack:name\"",
       "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+$",
@@ -2463,6 +2535,19 @@
           "type": "object"
         },
         {
+          "additionalProperties": false,
+          "description": "In the air on the last part of a landing, ready to touch down.",
+          "properties": {
+            "approach": {
+              "$ref": "#/definitions/Glidepath"
+            }
+          },
+          "required": [
+            "approach"
+          ],
+          "type": "object"
+        },
+        {
           "$ref": "#/definitions/StartPoint"
         }
       ]
@@ -2511,6 +2596,23 @@
               "anyOf": [
                 {
                   "$ref": "#/definitions/BerthChanges"
+                },
+                {
+                  "$ref": "#/definitions/Remove"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "In the air on the last part of a landing, ready to touch down.",
+          "properties": {
+            "approach": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/GlidepathChanges"
                 },
                 {
                   "$ref": "#/definitions/Remove"

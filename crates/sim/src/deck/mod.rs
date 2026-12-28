@@ -305,7 +305,15 @@ impl World {
     pub(crate) fn start_on_deck(&self, kind: &Kind, berth: &Berth) -> Result<Lashing> {
         let ship = self.find(&berth.ship).with_context(|| format!("the ship \"{}\" is not in the world", berth.ship))?;
         let deck = Deck::of(ship).with_context(|| format!("\"{}\" has no deck", berth.ship))?;
-        deck.berth(kind, &berth.place).with_context(|| format!("\"{}\" has no place \"{}\" for this unit", berth.ship, berth.place))
+        let wanted = deck.berth(kind, &berth.place).with_context(|| format!("\"{}\" has no place \"{}\" for this unit", berth.ship, berth.place))?;
+        // At the beginning the mission alone decides, and later another one may stand there.
+        if self.time() == 0.0 {
+            return Ok(wanted);
+        }
+        let taken = self.taken(&deck, UnitId(u32::MAX));
+        let free = |l: &Lashing| !taken.iter().any(|t| footprint(kind, l).touch(t).is_some());
+        let others = if kind.helicopter.is_some() { &deck.spec.mounts } else { &deck.spec.parking };
+        Ok(if free(&wanted) { wanted } else { others.iter().filter_map(|name| deck.berth(kind, name)).find(free).unwrap_or(wanted) })
     }
 
     /// Whether the deck of a ship can be used.

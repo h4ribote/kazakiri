@@ -86,6 +86,8 @@ pub enum Start {
     Aboard(String),
     /// On the deck of a ship, at one of its places.
     Deck(Berth),
+    /// In the air on the last part of a landing, ready to touch down.
+    Approach(Glidepath),
     #[serde(untagged)]
     At(StartPoint),
 }
@@ -96,9 +98,25 @@ impl Start {
         match self {
             Start::Aboard(name) => Some(name),
             Start::Deck(berth) => Some(&berth.ship),
-            Start::Runway(_) | Start::At(_) => None,
+            Start::Runway(_) | Start::Approach(_) | Start::At(_) => None,
         }
     }
+
+    /// Whether the start may depend on where another unit is, so that this one appears after it.
+    pub fn follows(&self) -> bool {
+        self.carrier().is_some() || matches!(self, Start::Approach(_))
+    }
+}
+
+/// Start before a landing with wings: on the middle line and the slope, with gear, flaps and hook down, the right speed and little fuel.
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Glidepath {
+    /// Name of an airfield, or of a ship whose deck has a landing area.
+    pub to: String,
+    /// Way to the place at which the wheels touch.
+    #[schemars(extend("least" = "500m", "most" = "20km"))]
+    pub distance: Length,
 }
 
 /// Place on the deck of a ship.
@@ -284,6 +302,8 @@ pub enum Action {
     },
     /// Makes waiting units appear.
     Spawn(Vec<String>),
+    /// Puts units back to their start as new, wherever they are and also after their loss. The player keeps the seat.
+    Restart(Vec<String>),
     Reveal(String),
     Complete(String),
     Fail(String),

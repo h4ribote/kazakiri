@@ -3,14 +3,18 @@
 use super::ground::{CORNER, Line, taxi};
 use super::route::{circle, lever, navigate, slope_over, usual_speed};
 use super::{DIVE, Leg, Orders, launchers};
+use crate::air::GRAVITY;
 use crate::aircraft::Aircraft;
 use crate::deck::Deck;
 use crate::event::Refusal;
 use crate::flight::{Controls, State};
+use crate::kind::Kind;
 use crate::ship::{along, heading, wrap};
 use crate::unit::{MotionState, Unit, UnitId};
 use crate::world::World;
-use glam::DVec3;
+use anyhow::{Context, Result};
+use glam::{DQuat, DVec3};
+use kazakiri_data::mission::Glidepath;
 
 /// Slope of the approach, and time in seconds that it takes.
 const SLOPE: f64 = 0.052;
@@ -234,6 +238,34 @@ impl World {
                 Some(Track { velocity: deck.velocity_at(area.begin), line: Line::on_deck(&area), half_width: area.half_width, slope: area.slope, on_ship: true, swings: deck.turning().abs() > SWING })
             }
         }
+    }
+
+    /// An aircraft on the slope before a landing, with a quarter of its fuel and the controls that keep it there.
+    pub(crate) fn before_landing(&self, kind: &Kind, path: &Glidepath) -> Result<(State, Controls)> {
+        let craft = kind.aircraft.as_ref().context("only aircraft with wings start on an approach")?;
+        let strip = self.terrain.strips.iter().position(|s| s.name == path.to).map(Field::Strip);
+        let field = strip.or_else(|| self.home_ship(&path.to).map(|u| Field::Ship(u.id))).with_context(|| format!("\"{}\" is neither an airfield nor a ship in the world", path.to))?;
+        let track = self.track(field, false).with_context(|| format!("\"{}\" has no landing area", path.to))?;
+        let aim = if let Field::Ship(id) = field { self.get(id).and_then(Deck::of).and_then(|d| d.area()).map_or(MARGIN, |a| a.aim) } else { MARGIN };
+        let fuel = *craft.spec.mass.fuel / 4.0;
+        let mass = craft.spec.mass.empty + fuel;
+        let speed = if track.on_ship { SLOW } else { FINAL } * craft.approach_speed(mass);
+        let over = speed - track.velocity.dot(track.line.ahead);
+        let velocity = track.velocity + (track.line.ahead - DVec3::Y * track.slope) * over;
+        let place = track.line.place(aim - *path.distance, 0.0) + DVec3::Y * (track.slope * *path.distance + craft.spec.center.y);
+        let mut state = State { fuel, gear: 1.0, flaps: 1.0, hook: (track.on_ship && craft.spec.hook.is_some()) as u8 as f64, hooks: track.on_ship, ..State::airborne(craft, place, velocity) };
+        // The nose stands above the path by the angle at which the wing carries the aircraft.
+        let level = state.attitude;
+        let (mut low, mut high) = (0.0, *craft.spec.wing.stall);
+        for _ in 0..20 {
+            let alpha = (low + high) / 2.0;
+            let flow = state.flow();
+            if flow.pressure * craft.spec.wing.area * craft.lift(alpha, 1.0) < mass * GRAVITY { low = alpha } else { high = alpha }
+        }
+        state.attitude = level * DQuat::from_rotation_x(low);
+        let lever = lever(craft, &state, 0.0);
+        state.power = lever.min(1.0);
+        Ok((state, Controls { lever, flaps: true, gear: true, ..Controls::default() }))
     }
 
     /// Whether another aircraft of the own side comes down to a ship, so that it should hold its course.

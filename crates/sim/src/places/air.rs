@@ -31,7 +31,7 @@ impl Places<'_> {
             let Some(craft) = self.kinds.get(&placement.unit).ok().and_then(|k| k.aircraft.as_ref()) else { continue };
             let at = Item::default().key("units").key(name).key("start");
             let (item, mistake) = match &placement.start {
-                Start::Aboard(_) | Start::Deck(_) => continue,
+                Start::Aboard(_) | Start::Deck(_) | Start::Approach(_) => continue,
                 Start::Runway(_) => (at.key("runway"), (!craft.has_gear()).then(|| "the aircraft has no \"legs\" on which it could stand; start it in the air".to_string())),
                 Start::At(start) => {
                     let needed = craft.flying_speed(*start.altitude).ceil();

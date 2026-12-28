@@ -1,7 +1,7 @@
 //! Checks of names with which definitions refer to each other and to their own entries.
 
 use crate::map::{Layer, Object};
-use crate::mission::{Action, Condition, Mark, Mission, Orders, Start};
+use crate::mission::{Action, Condition, Mark, Mission, Orders, Placement, Start};
 use crate::pack::{Definition, Entry, Usability};
 use crate::panel::Cockpit;
 use crate::plant::Growths;
@@ -448,6 +448,8 @@ impl Library {
                 Start::Runway(field) => names.airfield(&at.key("start").key("runway"), field),
                 Start::Aboard(carrier) => names.unit(&at.key("start").key("aboard"), carrier),
                 Start::Deck(berth) => names.unit(&at.key("start").key("deck").key("ship"), &berth.ship),
+                Start::Approach(a) if mission.units.contains_key(&a.to) => {}
+                Start::Approach(a) => names.airfield(&at.key("start").key("approach").key("to"), &a.to),
                 Start::At(_) => {}
             }
             names.orders(&at.key("orders"), name, &placement.orders);
@@ -790,6 +792,16 @@ impl Names<'_> {
                     self.unit(&at, name);
                     if self.mission.units.get(name).is_some_and(|p| !p.waits) {
                         self.add(&at, Some(format!("the unit \"{name}\" is there from the start; only units with \"waits = true\" can be spawned")));
+                    }
+                }
+            }
+            Action::Restart(units) => {
+                for (i, name) in units.iter().enumerate() {
+                    let at = item.key("restart").index(i);
+                    self.unit(&at, name);
+                    let holds = |(other, p): &(&String, &Placement)| p.start.carrier() == Some(name) && !units.contains(other);
+                    if let Some((other, _)) = self.mission.units.iter().find(holds) {
+                        self.add(&at, Some(format!("\"{other}\" starts in or on the unit \"{name}\", which therefore cannot go back to its start alone")));
                     }
                 }
             }

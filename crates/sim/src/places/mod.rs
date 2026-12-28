@@ -30,6 +30,7 @@ pub(crate) fn start(terrain: &Terrain, kind: &Kind, start: &Start) -> Result<(DV
     Ok(match start {
         Start::Aboard(carrier) => bail!("the unit starts inside of \"{carrier}\" and not in the world"),
         Start::Deck(berth) => bail!("the unit starts on the deck of \"{}\"", berth.ship),
+        Start::Approach(a) => bail!("the unit starts on the approach to \"{}\"", a.to),
         Start::Runway(field) => {
             let strip = terrain.strip(field).with_context(|| format!("airfield \"{field}\" does not exist"))?;
             (strip.start() + DVec3::Y * kind.center.y, strip.attitude())

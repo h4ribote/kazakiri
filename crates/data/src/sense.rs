@@ -207,6 +207,17 @@ impl Senses<'_> {
                         self.add(at.key("place"), format!("the unit \"{other}\" already starts there"));
                     }
                 }
+                Start::Approach(a) => {
+                    let at = at.key("approach").key("to");
+                    let mistake = match self.motion(name) {
+                        Some(Motion::Aircraft(m)) if m.legs.is_empty() => Some(format!("\"{name}\" has no \"legs\" on which it could land")),
+                        Some(Motion::Aircraft(_)) if mission.units.get(&a.to).is_some_and(|p| p.waits && !placement.waits) => Some(format!("\"{}\" waits to be spawned, so that nobody can approach it from the start", a.to)),
+                        Some(Motion::Aircraft(_)) if mission.units.contains_key(&a.to) => self.no_deck(name, &a.to, true),
+                        Some(Motion::Aircraft(_)) | None => None,
+                        Some(_) => Some(format!("\"{name}\" is no aircraft with wings, and only these start on an approach")),
+                    };
+                    mistake.into_iter().for_each(|message| self.add(at.clone(), message));
+                }
                 Start::At(start) => {
                     let speed = *start.speed;
                     // Rounding between units is not a mistake.
@@ -290,7 +301,7 @@ impl Senses<'_> {
             self.condition(&at.key("when"), &trigger.when);
             for (i, action) in trigger.actions.iter().enumerate() {
                 match action {
-                    Action::Spawn(units) => spawned.extend(units),
+                    Action::Spawn(units) | Action::Restart(units) => spawned.extend(units),
                     Action::Complete(objective) => _ = completed.insert(objective),
                     Action::End { success } => succeeds |= success,
                     Action::Order { unit, orders } => self.orders(&at.key("do").index(i).key("order").key("orders"), unit, orders),

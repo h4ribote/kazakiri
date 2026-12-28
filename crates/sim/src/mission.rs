@@ -187,15 +187,14 @@ impl World {
                 let mission = self.progress.mission.clone();
                 // Carriers appear before what they carry, and nothing appears inside of one that is gone.
                 for inside in [false, true] {
-                    for name in units.iter().filter(|name| mission.units[*name].start.carrier().is_some() == inside) {
-                        let start = &mission.units[name].start;
-                        let has_place = start.carrier().is_none_or(|carrier| self.find(carrier).is_some_and(|c| c.alive()));
-                        if has_place && !self.progress.appeared.contains_key(name) {
+                    for name in units.iter().filter(|name| mission.units[*name].start.follows() == inside) {
+                        if self.has_start(&mission.units[name].start) && !self.progress.appeared.contains_key(name) {
                             self.place(name, &mission.units[name]).expect("placements are checked when the mission is loaded");
                         }
                     }
                 }
             }
+            Action::Restart(units) => units.iter().for_each(|name| self.restart(name)),
             Action::Reveal(o) => self.decide(o, Status::Open),
             Action::Complete(o) => self.decide(o, Status::Complete),
             Action::Fail(o) => self.decide(o, Status::Failed),
